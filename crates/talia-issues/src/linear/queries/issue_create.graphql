@@ -1,0 +1,1 @@
+mutation T3IssueCreate($input:IssueCreateInput!){issueCreate(input:$input){success issue{identifier url}}}

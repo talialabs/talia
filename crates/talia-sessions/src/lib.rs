@@ -15,6 +15,7 @@ mod pump;
 mod released;
 mod retry;
 mod subscribers;
+mod suggestions;
 mod work;
 
 pub use failure::failure_message;

@@ -8,6 +8,7 @@ on:
     # The graphs on main change every half hour.
     paths-ignore: [README.md, "progress/**"]
   pull_request:
+    paths-ignore: ["**.md", "docs/**", "assets/**", "progress/**"]
 
 concurrency:
   group: ci-${{ github.ref }}

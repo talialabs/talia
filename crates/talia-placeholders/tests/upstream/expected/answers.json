@@ -205,59 +205,6 @@
     }
    }
   },
-  "issueTrackers.list": {
-   "payload": {},
-   "exit": {
-    "_tag": "Success",
-    "value": {
-     "trackers": [
-      {
-       "tracker": "linear",
-       "displayName": "Linear",
-       "host": "linear.app",
-       "scopeNoun": "team",
-       "credential": {
-        "label": "Personal API key",
-        "helpUrl": "https://linear.app/settings/account/security"
-       },
-       "connected": false,
-       "account": null,
-       "detail": null,
-       "scopes": []
-      },
-      {
-       "tracker": "jira",
-       "displayName": "Jira",
-       "host": "atlassian.net",
-       "scopeNoun": "project",
-       "credential": {
-        "label": "API token",
-        "helpUrl": "https://id.atlassian.com/manage-profile/security/api-tokens",
-        "fields": [
-         {
-          "key": "site",
-          "label": "Site",
-          "placeholder": "yourteam.atlassian.net"
-         },
-         {
-          "key": "email",
-          "label": "Account email",
-          "placeholder": "you@example.com"
-         }
-        ]
-       },
-       "connected": false,
-       "account": null,
-       "detail": null,
-       "scopes": []
-      }
-     ],
-     "accounts": [],
-     "bindings": {},
-     "accountBindings": {}
-    }
-   }
-  },
   "mcpGateway.servers": {
    "payload": {},
    "exit": {
@@ -425,14 +372,6 @@
    "payload": {},
    "items": [
     []
-   ]
-  },
-  "orchestration.subscribePromptSuggestion": {
-   "payload": {
-    "threadId": "thread:none"
-   },
-   "items": [
-    null
    ]
   }
  },

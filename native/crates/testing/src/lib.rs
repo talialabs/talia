@@ -177,12 +177,18 @@ impl Server {
 
     /// An empty thread in the project.
     pub async fn create_thread(&self, session: &Session, id: &str, title: &str) {
+        self.create_thread_in(session, id, title, "full-access")
+            .await;
+    }
+
+    /// An empty thread whose agent has this much access (`runtimeMode`).
+    pub async fn create_thread_in(&self, session: &Session, id: &str, title: &str, access: &str) {
         let thread = json!({
             "type": "thread.create", "createdBy": "user", "creationSource": "web",
             "commandId": format!("command-{id}"), "threadId": id, "projectId": PROJECT,
             "title": title,
             "modelSelection": {"instanceId": "claudeAgent", "model": "claude-opus-5-5"},
-            "runtimeMode": "full-access", "interactionMode": "default",
+            "runtimeMode": access, "interactionMode": "default",
             "branch": null, "worktreePath": null,
         });
         call(session, "orchestration.dispatchCommand", &thread).await;

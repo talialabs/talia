@@ -100,8 +100,10 @@ impl Pump {
                 }
                 return Ok(());
             }
-            // Suggested prompts have no receiver yet.
-            AdapterEvent::PromptSuggestion { .. } => return Ok(()),
+            AdapterEvent::PromptSuggestion { thread, run, text } => {
+                self.inner.suggestions.put(thread, run, text);
+                return Ok(());
+            }
             // The process of a turn can end under a live session, after the
             // last event of the run. Stored after a release too.
             AdapterEvent::BackgroundWorkLost {

@@ -1,0 +1,4830 @@
+{
+ "token": "env-token-invented",
+ "projects": [
+  {
+   "id": "p1",
+   "repositoryIdentity": {
+    "canonicalKey": "gitlab.com/acme/group/app",
+    "locator": {
+     "source": "git-remote",
+     "remoteName": "origin",
+     "remoteUrl": "git@gitlab.com:acme/group/app.git"
+    },
+    "provider": "gitlab",
+    "owner": "acme/group",
+    "name": "app",
+    "displayName": "acme/group/app"
+   }
+  },
+  {
+   "id": "p2",
+   "repositoryIdentity": {
+    "canonicalKey": "gitlab.example.com/team/tool",
+    "locator": {
+     "source": "git-remote",
+     "remoteName": "origin",
+     "remoteUrl": "git@gitlab.example.com:team/tool.git"
+    },
+    "provider": "gitlab",
+    "owner": "team",
+    "name": "tool",
+    "displayName": "team/tool"
+   }
+  }
+ ],
+ "steps": [
+  {
+   "method": "list",
+   "input": {
+    "state": "open"
+   },
+   "answer": {
+    "ok": {
+     "viewers": {},
+     "trackers": [
+      {
+       "tracker": "gitlab",
+       "host": "gitlab.com",
+       "projectCount": 1,
+       "capabilities": {
+        "create": true,
+        "edit": true,
+        "comment": true,
+        "labels": true,
+        "assignees": true,
+        "reactions": true,
+        "templates": true,
+        "linkedPullRequests": true,
+        "events": true,
+        "search": true
+       },
+       "configured": true,
+       "detail": null
+      },
+      {
+       "tracker": "gitlab",
+       "host": "gitlab.example.com",
+       "projectCount": 1,
+       "capabilities": {
+        "create": true,
+        "edit": true,
+        "comment": true,
+        "labels": true,
+        "assignees": true,
+        "reactions": true,
+        "templates": true,
+        "linkedPullRequests": true,
+        "events": true,
+        "search": true
+       },
+       "configured": true,
+       "detail": null
+      }
+     ],
+     "entries": [
+      {
+       "tracker": "gitlab",
+       "host": "gitlab.com",
+       "scope": "acme/group/app",
+       "key": "8",
+       "displayKey": "#8",
+       "title": "Issue 8",
+       "url": "https://gitlab.com/acme/group/app/-/issues/8",
+       "author": null,
+       "state": {
+        "category": "closed",
+        "name": "Closed"
+       },
+       "createdAt": "2026-03-01T10:00:00.000Z",
+       "updatedAt": "2026-03-08T10:00:00.000Z",
+       "closedAt": "2026-03-08T12:00:00.000Z",
+       "assignees": [],
+       "labels": [],
+       "commentCount": 0,
+       "projectId": "p1",
+       "projectTitle": "Project p1"
+      },
+      {
+       "tracker": "gitlab",
+       "host": "gitlab.com",
+       "scope": "acme/group/app",
+       "key": "7",
+       "displayKey": "#7",
+       "title": "Issue 7",
+       "url": "https://gitlab.com/acme/group/app/-/issues/7",
+       "author": {
+        "login": "ada",
+        "name": "ada Name",
+        "avatarUrl": "https://gitlab.com/a/ada.png"
+       },
+       "state": {
+        "category": "open",
+        "name": "Open"
+       },
+       "createdAt": "2026-03-01T10:00:00.000Z",
+       "updatedAt": "2026-03-07T10:00:00.000Z",
+       "closedAt": null,
+       "assignees": [
+        {
+         "login": "bob",
+         "name": null,
+         "avatarUrl": null
+        }
+       ],
+       "labels": [
+        {
+         "name": "bug",
+         "color": "#eb5757",
+         "description": "Broken"
+        },
+        {
+         "name": "UI",
+         "color": null
+        }
+       ],
+       "commentCount": 3,
+       "projectId": "p1",
+       "projectTitle": "Project p1"
+      },
+      {
+       "tracker": "gitlab",
+       "host": "gitlab.example.com",
+       "scope": "team/tool",
+       "key": "2",
+       "displayKey": "#2",
+       "title": "Issue 2",
+       "url": "https://gitlab.example.com/team/tool/-/issues/2",
+       "author": {
+        "login": "ada",
+        "name": "ada Name",
+        "avatarUrl": "https://gitlab.com/a/ada.png"
+       },
+       "state": {
+        "category": "open",
+        "name": "Open"
+       },
+       "createdAt": "2026-03-01T10:00:00.000Z",
+       "updatedAt": "2026-03-02T10:00:00.000Z",
+       "closedAt": null,
+       "assignees": [
+        {
+         "login": "Octo",
+         "name": "Octo Name",
+         "avatarUrl": "https://gitlab.com/a/Octo.png"
+        }
+       ],
+       "labels": [
+        {
+         "name": "bug",
+         "color": "#eb5757",
+         "description": "Broken"
+        },
+        {
+         "name": "UI",
+         "color": null
+        }
+       ],
+       "commentCount": 3,
+       "projectId": "p2",
+       "projectTitle": "Project p2"
+      }
+     ],
+     "errors": [],
+     "nextCursors": {},
+     "scopes": [
+      {
+       "projectId": "p1",
+       "tracker": "gitlab",
+       "host": "gitlab.com",
+       "scope": "acme/group/app"
+      },
+      {
+       "projectId": "p2",
+       "tracker": "gitlab",
+       "host": "gitlab.example.com",
+       "scope": "team/tool"
+      }
+     ]
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues?state=opened&order_by=updated_at&sort=desc&with_labels_details=true&per_page=50&page=1"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "[{\"iid\":7,\"title\":\"Issue 7\",\"web_url\":\"https://gitlab.com/acme/group/app/-/issues/7\",\"description\":\"Body 7.\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"state\":\"opened\",\"created_at\":\"2026-03-01T10:00:00.000Z\",\"updated_at\":\"2026-03-07T10:00:00.000Z\",\"closed_at\":null,\"assignees\":[{\"id\":2,\"username\":\"bob\",\"name\":\" \",\"avatar_url\":null}],\"labels\":[{\"name\":\"bug\",\"color\":\"#eb5757\",\"description\":\" Broken \"},\"UI\",\" \"],\"user_notes_count\":3},{\"iid\":8,\"title\":\"Issue 8\",\"web_url\":\"https://gitlab.com/acme/group/app/-/issues/8\",\"description\":\"Body 8.\",\"author\":null,\"state\":\"closed\",\"created_at\":\"2026-03-01T10:00:00.000Z\",\"updated_at\":\"2026-03-08T10:00:00.000Z\",\"closed_at\":\"2026-03-08T12:00:00.000Z\",\"assignees\":null,\"labels\":null,\"user_notes_count\":null},{\"title\":\"no number\"}]",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/team%2Ftool/issues?state=opened&order_by=updated_at&sort=desc&with_labels_details=true&per_page=50&page=1"
+     ],
+     "stdin": null,
+     "cwd": "p2",
+     "env": {
+      "GITLAB_HOST": "gitlab.example.com",
+      "GITLAB_TOKEN": ""
+     },
+     "reply": {
+      "stdout": "[{\"iid\":2,\"title\":\"Issue 2\",\"web_url\":\"https://gitlab.example.com/team/tool/-/issues/2\",\"description\":\"Body 2.\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"state\":\"opened\",\"created_at\":\"2026-03-01T10:00:00.000Z\",\"updated_at\":\"2026-03-02T10:00:00.000Z\",\"closed_at\":null,\"assignees\":[{\"id\":3,\"username\":\"Octo\",\"name\":\"Octo Name\",\"avatar_url\":\"https://gitlab.com/a/Octo.png\"}],\"labels\":[{\"name\":\"bug\",\"color\":\"#eb5757\",\"description\":\" Broken \"},\"UI\",\" \"],\"user_notes_count\":3}]",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "list",
+   "input": {
+    "projectId": "p1",
+    "state": "closed",
+    "involvement": "assigned",
+    "assignee": "alan",
+    "query": " fix it ",
+    "labels": [
+     "bug",
+     "UI"
+    ],
+    "sort": "created",
+    "limit": 2
+   },
+   "answer": {
+    "ok": {
+     "viewers": {
+      "gitlab.com": "octo"
+     },
+     "trackers": [
+      {
+       "tracker": "gitlab",
+       "host": "gitlab.com",
+       "projectCount": 1,
+       "capabilities": {
+        "create": true,
+        "edit": true,
+        "comment": true,
+        "labels": true,
+        "assignees": true,
+        "reactions": true,
+        "templates": true,
+        "linkedPullRequests": true,
+        "events": true,
+        "search": true
+       },
+       "configured": true,
+       "detail": null
+      }
+     ],
+     "entries": [
+      {
+       "tracker": "gitlab",
+       "host": "gitlab.com",
+       "scope": "acme/group/app",
+       "key": "6",
+       "displayKey": "#6",
+       "title": "Issue 6",
+       "url": "https://gitlab.com/acme/group/app/-/issues/6",
+       "author": {
+        "login": "ada",
+        "name": "ada Name",
+        "avatarUrl": "https://gitlab.com/a/ada.png"
+       },
+       "state": {
+        "category": "closed",
+        "name": "Closed"
+       },
+       "createdAt": "2026-03-01T10:00:00.000Z",
+       "updatedAt": "2026-03-06T10:00:00.000Z",
+       "closedAt": null,
+       "assignees": [
+        {
+         "login": "OCTO",
+         "name": "OCTO Name",
+         "avatarUrl": "https://gitlab.com/a/OCTO.png"
+        }
+       ],
+       "labels": [
+        {
+         "name": "bug",
+         "color": "#eb5757",
+         "description": "Broken"
+        },
+        {
+         "name": "UI",
+         "color": null
+        }
+       ],
+       "commentCount": 3,
+       "projectId": "p1",
+       "projectTitle": "Project p1"
+      }
+     ],
+     "errors": [],
+     "nextCursors": {
+      "gitlab.com acme/group/app": "2"
+     },
+     "scopes": [
+      {
+       "projectId": "p1",
+       "tracker": "gitlab",
+       "host": "gitlab.com",
+       "scope": "acme/group/app"
+      }
+     ]
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "api",
+      "user"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "{\"username\":\"octo\"}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues?state=closed&search=fix%20it&labels=bug%2CUI&assignee_username=alan&order_by=created_at&sort=desc&with_labels_details=true&per_page=2&page=1"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "[{\"iid\":8,\"title\":\"Issue 8\",\"web_url\":\"https://gitlab.com/acme/group/app/-/issues/8\",\"description\":\"Body 8.\",\"author\":null,\"state\":\"closed\",\"created_at\":\"2026-03-01T10:00:00.000Z\",\"updated_at\":\"2026-03-08T10:00:00.000Z\",\"closed_at\":\"2026-03-08T12:00:00.000Z\",\"assignees\":null,\"labels\":null,\"user_notes_count\":null},{\"iid\":6,\"title\":\"Issue 6\",\"web_url\":\"https://gitlab.com/acme/group/app/-/issues/6\",\"description\":\"Body 6.\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"state\":\"closed\",\"created_at\":\"2026-03-01T10:00:00.000Z\",\"updated_at\":\"2026-03-06T10:00:00.000Z\",\"closed_at\":null,\"assignees\":[{\"id\":4,\"username\":\"OCTO\",\"name\":\"OCTO Name\",\"avatar_url\":\"https://gitlab.com/a/OCTO.png\"}],\"labels\":[{\"name\":\"bug\",\"color\":\"#eb5757\",\"description\":\" Broken \"},\"UI\",\" \"],\"user_notes_count\":3}]",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "list",
+   "input": {
+    "projectId": "p1",
+    "state": "all",
+    "involvement": "assigned"
+   },
+   "answer": {
+    "ok": {
+     "viewers": {
+      "gitlab.com": "octo"
+     },
+     "trackers": [
+      {
+       "tracker": "gitlab",
+       "host": "gitlab.com",
+       "projectCount": 1,
+       "capabilities": {
+        "create": true,
+        "edit": true,
+        "comment": true,
+        "labels": true,
+        "assignees": true,
+        "reactions": true,
+        "templates": true,
+        "linkedPullRequests": true,
+        "events": true,
+        "search": true
+       },
+       "configured": true,
+       "detail": null
+      }
+     ],
+     "entries": [
+      {
+       "tracker": "gitlab",
+       "host": "gitlab.com",
+       "scope": "acme/group/app",
+       "key": "8",
+       "displayKey": "#8",
+       "title": "Issue 8",
+       "url": "https://gitlab.com/acme/group/app/-/issues/8",
+       "author": null,
+       "state": {
+        "category": "closed",
+        "name": "Closed"
+       },
+       "createdAt": "2026-03-01T10:00:00.000Z",
+       "updatedAt": "2026-03-08T10:00:00.000Z",
+       "closedAt": "2026-03-08T12:00:00.000Z",
+       "assignees": [],
+       "labels": [],
+       "commentCount": 0,
+       "projectId": "p1",
+       "projectTitle": "Project p1"
+      },
+      {
+       "tracker": "gitlab",
+       "host": "gitlab.com",
+       "scope": "acme/group/app",
+       "key": "7",
+       "displayKey": "#7",
+       "title": "Issue 7",
+       "url": "https://gitlab.com/acme/group/app/-/issues/7",
+       "author": {
+        "login": "ada",
+        "name": "ada Name",
+        "avatarUrl": "https://gitlab.com/a/ada.png"
+       },
+       "state": {
+        "category": "open",
+        "name": "Open"
+       },
+       "createdAt": "2026-03-01T10:00:00.000Z",
+       "updatedAt": "2026-03-07T10:00:00.000Z",
+       "closedAt": null,
+       "assignees": [
+        {
+         "login": "bob",
+         "name": null,
+         "avatarUrl": null
+        }
+       ],
+       "labels": [
+        {
+         "name": "bug",
+         "color": "#eb5757",
+         "description": "Broken"
+        },
+        {
+         "name": "UI",
+         "color": null
+        }
+       ],
+       "commentCount": 3,
+       "projectId": "p1",
+       "projectTitle": "Project p1"
+      }
+     ],
+     "errors": [],
+     "nextCursors": {},
+     "scopes": [
+      {
+       "projectId": "p1",
+       "tracker": "gitlab",
+       "host": "gitlab.com",
+       "scope": "acme/group/app"
+      }
+     ]
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "api",
+      "user"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "{\"username\":\"octo\"}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues?state=all&assignee_username=octo&order_by=updated_at&sort=desc&with_labels_details=true&per_page=50&page=1"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "[{\"iid\":7,\"title\":\"Issue 7\",\"web_url\":\"https://gitlab.com/acme/group/app/-/issues/7\",\"description\":\"Body 7.\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"state\":\"opened\",\"created_at\":\"2026-03-01T10:00:00.000Z\",\"updated_at\":\"2026-03-07T10:00:00.000Z\",\"closed_at\":null,\"assignees\":[{\"id\":2,\"username\":\"bob\",\"name\":\" \",\"avatar_url\":null}],\"labels\":[{\"name\":\"bug\",\"color\":\"#eb5757\",\"description\":\" Broken \"},\"UI\",\" \"],\"user_notes_count\":3},{\"iid\":8,\"title\":\"Issue 8\",\"web_url\":\"https://gitlab.com/acme/group/app/-/issues/8\",\"description\":\"Body 8.\",\"author\":null,\"state\":\"closed\",\"created_at\":\"2026-03-01T10:00:00.000Z\",\"updated_at\":\"2026-03-08T10:00:00.000Z\",\"closed_at\":\"2026-03-08T12:00:00.000Z\",\"assignees\":null,\"labels\":null,\"user_notes_count\":null},{\"title\":\"no number\"}]",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "list",
+   "input": {
+    "projectId": "p1",
+    "state": "open",
+    "involvement": "authored",
+    "limit": 100
+   },
+   "answer": {
+    "ok": {
+     "viewers": {
+      "gitlab.com": "octo"
+     },
+     "trackers": [
+      {
+       "tracker": "gitlab",
+       "host": "gitlab.com",
+       "projectCount": 1,
+       "capabilities": {
+        "create": true,
+        "edit": true,
+        "comment": true,
+        "labels": true,
+        "assignees": true,
+        "reactions": true,
+        "templates": true,
+        "linkedPullRequests": true,
+        "events": true,
+        "search": true
+       },
+       "configured": true,
+       "detail": null
+      }
+     ],
+     "entries": [
+      {
+       "tracker": "gitlab",
+       "host": "gitlab.com",
+       "scope": "acme/group/app",
+       "key": "8",
+       "displayKey": "#8",
+       "title": "Issue 8",
+       "url": "https://gitlab.com/acme/group/app/-/issues/8",
+       "author": null,
+       "state": {
+        "category": "closed",
+        "name": "Closed"
+       },
+       "createdAt": "2026-03-01T10:00:00.000Z",
+       "updatedAt": "2026-03-08T10:00:00.000Z",
+       "closedAt": "2026-03-08T12:00:00.000Z",
+       "assignees": [],
+       "labels": [],
+       "commentCount": 0,
+       "projectId": "p1",
+       "projectTitle": "Project p1"
+      },
+      {
+       "tracker": "gitlab",
+       "host": "gitlab.com",
+       "scope": "acme/group/app",
+       "key": "7",
+       "displayKey": "#7",
+       "title": "Issue 7",
+       "url": "https://gitlab.com/acme/group/app/-/issues/7",
+       "author": {
+        "login": "ada",
+        "name": "ada Name",
+        "avatarUrl": "https://gitlab.com/a/ada.png"
+       },
+       "state": {
+        "category": "open",
+        "name": "Open"
+       },
+       "createdAt": "2026-03-01T10:00:00.000Z",
+       "updatedAt": "2026-03-07T10:00:00.000Z",
+       "closedAt": null,
+       "assignees": [
+        {
+         "login": "bob",
+         "name": null,
+         "avatarUrl": null
+        }
+       ],
+       "labels": [
+        {
+         "name": "bug",
+         "color": "#eb5757",
+         "description": "Broken"
+        },
+        {
+         "name": "UI",
+         "color": null
+        }
+       ],
+       "commentCount": 3,
+       "projectId": "p1",
+       "projectTitle": "Project p1"
+      }
+     ],
+     "errors": [],
+     "nextCursors": {},
+     "scopes": [
+      {
+       "projectId": "p1",
+       "tracker": "gitlab",
+       "host": "gitlab.com",
+       "scope": "acme/group/app"
+      }
+     ]
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "api",
+      "user"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "{\"username\":\"octo\"}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues?state=opened&author_username=octo&order_by=updated_at&sort=desc&with_labels_details=true&per_page=100&page=1"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "[{\"iid\":7,\"title\":\"Issue 7\",\"web_url\":\"https://gitlab.com/acme/group/app/-/issues/7\",\"description\":\"Body 7.\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"state\":\"opened\",\"created_at\":\"2026-03-01T10:00:00.000Z\",\"updated_at\":\"2026-03-07T10:00:00.000Z\",\"closed_at\":null,\"assignees\":[{\"id\":2,\"username\":\"bob\",\"name\":\" \",\"avatar_url\":null}],\"labels\":[{\"name\":\"bug\",\"color\":\"#eb5757\",\"description\":\" Broken \"},\"UI\",\" \"],\"user_notes_count\":3},{\"iid\":8,\"title\":\"Issue 8\",\"web_url\":\"https://gitlab.com/acme/group/app/-/issues/8\",\"description\":\"Body 8.\",\"author\":null,\"state\":\"closed\",\"created_at\":\"2026-03-01T10:00:00.000Z\",\"updated_at\":\"2026-03-08T10:00:00.000Z\",\"closed_at\":\"2026-03-08T12:00:00.000Z\",\"assignees\":null,\"labels\":null,\"user_notes_count\":null},{\"title\":\"no number\"}]",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "list",
+   "input": {
+    "projectId": "p1",
+    "state": "open",
+    "involvement": "mentioned",
+    "query": "half"
+   },
+   "answer": {
+    "ok": {
+     "viewers": {
+      "gitlab.com": "octo"
+     },
+     "trackers": [
+      {
+       "tracker": "gitlab",
+       "host": "gitlab.com",
+       "projectCount": 1,
+       "capabilities": {
+        "create": true,
+        "edit": true,
+        "comment": true,
+        "labels": true,
+        "assignees": true,
+        "reactions": true,
+        "templates": true,
+        "linkedPullRequests": true,
+        "events": true,
+        "search": true
+       },
+       "configured": true,
+       "detail": null
+      }
+     ],
+     "entries": [
+      {
+       "tracker": "gitlab",
+       "host": "gitlab.com",
+       "scope": "acme/group/app",
+       "key": "3",
+       "displayKey": "#3",
+       "title": "Issue 3",
+       "url": "https://gitlab.com/acme/group/app/-/issues/3",
+       "author": {
+        "login": "ada",
+        "name": "ada Name",
+        "avatarUrl": "https://gitlab.com/a/ada.png"
+       },
+       "state": {
+        "category": "open",
+        "name": "Open"
+       },
+       "createdAt": "2026-03-01T10:00:00.000Z",
+       "updatedAt": "2026-03-03T10:00:00.000Z",
+       "closedAt": null,
+       "assignees": [
+        {
+         "login": "bob",
+         "name": null,
+         "avatarUrl": null
+        }
+       ],
+       "labels": [
+        {
+         "name": "bug",
+         "color": "#eb5757",
+         "description": "Broken"
+        },
+        {
+         "name": "UI",
+         "color": null
+        }
+       ],
+       "commentCount": 3,
+       "projectId": "p1",
+       "projectTitle": "Project p1"
+      }
+     ],
+     "errors": [],
+     "nextCursors": {},
+     "scopes": [
+      {
+       "projectId": "p1",
+       "tracker": "gitlab",
+       "host": "gitlab.com",
+       "scope": "acme/group/app"
+      }
+     ]
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "api",
+      "user"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "{\"username\":\"octo\"}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues?state=opened&search=half&order_by=updated_at&sort=desc&with_labels_details=true&per_page=50&page=1"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "[{\"iid\":1},{\"iid\":3,\"title\":\"Issue 3\",\"web_url\":\"https://gitlab.com/acme/group/app/-/issues/3\",\"description\":\"Body 3.\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"state\":\"opened\",\"created_at\":\"2026-03-01T10:00:00.000Z\",\"updated_at\":\"2026-03-03T10:00:00.000Z\",\"closed_at\":null,\"assignees\":[{\"id\":2,\"username\":\"bob\",\"name\":\" \",\"avatar_url\":null}],\"labels\":[{\"name\":\"bug\",\"color\":\"#eb5757\",\"description\":\" Broken \"},\"UI\",\" \"],\"user_notes_count\":3}]",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "list",
+   "input": {
+    "projectId": "p1",
+    "state": "open",
+    "cursors": {
+     "gitlab.com acme/group/app": "2"
+    }
+   },
+   "answer": {
+    "ok": {
+     "viewers": {},
+     "trackers": [
+      {
+       "tracker": "gitlab",
+       "host": "gitlab.com",
+       "projectCount": 1,
+       "capabilities": {
+        "create": true,
+        "edit": true,
+        "comment": true,
+        "labels": true,
+        "assignees": true,
+        "reactions": true,
+        "templates": true,
+        "linkedPullRequests": true,
+        "events": true,
+        "search": true
+       },
+       "configured": true,
+       "detail": null
+      }
+     ],
+     "entries": [
+      {
+       "tracker": "gitlab",
+       "host": "gitlab.com",
+       "scope": "acme/group/app",
+       "key": "8",
+       "displayKey": "#8",
+       "title": "Issue 8",
+       "url": "https://gitlab.com/acme/group/app/-/issues/8",
+       "author": null,
+       "state": {
+        "category": "closed",
+        "name": "Closed"
+       },
+       "createdAt": "2026-03-01T10:00:00.000Z",
+       "updatedAt": "2026-03-08T10:00:00.000Z",
+       "closedAt": "2026-03-08T12:00:00.000Z",
+       "assignees": [],
+       "labels": [],
+       "commentCount": 0,
+       "projectId": "p1",
+       "projectTitle": "Project p1"
+      },
+      {
+       "tracker": "gitlab",
+       "host": "gitlab.com",
+       "scope": "acme/group/app",
+       "key": "7",
+       "displayKey": "#7",
+       "title": "Issue 7",
+       "url": "https://gitlab.com/acme/group/app/-/issues/7",
+       "author": {
+        "login": "ada",
+        "name": "ada Name",
+        "avatarUrl": "https://gitlab.com/a/ada.png"
+       },
+       "state": {
+        "category": "open",
+        "name": "Open"
+       },
+       "createdAt": "2026-03-01T10:00:00.000Z",
+       "updatedAt": "2026-03-07T10:00:00.000Z",
+       "closedAt": null,
+       "assignees": [
+        {
+         "login": "bob",
+         "name": null,
+         "avatarUrl": null
+        }
+       ],
+       "labels": [
+        {
+         "name": "bug",
+         "color": "#eb5757",
+         "description": "Broken"
+        },
+        {
+         "name": "UI",
+         "color": null
+        }
+       ],
+       "commentCount": 3,
+       "projectId": "p1",
+       "projectTitle": "Project p1"
+      }
+     ],
+     "errors": [],
+     "nextCursors": {},
+     "scopes": [
+      {
+       "projectId": "p1",
+       "tracker": "gitlab",
+       "host": "gitlab.com",
+       "scope": "acme/group/app"
+      }
+     ]
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues?state=opened&order_by=updated_at&sort=desc&with_labels_details=true&per_page=50&page=2"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "[{\"iid\":7,\"title\":\"Issue 7\",\"web_url\":\"https://gitlab.com/acme/group/app/-/issues/7\",\"description\":\"Body 7.\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"state\":\"opened\",\"created_at\":\"2026-03-01T10:00:00.000Z\",\"updated_at\":\"2026-03-07T10:00:00.000Z\",\"closed_at\":null,\"assignees\":[{\"id\":2,\"username\":\"bob\",\"name\":\" \",\"avatar_url\":null}],\"labels\":[{\"name\":\"bug\",\"color\":\"#eb5757\",\"description\":\" Broken \"},\"UI\",\" \"],\"user_notes_count\":3},{\"iid\":8,\"title\":\"Issue 8\",\"web_url\":\"https://gitlab.com/acme/group/app/-/issues/8\",\"description\":\"Body 8.\",\"author\":null,\"state\":\"closed\",\"created_at\":\"2026-03-01T10:00:00.000Z\",\"updated_at\":\"2026-03-08T10:00:00.000Z\",\"closed_at\":\"2026-03-08T12:00:00.000Z\",\"assignees\":null,\"labels\":null,\"user_notes_count\":null},{\"title\":\"no number\"}]",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "list",
+   "input": {
+    "projectId": "p1",
+    "state": "open",
+    "cursors": {
+     "gitlab.com acme/group/app": "02"
+    }
+   },
+   "answer": {
+    "ok": {
+     "viewers": {},
+     "trackers": [
+      {
+       "tracker": "gitlab",
+       "host": "gitlab.com",
+       "projectCount": 1,
+       "capabilities": {
+        "create": true,
+        "edit": true,
+        "comment": true,
+        "labels": true,
+        "assignees": true,
+        "reactions": true,
+        "templates": true,
+        "linkedPullRequests": true,
+        "events": true,
+        "search": true
+       },
+       "configured": true,
+       "detail": null
+      }
+     ],
+     "entries": [],
+     "errors": [
+      {
+       "projectId": "p1",
+       "projectTitle": "Project p1",
+       "message": "The cursor was not one GitLab handed out."
+      }
+     ],
+     "nextCursors": {
+      "gitlab.com acme/group/app": "02"
+     },
+     "scopes": [
+      {
+       "projectId": "p1",
+       "tracker": "gitlab",
+       "host": "gitlab.com",
+       "scope": "acme/group/app"
+      }
+     ]
+    }
+   },
+   "calls": []
+  },
+  {
+   "method": "list",
+   "input": {
+    "projectId": "p1",
+    "state": "open",
+    "query": "explode"
+   },
+   "answer": {
+    "ok": {
+     "viewers": {},
+     "trackers": [
+      {
+       "tracker": "gitlab",
+       "host": "gitlab.com",
+       "projectCount": 1,
+       "capabilities": {
+        "create": true,
+        "edit": true,
+        "comment": true,
+        "labels": true,
+        "assignees": true,
+        "reactions": true,
+        "templates": true,
+        "linkedPullRequests": true,
+        "events": true,
+        "search": true
+       },
+       "configured": true,
+       "detail": null
+      }
+     ],
+     "entries": [],
+     "errors": [
+      {
+       "projectId": "p1",
+       "projectTitle": "Project p1",
+       "message": "GitLab CLI command failed."
+      }
+     ],
+     "nextCursors": {},
+     "scopes": [
+      {
+       "projectId": "p1",
+       "tracker": "gitlab",
+       "host": "gitlab.com",
+       "scope": "acme/group/app"
+      }
+     ]
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues?state=opened&search=explode&order_by=updated_at&sort=desc&with_labels_details=true&per_page=50&page=1"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "",
+      "stderr": "something went wrong",
+      "code": 1
+     }
+    }
+   ]
+  },
+  {
+   "method": "list",
+   "input": {
+    "projectId": "p1",
+    "state": "open",
+    "query": "limit"
+   },
+   "answer": {
+    "ok": {
+     "viewers": {},
+     "trackers": [
+      {
+       "tracker": "gitlab",
+       "host": "gitlab.com",
+       "projectCount": 1,
+       "capabilities": {
+        "create": true,
+        "edit": true,
+        "comment": true,
+        "labels": true,
+        "assignees": true,
+        "reactions": true,
+        "templates": true,
+        "linkedPullRequests": true,
+        "events": true,
+        "search": true
+       },
+       "configured": true,
+       "detail": null
+      }
+     ],
+     "entries": [],
+     "errors": [
+      {
+       "projectId": "p1",
+       "projectTitle": "Project p1",
+       "message": "GitLab API rate limit exceeded."
+      }
+     ],
+     "nextCursors": {},
+     "scopes": [
+      {
+       "projectId": "p1",
+       "tracker": "gitlab",
+       "host": "gitlab.com",
+       "scope": "acme/group/app"
+      }
+     ]
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues?state=opened&search=limit&order_by=updated_at&sort=desc&with_labels_details=true&per_page=50&page=1"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "",
+      "stderr": "API rate limit exceeded",
+      "code": 1
+     }
+    }
+   ]
+  },
+  {
+   "method": "list",
+   "input": {
+    "projectId": "p1",
+    "state": "open",
+    "query": "signed out"
+   },
+   "answer": {
+    "ok": {
+     "viewers": {},
+     "trackers": [
+      {
+       "tracker": "gitlab",
+       "host": "gitlab.com",
+       "projectCount": 1,
+       "capabilities": {
+        "create": true,
+        "edit": true,
+        "comment": true,
+        "labels": true,
+        "assignees": true,
+        "reactions": true,
+        "templates": true,
+        "linkedPullRequests": true,
+        "events": true,
+        "search": true
+       },
+       "configured": false,
+       "detail": "GitLab CLI is not authenticated. Run `glab auth login` and retry."
+      }
+     ],
+     "entries": [],
+     "errors": [
+      {
+       "projectId": "p1",
+       "projectTitle": "Project p1",
+       "message": "GitLab CLI is not authenticated. Run `glab auth login` and retry."
+      }
+     ],
+     "nextCursors": {},
+     "scopes": [
+      {
+       "projectId": "p1",
+       "tracker": "gitlab",
+       "host": "gitlab.com",
+       "scope": "acme/group/app"
+      }
+     ]
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues?state=opened&search=signed%20out&order_by=updated_at&sort=desc&with_labels_details=true&per_page=50&page=1"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "",
+      "stderr": "oauth2: invalid_grant",
+      "code": 1
+     }
+    }
+   ]
+  },
+  {
+   "method": "list",
+   "input": {
+    "projectId": "p1",
+    "state": "open",
+    "query": "gone"
+   },
+   "answer": {
+    "ok": {
+     "viewers": {},
+     "trackers": [
+      {
+       "tracker": "gitlab",
+       "host": "gitlab.com",
+       "projectCount": 1,
+       "capabilities": {
+        "create": true,
+        "edit": true,
+        "comment": true,
+        "labels": true,
+        "assignees": true,
+        "reactions": true,
+        "templates": true,
+        "linkedPullRequests": true,
+        "events": true,
+        "search": true
+       },
+       "configured": true,
+       "detail": null
+      }
+     ],
+     "entries": [],
+     "errors": [
+      {
+       "projectId": "p1",
+       "projectTitle": "Project p1",
+       "message": "GitLab CLI command failed."
+      }
+     ],
+     "nextCursors": {},
+     "scopes": [
+      {
+       "projectId": "p1",
+       "tracker": "gitlab",
+       "host": "gitlab.com",
+       "scope": "acme/group/app"
+      }
+     ]
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues?state=opened&search=gone&order_by=updated_at&sort=desc&with_labels_details=true&per_page=50&page=1"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "",
+      "stderr": "404 Project Not Found (HTTP 404)",
+      "code": 1
+     }
+    }
+   ]
+  },
+  {
+   "method": "detail",
+   "input": {
+    "projectId": "p1",
+    "tracker": "gitlab",
+    "host": "gitlab.com",
+    "scope": "acme/group/app",
+    "key": "7"
+   },
+   "answer": {
+    "ok": {
+     "tracker": "gitlab",
+     "host": "gitlab.com",
+     "scope": "acme/group/app",
+     "key": "7",
+     "displayKey": "#7",
+     "title": "Issue 7",
+     "url": "https://gitlab.com/acme/group/app/-/issues/7",
+     "author": {
+      "login": "ada",
+      "name": "ada Name",
+      "avatarUrl": "https://gitlab.com/a/ada.png"
+     },
+     "state": {
+      "category": "open",
+      "name": "Open"
+     },
+     "createdAt": "2026-03-01T10:00:00.000Z",
+     "updatedAt": "2026-03-07T10:00:00.000Z",
+     "closedAt": null,
+     "assignees": [
+      {
+       "login": "bob",
+       "name": null,
+       "avatarUrl": null
+      }
+     ],
+     "labels": [
+      {
+       "name": "bug",
+       "color": "#eb5757",
+       "description": "Broken"
+      },
+      {
+       "name": "UI",
+       "color": null
+      }
+     ],
+     "commentCount": 3,
+     "projectId": "p1",
+     "projectTitle": "Project p1",
+     "writable": true,
+     "capabilities": {
+      "create": true,
+      "edit": true,
+      "comment": true,
+      "labels": true,
+      "assignees": true,
+      "reactions": true,
+      "templates": true,
+      "linkedPullRequests": true,
+      "events": true,
+      "search": true
+     },
+     "viewerPermissions": {
+      "setState": true,
+      "comment": true,
+      "edit": true,
+      "labels": true,
+      "assignees": true
+     },
+     "states": [
+      {
+       "category": "open",
+       "name": "Open"
+      },
+      {
+       "category": "closed",
+       "name": "Closed"
+      }
+     ],
+     "viewer": "octo",
+     "body": "Body 7.",
+     "reactions": [
+      {
+       "content": "thumbs-up",
+       "count": 2,
+       "actors": [
+        "ada"
+       ],
+       "viewerHasReacted": true
+      },
+      {
+       "content": "hooray",
+       "count": 1,
+       "actors": [
+        "bob"
+       ],
+       "viewerHasReacted": false
+      }
+     ],
+     "comments": [
+      {
+       "id": "101",
+       "author": null,
+       "body": "First",
+       "createdAt": "2026-03-02T10:00:41.000Z",
+       "url": null,
+       "reactions": [
+        {
+         "content": "rocket",
+         "count": 1,
+         "actors": [],
+         "viewerHasReacted": true
+        },
+        {
+         "content": "eyes",
+         "count": 1,
+         "actors": [
+          "ada"
+         ],
+         "viewerHasReacted": false
+        }
+       ]
+      },
+      {
+       "id": "102",
+       "author": {
+        "login": "bob",
+        "name": null,
+        "avatarUrl": null
+       },
+       "body": "Second",
+       "createdAt": "2026-03-02T10:00:42.000Z",
+       "url": null,
+       "reactions": []
+      }
+     ],
+     "commentsCursor": "2:awards-2",
+     "events": [
+      {
+       "id": "label-2",
+       "kind": "unlabeled",
+       "actor": null,
+       "createdAt": "2026-03-02T09:00:00.000Z",
+       "detail": null
+      },
+      {
+       "id": "note-201",
+       "kind": "closed",
+       "actor": {
+        "login": "ada",
+        "name": "ada Name",
+        "avatarUrl": "https://gitlab.com/a/ada.png"
+       },
+       "createdAt": "2026-03-02T10:00:21.000Z",
+       "detail": null
+      },
+      {
+       "id": "note-202",
+       "kind": "reopened",
+       "actor": {
+        "login": "ada",
+        "name": "ada Name",
+        "avatarUrl": "https://gitlab.com/a/ada.png"
+       },
+       "createdAt": "2026-03-02T10:00:22.000Z",
+       "detail": null
+      },
+      {
+       "id": "note-203",
+       "kind": "assigned",
+       "actor": {
+        "login": "ada",
+        "name": "ada Name",
+        "avatarUrl": "https://gitlab.com/a/ada.png"
+       },
+       "createdAt": "2026-03-02T10:00:23.000Z",
+       "detail": "ada and bob"
+      },
+      {
+       "id": "note-204",
+       "kind": "unassigned",
+       "actor": {
+        "login": "ada",
+        "name": "ada Name",
+        "avatarUrl": "https://gitlab.com/a/ada.png"
+       },
+       "createdAt": "2026-03-02T10:00:24.000Z",
+       "detail": "ada"
+      },
+      {
+       "id": "note-205",
+       "kind": "referenced",
+       "actor": {
+        "login": "ada",
+        "name": "ada Name",
+        "avatarUrl": "https://gitlab.com/a/ada.png"
+       },
+       "createdAt": "2026-03-02T10:00:25.000Z",
+       "detail": "merge request !4",
+       "reference": {
+        "repository": "acme/group/app",
+        "number": 4,
+        "kind": "pull-request",
+        "url": "https://gitlab.com/acme/group/app/-/merge_requests/4"
+       }
+      },
+      {
+       "id": "note-206",
+       "kind": "referenced",
+       "actor": {
+        "login": "ada",
+        "name": "ada Name",
+        "avatarUrl": "https://gitlab.com/a/ada.png"
+       },
+       "createdAt": "2026-03-02T10:00:26.000Z",
+       "detail": "issue other#9",
+       "reference": {
+        "repository": "acme/group/other",
+        "number": 9,
+        "kind": "issue",
+        "url": "https://gitlab.com/acme/group/other/-/issues/9"
+       }
+      },
+      {
+       "id": "note-207",
+       "kind": "referenced",
+       "actor": {
+        "login": "ada",
+        "name": "ada Name",
+        "avatarUrl": "https://gitlab.com/a/ada.png"
+       },
+       "createdAt": "2026-03-02T10:00:27.000Z",
+       "detail": "issue far/away#12",
+       "reference": {
+        "repository": "far/away",
+        "number": 12,
+        "kind": "issue",
+        "url": "https://gitlab.com/far/away/-/issues/12"
+       }
+      },
+      {
+       "id": "note-208",
+       "kind": "referenced",
+       "actor": {
+        "login": "ada",
+        "name": "ada Name",
+        "avatarUrl": "https://gitlab.com/a/ada.png"
+       },
+       "createdAt": "2026-03-02T10:00:28.000Z",
+       "detail": "commit abc"
+      },
+      {
+       "id": "note-209",
+       "kind": "renamed",
+       "actor": {
+        "login": "ada",
+        "name": "ada Name",
+        "avatarUrl": "https://gitlab.com/a/ada.png"
+       },
+       "createdAt": "2026-03-02T10:00:29.000Z",
+       "detail": "New & better <one>"
+      },
+      {
+       "id": "note-210",
+       "kind": "renamed",
+       "actor": {
+        "login": "ada",
+        "name": "ada Name",
+        "avatarUrl": "https://gitlab.com/a/ada.png"
+       },
+       "createdAt": "2026-03-02T10:00:30.000Z",
+       "detail": "Say the new thing"
+      },
+      {
+       "id": "label-1",
+       "kind": "labeled",
+       "actor": {
+        "login": "ada",
+        "name": "ada Name",
+        "avatarUrl": "https://gitlab.com/a/ada.png"
+       },
+       "createdAt": "2026-03-02T10:00:30.000Z",
+       "detail": "bug"
+      },
+      {
+       "id": "note-211",
+       "kind": "renamed",
+       "actor": {
+        "login": "ada",
+        "name": "ada Name",
+        "avatarUrl": "https://gitlab.com/a/ada.png"
+       },
+       "createdAt": "2026-03-02T10:00:31.000Z",
+       "detail": null
+      },
+      {
+       "id": "state-7",
+       "kind": "closed",
+       "actor": {
+        "login": "bob",
+        "name": null,
+        "avatarUrl": null
+       },
+       "createdAt": "2026-03-02T11:00:00.000Z",
+       "detail": null
+      }
+     ],
+     "linkedPullRequests": [
+      {
+       "repository": "acme/group/app",
+       "number": 4,
+       "title": "Merge 4",
+       "url": "https://gitlab.com/acme/group/app/-/merge_requests/4",
+       "state": "merged",
+       "isDraft": false,
+       "closesIssue": true
+      },
+      {
+       "repository": "acme/group/app",
+       "number": 5,
+       "title": "Merge 5",
+       "url": "https://gitlab.com/acme/group/app/-/merge_requests/5",
+       "state": "closed",
+       "isDraft": true,
+       "closesIssue": false
+      }
+     ]
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues?iids[]=7&with_labels_details=true&per_page=1"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "[{\"iid\":7,\"title\":\"Issue 7\",\"web_url\":\"https://gitlab.com/acme/group/app/-/issues/7\",\"description\":\"Body 7.\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"state\":\"opened\",\"created_at\":\"2026-03-01T10:00:00.000Z\",\"updated_at\":\"2026-03-07T10:00:00.000Z\",\"closed_at\":null,\"assignees\":[{\"id\":2,\"username\":\"bob\",\"name\":\" \",\"avatar_url\":null}],\"labels\":[{\"name\":\"bug\",\"color\":\"#eb5757\",\"description\":\" Broken \"},\"UI\",\" \"],\"user_notes_count\":3}]",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues/7/notes?per_page=100&page=1&order_by=created_at&sort=desc&activity_filter=only_comments",
+      "--include"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "HTTP/2.0 200 OK\r\nContent-Type: application/json\r\nX-Next-Page: 2\r\n\r\n[{\"id\":102,\"body\":\"Second\",\"author\":{\"id\":2,\"username\":\"bob\",\"name\":\" \",\"avatar_url\":null},\"created_at\":\"2026-03-02T10:00:42.000Z\",\"system\":false},{\"id\":101,\"body\":\"First\",\"author\":null,\"created_at\":\"2026-03-02T10:00:41.000Z\",\"system\":false},{\"id\":\"broken\"}]",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "user"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "{\"username\":\"octo\"}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues/7/notes?per_page=100&page=1&order_by=created_at&sort=asc&activity_filter=only_activity",
+      "--include"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "HTTP/2.0 200 OK\r\nContent-Type: application/json\r\nX-Next-Page: 2\r\n\r\n[{\"id\":201,\"body\":\"closed\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"created_at\":\"2026-03-02T10:00:21.000Z\",\"system\":true},{\"id\":202,\"body\":\"reopened\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"created_at\":\"2026-03-02T10:00:22.000Z\",\"system\":true},{\"id\":203,\"body\":\"assigned to @ada and @bob\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"created_at\":\"2026-03-02T10:00:23.000Z\",\"system\":true},{\"id\":204,\"body\":\"unassigned @ada\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"created_at\":\"2026-03-02T10:00:24.000Z\",\"system\":true},{\"id\":205,\"body\":\"mentioned in merge request !4\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"created_at\":\"2026-03-02T10:00:25.000Z\",\"system\":true},{\"id\":206,\"body\":\"mentioned in issue other#9\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"created_at\":\"2026-03-02T10:00:26.000Z\",\"system\":true}]",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues/7/resource_label_events?per_page=100&page=1",
+      "--include"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "HTTP/2.0 200 OK\r\nContent-Type: application/json\r\nX-Next-Page: \r\n\r\n[{\"id\":1,\"action\":\"add\",\"created_at\":\"2026-03-02T10:00:30.000Z\",\"user\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"label\":{\"name\":\"bug\"}},{\"id\":2,\"action\":\"remove\",\"created_at\":\"2026-03-02T09:00:00.000Z\",\"user\":null,\"label\":null},{\"id\":3,\"action\":\"other\",\"created_at\":\"2026-03-02T09:00:00.000Z\"}]",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues/7/closed_by?per_page=100&page=1"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "[{\"iid\":4,\"title\":\"Merge 4\",\"web_url\":\"https://gitlab.com/acme/group/app/-/merge_requests/4\",\"state\":\"merged\",\"draft\":false,\"references\":{\"full\":\"acme/group/app!4\"}}]",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues/7/resource_state_events?per_page=100&page=1",
+      "--include"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "HTTP/2.0 200 OK\r\nContent-Type: application/json\r\n\r\n[{\"id\":7,\"state\":\"closed\",\"created_at\":\"2026-03-02T11:00:00.000Z\",\"user\":{\"id\":2,\"username\":\"bob\",\"name\":\" \",\"avatar_url\":null}},{\"id\":8,\"state\":\"merged\",\"created_at\":\"2026-03-02T11:00:00.000Z\"}]",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues/7/notes?per_page=100&page=2&order_by=created_at&sort=asc&activity_filter=only_activity",
+      "--include"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "HTTP/2.0 200 OK\r\nContent-Type: application/json\r\nX-Next-Page: \r\n\r\n[{\"id\":207,\"body\":\"mentioned in issue far/away#12\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"created_at\":\"2026-03-02T10:00:27.000Z\",\"system\":true},{\"id\":208,\"body\":\"mentioned in commit abc\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"created_at\":\"2026-03-02T10:00:28.000Z\",\"system\":true},{\"id\":209,\"body\":\"<p>changed title from <code class=\\\"idiff\\\">Old</code> to <code class=\\\"idiff\\\">New &amp; <span>better</span> &lt;one&gt;</code></p>\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"created_at\":\"2026-03-02T10:00:29.000Z\",\"system\":true},{\"id\":210,\"body\":\"changed title from **Say {-the old-} thing** to **Say {+the new+} thing**\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"created_at\":\"2026-03-02T10:00:30.000Z\",\"system\":true},{\"id\":211,\"body\":\"changed title somehow\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"created_at\":\"2026-03-02T10:00:31.000Z\",\"system\":true},{\"id\":212,\"body\":\"added 1 commit\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"created_at\":\"2026-03-02T10:00:32.000Z\",\"system\":true}]",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "graphql",
+      "--method",
+      "POST",
+      "--input",
+      "-",
+      "--header",
+      "Content-Type: application/json"
+     ],
+     "stdin": "{\"query\":\"query($fullPath: ID!, $iid: String!, $cursor: String) {\\n  currentUser { username }\\n  project(fullPath: $fullPath) {\\n    mergeRequest: issue(iid: $iid) {\\n      notes(filter: ONLY_COMMENTS, last: 100, before: $cursor) {\\n        pageInfo { hasNextPage: hasPreviousPage endCursor: startCursor }\\n        nodes { id awardEmoji { nodes { name user { username } } } }\\n      }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iid\":\"7\",\"cursor\":null}}",
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "{\"data\":{\"currentUser\":{\"username\":\"octo\"},\"project\":{\"mergeRequest\":{\"notes\":{\"pageInfo\":{\"hasNextPage\":true,\"endCursor\":\"awards-2\"},\"nodes\":[{\"id\":\"gid://gitlab/Note/101\",\"awardEmoji\":{\"nodes\":[{\"name\":\"rocket\",\"user\":{\"username\":\"octo\"}},{\"name\":\"eyes\",\"user\":{\"username\":\"ada\"}}]}},{\"id\":\"gid://gitlab/Note/102\",\"awardEmoji\":{\"nodes\":[]}},null]}}}}}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues/7/related_merge_requests?per_page=100&page=1"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "[{\"iid\":4,\"title\":\"Merge 4\",\"web_url\":\"https://gitlab.com/acme/group/app/-/merge_requests/4\",\"state\":\"opened\",\"draft\":false,\"references\":{\"full\":\"acme/group/app!4\"}},{\"iid\":5,\"title\":\"Merge 5\",\"web_url\":\"https://gitlab.com/acme/group/app/-/merge_requests/5\",\"state\":\"closed\",\"references\":{\"full\":\"acme/group/app!5\"},\"work_in_progress\":true},{\"iid\":6,\"title\":\"Merge 6\",\"web_url\":\"https://gitlab.com/acme/group/app/-/merge_requests/6\",\"state\":\"opened\",\"draft\":false,\"references\":null}]",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues/7/award_emoji?per_page=100&page=1"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "[{\"id\":1,\"name\":\"thumbsup\",\"user\":{\"username\":\"ada\"}},{\"id\":2,\"name\":\"thumbsup\",\"user\":{\"username\":\"octo\"}},{\"id\":3,\"name\":\"tada\",\"user\":{\"username\":\"bob\"}},{\"id\":4,\"name\":\"unicorn\",\"user\":{\"username\":\"bob\"}},{\"id\":5,\"name\":\"heart\",\"user\":{\"username\":\" \"}}]",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "detail",
+   "input": {
+    "projectId": "p1",
+    "tracker": "gitlab",
+    "host": "gitlab.com",
+    "scope": "acme/group/app",
+    "key": "8"
+   },
+   "answer": {
+    "ok": {
+     "tracker": "gitlab",
+     "host": "gitlab.com",
+     "scope": "acme/group/app",
+     "key": "8",
+     "displayKey": "#8",
+     "title": "Issue 8",
+     "url": "https://gitlab.com/acme/group/app/-/issues/8",
+     "author": null,
+     "state": {
+      "category": "closed",
+      "name": "Closed"
+     },
+     "createdAt": "2026-03-01T10:00:00.000Z",
+     "updatedAt": "2026-03-08T10:00:00.000Z",
+     "closedAt": "2026-03-08T12:00:00.000Z",
+     "assignees": [],
+     "labels": [],
+     "commentCount": 0,
+     "projectId": "p1",
+     "projectTitle": "Project p1",
+     "writable": true,
+     "capabilities": {
+      "create": true,
+      "edit": true,
+      "comment": true,
+      "labels": true,
+      "assignees": true,
+      "reactions": true,
+      "templates": true,
+      "linkedPullRequests": true,
+      "events": true,
+      "search": true
+     },
+     "viewerPermissions": {
+      "setState": true,
+      "comment": true,
+      "edit": true,
+      "labels": true,
+      "assignees": true
+     },
+     "states": [
+      {
+       "category": "open",
+       "name": "Open"
+      },
+      {
+       "category": "closed",
+       "name": "Closed"
+      }
+     ],
+     "viewer": "octo",
+     "body": "Body 8.",
+     "reactions": [
+      {
+       "content": "thumbs-up",
+       "count": 2,
+       "actors": [
+        "ada"
+       ],
+       "viewerHasReacted": true
+      },
+      {
+       "content": "hooray",
+       "count": 1,
+       "actors": [
+        "bob"
+       ],
+       "viewerHasReacted": false
+      }
+     ],
+     "comments": [
+      {
+       "id": "101",
+       "author": null,
+       "body": "First",
+       "createdAt": "2026-03-02T10:00:41.000Z",
+       "url": null,
+       "reactions": [
+        {
+         "content": "rocket",
+         "count": 1,
+         "actors": [],
+         "viewerHasReacted": true
+        },
+        {
+         "content": "eyes",
+         "count": 1,
+         "actors": [
+          "ada"
+         ],
+         "viewerHasReacted": false
+        }
+       ]
+      },
+      {
+       "id": "102",
+       "author": {
+        "login": "bob",
+        "name": null,
+        "avatarUrl": null
+       },
+       "body": "Second",
+       "createdAt": "2026-03-02T10:00:42.000Z",
+       "url": null,
+       "reactions": []
+      }
+     ],
+     "commentsCursor": "2:awards-2",
+     "events": [
+      {
+       "id": "label-2",
+       "kind": "unlabeled",
+       "actor": null,
+       "createdAt": "2026-03-02T09:00:00.000Z",
+       "detail": null
+      },
+      {
+       "id": "note-201",
+       "kind": "closed",
+       "actor": {
+        "login": "ada",
+        "name": "ada Name",
+        "avatarUrl": "https://gitlab.com/a/ada.png"
+       },
+       "createdAt": "2026-03-02T10:00:21.000Z",
+       "detail": null
+      },
+      {
+       "id": "note-202",
+       "kind": "reopened",
+       "actor": {
+        "login": "ada",
+        "name": "ada Name",
+        "avatarUrl": "https://gitlab.com/a/ada.png"
+       },
+       "createdAt": "2026-03-02T10:00:22.000Z",
+       "detail": null
+      },
+      {
+       "id": "note-203",
+       "kind": "assigned",
+       "actor": {
+        "login": "ada",
+        "name": "ada Name",
+        "avatarUrl": "https://gitlab.com/a/ada.png"
+       },
+       "createdAt": "2026-03-02T10:00:23.000Z",
+       "detail": "ada and bob"
+      },
+      {
+       "id": "note-204",
+       "kind": "unassigned",
+       "actor": {
+        "login": "ada",
+        "name": "ada Name",
+        "avatarUrl": "https://gitlab.com/a/ada.png"
+       },
+       "createdAt": "2026-03-02T10:00:24.000Z",
+       "detail": "ada"
+      },
+      {
+       "id": "note-205",
+       "kind": "referenced",
+       "actor": {
+        "login": "ada",
+        "name": "ada Name",
+        "avatarUrl": "https://gitlab.com/a/ada.png"
+       },
+       "createdAt": "2026-03-02T10:00:25.000Z",
+       "detail": "merge request !4",
+       "reference": {
+        "repository": "acme/group/app",
+        "number": 4,
+        "kind": "pull-request",
+        "url": "https://gitlab.com/acme/group/app/-/merge_requests/4"
+       }
+      },
+      {
+       "id": "note-206",
+       "kind": "referenced",
+       "actor": {
+        "login": "ada",
+        "name": "ada Name",
+        "avatarUrl": "https://gitlab.com/a/ada.png"
+       },
+       "createdAt": "2026-03-02T10:00:26.000Z",
+       "detail": "issue other#9",
+       "reference": {
+        "repository": "acme/group/other",
+        "number": 9,
+        "kind": "issue",
+        "url": "https://gitlab.com/acme/group/other/-/issues/9"
+       }
+      },
+      {
+       "id": "note-207",
+       "kind": "referenced",
+       "actor": {
+        "login": "ada",
+        "name": "ada Name",
+        "avatarUrl": "https://gitlab.com/a/ada.png"
+       },
+       "createdAt": "2026-03-02T10:00:27.000Z",
+       "detail": "issue far/away#12",
+       "reference": {
+        "repository": "far/away",
+        "number": 12,
+        "kind": "issue",
+        "url": "https://gitlab.com/far/away/-/issues/12"
+       }
+      },
+      {
+       "id": "note-208",
+       "kind": "referenced",
+       "actor": {
+        "login": "ada",
+        "name": "ada Name",
+        "avatarUrl": "https://gitlab.com/a/ada.png"
+       },
+       "createdAt": "2026-03-02T10:00:28.000Z",
+       "detail": "commit abc"
+      },
+      {
+       "id": "note-209",
+       "kind": "renamed",
+       "actor": {
+        "login": "ada",
+        "name": "ada Name",
+        "avatarUrl": "https://gitlab.com/a/ada.png"
+       },
+       "createdAt": "2026-03-02T10:00:29.000Z",
+       "detail": "New & better <one>"
+      },
+      {
+       "id": "note-210",
+       "kind": "renamed",
+       "actor": {
+        "login": "ada",
+        "name": "ada Name",
+        "avatarUrl": "https://gitlab.com/a/ada.png"
+       },
+       "createdAt": "2026-03-02T10:00:30.000Z",
+       "detail": "Say the new thing"
+      },
+      {
+       "id": "label-1",
+       "kind": "labeled",
+       "actor": {
+        "login": "ada",
+        "name": "ada Name",
+        "avatarUrl": "https://gitlab.com/a/ada.png"
+       },
+       "createdAt": "2026-03-02T10:00:30.000Z",
+       "detail": "bug"
+      },
+      {
+       "id": "note-211",
+       "kind": "renamed",
+       "actor": {
+        "login": "ada",
+        "name": "ada Name",
+        "avatarUrl": "https://gitlab.com/a/ada.png"
+       },
+       "createdAt": "2026-03-02T10:00:31.000Z",
+       "detail": null
+      },
+      {
+       "id": "state-7",
+       "kind": "closed",
+       "actor": {
+        "login": "bob",
+        "name": null,
+        "avatarUrl": null
+       },
+       "createdAt": "2026-03-02T11:00:00.000Z",
+       "detail": null
+      }
+     ],
+     "linkedPullRequests": [
+      {
+       "repository": "acme/group/app",
+       "number": 4,
+       "title": "Merge 4",
+       "url": "https://gitlab.com/acme/group/app/-/merge_requests/4",
+       "state": "merged",
+       "isDraft": false,
+       "closesIssue": true
+      },
+      {
+       "repository": "acme/group/app",
+       "number": 5,
+       "title": "Merge 5",
+       "url": "https://gitlab.com/acme/group/app/-/merge_requests/5",
+       "state": "closed",
+       "isDraft": true,
+       "closesIssue": false
+      }
+     ]
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues?iids[]=8&with_labels_details=true&per_page=1"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "[{\"iid\":8,\"title\":\"Issue 8\",\"web_url\":\"https://gitlab.com/acme/group/app/-/issues/8\",\"description\":\"Body 8.\",\"author\":null,\"state\":\"closed\",\"created_at\":\"2026-03-01T10:00:00.000Z\",\"updated_at\":\"2026-03-08T10:00:00.000Z\",\"closed_at\":\"2026-03-08T12:00:00.000Z\",\"assignees\":null,\"labels\":null,\"user_notes_count\":null}]",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "user"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "{\"username\":\"octo\"}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues/8/notes?per_page=100&page=1&order_by=created_at&sort=asc&activity_filter=only_activity",
+      "--include"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "HTTP/2.0 200 OK\r\nContent-Type: application/json\r\nX-Next-Page: 2\r\n\r\n[{\"id\":201,\"body\":\"closed\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"created_at\":\"2026-03-02T10:00:21.000Z\",\"system\":true},{\"id\":202,\"body\":\"reopened\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"created_at\":\"2026-03-02T10:00:22.000Z\",\"system\":true},{\"id\":203,\"body\":\"assigned to @ada and @bob\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"created_at\":\"2026-03-02T10:00:23.000Z\",\"system\":true},{\"id\":204,\"body\":\"unassigned @ada\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"created_at\":\"2026-03-02T10:00:24.000Z\",\"system\":true},{\"id\":205,\"body\":\"mentioned in merge request !4\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"created_at\":\"2026-03-02T10:00:25.000Z\",\"system\":true},{\"id\":206,\"body\":\"mentioned in issue other#9\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"created_at\":\"2026-03-02T10:00:26.000Z\",\"system\":true}]",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues/8/notes?per_page=100&page=1&order_by=created_at&sort=desc&activity_filter=only_comments",
+      "--include"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "HTTP/2.0 200 OK\r\nContent-Type: application/json\r\nX-Next-Page: 2\r\n\r\n[{\"id\":102,\"body\":\"Second\",\"author\":{\"id\":2,\"username\":\"bob\",\"name\":\" \",\"avatar_url\":null},\"created_at\":\"2026-03-02T10:00:42.000Z\",\"system\":false},{\"id\":101,\"body\":\"First\",\"author\":null,\"created_at\":\"2026-03-02T10:00:41.000Z\",\"system\":false},{\"id\":\"broken\"}]",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues/8/resource_label_events?per_page=100&page=1",
+      "--include"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "HTTP/2.0 200 OK\r\nContent-Type: application/json\r\nX-Next-Page: \r\n\r\n[{\"id\":1,\"action\":\"add\",\"created_at\":\"2026-03-02T10:00:30.000Z\",\"user\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"label\":{\"name\":\"bug\"}},{\"id\":2,\"action\":\"remove\",\"created_at\":\"2026-03-02T09:00:00.000Z\",\"user\":null,\"label\":null},{\"id\":3,\"action\":\"other\",\"created_at\":\"2026-03-02T09:00:00.000Z\"}]",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues/8/resource_state_events?per_page=100&page=1",
+      "--include"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "HTTP/2.0 200 OK\r\nContent-Type: application/json\r\n\r\n[{\"id\":7,\"state\":\"closed\",\"created_at\":\"2026-03-02T11:00:00.000Z\",\"user\":{\"id\":2,\"username\":\"bob\",\"name\":\" \",\"avatar_url\":null}},{\"id\":8,\"state\":\"merged\",\"created_at\":\"2026-03-02T11:00:00.000Z\"}]",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues/8/notes?per_page=100&page=2&order_by=created_at&sort=asc&activity_filter=only_activity",
+      "--include"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "HTTP/2.0 200 OK\r\nContent-Type: application/json\r\nX-Next-Page: \r\n\r\n[{\"id\":207,\"body\":\"mentioned in issue far/away#12\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"created_at\":\"2026-03-02T10:00:27.000Z\",\"system\":true},{\"id\":208,\"body\":\"mentioned in commit abc\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"created_at\":\"2026-03-02T10:00:28.000Z\",\"system\":true},{\"id\":209,\"body\":\"<p>changed title from <code class=\\\"idiff\\\">Old</code> to <code class=\\\"idiff\\\">New &amp; <span>better</span> &lt;one&gt;</code></p>\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"created_at\":\"2026-03-02T10:00:29.000Z\",\"system\":true},{\"id\":210,\"body\":\"changed title from **Say {-the old-} thing** to **Say {+the new+} thing**\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"created_at\":\"2026-03-02T10:00:30.000Z\",\"system\":true},{\"id\":211,\"body\":\"changed title somehow\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"created_at\":\"2026-03-02T10:00:31.000Z\",\"system\":true},{\"id\":212,\"body\":\"added 1 commit\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"created_at\":\"2026-03-02T10:00:32.000Z\",\"system\":true}]",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues/8/closed_by?per_page=100&page=1"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "[{\"iid\":4,\"title\":\"Merge 4\",\"web_url\":\"https://gitlab.com/acme/group/app/-/merge_requests/4\",\"state\":\"merged\",\"draft\":false,\"references\":{\"full\":\"acme/group/app!4\"}}]",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues/8/related_merge_requests?per_page=100&page=1"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "[{\"iid\":4,\"title\":\"Merge 4\",\"web_url\":\"https://gitlab.com/acme/group/app/-/merge_requests/4\",\"state\":\"opened\",\"draft\":false,\"references\":{\"full\":\"acme/group/app!4\"}},{\"iid\":5,\"title\":\"Merge 5\",\"web_url\":\"https://gitlab.com/acme/group/app/-/merge_requests/5\",\"state\":\"closed\",\"references\":{\"full\":\"acme/group/app!5\"},\"work_in_progress\":true},{\"iid\":6,\"title\":\"Merge 6\",\"web_url\":\"https://gitlab.com/acme/group/app/-/merge_requests/6\",\"state\":\"opened\",\"draft\":false,\"references\":null}]",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "graphql",
+      "--method",
+      "POST",
+      "--input",
+      "-",
+      "--header",
+      "Content-Type: application/json"
+     ],
+     "stdin": "{\"query\":\"query($fullPath: ID!, $iid: String!, $cursor: String) {\\n  currentUser { username }\\n  project(fullPath: $fullPath) {\\n    mergeRequest: issue(iid: $iid) {\\n      notes(filter: ONLY_COMMENTS, last: 100, before: $cursor) {\\n        pageInfo { hasNextPage: hasPreviousPage endCursor: startCursor }\\n        nodes { id awardEmoji { nodes { name user { username } } } }\\n      }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iid\":\"8\",\"cursor\":null}}",
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "{\"data\":{\"currentUser\":{\"username\":\"octo\"},\"project\":{\"mergeRequest\":{\"notes\":{\"pageInfo\":{\"hasNextPage\":true,\"endCursor\":\"awards-2\"},\"nodes\":[{\"id\":\"gid://gitlab/Note/101\",\"awardEmoji\":{\"nodes\":[{\"name\":\"rocket\",\"user\":{\"username\":\"octo\"}},{\"name\":\"eyes\",\"user\":{\"username\":\"ada\"}}]}},{\"id\":\"gid://gitlab/Note/102\",\"awardEmoji\":{\"nodes\":[]}},null]}}}}}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues/8/award_emoji?per_page=100&page=1"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "[{\"id\":1,\"name\":\"thumbsup\",\"user\":{\"username\":\"ada\"}},{\"id\":2,\"name\":\"thumbsup\",\"user\":{\"username\":\"octo\"}},{\"id\":3,\"name\":\"tada\",\"user\":{\"username\":\"bob\"}},{\"id\":4,\"name\":\"unicorn\",\"user\":{\"username\":\"bob\"}},{\"id\":5,\"name\":\"heart\",\"user\":{\"username\":\" \"}}]",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "detail",
+   "input": {
+    "projectId": "p1",
+    "tracker": "gitlab",
+    "host": "gitlab.com",
+    "scope": "acme/group/app",
+    "key": "9"
+   },
+   "answer": {
+    "ok": {
+     "tracker": "gitlab",
+     "host": "gitlab.com",
+     "scope": "acme/group/app",
+     "key": "9",
+     "displayKey": "#9",
+     "title": "Issue 9",
+     "url": "https://gitlab.com/acme/group/app/-/issues/9",
+     "author": {
+      "login": "ada",
+      "name": "ada Name",
+      "avatarUrl": "https://gitlab.com/a/ada.png"
+     },
+     "state": {
+      "category": "open",
+      "name": "Open"
+     },
+     "createdAt": "2026-03-01T10:00:00.000Z",
+     "updatedAt": "2026-03-00T10:00:00.000Z",
+     "closedAt": null,
+     "assignees": [
+      {
+       "login": "bob",
+       "name": null,
+       "avatarUrl": null
+      }
+     ],
+     "labels": [
+      {
+       "name": "bug",
+       "color": "#eb5757",
+       "description": "Broken"
+      },
+      {
+       "name": "UI",
+       "color": null
+      }
+     ],
+     "commentCount": 0,
+     "projectId": "p1",
+     "projectTitle": "Project p1",
+     "writable": true,
+     "capabilities": {
+      "create": true,
+      "edit": true,
+      "comment": true,
+      "labels": true,
+      "assignees": true,
+      "reactions": true,
+      "templates": true,
+      "linkedPullRequests": true,
+      "events": true,
+      "search": true
+     },
+     "viewerPermissions": {
+      "setState": true,
+      "comment": true,
+      "edit": true,
+      "labels": true,
+      "assignees": true
+     },
+     "states": [
+      {
+       "category": "open",
+       "name": "Open"
+      },
+      {
+       "category": "closed",
+       "name": "Closed"
+      }
+     ],
+     "viewer": "octo",
+     "body": "",
+     "reactions": [],
+     "comments": [],
+     "commentsCursor": null,
+     "events": [],
+     "linkedPullRequests": []
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues?iids[]=9&with_labels_details=true&per_page=1"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "[{\"iid\":9,\"title\":\"Issue 9\",\"web_url\":\"https://gitlab.com/acme/group/app/-/issues/9\",\"description\":null,\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"state\":\"opened\",\"created_at\":\"2026-03-01T10:00:00.000Z\",\"updated_at\":\"2026-03-00T10:00:00.000Z\",\"closed_at\":null,\"assignees\":[{\"id\":2,\"username\":\"bob\",\"name\":\" \",\"avatar_url\":null}],\"labels\":[{\"name\":\"bug\",\"color\":\"#eb5757\",\"description\":\" Broken \"},\"UI\",\" \"],\"user_notes_count\":0}]",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues/9/notes?per_page=100&page=1&order_by=created_at&sort=desc&activity_filter=only_comments",
+      "--include"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "HTTP/2.0 200 OK\r\nContent-Type: application/json\r\n\r\n[]",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "user"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "{\"username\":\"octo\"}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues/9/notes?per_page=100&page=1&order_by=created_at&sort=asc&activity_filter=only_activity",
+      "--include"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "HTTP/2.0 200 OK\r\nContent-Type: application/json\r\nX-Next-Page: \r\n\r\n[]",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues/9/resource_label_events?per_page=100&page=1",
+      "--include"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "HTTP/2.0 200 OK\r\nContent-Type: application/json\r\nX-Next-Page: \r\n\r\n[]",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues/9/closed_by?per_page=100&page=1"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "[]",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues/9/resource_state_events?per_page=100&page=1",
+      "--include"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "HTTP/2.0 200 OK\r\nContent-Type: application/json\r\n\r\n[]",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues/9/related_merge_requests?per_page=100&page=1"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "[]",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues/9/award_emoji?per_page=100&page=1"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "[]",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "graphql",
+      "--method",
+      "POST",
+      "--input",
+      "-",
+      "--header",
+      "Content-Type: application/json"
+     ],
+     "stdin": "{\"query\":\"query($fullPath: ID!, $iid: String!, $cursor: String) {\\n  currentUser { username }\\n  project(fullPath: $fullPath) {\\n    mergeRequest: issue(iid: $iid) {\\n      notes(filter: ONLY_COMMENTS, last: 100, before: $cursor) {\\n        pageInfo { hasNextPage: hasPreviousPage endCursor: startCursor }\\n        nodes { id awardEmoji { nodes { name user { username } } } }\\n      }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iid\":\"9\",\"cursor\":null}}",
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "",
+      "stderr": "GraphQL: Field 'awardEmoji' doesn't exist on type 'Note'",
+      "code": 1
+     }
+    }
+   ]
+  },
+  {
+   "method": "detail",
+   "input": {
+    "projectId": "p1",
+    "tracker": "gitlab",
+    "host": "gitlab.com",
+    "scope": "acme/group/app",
+    "key": "404"
+   },
+   "answer": {
+    "error": {
+     "_tag": "IssueOperationError",
+     "operation": "detail",
+     "detail": "GitLab could not find the requested issue.",
+     "reason": "not-found"
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues?iids[]=404&with_labels_details=true&per_page=1"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "[]",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues/404/notes?per_page=100&page=1&order_by=created_at&sort=desc&activity_filter=only_comments",
+      "--include"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "HTTP/2.0 200 OK\r\nContent-Type: application/json\r\nX-Next-Page: 2\r\n\r\n[{\"id\":102,\"body\":\"Second\",\"author\":{\"id\":2,\"username\":\"bob\",\"name\":\" \",\"avatar_url\":null},\"created_at\":\"2026-03-02T10:00:42.000Z\",\"system\":false},{\"id\":101,\"body\":\"First\",\"author\":null,\"created_at\":\"2026-03-02T10:00:41.000Z\",\"system\":false},{\"id\":\"broken\"}]",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "detail",
+   "input": {
+    "projectId": "p1",
+    "tracker": "gitlab",
+    "host": "gitlab.com",
+    "scope": "acme/group/app",
+    "key": "401"
+   },
+   "answer": {
+    "error": {
+     "_tag": "IssueUnavailableError",
+     "reason": "unauthenticated",
+     "tracker": "gitlab"
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues?iids[]=401&with_labels_details=true&per_page=1"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "",
+      "stderr": "GET https://gitlab.com/api/v4: 401 {message: 401 Unauthorized}. Try glab auth login",
+      "code": 1
+     }
+    }
+   ]
+  },
+  {
+   "method": "detail",
+   "input": {
+    "projectId": "p1",
+    "tracker": "gitlab",
+    "host": "gitlab.com",
+    "scope": "acme/group/app",
+    "key": "429"
+   },
+   "answer": {
+    "error": {
+     "_tag": "IssueOperationError",
+     "operation": "detail",
+     "detail": "GitLab API rate limit exceeded.",
+     "reason": "rate-limited"
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "api",
+      "user"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "{\"username\":\"octo\"}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues?iids[]=429&with_labels_details=true&per_page=1"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "",
+      "stderr": "GET https://gitlab.com/api/v4: HTTP 429 Too Many Requests",
+      "code": 1
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues/429/notes?per_page=100&page=1&order_by=created_at&sort=asc&activity_filter=only_activity",
+      "--include"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "HTTP/2.0 200 OK\r\nContent-Type: application/json\r\nX-Next-Page: 2\r\n\r\n[{\"id\":201,\"body\":\"closed\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"created_at\":\"2026-03-02T10:00:21.000Z\",\"system\":true},{\"id\":202,\"body\":\"reopened\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"created_at\":\"2026-03-02T10:00:22.000Z\",\"system\":true},{\"id\":203,\"body\":\"assigned to @ada and @bob\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"created_at\":\"2026-03-02T10:00:23.000Z\",\"system\":true},{\"id\":204,\"body\":\"unassigned @ada\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"created_at\":\"2026-03-02T10:00:24.000Z\",\"system\":true},{\"id\":205,\"body\":\"mentioned in merge request !4\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"created_at\":\"2026-03-02T10:00:25.000Z\",\"system\":true},{\"id\":206,\"body\":\"mentioned in issue other#9\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"created_at\":\"2026-03-02T10:00:26.000Z\",\"system\":true}]",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues/429/notes?per_page=100&page=1&order_by=created_at&sort=desc&activity_filter=only_comments",
+      "--include"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "HTTP/2.0 200 OK\r\nContent-Type: application/json\r\nX-Next-Page: 2\r\n\r\n[{\"id\":102,\"body\":\"Second\",\"author\":{\"id\":2,\"username\":\"bob\",\"name\":\" \",\"avatar_url\":null},\"created_at\":\"2026-03-02T10:00:42.000Z\",\"system\":false},{\"id\":101,\"body\":\"First\",\"author\":null,\"created_at\":\"2026-03-02T10:00:41.000Z\",\"system\":false},{\"id\":\"broken\"}]",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "detail",
+   "input": {
+    "projectId": "p1",
+    "tracker": "gitlab",
+    "host": "gitlab.com",
+    "scope": "acme/group/app",
+    "key": "500"
+   },
+   "answer": {
+    "error": {
+     "_tag": "IssueOperationError",
+     "operation": "detail",
+     "detail": "GitLab returned an unreadable getIssue response."
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues?iids[]=500&with_labels_details=true&per_page=1"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "<html>broken</html>",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "user"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "{\"username\":\"octo\"}",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "detail",
+   "input": {
+    "projectId": "p1",
+    "tracker": "gitlab",
+    "host": "gitlab.com",
+    "scope": "acme/group/app",
+    "key": "abc"
+   },
+   "answer": {
+    "error": {
+     "_tag": "IssueOperationError",
+     "operation": "detail",
+     "detail": "GitLab could not find the requested issue.",
+     "reason": "not-found"
+    }
+   },
+   "calls": []
+  },
+  {
+   "method": "detail",
+   "input": {
+    "projectId": "p1",
+    "tracker": "gitlab",
+    "host": "gitlab.com",
+    "scope": "acme/group/app",
+    "key": "07"
+   },
+   "answer": {
+    "error": {
+     "_tag": "IssueOperationError",
+     "operation": "detail",
+     "detail": "GitLab could not find the requested issue.",
+     "reason": "not-found"
+    }
+   },
+   "calls": []
+  },
+  {
+   "method": "detail",
+   "input": {
+    "projectId": "p2",
+    "tracker": "gitlab",
+    "host": "gitlab.example.com",
+    "scope": "team/tool",
+    "key": "2"
+   },
+   "answer": {
+    "ok": {
+     "tracker": "gitlab",
+     "host": "gitlab.example.com",
+     "scope": "team/tool",
+     "key": "2",
+     "displayKey": "#2",
+     "title": "Issue 2",
+     "url": "https://gitlab.com/acme/group/app/-/issues/2",
+     "author": {
+      "login": "ada",
+      "name": "ada Name",
+      "avatarUrl": "https://gitlab.com/a/ada.png"
+     },
+     "state": {
+      "category": "open",
+      "name": "Open"
+     },
+     "createdAt": "2026-03-01T10:00:00.000Z",
+     "updatedAt": "2026-03-02T10:00:00.000Z",
+     "closedAt": null,
+     "assignees": [
+      {
+       "login": "bob",
+       "name": null,
+       "avatarUrl": null
+      }
+     ],
+     "labels": [
+      {
+       "name": "bug",
+       "color": "#eb5757",
+       "description": "Broken"
+      },
+      {
+       "name": "UI",
+       "color": null
+      }
+     ],
+     "commentCount": 3,
+     "projectId": "p2",
+     "projectTitle": "Project p2",
+     "writable": true,
+     "capabilities": {
+      "create": true,
+      "edit": true,
+      "comment": true,
+      "labels": true,
+      "assignees": true,
+      "reactions": true,
+      "templates": true,
+      "linkedPullRequests": true,
+      "events": true,
+      "search": true
+     },
+     "viewerPermissions": {
+      "setState": true,
+      "comment": true,
+      "edit": true,
+      "labels": true,
+      "assignees": true
+     },
+     "states": [
+      {
+       "category": "open",
+       "name": "Open"
+      },
+      {
+       "category": "closed",
+       "name": "Closed"
+      }
+     ],
+     "viewer": "octo",
+     "body": "Body 2.",
+     "reactions": [
+      {
+       "content": "thumbs-up",
+       "count": 2,
+       "actors": [
+        "ada"
+       ],
+       "viewerHasReacted": true
+      },
+      {
+       "content": "hooray",
+       "count": 1,
+       "actors": [
+        "bob"
+       ],
+       "viewerHasReacted": false
+      }
+     ],
+     "comments": [
+      {
+       "id": "101",
+       "author": null,
+       "body": "First",
+       "createdAt": "2026-03-02T10:00:41.000Z",
+       "url": null,
+       "reactions": [
+        {
+         "content": "rocket",
+         "count": 1,
+         "actors": [],
+         "viewerHasReacted": true
+        },
+        {
+         "content": "eyes",
+         "count": 1,
+         "actors": [
+          "ada"
+         ],
+         "viewerHasReacted": false
+        }
+       ]
+      },
+      {
+       "id": "102",
+       "author": {
+        "login": "bob",
+        "name": null,
+        "avatarUrl": null
+       },
+       "body": "Second",
+       "createdAt": "2026-03-02T10:00:42.000Z",
+       "url": null,
+       "reactions": []
+      }
+     ],
+     "commentsCursor": "2:awards-2",
+     "events": [
+      {
+       "id": "label-2",
+       "kind": "unlabeled",
+       "actor": null,
+       "createdAt": "2026-03-02T09:00:00.000Z",
+       "detail": null
+      },
+      {
+       "id": "note-201",
+       "kind": "closed",
+       "actor": {
+        "login": "ada",
+        "name": "ada Name",
+        "avatarUrl": "https://gitlab.com/a/ada.png"
+       },
+       "createdAt": "2026-03-02T10:00:21.000Z",
+       "detail": null
+      },
+      {
+       "id": "note-202",
+       "kind": "reopened",
+       "actor": {
+        "login": "ada",
+        "name": "ada Name",
+        "avatarUrl": "https://gitlab.com/a/ada.png"
+       },
+       "createdAt": "2026-03-02T10:00:22.000Z",
+       "detail": null
+      },
+      {
+       "id": "note-203",
+       "kind": "assigned",
+       "actor": {
+        "login": "ada",
+        "name": "ada Name",
+        "avatarUrl": "https://gitlab.com/a/ada.png"
+       },
+       "createdAt": "2026-03-02T10:00:23.000Z",
+       "detail": "ada and bob"
+      },
+      {
+       "id": "note-204",
+       "kind": "unassigned",
+       "actor": {
+        "login": "ada",
+        "name": "ada Name",
+        "avatarUrl": "https://gitlab.com/a/ada.png"
+       },
+       "createdAt": "2026-03-02T10:00:24.000Z",
+       "detail": "ada"
+      },
+      {
+       "id": "note-205",
+       "kind": "referenced",
+       "actor": {
+        "login": "ada",
+        "name": "ada Name",
+        "avatarUrl": "https://gitlab.com/a/ada.png"
+       },
+       "createdAt": "2026-03-02T10:00:25.000Z",
+       "detail": "merge request !4"
+      },
+      {
+       "id": "note-206",
+       "kind": "referenced",
+       "actor": {
+        "login": "ada",
+        "name": "ada Name",
+        "avatarUrl": "https://gitlab.com/a/ada.png"
+       },
+       "createdAt": "2026-03-02T10:00:26.000Z",
+       "detail": "issue other#9"
+      },
+      {
+       "id": "note-207",
+       "kind": "referenced",
+       "actor": {
+        "login": "ada",
+        "name": "ada Name",
+        "avatarUrl": "https://gitlab.com/a/ada.png"
+       },
+       "createdAt": "2026-03-02T10:00:27.000Z",
+       "detail": "issue far/away#12"
+      },
+      {
+       "id": "note-208",
+       "kind": "referenced",
+       "actor": {
+        "login": "ada",
+        "name": "ada Name",
+        "avatarUrl": "https://gitlab.com/a/ada.png"
+       },
+       "createdAt": "2026-03-02T10:00:28.000Z",
+       "detail": "commit abc"
+      },
+      {
+       "id": "note-209",
+       "kind": "renamed",
+       "actor": {
+        "login": "ada",
+        "name": "ada Name",
+        "avatarUrl": "https://gitlab.com/a/ada.png"
+       },
+       "createdAt": "2026-03-02T10:00:29.000Z",
+       "detail": "New & better <one>"
+      },
+      {
+       "id": "note-210",
+       "kind": "renamed",
+       "actor": {
+        "login": "ada",
+        "name": "ada Name",
+        "avatarUrl": "https://gitlab.com/a/ada.png"
+       },
+       "createdAt": "2026-03-02T10:00:30.000Z",
+       "detail": "Say the new thing"
+      },
+      {
+       "id": "label-1",
+       "kind": "labeled",
+       "actor": {
+        "login": "ada",
+        "name": "ada Name",
+        "avatarUrl": "https://gitlab.com/a/ada.png"
+       },
+       "createdAt": "2026-03-02T10:00:30.000Z",
+       "detail": "bug"
+      },
+      {
+       "id": "note-211",
+       "kind": "renamed",
+       "actor": {
+        "login": "ada",
+        "name": "ada Name",
+        "avatarUrl": "https://gitlab.com/a/ada.png"
+       },
+       "createdAt": "2026-03-02T10:00:31.000Z",
+       "detail": null
+      },
+      {
+       "id": "state-7",
+       "kind": "closed",
+       "actor": {
+        "login": "bob",
+        "name": null,
+        "avatarUrl": null
+       },
+       "createdAt": "2026-03-02T11:00:00.000Z",
+       "detail": null
+      }
+     ],
+     "linkedPullRequests": [
+      {
+       "repository": "acme/group/app",
+       "number": 4,
+       "title": "Merge 4",
+       "url": "https://gitlab.com/acme/group/app/-/merge_requests/4",
+       "state": "merged",
+       "isDraft": false,
+       "closesIssue": true
+      },
+      {
+       "repository": "acme/group/app",
+       "number": 5,
+       "title": "Merge 5",
+       "url": "https://gitlab.com/acme/group/app/-/merge_requests/5",
+       "state": "closed",
+       "isDraft": true,
+       "closesIssue": false
+      }
+     ]
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "api",
+      "projects/team%2Ftool/issues?iids[]=2&with_labels_details=true&per_page=1"
+     ],
+     "stdin": null,
+     "cwd": "p2",
+     "env": {
+      "GITLAB_HOST": "gitlab.example.com",
+      "GITLAB_TOKEN": ""
+     },
+     "reply": {
+      "stdout": "[{\"iid\":2,\"title\":\"Issue 2\",\"web_url\":\"https://gitlab.com/acme/group/app/-/issues/2\",\"description\":\"Body 2.\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"state\":\"opened\",\"created_at\":\"2026-03-01T10:00:00.000Z\",\"updated_at\":\"2026-03-02T10:00:00.000Z\",\"closed_at\":null,\"assignees\":[{\"id\":2,\"username\":\"bob\",\"name\":\" \",\"avatar_url\":null}],\"labels\":[{\"name\":\"bug\",\"color\":\"#eb5757\",\"description\":\" Broken \"},\"UI\",\" \"],\"user_notes_count\":3}]",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "user"
+     ],
+     "stdin": null,
+     "cwd": "p2",
+     "env": {
+      "GITLAB_HOST": "gitlab.example.com",
+      "GITLAB_TOKEN": ""
+     },
+     "reply": {
+      "stdout": "{\"username\":\"octo\"}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/team%2Ftool/issues/2/notes?per_page=100&page=1&order_by=created_at&sort=desc&activity_filter=only_comments",
+      "--include"
+     ],
+     "stdin": null,
+     "cwd": "p2",
+     "env": {
+      "GITLAB_HOST": "gitlab.example.com",
+      "GITLAB_TOKEN": ""
+     },
+     "reply": {
+      "stdout": "HTTP/2.0 200 OK\r\nContent-Type: application/json\r\nX-Next-Page: 2\r\n\r\n[{\"id\":102,\"body\":\"Second\",\"author\":{\"id\":2,\"username\":\"bob\",\"name\":\" \",\"avatar_url\":null},\"created_at\":\"2026-03-02T10:00:42.000Z\",\"system\":false},{\"id\":101,\"body\":\"First\",\"author\":null,\"created_at\":\"2026-03-02T10:00:41.000Z\",\"system\":false},{\"id\":\"broken\"}]",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/team%2Ftool/issues/2/notes?per_page=100&page=1&order_by=created_at&sort=asc&activity_filter=only_activity",
+      "--include"
+     ],
+     "stdin": null,
+     "cwd": "p2",
+     "env": {
+      "GITLAB_HOST": "gitlab.example.com",
+      "GITLAB_TOKEN": ""
+     },
+     "reply": {
+      "stdout": "HTTP/2.0 200 OK\r\nContent-Type: application/json\r\nX-Next-Page: 2\r\n\r\n[{\"id\":201,\"body\":\"closed\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"created_at\":\"2026-03-02T10:00:21.000Z\",\"system\":true},{\"id\":202,\"body\":\"reopened\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"created_at\":\"2026-03-02T10:00:22.000Z\",\"system\":true},{\"id\":203,\"body\":\"assigned to @ada and @bob\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"created_at\":\"2026-03-02T10:00:23.000Z\",\"system\":true},{\"id\":204,\"body\":\"unassigned @ada\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"created_at\":\"2026-03-02T10:00:24.000Z\",\"system\":true},{\"id\":205,\"body\":\"mentioned in merge request !4\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"created_at\":\"2026-03-02T10:00:25.000Z\",\"system\":true},{\"id\":206,\"body\":\"mentioned in issue other#9\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"created_at\":\"2026-03-02T10:00:26.000Z\",\"system\":true}]",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/team%2Ftool/issues/2/resource_label_events?per_page=100&page=1",
+      "--include"
+     ],
+     "stdin": null,
+     "cwd": "p2",
+     "env": {
+      "GITLAB_HOST": "gitlab.example.com",
+      "GITLAB_TOKEN": ""
+     },
+     "reply": {
+      "stdout": "HTTP/2.0 200 OK\r\nContent-Type: application/json\r\nX-Next-Page: \r\n\r\n[{\"id\":1,\"action\":\"add\",\"created_at\":\"2026-03-02T10:00:30.000Z\",\"user\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"label\":{\"name\":\"bug\"}},{\"id\":2,\"action\":\"remove\",\"created_at\":\"2026-03-02T09:00:00.000Z\",\"user\":null,\"label\":null},{\"id\":3,\"action\":\"other\",\"created_at\":\"2026-03-02T09:00:00.000Z\"}]",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/team%2Ftool/issues/2/resource_state_events?per_page=100&page=1",
+      "--include"
+     ],
+     "stdin": null,
+     "cwd": "p2",
+     "env": {
+      "GITLAB_HOST": "gitlab.example.com",
+      "GITLAB_TOKEN": ""
+     },
+     "reply": {
+      "stdout": "HTTP/2.0 200 OK\r\nContent-Type: application/json\r\n\r\n[{\"id\":7,\"state\":\"closed\",\"created_at\":\"2026-03-02T11:00:00.000Z\",\"user\":{\"id\":2,\"username\":\"bob\",\"name\":\" \",\"avatar_url\":null}},{\"id\":8,\"state\":\"merged\",\"created_at\":\"2026-03-02T11:00:00.000Z\"}]",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/team%2Ftool/issues/2/closed_by?per_page=100&page=1"
+     ],
+     "stdin": null,
+     "cwd": "p2",
+     "env": {
+      "GITLAB_HOST": "gitlab.example.com",
+      "GITLAB_TOKEN": ""
+     },
+     "reply": {
+      "stdout": "[{\"iid\":4,\"title\":\"Merge 4\",\"web_url\":\"https://gitlab.com/acme/group/app/-/merge_requests/4\",\"state\":\"merged\",\"draft\":false,\"references\":{\"full\":\"acme/group/app!4\"}}]",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/team%2Ftool/issues/2/notes?per_page=100&page=2&order_by=created_at&sort=asc&activity_filter=only_activity",
+      "--include"
+     ],
+     "stdin": null,
+     "cwd": "p2",
+     "env": {
+      "GITLAB_HOST": "gitlab.example.com",
+      "GITLAB_TOKEN": ""
+     },
+     "reply": {
+      "stdout": "HTTP/2.0 200 OK\r\nContent-Type: application/json\r\nX-Next-Page: \r\n\r\n[{\"id\":207,\"body\":\"mentioned in issue far/away#12\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"created_at\":\"2026-03-02T10:00:27.000Z\",\"system\":true},{\"id\":208,\"body\":\"mentioned in commit abc\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"created_at\":\"2026-03-02T10:00:28.000Z\",\"system\":true},{\"id\":209,\"body\":\"<p>changed title from <code class=\\\"idiff\\\">Old</code> to <code class=\\\"idiff\\\">New &amp; <span>better</span> &lt;one&gt;</code></p>\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"created_at\":\"2026-03-02T10:00:29.000Z\",\"system\":true},{\"id\":210,\"body\":\"changed title from **Say {-the old-} thing** to **Say {+the new+} thing**\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"created_at\":\"2026-03-02T10:00:30.000Z\",\"system\":true},{\"id\":211,\"body\":\"changed title somehow\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"created_at\":\"2026-03-02T10:00:31.000Z\",\"system\":true},{\"id\":212,\"body\":\"added 1 commit\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"created_at\":\"2026-03-02T10:00:32.000Z\",\"system\":true}]",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/team%2Ftool/issues/2/related_merge_requests?per_page=100&page=1"
+     ],
+     "stdin": null,
+     "cwd": "p2",
+     "env": {
+      "GITLAB_HOST": "gitlab.example.com",
+      "GITLAB_TOKEN": ""
+     },
+     "reply": {
+      "stdout": "[{\"iid\":4,\"title\":\"Merge 4\",\"web_url\":\"https://gitlab.com/acme/group/app/-/merge_requests/4\",\"state\":\"opened\",\"draft\":false,\"references\":{\"full\":\"acme/group/app!4\"}},{\"iid\":5,\"title\":\"Merge 5\",\"web_url\":\"https://gitlab.com/acme/group/app/-/merge_requests/5\",\"state\":\"closed\",\"references\":{\"full\":\"acme/group/app!5\"},\"work_in_progress\":true},{\"iid\":6,\"title\":\"Merge 6\",\"web_url\":\"https://gitlab.com/acme/group/app/-/merge_requests/6\",\"state\":\"opened\",\"draft\":false,\"references\":null}]",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "graphql",
+      "--method",
+      "POST",
+      "--input",
+      "-",
+      "--header",
+      "Content-Type: application/json"
+     ],
+     "stdin": "{\"query\":\"query($fullPath: ID!, $iid: String!, $cursor: String) {\\n  currentUser { username }\\n  project(fullPath: $fullPath) {\\n    mergeRequest: issue(iid: $iid) {\\n      notes(filter: ONLY_COMMENTS, last: 100, before: $cursor) {\\n        pageInfo { hasNextPage: hasPreviousPage endCursor: startCursor }\\n        nodes { id awardEmoji { nodes { name user { username } } } }\\n      }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"team/tool\",\"iid\":\"2\",\"cursor\":null}}",
+     "cwd": "p2",
+     "env": {
+      "GITLAB_HOST": "gitlab.example.com",
+      "GITLAB_TOKEN": ""
+     },
+     "reply": {
+      "stdout": "{\"data\":{\"currentUser\":{\"username\":\"octo\"},\"project\":{\"mergeRequest\":{\"notes\":{\"pageInfo\":{\"hasNextPage\":true,\"endCursor\":\"awards-2\"},\"nodes\":[{\"id\":\"gid://gitlab/Note/101\",\"awardEmoji\":{\"nodes\":[{\"name\":\"rocket\",\"user\":{\"username\":\"octo\"}},{\"name\":\"eyes\",\"user\":{\"username\":\"ada\"}}]}},{\"id\":\"gid://gitlab/Note/102\",\"awardEmoji\":{\"nodes\":[]}},null]}}}}}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/team%2Ftool/issues/2/award_emoji?per_page=100&page=1"
+     ],
+     "stdin": null,
+     "cwd": "p2",
+     "env": {
+      "GITLAB_HOST": "gitlab.example.com",
+      "GITLAB_TOKEN": ""
+     },
+     "reply": {
+      "stdout": "[{\"id\":1,\"name\":\"thumbsup\",\"user\":{\"username\":\"ada\"}},{\"id\":2,\"name\":\"thumbsup\",\"user\":{\"username\":\"octo\"}},{\"id\":3,\"name\":\"tada\",\"user\":{\"username\":\"bob\"}},{\"id\":4,\"name\":\"unicorn\",\"user\":{\"username\":\"bob\"}},{\"id\":5,\"name\":\"heart\",\"user\":{\"username\":\" \"}}]",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "comments",
+   "input": {
+    "projectId": "p1",
+    "tracker": "gitlab",
+    "host": "gitlab.com",
+    "scope": "acme/group/app",
+    "key": "7",
+    "cursor": "2:awards-2"
+   },
+   "answer": {
+    "ok": {
+     "comments": [
+      {
+       "id": "90",
+       "author": {
+        "login": "bob",
+        "name": null,
+        "avatarUrl": null
+       },
+       "body": "Older",
+       "createdAt": "2026-03-02T10:00:30.000Z",
+       "url": null,
+       "reactions": []
+      }
+     ],
+     "nextCursor": null
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues/7/notes?per_page=100&page=2&order_by=created_at&sort=desc&activity_filter=only_comments",
+      "--include"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "HTTP/2.0 200 OK\r\nContent-Type: application/json\r\nX-Next-Page: \r\n\r\n[{\"id\":90,\"body\":\"Older\",\"author\":{\"id\":2,\"username\":\"bob\",\"name\":\" \",\"avatar_url\":null},\"created_at\":\"2026-03-02T10:00:30.000Z\",\"system\":false}]",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "graphql",
+      "--method",
+      "POST",
+      "--input",
+      "-",
+      "--header",
+      "Content-Type: application/json"
+     ],
+     "stdin": "{\"query\":\"query($fullPath: ID!, $iid: String!, $cursor: String) {\\n  currentUser { username }\\n  project(fullPath: $fullPath) {\\n    mergeRequest: issue(iid: $iid) {\\n      notes(filter: ONLY_COMMENTS, last: 100, before: $cursor) {\\n        pageInfo { hasNextPage: hasPreviousPage endCursor: startCursor }\\n        nodes { id awardEmoji { nodes { name user { username } } } }\\n      }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iid\":\"7\",\"cursor\":\"awards-2\"}}",
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "{\"data\":{\"currentUser\":{\"username\":\"octo\"},\"project\":{\"mergeRequest\":{\"notes\":{\"pageInfo\":{\"hasNextPage\":true,\"endCursor\":\"awards-2\"},\"nodes\":[{\"id\":\"gid://gitlab/Note/101\",\"awardEmoji\":{\"nodes\":[{\"name\":\"rocket\",\"user\":{\"username\":\"octo\"}},{\"name\":\"eyes\",\"user\":{\"username\":\"ada\"}}]}},{\"id\":\"gid://gitlab/Note/102\",\"awardEmoji\":{\"nodes\":[]}},null]}}}}}",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "comments",
+   "input": {
+    "projectId": "p1",
+    "tracker": "gitlab",
+    "host": "gitlab.com",
+    "scope": "acme/group/app",
+    "key": "7",
+    "cursor": "2"
+   },
+   "answer": {
+    "ok": {
+     "comments": [
+      {
+       "id": "90",
+       "author": {
+        "login": "bob",
+        "name": null,
+        "avatarUrl": null
+       },
+       "body": "Older",
+       "createdAt": "2026-03-02T10:00:30.000Z",
+       "url": null,
+       "reactions": []
+      }
+     ],
+     "nextCursor": null
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues/7/notes?per_page=100&page=2&order_by=created_at&sort=desc&activity_filter=only_comments",
+      "--include"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "HTTP/2.0 200 OK\r\nContent-Type: application/json\r\nX-Next-Page: \r\n\r\n[{\"id\":90,\"body\":\"Older\",\"author\":{\"id\":2,\"username\":\"bob\",\"name\":\" \",\"avatar_url\":null},\"created_at\":\"2026-03-02T10:00:30.000Z\",\"system\":false}]",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "comments",
+   "input": {
+    "projectId": "p1",
+    "tracker": "gitlab",
+    "host": "gitlab.com",
+    "scope": "acme/group/app",
+    "key": "7",
+    "cursor": "1"
+   },
+   "answer": {
+    "ok": {
+     "comments": [
+      {
+       "id": "101",
+       "author": null,
+       "body": "First",
+       "createdAt": "2026-03-02T10:00:41.000Z",
+       "url": null,
+       "reactions": [
+        {
+         "content": "rocket",
+         "count": 1,
+         "actors": [],
+         "viewerHasReacted": true
+        },
+        {
+         "content": "eyes",
+         "count": 1,
+         "actors": [
+          "ada"
+         ],
+         "viewerHasReacted": false
+        }
+       ]
+      },
+      {
+       "id": "102",
+       "author": {
+        "login": "bob",
+        "name": null,
+        "avatarUrl": null
+       },
+       "body": "Second",
+       "createdAt": "2026-03-02T10:00:42.000Z",
+       "url": null,
+       "reactions": []
+      }
+     ],
+     "nextCursor": "2:awards-2"
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "api",
+      "graphql",
+      "--method",
+      "POST",
+      "--input",
+      "-",
+      "--header",
+      "Content-Type: application/json"
+     ],
+     "stdin": "{\"query\":\"query($fullPath: ID!, $iid: String!, $cursor: String) {\\n  currentUser { username }\\n  project(fullPath: $fullPath) {\\n    mergeRequest: issue(iid: $iid) {\\n      notes(filter: ONLY_COMMENTS, last: 100, before: $cursor) {\\n        pageInfo { hasNextPage: hasPreviousPage endCursor: startCursor }\\n        nodes { id awardEmoji { nodes { name user { username } } } }\\n      }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iid\":\"7\",\"cursor\":null}}",
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "{\"data\":{\"currentUser\":{\"username\":\"octo\"},\"project\":{\"mergeRequest\":{\"notes\":{\"pageInfo\":{\"hasNextPage\":true,\"endCursor\":\"awards-2\"},\"nodes\":[{\"id\":\"gid://gitlab/Note/101\",\"awardEmoji\":{\"nodes\":[{\"name\":\"rocket\",\"user\":{\"username\":\"octo\"}},{\"name\":\"eyes\",\"user\":{\"username\":\"ada\"}}]}},{\"id\":\"gid://gitlab/Note/102\",\"awardEmoji\":{\"nodes\":[]}},null]}}}}}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues/7/notes?per_page=100&page=1&order_by=created_at&sort=desc&activity_filter=only_comments",
+      "--include"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "HTTP/2.0 200 OK\r\nContent-Type: application/json\r\nX-Next-Page: 2\r\n\r\n[{\"id\":102,\"body\":\"Second\",\"author\":{\"id\":2,\"username\":\"bob\",\"name\":\" \",\"avatar_url\":null},\"created_at\":\"2026-03-02T10:00:42.000Z\",\"system\":false},{\"id\":101,\"body\":\"First\",\"author\":null,\"created_at\":\"2026-03-02T10:00:41.000Z\",\"system\":false},{\"id\":\"broken\"}]",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "comments",
+   "input": {
+    "projectId": "p1",
+    "tracker": "gitlab",
+    "host": "gitlab.com",
+    "scope": "acme/group/app",
+    "key": "7",
+    "cursor": "x"
+   },
+   "answer": {
+    "error": {
+     "_tag": "IssueOperationError",
+     "operation": "comments",
+     "detail": "The cursor was not one GitLab handed out."
+    }
+   },
+   "calls": []
+  },
+  {
+   "method": "summaries",
+   "input": {
+    "projectId": "p1",
+    "tracker": "gitlab",
+    "host": "gitlab.com",
+    "scope": "acme/group/app",
+    "keys": [
+     "7",
+     "8",
+     "7"
+    ]
+   },
+   "answer": {
+    "ok": [
+     {
+      "tracker": "gitlab",
+      "host": "gitlab.com",
+      "scope": "acme/group/app",
+      "key": "7",
+      "displayKey": "#7",
+      "title": "Issue 7",
+      "url": "https://gitlab.com/acme/group/app/-/issues/7",
+      "author": {
+       "login": "ada",
+       "name": "ada Name",
+       "avatarUrl": "https://gitlab.com/a/ada.png"
+      },
+      "state": {
+       "category": "open",
+       "name": "Open"
+      },
+      "createdAt": "2026-03-01T10:00:00.000Z",
+      "updatedAt": "2026-03-07T10:00:00.000Z",
+      "closedAt": null,
+      "assignees": [
+       {
+        "login": "bob",
+        "name": null,
+        "avatarUrl": null
+       }
+      ],
+      "labels": [
+       {
+        "name": "bug",
+        "color": "#eb5757",
+        "description": "Broken"
+       },
+       {
+        "name": "UI",
+        "color": null
+       }
+      ],
+      "commentCount": 3
+     },
+     {
+      "tracker": "gitlab",
+      "host": "gitlab.com",
+      "scope": "acme/group/app",
+      "key": "8",
+      "displayKey": "#8",
+      "title": "Issue 8",
+      "url": "https://gitlab.com/acme/group/app/-/issues/8",
+      "author": {
+       "login": "ada",
+       "name": "ada Name",
+       "avatarUrl": "https://gitlab.com/a/ada.png"
+      },
+      "state": {
+       "category": "open",
+       "name": "Open"
+      },
+      "createdAt": "2026-03-01T10:00:00.000Z",
+      "updatedAt": "2026-03-08T10:00:00.000Z",
+      "closedAt": null,
+      "assignees": [
+       {
+        "login": "bob",
+        "name": null,
+        "avatarUrl": null
+       }
+      ],
+      "labels": [
+       {
+        "name": "bug",
+        "color": "#eb5757",
+        "description": "Broken"
+       },
+       {
+        "name": "UI",
+        "color": null
+       }
+      ],
+      "commentCount": 3
+     }
+    ]
+   },
+   "calls": [
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues?scope=all&per_page=2&iids[]=7&iids[]=8"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "[{\"iid\":7,\"title\":\"Issue 7\",\"web_url\":\"https://gitlab.com/acme/group/app/-/issues/7\",\"description\":\"Body 7.\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"state\":\"opened\",\"created_at\":\"2026-03-01T10:00:00.000Z\",\"updated_at\":\"2026-03-07T10:00:00.000Z\",\"closed_at\":null,\"assignees\":[{\"id\":2,\"username\":\"bob\",\"name\":\" \",\"avatar_url\":null}],\"labels\":[{\"name\":\"bug\",\"color\":\"#eb5757\",\"description\":\" Broken \"},\"UI\",\" \"],\"user_notes_count\":3},{\"iid\":8,\"title\":\"Issue 8\",\"web_url\":\"https://gitlab.com/acme/group/app/-/issues/8\",\"description\":\"Body 8.\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"state\":\"opened\",\"created_at\":\"2026-03-01T10:00:00.000Z\",\"updated_at\":\"2026-03-08T10:00:00.000Z\",\"closed_at\":null,\"assignees\":[{\"id\":2,\"username\":\"bob\",\"name\":\" \",\"avatar_url\":null}],\"labels\":[{\"name\":\"bug\",\"color\":\"#eb5757\",\"description\":\" Broken \"},\"UI\",\" \"],\"user_notes_count\":3},{\"iid\":55,\"title\":\"Issue 55\",\"web_url\":\"https://gitlab.com/acme/group/app/-/issues/55\",\"description\":\"Body 55.\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"state\":\"opened\",\"created_at\":\"2026-03-01T10:00:00.000Z\",\"updated_at\":\"2026-03-01T10:00:00.000Z\",\"closed_at\":null,\"assignees\":[{\"id\":2,\"username\":\"bob\",\"name\":\" \",\"avatar_url\":null}],\"labels\":[{\"name\":\"bug\",\"color\":\"#eb5757\",\"description\":\" Broken \"},\"UI\",\" \"],\"user_notes_count\":3}]",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "summaries",
+   "input": {
+    "projectId": "p1",
+    "tracker": "gitlab",
+    "host": "gitlab.com",
+    "scope": "acme/group/app",
+    "keys": [
+     "x",
+     "0"
+    ]
+   },
+   "answer": {
+    "ok": []
+   },
+   "calls": []
+  },
+  {
+   "method": "summaries",
+   "input": {
+    "projectId": "p1",
+    "tracker": "gitlab",
+    "host": "gitlab.com",
+    "scope": "acme/group/app",
+    "keys": [
+     "90",
+     "7",
+     "8"
+    ]
+   },
+   "answer": {
+    "ok": [
+     {
+      "tracker": "gitlab",
+      "host": "gitlab.com",
+      "scope": "acme/group/app",
+      "key": "7",
+      "displayKey": "#7",
+      "title": "Issue 7",
+      "url": "https://gitlab.com/acme/group/app/-/issues/7",
+      "author": {
+       "login": "ada",
+       "name": "ada Name",
+       "avatarUrl": "https://gitlab.com/a/ada.png"
+      },
+      "state": {
+       "category": "open",
+       "name": "Open"
+      },
+      "createdAt": "2026-03-01T10:00:00.000Z",
+      "updatedAt": "2026-03-07T10:00:00.000Z",
+      "closedAt": null,
+      "assignees": [
+       {
+        "login": "bob",
+        "name": null,
+        "avatarUrl": null
+       }
+      ],
+      "labels": [
+       {
+        "name": "bug",
+        "color": "#eb5757",
+        "description": "Broken"
+       },
+       {
+        "name": "UI",
+        "color": null
+       }
+      ],
+      "commentCount": 3
+     },
+     {
+      "tracker": "gitlab",
+      "host": "gitlab.com",
+      "scope": "acme/group/app",
+      "key": "8",
+      "displayKey": "#8",
+      "title": "Issue 8",
+      "url": "https://gitlab.com/acme/group/app/-/issues/8",
+      "author": {
+       "login": "ada",
+       "name": "ada Name",
+       "avatarUrl": "https://gitlab.com/a/ada.png"
+      },
+      "state": {
+       "category": "open",
+       "name": "Open"
+      },
+      "createdAt": "2026-03-01T10:00:00.000Z",
+      "updatedAt": "2026-03-08T10:00:00.000Z",
+      "closedAt": null,
+      "assignees": [
+       {
+        "login": "bob",
+        "name": null,
+        "avatarUrl": null
+       }
+      ],
+      "labels": [
+       {
+        "name": "bug",
+        "color": "#eb5757",
+        "description": "Broken"
+       },
+       {
+        "name": "UI",
+        "color": null
+       }
+      ],
+      "commentCount": 3
+     }
+    ]
+   },
+   "calls": [
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues?scope=all&per_page=3&iids[]=90&iids[]=7&iids[]=8"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "big": true
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues?scope=all&per_page=1&iids[]=90"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "big": true
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues?scope=all&per_page=2&iids[]=7&iids[]=8"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "[{\"iid\":7,\"title\":\"Issue 7\",\"web_url\":\"https://gitlab.com/acme/group/app/-/issues/7\",\"description\":\"Body 7.\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"state\":\"opened\",\"created_at\":\"2026-03-01T10:00:00.000Z\",\"updated_at\":\"2026-03-07T10:00:00.000Z\",\"closed_at\":null,\"assignees\":[{\"id\":2,\"username\":\"bob\",\"name\":\" \",\"avatar_url\":null}],\"labels\":[{\"name\":\"bug\",\"color\":\"#eb5757\",\"description\":\" Broken \"},\"UI\",\" \"],\"user_notes_count\":3},{\"iid\":8,\"title\":\"Issue 8\",\"web_url\":\"https://gitlab.com/acme/group/app/-/issues/8\",\"description\":\"Body 8.\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"state\":\"opened\",\"created_at\":\"2026-03-01T10:00:00.000Z\",\"updated_at\":\"2026-03-08T10:00:00.000Z\",\"closed_at\":null,\"assignees\":[{\"id\":2,\"username\":\"bob\",\"name\":\" \",\"avatar_url\":null}],\"labels\":[{\"name\":\"bug\",\"color\":\"#eb5757\",\"description\":\" Broken \"},\"UI\",\" \"],\"user_notes_count\":3},{\"iid\":55,\"title\":\"Issue 55\",\"web_url\":\"https://gitlab.com/acme/group/app/-/issues/55\",\"description\":\"Body 55.\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"state\":\"opened\",\"created_at\":\"2026-03-01T10:00:00.000Z\",\"updated_at\":\"2026-03-01T10:00:00.000Z\",\"closed_at\":null,\"assignees\":[{\"id\":2,\"username\":\"bob\",\"name\":\" \",\"avatar_url\":null}],\"labels\":[{\"name\":\"bug\",\"color\":\"#eb5757\",\"description\":\" Broken \"},\"UI\",\" \"],\"user_notes_count\":3}]",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "templates",
+   "input": {
+    "projectId": "p1",
+    "tracker": "gitlab",
+    "host": "gitlab.com",
+    "scope": "acme/group/app"
+   },
+   "answer": {
+    "ok": {
+     "templates": [
+      {
+       "key": "Bug report",
+       "name": "Bug report",
+       "about": "",
+       "title": "",
+       "body": "## Steps\n",
+       "labels": [],
+       "assignees": []
+      },
+      {
+       "key": "feature",
+       "name": "feature",
+       "about": "",
+       "title": "",
+       "body": "",
+       "labels": [],
+       "assignees": []
+      }
+     ],
+     "blankIssuesEnabled": true
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/templates/issues"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "[{\"key\":\"Bug report\",\"name\":\"Bug report\"},{\"key\":\"feature\",\"name\":\" \"},{\"key\":\" \"}]",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/templates/issues/Bug%20report"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "{\"name\":\"Bug report\",\"content\":\"## Steps\\n\"}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/templates/issues/feature"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "{\"content\":null}",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "candidates",
+   "input": {
+    "projectId": "p1",
+    "tracker": "gitlab",
+    "host": "gitlab.com",
+    "scope": "acme/group/app"
+   },
+   "answer": {
+    "ok": {
+     "labels": [
+      {
+       "name": "bug",
+       "color": "#eb5757",
+       "description": ""
+      },
+      {
+       "name": "UI",
+       "color": null,
+       "description": null
+      }
+     ],
+     "assignees": [
+      {
+       "login": "ada",
+       "name": "ada Name",
+       "avatarUrl": "https://gitlab.com/a/ada.png",
+       "id": "1"
+      },
+      {
+       "login": "bob",
+       "name": null,
+       "avatarUrl": null,
+       "id": "2"
+      }
+     ],
+     "truncated": false
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/members/all?per_page=100&page=1"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "[{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},{\"id\":2,\"username\":\"bob\",\"name\":\" \",\"avatar_url\":null},{\"username\":\"ghost\"}]",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/labels?per_page=100&page=1"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "[{\"name\":\"bug\",\"color\":\"#eb5757\",\"description\":\"\"},{\"name\":\"UI\"},{\"color\":\"#000\"}]",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "create",
+   "input": {
+    "projectId": "p1",
+    "tracker": "gitlab",
+    "host": "gitlab.com",
+    "scope": "acme/group/app",
+    "title": "New",
+    "body": "Words",
+    "labels": [
+     "bug",
+     "UI"
+    ],
+    "assignees": [
+     "3",
+     "alan"
+    ]
+   },
+   "answer": {
+    "ok": {
+     "key": "10",
+     "displayKey": "#10",
+     "url": "https://gitlab.com/acme/group/app/-/issues/10"
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "api",
+      "users?username=alan"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "[{\"id\":5,\"username\":\"alan\",\"name\":\"alan Name\",\"avatar_url\":\"https://gitlab.com/a/alan.png\"}]",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues",
+      "--method",
+      "POST",
+      "--input",
+      "-",
+      "--header",
+      "Content-Type: application/json"
+     ],
+     "stdin": "{\"title\":\"New\",\"description\":\"Words\",\"labels\":\"bug,UI\",\"assignee_ids\":[3,5]}",
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "{\"iid\":10,\"title\":\"New\",\"web_url\":\"https://gitlab.com/acme/group/app/-/issues/10\",\"description\":\"Body 10.\",\"author\":{\"id\":1,\"username\":\"ada\",\"name\":\"ada Name\",\"avatar_url\":\"https://gitlab.com/a/ada.png\"},\"state\":\"opened\",\"created_at\":\"2026-03-01T10:00:00.000Z\",\"updated_at\":\"2026-03-01T10:00:00.000Z\",\"closed_at\":null,\"assignees\":[{\"id\":2,\"username\":\"bob\",\"name\":\" \",\"avatar_url\":null}],\"labels\":[{\"name\":\"bug\",\"color\":\"#eb5757\",\"description\":\" Broken \"},\"UI\",\" \"],\"user_notes_count\":3}",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "create",
+   "input": {
+    "projectId": "p1",
+    "tracker": "gitlab",
+    "host": "gitlab.com",
+    "scope": "acme/group/app",
+    "title": "New",
+    "body": "",
+    "labels": [],
+    "assignees": [
+     "nobody"
+    ]
+   },
+   "answer": {
+    "error": {
+     "_tag": "IssueOperationError",
+     "operation": "create",
+     "detail": "GitLab has no user named nobody."
+    }
+   },
+   "calls": [
+    {
+     "args": [
+      "api",
+      "users?username=nobody"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "[]",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "comment",
+   "input": {
+    "projectId": "p1",
+    "tracker": "gitlab",
+    "host": "gitlab.com",
+    "scope": "acme/group/app",
+    "key": "7",
+    "body": "Said"
+   },
+   "answer": {
+    "ok": null
+   },
+   "calls": [
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues/7/notes",
+      "--method",
+      "POST",
+      "--input",
+      "-",
+      "--header",
+      "Content-Type: application/json"
+     ],
+     "stdin": "{\"body\":\"Said\"}",
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "{\"id\":300}",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "comment",
+   "input": {
+    "projectId": "p1",
+    "tracker": "gitlab",
+    "host": "gitlab.com",
+    "scope": "acme/group/app",
+    "key": "x",
+    "body": "Said"
+   },
+   "answer": {
+    "error": {
+     "_tag": "IssueOperationError",
+     "operation": "comment",
+     "detail": "GitLab could not find the requested issue.",
+     "reason": "not-found"
+    }
+   },
+   "calls": []
+  },
+  {
+   "method": "update",
+   "input": {
+    "projectId": "p1",
+    "tracker": "gitlab",
+    "host": "gitlab.com",
+    "scope": "acme/group/app",
+    "key": "7",
+    "title": "Renamed",
+    "labels": [
+     "a",
+     "b"
+    ],
+    "assignees": [
+     "alan"
+    ]
+   },
+   "answer": {
+    "ok": null
+   },
+   "calls": [
+    {
+     "args": [
+      "api",
+      "users?username=alan"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "[{\"id\":5,\"username\":\"alan\",\"name\":\"alan Name\",\"avatar_url\":\"https://gitlab.com/a/alan.png\"}]",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues/7",
+      "--method",
+      "PUT",
+      "--input",
+      "-",
+      "--header",
+      "Content-Type: application/json"
+     ],
+     "stdin": "{\"title\":\"Renamed\",\"labels\":\"a,b\",\"assignee_ids\":[5]}",
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "{}",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "update",
+   "input": {
+    "projectId": "p1",
+    "tracker": "gitlab",
+    "host": "gitlab.com",
+    "scope": "acme/group/app",
+    "key": "7",
+    "body": "",
+    "assignees": []
+   },
+   "answer": {
+    "ok": null
+   },
+   "calls": [
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues/7",
+      "--method",
+      "PUT",
+      "--input",
+      "-",
+      "--header",
+      "Content-Type: application/json"
+     ],
+     "stdin": "{\"description\":\"\",\"assignee_ids\":[]}",
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "{}",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "setState",
+   "input": {
+    "projectId": "p1",
+    "tracker": "gitlab",
+    "host": "gitlab.com",
+    "scope": "acme/group/app",
+    "key": "7",
+    "state": "Closed"
+   },
+   "answer": {
+    "ok": null
+   },
+   "calls": [
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues/7",
+      "--method",
+      "PUT",
+      "--input",
+      "-",
+      "--header",
+      "Content-Type: application/json"
+     ],
+     "stdin": "{\"state_event\":\"close\"}",
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "{}",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "setState",
+   "input": {
+    "projectId": "p1",
+    "tracker": "gitlab",
+    "host": "gitlab.com",
+    "scope": "acme/group/app",
+    "key": "7",
+    "state": "Open"
+   },
+   "answer": {
+    "ok": null
+   },
+   "calls": [
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues/7",
+      "--method",
+      "PUT",
+      "--input",
+      "-",
+      "--header",
+      "Content-Type: application/json"
+     ],
+     "stdin": "{\"state_event\":\"reopen\"}",
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "{}",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "setState",
+   "input": {
+    "projectId": "p1",
+    "tracker": "gitlab",
+    "host": "gitlab.com",
+    "scope": "acme/group/app",
+    "key": "7",
+    "state": "Reopened"
+   },
+   "answer": {
+    "error": {
+     "_tag": "IssueOperationError",
+     "operation": "setState",
+     "detail": "A GitLab issue has no \"Reopened\" state."
+    }
+   },
+   "calls": []
+  },
+  {
+   "method": "react",
+   "input": {
+    "projectId": "p1",
+    "tracker": "gitlab",
+    "host": "gitlab.com",
+    "scope": "acme/group/app",
+    "key": "7",
+    "content": "hooray",
+    "reacted": true
+   },
+   "answer": {
+    "ok": null
+   },
+   "calls": [
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues/7/award_emoji?name=tada",
+      "--method",
+      "POST"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "{}",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "react",
+   "input": {
+    "projectId": "p1",
+    "tracker": "gitlab",
+    "host": "gitlab.com",
+    "scope": "acme/group/app",
+    "key": "7",
+    "content": "thumbs-up",
+    "reacted": false
+   },
+   "answer": {
+    "ok": null
+   },
+   "calls": [
+    {
+     "args": [
+      "api",
+      "user"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "{\"username\":\"octo\"}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues/7/award_emoji?per_page=100&page=1"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "[{\"id\":1,\"name\":\"thumbsup\",\"user\":{\"username\":\"ada\"}},{\"id\":2,\"name\":\"thumbsup\",\"user\":{\"username\":\"octo\"}},{\"id\":3,\"name\":\"tada\",\"user\":{\"username\":\"bob\"}},{\"id\":4,\"name\":\"unicorn\",\"user\":{\"username\":\"bob\"}},{\"id\":5,\"name\":\"heart\",\"user\":{\"username\":\" \"}}]",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues/7/award_emoji/2",
+      "--method",
+      "DELETE"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "{}",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "react",
+   "input": {
+    "projectId": "p1",
+    "tracker": "gitlab",
+    "host": "gitlab.com",
+    "scope": "acme/group/app",
+    "key": "7",
+    "content": "eyes",
+    "reacted": false
+   },
+   "answer": {
+    "ok": null
+   },
+   "calls": [
+    {
+     "args": [
+      "api",
+      "user"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "{\"username\":\"octo\"}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues/7/award_emoji?per_page=100&page=1"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "[{\"id\":1,\"name\":\"thumbsup\",\"user\":{\"username\":\"ada\"}},{\"id\":2,\"name\":\"thumbsup\",\"user\":{\"username\":\"octo\"}},{\"id\":3,\"name\":\"tada\",\"user\":{\"username\":\"bob\"}},{\"id\":4,\"name\":\"unicorn\",\"user\":{\"username\":\"bob\"}},{\"id\":5,\"name\":\"heart\",\"user\":{\"username\":\" \"}}]",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues/7/award_emoji?per_page=100&page=2"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "[]",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "react",
+   "input": {
+    "projectId": "p1",
+    "tracker": "gitlab",
+    "host": "gitlab.com",
+    "scope": "acme/group/app",
+    "key": "7",
+    "subjectId": "101",
+    "content": "heart",
+    "reacted": true
+   },
+   "answer": {
+    "ok": null
+   },
+   "calls": [
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues/7/notes/101/award_emoji?name=heart",
+      "--method",
+      "POST"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "{}",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "react",
+   "input": {
+    "projectId": "p1",
+    "tracker": "gitlab",
+    "host": "gitlab.com",
+    "scope": "acme/group/app",
+    "key": "7",
+    "subjectId": "101",
+    "content": "laugh",
+    "reacted": false
+   },
+   "answer": {
+    "ok": null
+   },
+   "calls": [
+    {
+     "args": [
+      "api",
+      "user"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "{\"username\":\"octo\"}",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues/7/notes/101/award_emoji?per_page=100&page=1"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "[{\"id\":9,\"name\":\"heart\",\"user\":{\"username\":\"ada\"}}]",
+      "stderr": "",
+      "code": 0
+     }
+    },
+    {
+     "args": [
+      "api",
+      "projects/acme%2Fgroup%2Fapp/issues/7/notes/101/award_emoji?per_page=100&page=2"
+     ],
+     "stdin": null,
+     "cwd": "p1",
+     "env": {
+      "GITLAB_HOST": "gitlab.com",
+      "GITLAB_TOKEN": "env-token-invented"
+     },
+     "reply": {
+      "stdout": "[]",
+      "stderr": "",
+      "code": 0
+     }
+    }
+   ]
+  },
+  {
+   "method": "react",
+   "input": {
+    "projectId": "p1",
+    "tracker": "gitlab",
+    "host": "gitlab.com",
+    "scope": "acme/group/app",
+    "key": "7",
+    "subjectId": "gid://101",
+    "content": "laugh",
+    "reacted": true
+   },
+   "answer": {
+    "error": {
+     "_tag": "IssueOperationError",
+     "operation": "react",
+     "detail": "The comment id names no GitLab note."
+    }
+   },
+   "calls": []
+  },
+  {
+   "method": "list",
+   "input": {
+    "state": "open"
+   },
+   "answer": {
+    "ok": {
+     "viewers": {},
+     "trackers": [
+      {
+       "tracker": "gitlab",
+       "host": "gitlab.com",
+       "projectCount": 1,
+       "capabilities": {
+        "create": true,
+        "edit": true,
+        "comment": true,
+        "labels": true,
+        "assignees": true,
+        "reactions": true,
+        "templates": true,
+        "linkedPullRequests": true,
+        "events": true,
+        "search": true
+       },
+       "configured": false,
+       "detail": "GitLab CLI (`glab`) is required but not available on PATH."
+      },
+      {
+       "tracker": "gitlab",
+       "host": "gitlab.example.com",
+       "projectCount": 1,
+       "capabilities": {
+        "create": true,
+        "edit": true,
+        "comment": true,
+        "labels": true,
+        "assignees": true,
+        "reactions": true,
+        "templates": true,
+        "linkedPullRequests": true,
+        "events": true,
+        "search": true
+       },
+       "configured": false,
+       "detail": "GitLab CLI (`glab`) is required but not available on PATH."
+      }
+     ],
+     "entries": [],
+     "errors": [
+      {
+       "projectId": "p1",
+       "projectTitle": "Project p1",
+       "message": "GitLab CLI (`glab`) is required but not available on PATH."
+      },
+      {
+       "projectId": "p2",
+       "projectTitle": "Project p2",
+       "message": "GitLab CLI (`glab`) is required but not available on PATH."
+      }
+     ],
+     "nextCursors": {},
+     "scopes": [
+      {
+       "projectId": "p1",
+       "tracker": "gitlab",
+       "host": "gitlab.com",
+       "scope": "acme/group/app"
+      },
+      {
+       "projectId": "p2",
+       "tracker": "gitlab",
+       "host": "gitlab.example.com",
+       "scope": "team/tool"
+      }
+     ]
+    }
+   },
+   "calls": [],
+   "missing": true
+  },
+  {
+   "method": "detail",
+   "input": {
+    "projectId": "p2",
+    "tracker": "gitlab",
+    "host": "gitlab.example.com",
+    "scope": "team/tool",
+    "key": "2",
+    "refresh": true
+   },
+   "answer": {
+    "error": {
+     "_tag": "IssueUnavailableError",
+     "reason": "tool-missing",
+     "tracker": "gitlab"
+    }
+   },
+   "calls": [],
+   "missing": true
+  }
+ ]
+}

@@ -6,7 +6,7 @@ commits passed on a `ci/` branch first. Test a commit with `~/talia-restart/bin/
 A run is seven jobs, three of them on `main` (what saves the caches; the rest passed on `ci/` before);
 the organisation has twenty at once.
 On `ci-ui/**` only the walk and `parity` run: lint and the tests of that commit run on the developer's machine
-(`~/talia-restart/bin/final`). A test or scenario that fails is tried once more and named as `FLAKY`.
+(`~/talia-restart/bin/final`). A test, scenario or walk step that fails is tried once more and named as `FLAKY`.
 
 | job | what | warm | cold |
 | --- | ---- | ---- | ---- |
