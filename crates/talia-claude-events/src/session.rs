@@ -260,6 +260,14 @@ impl ClaudeEvents {
     }
 
     /// The live process.
+    /// Servers were still starting when they were asked about: the next result
+    /// asks again.
+    pub fn check_mcp_again(&mut self, process: ProcessId) {
+        if let Some(live) = self.process.as_mut().filter(|live| live.id == process) {
+            live.check_mcp = true;
+        }
+    }
+
     pub fn live_process(&self) -> Option<ProcessId> {
         self.process.as_ref().map(|process| process.id)
     }

@@ -11,6 +11,7 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+rusqlite.workspace = true
 async-trait.workspace = true
 axum.workspace = true
 futures-util.workspace = true
@@ -36,6 +37,7 @@ talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
 talia-prims = { path = "../talia-prims" }
 talia-shell = { path = "../talia-shell" }
+talia-store = { path = "../talia-store" }
 talia-vcs = { path = "../talia-vcs" }
 thiserror.workspace = true
 tokio.workspace = true

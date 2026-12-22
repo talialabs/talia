@@ -190,3 +190,83 @@ async fn after_a_launch_failed_the_next_message_waits() {
     drop(path);
     server.stop().await;
 }
+
+/// `t3_worktree_handoff`: the agent moves its own thread, the move ends its
+/// turn, and the thread goes on in the new worktree. What was not committed in
+/// the project's folder stays there.
+#[tokio::test]
+async fn an_agent_moves_its_thread_into_a_worktree() {
+    let home = Home::new();
+    use_fake_claude(&home);
+    make_repository(&home);
+    let project = home.project();
+    std::fs::write(project.join("one.txt"), "changed\n").expect("a file");
+    std::fs::write(project.join("new.txt"), "new\n").expect("a file");
+    let server = Server::start(&home).await;
+    let mut path = Steps {
+        client: Client::connect(&server).await,
+        home: &home,
+        server: &server,
+    };
+    path.create_project_and_thread().await;
+    let mut watch = Watch::open(&home, &mut path.client).await;
+
+    path.send("first", r#"call t3_worktree_handoff {"branch":"moved"}"#)
+        .await;
+    let follow_up = format!("run:thread:{THREAD}:ordinal:2");
+    let end = watch.ended(&mut path.client, &follow_up).await;
+    assert_eq!(end, "completed", "{}", path.trouble());
+
+    let stored = Stored::read(&home);
+    let all = |kind: &'static str| stored.events.iter().filter(move |event| event.0 == kind);
+    let moved = all("thread.metadata-updated")
+        .filter_map(|(_, payload)| payload["worktreePath"].as_str())
+        .next_back()
+        .unwrap_or_else(|| panic!("the thread did not move:\n{}", path.trouble()));
+    assert_eq!(
+        git(Path::new(moved), &["branch", "--show-current"]),
+        "moved"
+    );
+    let resumed = all("message.updated").any(|(_, payload)| {
+        let text = payload["text"].as_str().unwrap_or_default();
+        payload["runId"] == follow_up && text.starts_with("Handoff succeeded.")
+    });
+    assert!(resumed, "{}", path.trouble());
+    let attached: Vec<&str> = all("provider-session.attached")
+        .filter_map(|(_, payload)| payload["cwd"].as_str())
+        .collect();
+    assert_eq!(attached.last(), Some(&moved), "{}", path.trouble());
+    let read = |file: &str| std::fs::read_to_string(project.join(file)).expect("a file");
+    assert_eq!(read("one.txt"), "changed\n");
+    assert_eq!(read("new.txt"), "new\n");
+    // The agent goes on with its own conversation: its transcript went along.
+    let sessions = home.path().join("home/.claude/sessions.jsonl");
+    let started = std::fs::read_to_string(sessions).expect("the sessions");
+    let again = started.lines().last().unwrap_or_default();
+    assert!(again.contains("--resume"), "{started}");
+
+    // The other two tools, from the worktree.
+    for (name, call) in [
+        ("status", "call t3_worktree_status {}"),
+        ("list", "call t3_worktree_list {\"refKind\":\"local\"}"),
+    ] {
+        let run = path.send(name, call).await;
+        let end = watch.ended(&mut path.client, &run).await;
+        assert_eq!(end, "completed", "{}", path.trouble());
+    }
+    let stored = Stored::read(&home);
+    let said: String = stored
+        .events
+        .iter()
+        .filter(|(kind, payload)| kind == "message.updated" && payload["role"] == "assistant")
+        .filter_map(|(_, payload)| payload["text"].as_str())
+        .collect();
+    assert!(
+        said.contains(r#""attached":true,"worktreePath":"#),
+        "{said}"
+    );
+    assert!(said.contains(r#""name":"moved""#), "{said}");
+    assert!(said.contains(r#""name":"main""#), "{said}");
+    drop(path);
+    server.stop().await;
+}

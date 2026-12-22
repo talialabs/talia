@@ -1,6 +1,7 @@
 //! The thread tools (`OrchestratorMcpService`).
 
 mod configure;
+mod interrupt;
 mod item;
 mod launch;
 pub(super) mod links;
@@ -8,7 +9,9 @@ mod list;
 mod organize;
 mod read;
 mod rows;
+mod search;
 mod send;
+mod update;
 mod wait;
 
 use std::sync::Arc;
@@ -81,4 +84,17 @@ pub(super) fn register(app: &mut Registry, services: &Arc<Services>) {
         providers: app.wants(),
     };
     add_tool(app, "t3_thread_configure", configure);
+    let search = search::Search {
+        services: Arc::clone(services),
+        search: app.wants(),
+    };
+    add_tool(app, "t3_thread_search", search);
+    let update = update::Update {
+        services: Arc::clone(services),
+    };
+    add_tool(app, "t3_thread_update", update);
+    let interrupt = interrupt::Interrupt {
+        services: Arc::clone(services),
+    };
+    add_tool(app, "t3_thread_interrupt", interrupt);
 }

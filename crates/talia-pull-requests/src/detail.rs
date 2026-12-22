@@ -332,6 +332,12 @@ impl Listing {
 
     /// The repository a reference made from a project names
     /// (`requireProject`).
+    /// The host of the repository `input` names among the project's.
+    pub(crate) async fn host_of(&self, input: &Value) -> Option<String> {
+        let found = self.addressed(input).await.ok()?;
+        Some(found.host)
+    }
+
     pub(crate) async fn addressed(&self, input: &Value) -> Result<Repository, Value> {
         let of_project = json!({ "projectId": input["projectId"] });
         let (supported, unimplemented) = self.repositories(&of_project).await?;

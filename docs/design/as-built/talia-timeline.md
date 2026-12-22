@@ -13,9 +13,13 @@ One thread as a client reads it. Upstream: `ProjectionStore.ts` (reads),
 - `bounded.rs`, `paging.rs`: the bounded projection, page selection, cursors.
 - `response.rs`: `bounded_snapshot` and `full_snapshot`, the encoded items.
 - `history.rs`: one page of the history before a cursor. It reads every item,
-  run and attempt of the thread; upstream reads an index and then the page's
-  payloads. A jump more than 1,000 rows up (`detach=1`) gets the page around
-  its target alone (`readDetachedHistoryPage`).
+  run and attempt of the thread, but a command only by its columns
+  (`records::item_index`); the commands of the page are then read in full.
+  What commands printed is most of a long thread's bytes, and reading all of it
+  from a disk that no longer had it cached took 1.5 s on a shared machine.
+  Upstream reads an index of all rows and then the page's payloads; the other
+  item types are still read in full here. A jump more than 1,000 rows up
+  (`detach=1`) gets the page around its target alone (`readDetachedHistoryPage`).
 - `detail.rs`: one item as it is when opened (`getTurnItem`): bodies bounded
   at 256 KiB, and the command of an old background notice found again.
 - `transcript.rs`: the whole thread as a file for another one

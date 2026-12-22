@@ -1,0 +1,211 @@
+//! `pullRequests.listStats`: the line counts of rows already listed, asked of
+//! GitHub apart from the listing because they cost the most of all on it.
+
+use std::collections::BTreeMap;
+use std::fmt::Write;
+
+use serde_json::{Map, Value, json};
+
+use crate::github::{Context, GraphQlRequest, Problem};
+use crate::list::{Listing, Repository, lock};
+
+const HELD_MS: i64 = 60_000;
+const HELD: usize = 2_048;
+/// How many pull requests one query names.
+const PER_REQUEST: usize = 25;
+
+/// One pull request to ask GitHub about, and the projects that show it.
+struct Wanted {
+    name: String,
+    number: u64,
+    projects: Vec<Repository>,
+}
+
+fn text<'a>(input: &'a Value, key: &str) -> &'a str {
+    talia_prims::js::trim(input[key].as_str().unwrap_or_default())
+}
+
+fn key(reference: &Value) -> String {
+    format!(
+        "{} {} {} {}",
+        text(reference, "projectId"),
+        text(reference, "host").to_lowercase(),
+        text(reference, "repository").to_lowercase(),
+        reference["number"],
+    )
+}
+
+impl Listing {
+    pub async fn list_stats(&self, input: &Value) -> Result<Value, Value> {
+        let refs = input["refs"].as_array().map_or(&[][..], Vec::as_slice);
+        let now = self.clock.now_millis();
+        let mut stats = Vec::new();
+        // Upstream asks in the order of the references' names.
+        let mut missing = BTreeMap::new();
+        {
+            let held = lock(&self.counts);
+            for reference in refs {
+                let key = key(reference);
+                match held.get(&key) {
+                    Some((at, stat)) if now - at < HELD_MS => stats.push(stat.clone()),
+                    _ => {
+                        missing.insert(key, reference);
+                    }
+                }
+            }
+        }
+        if missing.is_empty() {
+            return Ok(json!({ "stats": stats }));
+        }
+
+        let mut projects: BTreeMap<&str, Vec<Repository>> = BTreeMap::new();
+        for reference in missing.values() {
+            let project = text(reference, "projectId");
+            if !projects.contains_key(project) {
+                let of_project = json!({ "projectId": project });
+                let (supported, _) = self.repositories(&of_project).await?;
+                projects.insert(project, supported);
+            }
+        }
+        // By host, which has the login that asks.
+        let mut hosts: Vec<(String, Vec<Wanted>)> = Vec::new();
+        for reference in missing.values() {
+            let repository = text(reference, "repository");
+            let host = text(reference, "host").to_lowercase();
+            let number = reference["number"].as_u64().unwrap_or_default();
+            let found = projects
+                .get(text(reference, "projectId"))
+                .and_then(|supported| {
+                    supported.iter().find(|own| {
+                        own.name.eq_ignore_ascii_case(repository)
+                            && (host.is_empty() || own.host == host)
+                    })
+                });
+            let Some(own) = found else {
+                continue;
+            };
+            let at = match hosts.iter().position(|(held, _)| *held == own.host) {
+                Some(at) => at,
+                None => {
+                    hosts.push((own.host.clone(), Vec::new()));
+                    hosts.len() - 1
+                }
+            };
+            let wanted = &mut hosts[at].1;
+            match wanted
+                .iter_mut()
+                .find(|row| row.number == number && row.name.eq_ignore_ascii_case(&own.name))
+            {
+                Some(row) if row.projects.iter().any(|p| p.project_id == own.project_id) => {}
+                Some(row) => row.projects.push(own.clone()),
+                None => wanted.push(Wanted {
+                    name: own.name.clone(),
+                    number,
+                    projects: vec![own.clone()],
+                }),
+            }
+        }
+
+        let mut found = Vec::new();
+        for (host, wanted) in &hosts {
+            // A host that cannot be read leaves its rows without counts.
+            found.extend(self.counted(host, wanted).await.unwrap_or_default());
+        }
+        {
+            let mut held = lock(&self.counts);
+            for (key, reference) in &missing {
+                let of_reference = |stat: &&Value| {
+                    stat["projectId"] == reference["projectId"]
+                        && stat["number"] == reference["number"]
+                        && text(stat, "repository")
+                            .eq_ignore_ascii_case(text(reference, "repository"))
+                        && (text(reference, "host").is_empty()
+                            || text(stat, "host").eq_ignore_ascii_case(text(reference, "host")))
+                };
+                if let Some(stat) = found.iter().find(of_reference) {
+                    if held.len() >= HELD {
+                        held.clear();
+                    }
+                    held.insert(key.clone(), (now, stat.clone()));
+                }
+            }
+        }
+        stats.extend(found);
+        Ok(json!({ "stats": stats }))
+    }
+
+    /// The counts of one host's rows, or nothing when it could not be asked.
+    async fn counted(&self, host: &str, wanted: &[Wanted]) -> Option<Vec<Value>> {
+        let mut stats = Vec::new();
+        for some in wanted.chunks(PER_REQUEST) {
+            let (query, variables) = query(some)?;
+            let request = GraphQlRequest {
+                query,
+                operation_name: "PullRequestStats".to_owned(),
+                variables,
+                max_bytes: None,
+                timeout: None,
+            };
+            let context = Context::new(host, "listPullRequestStats").interactive(true);
+            let answer = self.github.graphql(&context, request).await.ok()?;
+            // A pull request that is gone leaves only its own row out.
+            if !answer.problems.iter().all(gone) {
+                return None;
+            }
+            for (at, row) in some.iter().enumerate() {
+                let pull = &answer.data[format!("_{at}_repository")]["pullRequest"];
+                if pull.is_null() {
+                    continue;
+                }
+                stats.extend(row.projects.iter().map(|project| {
+                    json!({
+                        "projectId": project.project_id,
+                        "host": project.host,
+                        "repository": project.name,
+                        "number": row.number,
+                        "additions": pull["additions"],
+                        "deletions": pull["deletions"],
+                    })
+                }));
+            }
+        }
+        Some(stats)
+    }
+}
+
+/// Whether the problem says one aliased pull request, or its repository, is
+/// not there.
+fn gone(problem: &Problem) -> bool {
+    let path = problem.path.as_deref().unwrap_or_default();
+    let aliased = path
+        .first()
+        .and_then(Value::as_str)
+        .is_some_and(|alias| alias.starts_with('_') && alias.ends_with("_repository"));
+    problem.kind.as_deref() == Some("NOT_FOUND")
+        && aliased
+        && (path.len() == 1 || (path.len() == 2 && path[1] == "pullRequest"))
+}
+
+/// One query for several pull requests, each under an alias, as upstream's
+/// GraphQL client writes it.
+fn query(wanted: &[Wanted]) -> Option<(String, Value)> {
+    let mut declared = String::new();
+    let mut fields = String::new();
+    let mut variables = Map::new();
+    for (at, row) in wanted.iter().enumerate() {
+        let (owner, name) = row.name.split_once('/')?;
+        let _ = write!(
+            declared,
+            "$_{at}_owner:String!$_{at}_name:String!$_{at}_number:Int!"
+        );
+        let _ = write!(
+            fields,
+            "_{at}_repository:repository(owner:$_{at}_owner name:$_{at}_name){{pullRequest(number:$_{at}_number){{additions deletions}}}}"
+        );
+        variables.insert(format!("_{at}_owner"), json!(owner));
+        variables.insert(format!("_{at}_name"), json!(name));
+        variables.insert(format!("_{at}_number"), json!(row.number));
+    }
+    let query = format!("query PullRequestStats({declared}){{rateLimit{{cost}} {fields}}}");
+    Some((query, Value::Object(variables)))
+}

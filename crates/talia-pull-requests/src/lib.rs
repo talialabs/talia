@@ -3,6 +3,7 @@
 
 mod act;
 mod activity;
+mod around;
 mod branch;
 mod clone;
 mod detail;
@@ -11,18 +12,22 @@ mod discovery;
 mod feature;
 pub mod github;
 mod http;
+mod linked;
 mod links;
 mod list;
 mod remote;
 mod repository;
 mod settlement;
+mod stats;
 mod summary;
 mod talk;
+mod viewed;
 
 pub use branch::BranchLookup;
 pub use clone::Repositories;
 pub use discovery::Discovery;
 pub use feature::PullRequestsFeature;
+pub use linked::linked_threads;
 pub use links::PullRequestCommands;
 pub use list::Listing;
 pub use repository::Locator;

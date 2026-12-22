@@ -146,7 +146,7 @@ impl Services {
         if arguments.get("untilDelegatedWorkSettled") == Some(&Value::Bool(true)) {
             return Err(refused(
                 "invalid_request",
-                "untilDelegatedWorkSettled is not built on this server yet.".to_owned(),
+                "untilDelegatedWorkSettled is not built on this server yet. Call again without untilDelegatedWorkSettled.".to_owned(),
             ));
         }
         let run_id = id_argument(arguments, "runId");
