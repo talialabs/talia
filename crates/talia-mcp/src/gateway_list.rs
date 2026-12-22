@@ -4,6 +4,7 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use futures_util::stream::{self, StreamExt};
 use serde_json::Value;
@@ -16,6 +17,7 @@ use talia_contracts_rpc::{
 use talia_kernel::{Env, SettingsReader};
 use talia_model::ServerSettings;
 use talia_prims::collate::locale_compare;
+use talia_prims::timeout;
 use talia_provider::{McpServer, McpTools};
 
 use crate::agent_tools;
@@ -26,6 +28,9 @@ use crate::sign_ins::McpSignIns;
 
 /// How many servers are asked at once.
 const AT_ONCE: usize = 4;
+/// How long a server may take to say whether it takes a sign-in before the
+/// page shows it as not reached.
+const STATUS_WAIT: Duration = Duration::from_secs(10);
 
 pub(crate) struct GatewayList {
     pub(crate) env: talia_app::Need<Env>,
@@ -38,9 +43,32 @@ pub(crate) struct GatewayList {
 }
 
 /// A server as the settings have it, and with what its `${NAME}` stand for.
-struct Configured {
-    saved: McpServer,
-    expanded: McpServer,
+pub(crate) struct Configured {
+    pub(crate) saved: McpServer,
+    pub(crate) expanded: McpServer,
+}
+
+/// Why the gateway can't serve a server (`unavailableReason`).
+pub(crate) fn unavailable(
+    server: &McpServer,
+    switched_on: bool,
+    enabled: bool,
+) -> Option<McpGatewayUnavailableReason> {
+    let url = match &server.transport {
+        McpServerTransport::McpHttpTransport(http) => &http.url,
+        McpServerTransport::McpStdioTransport(_) => {
+            return Some(McpGatewayUnavailableReason::RunsLocally);
+        }
+    };
+    if !switched_on {
+        Some(McpGatewayUnavailableReason::TurnedOff)
+    } else if outbound::destination(url).is_none() {
+        Some(McpGatewayUnavailableReason::InsecureAddress)
+    } else if enabled {
+        None
+    } else {
+        Some(McpGatewayUnavailableReason::LabsOff)
+    }
 }
 
 pub(crate) async fn rpc(list: Arc<GatewayList>, request: RpcRequest) -> Result<Value, RpcError> {
@@ -67,6 +95,12 @@ impl GatewayList {
             None => Vec::new(),
         };
         let found = stream::iter(configured.into_iter().map(|server| async move {
+            if matches!(
+                server.expanded.transport,
+                McpServerTransport::McpHttpTransport(_)
+            ) {
+                self.kept(&server.expanded).await;
+            }
             let icon = self.icon(&server.expanded).await?;
             let name = TrimmedNonEmptyString::try_from(server.saved.name).ok()?;
             Some((name, icon))
@@ -76,6 +110,22 @@ impl GatewayList {
         .collect()
         .await;
         McpServerIcons { icons: found }
+    }
+
+    /// Whether a sign-in was held for the server, and whether it still is. One
+    /// that is held is asked for its token, which renews it when due and keeps
+    /// it renewed from then on: after a restart nothing else does until an agent
+    /// calls the server (`iconOf`).
+    async fn kept(&self, server: &McpServer) -> (bool, bool) {
+        let Some(sign_ins) = self.sign_ins.get() else {
+            return (false, false);
+        };
+        if !sign_ins.holds_token(server).await {
+            return (false, false);
+        }
+        sign_ins.access_token(server, None).await;
+        // The server can turn out to have revoked it.
+        (true, sign_ins.holds_token(server).await)
     }
 
     async fn icon(&self, server: &McpServer) -> Option<String> {
@@ -122,7 +172,7 @@ impl GatewayList {
 
     /// The servers this scope defines itself, by name. One whose variable is
     /// not set keeps its references.
-    async fn configured(
+    pub(crate) async fn configured(
         &self,
         settings: &ServerSettings,
         project: Option<&str>,
@@ -151,6 +201,12 @@ impl GatewayList {
                 .collect(),
         };
         saved.sort_by(|left, right| locale_compare(&left.name, &right.name));
+        self.expanded(saved).await
+    }
+
+    /// The servers with their `${NAME}` references filled in as a session
+    /// would, so that a sign-in is for the address agents reach.
+    pub(crate) async fn expanded(&self, saved: Vec<McpServer>) -> Vec<Configured> {
         let tools = McpTools {
             servers: saved,
             disabled_skills: Vec::new(),
@@ -190,36 +246,43 @@ impl GatewayList {
             McpServerTransport::McpStdioTransport(_) => None,
         };
         let destination = url.as_deref().and_then(outbound::destination);
-        let unavailable = match (&url, &destination) {
-            (None, _) => Some(McpGatewayUnavailableReason::RunsLocally),
-            _ if !switched_on => Some(McpGatewayUnavailableReason::TurnedOff),
-            (_, None) => Some(McpGatewayUnavailableReason::InsecureAddress),
-            _ if enabled => None,
-            _ => Some(McpGatewayUnavailableReason::LabsOff),
-        };
+        let unavailable = unavailable(&server.expanded, switched_on, enabled);
         let sign_ins = self.sign_ins.get();
         // A grant that is held is a sign-in, through any outage; only without
         // one is the server asked.
-        let holds = match (sign_ins, &url) {
-            (Some(sign_ins), Some(_)) => sign_ins.holds_token(&server.expanded).await,
-            _ => false,
+        let (held, holds) = match &url {
+            Some(_) => self.kept(&server.expanded).await,
+            None => (false, false),
         };
         let mut reach = None;
         let sign_in = if holds {
             McpGatewayServerSignIn::SignedIn
+        } else if held {
+            McpGatewayServerSignIn::SignedOut
         } else if let Some(destination) = &destination {
-            let offered = match sign_ins {
-                Some(sign_ins) => sign_ins.offers_sign_in(&server.expanded).await,
-                None => false,
+            let clock = Arc::clone(&self.env.get().clock);
+            let asked = async {
+                if let Some(sign_ins) = sign_ins
+                    && sign_ins.offers_sign_in(&server.expanded).await
+                {
+                    return None;
+                }
+                Some(self.outbound.reach(destination, &clock).await)
             };
-            if offered {
-                McpGatewayServerSignIn::SignedOut
-            } else {
-                let clock = Arc::clone(&self.env.get().clock);
-                reach = Some(self.outbound.reach(destination, &clock).await);
-                match reach {
-                    Some(Reach::Answered) => McpGatewayServerSignIn::NoSignIn,
-                    _ => McpGatewayServerSignIn::Unreachable,
+            // Too slow to answer reads the same as no answer.
+            let asked = timeout(&*clock, STATUS_WAIT, asked).await;
+            match asked {
+                Some(None) => McpGatewayServerSignIn::SignedOut,
+                Some(Some(Reach::Answered)) => {
+                    reach = Some(Reach::Answered);
+                    McpGatewayServerSignIn::NoSignIn
+                }
+                unanswered => {
+                    reach = unanswered.flatten();
+                    if let Some(sign_ins) = sign_ins {
+                        sign_ins.unanswered(&server.expanded);
+                    }
+                    McpGatewayServerSignIn::Unreachable
                 }
             }
         } else {
