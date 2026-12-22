@@ -370,6 +370,9 @@ fn compare_files(place: &Place, names: &Names, cwd: &Path, answer: &Value, what:
     if what.starts_with("restore_with_a_locked_index") {
         // Upstream leaves the snapshot, though nothing was changed.
         expected = expected.map(|text| {
+            let parts = text.split("\n== ");
+            let parts = parts.filter(|part| !part.lines().next().unwrap().ends_with("/pre-rewind"));
+            let text = parts.collect::<Vec<_>>().join("\n== ");
             let lines = text.split_inclusive('\n');
             lines
                 .filter(|line| !line.contains("/pre-rewind "))
