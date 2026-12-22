@@ -107,6 +107,8 @@ fn main() -> ExitCode {
             return ExitCode::from(1);
         }
     };
+    // Before the first thread starts.
+    talia_memory::give_back_freed();
     start_log(&options, &version);
     let runtime = match tokio::runtime::Builder::new_multi_thread()
         .enable_all()
