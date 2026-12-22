@@ -3,7 +3,6 @@
 //! folder. New worktrees are refused. It also writes the thread's title
 //! ([`title`]), which upstream does beside it.
 
-mod attachments;
 mod error;
 mod intake;
 mod launch;

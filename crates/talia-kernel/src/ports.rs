@@ -92,7 +92,7 @@ pub struct CommandPass(pub Option<OwnedMutexGuard<()>>);
 /// call is carried out (`ThreadMessageIntake.dispatchCommand`,
 /// `ThreadManagementService.dispatch`, `prepared-run.retry` in `ws.ts:3219`).
 /// Without it the engine dispatches the command as it is and refuses the ones
-/// with files. Always `wants`. `talia-launch`.
+/// with files. Always `wants`. `talia-web` (`IntakeFeature`).
 #[async_trait]
 pub trait CommandIntake: Send + Sync {
     async fn dispatch(

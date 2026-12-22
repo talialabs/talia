@@ -4,8 +4,8 @@
 use serde_json::{Value, json};
 use talia_contracts::OrchestrationV2ThreadLaunchInput as LaunchInput;
 use talia_kernel::{DispatchError, cause};
+use talia_web::claims;
 
-use crate::attachments;
 use crate::error::{LaunchError, Underlying};
 use crate::launch::Launcher;
 
@@ -19,8 +19,8 @@ impl Launcher {
             .iter()
             .map(|attachment| json!(attachment))
             .collect();
-        attachments::check_limits(&sent).map_err(LaunchError::Attachment)?;
-        if !sent.iter().any(attachments::is_pending) {
+        claims::check_limits(&sent).map_err(LaunchError::Attachment)?;
+        if !sent.iter().any(claims::is_pending) {
             return self.run(input).await;
         }
         let Some(thread_id) = input.thread_id.clone().flatten() else {
@@ -31,7 +31,7 @@ impl Launcher {
         let services = self.services();
         let directory = services.options.get().state_dir.join("attachments");
         let uuids = &services.env.get().uuids;
-        let claimed = attachments::claim(&directory, thread_id.as_str(), &sent, uuids.as_ref())
+        let claimed = claims::claim(&directory, thread_id.as_str(), &sent, uuids.as_ref())
             .await
             .map_err(LaunchError::Attachment)?;
 
@@ -51,9 +51,9 @@ impl Launcher {
                     .flatten()
                     .cloned()
                     .collect();
-                attachments::release_unused(&directory, &claimed.paths, &accepted).await;
+                claims::release_unused(&directory, &claimed.paths, &accepted).await;
             }
-            Err(error) if not_accepted(error) => attachments::release(&claimed.paths).await,
+            Err(error) if not_accepted(error) => claims::release(&claimed.paths).await,
             // The message may have been committed with these files.
             Err(_) => {}
         }
@@ -70,7 +70,7 @@ fn rewrite(
     message.attachments = serde_json::from_value(json!(claimed)).map_err(broken)?;
     if let Some(context) = message.context.as_mut().and_then(Option::as_mut) {
         let mut value = json!(context);
-        attachments::remap_context(&mut value, sent, claimed);
+        claims::remap_context(&mut value, sent, claimed);
         *context = serde_json::from_value(value).map_err(broken)?;
     }
     Ok(())
