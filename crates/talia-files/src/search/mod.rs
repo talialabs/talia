@@ -2,11 +2,15 @@
 //! made at the first request, shared while it is being made, dropped after a
 //! quarter of an hour without use (`WorkspaceEntries.ts`).
 
+mod contents;
 mod finder;
+mod git_grep;
 mod glob;
+mod grep_query;
 mod ignore_file;
 mod index;
 mod query;
+mod ranges;
 mod results;
 mod symlinks;
 
@@ -17,6 +21,8 @@ use std::time::Duration;
 use talia_prims::Clock;
 use tokio::sync::watch;
 
+pub(crate) use contents::ContentResult;
+pub(crate) use grep_query::ContentQuery;
 pub(crate) use index::{Index, IndexError, blocking};
 pub(crate) use results::{Entry, Kind, Listing};
 

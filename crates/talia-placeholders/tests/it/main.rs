@@ -124,7 +124,6 @@ async fn every_answer_names_a_method_of_the_contract() {
         .keys()
         .chain(recorded()["streams"].as_object().expect("streams").keys())
         .map(String::as_str)
-        .chain(["projects.searchContents"])
     {
         assert!(known.iter().any(|name| name == method), "{method}");
         assert!(app.rpc.kind(method).is_some(), "{method} has no answer");
