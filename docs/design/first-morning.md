@@ -26,6 +26,9 @@ How bad: **blocks** work, **annoying**, **cosmetic**.
 | 11 | The app offered no side chat, `/clear` was Claude's own, no "Turn into project", no price of one's own, and more. | A server names in its descriptor what it can do (`capabilities`); talia named 17 of about 75. | blocks what is hidden | see "Capabilities" |
 | 12 | "Enjoying T3 Code? Star on GitHub" after some minutes; the button's method is not built. | Asks too, unless the account has starred it. | cosmetic | fixed: the placeholder says it is starred |
 | 13 | Claude calls `html_preview` before `html_render`, as the instructions say, and is told that no headless browser is available. The picture then comes anyway. | Has a browser of its own. | cosmetic | open (talia-mcp) |
+| 14 | Pull request, Artifacts: "Could not load artifacts"; "Retry stack lookup" on every pull request; a warning sign beside "viewed" | `pullRequests.artifacts`, `.stack`, `.filesViewed` were missing in that build | annoying | talia-pull-requests has `filesViewed`, builds the other two |
+| 15 | Claude's `t3_thread_wait` with `untilDelegatedWorkSettled` fails: "is not built on this server yet" | the flag is refused | cosmetic: Claude tries it first, then waits without it | open, talia-mcp |
+| 16 | The pull requests page stays empty after a project with pull requests is added, until "Refresh" | the app shows the answer it had; `pullRequests.subscribeRefreshes` is silent | cosmetic; seen once, not compared with upstream | open |
 
 ## Capabilities
 
@@ -42,8 +45,8 @@ Left out:
 
 | Capability | Why |
 |---|---|
-| `threadForceStop`, `triage`, `agentFeedback`, `hostPressure`, `issues` and its kin, `issueTrackerAccounts`, `serverBrowser`, `htmlPreviewTheme`, `localServerStop`, `previewTunnelSetting`, `projectCloneTracking`, `npmReleaseLookup`, `secretSourceCheck`, `otlpEndpointCheck`, `voice…`, `cloudVoiceTranscription`, `environmentThemes`, `usageLimitSources`, `serverSelfUpdate…`, `storageCleanup…`, `databaseStorage`, `peerLinks` and its kin, `threadHandoffBlocked`, `linkThreadStream` and the other `link…`, `threadImport`, `mcp…` | the method or the work behind it is not built |
-| `pullRequests`, `pullRequestChecks`, `threadPullRequests`, `threadPullRequestLinking`, `threadPullRequestWatch`, `pullRequestStackActions`, `linkedThreadRefreshes` | `talia-pull-requests` is being built and announces them itself |
+| `triage`, `agentFeedback`, `hostPressure`, `issues` and its kin, `issueTrackerAccounts`, `serverBrowser`, `htmlPreviewTheme`, `localServerStop`, `previewTunnelSetting`, `projectCloneTracking`, `npmReleaseLookup`, `secretSourceCheck`, `otlpEndpointCheck`, `voice…`, `cloudVoiceTranscription`, `environmentThemes`, `usageLimitSources`, `serverSelfUpdate…`, `storageCleanup…`, `databaseStorage`, `peerLinks` and its kin, `threadHandoffBlocked`, `linkThreadStream` and the other `link…`, `threadImport`, `mcp…` | the method or the work behind it is not built |
+| `pullRequestChecks`, `threadPullRequests`, `threadPullRequestLinking`, `threadPullRequestWatch`, `pullRequestStackActions`, `linkedThreadRefreshes` | `talia-pull-requests` is being built and announces them itself |
 | `threadRestartContinuation` | belongs to talia-recovery, whose work on it goes on; no web app reads it |
 | `ignoredFileListing`, `ignoredFileSearch` | built, but only used by "Add project to another machine", which needs a second linked server |
 | `textGeneratorUpdates`, `agentMcpServerUpdates`, `worktreesDirectory`, `projectWorktreeCleanup`, `settledWorktreeCleanup` | the setting is stored, nothing here acts on it (or not proven) |
@@ -77,7 +80,15 @@ Left out:
   to its top, find in thread), which goes on with its session; the threads that were running, asking, in a worktree and in
   a deleted worktree each take a message. A home with sessions of the real Claude: they remember.
 - A Claude that no longer answers at all (stopped with SIGSTOP): Stop ends it within 10 s and the thread
-  takes the next message, so nobody misses `threadForceStop`.
+  takes the next message. `threadForceStop` is announced since; its button comes only after 15 s
+  without an answer, as upstream's, and Claude is ended before that, so I never saw it.
+- Third round (`bf0e42d7`), both web apps. Pull requests, with the recorded answers of
+  `talia-pull-requests` behind a fake GitHub: list, detail, checks, conversation, timeline, diff, "Ask a
+  question", close question; a refused approval or comment says why; signed out it is an empty page.
+  Create PR asks nothing: it pushes and creates at once, with a title and text by Claude.
+- Third round, Claude's own tools asked for in plain words: a thread in a worktree from `origin/main` or a
+  local branch with a chosen model, a message to it and its answer, settle, list, a scheduled task made,
+  listed and deleted.
 
 ## Not checked
 
