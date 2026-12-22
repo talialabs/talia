@@ -1,1 +1,5 @@
-//! Tests of talia-devices against what upstream answers.
+//! Tests of talia-devices against what upstream answers on the same faked
+//! machines. `tests/upstream/regenerate.sh` records the answers.
+
+mod fakes;
+mod panel;

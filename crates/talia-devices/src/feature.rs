@@ -20,7 +20,7 @@ use crate::env::{HostEnv, Os};
 use crate::error::DeviceError;
 use crate::host::{DeviceHost, OpenContext};
 use crate::http::Http;
-use crate::local::{LocalConfig, LocalHost, reserve_loopback_port};
+use crate::local::{LocalConfig, LocalHost, PortSource, reserve_loopback_port};
 use crate::service::{Deps, DeviceService, LocalInstaller};
 use crate::settings::{Flags, Settings};
 use crate::toolchain::Tool;
@@ -52,6 +52,8 @@ impl Settings for Switches {
 
 struct Needs {
     vars: BTreeMap<OsString, OsString>,
+    os: Os,
+    ports: PortSource,
     options: Need<ServerOptions>,
     env: Need<Env>,
     settings: Need<dyn SettingsReader>,
@@ -73,7 +75,7 @@ impl Devices {
                 let needs = &self.needs;
                 let options = needs.options.get();
                 let env = HostEnv {
-                    os: Os::current(),
+                    os: needs.os,
                     vars: needs.vars.clone(),
                     cwd: options.cwd.clone(),
                 };
@@ -82,7 +84,7 @@ impl Devices {
                         env: env.clone(),
                         base_dir: options.base_dir.clone(),
                         state_dir: options.state_dir.clone(),
-                        ports: Arc::new(reserve_loopback_port),
+                        ports: needs.ports.clone(),
                     },
                     Http::default(),
                 ));
@@ -109,12 +111,18 @@ impl Devices {
 pub struct DeviceFeature {
     /// The server's environment, where the device tools are looked for.
     pub environment: Vec<(OsString, OsString)>,
+    /// What this machine runs, which decides what it can simulate.
+    pub os: Os,
+    /// The port the device hub is told to listen on.
+    pub ports: PortSource,
 }
 
 impl Default for DeviceFeature {
     fn default() -> Self {
         Self {
             environment: std::env::vars_os().collect(),
+            os: Os::current(),
+            ports: Arc::new(reserve_loopback_port),
         }
     }
 }
@@ -217,6 +225,8 @@ impl Feature for DeviceFeature {
         let devices = Devices {
             needs: Arc::new(Needs {
                 vars: self.environment.iter().cloned().collect(),
+                os: self.os,
+                ports: self.ports.clone(),
                 options: app.needs(),
                 env: app.needs(),
                 settings: app.needs(),
