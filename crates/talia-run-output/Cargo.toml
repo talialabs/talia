@@ -1,0 +1,19 @@
+[package]
+name = "talia-run-output"
+version = "0.0.0"
+description = "A turn's declared result: which JSON Schemas are taken and what does not fit one (upstream's runOutput.ts)"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde_json.workspace = true
+talia-json = { path = "../talia-json" }
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"
