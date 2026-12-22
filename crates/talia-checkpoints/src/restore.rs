@@ -60,7 +60,7 @@ impl Checkpoints {
             return Err(RestoreFailure::RefGone);
         }
         let _writer = self.writer(scope).await;
-        let before = pre_rewind_ref(&scope.id);
+        let before = pre_rewind_ref(&self.ref_of(scope, 0));
         // One that an earlier failed rewind left is still the only copy of how
         // the folder was.
         if !git.has_checkpoint_ref(cwd, &before).await? {
@@ -102,7 +102,13 @@ impl Checkpoints {
             let start = (checkpoint.ordinal_within_scope > 1).then(|| turn_start_ref(&name));
             [Some(name), start].into_iter().flatten()
         });
-        let refs: Vec<_> = refs.collect();
+        let mut refs: Vec<_> = refs.collect();
+        if self.is_imported(scope) {
+            // The others are still those of the server it came from.
+            let name = self.ref_of(scope, 0);
+            let own = name.strip_suffix('0').unwrap_or(&name);
+            refs.retain(|name| name.starts_with(own));
+        }
         let _writer = self.writer(scope).await;
         let git = self.git();
         git.delete_checkpoint_refs(folder(scope), &refs).await

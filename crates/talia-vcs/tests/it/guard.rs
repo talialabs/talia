@@ -1,4 +1,5 @@
-//! A checkout in which a run works is not switched.
+//! A checkout in which a run works is not switched, and a worktree that is still
+//! used is not removed.
 
 use anyhow::Result;
 use serde_json::{Value, json};
@@ -60,5 +61,33 @@ async fn others_do_not_matter() -> Result<()> {
         .thread("Own repository", "nested", None, "running")
         .await?;
     assert_eq!(switched(&server).await, "other");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_worktree_that_another_server_uses_is_not_removed() -> Result<()> {
+    let server = Server::new(json!({})).await?;
+    server.sh(
+        "git init -q repo; cd repo; git commit -q --allow-empty -m one; \
+               git worktree add -q ../shared; git worktree add -q ../own",
+    )?;
+    let remove = async |name: &str| {
+        let payload = json!({
+            "cwd": format!("{}/repo", server.root),
+            "path": format!("{}/{name}", server.root),
+            "force": true,
+        });
+        server.call("vcs.removeWorktree", payload).await
+    };
+    let refused = remove("shared").await;
+    assert_eq!(
+        refused["cause"][0]["error"]["detail"],
+        "The worktree is also used by the server that this data was imported from. Remove it \
+         there."
+    );
+    let there = |name: &str| std::path::Path::new(&server.root).join(name).exists();
+    assert!(there("shared"));
+    assert_eq!(remove("own").await["_tag"], "Success");
+    assert!(!there("own"));
     Ok(())
 }

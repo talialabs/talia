@@ -8,8 +8,8 @@ use async_trait::async_trait;
 use talia_app::{Feature, Need, Registry, ServerOptions, Want};
 use talia_git::{GitDriver, GitSettings};
 use talia_kernel::{
-    BranchPullRequests, Cause, Env, ManagedCeiling, Reads, ScriptTerminals, SettingsReader,
-    VcsStatusRefresh, WorkspaceHolds, WorktreeLaunches,
+    BranchPullRequests, Cause, Env, ImportedWork, ManagedCeiling, Reads, ScriptTerminals,
+    SettingsReader, VcsStatusRefresh, WorkspaceHolds, WorktreeLaunches,
 };
 use talia_store::Store;
 
@@ -36,6 +36,8 @@ pub(crate) struct Services {
     /// Where new worktrees go unless the settings say otherwise.
     pub worktrees: PathBuf,
     pub home: PathBuf,
+    /// Worktrees that another server uses too.
+    pub imported: Option<Arc<dyn ImportedWork>>,
 }
 
 /// Made at its first use: features get their services only after all have
@@ -67,6 +69,7 @@ struct Needs {
     terminals: Want<dyn ScriptTerminals>,
     reads: Want<dyn Reads>,
     ceiling: Want<dyn ManagedCeiling>,
+    imported: Want<dyn ImportedWork>,
 }
 
 impl Needs {
@@ -107,6 +110,7 @@ impl Needs {
             ceiling: self.ceiling,
             worktrees: base.join("worktrees"),
             home,
+            imported: self.imported.get().cloned(),
         }
     }
 }
@@ -147,6 +151,7 @@ impl Feature for VcsFeature {
             terminals: app.wants::<dyn ScriptTerminals>(),
             reads: app.wants::<dyn Reads>(),
             ceiling: app.wants::<dyn ManagedCeiling>(),
+            imported: app.wants::<dyn ImportedWork>(),
         };
         let services = Shared(Arc::new(LazyLock::new(Box::new(move || needs.build()))));
         app.provides::<dyn VcsStatusRefresh>(Arc::new(services.clone()));

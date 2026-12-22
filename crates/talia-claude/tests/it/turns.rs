@@ -243,6 +243,7 @@ async fn play(case: &Value) -> Result<(), String> {
         policy: case["policy"].clone(),
         title: case["title"].as_str().unwrap().to_owned(),
         mcp: case.get("mcp").cloned(),
+        imported: None,
     };
     let mut session = Session::open(&dir, setup, scripts.clone()).await;
     let expected = case["outcome"].as_array().unwrap();
