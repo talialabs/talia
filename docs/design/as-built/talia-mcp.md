@@ -69,12 +69,20 @@ Not built, and said so or left out:
 
 `tools/schedules.rs` is `schedule_task`, `list_scheduled_tasks`, `delete_scheduled_task` and `run_scheduled_task_now` over `ScheduledTaskTools`, with upstream's access rules: creating needs a working caller, changing and deleting also a task within the caller's modes, running now a full-access/default caller. `TaliaMcpSchedules.test.ts` records 79 calls with what upstream's tools asked its service (a stand-in) and answered; `it::schedules` compares both, with real git repositories for the branch a new task starts from. The 6 calls of a credential without `Orchestration` are skipped: talia gives every credential that capability. The port's own behaviour is `talia-schedules`' to prove, and webhook triggers are refused there.
 
+## Pull request link tools
+
+`tools/pull_requests.rs` is `link_pull_request`, `link_pull_requests`, `unlink_pull_request`, `unlink_pull_requests` and `list_thread_pull_requests`. `TaliaMcpLinks.test.ts` records upstream's answers to its calls over a few threads; `it::links` compares every one, with the real log, engine and link commands of `talia-pull-requests`. Added for them: `talia_fold::change_request_key` (which pull request a URL names) and `talia_settlement::resolve_chains` (stacks and branch chains with their depths).
+
+- Upstream asks for a fresh read of a pull request that is linked again. talia has no port for that, so nothing is asked.
+- A URL is written from a repository and number for GitHub, GitLab, Forgejo and Bitbucket only; for Azure DevOps, GitCafe, Cursor Origin and TanStack Source the tool asks for `url`. A GitCafe URL is kept as given.
+- `watch_pull_request`, `unwatch_pull_request` and the tools that read and change pull requests are not built.
+
 ## Missing
 
 - A headless browser: `html_preview` has no screenshot and pages have no measured heights.
 - `recordHtmlRender`, which the adapters for OpenCode and ACP agents need (their results lose `structuredContent`).
 - The other `t3_thread_*` tools and `create_threads`. Uncompiled drafts are on the local branch `wip/talia-mcp-thread-tools`.
-- Launching threads, projects, worktrees, themes; preview, devices, issues and pull requests are other tasks.
+- Projects, worktrees, themes; preview, devices, issues and pull requests are other tasks.
 - Clients from outside a thread and OAuth; the gateway for other MCP servers (`routeThroughGateway`); the methods for events and skills; variables looked up in a login shell; the report of the user's servers that failed to start.
 - The Stop hook that lets a turn end while a delegated task will still wake the thread.
 - Forge detection: tools for forges count as listed for every project, as upstream does while it does not know.

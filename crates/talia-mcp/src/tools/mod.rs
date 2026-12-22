@@ -5,6 +5,7 @@ mod access;
 mod background;
 mod capabilities;
 mod html;
+mod pull_requests;
 mod schedules;
 mod secret;
 mod tasks;
@@ -49,6 +50,7 @@ impl Feature for AgentToolsFeature {
 
         threads::register(app, &services);
         schedules::register(app, &services);
+        pull_requests::register(app, &services);
 
         let tasks = app.wants::<dyn DelegatedTasks>();
         for (name, task) in [
