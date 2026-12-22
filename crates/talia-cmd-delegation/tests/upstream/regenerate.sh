@@ -8,7 +8,7 @@ if [ $# -gt 0 ]; then
   files=("$1")
   shift
 else
-  files=(request complete wake stop followup tools)
+  files=(request complete wake stop followup tools settle)
   rm -rf "$here/expected"
 fi
 for file in "${files[@]}"; do

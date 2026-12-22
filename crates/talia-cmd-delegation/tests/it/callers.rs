@@ -31,6 +31,21 @@ impl Settings {
     }
 }
 
+impl Settings {
+    /// Every agent of the case switched off.
+    pub fn off(answer: &Value) -> Self {
+        let mut settings = serde_json::to_value(&*Self::of(answer).0).unwrap();
+        for agent in settings["providerInstances"]
+            .as_object_mut()
+            .unwrap()
+            .values_mut()
+        {
+            agent["enabled"] = json!(false);
+        }
+        Self(Arc::new(serde_json::from_value(settings).unwrap()))
+    }
+}
+
 impl SettingsReader for Settings {
     fn current(&self) -> Arc<ServerSettings> {
         self.0.clone()

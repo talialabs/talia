@@ -6,6 +6,8 @@
 //!
 //! - [`starter`](Starter): the order of a start.
 //! - `load`: which native thread the turn runs in.
+//! - `fork`: the first turn of a forked thread, and what a side chat is told of
+//!   its parent.
 //! - `dropped`: stopped turns that the agent did not keep.
 //! - `checks`: what is refused before that.
 //! - `context`, `prompt`, `notes`: what is sent.
@@ -30,6 +32,7 @@ mod delivery;
 mod dropped;
 mod effects;
 mod failure;
+mod fork;
 mod handoff;
 mod load;
 mod notes;
@@ -41,10 +44,10 @@ mod starter;
 
 use std::sync::Arc;
 
-use talia_app::{Feature, Need, Registry};
+use talia_app::{Feature, Need, Registry, Want};
 use talia_kernel::{
-    Env, EventSink, OrchestrationRegistry, PolicyResolver, Reads, RunExecutor, Sessions,
-    TurnStarter,
+    ContextHandoffs, Env, EventSink, OrchestrationRegistry, PolicyResolver, Reads, RunExecutor,
+    Sessions, TurnStarter,
 };
 
 pub use effects::{RestartTurn, StartTurnEffect};
@@ -59,6 +62,8 @@ pub struct Services {
     pub sessions: Need<dyn Sessions>,
     pub policy: Need<dyn PolicyResolver>,
     pub runs: Need<dyn RunExecutor>,
+    /// Without it a fork's agent must have its native conversation.
+    pub handoffs: Want<dyn ContextHandoffs>,
 }
 
 /// Provides [`TurnStarter`] and handles the two effects that start turns.
@@ -77,6 +82,7 @@ impl Feature for TurnStartFeature {
             sessions: app.needs::<dyn Sessions>(),
             policy: app.needs::<dyn PolicyResolver>(),
             runs: app.needs::<dyn RunExecutor>(),
+            handoffs: app.wants::<dyn ContextHandoffs>(),
         };
         let starter = Arc::new(Starter::new(services.clone()));
         app.provides::<dyn TurnStarter>(starter.clone());

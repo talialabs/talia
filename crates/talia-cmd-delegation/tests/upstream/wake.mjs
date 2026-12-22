@@ -23,6 +23,8 @@ const resolve = (what, name = "a", extra = {}) => ({
   taskId: task(name),
   ...extra,
 });
+/** The task that message 5 made. */
+const followup = "node:delegated-task:command%3Amessage%3A5";
 const observed = { observedByRunId: run(parent, 1) };
 const always = { completionWake: "always" };
 /** The wake that a case has made has an id of its own. */
@@ -59,19 +61,22 @@ export default cases([
   },
   { name: "acknowledge-unobserved", prepare: [...running, ...delegate("a"), ...done("a"), later], command: resolve("acknowledge", "a", { observedByRunId: null }) },
   {
-    // The parent has ended without a wake for its task.
+    // The agent waited for the answer to a follow-up, and its wait ended without
+    // it after its turn had.
     name: "acknowledge-unobserved-late",
     prepare: [
       ...running,
       ...delegate("a"),
       ...done("a"),
-      { dispatch: { ...policy("settled_only"), commandId: "command:policy" } },
-      { sql: `UPDATE orchestration_v2_projection_runs SET status = 'completed',
-          payload_json = json_set(payload_json, '$.status', 'completed', '$.completedAt', '1970-01-01T00:00:00.000Z')
-          WHERE thread_id = '${parent}'` },
+      { dispatch: message(5, { threadId: child("a"), createdBy: "agent", creationSource: "mcp", senderThreadId: parent }) },
+      { work: true },
+      { emit: ["turnRunning", child("a")] },
+      { dispatch: { ...policy("settled_only"), taskId: followup } },
+      ...done("a"),
+      ...parentEnds,
       later,
     ],
-    command: resolve("acknowledge", "a", { observedByRunId: null }),
+    command: { ...resolve("acknowledge", "a", { observedByRunId: null }), taskId: followup },
   },
   {
     name: "acknowledge-queued-wake",
@@ -101,7 +106,7 @@ export default cases([
     // The second task ended meanwhile, so it needs a wake of its own.
     name: "accept-wake-next",
     prepare: [...running, ...delegate("a"), ...delegate("b"), ...parentEnds, ...done("a"), ...done("b"), later],
-    command: wake(3, "eb0c8710-ce93-4a66-a7a4-438c4bb1eece"),
+    command: wake(3, "8478dfa5-4dc9-4a11-8643-f5bef8200b7d"),
   },
   { name: "accept-other-message", prepare: [...running, later], command: { ...wake(1, ""), messageId: "message:1" } },
 ]);

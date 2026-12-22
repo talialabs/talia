@@ -6,6 +6,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::path::{Path, PathBuf, absolute};
 
 use talia_app::ServerOptions;
+use talia_import::Import;
 use talia_store::StateDir;
 use tracing::Level;
 
@@ -26,6 +27,7 @@ pub const TEST_SESSION: &str = "TALIA_TEST_SESSION";
 
 pub const USAGE: &str = "\
 Usage: talia [start|serve] [options] [cwd]
+       talia import [--from <dir>] [--to <dir>] [--replace]
 
   start  (default) opens a browser; `serve` does not, and creates no project
 
@@ -42,6 +44,12 @@ Usage: talia [start|serve] [options] [cwd]
                      (T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD)
   --log-level <level>  T3CODE_LOG_LEVEL. Default: info
   -h, --help
+
+  import copies the projects, threads and settings of an installed app to try
+  talia with them. That app may go on running; nothing of it is changed.
+    --from <dir>     the app's data directory. Default: ~/.t3
+    --to <dir>       the new data directory. Default: ~/.talia
+    --replace        keep what is in it as a backup, and import over it
 
 Boolean options also take =true and =false.
 ";
@@ -69,6 +77,7 @@ pub struct Options {
 #[derive(Debug)]
 pub enum Command {
     Run(Box<Options>),
+    Import(Import),
     Help,
 }
 
@@ -240,10 +249,67 @@ impl Flags {
     }
 }
 
+impl Surroundings<'_> {
+    fn path(&self, value: &str) -> Result<PathBuf, UsageError> {
+        let expanded = match (value.strip_prefix('~'), &self.home) {
+            (Some(rest), Some(home)) if rest.is_empty() || rest.starts_with('/') => {
+                home.join(rest.trim_start_matches('/'))
+            }
+            _ => self.cwd.join(value),
+        };
+        absolute(expanded).map_err(|error| UsageError(format!("{value}: {error}")))
+    }
+}
+
+/// The arguments after `import`.
+fn import(
+    mut arguments: impl Iterator<Item = OsString>,
+    around: &Surroundings<'_>,
+) -> Result<Command, UsageError> {
+    let (mut from, mut to, mut replace) = (None, None, false);
+    while let Some(argument) = arguments.next() {
+        let argument = argument.to_string_lossy().into_owned();
+        let (name, inline) = match argument.split_once('=') {
+            Some((name, value)) => (name, Some(OsString::from(value))),
+            None => (argument.as_str(), None),
+        };
+        let folder = match name {
+            "--from" => &mut from,
+            "--to" => &mut to,
+            "--replace" if inline.is_none() => {
+                replace = true;
+                continue;
+            }
+            "-h" | "--help" => return Ok(Command::Help),
+            _ => return Err(UsageError(format!("import does not take {argument}"))),
+        };
+        let value = inline.or_else(|| arguments.next());
+        let value = value.and_then(|value| value.into_string().ok());
+        let value = value.filter(|value| !value.trim().is_empty());
+        let value = value.ok_or_else(|| UsageError(format!("{name} needs a folder")))?;
+        *folder = Some(around.path(&value)?);
+    }
+    let below_home = |named: Option<PathBuf>, option: &str, name: &str| {
+        let home = around.home.as_ref().filter(|home| home.is_absolute());
+        named
+            .or_else(|| Some(home?.join(name)))
+            .ok_or_else(|| UsageError(format!("{option} is needed: there is no home directory")))
+    };
+    Ok(Command::Import(Import {
+        from: below_home(from, "--from", ".t3")?,
+        to: below_home(to, "--to", DEFAULT_BASE_DIR)?,
+        replace,
+    }))
+}
+
 pub fn parse(
     arguments: impl IntoIterator<Item = OsString>,
     around: &Surroundings<'_>,
 ) -> Result<Command, UsageError> {
+    let mut arguments = arguments.into_iter().peekable();
+    if arguments.next_if(|first| first == "import").is_some() {
+        return import(arguments, around);
+    }
     let flags = Flags::read(arguments)?;
     if flags.help {
         return Ok(Command::Help);
@@ -255,15 +321,7 @@ pub fn parse(
             .map(|value| (format!("--{option}"), value.to_owned()))
             .or_else(|| Some((variable.to_owned(), (around.env)(variable)?)))
     };
-    let path = |value: &str| -> Result<PathBuf, UsageError> {
-        let expanded = match (value.strip_prefix('~'), &around.home) {
-            (Some(rest), Some(home)) if rest.is_empty() || rest.starts_with('/') => {
-                home.join(rest.trim_start_matches('/'))
-            }
-            _ => around.cwd.join(value),
-        };
-        absolute(expanded).map_err(|error| UsageError(format!("{value}: {error}")))
-    };
+    let path = |value: &str| around.path(value);
 
     if let Some((name, mode)) = given("mode", "T3CODE_MODE")
         && mode != "web"
@@ -375,6 +433,7 @@ mod tests {
         match parse(arguments.split_whitespace().map(OsString::from), &around) {
             Ok(Command::Run(options)) => Ok(*options),
             Ok(Command::Help) => Err("help".to_owned()),
+            Ok(Command::Import(_)) => Err("import".to_owned()),
             Err(error) => Err(error.to_string()),
         }
     }
@@ -407,6 +466,46 @@ mod tests {
         };
         let error = parse([], &around).unwrap_err().to_string();
         assert!(error.starts_with("--base-dir is needed"), "{error}");
+    }
+
+    #[test]
+    fn import_takes_two_folders() {
+        let read = |arguments: &str| {
+            let around = Surroundings {
+                env: &|_| None,
+                home: Some("/home/u".into()),
+                cwd: "/work".into(),
+                program: None,
+            };
+            match parse(arguments.split_whitespace().map(OsString::from), &around) {
+                Ok(Command::Import(import)) => Ok(import),
+                Ok(_) => Err("another command".to_owned()),
+                Err(error) => Err(error.to_string()),
+            }
+        };
+        let import = |from: &str, to: &str, replace| Import {
+            from: from.into(),
+            to: to.into(),
+            replace,
+        };
+        assert_eq!(
+            read("import"),
+            Ok(import("/home/u/.t3", "/home/u/.talia", false))
+        );
+        assert_eq!(
+            read("import --replace --to=~/new --from old"),
+            Ok(import("/work/old", "/home/u/new", true))
+        );
+        assert_eq!(
+            read("import --from"),
+            Err("--from needs a folder".to_owned())
+        );
+        assert_eq!(
+            read("import here"),
+            Err("import does not take here".to_owned())
+        );
+        // The folder of that name.
+        assert_eq!(read("serve import"), Err("another command".to_owned()));
     }
 
     #[test]

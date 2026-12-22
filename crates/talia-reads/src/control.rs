@@ -354,6 +354,27 @@ pub(crate) fn effect_is_unsettled(conn: &Connection, effect_id: &str) -> Result<
     Ok(!sql.column::<i64>(conn)?.is_empty())
 }
 
+/// `hasPendingDelegatedCompletion`.
+pub(crate) fn owes_delegated_result(
+    conn: &Connection,
+    child_id: &ThreadId,
+) -> Result<bool, Failure> {
+    let mut sql = Sql::new(
+        "SELECT 1 FROM orchestration_v2_projection_subagents AS task
+        LEFT JOIN orchestration_v2_projection_runs AS owner ON owner.run_id = task.run_id
+        WHERE task.child_thread_id =",
+    );
+    sql.bind(child_id.as_str()).push(
+        "AND task.origin = 'app_owned'
+          AND (json_extract(task.payload_json, '$.result') IS NULL
+            OR (task.completion_delivery_state = 'claimed'
+              AND json_extract(owner.payload_json, '$.delegatedCompletion.disposition') = 'open'
+              AND json_type(owner.payload_json, '$.delegatedCompletion.delivery') = 'object'))
+        LIMIT 1",
+    );
+    Ok(!sql.column::<i64>(conn)?.is_empty())
+}
+
 /// `EffectOutbox.listByCommandId`, narrowed the same way.
 pub(crate) fn command_has_unsettled_effects(
     conn: &Connection,

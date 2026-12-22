@@ -95,7 +95,7 @@ const rowsOf = (file) => {
     .prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND sql NOT LIKE 'CREATE VIRTUAL%'")
     .all()
     .map((row) => row.name)
-    .filter((table) => !/^sqlite_|_search_|^effect_sql_migrations$/.test(table))
+    .filter((table) => !/^sqlite_|_search_|^auth_|^effect_sql_migrations$/.test(table))
     .sort();
   const rows = {};
   for (const table of tables) {
@@ -122,6 +122,17 @@ try {
   const same = beside(origin, "theirs", (base) => cpSync(origin.base, base, { recursive: true }));
   const theirs = await play(read(names), same, UPSTREAM_SERVER);
   const ours = await play(read(names), target, TALIA_SERVER);
+  for (const side of [theirs, ours]) {
+    // Which repositories the projects are is found out meanwhile, so it comes
+    // before or after this.
+    const { items } = side.records.find((record) => record.label === "shell").value;
+    items.sort((a, b) => (a.kind === "synchronized") - (b.kind === "synchronized"));
+  }
+  if (flags.includes("--keep")) {
+    for (const [name, side] of Object.entries({ theirs, ours })) {
+      writeFileSync(join(root, `${name}.json`), JSON.stringify(side.records, null, 1));
+    }
+  }
   const wanted = (step) => /^(shell|thread|projection)/.test(step.label);
   for (const step of judge(theirs, ours, readIgnored()).filter(wanted)) {
     check(`${step.label}: the same answer as upstream's`, step.status === "pass", step.detail);
@@ -155,7 +166,8 @@ try {
   await play(goOn(["talk", "tree", "asking"], seen), next, TALIA_SERVER);
   check(
     "the imported home starts nothing by itself",
-    !seen.before.some((entry) => entry.args?.includes("stream-json")),
+    // Asking an agent for its models and login is no work.
+    !seen.before.some((entry) => entry.prompt !== undefined || entry.args?.some((arg) => /^--(resume|session-id)/.test(arg))),
     JSON.stringify(seen.before),
   );
   for (const name of ["talk", "tree", "asking"]) {

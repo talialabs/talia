@@ -1,14 +1,20 @@
-//! A real database, a clock the test moves and threads the test writes down.
+//! A real database, a clock the test moves, threads the test writes down and a
+//! stage that takes what the tasks send.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
-use talia_app::{Need, Want};
-use talia_kernel::testing::CountingUuids;
-use talia_kernel::{Env, ReadError, Reads, RecordFilter};
-use talia_model::{RecordField, Thread, ThreadId, ThreadRecords, TurnItem, TurnItemId};
+use talia_app::{ClientSession, Need, Want};
+use talia_kernel::testing::{CountingUuids, FakeSink};
+use talia_kernel::{
+    CommandIntake, DispatchError, DispatchOptions, Dispatched, Dispatcher, Env, EventSink,
+    ReadError, Reads, RecordFilter, ServerLaunch, ServerLaunches, ThreadGuard,
+};
+use talia_model::{
+    ClientCommand, Command, RecordField, Thread, ThreadId, ThreadRecords, TurnItem, TurnItemId,
+};
 use talia_prims::{ManualClock, Zone};
 use talia_schedules::{Ports, Schedules};
 use talia_store::rusqlite::types::Value as Column;
@@ -43,10 +49,17 @@ impl Reads for TestReads {
 
     async fn turn_item(
         &self,
-        _thread_id: &ThreadId,
-        _item_id: &TurnItemId,
+        thread_id: &ThreadId,
+        item_id: &TurnItemId,
     ) -> Result<Option<TurnItem>, ReadError> {
-        Ok(None)
+        let threads = self.threads.lock().expect("the threads");
+        let items = threads.get(thread_id).map(|records| &records.turn_items);
+        Ok(items.and_then(|items| {
+            let found = items
+                .iter()
+                .find(|item| matches!(item, TurnItem::UserMessage(item) if &item.id == item_id));
+            found.cloned()
+        }))
     }
 }
 
@@ -80,12 +93,158 @@ pub fn thread(seed: &Value, now: &str) -> Thread {
     .expect("a thread")
 }
 
+/// Takes the launches and the sends of the tasks, and answers as the step's
+/// script says.
+pub struct Stage {
+    reads: Arc<TestReads>,
+    /// The step under way, as recorded.
+    pub step: Mutex<Value>,
+    /// What was asked for, in the words of upstream's inputs.
+    pub asked: Mutex<Vec<Value>>,
+}
+
+impl Stage {
+    /// The recorded run and message of a send become part of its thread, with
+    /// the turn item that tells a started turn from a waiting one.
+    fn deliver(&self, message_id: &Value, started: bool) {
+        let step = self.step.lock().expect("the step");
+        let calls = step["calls"].as_array().expect("calls");
+        let call = calls
+            .iter()
+            .find(|call| &call["send"]["messageId"] == message_id)
+            .unwrap_or_else(|| panic!("upstream sent no {message_id}"));
+        let run: talia_model::Run =
+            serde_json::from_value(call["run"].clone()).expect("a recorded run");
+        let message: talia_model::Message =
+            serde_json::from_value(call["message"].clone()).expect("a recorded message");
+        let mut threads = self.reads.threads.lock().expect("the threads");
+        let records = threads.get_mut(&run.thread_id).expect("a seeded thread");
+        if started {
+            let at = run.requested_at;
+            let item = json!({
+                "id": talia_model::derive::user_turn_item(&message.id),
+                "threadId": run.thread_id,
+                "runId": run.id,
+                "nodeId": null,
+                "providerThreadId": null,
+                "providerTurnId": null,
+                "nativeItemRef": null,
+                "parentItemId": null,
+                "ordinal": records.turn_items.len(),
+                "status": "completed",
+                "title": null,
+                "startedAt": at,
+                "completedAt": at,
+                "updatedAt": at,
+                "createdBy": message.created_by,
+                "creationSource": message.creation_source,
+                "type": "user_message",
+                "messageId": message.id,
+                "inputIntent": "turn_start",
+                "text": message.text,
+                "attachments": [],
+            });
+            let item = serde_json::from_value(item).expect("a turn item");
+            records.turn_items.push(item);
+        }
+        records.runs.push(run);
+        records.messages.push(message);
+    }
+}
+
+#[async_trait]
+impl CommandIntake for Stage {
+    async fn dispatch(
+        &self,
+        command: ClientCommand,
+        _session: &ClientSession,
+    ) -> Result<Dispatched, DispatchError> {
+        let mut asked = serde_json::to_value(&command).expect("a command");
+        let object = asked.as_object_mut().expect("an object");
+        object.remove("type");
+        object.remove("dispatchMode");
+        object.remove("explicitQueue");
+        let mode = match object.remove("deliveryIntent") {
+            Some(_) => "auto",
+            None => "queue",
+        };
+        object.insert("mode".into(), mode.into());
+        let message_id = asked["messageId"].clone();
+        self.asked
+            .lock()
+            .expect("asked")
+            .push(json!({ "send": asked }));
+        let reply = self.step.lock().expect("the step")["send"].clone();
+        if let Some(delivery) = reply["delivery"].as_str() {
+            self.deliver(&message_id, delivery == "started");
+            return Ok(Dispatched {
+                sequence: 0,
+                events: Vec::new(),
+                replayed: false,
+            });
+        }
+        let why = reply["error"].as_str().unwrap_or("No reply was planned.");
+        Err(DispatchError::failed(
+            &Command::from(command),
+            talia_kernel::cause(why.to_owned()),
+        ))
+    }
+}
+
+#[async_trait]
+impl ServerLaunches for Stage {
+    async fn launch_for_server(&self, launch: ServerLaunch) -> Result<ThreadId, String> {
+        let mut asked = serde_json::to_value(&launch.input).expect("an input");
+        asked["createdBy"] = json!(launch.created_by);
+        asked["titleRenamed"] = json!(true);
+        asked["initialMessage"]["scheduledTaskId"] = json!(launch.scheduled_task_id);
+        self.asked
+            .lock()
+            .expect("asked")
+            .push(json!({ "launch": asked }));
+        let reply = self.step.lock().expect("the step")["launch"].clone();
+        if reply["hang"] == json!(true) {
+            std::future::pending::<()>().await;
+        }
+        match reply["error"].as_str() {
+            Some(error) => Err(error.to_owned()),
+            None => Ok(
+                ThreadId::new(reply["thread"].as_str().unwrap_or("thread-new"))
+                    .expect("a thread id"),
+            ),
+        }
+    }
+}
+
+/// The intake takes every command.
+struct NoDispatcher;
+
+#[async_trait]
+impl Dispatcher for NoDispatcher {
+    async fn lock_thread(&self, _thread_id: &ThreadId) -> ThreadGuard {
+        panic!("there is no orchestrator")
+    }
+
+    async fn dispatch(
+        &self,
+        command: Command,
+        _options: DispatchOptions,
+    ) -> Result<Dispatched, DispatchError> {
+        Err(DispatchError::failed(
+            &command,
+            talia_kernel::cause("there is no orchestrator"),
+        ))
+    }
+}
+
 /// One server's worth of tasks.
 pub struct Bench {
     pub schedules: Schedules,
     pub store: Store,
     pub clock: ManualClock,
     pub reads: Arc<TestReads>,
+    pub sink: FakeSink,
+    pub stage: Arc<Stage>,
     _directory: TempDir,
 }
 
@@ -101,10 +260,23 @@ impl Bench {
             uuids: Arc::new(CountingUuids::default()),
         });
         let reads = Arc::new(TestReads::default());
+        let sink = FakeSink::default();
+        let stage = Arc::new(Stage {
+            reads: Arc::clone(&reads),
+            step: Mutex::default(),
+            asked: Mutex::default(),
+        });
         let ports = Ports {
             store: Need::ready(Arc::new(store.clone())),
             env: Need::ready(env),
             reads: Need::ready(Arc::clone(&reads) as Arc<dyn Reads>),
+            sink: Need::ready(Arc::new(sink.clone()) as Arc<dyn EventSink>),
+            dispatcher: Need::ready(Arc::new(NoDispatcher) as Arc<dyn Dispatcher>),
+            intake: Want::ready(Arc::clone(&stage) as Arc<dyn CommandIntake>),
+            launches: Want::ready(Arc::clone(&stage) as Arc<dyn ServerLaunches>),
+            settings: Want::absent(),
+            projects: Want::absent(),
+            outbox: Want::absent(),
             worktrees: Want::absent(),
             ceiling: Want::absent(),
         };
@@ -114,6 +286,8 @@ impl Bench {
             store,
             clock,
             reads,
+            sink,
+            stage,
             _directory: directory,
         }
     }

@@ -12,6 +12,7 @@ use talia_model::*;
 use talia_provider::*;
 
 use crate::delivery::{Parcel, Prompt};
+use crate::fork::Forked;
 use crate::handoff::{Earlier, delivery};
 use crate::records;
 use crate::settle::Ending;
@@ -30,15 +31,18 @@ pub(crate) struct Loaded {
     pub earlier: Earlier,
     /// Shows the move to the user.
     pub item: Option<TurnItem>,
+    /// How the first turn of a fork got the other thread's conversation.
+    pub forked: Option<Forked>,
 }
 
 impl Loaded {
-    fn same(thread: ProviderThread, earlier: Earlier) -> Self {
+    pub fn same(thread: ProviderThread, earlier: Earlier) -> Self {
         Self {
             thread,
             moved: false,
             earlier,
             item: None,
+            forked: None,
         }
     }
 }
@@ -57,6 +61,9 @@ impl Start {
         opens_fresh: bool,
     ) -> Result<Loaded, Halt> {
         let stored = &self.provider_thread;
+        if let Some(transfer) = &self.fork {
+            return self.load_fork(session, policy, prompt, transfer).await;
+        }
         if stored.native_thread_ref.is_none() {
             // The stored thread goes along, so that the adapter takes its id.
             let loaded = self.ensure(session, policy, stored.clone(), false).await;
@@ -92,15 +99,6 @@ impl Start {
         let busy = matches!(error, AdapterError::ThreadInUse { .. });
         if busy || find_cause::<OutcomeUnknown>(&error).is_some() {
             return Err(self.load_failed(error).await);
-        }
-        if self.inherits_history() {
-            if self.will_retry && find_cause::<Unusable>(&error).is_none() {
-                return Err(error.into());
-            }
-            tracing::warn!(run = self.run().id.as_str(), %error, "the agent lost this conversation");
-            let text = "The agent could not load this fork's earlier conversation, and this server cannot move it to a new session yet. Start a new thread to continue.";
-            let ending = Ending::message(LOAD_FAILURE, LOAD_TITLE, text, stored);
-            return Err(self.settle(ending).await);
         }
         let run = self.run().id.as_str();
         tracing::warn!(run, %error, "the agent lost its session; the turn starts in a new one");
@@ -156,6 +154,7 @@ impl Start {
             earlier: self.earlier(&thread, handoffs, true, prompt).await?,
             item: recovery.map(|recovery| recovery.item.clone()),
             moved: true,
+            forked: None,
             thread,
         })
     }
@@ -167,9 +166,6 @@ impl Start {
 
     /// Whether a new session would have room for the whole conversation.
     async fn fits_fresh(&self, loaded: &ProviderThread, prompt: &Prompt) -> Result<bool, Halt> {
-        if self.inherits_history() {
-            return Ok(false);
-        }
         let mut fresh = loaded.clone();
         fresh.native_thread_ref = None;
         let handoffs = self.with_recovery(self.recovery().await?);
@@ -261,15 +257,7 @@ impl Start {
         ensured.await
     }
 
-    /// Whether the conversation starts in another thread, whose part no summary
-    /// here has.
-    pub fn inherits_history(&self) -> bool {
-        let records = self.records();
-        self.thread().forked_from.is_some()
-            && records::context_boundary(&records.runs, &records.turn_items) == 0
-    }
-
-    async fn loaded(
+    pub async fn loaded(
         &self,
         loaded: Result<ProviderThread, AdapterError>,
     ) -> Result<ProviderThread, Halt> {
