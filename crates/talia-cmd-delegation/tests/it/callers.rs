@@ -79,6 +79,14 @@ impl SessionCheck for NoClients {
     async fn authenticate(&self, _: &Parts) -> Result<ClientSession, Response> {
         panic!("no client connects here")
     }
+    async fn authenticate_for(
+        &self,
+        parts: &Parts,
+        _: talia_contracts::AuthEnvironmentScope,
+    ) -> Result<ClientSession, Response> {
+        self.authenticate(parts).await
+    }
+
     async fn authenticate_upgrade(
         &self,
         _: &Parts,
