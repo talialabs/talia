@@ -78,6 +78,8 @@ struct Client {
 struct State {
     /// In the order of their last reports.
     clients: Vec<Client>,
+    /// The newest one a client said to record at.
+    frame_rate: Option<u32>,
     catalog: Option<Catalog>,
     /// What the file holds.
     saved: String,
@@ -127,6 +129,7 @@ impl Reported {
             path,
             state: Mutex::new(State {
                 clients: Vec::new(),
+                frame_rate: None,
                 catalog: catalog.ok(),
                 saved,
             }),
@@ -138,8 +141,15 @@ impl Reported {
     }
 
     /// Takes what one client's settings hold.
-    pub fn report(&self, session: &Arc<ClientSession>, report: Catalog) {
+    /// Frames a second of an agent's recording.
+    #[must_use]
+    pub fn frame_rate(&self) -> u32 {
+        self.lock().frame_rate.unwrap_or(30)
+    }
+
+    pub fn report(&self, session: &Arc<ClientSession>, report: Catalog, frame_rate: Option<u32>) {
         let mut state = self.lock();
+        state.frame_rate = frame_rate.or(state.frame_rate);
         let gone = Arc::downgrade(session);
         state.clients.retain(|c| !c.session.ptr_eq(&gone));
         state.clients.push(Client {
