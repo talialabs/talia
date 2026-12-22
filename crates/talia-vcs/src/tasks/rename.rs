@@ -33,6 +33,14 @@ impl Services {
             )
         };
         let _one = self.restores.hold(Path::new(&folder.project_path)).await;
+        // Read again: an add or a removal may have landed while this waited.
+        let found = store::find_containing(&self.store, &folder.root).await?;
+        let folder = found.ok_or_else(|| {
+            TaskError::new(
+                Operation::Create,
+                format!("\"{}\" is not inside a task folder.", folder.root),
+            )
+        })?;
         let git = &self.workflow.git;
         let project = folder.project_is_worktree.then_some(&folder.project_path);
         let checkouts: Vec<&String> = project

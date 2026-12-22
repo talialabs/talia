@@ -1,10 +1,11 @@
 //! Everything of task folders that deletes.
 //!
 //! Nothing here deletes a folder with what is in it. A checkout goes through
-//! `git worktree remove`; beside the checkouts only links and the folders that
-//! leaves empty are removed. git is forced only for a checkout that the same
-//! call made moments ago ([`Services::discard_created`],
-//! [`Services::discard_checkout`]), where nobody has worked yet.
+//! `git worktree remove`, and only one that is itself in the task folder
+//! ([`lies_in`]); beside the checkouts only links and the folders that leaves
+//! empty are removed. git is forced only for a checkout that the same call, or
+//! the launch that is taken back, made ([`Services::discard_created`],
+//! [`Services::discard_checkout`]).
 
 use std::path::{Path, PathBuf};
 
@@ -12,7 +13,7 @@ use talia_git::{GitDriver, RemoveWorktree};
 
 use super::layout::{Cleared, Commands, LayoutRun};
 use super::{Folder, Operation, by_depth, store};
-use crate::at_risk::{program_to_wait_for, reason_to_keep};
+use crate::at_risk::{program_to_wait_for, reason_to_keep, what_would_be_lost_beside};
 use crate::error::VcsError;
 use crate::feature::Services;
 use crate::restore::real_location;
@@ -93,19 +94,67 @@ pub(super) fn remove_empty(folder: &Path) {
     let _ = std::fs::remove_dir(folder);
 }
 
+/// git follows a link, to a checkout of the user's own. So only what is itself
+/// in the task folder is removed: no link, and in it where it really is. The
+/// project's checkout may be the folder itself.
+pub(crate) fn lies_in(folder: &Folder, worktree: &str) -> bool {
+    let is_link = std::fs::symlink_metadata(worktree).map_or(true, |it| it.is_symlink());
+    if is_link {
+        return false;
+    }
+    let real = (
+        std::fs::canonicalize(&folder.root),
+        std::fs::canonicalize(worktree),
+    );
+    let (Ok(root), Ok(real)) = real else {
+        return false;
+    };
+    real.starts_with(&root) && (real != root || worktree == folder.project_path)
+}
+
+pub(crate) const ELSEWHERE: &str = "is a link or lies outside the task folder";
+
+/// The one way a checkout of a task folder is removed. An error is why it
+/// stays.
 async fn git_remove(
     git: &GitDriver,
+    folder: &Folder,
     repository: &str,
     worktree: &str,
     force: bool,
-) -> talia_git::Result<()> {
+) -> Result<(), String> {
+    if !lies_in(folder, worktree) {
+        return Err(ELSEWHERE.to_owned());
+    }
     let request = RemoveWorktree {
         cwd: repository.into(),
         path: worktree.into(),
         force,
         allow_untracked: false,
     };
-    git.remove_worktree(&request).await
+    let removed = git.remove_worktree(&request).await;
+    removed.map_err(|error| error.to_string())
+}
+
+/// Whether all that is in `folder` outside `checkouts` is links and the folders
+/// they are in. The paths are real ones.
+fn only_links_beside(folder: &Path, checkouts: &[PathBuf]) -> bool {
+    if checkouts.iter().any(|it| it == folder) {
+        return true;
+    }
+    std::fs::read_dir(folder).is_ok_and(|mut entries| {
+        entries.all(|entry| {
+            entry.is_ok_and(|entry| match entry.file_type() {
+                Ok(kind) if kind.is_symlink() => true,
+                Ok(kind) if kind.is_dir() => {
+                    let path = entry.path();
+                    checkouts.contains(&path)
+                        || (!path.join(".git").exists() && only_links_beside(&path, checkouts))
+                }
+                _ => false,
+            })
+        })
+    })
 }
 
 async fn delete_branch(git: &GitDriver, repository: &str, branch: &str) {
@@ -135,23 +184,26 @@ fn holds(holder: &str, other: &str) -> bool {
 
 impl Services {
     /// A checkout this call made and that did not work out, say after a
-    /// failing hook. `branch` is deleted when this call made it too.
+    /// failing hook. `branch` is deleted when this call made it too. False when
+    /// the checkout stays.
     pub(super) async fn discard_checkout(
         &self,
+        folder: &Folder,
         repository: &str,
         worktree: &str,
         branch: Option<&str>,
-    ) {
+    ) -> bool {
         let git = &self.workflow.git;
         if Path::new(worktree).join(".git").is_file()
-            && let Err(error) = git_remove(git, repository, worktree, true).await
+            && let Err(error) = git_remove(git, folder, repository, worktree, true).await
         {
             tracing::warn!(%error, worktree, "could not remove a failed checkout");
-            return;
+            return false;
         }
         if let Some(branch) = branch {
             delete_branch(git, repository, branch).await;
         }
+        true
     }
 
     /// Takes back a creation that failed or was cancelled, before any thread
@@ -166,7 +218,7 @@ impl Services {
             if !Path::new(&worktree).join(".git").is_file() {
                 continue;
             }
-            if let Err(error) = git_remove(git, &repository, &worktree, true).await {
+            if let Err(error) = git_remove(git, folder, &repository, &worktree, true).await {
                 tracing::warn!(%error, worktree, "could not remove a checkout of a failed task folder");
                 kept = true;
             }
@@ -182,14 +234,22 @@ impl Services {
 
     /// Why this checkout stays, or `None` when it is gone now. git is not
     /// forced, so it looks once more right before it removes.
-    async fn remove_checked(&self, repository: &str, worktree: &str) -> Option<String> {
+    async fn remove_checked(
+        &self,
+        folder: &Folder,
+        repository: &str,
+        worktree: &str,
+    ) -> Option<String> {
+        if !lies_in(folder, worktree) {
+            return Some(ELSEWHERE.to_owned());
+        }
         let real = real_location(Path::new(worktree)).await;
         let git = &self.workflow.git;
         if let Some(reason) = reason_to_keep(git, &real, true).await {
             return Some(reason);
         }
-        let removed = git_remove(git, repository, worktree, false).await;
-        removed.err().map(|error| error.to_string())
+        let removed = git_remove(git, folder, repository, worktree, false).await;
+        removed.err()
     }
 
     /// `vcs.removeWorktree` of a task folder: every checkout that holds
@@ -214,38 +274,13 @@ impl Services {
 
         // The project's own teardown goes first, only when every checkout may
         // go: it cannot be told which to keep.
-        let layout = self.layout_command(&folder, Kind::Remove, commands).await;
-        if let Some(Cleared::Refused(reason)) = &layout {
-            tracing::info!(
-                root = folder.root,
-                reason,
-                "the layout remove command was left out"
-            );
-        }
-        if let Some(Cleared::Run(command)) = layout
-            && self.all_saved(&folder).await
+        if self.run_remove_command(cwd, &folder, commands).await?
+            && let Some(reason) = program_to_wait_for(self.env.clock.as_ref(), &real).await
         {
-            let repositories: Vec<String> = folder
-                .repositories
-                .iter()
-                .map(|it| it.repository_path.clone())
-                .collect();
-            let never = tokio_util::sync::CancellationToken::new();
-            let ran = self.run_layout(LayoutRun {
-                operation: Operation::Remove,
-                command: &command,
-                folder: &folder,
-                branch: "",
-                base_branch: None,
-                repositories: &repositories,
-                cancel: &never,
-            });
-            if let Err(error) = ran.await {
-                tracing::warn!(%error, "the layout remove command failed");
-            }
-            // The command took a while.
-            self.refuse_task_folder_in_use(cwd, &folder).await?;
+            return Err(VcsError::Kept(reason));
         }
+        // A thread may have come to use it while this waited.
+        self.refuse_task_folder_in_use(cwd, &folder).await?;
 
         let git = &self.workflow.git;
         let mut record = folder.clone();
@@ -262,7 +297,8 @@ impl Services {
                 if let Err(error) = git.prune_worktrees(Path::new(&repository)).await {
                     tracing::warn!(%error, repository, "could not prune worktrees");
                 }
-            } else if let Some(reason) = self.remove_checked(&repository, &worktree).await {
+            } else if let Some(reason) = self.remove_checked(&folder, &repository, &worktree).await
+            {
                 kept.push((worktree, reason));
                 continue;
             }
@@ -285,7 +321,9 @@ impl Services {
             }
         } else if folder.project_is_worktree {
             if Path::new(project).exists()
-                && let Some(reason) = self.remove_checked(&folder.project_root, project).await
+                && let Some(reason) = self
+                    .remove_checked(&folder, &folder.project_root, project)
+                    .await
             {
                 kept.push((project.to_owned(), reason));
             }
@@ -312,26 +350,100 @@ impl Services {
         Err(VcsError::Kept(format!("Kept {}.", kept.join(", "))))
     }
 
-    /// Whether no checkout has work that is nowhere else. One that holds
-    /// others is asked about its tracked files only.
+    /// Runs the project's remove command, if it may run and nothing would be
+    /// lost by it. True when it ran.
+    async fn run_remove_command(
+        &self,
+        cwd: &str,
+        folder: &Folder,
+        commands: Commands,
+    ) -> Result<bool, VcsError> {
+        let command = match self.layout_command(folder, Kind::Remove, commands).await {
+            Some(Cleared::Run(command)) => command,
+            Some(Cleared::Refused(reason)) => {
+                tracing::info!(
+                    root = folder.root,
+                    reason,
+                    "the layout remove command was left out"
+                );
+                return Ok(false);
+            }
+            None => return Ok(false),
+        };
+        if !self.all_saved(folder).await {
+            return Ok(false);
+        }
+        let never = tokio_util::sync::CancellationToken::new();
+        let Some(turn) = self.layout_turn(&folder.project_root, &never).await else {
+            return Ok(false);
+        };
+        // The wait for a turn can be long: who uses the folder, the command,
+        // its approval and the work are looked at again.
+        self.refuse_task_folder_in_use(cwd, folder).await?;
+        let cleared = self.still_cleared(folder, Kind::Remove, commands, &command);
+        if let Err(reason) = cleared.await {
+            tracing::info!(
+                root = folder.root,
+                reason,
+                "the layout remove command was left out"
+            );
+            return Ok(false);
+        }
+        if !self.all_saved(folder).await {
+            return Ok(false);
+        }
+        let repositories: Vec<String> = folder
+            .repositories
+            .iter()
+            .map(|it| it.repository_path.clone())
+            .collect();
+        let ran = self.run_layout(
+            &turn,
+            LayoutRun {
+                operation: Operation::Remove,
+                command: &command,
+                folder,
+                branch: "",
+                base_branch: None,
+                repositories: &repositories,
+                cancel: &never,
+            },
+        );
+        if let Err(error) = ran.await {
+            tracing::warn!(%error, "the layout remove command failed");
+        }
+        Ok(true)
+    }
+
+    /// Whether nothing that is nowhere else would go with the whole folder:
+    /// every checkout by itself, and beside them only links.
     async fn all_saved(&self, folder: &Folder) -> bool {
         let git = &self.workflow.git;
         let all = checkouts(folder);
+        let mut real = Vec::new();
         for (_, worktree) in &all {
-            let path = Path::new(worktree);
-            if !path.exists() {
+            if !Path::new(worktree).exists() {
                 continue;
             }
-            let holder = all.iter().any(|(_, other)| holds(worktree, other));
-            let saved = if holder {
-                matches!(git.has_tracked_changes(path).await, Ok(false))
-            } else {
-                matches!(git.unsaved_work(path).await, Ok(None))
-            };
-            if !saved {
+            if !lies_in(folder, worktree) || !Path::new(worktree).join(".git").is_file() {
+                return false;
+            }
+            real.push(real_location(Path::new(worktree)).await);
+        }
+        for checkout in &real {
+            let nested: Vec<PathBuf> = real
+                .iter()
+                .filter(|other| *other != checkout)
+                .filter_map(|other| other.strip_prefix(checkout).ok())
+                .map(Path::to_path_buf)
+                .collect();
+            let lost = what_would_be_lost_beside(git, checkout, &nested);
+            if lost.await.is_err() {
                 return false;
             }
         }
-        true
+        let root = real_location(Path::new(&folder.root)).await;
+        let beside = tokio::task::spawn_blocking(move || only_links_beside(&root, &real));
+        beside.await.unwrap_or(false)
     }
 }

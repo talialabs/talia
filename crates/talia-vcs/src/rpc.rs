@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
-use talia_app::{Registry, RpcError, RpcRequest, RpcSink, Streaming};
+use talia_app::{ClientSession, Registry, RpcError, RpcRequest, RpcSink, Streaming};
 use talia_contracts::lit;
 use talia_contracts_rpc::{
     VcsRefreshStatusPayload, VcsRefreshStatusResponseVariant1, VcsStatusInput,
@@ -14,6 +14,7 @@ use talia_contracts_rpc::{
 
 use crate::error::Result;
 use crate::feature::{Services, Shared};
+use crate::tasks::Commands;
 
 fn die(error: impl std::fmt::Display) -> RpcError {
     RpcError::Die(error.to_string())
@@ -65,6 +66,35 @@ macro_rules! unary {
             async move {
                 let input = decode(request.payload)?;
                 tokio::spawn(async move { services.get().$handler(input).await })
+                    .await
+                    .map_err(die)?
+            }
+        });
+    }};
+}
+
+/// `projectCommandsForScopes`: a project's layout command is its owner's code,
+/// so a worktree call has it run only for a session that may run commands here
+/// already.
+fn commands_for(session: &ClientSession) -> Commands {
+    let may = ["orchestration:operate", "terminal:operate"];
+    if may.iter().any(|scope| session.has_scope(scope)) {
+        Commands::Permitted
+    } else {
+        Commands::RequestNotPermitted
+    }
+}
+
+/// [`unary`] for a method that may run a project's commands.
+macro_rules! unary_with_commands {
+    ($app:expr, $services:expr, $method:literal, $handler:ident) => {{
+        let services = $services.clone();
+        $app.unary($method, move |request: RpcRequest| {
+            let services = services.clone();
+            async move {
+                let commands = commands_for(&request.session);
+                let input = decode(request.payload)?;
+                tokio::spawn(async move { services.get().$handler(input, commands).await })
                     .await
                     .map_err(die)?
             }
@@ -126,8 +156,8 @@ pub(crate) fn register(app: &mut Registry, services: &Shared) {
     unary!(app, services, "vcs.createRef", create_ref);
     unary!(app, services, "vcs.switchRef", switch_ref);
     unary!(app, services, "vcs.init", init);
-    unary!(app, services, "vcs.createWorktree", create_worktree);
-    unary!(app, services, "vcs.removeWorktree", remove_worktree);
+    unary_with_commands!(app, services, "vcs.createWorktree", create_worktree);
+    unary_with_commands!(app, services, "vcs.removeWorktree", remove_worktree);
     unary!(app, services, "workspace.listFolders", list_folders);
     unary!(app, services, "workspace.taskFolder", task_folder);
     unary!(

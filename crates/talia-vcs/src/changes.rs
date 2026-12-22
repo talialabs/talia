@@ -119,11 +119,12 @@ impl Services {
     pub(crate) async fn create_worktree(
         &self,
         input: VcsCreateWorktreePayload,
+        commands: tasks::Commands,
     ) -> Result<Value, RpcError> {
         let cwd = input.cwd.as_str();
         // A project that tracks repositories gets a task folder, as its new
         // worktree threads do.
-        let folder = self.create_for_project_folder(&input).await;
+        let folder = self.create_for_project_folder(&input, commands).await;
         let folder = folder.map_err(|error| {
             VcsError::command("TaskFolders.create", "git worktree add", cwd, &error.detail)
         })?;
@@ -156,31 +157,47 @@ impl Services {
     pub(crate) async fn remove_worktree(
         &self,
         input: VcsRemoveWorktreeInput,
+        commands: tasks::Commands,
     ) -> Result<Value, RpcError> {
         let force = input.force.flatten() == Some(true);
         let target = resolve_path(Path::new(input.cwd.as_str()), &input.path);
         let named = target.to_string_lossy().into_owned();
-        let found = tasks::store::find_containing(&self.store, &named);
-        let found = found.await.map_err(|error| {
-            VcsError::command(
-                "TaskFolders.remove",
-                "git worktree remove",
-                &input.cwd,
-                &error.detail,
-            )
-        })?;
+        let find = async || {
+            let found = tasks::store::find_containing(&self.store, &named);
+            found.await.map_err(|error| {
+                VcsError::command(
+                    "TaskFolders.remove",
+                    "git worktree remove",
+                    &input.cwd,
+                    &error.detail,
+                )
+            })
+        };
+        let first = find().await?;
+        let hold = first
+            .as_ref()
+            .map_or(target.clone(), |it| it.project_path.clone().into());
+        let _one = self.restores.hold(&hold).await;
+        // Read again: another add or removal may have changed the folder while
+        // this waited.
+        let found = match first {
+            Some(_) => {
+                let found = find().await?;
+                // The other removal took it.
+                if found.is_none() && !target.exists() {
+                    return Ok(Value::Null);
+                }
+                found
+            }
+            None => None,
+        };
         // The folder itself or the project folder in it: the whole task folder
         // goes. One repository's checkout goes by itself.
         let whole = found
             .as_ref()
             .is_some_and(|it| named == it.root || named == it.project_path);
-        let hold = found
-            .as_ref()
-            .map_or(target.clone(), |it| it.project_path.clone().into());
-        let _one = self.restores.hold(&hold).await;
         match found {
             Some(folder) if whole => {
-                let commands = tasks::Commands::Permitted;
                 self.remove_task_folder(&input.cwd, folder, commands)
                     .await?;
             }
@@ -191,6 +208,10 @@ impl Services {
                 // in it.
                 if let Some(folder) = found {
                     self.refuse_task_folder_in_use(&input.cwd, &folder).await?;
+                    if target.symlink_metadata().is_ok() && !tasks::lies_in(&folder, &named) {
+                        let why = format!("{named} {}.", tasks::ELSEWHERE);
+                        return Err(VcsError::Kept(why).into());
+                    }
                 }
                 // The app always asks for `force`, after a question that does
                 // not say what is lost. So git checks once more, right before

@@ -865,9 +865,11 @@ impl Attempt {
         let services = self.services.get();
         let task = lock(&self.task).clone();
         if let Some((folder, made_in)) = task {
-            services
-                .discard_created(&folder, &made.branch, &made_in)
-                .await;
+            // Read again: a repository may have been added since it was made.
+            let now = crate::tasks::store::find_containing(&services.store, &folder.root).await;
+            if let Some(now) = now.map_err(cause)? {
+                services.discard_created(&now, &made.branch, &made_in).await;
+            }
             return match Path::new(&made.path).exists() {
                 true => Err(cause("the folder could not be removed")),
                 false => Ok(()),
@@ -1047,8 +1049,22 @@ impl WorktreeAttempt for Attempt {
         let Some(made) = lock(&self.made).clone() else {
             return false;
         };
+        let task = lock(&self.task).clone();
         let removed = async {
-            let users = threads_in(&self.services.get().store, &made.path);
+            let services = self.services.get();
+            let folder = task.as_ref().map(|(folder, _)| folder);
+            // A repository being added records its checkout before the folder
+            // is read and removed.
+            let _one = match folder {
+                Some(folder) => {
+                    let project = Path::new(&folder.project_path);
+                    Some(services.restores.hold(project).await)
+                }
+                None => None,
+            };
+            // A thread anywhere in a task folder can use all of it.
+            let root = folder.map_or(&made.path, |folder| &folder.root);
+            let users = threads_in(&services.store, root);
             let users = users.await.map_err(cause)?;
             if users.iter().any(|user| *user != self.thread.as_str()) {
                 return Ok(false);

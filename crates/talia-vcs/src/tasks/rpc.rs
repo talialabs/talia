@@ -96,6 +96,7 @@ impl Services {
     pub(crate) async fn create_for_project_folder(
         &self,
         input: &VcsCreateWorktreePayload,
+        commands: Commands,
     ) -> Result<Option<(String, String)>, TaskError> {
         let name = input.new_ref_name.as_ref().and_then(Option::as_ref);
         let Some(branch) = name else {
@@ -124,7 +125,7 @@ impl Services {
                 branch: branch.to_string(),
                 project_start: (reference, base.clone()),
                 base_branch: Some(base),
-                commands: Commands::Permitted,
+                commands,
                 cancel: CancellationToken::new(),
                 progress: None,
                 on_claimed: None,

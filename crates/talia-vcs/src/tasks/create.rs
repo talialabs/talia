@@ -381,9 +381,8 @@ impl Services {
                 }
                 Err((error, ours)) => {
                     // git keeps a worktree whose post-checkout hook failed.
-                    let ours = ours && missing_in.contains(&repository.path);
-                    let branch = ours.then_some(branch);
-                    self.discard_checkout(&repository.path, &worktree, branch)
+                    let removed = self
+                        .discard_checkout(folder, &repository.path, &worktree, None)
                         .await;
                     let detail = format!(
                         "Could not create the {} worktree: {}",
@@ -392,8 +391,14 @@ impl Services {
                     );
                     let optional = plan.optional.contains(&repository.path);
                     if !optional || occupied(Path::new(&worktree)) {
+                        let ours = ours && missing_in.contains(&repository.path);
+                        if removed && ours {
+                            made_in.push(repository.path.clone());
+                        }
                         return Err(TaskError::new(Operation::Create, detail));
                     }
+                    // Its branch stays: git does not say whether this call
+                    // made it, nor what a hook has put on it.
                     go_on()?;
                     tracing::warn!(
                         repository = repository.path,
@@ -467,7 +472,13 @@ impl Services {
         let plan = &creation.plan;
         let project = plan.project_is_repository.then_some(&plan.project_root);
         let checked_out_from: Vec<&String> = project.into_iter().chain(&plan.tracked).collect();
-        // Listed now: a branch that is there already is not this call's.
+        let turn = self.layout_turn(&folder.project_root, &creation.cancel);
+        let turn = turn.await.ok_or_else(|| create_failed("cancelled"))?;
+        // The wait can be long, so the command is looked at again, and only now
+        // the branches: one made meanwhile is not this call's to delete.
+        self.still_cleared(folder, Kind::Create, creation.commands, command)
+            .await
+            .map_err(|reason| TaskError::new(Operation::Create, refused_detail(reason)))?;
         let mut new_in = Vec::new();
         for repository in &checked_out_from {
             if !self
@@ -480,17 +491,17 @@ impl Services {
             }
         }
         let chosen: Vec<String> = plan.repositories.iter().map(|it| it.path.clone()).collect();
-        let ran = self
-            .run_layout(LayoutRun {
-                operation: Operation::Create,
-                command,
-                folder,
-                branch,
-                base_branch: creation.base_branch.as_deref(),
-                repositories: &chosen,
-                cancel: &creation.cancel,
-            })
-            .await;
+        let run = LayoutRun {
+            operation: Operation::Create,
+            command,
+            folder,
+            branch,
+            base_branch: creation.base_branch.as_deref(),
+            repositories: &chosen,
+            cancel: &creation.cancel,
+        };
+        let ran = self.run_layout(&turn, run).await;
+        drop(turn);
         made_in.extend(new_in);
         let mut refused = Vec::new();
         for repository in &plan.tracked {

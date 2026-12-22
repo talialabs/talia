@@ -6,6 +6,8 @@ use std::time::Duration;
 
 use talia_contracts_rpc::WorktreeLayoutCommandKind as Kind;
 use tokio::io::AsyncReadExt as _;
+use tokio::sync::OwnedMutexGuard;
+use tokio_util::sync::CancellationToken;
 
 use super::repositories::project_file;
 use super::{Folder, Operation, TaskError, approvals};
@@ -33,8 +35,11 @@ pub(super) struct LayoutRun<'a> {
     pub branch: &'a str,
     pub base_branch: Option<&'a str>,
     pub repositories: &'a [String],
-    pub cancel: &'a tokio_util::sync::CancellationToken,
+    pub cancel: &'a CancellationToken,
 }
+
+/// A project's turn to run a layout command.
+pub(super) struct Turn(#[expect(dead_code, reason = "held until dropped")] OwnedMutexGuard<()>);
 
 /// Whether the project's own commands may run for whoever asks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -104,9 +109,43 @@ impl Services {
         })
     }
 
-    /// Runs the approved text in the project folder. One at a time per
-    /// project: the commands share it.
-    pub(super) async fn run_layout(&self, run: LayoutRun<'_>) -> Result<(), TaskError> {
+    /// Waits until no other layout command of the project runs, as they share
+    /// its folder. `None` when cancelled.
+    pub(super) async fn layout_turn(
+        &self,
+        project_root: &str,
+        cancel: &CancellationToken,
+    ) -> Option<Turn> {
+        let key = project_root.to_owned();
+        let turn = self.layouts.lock(&key);
+        tokio::select! {
+            turn = turn => Some(Turn(turn)),
+            () = cancel.cancelled() => None,
+        }
+    }
+
+    /// The command and its approval, read again once the turn has come. An
+    /// error ends a sentence about the command, as [`Cleared::Refused`].
+    pub(super) async fn still_cleared(
+        &self,
+        folder: &Folder,
+        kind: Kind,
+        commands: Commands,
+        command: &str,
+    ) -> Result<(), &'static str> {
+        match self.layout_command(folder, kind, commands).await {
+            Some(Cleared::Run(now)) if now == command => Ok(()),
+            Some(Cleared::Refused(reason)) => Err(reason),
+            _ => Err("which changed while this request waited for its turn. Try again."),
+        }
+    }
+
+    /// Runs the approved text in the project folder.
+    pub(super) async fn run_layout(
+        &self,
+        _turn: &Turn,
+        run: LayoutRun<'_>,
+    ) -> Result<(), TaskError> {
         let LayoutRun {
             operation,
             command,
@@ -122,7 +161,6 @@ impl Services {
                 format!("The project's worktree layout command failed: {detail}"),
             )
         };
-        let _turn = self.layouts.lock(&folder.project_root).await;
         let mut shell = tokio::process::Command::new("sh");
         shell
             .arg("-c")

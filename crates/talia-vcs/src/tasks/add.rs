@@ -189,7 +189,8 @@ impl Services {
             .await;
         let ours = (!existing).then_some(branch.as_str());
         if let Err(error) = made {
-            self.discard_checkout(&repository, &worktree, ours).await;
+            self.discard_checkout(&folder, &repository, &worktree, ours)
+                .await;
             relink();
             return Err(refuse(format!(
                 "Could not create the {name} worktree: {}",
@@ -203,7 +204,8 @@ impl Services {
             name,
         });
         if let Err(error) = store::put(&self.store, &updated, self.env.now().to_string()).await {
-            self.discard_checkout(&repository, &worktree, ours).await;
+            self.discard_checkout(&folder, &repository, &worktree, ours)
+                .await;
             relink();
             return Err(error);
         }
