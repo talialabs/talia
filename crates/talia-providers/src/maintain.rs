@@ -59,6 +59,13 @@ pub(crate) fn program(
     if !UPDATABLE.contains(&instance.driver()) {
         return None;
     }
+    // A managed Codex runs the server's own download, which nothing here
+    // replaces yet: never the one on `PATH`.
+    if instance.driver() == "codex"
+        && instance.config("setupMode").and_then(Value::as_str) == Some("managed")
+    {
+        return None;
+    }
     // Antigravity with a program named in the settings is updated by hand, as
     // upstream; which `agy` runs otherwise only its driver knows.
     let running = match instance.driver() {
@@ -156,6 +163,11 @@ impl Instances for Shown {
             return false;
         };
         sessions.at_work(&ids(instances)).await
+    }
+
+    fn incompatible(&self, driver: &str, version: &str) -> bool {
+        let rated = self.providers.compatibility(driver, Some(version));
+        rated.is_some_and(|it| it["status"] == "broken" || it["status"] == "unsupported")
     }
 }
 

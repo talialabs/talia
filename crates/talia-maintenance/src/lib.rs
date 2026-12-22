@@ -25,8 +25,10 @@ pub use run::{Gate, Instances, Runner};
 /// looks where talia does.
 #[must_use]
 pub fn temporary(env: &talia_claude_cli::options::Env) -> std::path::PathBuf {
-    let folder = env.get(std::ffi::OsStr::new("TMPDIR"));
-    let folder = folder.filter(|folder| !folder.is_empty());
+    let folder = ["TMPDIR", "TMP", "TEMP"].into_iter().find_map(|name| {
+        let folder = env.get(std::ffi::OsStr::new(name));
+        folder.filter(|folder| !folder.is_empty())
+    });
     folder.map_or_else(|| "/tmp".into(), Into::into)
 }
 

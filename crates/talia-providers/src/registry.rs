@@ -269,6 +269,41 @@ impl Providers {
         self.changed();
     }
 
+    /// How the model manifest rates `version`.
+    pub(crate) fn compatibility(&self, driver: &str, version: Option<&str>) -> Option<Value> {
+        self.host.models.manifest().compatibility(driver, version)
+    }
+
+    /// Adds how the manifest rates the newest release
+    /// (`applyProviderCompatibility`), which keeps the updates that run by
+    /// themselves from one that does not work. A driver that rates nothing
+    /// gets the whole advisory.
+    fn rate(&self, snapshot: &mut Value) {
+        if snapshot["enabled"] != true || snapshot["installed"] != true {
+            return;
+        }
+        let Some(driver) = snapshot["driver"].as_str() else {
+            return;
+        };
+        let Some(current) = self.compatibility(driver, snapshot["version"].as_str()) else {
+            return;
+        };
+        let latest = snapshot["versionAdvisory"]["latestVersion"]
+            .as_str()
+            .and_then(|latest| self.compatibility(driver, Some(latest)));
+        if snapshot["compatibilityAdvisory"].is_null() {
+            snapshot["compatibilityAdvisory"] = current;
+        }
+        if let Some(advisory) = snapshot["compatibilityAdvisory"].as_object_mut() {
+            match latest {
+                Some(latest) => {
+                    advisory.insert("latestVersionStatus".to_owned(), latest["status"].clone())
+                }
+                None => advisory.remove("latestVersionStatus"),
+            };
+        }
+    }
+
     /// Writes the advisory of the instance's snapshot, without keeping a check
     /// waiting for a registry.
     fn advise(&self, slot: &Arc<Slot>) {
@@ -304,6 +339,7 @@ impl Providers {
                 }
                 let mut next = snapshot.clone();
                 next["versionAdvisory"] = advisory;
+                me.rate(&mut next);
                 *snapshot = encoded(next);
             }
             me.changed();
@@ -482,6 +518,7 @@ impl Providers {
             }
             // What happened while the agent was asked counts over its answer.
             restated(&**status, &mut next);
+            self.rate(&mut next);
             *snapshot = next;
         } else {
             *lock(&slot.snapshot) = self.unchecked(instance, &slot.answers);

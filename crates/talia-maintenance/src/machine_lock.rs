@@ -7,7 +7,7 @@
 
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use talia_prims::UuidSource;
@@ -26,18 +26,36 @@ const GRACE: Duration = Duration::from_secs(60);
 const LEASE_RETRY: Duration = Duration::from_secs(60);
 const LEASE: &str = "work-";
 
+/// The time the holder gave its folder last. None once the folder has another
+/// one: it was taken for nobody's, as after a long sleep of the machine, and is
+/// the taker's now.
+type Written = Arc<Mutex<Option<SystemTime>>>;
+
 pub(crate) struct MachineLock {
     folder: PathBuf,
+    written: Written,
     renewing: JoinHandle<()>,
 }
 
 impl Drop for MachineLock {
     fn drop(&mut self) {
         self.renewing.abort();
+        let written = *lock(&self.written);
+        if written.is_none() || modified(&self.folder).ok() != written {
+            return;
+        }
         if let Err(error) = std::fs::remove_dir(&self.folder) {
             tracing::warn!(%error, "a provider update's lock was left behind");
         }
     }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn modified(folder: &Path) -> io::Result<SystemTime> {
+    std::fs::metadata(folder)?.modified()
 }
 
 fn locks(temporary: &Path) -> PathBuf {
@@ -112,19 +130,39 @@ pub(crate) async fn acquire(
 
 /// Keeps a folder just made new until it is dropped.
 fn held(folder: PathBuf, clock: &Arc<dyn Clock>) -> MachineLock {
-    let (held, clock) = (folder.clone(), Arc::clone(clock));
+    // As the file system keeps it, which may be coarser than what was set.
+    let written: Written = Arc::new(Mutex::new(modified(&folder).ok()));
+    let (held, clock, ours) = (folder.clone(), Arc::clone(clock), Arc::clone(&written));
     let renewing = tokio::spawn(async move {
         loop {
             clock.sleep(RENEW).await;
             let now = time_of(clock.as_ref());
-            // One that was taken for nobody's, as after a long sleep of the
-            // machine, is made again.
-            if let Err(error) = renew(&held, now).or_else(|_| make(&held, now)) {
-                tracing::warn!(%error, "a provider update's lock was not renewed");
+            let mut ours = lock(&ours);
+            let renewed = match modified(&held) {
+                // One that something removed is made again.
+                Err(error) if error.kind() == io::ErrorKind::NotFound => make(&held, now),
+                Ok(found) if *ours == Some(found) => renew(&held, now),
+                Ok(_) => {
+                    if ours.take().is_some() {
+                        tracing::warn!("a provider update's lock was taken by another server");
+                    }
+                    continue;
+                }
+                Err(error) => Err(error),
+            };
+            match renewed {
+                Ok(()) => *ours = modified(&held).ok(),
+                Err(error) => {
+                    tracing::warn!(%error, "a provider update's lock was not renewed");
+                }
             }
         }
     });
-    MachineLock { folder, renewing }
+    MachineLock {
+        folder,
+        written,
+        renewing,
+    }
 }
 
 /// Holds a lease while `work` says that there is some, and for a minute after,

@@ -13,6 +13,7 @@ pub mod approvals;
 mod apps;
 pub mod catalog;
 mod chrome;
+mod compatibility;
 pub mod elicitation;
 mod exit;
 mod feature;

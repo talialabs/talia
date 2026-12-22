@@ -49,24 +49,30 @@ async fn watch_work(
     clock: Arc<dyn Clock>,
     says: watch::Sender<bool>,
 ) {
+    // False when it could not be read, which counts as work until it can.
     let look = async || match reads.has_provider_work().await {
         Ok(work) => {
             says.send_replace(work);
+            true
         }
-        Err(error) => tracing::warn!(%error, "could not read whether agents work"),
+        Err(error) => {
+            tracing::warn!(%error, "could not read whether agents work");
+            says.send_replace(true);
+            false
+        }
     };
     loop {
         // The cursor before the reading, so that a change between the two is
         // replayed and not missed.
         match sink.latest_sequence(None).await {
             Ok(after_sequence) => {
-                look().await;
+                let mut read = look().await;
                 let mut events = sink.subscribe(Subscription {
                     after_sequence,
                     filter: EventFilter::Lifecycle,
                     ..Subscription::default()
                 });
-                while let Some(Ok(stored)) = events.next().await {
+                while read && let Some(Ok(stored)) = events.next().await {
                     if matches!(
                         stored.event.body,
                         EventBody::RunCreated(_)
@@ -74,11 +80,14 @@ async fn watch_work(
                             | EventBody::ProviderThreadUpdated(_)
                             | EventBody::ThreadDeleted(_)
                     ) {
-                        look().await;
+                        read = look().await;
                     }
                 }
             }
-            Err(error) => tracing::warn!(%error, "could not follow the work of agents"),
+            Err(error) => {
+                tracing::warn!(%error, "could not follow the work of agents");
+                says.send_replace(true);
+            }
         }
         clock.sleep(AGAIN).await;
     }
@@ -120,10 +129,13 @@ pub(crate) fn register(
             let (says, work) = watch::channel(false);
             let watched = watch_work(reads, sink, Arc::clone(&clock), says);
             let published = publish_work(temporary, Arc::clone(&clock), uuids, work);
-            // Dropped when the server stops, which takes the lease away. An
-            // installer that runs then goes on by itself.
+            // Dropped when the server stops, which takes the lease away.
+            tokio::spawn(stop.clone().run_until_cancelled_owned(async move {
+                tokio::join!(watched, published);
+            }));
+            // On its own, so that a fault in a sweep does not take the lease.
             tokio::spawn(stop.run_until_cancelled_owned(async move {
-                tokio::join!(watched, published, run_unasked(&fleet, clock));
+                run_unasked(&fleet, clock).await;
             }));
             Ok(())
         }
@@ -253,6 +265,25 @@ mod tests {
         };
         sink.write(written).await.unwrap();
         work.wait_for(|work| *work).await.unwrap();
+        watched.abort();
+    }
+
+    /// A reading that fails counts as work until a later one succeeds.
+    #[tokio::test]
+    async fn a_failed_reading_says_work_and_is_tried_again() {
+        let reads = Arc::new(Answer(Mutex::new(None)));
+        let clock = ManualClock::at(0);
+        let (says, mut work) = watch::channel(false);
+        let watched = tokio::spawn(watch_work(
+            reads.clone(),
+            Arc::new(FakeSink::default()),
+            Arc::new(clock.clone()),
+            says,
+        ));
+        work.wait_for(|work| *work).await.unwrap();
+        *reads.0.lock().unwrap() = Some(false);
+        clock.advance(AGAIN).await;
+        work.wait_for(|work| !*work).await.unwrap();
         watched.abort();
     }
 }

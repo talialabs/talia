@@ -1192,6 +1192,11 @@ pub trait Sessions: Send + Sync {
     async fn is_live(&self, _id: &ProviderSessionId) -> bool {
         false
     }
+    /// For a call of an instance's program that opens no session: waits while
+    /// it is held, then counts it as in use until the guard drops.
+    async fn enter_instance(&self, _: &ProviderInstanceId) -> Box<dyn std::any::Any + Send + Sync> {
+        Box::new(())
+    }
     /// Until the guard drops, no session of these instances opens or is taken
     /// up again: their program is being replaced. Who asks meanwhile waits.
     fn hold_instances(

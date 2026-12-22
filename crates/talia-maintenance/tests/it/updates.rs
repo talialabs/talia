@@ -13,7 +13,6 @@ use async_trait::async_trait;
 use futures_util::FutureExt as _;
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
-use talia_acp_registry::fetch::{Body, Fetch, FetchError};
 use talia_maintenance::{
     Downloads, Gate, Instances, Maintenance, Program, Runner, Seen, Unasked, sweep,
 };
@@ -46,6 +45,10 @@ install)
         echo 'npm error Error: EACCES: permission denied' >&2
         echo 'npm error A complete log of this run can be found in: x' >&2
         exit 243
+    fi
+    if [ -e "$ROOT/hang" ]; then
+        sleep 60 > "$ROOT/alive" &
+        wait
     fi
     echo "changed 1 package"
     : > "$ROOT/updated" ;;
@@ -95,8 +98,14 @@ struct Machine {
     /// Another installation answers to the name once running work was asked
     /// after.
     moves: bool,
+    /// A refresh elsewhere brings Homebrew's metadata to this release while
+    /// the update waits for running work.
+    lands: Option<&'static str>,
     /// The next check fails as a fault in the server would.
     fault: AtomicBool,
+    /// Whose advisory the instances show, instead of a made-up one.
+    advises: Option<Arc<Maintenance>>,
+    advisory: Mutex<Option<Value>>,
     states: Mutex<Vec<Value>>,
     told: Notify,
     /// What the update asked of the instances, in order.
@@ -211,19 +220,26 @@ impl Instances for Machine {
     fn list(&self) -> Vec<Value> {
         let last = self.states.lock().unwrap().last().cloned();
         let latest = self.advised.unwrap_or("2.0.0");
+        let made_up = json!({
+            "status": "behind_latest",
+            "canUpdate": true,
+            "latestVersion": latest,
+        });
+        let shown = self.advisory.lock().unwrap().clone();
         vec![json!({
             "instanceId": self.driver,
             "enabled": true,
-            "versionAdvisory": {
-                "status": "behind_latest",
-                "canUpdate": true,
-                "latestVersion": latest,
-            },
+            "versionAdvisory": shown.unwrap_or(made_up),
             "updateState": last.unwrap_or_default(),
         })]
     }
 
     async fn refresh(&self) -> Vec<Value> {
+        if let Some(maintenance) = &self.advises {
+            let program = self.program(self.driver).unwrap();
+            let advisory = maintenance.advise(&program, true, AT).await;
+            *self.advisory.lock().unwrap() = Some(advisory);
+        }
         self.list()
     }
 
@@ -248,6 +264,9 @@ impl Instances for Machine {
 
     async fn working(&self, instances: &[String]) -> bool {
         self.note(format!("working {}", instances.join(",")));
+        if let Some(release) = self.lands {
+            std::fs::write(self.root.join("metadata"), release).unwrap();
+        }
         if self.moves {
             let other = "other/lib/node_modules/@openai/codex/bin/codex.js";
             let other = self.root.join(other);
@@ -621,11 +640,15 @@ const MOVING_BREW: &str = r#"#!/bin/sh
 case "$1" in
 --prefix) echo "$ROOT/brew" ;;
 config) cat "$ROOT/config" 2>/dev/null || echo 'HOMEBREW_VERSION: 4' ;;
-info) echo "{\"formulae\":[{\"versions\":{\"stable\":\"$(cat "$ROOT/metadata")\"}}]}" ;;
+info)
+    release=$(cat "$ROOT/metadata")
+    echo "{\"casks\":[{\"version\":\"$release\"}],\"formulae\":[{\"versions\":{\"stable\":\"$release\"}}]}" ;;
 update)
+    [ -e "$ROOT/offline" ] && exit 1
     cp "$ROOT/released" "$ROOT/metadata"
     if [ -e "$ROOT/next" ]; then mv "$ROOT/next" "$ROOT/released"; fi ;;
 upgrade)
+    echo "$*" > "$ROOT/upgraded"
     if [ -z "$HOMEBREW_NO_AUTO_UPDATE" ]; then cp "$ROOT/released" "$ROOT/metadata"; fi
     cp "$ROOT/metadata" "$ROOT/installed"
     : > "$ROOT/updated" ;;
@@ -678,6 +701,50 @@ async fn homebrew_is_not_refreshed_where_the_user_turned_that_off() {
     );
     let metadata = std::fs::read_to_string(root.join("metadata")).unwrap();
     assert_eq!(metadata, "1.14.0");
+}
+
+#[tokio::test]
+async fn homebrew_is_asked_again_after_the_wait() {
+    let (_folder, root) = folder();
+    let mut machine = moving_brew(&root, "1.15.0");
+    Arc::get_mut(&mut machine).unwrap().lands = Some("2.0.20");
+    assert_eq!(last(&update(&machine).await), ("failed", INCOMPATIBLE));
+    assert!(!root.join("installed").exists());
+}
+
+/// Offline, `brew upgrade` installs what was checked, which is what the old
+/// metadata names.
+#[tokio::test]
+async fn a_refresh_that_fails_leaves_homebrew_on_what_it_knew() {
+    let (_folder, root) = folder();
+    let machine = moving_brew(&root, "2.0.20");
+    std::fs::write(root.join("offline"), "").unwrap();
+    std::fs::write(root.join("metadata"), "1.15.0").unwrap();
+    update(&machine).await;
+    let installed = std::fs::read_to_string(root.join("installed")).unwrap();
+    assert_eq!(installed, "1.15.0");
+}
+
+#[tokio::test]
+async fn a_cask_is_refreshed_checked_and_upgraded_as_one() {
+    let (_folder, root) = folder();
+    folders(&root);
+    let caskroom = "brew/Caskroom/codex/1.14.0/codex";
+    link(&root, caskroom, "brew/bin/codex");
+    executable(&root.join("brew/bin/brew"), MOVING_BREW);
+    std::fs::write(root.join("metadata"), "1.14.0").unwrap();
+    std::fs::write(root.join("released"), "1.15.0").unwrap();
+    let machine = Arc::new(Machine {
+        root: root.clone(),
+        driver: "codex",
+        bin: "brew/bin",
+        before: "1.14.0",
+        ..Machine::default()
+    });
+    update(&machine).await;
+    let read = |name: &str| std::fs::read_to_string(root.join(name)).unwrap();
+    assert_eq!(read("installed"), "1.15.0");
+    assert_eq!(read("upgraded").trim(), "upgrade --cask codex");
 }
 
 /// A package manager that hangs has children, which go with it.
@@ -997,5 +1064,124 @@ async fn an_unasked_update_asks_again_right_before_it_installs() {
         let asked = machine.asked.lock().unwrap();
         assert_eq!(asked.iter().any(|it| it.starts_with("hold")), drained);
         assert!(!asked.iter().any(|it| it.starts_with("close")));
+    }
+}
+
+/// Upstream goes on without the lock against other servers; an update that
+/// nobody asked for does not.
+#[tokio::test]
+async fn without_a_lock_only_an_update_that_was_asked_for_goes_on() {
+    let (_folder, root) = folder();
+    let machine = Arc::new(machine(&root));
+    std::fs::write(root.join("tmp/t3code-provider-updates"), "").unwrap();
+    unasked(&machine).await;
+    dropped(&root, &machine);
+    assert_eq!(
+        last(&update(&machine).await),
+        ("succeeded", "Provider updated.")
+    );
+}
+
+#[tokio::test]
+async fn a_server_that_stops_kills_the_installer() {
+    let (_folder, root) = folder();
+    let machine = Arc::new(machine(&root));
+    let alive = root.join("alive");
+    let made = std::process::Command::new("mkfifo").arg(&alive).status();
+    assert!(made.unwrap().success());
+    std::fs::write(root.join("hang"), "").unwrap();
+    let runner = runner(&machine, &ManualClock::at(0));
+    let update = tokio::spawn({
+        let runner = Arc::clone(&runner);
+        async move { runner.update("codex", None).await.map(drop) }
+    });
+    // The installer's child holds the pipe open for as long as it lives.
+    let mut pipe = tokio::task::spawn_blocking(move || std::fs::File::open(alive))
+        .await
+        .unwrap()
+        .unwrap();
+    runner.stop_installers();
+    let read = tokio::task::spawn_blocking(move || pipe.read_to_end(&mut Vec::new()));
+    let ended = tokio::time::timeout(Duration::from_secs(30), read).await;
+    ended.expect("its child is gone").unwrap().unwrap();
+    update.await.unwrap().unwrap();
+    assert_eq!(last(&machine.said()).0, "failed");
+    assert!(!root.join("updated").exists());
+}
+
+/// Sweeps at the release's first sight and a day later, deciding by the
+/// advisory that the server would show.
+async fn swept(mut machine: Arc<Machine>, maintenance: Arc<Maintenance>) -> Arc<Machine> {
+    Arc::get_mut(&mut machine).unwrap().advises = Some(Arc::clone(&maintenance));
+    let instances: Arc<dyn Instances> = machine.clone();
+    let clock = Arc::new(ManualClock::at(0));
+    let fleet = Unasked {
+        runner: Runner::with_drain(maintenance, instances, clock, Duration::ZERO),
+        gate: machine.clone(),
+    };
+    let mut seen = Seen::default();
+    sweep(&fleet, 0, &mut seen).await;
+    sweep(&fleet, DAY, &mut seen).await;
+    machine
+}
+
+fn fx_released() -> Arc<Maintenance> {
+    let answers = Answers(&[("https://releases.fx.sh/latest.txt", "2.0.0")]);
+    let clock = Arc::new(ManualClock::at(0));
+    Arc::new(Maintenance::new(Arc::new(answers), clock))
+}
+
+#[tokio::test]
+async fn the_sweep_upgrades_fx_only_where_fx_may_upgrade_itself() {
+    let (_folder, root) = folder();
+    swept(fx(&root, "home/.local/bin/fx"), fx_released()).await;
+    assert!(root.join("updated").exists());
+
+    let (_folder, root) = self::folder();
+    let kept = fx(&root, "home/.local/share/mise/installs/fx/1.0.0/bin/fx");
+    let machine = swept(kept, fx_released()).await;
+    assert!(!root.join("updated").exists());
+    assert!(machine.said().is_empty());
+}
+
+#[tokio::test]
+async fn the_sweep_replaces_the_server_s_download_only_of_a_newer_release() {
+    for (behind, newer) in [(true, true), (false, false)] {
+        let (_folder, root) = folder();
+        folders(&root);
+        if !behind {
+            std::fs::write(root.join("updated"), "").unwrap();
+        }
+        let maintenance = maintenance();
+        maintenance.downloads_from(Arc::new(Installs(root.clone())));
+        let machine = Arc::new(Machine {
+            root: root.clone(),
+            driver: "antigravity",
+            bin: "home/.local/bin",
+            before: "1.0.0",
+            download: true,
+            ..Machine::default()
+        });
+        let machine = swept(machine, maintenance).await;
+        assert_eq!(!machine.said().is_empty(), newer, "{:?}", machine.said());
+    }
+}
+
+/// An `agy` that another manager put there is for its owner.
+#[tokio::test]
+async fn the_sweep_leaves_an_agy_that_google_s_installer_did_not_put_there() {
+    for standalone in [true, false] {
+        let (_folder, root) = folder();
+        let machine = agy(&root);
+        if !standalone {
+            let name = root.join("home/.local/bin/agy");
+            std::fs::create_dir_all(root.join("opt")).unwrap();
+            std::fs::rename(&name, root.join("opt/agy")).unwrap();
+            std::os::unix::fs::symlink(root.join("opt/agy"), &name).unwrap();
+        }
+        let maintenance = maintenance();
+        maintenance.downloads_from(Arc::new(Channel(Some("2.0.0"))));
+        swept(machine, maintenance).await;
+        assert_eq!(root.join("updated").exists(), standalone);
     }
 }

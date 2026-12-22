@@ -31,7 +31,7 @@ const BREW_UPDATE_TIMEOUT: Duration = Duration::from_secs(60);
 const MOST_OUTPUT: u64 = 256 * 1024;
 
 /// The processes of a command, killed unless it was waited for.
-struct Group(Option<Pid>);
+pub(crate) struct Group(pub(crate) Option<Pid>);
 
 impl Drop for Group {
     fn drop(&mut self) {
@@ -381,6 +381,20 @@ impl Latest {
             kept.known.insert(key.to_owned(), version.clone());
         }
         kept.entries.insert(key.to_owned(), (expires, version));
+    }
+
+    /// For a Homebrew installation, what `brew upgrade` would install, and no
+    /// `brew update` of talia's own until the guard is dropped. Nothing that
+    /// asks [`Self::of`] may run while it is held.
+    pub(crate) async fn held_brew(
+        &self,
+        install: &Install,
+    ) -> Option<(tokio::sync::MutexGuard<'_, ()>, Option<String>)> {
+        let Source::Brew { brew, name, cask } = &install.source else {
+            return None;
+        };
+        let held = self.brew.lock().await;
+        Some((held, brew_info(brew, name, *cask, &install.env).await))
     }
 
     /// The newest release. With `fresh`, what was kept is not taken, not even

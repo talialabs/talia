@@ -10,7 +10,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 use talia_maintenance::{Fleet, Seen, machine_has_work, publish_work, sweep};
-use talia_prims::{ManualClock, UuidSource};
+use talia_prims::{ManualClock, SystemClock, UuidSource};
 use tokio::sync::watch;
 
 const SCENARIOS: &str = include_str!("../upstream/auto-scenarios.json");
@@ -278,4 +278,68 @@ async fn a_lease_is_held_while_agents_work_and_a_minute_after() {
     drop(says);
     published.await.unwrap();
     assert_eq!(leases(&root), [""; 0]);
+}
+
+/// Another server took the lease for nobody's, as after a long sleep of the
+/// machine, and made the folder its own.
+#[tokio::test]
+async fn a_lease_that_another_took_is_left_to_it() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().to_owned();
+    let clock = ManualClock::at(10_000_000);
+    let (says, work) = watch::channel(true);
+    let published = tokio::spawn(publish_work(
+        root.clone(),
+        Arc::new(clock.clone()),
+        Arc::new(Counted::default()),
+        work,
+    ));
+    let pass = async |seconds| clock.advance(Duration::from_secs(seconds)).await;
+    pass(1).await;
+    let lease = locks(&root).join("work-0.lock");
+    let theirs = UNIX_EPOCH + Duration::from_secs(99);
+    let folder = std::fs::File::open(&lease).unwrap();
+    folder.set_modified(theirs).unwrap();
+
+    pass(30).await;
+    assert_eq!(folder.metadata().unwrap().modified().unwrap(), theirs);
+    drop(says);
+    published.await.unwrap();
+    assert_eq!(leases(&root), ["work-0.lock"]);
+}
+
+/// Upstream's own reader finds the lease that talia holds, in the folder where
+/// upstream looks. By hand, with upstream's checkout and Node:
+/// `. scripts/upstream-env.sh && cargo nextest run -p talia-maintenance --run-ignored only upstream_reads`
+#[tokio::test]
+#[ignore = "needs Node and upstream's checkout"]
+async fn upstream_reads_the_lease_that_talia_holds() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().to_owned();
+    let (says, work) = watch::channel(false);
+    let published = tokio::spawn(publish_work(
+        root.clone(),
+        Arc::new(SystemClock::new()),
+        Arc::new(Counted::default()),
+        work,
+    ));
+    let asked = || {
+        let script = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/upstream/read-lease.mjs");
+        let said = std::process::Command::new("node")
+            .arg(script)
+            .env("TMPDIR", &root)
+            .output()
+            .expect("node is on the PATH");
+        assert!(said.status.success(), "{said:?}");
+        String::from_utf8(said.stdout).unwrap().trim().to_owned()
+    };
+    assert_eq!(asked(), "false");
+    says.send_replace(true);
+    while !locks(&root).join("work-0.lock").exists() {
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(asked(), "true");
+    drop(says);
+    published.await.unwrap();
+    assert_eq!(asked(), "false");
 }

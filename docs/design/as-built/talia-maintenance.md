@@ -24,13 +24,21 @@ neither, as upstream.
   kept for an hour.
 - `run.rs`: one update at a time for an installation, not while one of its
   agents works, with upstream's messages in the snapshot's `updateState`. The
-  installer goes on when the client leaves. From the check for running work to
+  installer goes on when the client leaves, and is killed when the server stops,
+  as upstream. A release that the model manifest rates broken or unsupported is
+  not installed. Homebrew is asked again after the wait, and talia does not
+  refresh it until `brew upgrade` has run. From the check for running work to
   the end no session of the installation's instances opens, and their idle
   agents are ended first (`talia-sessions/src/holds.rs`).
 - `machine_lock.rs`: upstream's lock under `$TMPDIR/t3code-provider-updates`,
   so that talia and T3 Code never replace one installation at once, and its work
   lease, which says that a server's agents work. talia holds one while a run or
-  an awaited background task is open and a minute after, whatever its settings.
+  an awaited background task is open and a minute after, whatever its settings,
+  and while it cannot read whether there is one. A folder that another server
+  took for nobody's is neither renewed nor removed. Upstream's reader is run on
+  talia's lease by an ignored test (`upstream_reads_the_lease_that_talia_holds`).
+- Without the lock against other servers, which is when its folder cannot be
+  made, an update that nobody asked for is dropped. Upstream's goes on.
 - `auto.rs` (`ProviderAutoUpdate.ts`): five minutes after the start and then
   every half hour. A release is installed once it has been the newest for a day,
   only while nothing works here or in another server's lease, and asked again
@@ -47,6 +55,12 @@ neither, as upstream.
 
 ## What is missing
 
+- The mark that upstream's servers leave while they install (`installing-…` in
+  the lock folder) is neither written nor waited for: a session can start while
+  another server on the machine installs that program. Within one server
+  sessions, titles and commit messages wait.
+- A managed Codex (`setupMode: "managed"`) is not updated: talia has no download
+  of its own for it here. Upstream replaces it, by itself too.
 - Only an installation talia knows how to update is asked for a newer release,
   except fx's, Antigravity's and Pi's: upstream also says of the other
   providers' that a newer one is out.
