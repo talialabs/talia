@@ -20,15 +20,18 @@ hyper-rustls.workspace = true
 hyper-util = { workspace = true, features = ["client-legacy", "http1"] }
 indexmap.workspace = true
 regex.workspace = true
+rustix.workspace = true
 rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 talia-acp = { path = "../talia-acp" }
 talia-app = { path = "../talia-app" }
 talia-claude = { path = "../talia-claude" }
 talia-claude-cli = { path = "../talia-claude-cli" }
 talia-contracts = { path = "../talia-contracts" }
 talia-contracts-rpc = { path = "../talia-contracts-rpc" }
+talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
 talia-model = { path = "../talia-model" }
 talia-prims = { path = "../talia-prims" }

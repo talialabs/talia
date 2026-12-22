@@ -1,8 +1,9 @@
 # talia-acp-registry
 
 Agents a person added, over the Agent Client Protocol: upstream's `acpRegistry`
-driver (`packages/provider-acp-registry`), for now only for agents started by a
-command of their own (`source: "local"`). The protocol and the sessions are
+driver (`packages/provider-acp-registry`): agents of the public ACP Registry that
+are npm or PyPI packages, and agents started by a command of their own
+(`source: "local"`). The protocol and the sessions are
 `talia-acp`'s; this crate is the `Flavor`, the `ProviderStatus` and the
 `DriverFactory`.
 
@@ -28,7 +29,15 @@ command of their own (`source: "local"`). The protocol and the sessions are
   `catalog.rs`: the index fetched when a search finds it older than five minutes,
   kept in `<base>/caches/acp-registry/registry.json` for a day without network.
   `fetch.rs`: HTTPS only, redirects followed; plain HTTP from this computer alone.
-  `rpc.rs`: `server.searchAcpRegistry`. `refusal.rs`: the error on the wire.
+  `rpc.rs`: `server.searchAcpRegistry`, `server.prepareAcpRegistryAgent`.
+  `refusal.rs`: the error on the wire.
+- `agents.rs`: what an instance of a registry agent has, installing it and
+  starting it (a command of the user's own takes the package's program's place).
+- **What runs and writes** (for review): `command.rs` runs a program in a process
+  group of its own, with limits; `packages.rs` runs `npm install --global` or
+  `uv tool install` with their folders set below `<base>/tools/<id>/<version>`
+  and writes a receipt below `<base>/caches/acp-registry/package-installs`.
+  Nothing is deleted.
 - `feature.rs`: the driver. A turn with another model is refused by a session that
   cannot switch, as upstream does, where `talia-acp` would start anew. A model the
   agent refuses fails the turn with upstream's words.
@@ -42,8 +51,11 @@ command of their own (`source: "local"`). The protocol and the sessions are
 
 ## What is missing
 
-- Agents from the ACP Registry: install, update, uninstall. Such an instance says
-  it cannot be installed here.
+- Agents that ship as a binary: download, unpack, uninstall. Such an instance
+  says it cannot be installed here.
+- Old npm versions are not pruned (upstream prunes when no other server shares
+  the folder). A newer version in the registry is seen when the index is fetched
+  again, not by the status check itself.
 - Sessions made outside talia (list, import, delete), sign-out, sign-in through a
   web page, providers the agent lets a person set.
 - The stdio bridge to the MCP server (`acp-mcp-bridge`): an agent that takes no
@@ -69,4 +81,6 @@ whole entry, search answers and refusals of an index, against upstream's own fun
 (`tests/oracle/regenerate.sh`), and
 the test session against a scripted agent with a manual clock. `parity/run`
 31-acp-replay-turn runs upstream's replay agent against both servers. The walk
-step "agents of the ACP Registry" searches a registry on this computer.
+step "agents of the ACP Registry" searches a registry on this computer, adds an
+agent with a scripted `npm` and has it answer in a thread. `tests/it/install.rs`
+installs with scripted `npm` and `uv`.

@@ -1744,9 +1744,29 @@ const REGISTRY_AGENTS = [
   },
 ];
 
+/** The agent the registry's `npm` installs: it answers every prompt the same. */
+const WALK_AGENT = `import { createInterface } from "node:readline";
+const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\\n");
+for await (const line of createInterface({ input: process.stdin })) {
+  const { id, method, params } = JSON.parse(line);
+  if (method === "initialize") {
+    send({ id, result: { protocolVersion: 1, agentCapabilities: {}, authMethods: [] } });
+  } else if (method === "session/new") {
+    send({ id, result: { sessionId: "walk-session" } });
+  } else if (method === "session/prompt") {
+    const content = { type: "text", text: "The registry agent answers." };
+    const update = { sessionUpdate: "agent_message_chunk", content };
+    send({ method: "session/update", params: { sessionId: params.sessionId, update } });
+    send({ id, result: { stopReason: "end_turn" } });
+  } else if (id !== undefined) {
+    send({ id, result: {} });
+  }
+}
+`;
+
 /**
- * The ACP Registry on this computer, and an `npm` to install from it with. The
- * server reads the address as it starts.
+ * The ACP Registry on this computer, and an `npm` that installs its first agent
+ * without a network. The server reads the address as it starts.
  */
 async function serveRegistry({ sandbox }) {
   const index = JSON.stringify({ version: "1.0.0", agents: REGISTRY_AGENTS });
@@ -1754,19 +1774,38 @@ async function serveRegistry({ sandbox }) {
   await new Promise((done) => server.listen(0, "127.0.0.1", done));
   const before = sandbox.env.TALIA_ACP_REGISTRY_URL;
   sandbox.env.TALIA_ACP_REGISTRY_URL = `http://127.0.0.1:${server.address().port}/registry.json`;
-  const npm = join(sandbox.bin, "npm");
-  writeFileSync(npm, "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  const agent = join(sandbox.dir, "walk-agent.mjs");
+  writeFileSync(agent, WALK_AGENT);
+  writeFileSync(
+    join(sandbox.bin, "npm"),
+    `#!/bin/sh
+for last; do :; done
+case "$1" in
+  root) echo "$last/lib/node_modules" ;;
+  prefix) echo "$last" ;;
+  install)
+    mkdir -p "$5/lib/node_modules/walk-agent" "$5/bin"
+    echo '{"name":"walk-agent","version":"1.0.0","bin":{"walk-agent":"cli.js"}}' > "$5/lib/node_modules/walk-agent/package.json"
+    printf '#!/bin/sh\\nexec "%s" "%s"\\n' '${process.execPath}' '${agent}' > "$5/bin/walk-agent"
+    chmod 755 "$5/bin/walk-agent" ;;
+esac
+`,
+    { mode: 0o755 },
+  );
   return {
+    // The `npm` stays: an agent added from here is still looked for with it.
     close: () => {
       sandbox.env.TALIA_ACP_REGISTRY_URL = before;
-      rmSync(npm, { force: true });
       server.closeAllConnections();
       server.close();
     },
   };
 }
 
-/** The agents of the ACP Registry are listed and searched where one is added. */
+/**
+ * An agent of the ACP Registry is found where a provider is added, installed,
+ * added, and answers in a thread.
+ */
 async function registryAgents(walk) {
   const { page, origin, settle, shoot } = walk;
   const registry = await serveRegistry(walk);
@@ -1780,16 +1819,35 @@ async function registryAgents(walk) {
     await page.getByText("Another One").waitFor();
     await page.getByRole("searchbox", { name: "Search ACP Registry" }).fill("walk");
     await page.getByText("Another One").waitFor({ state: "hidden" });
-    await page.getByText("Walk Agent").waitFor();
     await settle();
     await shoot("registry-search");
-    const searches = walk.calls.list
-      .slice(before)
-      .filter(({ method }) => method === "server.searchAcpRegistry");
-    assert.ok(searches.length > 0, "the page asks the registry");
-    assert.deepEqual(searches.filter(({ status }) => status !== "ok"), [], "every search is answered");
+    await page.getByRole("button", { name: "Add Walk Agent" }).click();
+    await page.getByRole("button", { name: "Continue to sign-in" }).click();
+    await settle();
+    await shoot("registry-added");
     await page.keyboard.press("Escape");
+    // Its check opens a session and waits a few seconds for commands.
+    await page.getByText("Walk Agent").first().waitFor();
+    await settle(2_500, 25_000);
+    const asked = walk.calls.list
+      .slice(before)
+      .filter(({ method }) => /AcpRegistry/.test(method));
+    assert.ok(asked.length > 1, "the page searches the registry and prepares the agent");
+    assert.deepEqual(asked.filter(({ status }) => status !== "ok"), [], "every call is answered");
+
     await page.goto(origin);
+    await newThread(walk);
+    // Whichever agent the thread before this one had.
+    await page.getByRole("button", { name: /^(Claude|GPT|Gemini)/ }).last().click();
+    const picker = page.getByRole("dialog", { name: "Choose model" });
+    await picker.getByRole("button", { name: "Walk Agent", exact: true }).click();
+    await picker.getByRole("option", { name: /^Default/ }).first().click();
+    await page.keyboard.press("Escape");
+    await picker.waitFor({ state: "hidden" });
+    await send(page, "Are you there?");
+    await said(page, "The registry agent answers.").waitFor({ timeout: 30_000 });
+    await settle();
+    await shoot("registry-thread");
   } finally {
     registry.close();
   }
@@ -2945,7 +3003,6 @@ const STEPS = [
   { name: "the issue trackers", run: issueTrackers, needs: ["add a project"] },
   { name: "the parts of a pull request page", run: pullRequestParts, needs: ["add a project"] },
   { name: "a tool of an added MCP server", run: mcpServer, needs: ["add a project"] },
-  { name: "agents of the ACP Registry", run: registryAgents, needs: ["add a project"], ours: true },
   // The last agents: a new thread keeps the agent of the one before it, and prefers Codex once it is there.
   { name: "a thread on Antigravity", run: antigravity, needs: ["add a project"] },
   { name: "a thread of Codex", run: codex, needs: ["add a project"] },
@@ -2953,6 +3010,8 @@ const STEPS = [
   { name: "a folder opened in an editor", run: openInEditor, needs: ["add a project"] },
   // Late: it leaves the app in a project of its own.
   { name: "a repository cloned as a project", run: cloneProject, needs: ["add a project"] },
+  // Late: a new thread after it would be one of the registry's agent.
+  { name: "agents of the ACP Registry", run: registryAgents, needs: ["add a project"], ours: true },
   // Last: it adds accounts and MCP servers that the other steps do not expect.
   { name: "every settings page", run: everySettingsPage, needs: ["add a project"], ours: true },
 ];

@@ -13,6 +13,7 @@ use talia_kernel::ProviderSnapshots;
 use talia_model::*;
 use talia_provider::{OpenSession, RuntimePolicy};
 
+use crate::agents::Shared;
 use crate::configuration;
 use crate::launch::{self, client_capabilities, client_info};
 use crate::live;
@@ -37,6 +38,8 @@ pub struct Registry {
     /// Shared with the instance's entry in the provider list.
     pub cache: Arc<Mutex<Cache>>,
     pub snapshots: Want<dyn ProviderSnapshots>,
+    /// Where a registry agent comes from.
+    pub agents: Arc<Shared>,
 }
 
 /// What the user is told when the agent does not take a model
@@ -83,18 +86,11 @@ impl Flavor for Registry {
             .iter()
             .map(|(name, value)| (name.clone(), value.reveal().to_owned()))
             .collect();
-        let (instance, folder) = (Arc::clone(&self.instance), cwd.to_owned());
-        let command = tokio::task::spawn_blocking(move || {
-            launch::command(&instance, Path::new(&folder), &extra)
-        });
-        let command = command
-            .await
-            .map_err(|error| error.to_string())
-            .and_then(|command| command.map_err(str::to_owned))
-            .map_err(|detail| AcpError::Spawn {
-                command: self.instance.command_path.clone(),
-                detail,
-            })?;
+        let started = launch::start(&self.agents, &self.instance, Path::new(cwd), extra).await;
+        let command = started.map_err(|detail| AcpError::Spawn {
+            command: self.instance.command_path.clone(),
+            detail,
+        })?;
         let method = &self.instance.auth_method_id;
         Ok(Start {
             command,

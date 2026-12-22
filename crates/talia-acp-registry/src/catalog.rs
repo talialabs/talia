@@ -169,6 +169,19 @@ impl Catalog {
         self.refreshed(&mut held).await
     }
 
+    /// Any index there is: the one held, else the one on disk, else the
+    /// network's.
+    pub async fn loaded(&self) -> Result<Arc<Index>, Refusal> {
+        let mut held = self.held.lock().await;
+        if held.index.is_none() {
+            held.index = self.kept().await.map(Arc::new);
+        }
+        match &held.index {
+            Some(index) => Ok(Arc::clone(index)),
+            None => self.refreshed(&mut held).await,
+        }
+    }
+
     /// An index a few minutes old will do.
     pub async fn recent(&self) -> Result<Arc<Index>, Refusal> {
         let mut held = self.held.lock().await;

@@ -4,5 +4,6 @@
 
 mod catalog;
 mod configuration;
+mod install;
 mod status;
 mod text;

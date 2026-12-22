@@ -1,0 +1,310 @@
+//! An agent of the registry: installing it, saying what an instance of it has,
+//! and starting it (`prepare`, `inspect` and `resolve` of
+//! `AcpRegistrySupport.ts`).
+
+use std::path::Path;
+use std::sync::{Arc, OnceLock};
+
+use serde_json::{Value, json};
+use talia_app::{Need, ServerOptions};
+use talia_claude::settings::set;
+use talia_claude_cli::executable::find_on_path;
+use talia_claude_cli::{Command, Env};
+use talia_contracts_rpc::AcpRegistryOperationErrorReason as Reason;
+use talia_kernel::Env as Kernel;
+
+use crate::catalog::{Catalog, REGISTRY};
+use crate::fetch::Https;
+use crate::index::{self, Agent, Distribution, Index, Kind};
+use crate::packages::{Packages, with_first};
+use crate::refusal::Refusal;
+use crate::settings::{Instance, Source};
+use crate::snapshot::Inspection;
+
+/// Stands in for the registry, for a test on this computer.
+const OTHER_REGISTRY: &str = "TALIA_ACP_REGISTRY_URL";
+const NO_BINARIES: &str = "Agents that ship as a binary cannot be installed on this server yet.";
+
+pub struct Agents {
+    catalog: Catalog,
+    packages: Packages,
+    /// This computer as the index names it.
+    platform: Option<String>,
+}
+
+fn find<'a>(index: &'a Index, id: &str) -> Result<&'a Agent, Refusal> {
+    let id = id.trim();
+    let agent = index.agents.iter().find(|agent| agent.id == id);
+    agent.ok_or_else(|| {
+        Refusal::new(
+            Reason::AgentNotFound,
+            format!("ACP Registry does not contain agent '{id}'."),
+        )
+    })
+}
+
+/// Upstream names the platform as Node does.
+fn node_platform() -> String {
+    let os = match std::env::consts::OS {
+        "macos" => "darwin",
+        "windows" => "win32",
+        other => other,
+    };
+    let arch = match std::env::consts::ARCH {
+        "x86_64" => "x64",
+        "aarch64" => "arm64",
+        other => other,
+    };
+    format!("{os}-{arch}")
+}
+
+/// What tells one way of starting an agent from another.
+fn identity(agent: &Agent, distribution: &Distribution<'_>, own_command: &str) -> String {
+    let package = match distribution {
+        Distribution::Binary(binary) => format!("{}\0{}", binary.archive, binary.command),
+        Distribution::Npx(package) | Distribution::Uvx(package) => package.spec.clone(),
+    };
+    let version = if own_command.is_empty() {
+        agent.version.as_str()
+    } else {
+        ""
+    };
+    format!(
+        "{version}\0{}\0{own_command}\0{package}\0{:?}\0{:?}",
+        distribution.kind().name(),
+        distribution.args(),
+        distribution.env()
+    )
+}
+
+impl Agents {
+    #[must_use]
+    pub fn new(catalog: Catalog, packages: Packages) -> Self {
+        Self {
+            catalog,
+            packages,
+            platform: index::platform(),
+        }
+    }
+
+    #[must_use]
+    pub fn catalog(&self) -> &Catalog {
+        &self.catalog
+    }
+
+    fn compatible<'a>(
+        &self,
+        agent: &'a Agent,
+        only: Option<Kind>,
+        own_command: bool,
+    ) -> Result<Distribution<'a>, Refusal> {
+        let platform = self.platform.as_deref();
+        index::distribution(agent, only, platform, own_command).ok_or_else(|| {
+            let reason = match platform {
+                Some(_) => Reason::UnsupportedDistribution,
+                None => Reason::UnsupportedPlatform,
+            };
+            Refusal::new(
+                reason,
+                format!(
+                    "ACP Registry agent {} has no {} distribution for {}.",
+                    agent.id,
+                    only.map_or("compatible", Kind::name),
+                    node_platform()
+                ),
+            )
+        })
+    }
+
+    /// Installs the agent as the registry has it now (`AcpRegistryPrepareResult`).
+    pub async fn prepare(&self, id: &str, env: &Env) -> Result<Value, Refusal> {
+        let index = self.catalog.latest().await?;
+        let agent = find(&index, id)?;
+        let distribution = self.compatible(agent, None, false)?;
+        match distribution {
+            Distribution::Npx(package) | Distribution::Uvx(package) => {
+                let kind = distribution.kind();
+                self.packages.ensure(agent, kind, package, env).await?;
+            }
+            Distribution::Binary(_) => {
+                return Err(Refusal::new(Reason::InstallFailed, NO_BINARIES));
+            }
+        }
+        Ok(json!({
+            "agentId": agent.id,
+            "version": agent.version,
+            "distribution": distribution.kind().name(),
+            "prepared": true,
+        }))
+    }
+
+    /// What an instance of the registry agent `id` has, without installing.
+    pub async fn inspect(&self, instance: &Instance, id: &str) -> Inspection {
+        if id.is_empty() {
+            return Inspection::Unconfigured;
+        }
+        let index = match self.catalog.loaded().await {
+            Ok(index) => index,
+            Err(refusal) => {
+                return Inspection::Failed(format!(
+                    "Could not inspect ACP Registry agent: {refusal}"
+                ));
+            }
+        };
+        let Ok(agent) = find(&index, id) else {
+            return Inspection::NotFound(id.to_owned());
+        };
+        let own = instance.expanded(&instance.command_path);
+        let Ok(distribution) = self.compatible(agent, instance.distribution, !own.is_empty())
+        else {
+            return Inspection::Incompatible {
+                agent: agent.id.clone(),
+                version: agent.version.clone(),
+            };
+        };
+        let ready = |version: Option<String>| Inspection::Registry {
+            version,
+            documentation: agent.website.clone().or_else(|| agent.repository.clone()),
+            identity: identity(agent, &distribution, &own),
+        };
+        let no_runner = |runner: &str| Inspection::NoRunner {
+            runner: runner.to_owned(),
+            version: agent.version.clone(),
+        };
+        if !own.is_empty() {
+            return match find_on_path(&own, &instance.env) {
+                Some(_) => ready(None),
+                None => no_runner(&own),
+            };
+        }
+        match distribution.kind().manager() {
+            Some(manager) if find_on_path(manager, &instance.env).is_none() => no_runner(manager),
+            Some(_) => ready(Some(agent.version.clone())),
+            None => Inspection::Unsupported(NO_BINARIES.to_owned()),
+        }
+    }
+
+    /// The process of the registry agent `id` in `cwd`, which is installed
+    /// first if need be. `extra` is set over the instance's environment.
+    pub async fn command(
+        &self,
+        instance: &Instance,
+        id: &str,
+        cwd: &Path,
+        extra: &[(String, String)],
+    ) -> Result<Command, Refusal> {
+        if id.is_empty() {
+            return Err(Refusal::new(
+                Reason::AgentNotConfigured,
+                "ACP Registry provider requires a registry agent ID.",
+            ));
+        }
+        let index = self.catalog.loaded().await?;
+        let agent = find(&index, id)?;
+        let own = instance.expanded(&instance.command_path);
+        let distribution = self.compatible(agent, instance.distribution, !own.is_empty())?;
+        let mut env = instance.env.clone();
+        for (name, value) in distribution.env() {
+            set(&mut env, name, value.as_str());
+        }
+        let program = if !own.is_empty() {
+            find_on_path(&own, &instance.env).ok_or_else(|| {
+                Refusal::new(
+                    Reason::RunnerUnavailable,
+                    format!(
+                        "ACP Registry agent {} requires '{own}', but it is not available on this provider instance's PATH.",
+                        agent.id
+                    ),
+                )
+            })?
+        } else {
+            match distribution {
+                Distribution::Npx(package) | Distribution::Uvx(package) => {
+                    let kind = distribution.kind();
+                    let installed = self
+                        .packages
+                        .ensure(agent, kind, package, &instance.env)
+                        .await?;
+                    env = with_first(&env, &installed.bin_directory);
+                    installed.executable
+                }
+                Distribution::Binary(_) => {
+                    return Err(Refusal::new(Reason::InstallFailed, NO_BINARIES));
+                }
+            }
+        };
+        for (name, value) in extra {
+            set(&mut env, name, value.as_str());
+        }
+        Ok(Command {
+            program: program.display().to_string(),
+            args: distribution.args().to_vec(),
+            env,
+            cwd: Some(cwd.to_owned()),
+        })
+    }
+}
+
+/// The [`Agents`], built on first use: the server's folders are known only once
+/// every feature has registered.
+pub struct Shared {
+    /// Absent for one already made.
+    server: Option<(Need<Kernel>, Need<ServerOptions>)>,
+    agents: OnceLock<Agents>,
+}
+
+impl Shared {
+    #[must_use]
+    pub fn new(env: Need<Kernel>, options: Need<ServerOptions>) -> Arc<Self> {
+        Arc::new(Self {
+            server: Some((env, options)),
+            agents: OnceLock::new(),
+        })
+    }
+
+    /// For a test of agents of the user's own.
+    #[must_use]
+    pub fn absent() -> Arc<Self> {
+        Arc::new(Self {
+            server: None,
+            agents: OnceLock::new(),
+        })
+    }
+
+    /// Already made, for a test.
+    #[must_use]
+    pub fn of(agents: Agents) -> Arc<Self> {
+        Arc::new(Self {
+            server: None,
+            agents: OnceLock::from(agents),
+        })
+    }
+
+    /// The agents, or `None` for a test that has none.
+    pub fn agents(&self) -> Option<&Agents> {
+        if let Some((env, options)) = &self.server {
+            return Some(self.agents.get_or_init(|| {
+                let url = std::env::var(OTHER_REGISTRY).unwrap_or_else(|_| REGISTRY.to_owned());
+                let base = &options.get().base_dir;
+                let clock = &env.get().clock;
+                let catalog = Catalog::new(
+                    url,
+                    &base.join("caches"),
+                    Arc::new(Https::default()),
+                    Arc::clone(clock),
+                );
+                Agents::new(catalog, Packages::new(base, Arc::clone(clock)))
+            }));
+        }
+        self.agents.get()
+    }
+
+    /// The agent's id, for an instance of a registry agent.
+    #[must_use]
+    pub fn registry_id(instance: &Instance) -> Option<&str> {
+        match &instance.source {
+            Source::Registry(id) => Some(id),
+            Source::Local => None,
+        }
+    }
+}
