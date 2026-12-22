@@ -64,7 +64,7 @@ const summary = (event) => {
   const phase = event.providerSession?.startupPhase;
   const failure = event.failure && `(${event.failure.class}) ${event.failure.message}`;
   const start = event.atPromptStart && "at the start of an answer";
-  return [event.type, part?.type, event.type === "steer.updated" && event.messageId, status, phase, failure, start].filter(Boolean).join(" ");
+  return [event.type, part?.type, event.type === "steer.updated" && event.messageId, status, phase, failure, start, event.chunk].filter(Boolean).join(" ");
 };
 /**
  * While a CLI is replaced, `launch` shows until `resume` does, but only if the

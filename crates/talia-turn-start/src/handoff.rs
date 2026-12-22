@@ -222,8 +222,10 @@ impl Start {
         let untold = of_missed.iter().filter(|row| !covered.contains(&row.id));
         let untold: Vec<&Row> = untold.copied().collect();
         let mut retry = None;
+        // History from before a rewind ends at the switch, so it lacks them.
+        let in_summary = summarised && self.rewound.handoff.is_none();
         if let (Some(first), Some(last), false, false) =
-            (missed.first(), missed.last(), untold.is_empty(), summarised)
+            (missed.first(), missed.last(), untold.is_empty(), in_summary)
         {
             let order = Order {
                 from_instance: &run.provider_instance_id,
@@ -245,8 +247,15 @@ impl Start {
         } else {
             self.budget(loaded, &told, &covered, prompt).await?
         };
+        let mut attachments = self.missed_attachments(&missed_ids, &of_missed);
+        for attachment in self.unanswered_attachments().await? {
+            let id = attachment_id(&attachment);
+            if !attachments.iter().any(|known| attachment_id(known) == id) {
+                attachments.push(attachment);
+            }
+        }
         Ok(Earlier {
-            attachments: self.missed_attachments(&missed_ids, &of_missed),
+            attachments,
             handoffs,
             retry,
             budget,
@@ -291,6 +300,56 @@ impl Start {
             }
         }
         attachments
+    }
+
+    /// Files of requests that another provider thread took and never answered.
+    /// A provider switch hands history over as text, so they go with the prompt.
+    async fn unanswered_attachments(&self) -> Result<Vec<ChatAttachment>, ReadError> {
+        let (run, own) = (self.run(), &self.provider_thread.id);
+        let moved = self.carried.iter().filter(|handoff| {
+            handoff.thread_id == self.thread().id
+                && handoff.to_provider_thread_id == *own
+                && handoff.from_provider_thread_ids.iter().any(|id| id != own)
+        });
+        let moved: Vec<&ContextHandoff> = moved.collect();
+        if moved.is_empty() {
+            return Ok(Vec::new());
+        }
+        let all = self.all_turns().await?;
+        let runs = &all.as_ref().unwrap_or(self.records()).runs;
+        let mut unanswered: Vec<RunId> = Vec::new();
+        for handoff in moved {
+            let Covered { from, to } = handoff.covered_run_ordinals;
+            // Merged history numbers another thread's runs; only the provider
+            // threads tell them apart.
+            let covered = || {
+                runs.iter().filter(move |source| {
+                    let thread = source.provider_thread_id.as_ref();
+                    (from..=to).contains(&source.ordinal)
+                        && source.ordinal < run.ordinal
+                        && thread.is_some_and(|id| {
+                            id == own || handoff.from_provider_thread_ids.contains(id)
+                        })
+                })
+            };
+            let answered = covered().filter(|source| {
+                source.status == RunStatus::Completed
+                    && !self.commands.contains(&source.user_message_id)
+            });
+            let answered = answered.map(|source| source.ordinal).max().unwrap_or(0);
+            let owed = covered().filter(|source| {
+                source.provider_thread_id.as_ref() != Some(own)
+                    && matches!(source.status, RunStatus::Failed | RunStatus::Interrupted)
+                    && source.ordinal > answered
+            });
+            unanswered.extend(owed.map(|source| source.id.clone()));
+        }
+        if unanswered.is_empty() {
+            return Ok(Vec::new());
+        }
+        let rows = self.history_items(Some(&unanswered)).await?;
+        let files = rows.iter().flat_map(|row| row.attachments());
+        Ok(files.cloned().collect())
     }
 
     async fn budget(
@@ -403,8 +462,12 @@ impl Start {
     }
 
     /// The whole conversation for a new session, once per start: `None` when
-    /// nothing is kept (`prepareRecoveryHandoff` and `recoveryRecords`).
+    /// nothing is kept, or the run carries it already
+    /// (`prepareRecoveryHandoff` and `recoveryRecords`).
     pub async fn recovery(&self) -> Result<Option<&Recovery>, ReadError> {
+        if self.rewound.handoff.is_some() {
+            return Ok(None);
+        }
         let recovery = self.recovery.get_or_try_init(|| self.make_recovery());
         Ok(recovery.await?.as_ref())
     }

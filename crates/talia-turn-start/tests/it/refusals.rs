@@ -25,29 +25,28 @@ async fn refused(scenario: Scenario) -> (String, Vec<String>) {
     (message.as_str().unwrap().to_owned(), world.called())
 }
 
-fn handoff(target: &str, status: &str) -> Value {
+/// The agent must copy its session for this run.
+fn native_fork(status: &str) -> Value {
     json!([{
-        "id": "context-handoff:1", "threadId": "thread:1", "targetRunId": target,
-        "fromProviderThreadIds": ["provider-thread:other"],
-        "toProviderThreadId": "provider-thread:main",
-        "coveredRunOrdinals": { "from": 1, "to": 1 },
-        "strategy": "full_thread_summary", "status": status, "summaryMessageId": null,
-        "summaryText": "Earlier.", "createdByProviderInstanceId": null,
+        "id": "context-transfer:1", "type": "fork", "sourceThreadId": "thread:0",
+        "targetThreadId": "thread:1", "sourcePoint": { "threadId": "thread:0" },
+        "basePoint": null, "sourceProviderInstanceId": "claude-1",
+        "targetProviderInstanceId": "claude-1", "targetRunId": "run:thread%3A1:2",
+        "status": status, "resolution": null, "createdBy": "user", "error": null,
         "createdAt": "2026-01-02T03:04:01.000Z", "updatedAt": "2026-01-02T03:04:01.000Z",
+        "consumedAt": null,
     }])
 }
 
 #[tokio::test]
-async fn a_pending_handoff_stops_the_turn_before_the_session_opens() {
-    let pending = scenario(|s| s.records["contextHandoffs"] = handoff("run:thread%3A1:2", "ready"));
+async fn a_native_fork_stops_the_turn_before_the_session_opens() {
+    let pending = scenario(|s| s.records["contextTransfers"] = native_fork("pending"));
     let (message, calls) = refused(pending).await;
     assert!(message.contains("cannot do yet"), "{message}");
     assert_eq!(calls, [""; 0]);
 
-    let superseded = |s: &mut Scenario| {
-        s.records["contextHandoffs"] = handoff("run:thread%3A1:2", "superseded");
-    };
-    let world = World::new(scenario(superseded));
+    let superseded = scenario(|s| s.records["contextTransfers"] = native_fork("superseded"));
+    let world = World::new(superseded);
     world.play().await;
     assert_eq!(world.called().last().unwrap(), "startTurn");
 }

@@ -2356,6 +2356,7 @@ dependencies = [
  "base64",
  "indexmap",
  "regex",
+ "rustix",
  "serde",
  "serde_json",
  "sha2",
@@ -3063,6 +3064,16 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+]
+
+[[package]]
+name = "talia-schedules"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+ "talia-contracts",
+ "talia-contracts-rpc",
+ "talia-prims",
 ]
 
 [[package]]
