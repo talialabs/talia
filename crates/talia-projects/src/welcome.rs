@@ -93,7 +93,9 @@ async fn launch(
     let launches = launches.ok_or("threads cannot be launched on this server")?;
     let settings = settings.ok_or("the settings are not available")?.current();
     let project = &done.project;
-    let own = settings.project_settings_overrides.get(&project.project_id);
+    let own = settings
+        .project_settings_overrides
+        .get(project.project_id.as_str());
     // A project from before its settings moved into the settings file keeps its model in its row.
     let legacy = (!settings.project_settings_folded)
         .then(|| project.default_model_selection.clone())

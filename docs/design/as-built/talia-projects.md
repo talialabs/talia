@@ -50,7 +50,10 @@ server asks about them.
   (`src/discovery.rs`, `WorkspaceFolders.projectFolders` and
   `syncFolders`), at most every 30 s for a project and its folder.
 - With `auto_bootstrap_project_from_cwd` it adds the folder the server started
-  in, once, in the `Welcome` phase.
+  in, once, in the `Welcome` phase. The same phase names the project and a
+  thread of it for the client to open (`welcome.rs`): the oldest listed one,
+  else a "New thread" launched through `ServerLaunches`. `talia start` asks for
+  this, `talia serve` does not.
 - Deleting a project with `force` deletes its threads first, one
   `thread.delete` each, with upstream's command ids.
 
@@ -100,9 +103,6 @@ server asks about them.
   clients, which read them from the settings, do not see them.
 - **`talia-cmd-thread` with `talia-engine`:** `thread.delete`. Without a
   `Dispatcher` a project with threads cannot be deleted.
-- **The server's start:** upstream then launches a "New thread" in a new
-  bootstrap project and names both in the lifecycle `welcome` event. Neither is
-  done.
 
 ## Proof
 

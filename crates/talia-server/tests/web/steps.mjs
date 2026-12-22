@@ -871,6 +871,31 @@ async function worktree(walk) {
   await remember(walk, "worktree");
 }
 
+/**
+ * The first start in a folder opens a new thread there, which the welcome names
+ * (`bootstrapProjectId`, `bootstrapThreadId`).
+ */
+async function firstStart(walk) {
+  const other = await walk.another("started in a folder", { start: true });
+  const page = await walk.open(undefined, other.origin);
+  const theirs = { ...walk, page, origin: other.origin, token: other.token, sandbox: other.sandbox };
+  theirs.shoot = (name) => walk.shoot(`first-start-${name}`, page);
+  await signIn(theirs);
+  const inThread = (url) => url.pathname.split("/").filter(Boolean).length === 2;
+  await page.waitForURL(inThread);
+  await page.getByRole("heading", { name: "New thread" }).waitFor();
+  await walk.settle();
+  await theirs.shoot("thread");
+  const thread = page.url();
+  // The next start opens the thread that is there, and makes no second one.
+  await other.restart();
+  await page.goto(`${other.origin}/`);
+  await page.waitForURL(thread);
+  await page.getByRole("heading", { name: "New thread" }).waitFor();
+  await walk.settle();
+  await theirs.shoot("again");
+}
+
 /** New worktrees are made where the setting says (`worktreesDirectory`). */
 async function worktreeLocation(walk) {
   const { page, sandbox, settle, shoot } = walk;
@@ -4783,6 +4808,7 @@ const STEPS = [
   { name: "a setting kept", run: settings, needs: ["add a project"] },
   { name: "undo, with and without files", run: undo, needs: ["add a project"] },
   { name: "a new worktree", run: worktree, needs: ["add a project"] },
+  { name: "a first start in a folder", run: firstStart },
   { name: "a worktree location of one's own", run: worktreeLocation, needs: ["add a project"] },
   { name: "a drive path in a message", run: drivePath, needs: ["add a project"] },
   { name: "an agent's own server turned on again", run: agentServerBack, needs: ["add a project"] },
