@@ -312,6 +312,17 @@ pub trait WorkspaceHolds: Send + Sync {
     }
 }
 
+/// Prepares the folder of a run that was committed as "preparing" by someone
+/// else than a launch (`ThreadLaunchService.prepareRun`). Always `wants`:
+/// without it nothing may commit such a run. `talia-launch`.
+#[async_trait]
+pub trait RunPreparations: Send + Sync {
+    /// Starts it and returns. The run starts when its folder is there, or fails
+    /// with the reason. `command_id` committed the run and names the commands of
+    /// the preparation; a second call with it does nothing.
+    async fn prepare_run(&self, command_id: &CommandId, thread_id: &ThreadId, run_id: &RunId);
+}
+
 /// Makes the worktrees of launched threads and shows clients how far each is
 /// (the git part of `ThreadLaunchService.ts`, and `WorktreeSetupTracker.ts`).
 /// Always `wants`: without it such a launch is refused. `talia-vcs`.
@@ -327,6 +338,17 @@ pub trait WorktreeLaunches: Send + Sync {
         project_id: &ProjectId,
         wanted: &WantedWorktree,
     ) -> Result<(), WorktreeRefusal>;
+    /// The base of a worktree for a task that a thread of the project delegates:
+    /// what the parent has checked out, in `worktree` or else in the project's
+    /// folder. It is `branch`, the parent's, while that points there, else the
+    /// commit (`delegateTask`, `OrchestratorMcpService.ts:3406-3490`). The refusal
+    /// is written for the agent that delegates.
+    async fn base_of_child(
+        &self,
+        project_id: &ProjectId,
+        worktree: Option<&str>,
+        branch: Option<&str>,
+    ) -> Result<String, WorktreeRefusal>;
     /// Messages to the thread wait until the hold drops (`holdWorkspace`).
     fn hold(&self, thread_id: &ThreadId) -> WorkspaceHold;
     /// Remembers why the thread has no worktree (`failWorkspace`).

@@ -303,7 +303,7 @@ impl Launcher {
 
     /// Ends the run with the reason. Nothing else moves it out of "preparing",
     /// where it holds the thread's queue, so a write that fails is tried again.
-    async fn fail_prepared_run(&self, preparation: &Preparation, message: &str) {
+    pub(crate) async fn fail_prepared_run(&self, preparation: &Preparation, message: &str) {
         let Preparation {
             command_id,
             thread_id,
