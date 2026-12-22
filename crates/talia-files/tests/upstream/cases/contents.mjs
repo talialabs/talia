@@ -41,12 +41,13 @@ export const contentsCases = [
     "*.ts needle", "needle *.ts", "src/ needle", "!test needle", "*.ts", "src/", "!test", "*.{ts,md} needle",
     "\\*.ts needle", "needle.ts needle", "src/needle.ts", "git:modified needle", "needle !*.ts",
   ].flatMap((query) => [asked(query), asked(query, "word")]),
-  // Regexes.
+  // Regexes. Greek runs, not single letters: newer PCRE2 counts a combining
+  // accent as Greek, so git on another machine finds more.
   ...[
     "fo+", "^foo", "foo$", "^foo$", "^\\s*foo", "\\bfoo\\b", "\\bfoo", "foo\\b", "\\b\\b", "\\b",
     "f.o", "foo|bar", "(?i)FOO", "(?-i)Foo", "[A-Z_]{3,}", "\\d+(?=USD)", "foo(?!bar)", "(?<=foo)bar",
     "(foo)\\1", "(", "foo(", "[", "*", "+a", "x{", "foo\\n", "foo\\nbar", "foo\\r", "\\r$", "\\s+$",
-    "^$", "x*", "bar|", "\\w+é", "\\p{Greek}+", ".", "a{2,1}", "\\bfoo\\b|\\bbar\\b", " foo ", "need le",
+    "^$", "x*", "bar|", "\\w+é", "\\p{Greek}{2,}", ".", "a{2,1}", "\\bfoo\\b|\\bbar\\b", " foo ", "need le",
     "(*UCP)\\bfoo\\b",
   ].flatMap((query) => [asked(query, "regex"), asked(query, "word regex")]),
   asked("FOO\\b", "case regex"),

@@ -13,10 +13,19 @@ pub fn ref_of(scope: &CheckpointScopeId, ordinal: u64) -> String {
     talia_git::checkpoint_ref(scope.as_str(), ordinal)
 }
 
-/// How the folder was before a rewind, while one is under way.
-pub fn pre_rewind_ref(scope: &CheckpointScopeId) -> String {
-    let name = ref_of(scope, 0);
-    let scope = name.strip_suffix("ordinal/0").unwrap_or(&name);
+/// The same for a thread that was imported from another server. That one goes
+/// on naming its checkpoints [`ref_of`] in the same repository, so this server
+/// has names of its own.
+pub fn imported_ref_of(scope: &CheckpointScopeId, ordinal: u64) -> String {
+    talia_git::checkpoint_ref(&format!("{scope}:imported"), ordinal)
+}
+
+/// How the folder was before a rewind, while one is under way. `name` is any
+/// checkpoint of the scope.
+pub fn pre_rewind_ref(name: &str) -> String {
+    let scope = name
+        .rsplit_once("ordinal/")
+        .map_or(name, |(scope, _)| scope);
     format!("{scope}pre-rewind")
 }
 
@@ -52,11 +61,15 @@ pub struct Place<'a> {
     pub captured_at: Timestamp,
 }
 
-/// `makeCheckpoint`. A baseline (no run) names no parent.
-pub fn checkpoint(place: Place<'_>, status: Status, files: Vec<FileSummary>) -> Checkpoint {
+/// `makeCheckpoint`, under the ref `name`. A baseline (no run) names no parent.
+pub fn checkpoint(
+    place: Place<'_>,
+    name: String,
+    status: Status,
+    files: Vec<FileSummary>,
+) -> Checkpoint {
     let id = |ordinal: u64| derive::checkpoint(&place.scope.id, &ordinal.to_string());
     let parent = place.run_id.and(place.ordinal.checked_sub(1));
-    let name = ref_of(&place.scope.id, place.ordinal);
     Checkpoint {
         id: id(place.ordinal),
         thread_id: place.scope.thread_id.clone(),

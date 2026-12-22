@@ -37,6 +37,12 @@ impl SubmoduleMode {
 pub(crate) struct ProjectFile {
     pub submodules: Option<SubmoduleMode>,
     pub sparse_patterns_path: Option<String>,
+    pub icon_path: Option<String>,
+}
+
+/// The `iconPath` of a `t3.json`, when the whole file is valid.
+pub fn project_icon_path(contents: &str) -> Option<String> {
+    parse_project_file(contents)?.icon_path
 }
 
 fn pattern(source: &str) -> Regex {
@@ -146,6 +152,10 @@ pub(crate) fn parse_project_file(contents: &str) -> Option<ProjectFile> {
         return None;
     }
     Some(ProjectFile {
+        icon_path: file
+            .get("iconPath")
+            .and_then(|v| text(v, Some(PATH_MAX_LENGTH)))
+            .map(str::to_owned),
         submodules: file
             .get("worktreeSubmodules")
             .and_then(Value::as_str)

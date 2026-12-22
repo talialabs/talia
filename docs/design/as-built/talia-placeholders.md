@@ -17,6 +17,9 @@ not listed stay open and silent through `talia-app`.
   issues, peer links, MCP servers, prompt suggestions, discovered local servers
   (`scannedAt` is 1970: nothing was ever scanned).
 - `sourceControl.starred`: not starred, as for somebody who is not signed in.
+- `workspace.taskFolder`, `workspace.layoutCommands`: none, as upstream says for a plain
+  project. A project whose `t3.json` has a `worktreeLayout` gets the same answer, which
+  is wrong: its commands are neither shown for approval nor run.
 - `provider.install.subscribe` and `provider.auth.subscribe`: "nothing running" for
   the three agents the app asks about on its first page, by instance id. Another
   instance gets a silent stream where upstream answers from its settings or fails.

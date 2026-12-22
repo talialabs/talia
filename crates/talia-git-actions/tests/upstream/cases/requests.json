@@ -1,0 +1,176 @@
+{
+ "setup": [
+  "git init -q --bare main.git\ncat > main.ssh <<EOF\n#!/bin/sh\nfor last; do :; done\nexec \\${last%% *} \"$PWD/main.git\"\nEOF\nchmod +x main.ssh\ngit init -q main && cd main && git config core.sshCommand \"$PWD/../main.ssh\" && git config ssh.variant simple && printf 'a\\n' > a.txt && git add -A && git commit -qm 'Start' && git remote add origin git@github.com:acme/widgets.git && git push -qu origin main && git remote set-head origin main && printf 'b\\n' >> a.txt",
+  "git init -q --bare feature.git\ncat > feature.ssh <<EOF\n#!/bin/sh\nfor last; do :; done\nexec \\${last%% *} \"$PWD/feature.git\"\nEOF\nchmod +x feature.ssh\ngit init -q feature && cd feature && git config core.sshCommand \"$PWD/../feature.ssh\" && git config ssh.variant simple && printf 'a\\n' > a.txt && git add -A && git commit -qm 'Start' && git remote add origin git@github.com:acme/widgets.git && git push -qu origin main && git remote set-head origin main && git switch -qc topic && printf 'b\\n' >> a.txt",
+  "git init -q --bare ready.git\ncat > ready.ssh <<EOF\n#!/bin/sh\nfor last; do :; done\nexec \\${last%% *} \"$PWD/ready.git\"\nEOF\nchmod +x ready.ssh\ngit init -q ready && cd ready && git config core.sshCommand \"$PWD/../ready.ssh\" && git config ssh.variant simple && printf 'a\\n' > a.txt && git add -A && git commit -qm 'Start' && git remote add origin git@github.com:acme/widgets.git && git push -qu origin main && git remote set-head origin main && git switch -qc topic && printf 'b\\n' >> a.txt && git commit -qam 'Topic' && git push -qu origin topic",
+  "git init -q --bare unpushed.git\ncat > unpushed.ssh <<EOF\n#!/bin/sh\nfor last; do :; done\nexec \\${last%% *} \"$PWD/unpushed.git\"\nEOF\nchmod +x unpushed.ssh\ngit init -q unpushed && cd unpushed && git config core.sshCommand \"$PWD/../unpushed.ssh\" && git config ssh.variant simple && printf 'a\\n' > a.txt && git add -A && git commit -qm 'Start' && git remote add origin git@github.com:acme/widgets.git && git push -qu origin main && git remote set-head origin main && git switch -qc topic && git push -qu origin topic && printf 'b\\n' >> a.txt && git commit -qam 'Topic'",
+  "git init -q --bare plain.git && git init -q plain && cd plain && printf 'a\\n' > a.txt && git add -A && git commit -qm 'Start' && git remote add origin \"$PWD/../plain.git\" && git push -qu origin main && git remote set-head origin main && git switch -qc topic && printf 'b\\n' >> a.txt",
+  "git init -q --bare onmain.git && git init -q onmain && cd onmain && printf 'a\\n' > a.txt && git add -A && git commit -qm 'Start' && git remote add origin \"$PWD/../onmain.git\" && git push -qu origin main && git remote set-head origin main && printf 'b\\n' >> a.txt",
+  "git init -q --bare branching.git\ncat > branching.ssh <<EOF\n#!/bin/sh\nfor last; do :; done\nexec \\${last%% *} \"$PWD/branching.git\"\nEOF\nchmod +x branching.ssh\ngit init -q branching && cd branching && git config core.sshCommand \"$PWD/../branching.ssh\" && git config ssh.variant simple && printf 'a\\n' > a.txt && git add -A && git commit -qm 'Start' && git remote add origin git@github.com:acme/widgets.git && git push -qu origin main && git remote set-head origin main && printf 'b\\n' >> a.txt",
+  "git init -q --bare based.git\ncat > based.ssh <<EOF\n#!/bin/sh\nfor last; do :; done\nexec \\${last%% *} \"$PWD/based.git\"\nEOF\nchmod +x based.ssh\ngit init -q based && cd based && git config core.sshCommand \"$PWD/../based.ssh\" && git config ssh.variant simple && printf 'a\\n' > a.txt && git add -A && git commit -qm 'Start' && git remote add origin git@github.com:acme/widgets.git && git push -qu origin main && git remote set-head origin main && git switch -qc topic --track origin/main && printf 'b\\n' >> a.txt && git commit -qam 'Topic'"
+ ],
+ "steps": [
+  {
+   "run": {
+    "actionId": "a64",
+    "cwd": "$ROOT/main",
+    "action": "commit_push_pr",
+    "commitMessage": "On main"
+   }
+  },
+  {
+   "show": "cd main && git symbolic-ref -q HEAD || git rev-parse HEAD; git log --all --format='%H %s%d%n%b' --topo-order; git --no-optional-locks status --porcelain=v1 -uall; git config --local --list | grep -E '^branch\\.' || true"
+  },
+  {
+   "run": {
+    "actionId": "a65",
+    "cwd": "$ROOT/main",
+    "action": "commit_push",
+    "commitMessage": "On main"
+   }
+  },
+  {
+   "run": {
+    "actionId": "a66",
+    "cwd": "$ROOT/main",
+    "action": "create_pr"
+   }
+  },
+  {
+   "run": {
+    "actionId": "a67",
+    "cwd": "$ROOT/feature",
+    "action": "commit",
+    "commitMessage": "Topic work"
+   }
+  },
+  {
+   "sh": "cd feature && printf 'c\\n' >> a.txt"
+  },
+  {
+   "run": {
+    "actionId": "a68",
+    "cwd": "$ROOT/feature",
+    "action": "commit_push",
+    "commitMessage": "More topic work"
+   }
+  },
+  {
+   "run": {
+    "actionId": "a69",
+    "cwd": "$ROOT/feature",
+    "action": "create_pr"
+   }
+  },
+  {
+   "sh": "cd feature && printf 'd\\n' >> a.txt"
+  },
+  {
+   "run": {
+    "actionId": "a70",
+    "cwd": "$ROOT/feature",
+    "action": "commit_push_pr",
+    "commitMessage": "Even more"
+   }
+  },
+  {
+   "show": "cd feature && git symbolic-ref -q HEAD || git rev-parse HEAD; git log --all --format='%H %s%d%n%b' --topo-order; git --no-optional-locks status --porcelain=v1 -uall; git config --local --list | grep -E '^branch\\.' || true"
+  },
+  {
+   "run": {
+    "actionId": "a71",
+    "cwd": "$ROOT/ready",
+    "action": "create_pr"
+   }
+  },
+  {
+   "run": {
+    "actionId": "a72",
+    "cwd": "$ROOT/ready",
+    "action": "push"
+   }
+  },
+  {
+   "run": {
+    "actionId": "a73",
+    "cwd": "$ROOT/unpushed",
+    "action": "create_pr"
+   }
+  },
+  {
+   "show": "cd unpushed && git symbolic-ref -q HEAD || git rev-parse HEAD; git log --all --format='%H %s%d%n%b' --topo-order; git --no-optional-locks status --porcelain=v1 -uall; git config --local --list | grep -E '^branch\\.' || true"
+  },
+  {
+   "sh": "cd plain && git commit -qam 'Topic'"
+  },
+  {
+   "run": {
+    "actionId": "a74",
+    "cwd": "$ROOT/plain",
+    "action": "create_pr"
+   }
+  },
+  {
+   "show": "cd plain && git symbolic-ref -q HEAD || git rev-parse HEAD; git log --all --format='%H %s%d%n%b' --topo-order; git --no-optional-locks status --porcelain=v1 -uall; git config --local --list | grep -E '^branch\\.' || true"
+  },
+  {
+   "sh": "cd plain && printf 'c\\n' >> a.txt"
+  },
+  {
+   "run": {
+    "actionId": "a75",
+    "cwd": "$ROOT/plain",
+    "action": "commit_push_pr",
+    "commitMessage": "More"
+   }
+  },
+  {
+   "run": {
+    "actionId": "a76",
+    "cwd": "$ROOT/plain",
+    "action": "commit_push",
+    "commitMessage": "Nothing"
+   }
+  },
+  {
+   "run": {
+    "actionId": "a77",
+    "cwd": "$ROOT/onmain",
+    "action": "commit_push_pr",
+    "commitMessage": "On main"
+   }
+  },
+  {
+   "show": "cd onmain && git symbolic-ref -q HEAD || git rev-parse HEAD; git log --all --format='%H %s%d%n%b' --topo-order; git --no-optional-locks status --porcelain=v1 -uall; git config --local --list | grep -E '^branch\\.' || true"
+  },
+  {
+   "run": {
+    "actionId": "a78",
+    "cwd": "$ROOT/onmain",
+    "action": "create_pr"
+   }
+  },
+  {
+   "run": {
+    "actionId": "a79",
+    "cwd": "$ROOT/branching",
+    "action": "commit_push_pr",
+    "featureBranch": true,
+    "commitMessage": "Start a branch"
+   }
+  },
+  {
+   "show": "cd branching && git symbolic-ref -q HEAD || git rev-parse HEAD; git log --all --format='%H %s%d%n%b' --topo-order; git --no-optional-locks status --porcelain=v1 -uall; git config --local --list | grep -E '^branch\\.' || true"
+  },
+  {
+   "run": {
+    "actionId": "a80",
+    "cwd": "$ROOT/based",
+    "action": "push"
+   }
+  },
+  {
+   "show": "cd based && git symbolic-ref -q HEAD || git rev-parse HEAD; git log --all --format='%H %s%d%n%b' --topo-order; git --no-optional-locks status --porcelain=v1 -uall; git config --local --list | grep -E '^branch\\.' || true"
+  }
+ ]
+}

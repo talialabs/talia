@@ -73,7 +73,7 @@ async fn a_refusal_is_stored_and_repeated() {
         app.command("thread.archive", refuse.clone());
     });
     let first = server.dispatch(archive("c", "t")).await.expect_err("no");
-    assert!(matches!(first, DispatchError::Rejected { .. }));
+    assert!(matches!(first, DispatchError::Dispatch { .. }));
     assert_eq!(reason(&first), "Thread t is not active.");
     let again = server.dispatch(archive("c", "t")).await.expect_err("no");
     assert_eq!(

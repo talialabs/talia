@@ -12,12 +12,14 @@ use talia_provider::{AdapterEvent, ModelCooldown, SteerStatus};
 
 use crate::api::Action;
 use crate::assistant::Published;
+use crate::background::report_outcome;
 use crate::failure::{self, Class, NewFailure, regex};
 use crate::finish::{Ending, join_texts, new_goal};
 use crate::frames::{
     self, ResultFrame, SYNTHETIC, collapse_whitespace, is_system, is_true, str_of,
 };
 use crate::items::{Common, Status, Strong, Weak, item, item_id, native_ref, node_id, non_blank};
+use crate::notification::{Kind, Report};
 use crate::output::tool_results;
 use crate::present::{mcp_presentation, streamed_field, tool_use_meta};
 use crate::session::{ClaudeEvents, EchoMode, Goal, steer_event};
@@ -27,6 +29,7 @@ use crate::turn::{
     AssistantLimit, Compaction, Frame, Retry, StreamUsage, StreamedTool, TurnState, is_continuation,
 };
 use crate::usage::{self, ContextUsage, LedgerUsage};
+use crate::wakes::{is_conversation_not_found, is_local_command_echo};
 
 type Active = Option<Box<TurnState>>;
 
@@ -48,7 +51,7 @@ fn whole(message: &Value, key: &str, min: i64) -> i64 {
 }
 
 /// `claudeTaskOutcome`.
-fn task_outcome(message: &Value) -> Status {
+pub(crate) fn task_outcome(message: &Value) -> Status {
     match str_of(message, "status") {
         Some("completed") => Status::Completed,
         Some("stopped") => Status::Cancelled,
@@ -57,8 +60,14 @@ fn task_outcome(message: &Value) -> Status {
 }
 
 /// Background shells, which are no subagents (`isClaudeNonSubagentTask`).
-fn is_shell_task(message: &Value) -> bool {
+pub(crate) fn is_shell_task(message: &Value) -> bool {
     str_of(message, "task_type") == Some("local_bash")
+}
+
+/// 1 for a subagent of the main agent.
+fn spawn_depth(message: &Value) -> f64 {
+    let depth = message.get("spawn_depth").and_then(Value::as_f64);
+    depth.unwrap_or(1.0)
 }
 
 /// `nextClaudeGoal`: `None` when the line changes nothing.
@@ -176,6 +185,9 @@ impl ClaudeEvents {
         if !turn.pending_steers.is_empty() {
             self.accept_steers(turn, &message);
         }
+        if turn.turn.prompt_uuid.is_none() && frames::is_root_turn_frame(&message) {
+            turn.wake_started = true;
+        }
         let Some(prompt) = turn
             .turn
             .prompt_uuid
@@ -239,10 +251,19 @@ impl ClaudeEvents {
         let echo = self.echo_mode().map_or(EchoMode::Unknown, |echo| *echo);
         if is_result && answers_other_turn(turn, &prompt, &message, echo) {
             turn.gated_before_echo = 0;
-            // Work Claude did by itself before it read the prompt. Its lines
-            // become a turn of their own once wakes are built.
-            if frames::num_turns(&message) != Some(0.0) {
-                turn.held.clear();
+            // Work Claude did by itself before it read the prompt.
+            if frames::num_turns(&message) == Some(0.0) {
+                return;
+            }
+            let held = std::mem::take(&mut turn.held);
+            if echo == EchoMode::Early {
+                for frame in held.into_iter().chain([frame]) {
+                    self.buffer_wake(Some(turn), frame);
+                }
+            } else if frames::is_task_notification_result(&message) {
+                // Its lines were shown as this turn's already.
+                let native = turn.native_thread_id.clone();
+                self.work(&native).wakes.clear_reports();
             }
             return;
         }
@@ -349,8 +370,27 @@ impl ClaudeEvents {
             self.keep_ended(turn);
         }
         let message = &*frame.message;
+        // Only the call tells a Monitor from a command, and a wake reports the
+        // task before its call is replayed.
+        self.track_monitors(message);
+        if is_system(message, "task_started")
+            && !is_shell_task(&message.raw)
+            && spawn_depth(&message.raw) > 1.0
+        {
+            let task = str_of(&message.raw, "task_id").unwrap_or("");
+            self.subagents.nested.insert(task.to_owned());
+        }
         if message.kind() == "rate_limit_event" {
+            let idle = active.is_none();
             self.rate_limit(active.as_deref_mut(), &message.raw);
+            if idle
+                && message
+                    .raw
+                    .get("rate_limit_info")
+                    .is_some_and(Value::is_object)
+            {
+                self.buffer_wake(None, frame.clone());
+            }
             return;
         }
         if let Some(turn) = active {
@@ -364,54 +404,42 @@ impl ClaudeEvents {
         else {
             return;
         };
-        if !self.is_of_settled_turn(&native, message) {
+        if self.is_of_settled_turn(&native, message) {
+            if let Some(mut turn) = self.take_settled(&native) {
+                self.handle_in(&mut turn, frame, replayed);
+                self.keep_ended(turn);
+            }
+            return;
+        }
+        if is_local_command_echo(message) || is_conversation_not_found(message) {
+            return;
+        }
+        if !is_system(message, "task_notification") {
+            self.apply_roster(&native, message, None);
+            self.buffer_wake(None, frame.clone());
+            return;
+        }
+        // Buffered while the roster still has the task.
+        self.buffer_wake(None, frame.clone());
+        self.apply_roster(&native, message, None);
+        let task = str_of(&message.raw, "task_id").unwrap_or("");
+        if !self.subagents.knows(task) || self.has_buffered_start(&native, task) {
             return;
         }
         if let Some(mut turn) = self.take_settled(&native) {
-            if is_system(message, "task_notification") {
-                let task = str_of(&message.raw, "task_id").unwrap_or("");
-                let change = Change {
-                    tool_use: str_of(&message.raw, "tool_use_id"),
-                    result: self.notification_result(task, &message.raw),
-                    only_if_running_in: self.subagents.run_of(task),
-                    ..Change::new(task, task_outcome(&message.raw))
-                };
-                self.update_subagent(&mut turn, change);
-            } else {
-                self.handle_in(&mut turn, frame, replayed);
-            }
+            self.work(&native)
+                .wakes
+                .discard_starts(task, &frame.message);
+            let change = Change {
+                tool_use: str_of(&message.raw, "tool_use_id"),
+                result: self.notification_result(task, &message.raw),
+                only_if_running_in: self.subagents.run_of(task),
+                ..Change::new(task, task_outcome(&message.raw))
+            };
+            self.update_subagent(&mut turn, change);
+            self.mark_applied(&native, &frame.message);
             self.keep_ended(turn);
         }
-    }
-
-    /// `settledTurnForSubagentFrame`: whether a line that came after the turn
-    /// is of a subagent, or a call, it left running.
-    fn is_of_settled_turn(&self, native: &str, message: &talia_claude_cli::Message) -> bool {
-        let Some(settled) = self.settled(native) else {
-            return false;
-        };
-        let task = str_of(&message.raw, "task_id").filter(|_| {
-            is_system(message, "task_progress") || is_system(message, "task_notification")
-        });
-        if let Some(task) = task {
-            return self.subagents.is_running(task);
-        }
-        if message.kind() == "user" {
-            let results = tool_results(message);
-            if !results.is_empty()
-                && results.len() == frames::blocks(message).len()
-                && results
-                    .iter()
-                    .all(|result| self.find_tool_call(settled, result.tool_use_id).is_some())
-            {
-                return true;
-            }
-        }
-        frames::parent_tool_use(message).is_some_and(|parent| {
-            self.subagents
-                .task_of_tool_use(parent)
-                .is_none_or(|task| self.subagents.is_running(task))
-        })
     }
 
     // ---- One line ----
@@ -423,6 +451,9 @@ impl ClaudeEvents {
         let raw = &message.raw;
         let kind = message.kind();
         if !turn.ended {
+            if kind == "user" && frames::is_root(message) && !tool_results(message).is_empty() {
+                self.deliver_held(turn);
+            }
             self.watch_answer(turn, message);
             if let Some(plugin) = frames::focused_pane_plugin(message) {
                 return self.refuse_pane(turn, &plugin);
@@ -464,9 +495,10 @@ impl ClaudeEvents {
             return self.subagents.hold(parent, frame.clone());
         }
         if is_system(message, "background_tasks_changed") {
-            return;
+            let native = turn.native_thread_id.clone();
+            return self.apply_roster(&native, message, Some(turn));
         }
-        self.task_line(turn, message);
+        self.task_line(turn, frame);
         self.session_title(turn, message);
         self.start_tool_calls(turn, message, parent);
         let calls = !tool_uses(message).is_empty();
@@ -519,12 +551,7 @@ impl ClaudeEvents {
                 .is_some_and(|subtype| subtype.starts_with("task_"));
         // Background tasks of earlier turns go on while the request hangs. Only
         // the root starts tasks of depth 1.
-        let starts_own = is_system(message, "task_started")
-            && raw
-                .get("spawn_depth")
-                .and_then(Value::as_f64)
-                .unwrap_or(1.0)
-                <= 1.0;
+        let starts_own = is_system(message, "task_started") && spawn_depth(raw) <= 1.0;
         if frames::is_root(message) && (!is_task || starts_own) {
             turn.unanswered_since = None;
             self.set_phase(None);
@@ -1103,24 +1130,23 @@ impl ClaudeEvents {
 
     /// `claudeNotificationResult`: a summary that only repeats the title is no
     /// result.
-    fn notification_result(&self, task: &str, raw: &Value) -> Option<String> {
+    pub(crate) fn notification_result(&self, task: &str, raw: &Value) -> Option<String> {
         str_of(raw, "summary")
             .filter(|summary| self.subagents.title(task) != Some(*summary))
             .map(str::to_owned)
     }
 
-    fn task_line(&mut self, turn: &mut TurnState, message: &talia_claude_cli::Message) {
+    fn task_line(&mut self, turn: &mut TurnState, frame: &Frame) {
+        let message = &*frame.message;
         let raw = &message.raw;
         if message.kind() != "system" {
             return;
         }
+        let native = turn.native_thread_id.clone();
         let task = str_of(raw, "task_id").unwrap_or("");
         let tool_use = str_of(raw, "tool_use_id");
         let description = str_of(raw, "description").unwrap_or("");
         let in_background = raw.get("is_backgrounded") == Some(&Value::Bool(true));
-        if message.subtype() == Some("task_notification") {
-            self.subagents.backgrounded.remove(task);
-        }
         match message.subtype().unwrap_or("") {
             "task_started" if is_shell_task(raw) => {
                 turn.ignored_tasks.insert(task.to_owned());
@@ -1147,9 +1173,10 @@ impl ClaudeEvents {
                     }
                     _ => {}
                 }
+                self.apply_roster(&native, message, Some(turn));
             }
             "task_started" => {
-                if in_background {
+                if in_background && !self.subagents.nested.contains(task) {
                     self.subagents.backgrounded.insert(task.to_owned());
                 }
                 let launch = tool_use
@@ -1176,24 +1203,26 @@ impl ClaudeEvents {
                 };
                 self.update_subagent(turn, change);
                 // A `context: fork` skill names no call; its lines use this id.
-                let depth = raw
-                    .get("spawn_depth")
-                    .and_then(Value::as_f64)
-                    .unwrap_or(1.0);
                 if let Some(skill) = js::trim(description).strip_prefix('/').filter(|skill| {
                     !skill.is_empty()
                         && tool_use.is_none()
                         && str_of(raw, "task_type") == Some("local_agent")
-                        && depth <= 1.0
+                        && spawn_depth(raw) <= 1.0
                 }) {
                     let fork = format!("forked-command-{skill}");
                     self.subagents.set_tool_use(&fork, task);
                     self.subagents.forks.insert(task.to_owned(), fork);
                 }
+                self.work(&native)
+                    .wakes
+                    .started_in_turn(task, &frame.message);
             }
             "task_progress" => {
                 let progress = js::trim(description);
-                if !progress.is_empty() && !turn.ignored_tasks.contains(task) {
+                if !progress.is_empty()
+                    && !turn.ignored_tasks.contains(task)
+                    && !self.work(&native).runs(task)
+                {
                     let change = Change {
                         tool_use,
                         progress: Some(progress.to_owned()),
@@ -1202,7 +1231,11 @@ impl ClaudeEvents {
                     self.update_subagent(turn, change);
                 }
             }
-            "task_notification" if !turn.ignored_tasks.contains(task) => {
+            "task_notification" => {
+                let shell = self.end_of_task(turn, frame, task);
+                if shell || turn.ignored_tasks.contains(task) || frame.applied {
+                    return;
+                }
                 // A forked skill's summary is only its name; its last reply is
                 // the report.
                 let result = if self.subagents.forks.remove(task).is_some() {
@@ -1219,6 +1252,41 @@ impl ClaudeEvents {
             }
             _ => {}
         }
+    }
+
+    /// What the end of a task means for the background work. Whether it was a
+    /// command or a Monitor.
+    fn end_of_task(&mut self, turn: &TurnState, frame: &Frame, task: &str) -> bool {
+        let message = &*frame.message;
+        let native = turn.native_thread_id.clone();
+        let process = self.live_process();
+        let registered = self.subagents.knows(task);
+        let work = self.work(&native);
+        if !registered {
+            work.wakes.follow_start(task, frame, process);
+        } else if !frame.applied {
+            work.wakes.discard_starts(task, &frame.message);
+        }
+        let shell = work.knows(task);
+        if is_continuation(turn.input()) {
+            // This run is the one that tells about it.
+        } else if shell {
+            self.report_task(&native, &message.raw);
+        } else if self.subagents.backgrounded.contains(task) {
+            let report = Report {
+                kind: Kind::Subagent,
+                label: self.subagents.title(task).map(str::to_owned),
+                outcome: report_outcome(&message.raw),
+                thread: self.subagents.thread_of(task),
+            };
+            self.work(&native).wakes.report(task, report);
+        }
+        self.subagents.backgrounded.remove(task);
+        self.apply_roster(&native, message, Some(turn));
+        if shell {
+            self.work(&native).forget_buffered(task);
+        }
+        shell
     }
 
     /// `/rename` typed as a prompt names the thread too.
@@ -1349,6 +1417,10 @@ impl ClaudeEvents {
         if of_task && frames::num_turns(message) == Some(0.0) {
             return;
         }
+        if of_task {
+            let native = turn.native_thread_id.clone();
+            self.work(&native).wakes.clear_reports();
+        }
         let text = result.text();
         if result.success()
             && !result.is_error()
@@ -1408,6 +1480,10 @@ impl ClaudeEvents {
 
     fn end_by_result(&mut self, turn: &mut TurnState, frame: &Frame, result: &ResultFrame<'_>) {
         let message = &*frame.message;
+        if !is_continuation(turn.input()) {
+            let native = turn.native_thread_id.clone();
+            self.absorb_wake(&native);
+        }
         let api_status = result.api_error_status();
         let usage_limited = turn.authentication_failure.is_none()
             && (!turn.rejected_limits.is_empty() || turn.assistant_limit.is_some())
@@ -1443,7 +1519,12 @@ impl ClaudeEvents {
             };
             Some(failure.build())
         } else {
-            failure::from_result(result, self.now, hint.as_deref(), usage_limited)
+            failure::from_result(
+                result,
+                frame.buffered_at.unwrap_or(self.now),
+                hint.as_deref(),
+                usage_limited,
+            )
         };
         let limits = Limits::of(turn, result, failure.as_ref());
         if let Some(failure) = failure

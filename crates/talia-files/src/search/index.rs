@@ -51,7 +51,8 @@ pub(super) fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn is_icon_path(path: &str) -> bool {
+/// `isProjectFaviconPath`.
+pub(crate) fn is_icon_path(path: &str) -> bool {
     let lower = path.to_lowercase();
     ICON_EXTENSIONS.iter().any(|e| lower.ends_with(e))
 }

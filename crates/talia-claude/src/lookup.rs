@@ -12,23 +12,24 @@ use crate::launch;
 use crate::settings::{Instance, var};
 
 /// For one session. Upstream passes the turn's folder and thread along; here
-/// the session sets them when a turn starts.
+/// the session sets the folder and the name of the thread's task list when a turn
+/// starts.
 pub struct Files {
     instance: Arc<Instance>,
     turn: Mutex<(String, Option<String>)>,
 }
 
 impl Files {
-    pub fn new(instance: Arc<Instance>, thread: &str) -> Self {
+    pub fn new(instance: Arc<Instance>, list: &str) -> Self {
         Self {
             instance,
-            turn: Mutex::new((thread.to_owned(), None)),
+            turn: Mutex::new((list.to_owned(), None)),
         }
     }
 
-    pub fn set_turn(&self, thread: &str, cwd: Option<&str>) {
+    pub fn set_turn(&self, list: &str, cwd: Option<&str>) {
         *self.turn.lock().unwrap_or_else(PoisonError::into_inner) =
-            (thread.to_owned(), cwd.map(str::to_owned));
+            (list.to_owned(), cwd.map(str::to_owned));
     }
 }
 
@@ -53,16 +54,22 @@ pub fn task_list_id(instance: &Instance) -> Option<&str> {
 }
 
 /// `adoptClaudeSessionTaskList`: sessions of before the variable was set keep
-/// their tasks under the session's id. Failing costs only the old list.
-pub fn adopt_task_list(instance: &Instance, cwd: Option<&str>, thread: &str, session: &str) {
+/// their tasks under the session's id. The first of `sources` that is there is
+/// copied to `list`. Failing costs only the old list.
+pub fn adopt_task_list(instance: &Instance, cwd: Option<&str>, list: &str, sources: &[&str]) {
     if task_list_id(instance).is_some() {
         return;
     }
-    let target = task_list_directory(instance, cwd, thread);
-    let source = task_list_directory(instance, cwd, session);
-    if target.exists() || !source.exists() {
+    let target = task_list_directory(instance, cwd, list);
+    if target.exists() {
         return;
     }
+    let mut sources = sources
+        .iter()
+        .map(|name| task_list_directory(instance, cwd, name));
+    let Some(source) = sources.find(|source| source.exists()) else {
+        return;
+    };
     if let Err(error) = copy(&source, &target, &mut HashSet::new()) {
         tracing::debug!(%error, "Could not copy Claude's task list");
     }
@@ -120,11 +127,11 @@ impl Lookup for Files {
 
     /// `readClaudeTaskList`.
     fn task_list(&self, cwd: Option<&str>, _native_thread_id: &str) -> Option<Vec<ListedTask>> {
-        let thread = {
+        let own = {
             let turn = self.turn.lock().unwrap_or_else(PoisonError::into_inner);
             turn.0.clone()
         };
-        let list = task_list_id(&self.instance).unwrap_or(&thread);
+        let list = task_list_id(&self.instance).unwrap_or(&own);
         let directory = task_list_directory(&self.instance, cwd, list);
         let mut files: Vec<(f64, PathBuf)> = std::fs::read_dir(directory)
             .ok()?

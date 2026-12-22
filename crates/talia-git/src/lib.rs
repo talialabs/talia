@@ -1,6 +1,7 @@
 //! Everything upstream's server does by running the `git` command, as a
 //! library that knows nothing about threads or RPC.
 
+mod actions;
 mod cache;
 mod checkpoints;
 mod core;
@@ -21,6 +22,10 @@ mod vcs;
 mod version;
 mod worktrees;
 
+pub use actions::{
+    CommitContext, CommitOptions, Committed, GitProgress, ProgressSink, PushTarget, Pushed,
+    PushedStatus, Stage,
+};
 pub use checkpoints::{
     CHECKPOINT_DIFF_MAX_OUTPUT_BYTES, CHECKPOINT_REFS_PREFIX, Capture, CheckpointDiff,
     CheckpointRange, DiffFormat, Restore, checkpoint_ref, turn_start_ref,
@@ -39,7 +44,7 @@ pub use naming::{
     temporary_worktree_branch_name,
 };
 pub use process::{ChunkSink, Env, OutputMode, OutputStream};
-pub use project_file::SubmoduleMode;
+pub use project_file::{SubmoduleMode, project_icon_path};
 pub use refs::refs_digest;
 pub use status::{
     LocalStatusOptions, RemoteStatusDetails, RemoteStatusOptions, StatusDetails, StatusPoll,

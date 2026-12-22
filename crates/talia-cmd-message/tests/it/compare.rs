@@ -89,6 +89,26 @@ async fn answers_to_questions() {
     }
 }
 
+/// All of `forked.mjs`: a new recording needs no line here.
+#[tokio::test]
+async fn forks_side_chats_and_merges() {
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/upstream/expected");
+    let mut count = 0;
+    for file in std::fs::read_dir(folder).unwrap() {
+        let name = file.unwrap().file_name().into_string().unwrap();
+        let name = name.trim_end_matches(".json");
+        if ["fork-", "side-", "merge-"]
+            .iter()
+            .any(|of| name.starts_with(of))
+        {
+            count += 1;
+            println!("{name}");
+            check(name).await;
+        }
+    }
+    assert!(count > 30);
+}
+
 macro_rules! cases {
     ($($test:ident: $name:literal),* $(,)?) => {$(
         #[tokio::test]
@@ -104,6 +124,14 @@ cases! {
     first_named_thread: "first-named-thread",
     create_with_message: "create-with-message",
     create_in_worktree: "create-in-worktree",
+    wake: "wake",
+    wake_while_running: "wake-while-running",
+    wake_behind_queue: "wake-behind-queue",
+    wake_held_queue: "wake-held-queue",
+    wake_snoozed: "wake-snoozed",
+    wake_changed_model: "wake-changed-model",
+    wake_starts: "wake-starts",
+    wake_of_user: "wake-of-user",
     second: "second",
     second_capture_pending: "second-capture-pending",
     attachments: "attachments",

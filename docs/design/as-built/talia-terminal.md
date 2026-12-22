@@ -6,7 +6,7 @@
 - One pty per terminal, with upstream's choice of shell, folder, environment (provider instance included) and size. PTY reads have their own thread. Output is batched and bounded as `terminalOutputStream` does it; the acknowledgement window is in `talia-rpc`.
 - History on disk under `<state>/logs/terminals`, upstream's file names, limits (5000 lines, 8 MiB) and escape-sequence filter. After a restart a terminal comes back with its history when it is opened.
 - `terminal.cleanup` (thread deleted or archived) closes the thread's terminals and deletes their histories. A settled thread loses its idle shells. Removing a worktree closes nothing, as upstream.
-- The kernel's `ScriptTerminals`: open, watch, write, close and close-if-idle for another crate's project script.
+- The kernel's `ScriptTerminals`: open, watch, write, close, delete and close-if-idle for another crate's project script.
 
 ## Proof
 
@@ -21,7 +21,6 @@
 
 ## Missing
 
-- Nobody calls `ScriptTerminals` yet: `talia-launch` and `talia-vcs` still show the setup script as skipped.
 - `has_active_subprocess` has no caller: talia has no automatic settlement.
 - Upstream's `BROWSER` preview command, ACP managed binary folders, AppImage stripping, systemd scope and `oom_score_adj` wrapper, vendor CLI `PATH`, Codex shadow home, port discovery for dev servers.
 - Recovery of a missing worktree on open. Time limits on the shell lookup and the process table.

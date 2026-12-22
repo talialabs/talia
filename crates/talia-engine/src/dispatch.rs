@@ -279,16 +279,16 @@ impl Inner {
 
     /// Records a refusal, so the same command id gets the same answer again.
     async fn refuse(&self, command: &Command, error: DispatchError) -> DispatchError {
+        let error = text::as_upstream(command, error);
         if !policy::is_recorded(command, &error) {
             return error;
         }
-        let shown = text::as_upstream(command, error.clone());
         let rejected = RejectedCommand {
             command_id: command.command_id().clone(),
             thread_id: command.thread_id().clone(),
             command_type: command.kind(),
             rejected_at: self.services.env.get().now(),
-            error: text::user_facing(&shown).unwrap_or_else(|| shown.to_string()),
+            error: text::user_facing(&error).unwrap_or_else(|| error.to_string()),
         };
         let receipt = match self.sink().commit_rejected(rejected).await {
             Ok(receipt) => receipt,

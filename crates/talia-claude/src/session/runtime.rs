@@ -1,5 +1,6 @@
 //! The session as its callers see it (`ProviderAdapterV2SessionRuntime`).
 
+use std::convert::Infallible;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -7,7 +8,7 @@ use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_claude_cli::Query;
 use talia_claude_cli::transcripts::TranscriptState;
-use talia_claude_events::TurnError;
+use talia_claude_events::{TurnError, Unmatched};
 use talia_kernel::cause;
 use talia_model::*;
 use talia_prims::js;
@@ -103,23 +104,28 @@ impl Shared {
     /// `interruptTurn`.
     async fn interrupt(self: &Arc<Self>, input: &InterruptTurn) -> Result<bool, AdapterError> {
         let native = native_id(&input.provider_thread);
-        let process = {
+        let (process, native) = {
             let mut state = self.lock();
             let native = native.map(|native| state.events.native_thread_id(native).to_owned());
             let idle = state.events.active_turn().is_none();
             if idle && input.request_runtime_restart {
+                let Some(native) = native else {
+                    return Ok(true);
+                };
                 let live = state.live.as_ref();
-                if native.is_none() || live.map(|live| &live.native) != native.as_ref() {
+                if live.is_none_or(|live| live.native != native) {
+                    drop(state);
+                    self.update(|state, now| state.events.abandon_background(&native, now));
                     return Ok(true);
                 }
-                None
+                (None, Some(native))
             } else if let Some(live) = &state.live {
                 let process = live.process;
                 state
                     .events
                     .interrupt(&input.provider_turn_id)
                     .map_err(|error: TurnError| turn_error(error))?;
-                Some(process)
+                (Some(process), native)
             } else {
                 return Err(protocol(format!(
                     "Claude provider thread {} has no live query.",
@@ -141,6 +147,9 @@ impl Shared {
             // Nothing runs; the next turn gets a new CLI.
             None => {
                 self.close_live().await;
+                if let Some(native) = native {
+                    self.update(|state, now| state.events.abandon_background(&native, now));
+                }
                 Ok(true)
             }
         }
@@ -205,6 +214,7 @@ impl SessionRuntime for ClaudeSession {
             apply_model_selection: true,
             apply_thread_title: true,
             reports_steer_acceptance: true,
+            await_background_tasks: true,
             background_tasks_end_with_process: true,
             ..SessionFeatures::default()
         }
@@ -326,10 +336,44 @@ impl SessionRuntime for ClaudeSession {
         })
     }
 
-    async fn has_background_work(&self, _thread: Option<&ProviderThread>) -> bool {
+    async fn has_background_work(&self, thread: Option<&ProviderThread>) -> bool {
         let state = self.0.lock();
-        let live = state.live.as_ref();
-        live.is_some_and(|live| live.background.is_running())
+        match thread {
+            None => state.events.has_background_work(),
+            Some(thread) => native_id(thread)
+                .is_some_and(|native| state.events.thread_has_background_work(native, false)),
+        }
+    }
+
+    async fn await_background_tasks(
+        &self,
+        input: AwaitTasks,
+    ) -> Result<Result<Vec<String>, UnmatchedTasks>, AdapterError> {
+        let Some(native) = native_id(&input.provider_thread) else {
+            return Ok(Err(UnmatchedTasks::Unknown));
+        };
+        let AwaitTasks {
+            task_ids,
+            awaited,
+            needs_user_action,
+            ..
+        } = &input;
+        let marked = self.0.try_update(|state, now| {
+            let events = &mut state.events;
+            Ok::<_, Infallible>(events.await_background_tasks(
+                native,
+                task_ids,
+                *awaited,
+                *needs_user_action,
+                now,
+            ))
+        });
+        let marked = marked.unwrap_or_else(|never| match never {});
+        Ok(marked.map_err(|why| match why {
+            Some(Unmatched::Finished) => UnmatchedTasks::Finished,
+            Some(Unmatched::NeverListed) => UnmatchedTasks::NeverListed,
+            None => UnmatchedTasks::Unknown,
+        }))
     }
 
     async fn compact_thread(&self, input: StartTurn) -> Result<(), AdapterError> {

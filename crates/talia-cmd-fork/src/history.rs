@@ -22,7 +22,7 @@ use talia_rules::{self as rules, HandoffStrategy, TurnItemFields};
 
 /// The items of some runs of a thread, `None` for those without a run; of the
 /// whole thread without `runs`.
-async fn items_of(
+pub(crate) async fn items_of(
     reads: &Arc<dyn Reads>,
     thread_id: &ThreadId,
     runs: Option<Vec<Option<RunId>>>,
@@ -49,7 +49,7 @@ pub(crate) async fn imported_items(
     items_of(reads, &thread.id, Some(vec![None])).await
 }
 
-fn handoff_id(
+pub(crate) fn handoff_id(
     env: &Env,
     thread: &ThreadId,
     from: &str,
@@ -65,7 +65,7 @@ fn transfer_id(env: &Env, thread: &ThreadId) -> ContextTransferId {
     ContextTransferId::new(id).expect("the id has a prefix")
 }
 
-fn ensure_told(
+pub(crate) fn ensure_told(
     run: &HandoffRun<'_>,
     thread_id: &ThreadId,
     strategy: HandoffStrategy,
@@ -336,13 +336,13 @@ pub(crate) async fn restart(
 
 /// A thread's own part of the history that a fork of it takes along
 /// (`readOwnHistoryItems`).
-struct Own {
-    items: Vec<TurnItem>,
+pub(crate) struct Own {
+    pub items: Vec<TurnItem>,
     /// The history was cleared, so nothing older belongs to it.
-    cleared: bool,
+    pub cleared: bool,
 }
 
-async fn own_history(
+pub(crate) async fn own_history(
     reads: &Arc<dyn Reads>,
     source: &ThreadRecords,
     through: u64,

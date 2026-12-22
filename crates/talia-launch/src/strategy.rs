@@ -24,6 +24,14 @@ pub(crate) struct Checked {
     pub strategy: WorkspaceStrategy,
     /// When this server began to look for the base the client did not name.
     pub project_check_started_at: Option<Timestamp>,
+    /// Set when the server launches by itself, not for a client.
+    pub server: Option<ServerFields>,
+}
+
+/// What only the server says of a launch. A client's is the user's.
+pub(crate) struct ServerFields {
+    pub created_by: talia_contracts::OrchestrationV2Actor,
+    pub scheduled_task_id: String,
 }
 
 pub(crate) fn branch(strategy: &WorkspaceStrategy) -> Option<&str> {
@@ -46,6 +54,7 @@ pub(crate) fn wanted(worktree: &Worktree) -> WantedWorktree {
         start_from_origin: worktree.start_from_origin == Some(Some(true)),
         repositories: repositories.map(|it| it.path.to_string()).collect(),
         project_check_started_at: None,
+        asked_by: None,
     }
 }
 
@@ -80,6 +89,7 @@ impl Launcher {
             Ok(Checked {
                 strategy,
                 project_check_started_at: None,
+                server: None,
             })
         };
         let worktree = match input.workspace_strategy.clone() {
@@ -159,6 +169,7 @@ impl Launcher {
         Ok(Checked {
             strategy: WorkspaceStrategy::Worktree(worktree),
             project_check_started_at: started_at,
+            server: None,
         })
     }
 
