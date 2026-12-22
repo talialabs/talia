@@ -18,7 +18,8 @@ use talia_auth::SessionCheck;
 use talia_contracts_rpc::{
     PullRequestCommentUpdateInput, PullRequestInvalidateInput, PullRequestLabelChangeInput,
     PullRequestReactionInput, PullRequestRef, PullRequestReviewerCandidatesInput,
-    PullRequestReviewerRequestInput, PullRequestThreadReplyInput, PullRequestThreadResolutionInput,
+    PullRequestReviewerRequestInput, PullRequestSetFilesViewedInput, PullRequestThreadReplyInput,
+    PullRequestThreadResolutionInput,
 };
 use talia_git::{GitDriver, GitSettings};
 use talia_shell::ProjectShells;
@@ -355,6 +356,7 @@ fn register_methods(app: &mut Registry, services: &Shared) {
         );
     }
     register_talk(app, services);
+    register_viewed(app, services);
     let shared = services.clone();
     app.unary("pullRequests.activity", move |request: RpcRequest| {
         let shared = shared.clone();
@@ -432,6 +434,27 @@ where
             }
         },
     );
+}
+
+fn register_viewed(app: &mut Registry, services: &Shared) {
+    let shared = services.clone();
+    app.unary("pullRequests.filesViewed", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let input = read_as::<PullRequestRef>(request.payload)?;
+            let seen = shared.0.listing.files_viewed(&input).await;
+            seen.map_err(RpcError::Fail)
+        }
+    });
+    let shared = services.clone();
+    app.unary("pullRequests.setFilesViewed", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let input = read_as::<PullRequestSetFilesViewedInput>(request.payload)?;
+            let done = shared.0.listing.set_files_viewed(&input).await;
+            done.map(|()| Value::Null).map_err(RpcError::Fail)
+        }
+    });
 }
 
 fn register_talk(app: &mut Registry, services: &Shared) {
