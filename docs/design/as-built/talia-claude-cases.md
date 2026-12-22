@@ -41,7 +41,7 @@ upstream). **read**: looks the same in the code, no test shows it.
 | 85 | TodoWrite, ExitPlanMode, Task plans | same (plans, task_list, proposed_plan) |
 | 86 | stored tasks on the first TaskUpdate after a restart | read |
 | 87 | API retry resolves, budget cancelled | same (api_error_result and the retry scenario) |
-| 88 | retries outlast the budget | same (retries_outlast_the_budget); an interrupt that hangs read |
+| 88 | retries outlast the budget | same (retries_outlast_the_budget; `retries_past_the_budget_end_a_turn_whose_cli_hangs`) |
 | 89 | actively retrying turn lives, fails when silent | same (retries_go_silent) |
 | 90 | `blocking_limit` by rate-limit evidence | same (blocking_limit_allowed, blocking_limit_rejected) |
 | 94 | resume after a stop | same ("resume turn", "resume turn in the same session"); buffered wake read |

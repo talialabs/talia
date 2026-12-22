@@ -1230,3 +1230,39 @@ async fn a_stop_overtaken_by_a_turn_leaves_that_turns_background_work() {
     let last = threads.find(|event| event["providerThread"].is_object());
     assert!(last.is_some_and(pending), "{last:?}");
 }
+
+/// A turn that only retries for ten minutes fails with the API's error, also
+/// when the CLI does not answer the interrupt that goes with it.
+#[tokio::test]
+async fn retries_past_the_budget_end_a_turn_whose_cli_hangs() {
+    let temp = tempfile::tempdir().unwrap();
+    let scripts = Scripts::default();
+    let init = json!({"type": "system", "subtype": "init", "uuid": "u"});
+    let retry = json!({"type": "system", "subtype": "api_retry", "uuid": "r", "attempt": 1,
+        "max_retries": 10, "retry_delay_ms": 500, "error_status": 503, "error": "server_error"});
+    let script = Script::new().initialize().expect_user();
+    let script = script.send(init).send(retry);
+    scripts.push(script.expect_request("interrupt", "interrupt"));
+    let mut session = Session::open(temp.path(), Setup::default(), scripts).await;
+    session.start(&json!({"text": "Hello"})).await;
+    session
+        .until(|event| event["turnItem"]["retry"]["attempt"] == 1)
+        .await;
+    let clock = session.clock.clone();
+    let scripts = session.scripts.clone();
+    let time = async {
+        clock.advance(std::time::Duration::from_secs(600)).await;
+        while !scripts
+            .played
+            .lines()
+            .iter()
+            .any(|line| line.contains("interrupt"))
+        {
+            tokio::task::yield_now().await;
+        }
+        clock.advance(std::time::Duration::from_secs(20)).await;
+    };
+    let (end, ()) = tokio::join!(session.terminal(), time);
+    assert_eq!(end["status"], "failed", "{end}");
+    assert_eq!(end["failure"]["code"], "api_error_503", "{end}");
+}
