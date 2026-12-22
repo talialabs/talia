@@ -12,7 +12,8 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
   does the `Action`s of the event translation; `open.rs` starts a turn and
   decides which CLI gets it (`openQuery`: keep, change live, or replace);
   `runtime.rs` is `SessionRuntime`; `permissions.rs` answers the CLI; `change.rs`
-  changes the model and the title of an open session.
+  changes the model and the title of an open session; `rollback.rs` takes a thread
+  back to an earlier turn or to its start.
 - What goes into a CLI: `settings` (instance, environment, Claude's settings
   files), `launch` (the user's arguments), `catalog` (models), `policy`
   (permission mode), `instructions` (system prompt), `prompt` (attachments, app
@@ -31,10 +32,13 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
   withdrawn, in each mode, interrupted or killed while a person is asked),
   questions, a proposed plan and the dialog before a costly resume, each with
   the records of its card;   a new selection or title while idle and during a turn, also refused; closing
-  the session during text, a command and a question. `CASE="restart" cargo test …` runs one of them.
+  the session during text, a command and a question; going back to a turn, to the
+  start and to a turn without an answer, with the thread and the memory files that
+  come out of it. `CASE="restart" cargo test …` runs one of them.
 - One more turn runs over a real process, and `examples/live.rs` runs turns with
   the installed `claude`: one, or with `--stop` an interrupt during a command, a
-  next turn, and a turn left behind and resumed by a new session. All of it works
+  next turn, and a turn left behind and resumed by a new session. `--ask` allows
+  one command and denies another, `--back` takes turns back. All of it works
   with 2.1.353; it costs money, so it is not a test.
   It needs `CLAUDE_CONFIG_DIR` and uses only the login of it: `guard.rs` starts
   every `claude` with `--strict-mcp-config --setting-sources=project`, and a first
@@ -50,7 +54,7 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
 ## What is missing
 
 - A steer is declined, so the server sends it as a turn of its own.
-- Answered with a plain error: compaction, rollback, fork, snapshots.
+- Answered with a plain error: compaction, fork, snapshots.
   Elicitations are cancelled.
 - Not there at all: MCP servers for the CLI, agent feedback and the hook for
   subagents, idle and background compaction, skill discovery, Chrome, turns that
@@ -97,6 +101,14 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
 - Another model waits for the end of the turn, another effort does not. A failed
   change leaves the model unknown, so the next turn sets it again.
 - An applied title is not an event: the next update of the thread carries it.
+- Going back does not touch the transcript: the thread remembers the last message
+  to keep, and the next turn starts Claude with `--resume-session-at`. Only going
+  back to the start gives a new Claude session, and so another provider thread id.
+- Claude's memory files (`~/.claude/projects/*/memory/`) are not part of a session,
+  so going back undoes what the removed turns wrote there, unless the file changed
+  since. Nothing else that Claude wrote outside the workspace is undone.
+- Upstream closes the running CLI before it looks whether it can go back, so a
+  refusal costs the process too.
 - Closing a session says nothing about its running turn. Only open questions
   are closed. Whoever closes has to end the turn in its own records.
 - The settings files are read by upstream (for the entrypoint and what is

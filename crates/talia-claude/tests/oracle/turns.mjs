@@ -85,14 +85,16 @@ const timeless = (value) =>
 const reason = (error) => {
   let at = error;
   while (at.cause instanceof Error) at = at.cause;
-  return at.message;
+  return typeof at.cause === "string" ? at.cause : at.message;
 };
 
 const transcript = (dir, session, entries) => {
   const project = path.join(dir, "work").replace(/[^a-zA-Z0-9]/g, "-");
   const folder = path.join(dir, "home/.claude/projects", project);
   fs.mkdirSync(folder, { recursive: true });
-  const lines = entries.map((entry) => `${JSON.stringify({ ...entry, sessionId: session })}\n`);
+  const lines = entries.map((entry) =>
+    `${JSON.stringify({ ...entry, sessionId: session })}\n`.replaceAll("<dir>", dir),
+  );
   fs.writeFileSync(path.join(folder, `${session}.jsonl`), lines.join(""));
 };
 
@@ -124,6 +126,7 @@ const play = (scenario, dir, steps, outcome, state) =>
     // thread by resuming it.
     let resumesTurn = false;
     let steered;
+    let forked;
     let live;
     const patched = {
       ...adapter,
@@ -151,6 +154,17 @@ const play = (scenario, dir, steps, outcome, state) =>
                   ? steer
                   : { ...steer, message: { ...steer.message, attachments: steered } },
               ),
+            rollbackThread: ({ providerThread, ...input }) =>
+              session.rollbackThread({
+                ...input,
+                providerThread:
+                  forked === undefined
+                    ? providerThread
+                    : {
+                        ...providerThread,
+                        nativeMetadata: { ...providerThread.nativeMetadata, forkHeadMessageId: forked },
+                      },
+              }),
             ensureThread: (thread) =>
               state.thread === undefined
                 ? session.ensureThread(thread)
@@ -198,11 +212,44 @@ const play = (scenario, dir, steps, outcome, state) =>
           ...(cards.length > 0 && { cards }),
           ...(usage.length > 0 && { usage }),
           ...(budgets.length > 0 && { budgets }),
+          ...(result?.success?.providerThread && rolledBack(result.success.providerThread)),
         });
         state.seen = seen;
         state.thread = thread.currentProviderThread();
+        state.before.push(...events);
       });
+    /** The thread as it is now, and the files that the case brought. */
+    const rolledBack = (providerThread) => ({
+      thread: timeless(providerThread),
+      files: Object.keys(scenario.files ?? {}).flatMap((name) => {
+        const file = path.join(dir, name);
+        return fs.existsSync(file) ? [[name, fs.readFileSync(file, "utf8")]] : [];
+      }),
+    });
+    const rollback = ({ to, transcript: entries, message, ofThread, forkHead }) => {
+      const providerThread = thread.currentProviderThread();
+      if (entries) transcript(dir, providerThread.nativeThreadRef.nativeId, entries);
+      forked = forkHead;
+      const checkpointId = `checkpoint-${to}`;
+      if (to === 0) return thread.rollback({ type: "thread_start", checkpointId, appRunOrdinal: 0 });
+      const latest = new Map();
+      for (const { providerTurn } of [...state.before, ...harness.events()])
+        if (providerTurn) latest.set(providerTurn.id, providerTurn);
+      const turns = [...latest.values()];
+      const target = turns.find((turn) => turn.ordinal === to);
+      return thread.rollback(
+        {
+          type: "provider_turn",
+          checkpointId,
+          appRunOrdinal: to,
+          providerTurn: ofThread ? { ...target, providerThreadId: ofThread } : target,
+          ...(message && { message }),
+        },
+        turns,
+      );
+    };
     const act = (step) => {
+      if (step.rollback) return rollback(step.rollback);
       if (step.interrupt) {
         return turn.interrupt(step.interrupt.restart ? { requestRuntimeRestart: true } : {});
       }
@@ -287,7 +334,7 @@ const play = (scenario, dir, steps, outcome, state) =>
 
 const run = async (scenario, dir) => {
   const outcome = [];
-  const state = { turns: 0, steers: 0, thread: undefined };
+  const state = { turns: 0, steers: 0, thread: undefined, before: [] };
   let steps = [];
   for (const step of [...scenario.steps, undefined]) {
     if (step !== undefined && !step.restart) {

@@ -389,6 +389,13 @@ impl ClaudeEvents {
         }
     }
 
+    /// The conversation goes back to an earlier turn, which may not have the
+    /// notes: they are offered again.
+    pub fn app_context_forgotten(&mut self, native_thread_id: &str) {
+        let native = self.native_thread_id(native_thread_id).to_owned();
+        self.delivered.insert(native, IndexMap::new());
+    }
+
     /// Which notes this conversation already has, by key.
     pub fn app_context_delivered(
         &self,

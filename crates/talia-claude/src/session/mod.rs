@@ -9,6 +9,7 @@ mod change;
 mod history;
 mod open;
 mod permissions;
+mod rollback;
 mod runtime;
 
 use std::collections::HashSet;

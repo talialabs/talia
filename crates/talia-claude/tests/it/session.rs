@@ -101,6 +101,8 @@ pub struct Session {
     setup: Setup,
     turns: i64,
     steers: i64,
+    /// Events of the sessions before a restart.
+    before: Vec<Value>,
 }
 
 pub fn selection(part: &Value) -> ModelSelection {
@@ -207,18 +209,7 @@ impl Session {
         self.runtime.close().await;
         self.rest().await;
         if let Some(rows) = transcript {
-            let native = self.native_thread();
-            let work = self.dir.join("work").display().to_string();
-            let project = work.replace(|c: char| !c.is_ascii_alphanumeric(), "-");
-            let folder = self.dir.join("home/.claude/projects").join(project);
-            std::fs::create_dir_all(&folder).unwrap();
-            let rows = rows.iter().map(|row| {
-                let mut row = row.clone();
-                row["sessionId"] = json!(native);
-                format!("{row}\n")
-            });
-            let text = rows.collect::<String>();
-            std::fs::write(folder.join(format!("{native}.jsonl")), text).unwrap();
+            self.write_transcript(rows);
         }
         let (scripts, thread) = (self.scripts, Some(self.thread));
         let mut next = Self::on(
@@ -232,7 +223,84 @@ impl Session {
         .await?;
         next.turns = self.turns;
         next.steers = self.steers;
+        next.before = self.before;
+        next.before.append(&mut self.events);
         Ok(next)
+    }
+
+    /// Saves the conversation as Claude Code does.
+    fn write_transcript(&self, rows: &[Value]) {
+        let native = self.native_thread();
+        let work = self.dir.join("work").display().to_string();
+        let project = work.replace(|c: char| !c.is_ascii_alphanumeric(), "-");
+        let folder = self.dir.join("home/.claude/projects").join(project);
+        std::fs::create_dir_all(&folder).unwrap();
+        let rows = rows.iter().map(|row| {
+            let mut row = row.clone();
+            row["sessionId"] = json!(native);
+            format!("{row}\n")
+        });
+        let text = rows.collect::<String>();
+        let text = text.replace("<dir>", &self.dir.display().to_string());
+        std::fs::write(folder.join(format!("{native}.jsonl")), text).unwrap();
+    }
+
+    /// Goes back to the turn `to`, or to the start.
+    pub async fn roll_back(&mut self, options: &Value) -> Result<(), AdapterError> {
+        if let Some(rows) = options["transcript"].as_array() {
+            self.write_transcript(rows);
+        }
+        let mut latest: indexmap::IndexMap<String, ProviderTurn> = indexmap::IndexMap::new();
+        for event in self.before.iter().chain(&self.events) {
+            let turn = &event["providerTurn"];
+            if let Some(id) = turn["id"].as_str() {
+                latest.insert(id.to_owned(), read(turn.clone()));
+            }
+        }
+        let turns: Vec<ProviderTurn> = latest.into_values().collect();
+        let to = options["to"].as_u64().unwrap();
+        let checkpoint = read(json!(format!("checkpoint-{to}")));
+        let target = if to == 0 {
+            RollbackTarget::ThreadStart { checkpoint }
+        } else {
+            let mut turn = turns
+                .iter()
+                .find(|turn| turn.ordinal == to)
+                .unwrap()
+                .clone();
+            if let Some(thread) = options.get("ofThread") {
+                turn.provider_thread_id = read(thread.clone());
+            }
+            let message = options.get("message").map(|part| {
+                let mut whole = json!({
+                    "id": "message-of-turn", "threadId": "thread-1", "runId": null, "nodeId": null,
+                    "createdBy": "user", "creationSource": "web", "streaming": false,
+                    "createdAt": self.thread.created_at, "updatedAt": self.thread.created_at,
+                });
+                for (key, value) in part.as_object().unwrap() {
+                    whole[key] = value.clone();
+                }
+                Box::new(read(whole))
+            });
+            RollbackTarget::Turn {
+                checkpoint,
+                run_ordinal: to as i64,
+                turn: Box::new(turn),
+                message,
+            }
+        };
+        let mut thread = json!(self.thread);
+        if let Some(head) = options.get("forkHead") {
+            thread["nativeMetadata"]["forkHeadMessageId"] = head.clone();
+        }
+        let input = RollbackThread {
+            provider_thread: read(thread),
+            target,
+            turns,
+        };
+        let snapshot = soon("the way back", self.runtime.rollback_thread(input)).await?;
+        self.thread = snapshot.provider_thread;
+        Ok(())
     }
 
     async fn on(
@@ -287,6 +355,7 @@ impl Session {
             setup,
             turns: 0,
             steers: 0,
+            before: Vec::new(),
         })
     }
 
@@ -320,7 +389,7 @@ impl Session {
             app_thread,
             run_id: read(id("run")),
             run_ordinal: ordinal,
-            native_thread_has_turns: None,
+            native_thread_has_turns: options["nativeThreadHasTurns"].as_bool(),
             provider_turn_ordinal: ordinal,
             restart_continuation_of: None,
             resume: options["resume"] == true,

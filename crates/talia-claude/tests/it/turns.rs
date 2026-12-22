@@ -203,6 +203,16 @@ fn events_of(outcome: &Value) -> String {
         for event in step["late"].as_array().into_iter().flatten() {
             text += &format!("step {at} late {event}\n");
         }
+        if step["thread"].is_object() {
+            let thread = timeless(&step["thread"]);
+            for (key, value) in thread.as_object().unwrap() {
+                // What is not there has its default in a record of talia's.
+                if !value.is_null() && *value != json!([]) {
+                    text += &format!("step {at} thread {key} {value}\n");
+                }
+            }
+            text += &format!("step {at} files {}\n", step["files"]);
+        }
         text += &format!("step {at} error {}\n", step["error"]);
     }
     text
@@ -286,6 +296,15 @@ async fn play(case: &Value) -> Result<(), String> {
         let mut done = json!({
             "events": summaries(events), "cards": cards, "usage": usage, "budgets": budgets,
         });
+        if step.get("rollback").is_some() && result.is_ok() {
+            done["thread"] = json!(session.thread);
+            let files = case["files"].as_object().into_iter().flatten();
+            let files = files.filter_map(|(name, _)| {
+                let text = std::fs::read_to_string(dir.join(name)).ok()?;
+                Some(json!([name, text]))
+            });
+            done["files"] = files.collect();
+        }
         if let Err(error) = result {
             done["error"] = json!(reason(&error));
         }
@@ -328,6 +347,9 @@ async fn act(session: &mut Session, step: &Value) -> Result<(), AdapterError> {
     }
     if let Some(steer) = step.get("steer") {
         return session.steer(steer).await;
+    }
+    if let Some(rollback) = step.get("rollback") {
+        return session.roll_back(rollback).await;
     }
     let thread = session.thread.clone();
     if let Some(selection) = step.get("select") {

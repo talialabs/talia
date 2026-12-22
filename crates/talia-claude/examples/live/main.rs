@@ -4,11 +4,15 @@
 //! ```sh
 //! cargo run -p talia-claude --example live -- <empty folder> [prompt]
 //! cargo run -p talia-claude --example live -- <empty folder> --stop
+//! cargo run -p talia-claude --example live -- <empty folder> --ask
+//! cargo run -p talia-claude --example live -- <empty folder> --back
 //! ```
 //!
 //! The first form runs one turn. `--stop` interrupts a turn during a command,
 //! asks about it in the next one, leaves a third one behind as a server that
-//! restarts does, and lets a new session resume it.
+//! restarts does, and lets a new session resume it. `--ask` lets Claude
+//! ask before two commands, allows the first and denies the second. `--back` takes
+//! the second of two turns back and asks what was said, then takes all back.
 //!
 //! `CLAUDE_CONFIG_DIR` has to name the Claude configuration with the login. Of
 //! that configuration only the login is used: see `guard.rs`, which also checks
@@ -26,7 +30,7 @@ use serde_json::{Value, json};
 use talia_claude::settings::Places;
 use talia_claude::{ClaudeFactory, Host};
 use talia_kernel::DriverFactory;
-use talia_model::{ModelSelection, ProviderThread, ProviderTurnId};
+use talia_model::{ModelSelection, ProviderThread, ProviderTurn, ProviderTurnId, RuntimeRequestId};
 use talia_prims::{SystemClock, SystemRandom, Uuids};
 use talia_provider::*;
 
@@ -48,6 +52,10 @@ struct Open {
     runtime: Arc<dyn SessionRuntime>,
     events: AdapterEvents,
     thread: ProviderThread,
+    asked: Option<RuntimeRequestId>,
+    /// What the last turn is now.
+    turn: Option<ProviderTurn>,
+    said: String,
 }
 
 /// When to stop reading the events of a turn.
@@ -56,6 +64,8 @@ enum Until {
     End,
     /// A command runs.
     Command,
+    /// Claude asks a person.
+    Question,
 }
 
 impl Live {
@@ -135,6 +145,9 @@ impl Live {
             runtime,
             events,
             thread,
+            asked: None,
+            turn: None,
+            said: String::new(),
         })
     }
 
@@ -148,7 +161,7 @@ impl Live {
                 "id": "live-thread", "createdBy": "user", "creationSource": "web",
                 "projectId": "live-project", "title": "Live check",
                 "providerInstanceId": "claudeAgent", "modelSelection": self.selection,
-                "runtimeMode": "full-access", "interactionMode": "default",
+                "runtimeMode": self.policy.runtime_mode, "interactionMode": "default",
                 "branch": null, "worktreePath": null, "activeProviderThreadId": thread.id,
                 "lineage": {
                     "parentThreadId": null, "relationshipToParent": null,
@@ -190,12 +203,33 @@ impl Live {
 }
 
 impl Open {
+    async fn answer(&self, request: RuntimeRequestId, decision: &str) -> Result<(), Failure> {
+        println!("answer: {decision}");
+        let answer = RequestResponse {
+            request_id: request,
+            decision: Some(read(json!(decision))?),
+            feedback: None,
+            answers: None,
+        };
+        Ok(self.runtime.respond_to_request(answer).await?)
+    }
+
+    /// The id of the question it stopped at.
+    async fn question(&mut self) -> Result<RuntimeRequestId, Failure> {
+        self.follow(Until::Question).await?;
+        let asked = self.asked.take();
+        Ok(asked.ok_or("the turn ended without a question")?)
+    }
+
     /// Prints the events, and returns the id of the turn.
     async fn follow(&mut self, until: Until) -> Result<Option<ProviderTurnId>, Failure> {
         let mut id = None;
         while let Some(event) = self.events.recv().await {
             match event? {
-                AdapterEvent::MessageUpdated(message) => println!("message: {:?}", message.text),
+                AdapterEvent::MessageUpdated(message) => {
+                    println!("message: {:?}", message.text);
+                    self.said = message.text.as_str().to_owned();
+                }
                 AdapterEvent::ThreadUpdated { thread, .. } => self.thread = *thread,
                 AdapterEvent::TurnItemUpdated { item, .. } => {
                     let item = serde_json::to_value(item)?;
@@ -211,8 +245,17 @@ impl Open {
                 }
                 AdapterEvent::TurnUpdated { turn, .. } => {
                     id = Some(turn.id.clone());
+                    self.turn = Some((*turn).clone());
                     let turn = serde_json::to_value(turn)?;
                     println!("turn: {} {}", turn["status"], turn["turnTokenUsage"]);
+                }
+                AdapterEvent::RuntimeRequestUpdated { request, .. } => {
+                    let shown = serde_json::to_value(&request)?;
+                    println!("request: {} {}", shown["kind"], shown["status"]);
+                    if until == Until::Question && shown["status"] == "pending" {
+                        self.asked = Some(request.id.clone());
+                        break;
+                    }
                 }
                 AdapterEvent::SessionUpdated(session) => {
                     println!("session: {:?}", session.startup_phase);
@@ -244,6 +287,11 @@ async fn run(bare: &Bare, model: &str, what: &str) -> Result<(), Failure> {
     let mut live = Live::new(bare, model)?;
     match what {
         "--stop" => stop(&mut live).await,
+        "--back" => back(&mut live).await,
+        "--ask" => {
+            live.policy.runtime_mode = read(json!("approval-required"))?;
+            ask(&mut live, bare).await
+        }
         prompt => {
             let mut open = live.open(None).await?;
             live.start(&open, prompt, false).await?;
@@ -252,6 +300,72 @@ async fn run(bare: &Bare, model: &str, what: &str) -> Result<(), Failure> {
             Ok(())
         }
     }
+}
+
+async fn ask(live: &mut Live, bare: &Bare) -> Result<(), Failure> {
+    let mut open = live.open(None).await?;
+    for (name, decision) in [("allowed", "accept"), ("denied", "decline")] {
+        let prompt = format!("Run `touch {name}.txt` with your shell tool once, then say done.");
+        live.start(&open, &prompt, false).await?;
+        let request = open.question().await?;
+        open.answer(request, decision).await?;
+        open.follow(Until::End).await?;
+        let made = bare.work.join(format!("{name}.txt")).exists();
+        println!("{name}.txt exists: {made}");
+        if made != (decision == "accept") {
+            return Err(format!("the command was not {name}").into());
+        }
+    }
+    open.runtime.close().await;
+    Ok(())
+}
+
+async fn back(live: &mut Live) -> Result<(), Failure> {
+    let which = "Which fruit did I choose? Answer with that word only, or with none.";
+    let mut open = live.open(None).await?;
+    live.start(&open, "I choose the plum. Say ok.", false)
+        .await?;
+    open.follow(Until::End).await?;
+    let first = open.turn.clone().ok_or("no turn")?;
+    live.start(
+        &open,
+        "I changed my mind: I choose the pear. Say ok.",
+        false,
+    )
+    .await?;
+    open.follow(Until::End).await?;
+    let second = open.turn.clone().ok_or("no turn")?;
+
+    let checkpoint = read(json!("live-checkpoint"))?;
+    let turns = vec![first.clone(), second];
+    let to_first = RollbackTarget::Turn {
+        checkpoint,
+        run_ordinal: 1,
+        turn: Box::new(first),
+        message: None,
+    };
+    let checkpoint = read(json!("live-checkpoint"))?;
+    let to_start = RollbackTarget::ThreadStart { checkpoint };
+    for (target, expected) in [(to_first, "plum"), (to_start, "none")] {
+        println!("--- back to where the answer is {expected}");
+        let input = RollbackThread {
+            provider_thread: open.thread.clone(),
+            target,
+            turns: turns.clone(),
+        };
+        open.thread = open.runtime.rollback_thread(input).await?.provider_thread;
+        if expected == "none" {
+            // As the server counts the turns of a new conversation.
+            live.turns = 0;
+        }
+        live.start(&open, which, false).await?;
+        open.follow(Until::End).await?;
+        if !open.said.to_lowercase().contains(expected) {
+            return Err(format!("Claude said {:?}", open.said).into());
+        }
+    }
+    open.runtime.close().await;
+    Ok(())
 }
 
 async fn stop(live: &mut Live) -> Result<(), Failure> {

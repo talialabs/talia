@@ -4,7 +4,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use serde_json::json;
+use serde_json::{Value, json};
 use talia_claude_cli::transcripts::TranscriptState;
 use talia_claude_events::TurnError;
 use talia_kernel::cause;
@@ -143,8 +143,31 @@ impl Shared {
         }
     }
 
+    /// `makeProviderThread`, with a session id nobody used.
+    pub(super) fn new_thread(&self, app_thread: Value) -> Value {
+        let native = self.adapter.host.env.uuids.v4();
+        let now = self.adapter.host.env.now();
+        json!({
+            "id": derive::provider_thread(&driver(), None, &native),
+            "driver": DRIVER,
+            "providerInstanceId": self.adapter.id,
+            "providerSessionId": self.session_id,
+            "appThreadId": app_thread,
+            "ownerNodeId": null,
+            "nativeThreadRef": { "driver": DRIVER, "nativeId": native, "strength": "strong" },
+            "nativeConversationHeadRef": null,
+            "status": "idle",
+            "firstRunOrdinal": null,
+            "lastRunOrdinal": null,
+            "handoffIds": [],
+            "forkedFrom": null,
+            "createdAt": now,
+            "updatedAt": now,
+        })
+    }
+
     /// `closeLiveQueryForNativeThread`.
-    async fn close_live(&self) {
+    pub(super) async fn close_live(&self) {
         let live = self.lock().mark_stopping();
         if let Some((_, query, closed)) = live {
             query.close();
@@ -179,26 +202,7 @@ impl SessionRuntime for ClaudeSession {
     }
 
     async fn ensure_thread(&self, input: EnsureThread) -> Result<ProviderThread, AdapterError> {
-        let session = &self.0;
-        let native = session.adapter.host.env.uuids.v4();
-        let now = session.adapter.host.env.now();
-        let mut thread = json!({
-            "id": derive::provider_thread(&driver(), None, &native),
-            "driver": DRIVER,
-            "providerInstanceId": session.adapter.id,
-            "providerSessionId": session.session_id,
-            "appThreadId": input.thread_id,
-            "ownerNodeId": null,
-            "nativeThreadRef": { "driver": DRIVER, "nativeId": native, "strength": "strong" },
-            "nativeConversationHeadRef": null,
-            "status": "idle",
-            "firstRunOrdinal": null,
-            "lastRunOrdinal": null,
-            "handoffIds": [],
-            "forkedFrom": null,
-            "createdAt": now,
-            "updatedAt": now,
-        });
+        let mut thread = self.0.new_thread(json!(input.thread_id));
         if let Some(title) = &input.title {
             thread["nativeMetadata"] = json!({ "title": stored_title(title) });
         }
@@ -287,15 +291,12 @@ impl SessionRuntime for ClaudeSession {
     }
 
     async fn rollback_thread(&self, input: RollbackThread) -> Result<ThreadSnapshot, AdapterError> {
-        let checkpoint = match input.target {
-            RollbackTarget::ThreadStart { checkpoint }
-            | RollbackTarget::Turn { checkpoint, .. } => checkpoint,
-        };
-        Err(AdapterError::RollbackThread {
+        let rolled_back = self.0.roll_back(&input).await;
+        rolled_back.map_err(|error| AdapterError::RollbackThread {
             driver: driver(),
             thread: input.provider_thread.id,
-            checkpoint: Some(checkpoint),
-            cause: Some(cause("Rolling back a Claude thread is not supported yet.")),
+            checkpoint: None,
+            cause: Some(error),
         })
     }
 
