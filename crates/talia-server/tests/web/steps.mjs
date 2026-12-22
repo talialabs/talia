@@ -3425,6 +3425,25 @@ async function pullRequest(walk) {
     await composer(page).waitFor();
     await linked();
     await shoot("pull-request-after-reload");
+
+    // An agent proposes another branch with the server's own tool.
+    git("switch", "-q", "-c", "walk-agent-pull-request");
+    git("commit", "-q", "--allow-empty", "-m", "By the agent");
+    await newThread(walk);
+    await send(page, `PARITY CALL pull_request_create ${JSON.stringify({ title: "The agent's", body: "Why.", base: "main" })}`);
+    await page.getByRole("button", { name: "Pull request #11" }).waitFor();
+    await settle();
+    await shoot("pull-request-of-the-agent");
+    const { pulls: both } = JSON.parse(readFileSync(join(github, "github.json"), "utf8"));
+    assert.deepEqual(
+      both.slice(1).map(({ repo, head, base, title }) => ({ repo, head, base, title })),
+      [{ repo: "acme/walk", head: "walk-agent-pull-request", base: "main", title: "The agent's" }],
+      "the agent's pull request at GitHub",
+    );
+    assert.equal(git("rev-parse", "origin/walk-agent-pull-request"), git("rev-parse", "HEAD"), "pushed");
+    // The checkout is free again.
+    await send(page, "And now?");
+    await said(page, HELLO).waitFor();
   } finally {
     close();
   }
