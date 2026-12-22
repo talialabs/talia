@@ -89,6 +89,11 @@ What an undo cannot lose, stricter than upstream (`restore.rs`, `rollback.rs`,
   (an `.env` that a hook wrote anew), and `changed`, a new checkout that had to
   give way with somebody's work in it.
 - No page lists the folders that were set aside; only the log names them.
+- Three things there are not right yet, all rare. When a folder could not be merged
+  completely and a later undo completes that, files that the first undo deleted can
+  come back. A new checkout that gives way is deleted even if a hook of the
+  repository made files in it that git ignores. A folder that a build before
+  2026-12-23 set aside has no file `thread`, so no undo takes it up; it stays.
 - The files go back in a task of its own, which keeps the folder reserved. The
   engine drops an effect 5 s after its thread was deleted, and git can take
   longer. A stopping server waits up to 10 s for it.
