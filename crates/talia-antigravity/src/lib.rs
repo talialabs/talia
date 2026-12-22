@@ -1,6 +1,7 @@
 //! The adapter for Google's Antigravity (`agy acp`): what is special about it,
 //! on top of `talia-acp`.
 
+pub mod at_work;
 mod bounds;
 pub mod catalog;
 pub mod edit;
@@ -13,6 +14,7 @@ pub mod probe;
 mod profile_mcp;
 pub mod prompt;
 pub mod questions;
+mod records;
 pub mod session_files;
 pub mod spawner;
 pub mod status;

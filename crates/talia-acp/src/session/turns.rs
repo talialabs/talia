@@ -17,6 +17,7 @@ use talia_provider::{
 };
 use tokio_util::sync::CancellationToken;
 
+use super::background::{Follow, Waker};
 use super::emit::{Emit, record};
 use super::open::policy_of;
 use super::turn::{Ending, PendingSteer, Turn, native_turn};
@@ -26,6 +27,7 @@ use crate::error::AcpError;
 use crate::flavor::Queued;
 use crate::prompt::{self, FileError, Harness, Instructions, images, note, runtime_instructions};
 use crate::runtime::Runtime;
+use crate::update::Update;
 
 /// `ACP_STOP_CONFIRM_TIMEOUT_MS`
 const STOP: Duration = Duration::from_secs(10);
@@ -67,9 +69,28 @@ struct Posted<A> {
     handled: CancellationToken,
 }
 
+/// What a prompt's answer leaves to be done.
+enum Next {
+    MayHold,
+    /// The agent is waited for, in case it is shutting down.
+    Grace,
+}
+
+/// A turn that was just begun.
+enum Started<A> {
+    Prompted(Option<Posted<A>>),
+    /// The agent asked for it: how, whether it had said anything, and the ends
+    /// of its replies.
+    Woken {
+        asked: Option<Waker>,
+        said: bool,
+        replies: Vec<Vec<Update>>,
+    },
+}
+
 impl State {
     /// `finalizeTurn`
-    fn finish(
+    pub(super) fn finish(
         &mut self,
         shared: &Shared,
         ending: Ending,
@@ -92,6 +113,9 @@ impl State {
             out,
         };
         turn.settle_subagents(&mut emit, ending);
+        if shared.adapter.flavor.works_after_prompt() {
+            self.keep_idle(&turn, now.epoch_millis());
+        }
         match ending {
             Ending::Completed => turn.end_tools(&mut emit, "completed", false),
             Ending::Interrupted | Ending::Cancelled => {
@@ -157,6 +181,9 @@ impl State {
         self.cancel_requests(out, now);
         self.report_phase(None, out, now);
         self.turn_over.cancel();
+        if shared.adapter.flavor.works_after_prompt() {
+            self.release(turn);
+        }
     }
 
     /// What is known of a native session, as fields of its thread.
@@ -170,6 +197,23 @@ impl State {
             "contextUsage": usage.unwrap_or_else(|| known("contextUsage")),
             "nativeMetadata": metadata.unwrap_or_else(|| known("nativeMetadata")),
         })
+    }
+
+    /// The process is gone with the turn's prompt answered.
+    pub(super) fn fail_held(
+        &mut self,
+        shared: &Shared,
+        out: &mut Vec<AdapterEvent>,
+        now: Timestamp,
+    ) {
+        self.with_turn(out, now, |_, turn, emit| {
+            turn.end_tools(emit, "failed", false)
+        });
+        let failure = provider_failure(FailureInput {
+            class: Some(FailureClass::TransportError),
+            ..FailureInput::default()
+        });
+        self.finish(shared, Ending::Failed, Some(failure), out, now);
     }
 
     fn is_running(&self, turn: &ProviderTurnId) -> bool {
@@ -189,6 +233,7 @@ impl State {
     ) -> Option<Posted<impl Future<Output = Result<Value, AcpError>> + Send + use<>>> {
         let running = self.turn.as_mut().filter(|running| &running.id == turn)?;
         running.prompts += 1;
+        running.held.unsettle();
         let handled = CancellationToken::new();
         let (id, answer) = runtime.prompt(blocks);
         let earlier = running.newest.replace((id, handled.clone()));
@@ -226,6 +271,10 @@ impl Shared {
                 .take_if(|runtime| !live || runtime.is_closed())
         };
         if let Some(old) = live {
+            self.update(|state, out, now| {
+                state.end_released(out, now, "failed");
+                state.forget_background(out, now);
+            });
             old.kill();
             old.gone().await;
         }
@@ -400,13 +449,19 @@ impl Shared {
 
     /// An agent can take cut-off work up again by itself when its session is
     /// reopened, without the thread's tools. A turn that continues that work
-    /// cancels it first, and only the first prompt after the reopening can.
+    /// cancels it first, unless a subagent is still at work, and only the first
+    /// prompt after the reopening can.
     async fn cancel_resumed_work(&self, native: &str, input: &StartTurn) {
         let fresh = self.lock().unprompted.take_if(|id| *id == native);
         if fresh.is_none()
             || !self.adapter.flavor.cancels_resumed_work()
             || input.restart_continuation_of.is_none()
         {
+            return;
+        }
+        // A cancel ends every subagent: one that still works keeps its work.
+        let outliving = self.adapter.flavor.outliving_subagents(native).await;
+        if outliving.iter().any(|child| !child.parked) {
             return;
         }
         if let Some(runtime) = self.runtime()
@@ -445,17 +500,32 @@ impl Shared {
         self.prepare(&native, selection, policy)
             .await
             .map_err(|error| refused(self.cause(error)))?;
-        let prompt = self
-            .compose(&native, &input.message, &input.app_context, Some(&input))
-            .await;
-        let prompt = prompt.map_err(|error| refused(Arc::new(error)))?;
-        self.cancel_resumed_work(&native, &input).await;
+        let message = &input.message;
+        let by_agent = message.created_by == "agent";
+        let works = self.adapter.flavor.works_after_prompt();
+        // The agent went on by itself: its turn takes what it said and sends
+        // nothing (`acpIsProviderContinuationMessage`).
+        let wake = works && by_agent && message.creation_source == "provider";
+        // A turn the app sends to report on another thread.
+        let apps_own = by_agent && message.creation_source == "server";
+        let prompt = if wake {
+            None
+        } else {
+            let prompt = self
+                .compose(&native, message, &input.app_context, Some(&input))
+                .await;
+            let prompt = prompt.map_err(|error| refused(Arc::new(error)))?;
+            self.cancel_resumed_work(&native, &input).await;
+            Some(prompt)
+        };
 
         let runtime = self
             .runtime()
             .ok_or_else(|| refused(Arc::new(AcpError::Ended)))?;
         // Before the state is locked, as the rewrite's lock asks.
-        self.rewritten(|rewrite| rewrite.prompted());
+        if !wake {
+            self.rewritten(|rewrite| rewrite.prompted());
+        }
         let started = self.update(|state, out, now| {
             if self.ended.is_cancelled() {
                 return None;
@@ -464,6 +534,9 @@ impl Shared {
             state.policy = policy_of(policy);
             state.turn_over = tokio_util::sync::CancellationToken::new();
             state.elicitations = 0;
+            state.background.stopped = false;
+            let route = (input.thread_id.clone(), input.provider_thread.id.clone());
+            state.background.route = Some(route);
             let names = state.names.clone();
             let id = names.turn(&native_turn(&native, input.provider_turn_ordinal));
             let boundary = self.adapter.flavor.steer_boundary();
@@ -485,16 +558,92 @@ impl Shared {
             state.threads.insert(native.clone(), thread.clone());
             emit.thread(thread, false);
             state.turn = Some(turn);
-            let posted = state.post(&runtime, &id, prompt.blocks.clone());
-            Some((id, posted))
+            let started = match &prompt {
+                Some(prompt) => {
+                    if !apps_own {
+                        state.drop_wake();
+                    }
+                    Started::Prompted(state.post(&runtime, &id, prompt.blocks.clone()))
+                }
+                None => self.replay(state, &native, out, now),
+            };
+            Some((id, started, state.take_waiting()))
         });
-        let Some((id, posted)) = started else {
+        let Some((id, started, waiting)) = started else {
             return Err(refused(Arc::new(AcpError::Ended)));
         };
-        if let Some(posted) = posted {
-            self.follow(&runtime, id, prompt, posted);
+        for (runtime, request, method, params) in waiting {
+            self.asked(&runtime, request, &method, params);
+        }
+        match started {
+            Started::Prompted(posted) => {
+                if works && self.lock().has_idle(&native) {
+                    self.reconcile(false).await;
+                }
+                if let (Some(prompt), Some(posted)) = (prompt, posted) {
+                    self.follow(&runtime, id, prompt, posted);
+                }
+            }
+            Started::Woken {
+                asked,
+                said,
+                replies,
+            } => {
+                self.reconcile(true).await;
+                self.update(|state, out, now| {
+                    for updates in replies {
+                        state.session_state(&native, updates, out, now);
+                    }
+                    let flavor = &self.adapter.flavor;
+                    let running = state.turn.as_mut().filter(|turn| turn.id == id);
+                    let Some(turn) = running.filter(|turn| !turn.interrupted) else {
+                        return;
+                    };
+                    let now_millis = now.epoch_millis();
+                    turn.held.quiet_since(now_millis);
+                    if !said && asked.is_none() {
+                        state.finish(self, Ending::Completed, None, out, now);
+                        return;
+                    }
+                    // A reply that is asked for and has said nothing yet ends
+                    // with its usage. A sleeping subagent's waking has none.
+                    if !said && asked != Some(Waker::Worker) && flavor.reply_ends_with_usage() {
+                        turn.held.reply_open = true;
+                    }
+                    state.rearm(flavor, now_millis);
+                });
+            }
         }
         Ok(())
+    }
+
+    /// Gives a turn the agent asked for what it said before the turn began.
+    fn replay<A>(
+        &self,
+        state: &mut State,
+        native: &str,
+        out: &mut Vec<AdapterEvent>,
+        now: Timestamp,
+    ) -> Started<A> {
+        let (asked, buffered) = state.take_wake(native);
+        let flavor = &self.adapter.flavor;
+        let random = &*self.adapter.host.random;
+        let mut replies = Vec::new();
+        for params in &buffered {
+            if let Some(Follow::ReplyEnded { updates, .. }) =
+                state.update(flavor, native, params, out, now, random)
+            {
+                replies.push(updates);
+            }
+        }
+        if let Some(turn) = state.turn.as_mut() {
+            turn.held.settled = Some(Ending::Completed);
+        }
+        Started::Woken {
+            asked,
+            said: !buffered.is_empty(),
+            replies,
+        }
     }
 
     /// Follows a prompt to its answer (`followPrompt`).
@@ -556,7 +705,8 @@ impl Shared {
         answer: &Value,
     ) {
         let reason = answer["stopReason"].as_str().unwrap_or("end_turn");
-        let grace = self.update(|state, out, now| {
+        let works = self.adapter.flavor.works_after_prompt();
+        let next = self.update(|state, out, now| {
             let running = state.is_running(id);
             let kept = !matches!(reason, "cancelled" | "refusal" | "error");
             let live = state.runtime.as_ref().is_some_and(|live| !live.is_closed());
@@ -575,6 +725,11 @@ impl Shared {
             if !current {
                 return None;
             }
+            let ending = if reason == "cancelled" {
+                Ending::Cancelled
+            } else {
+                Ending::Completed
+            };
             // Version 2 says why a turn failed beside the reason.
             let code = answer["error"]["code"]
                 .as_i64()
@@ -594,14 +749,22 @@ impl Shared {
                     ..FailureInput::default()
                 });
                 state.finish(self, Ending::Failed, Some(failure), out, now);
-            } else if reason == "cancelled" && !interrupted {
-                return Some(());
+            } else if works && !interrupted {
+                let turn = state.turn.as_mut()?;
+                turn.held.settled = Some(ending);
+                return Some(Next::MayHold);
+            } else if ending == Ending::Cancelled && !interrupted {
+                return Some(Next::Grace);
             } else {
                 state.finish(self, Ending::Completed, None, out, now);
             }
             None
         });
-        if grace.is_none() {
+        let next = match next {
+            Some(Next::MayHold) => self.hold_or_finish(id, sequence).await,
+            next => next,
+        };
+        if next.is_none() {
             return;
         }
         // Nobody stopped this turn.
@@ -619,6 +782,51 @@ impl Shared {
                 state.finish(self, Ending::Cancelled, None, out, now);
             }
         });
+    }
+
+    /// The turn of an agent that goes on after its prompt: it stays open while
+    /// something is at work or its reply is not over.
+    async fn hold_or_finish(
+        self: &Arc<Self>,
+        id: &ProviderTurnId,
+        sequence: usize,
+    ) -> Option<Next> {
+        let flavor = &self.adapter.flavor;
+        self.reconcile(true).await;
+        let asked = {
+            let state = self.lock();
+            let holds = state.holds(flavor);
+            let turn = state.turn.as_ref().filter(|turn| &turn.id == id)?;
+            let completed = turn.held.settled == Some(Ending::Completed);
+            // Whether the agent's records show a reply it has yet to give.
+            let ask = completed && (!holds || !turn.steers.is_empty());
+            ask.then(|| turn.session.clone())
+        };
+        let pending = match asked {
+            Some(session) => flavor.has_pending_reply(&session).await,
+            None => false,
+        };
+        self.update(|state, out, now| {
+            let holds = state.holds(flavor);
+            let turn = state.turn.as_ref().filter(|turn| &turn.id == id)?;
+            if turn.prompts != sequence || turn.interrupted {
+                return None;
+            }
+            let ending = turn.held.settled?;
+            // An agent that exited right after its answer was told of before
+            // there was a turn to fail.
+            let gone = state.runtime.as_ref().is_none_or(|it| it.is_closed());
+            if (holds || pending) && gone {
+                state.fail_held(self, out, now);
+            } else if holds || pending {
+                state.hold(flavor, pending, out, now);
+            } else if ending == Ending::Cancelled {
+                return Some(Next::Grace);
+            } else {
+                state.finish(self, ending, None, out, now);
+            }
+            None
+        })
     }
 
     fn failed(&self, id: &ProviderTurnId, sequence: usize, error: &AcpError) {
@@ -732,22 +940,43 @@ impl Shared {
         Ok(())
     }
 
-    /// `interruptTurn`
+    /// `interruptTurn`: Stop, which asks for the agent to be started anew, or
+    /// a message that takes the turn's place.
     async fn interrupt(self: &Arc<Self>, input: InterruptTurn) -> Result<(), AdapterError> {
         let _transition = self.transitions.lock().await;
         let id = &input.provider_turn_id;
-        let (runtime, over) = {
-            let mut state = self.lock();
-            let Some(turn) = state.turn.as_mut().filter(|turn| &turn.id == id) else {
-                tracing::debug!("Stop came after the end of its turn");
-                return Ok(());
-            };
+        let stops = input.request_runtime_restart;
+        let found = self.update(|state, out, now| {
+            let turn = state.turn.as_mut().filter(|turn| &turn.id == id)?;
             turn.interrupted = true;
-            (state.runtime.clone(), state.turn_over.clone())
+            // Under the same lock: from here on the run starts nothing.
+            if stops {
+                state.quarantine(out, now);
+            }
+            Some((state.runtime.clone(), state.turn_over.clone()))
+        });
+        let Some((runtime, over)) = found else {
+            tracing::debug!("Stop came after the end of its turn");
+            if stops {
+                self.stop_settled().await;
+            }
+            return Ok(());
         };
         self.update(|state, out, now| state.cancel_requests(out, now));
+        let prompting = runtime.as_ref().is_some_and(|it| it.is_prompting());
+        if !prompting {
+            // A turn whose prompt is answered ends before the agent is told.
+            self.update(|state, out, now| {
+                if state.is_running(id) {
+                    state.finish(self, Ending::Interrupted, None, out, now);
+                }
+            });
+        }
         let stopped = match &runtime {
-            Some(runtime) if runtime.is_prompting() => {
+            // Also with the prompt answered: the cancel ends the commands the
+            // agent still runs. A message that takes the turn's place leaves
+            // them alone.
+            Some(runtime) if prompting || stops => {
                 // An agent that does not stop is ended by this, after a time
                 // of its own. That failure ends the prompts, and with them
                 // the turn.
@@ -769,9 +998,10 @@ impl Shared {
         // the restart is marked only once the cancel has returned: a turn that
         // ends before that says nothing of it.
         let flavor = &self.adapter.flavor;
-        if !stopped || (flavor.restarts_after_interrupt() && input.request_runtime_restart) {
+        if !stopped || (flavor.restarts_after_interrupt() && stops) {
             self.update(|state, out, now| {
                 state.restart = true;
+                state.forget_background(out, now);
                 state.report_phase(None, out, now);
             });
         }
@@ -784,6 +1014,25 @@ impl Shared {
             turn: input.provider_turn_id,
             timeout_ms: 10_000,
         })
+    }
+
+    /// Stop after the turn ended: what still works runs in the agent's process,
+    /// so that is ended (`clearSettledBackgroundWork`).
+    async fn stop_settled(self: &Arc<Self>) {
+        let runtime = self.update(|state, out, now| {
+            if state.turn.is_some() || !state.has_background_work() {
+                return None;
+            }
+            state.end_released(out, now, "interrupted");
+            state.quarantine(out, now);
+            state.restart = true;
+            state.report_phase(None, out, now);
+            state.runtime.take()
+        });
+        if let Some(runtime) = runtime {
+            runtime.kill();
+            runtime.gone().await;
+        }
     }
 
     /// The record of a thread for a native session (`makeProviderThread`).
@@ -834,7 +1083,12 @@ impl Shared {
     ) -> Result<ProviderThread, AdapterError> {
         let _transition = self.transitions.lock().await;
         if input.force_new {
-            if self.lock().turn.is_some() {
+            let busy = {
+                let state = self.lock();
+                let works = self.adapter.flavor.works_after_prompt();
+                state.turn.is_some() || (works && state.has_background_work())
+            };
+            if busy {
                 return Err(self.adapter.protocol(
                     "Cannot replace ACP session while a turn or background work is active",
                 ));
@@ -1040,6 +1294,8 @@ impl Shared {
                 turn.interrupted = true;
                 state.finish(self, Ending::Interrupted, None, out, now);
             }
+            state.end_released(out, now, "failed");
+            state.forget_background(out, now);
         });
         let (runtime, idle) = {
             let mut state = self.lock();
@@ -1203,7 +1459,7 @@ impl SessionRuntime for AcpSession {
     }
 
     async fn has_background_work(&self, _thread: Option<&ProviderThread>) -> bool {
-        false
+        self.shared.adapter.flavor.works_after_prompt() && self.shared.lock().has_background_work()
     }
 
     async fn close(&self) {

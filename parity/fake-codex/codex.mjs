@@ -9,6 +9,7 @@
 //   PARITY ASK      asks whether a command may run, and says what the answer was
 //   PARITY QUESTION asks the user a question, and says what the answer was
 //   PARITY FAIL     the turn fails
+//   PARITY RECALL   names every "the password is X" its conversation has
 //   anything else   one final answer
 //
 // `PARITY WAIT` in any of them holds the turn back until the scenario creates
@@ -20,8 +21,10 @@
 // is taken. The account is kept in `auth.json`; without one of these it is the
 // API key that every scenario begins with.
 //
-// Threads are kept in CODEX_HOME so that they can be resumed, by one process at
-// a time (`thread-writer-locks`). Each request the
+// Threads are kept in CODEX_HOME with their turns, so that they can be resumed,
+// by one process at a time (`thread-writer-locks`), copied (`thread/fork`) and
+// cut off (`thread/revert`). One with `"legacy": true` in the file has the old
+// history, which cannot be cut off. Each request the
 // server makes is written to PARITY_CODEX_LOG.
 import { randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -68,27 +71,27 @@ function ask(method, params) {
 /** Turns that run, by thread. */
 const running = new Map();
 
-function threadRecord({ id, cwd, createdAt }) {
+function threadRecord({ id, cwd, createdAt, legacy, forkedFromId = null }) {
   return {
     id,
     environments: [{ environmentId: "local", cwd, runtimeWorkspaceRoots: [cwd] }],
     extra: null,
     sessionId: id,
-    forkedFromId: null,
+    forkedFromId,
     parentThreadId: null,
     preview: "",
     ephemeral: false,
     section: null,
     sectionEnteredAt: null,
     projectId: null,
-    historyMode: "paginated",
+    historyMode: legacy ? "legacy" : "paginated",
     modelProvider: "openai",
     model: "gpt-parity",
     reasoningEffort: null,
     createdAt,
     updatedAt: createdAt,
     recencyAt: createdAt,
-    status: { type: "idle" },
+    status: { type: holds.has(id) ? "idle" : "notLoaded" },
     path: join(home, "sessions", `rollout-${id}.jsonl`),
     cwd,
     cliVersion: VERSION,
@@ -319,6 +322,9 @@ class Turn {
         this.stopped,
       ]);
       this.say(`You chose ${answer.answers.color?.answers.join(", ")}.`, "final_answer");
+    } else if (does("RECALL")) {
+      const said = (readThreads()[this.threadId]?.turns ?? []).map((turn) => /password is (\w+)/u.exec(turn.prompt)?.[1]);
+      this.say(`I recall ${said.filter(Boolean).join(" and ") || "nothing"}.`, "final_answer");
     } else if (does("FAIL")) {
       const error = { message: "The scripted model is out of order.", codexErrorInfo: "badRequest", additionalDetails: null };
       this.notify("error", { error, willRetry: false });
@@ -418,6 +424,10 @@ class Turn {
 
   end(status, more = {}) {
     running.delete(this.threadId);
+    const thread = readThreads()[this.threadId];
+    const prompt = this.params.input.find((it) => it.type === "text")?.text ?? "";
+    const turn = { id: this.id, status, prompt, answers: this.answers.slice(-1), startedAt: this.startedAt, completedAt: seconds() };
+    if (thread) writeThread(this.threadId, { ...thread, turns: [...(thread.turns ?? []), turn] });
     notify("thread/status/changed", { threadId: this.threadId, status: { type: "idle" } });
     notify("turn/completed", {
       threadId: this.threadId,
@@ -454,6 +464,21 @@ function hold(threadId) {
 }
 const release = (threadId) => rmSync(lockOf(threadId), { force: true });
 process.on("exit", () => holds.forEach(release));
+
+const threadOf = (threadId) => readThreads()[threadId] ?? refuse(`no rollout found for thread id ${threadId}`);
+const turnRecord = ({ id, status, prompt, answers, startedAt, completedAt }) => ({
+  id,
+  items: [
+    { type: "userMessage", id: `${id}-user`, clientId: null, content: [{ type: "text", text: prompt, text_elements: [] }] },
+    ...answers,
+  ],
+  itemsView: "summary",
+  status,
+  error: null,
+  startedAt,
+  completedAt,
+  durationMs: 10,
+});
 
 const authFile = join(home, "auth.json");
 function readAccount() {
@@ -539,6 +564,49 @@ const METHODS = {
     if (!thread) refuse(`no rollout found for thread id ${params.threadId}`);
     hold(params.threadId);
     return { ...loaded(thread, params), initialTurnsPage: null };
+  },
+  "thread/read": ({ threadId, includeTurns }) => {
+    const thread = threadOf(threadId);
+    return { thread: { ...threadRecord(thread), turns: includeTurns ? (thread.turns ?? []).map(turnRecord) : [] } };
+  },
+  "thread/turns/list": ({ threadId, cursor, limit, sortDirection }) => {
+    const turns = (threadOf(threadId).turns ?? []).map(turnRecord);
+    if (sortDirection === "desc") turns.reverse();
+    const from = Number(cursor ?? 0);
+    // Smaller pages than asked for, as the real one may give.
+    const to = from + Math.min(limit ?? 25, 2);
+    return { data: turns.slice(from, to), nextCursor: to < turns.length ? String(to) : null, backwardsCursor: null };
+  },
+  "thread/revert": ({ threadId, beforeTurnId }) => {
+    const thread = threadOf(threadId);
+    if (!holds.has(threadId)) refuse(`thread not found: ${threadId}`);
+    if (thread.legacy) refuse("thread/revert requires paginated history");
+    if (running.has(threadId)) refuse("cannot revert while a turn is running");
+    const at = (thread.turns ?? []).findIndex((turn) => turn.id === beforeTurnId);
+    if (at < 0) refuse(`turn not found: ${beforeTurnId}`);
+    const cut = { ...thread, turns: thread.turns.slice(0, at) };
+    writeThread(threadId, cut);
+    // As recorded: the thread is loaded anew under the same id.
+    for (const type of ["notLoaded", "idle"]) notify("thread/status/changed", { threadId, status: { type } });
+    setImmediate(() => notify("thread/reverted", { threadId }));
+    return { thread: threadRecord(cut), turnsBackwardsCursor: null, itemsBackwardsCursor: null };
+  },
+  "thread/fork": (params) => {
+    const source = threadOf(params.threadId);
+    const turns = source.turns ?? [];
+    const at = params.lastTurnId ? turns.findIndex((turn) => turn.id === params.lastTurnId) : turns.length - 1;
+    if (params.lastTurnId && at < 0) refuse(`turn not found: ${params.lastTurnId}`);
+    const copy = {
+      ...source,
+      id: randomUUID(),
+      cwd: params.cwd ?? source.cwd,
+      createdAt: seconds(),
+      forkedFromId: source.id,
+      turns: turns.slice(0, at + 1),
+    };
+    writeThread(copy.id, copy);
+    hold(copy.id);
+    return loaded(copy, params);
   },
   "thread/name/set": ({ threadId, name }) => {
     setImmediate(() => notify("thread/name/updated", { threadId, threadName: name }));

@@ -9,6 +9,7 @@ use talia_acp::error::{AcpError, METHOD_NOT_FOUND};
 use talia_acp::flavor::Rewrite;
 use talia_acp::js::Object;
 use talia_acp::runtime::{Launch, Listener, Runtime, choices};
+use talia_acp::wire::Later;
 use talia_claude_cli::Command;
 
 use crate::catalog::Catalog;
@@ -27,11 +28,12 @@ impl Look {
 }
 
 impl Listener for Look {
-    fn update(&self, _runtime: &Arc<Runtime>, mut params: Object) {
+    fn update(&self, _runtime: &Arc<Runtime>, mut params: Object) -> Option<Later> {
         self.0
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .update(&mut params);
+        None
     }
 
     fn request(&self, runtime: &Arc<Runtime>, id: Value, method: &str, _params: Object) {

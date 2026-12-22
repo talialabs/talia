@@ -5,6 +5,7 @@
 //! answer has been handled when the answer is seen.
 
 use std::collections::HashMap;
+use std::pin::Pin;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -27,10 +28,14 @@ const LINE_LIMIT: usize = 16 * 1024 * 1024;
 /// started may hold the pipe for good.
 const LEFT_OPEN: Duration = Duration::from_secs(2);
 
+/// What a listener does before the agent's next message is read. It may not
+/// wait for the agent.
+pub type Later = Pin<Box<dyn Future<Output = ()> + Send>>;
+
 /// Who hears the agent. Both are called from the reading task, in the order in
 /// which the agent wrote; neither may wait.
 pub trait Peer: Send + Sync {
-    fn notification(&self, method: &str, params: Value);
+    fn notification(&self, method: &str, params: Value) -> Option<Later>;
     /// The answer goes to [`Wire::respond`], now or later.
     fn request(&self, id: Value, method: &str, params: Value);
     /// The agent is gone. No more calls follow.
@@ -136,7 +141,11 @@ pub fn start(
                 continue;
             }
             match talia_json::from_slice::<Value>(&line) {
-                Ok(message) => reading.receive(&*peer, message),
+                Ok(message) => {
+                    if let Some(later) = reading.receive(&*peer, message) {
+                        later.await;
+                    }
+                }
                 // Agents print other things too.
                 Err(error) => tracing::debug!(%error, "an ACP agent wrote a line that is no JSON"),
             }
@@ -155,23 +164,19 @@ pub fn start(
 }
 
 impl Wire {
-    fn receive(&self, peer: &dyn Peer, message: Value) {
+    fn receive(&self, peer: &dyn Peer, message: Value) -> Option<Later> {
         let Value::Object(mut message) = message else {
-            return;
+            return None;
         };
         let id = message.shift_remove("id").filter(|id| !id.is_null());
         let method = message.shift_remove("method");
         let params = message.shift_remove("params").unwrap_or_else(|| json!({}));
         match (method, id) {
             (Some(Value::String(method)), Some(id)) => peer.request(id, &method, params),
-            (Some(Value::String(method)), None) => peer.notification(&method, params),
+            (Some(Value::String(method)), None) => return peer.notification(&method, params),
             (_, Some(id)) => {
-                let Some(id) = id.as_i64().or_else(|| id.as_str()?.parse().ok()) else {
-                    return;
-                };
-                let Some(answer) = lock(&self.inner.pending).waiting.remove(&id) else {
-                    return;
-                };
+                let id = id.as_i64().or_else(|| id.as_str()?.parse().ok())?;
+                let answer = lock(&self.inner.pending).waiting.remove(&id)?;
                 let result = match message
                     .shift_remove("error")
                     .filter(|error| !error.is_null())
@@ -190,6 +195,7 @@ impl Wire {
             }
             _ => {}
         }
+        None
     }
 
     /// Why the agent's output ended.

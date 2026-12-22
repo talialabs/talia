@@ -11,7 +11,17 @@
 //   PARITY ASK    ask the user a question with two answers
 //   PARITY RECALL say how many prompts the session has had
 //   PARITY AGENTS start a subagent, then a swarm worker with a session of its own
+//   PARITY DETACH record a subagent that goes on by itself, then wait as HOLD
+//   PARITY LATER  answer while a command runs; when released, end the command,
+//                 when released again, say something nobody asked for, and
+//                 when released once more, end that reply
+//   PARITY LEAVE  answer while a subagent works; when released, it reports, and
+//                 when released again, that reply ends
 //   anything else answer in two paragraphs
+//
+// Real `agy` keeps files about its subagents beside its conversations, which the
+// server reads. PARITY DETACH writes those of one at work; the prompt that
+// carries on after a restart finds it done and has it report.
 //
 // A session is a file in the profile, so that it can be resumed after a restart.
 //
@@ -81,6 +91,34 @@ const sessions = join(flag("--gemini-dir"), flag("--app-data-dir"), "parity-sess
 mkdirSync(sessions, { recursive: true });
 const file = (id) => join(sessions, `${id}.json`);
 
+// The records of `agy` about a conversation, as release 1.5 writes them.
+const brain = join(flag("--gemini-dir"), flag("--app-data-dir"), "brain");
+const CHILD = "parity-detached-child";
+function note(conversation, folder, name, body) {
+  const directory = join(brain, conversation, ".system_generated", folder);
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(join(directory, name), JSON.stringify(body));
+}
+function detach(parent, prompt) {
+  note(parent, "subagents", `${CHILD}.json`, {
+    conversationId: CHILD,
+    subagentDescriptor: { typeName: "self", role: "Watcher" },
+    state: "SUBAGENT_STATE_ALIVE",
+  });
+  const call = { id: "call-detached", name: "invoke_subagent", argumentsJson: JSON.stringify({ Role: "Watcher", Prompt: prompt }) };
+  note(CHILD, "messages", "launch.json", {
+    id: "launch",
+    sender: parent,
+    priority: "MESSAGE_PRIORITY_HIGH",
+    timestamp: new Date().toISOString(),
+    content: prompt,
+    sourceMetadata: { tool: { conversationId: parent, toolCall: call } },
+  });
+}
+const detached = () => existsSync(join(brain, CHILD, ".system_generated", "messages", "launch.json"));
+const reportBack = (parent) =>
+  note(parent, "messages", "report.json", { id: "report", sender: CHILD, timestamp: new Date().toISOString(), content: "Watched." });
+
 // Ids end up in the server's own, so they count up from a file beside the log:
 // the same on both servers, and unique across restarts. talia opens a session
 // more, to learn the models, so sessions have a count of their own, and that one
@@ -132,6 +170,10 @@ let onSteer;
 const update = (fields) => send({ method: "session/update", params: { sessionId: session, update: fields } });
 const say = (text) => update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text } });
 const usage = () => update({ sessionUpdate: "usage_update", used: 1200, size: 1000000 });
+/** Waits for the scenario to let `step` happen. */
+const released = async (step) => {
+  while (!existsSync(`${logFile}.${step}`)) await delay(10);
+};
 const ended = (stopReason = "end_turn") => ({
   stopReason,
   usage: { totalTokens: 30, inputTokens: 20, outputTokens: 10, cachedReadTokens: 0, thoughtTokens: 0 },
@@ -153,13 +195,53 @@ async function permitted(call, question) {
 async function turn(text) {
   const has = (word) => text.includes(`PARITY ${word}`);
   if (has("WAIT")) while (!existsSync(`${logFile}.go`)) await delay(10);
-  if (has("HOLD")) {
+  if (text.includes("Continue where you left off") && detached()) reportBack(session);
+  if (has("HOLD") || has("DETACH")) {
+    if (has("DETACH")) detach(session, "Watch the logs.");
     say("Holding until interrupted.");
     await new Promise((resolve) => {
       onCancel = resolve;
       if (cancelled) resolve();
     });
     return ended("cancelled");
+  }
+  if (has("LATER")) {
+    const call = { toolCallId: `call-${next()}`, title: "Running run_command", kind: "execute" };
+    update({ sessionUpdate: "tool_call", ...call, status: "in_progress", rawInput: { CommandLine: "sleep 100" } });
+    say("It runs in the background.");
+    usage();
+    (async () => {
+      await released("done");
+      update({ sessionUpdate: "tool_call_update", toolCallId: call.toolCallId, status: "completed" });
+      await delay(20);
+      say("It is done.");
+      usage();
+      await released("wake");
+      say("I woke up by myself.");
+      await released("woke");
+      usage();
+    })();
+    return ended();
+  }
+  if (has("LEAVE")) {
+    detach(session, "Watch the logs.");
+    const call = { toolCallId: "call-detached", title: "Running invoke_subagent", kind: "other" };
+    const rawInput = { Role: "Watcher", Prompt: "Watch the logs." };
+    update({ sessionUpdate: "tool_call", ...call, status: "in_progress", rawInput });
+    await delay(20);
+    update({ sessionUpdate: "tool_call_update", toolCallId: call.toolCallId, status: "completed", rawOutput: "Started." });
+    await delay(20);
+    say("The watcher is at work.");
+    usage();
+    const conversation = session;
+    (async () => {
+      await released("report");
+      reportBack(conversation);
+      say("The watcher reported.");
+      await released("reported");
+      usage();
+    })();
+    return ended();
   }
   if (has("STEER")) {
     const steered = new Promise((resolve) => (onSteer = resolve));
@@ -302,7 +384,9 @@ const methods = {
     writeFileSync(file(session), JSON.stringify({ prompts: 0 }));
     return { sessionId: session, ...setup() };
   },
-  "session/resume": ({ sessionId }) => {
+  "session/resume": async ({ sessionId }) => {
+    // Held back while a scenario asks, so that it can watch what follows.
+    while (existsSync(`${logFile}.hold-resume`)) await delay(10);
     if (!existsSync(file(sessionId))) throw { code: -32602, message: `Session not found: ${sessionId}` };
     session = sessionId;
     return setup();

@@ -30,7 +30,7 @@ The pasted code goes from the call's payload into the CLI's input and nowhere el
 - `tests/it/claude.rs`: a scripted `claude`, as in upstream's `ClaudeAuth.test.ts`, also one that ignores `TERM`. `tests/it/service.rs`: shared logins, sessions, settings.
 - `tests/it/codex.rs`: a scripted `codex`, also one that never answers a cancel.
 - `tests/upstream/antigravity.mjs` drives upstream's `AntigravityAuth.ts` in the same way (`antigravity.json`); `tests/it/antigravity.rs` replays it, `tests/it/agy.rs` runs a scripted `agy`.
-- Parity `33-antigravity-sign-in`, and the walk step "another login for Antigravity" in both looks of the app. It does not run on upstream's server: there the thread it needs has no models before somebody signs in.
+- Parity `36-antigravity-sign-in`, and the walk step "another login for Antigravity" in both looks of the app. It does not run on upstream's server: there the thread it needs has no models before somebody signs in.
 - Parity `23-sign-in` and `32-codex-sign-in`, and the walk steps "another login for Claude" and "another login for Codex", which also pass on upstream's server. The walk's browser runs on the server's machine, so the device code is seen in parity only.
 
 Nobody has signed in with the real `codex` or `agy` through talia. Nobody has seen what the real `claude` does with a `TERM` that comes while it saves a login: talia sends one, as upstream does, when a sign-in is cancelled, runs out of time or loses its instance.
