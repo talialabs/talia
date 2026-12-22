@@ -13,7 +13,7 @@ use talia_contracts::{
 };
 use talia_git::GIT_INDEX_LOCKED_DETAIL;
 use talia_kernel::{
-    Cause, DispatchOptions, EffectError, EffectHandler, EffectRequest, PendingEffect,
+    Cause, DispatchOptions, EffectError, EffectHandler, EffectRequest, ImportedWork, PendingEffect,
     PolicyAboveCeiling, PolicyResolver, ProjectFolders, ReadError, RecordFilter, SessionError,
     Sessions, SinkError, ThreadShells, Write, cause,
 };
@@ -43,6 +43,7 @@ pub struct RollbackServices {
     pub policy: Want<dyn PolicyResolver>,
     pub projects: Want<dyn ProjectFolders>,
     pub shells: Want<dyn ThreadShells>,
+    pub imported: Want<dyn ImportedWork>,
 }
 
 /// `ProviderAdapterRegistryLookupError`.
@@ -295,6 +296,7 @@ impl RollbackEffect {
                 reads: Arc::clone(reads),
                 shells: self.rollback.shells.clone(),
                 projects: self.rollback.projects.clone(),
+                imported: self.rollback.imported.clone(),
             };
             let holds = isolation.holds(&rewind.thread, scope).await;
             if !holds.map_err(RollbackError::Other)? {

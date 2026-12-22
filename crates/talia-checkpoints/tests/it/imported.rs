@@ -11,7 +11,8 @@ use talia_model::{Checkpoint, EventBody, ThreadId};
 use crate::races::{SCOPE, server};
 use crate::support::{Place, Server};
 
-struct All;
+/// Everything is shared.
+pub struct All;
 
 impl ImportedWork for All {
     fn has_thread(&self, _: &ThreadId) -> bool {

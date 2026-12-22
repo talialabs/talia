@@ -16,9 +16,10 @@ const { runSide } = await run("side");
 
 /**
  * Prints, step by step, whether what `scenario(sandbox, seen)` put into `seen`
- * is the same. `prepare(base)` may change the home before either starts.
+ * is the same. `prepare(base)` may change the home before either starts;
+ * `instead(step, theirs, ours)` says of a difference that it is meant.
  */
-export async function onBoth({ scenario, prepare = () => {}, same }) {
+export async function onBoth({ scenario, prepare = () => {}, instead = () => false, same }) {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
     options: { turns: { type: "string", default: "30" }, home: { type: "string" } },
@@ -83,9 +84,11 @@ export async function onBoth({ scenario, prepare = () => {}, same }) {
   for (const step of new Set([...Object.keys(theirs), ...Object.keys(ours)])) {
     const equal = isDeepStrictEqual(theirs[step], ours[step]);
     const short = JSON.stringify(theirs[step]) ?? "";
-    console.log(`${equal ? "ok  " : "FAIL"}  ${step}${equal && short.length < 400 ? `  ${short}` : ""}`);
+    console.log(`${equal ? "ok  " : "DIFF"}  ${step}${equal && short.length < 400 ? `  ${short}` : ""}`);
     if (equal) continue;
-    failed += 1;
+    if (instead(step, theirs[step], ours[step])) {
+      console.log("      as it is meant to");
+    } else failed += 1;
     console.log(`      upstream: ${JSON.stringify(theirs[step])?.slice(0, 1500)}\n      talia:    ${JSON.stringify(ours[step])?.slice(0, 1500)}`);
   }
   console.log(failed === 0 ? `\n${same}` : `\n${failed} differ`);
