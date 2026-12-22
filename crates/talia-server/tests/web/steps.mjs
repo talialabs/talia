@@ -2183,13 +2183,20 @@ const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", 
 for await (const line of createInterface({ input: process.stdin })) {
   const { id, method, params } = JSON.parse(line);
   if (method === "initialize") {
-    const agentCapabilities = { sessionCapabilities: { list: {}, delete: {} } };
+    const agentCapabilities = { loadSession: true, sessionCapabilities: { list: {}, delete: {} } };
     send({ id, result: { protocolVersion: 1, agentCapabilities, authMethods: [] } });
   } else if (method === "session/new") {
     send({ id, result: { sessionId: "walk-session" } });
   } else if (method === "session/list") {
     const kept = { sessionId: "kept-session", cwd: params.cwd, title: "A talk the agent kept" };
-    send({ id, result: { sessions: [kept] } });
+    const older = { sessionId: "older-session", cwd: params.cwd, title: "An older talk" };
+    send({ id, result: { sessions: [kept, older] } });
+  } else if (method === "session/load") {
+    for (const [sessionUpdate, text] of [["user_message_chunk", "What did we decide?"], ["agent_message_chunk", "We decided to keep it."]]) {
+      const update = { sessionUpdate, content: { type: "text", text } };
+      send({ method: "session/update", params: { sessionId: params.sessionId, update } });
+    }
+    send({ id, result: {} });
   } else if (method === "session/prompt") {
     const content = { type: "text", text: "The registry agent answers." };
     const update = { sessionUpdate: "agent_message_chunk", content };
@@ -2376,14 +2383,28 @@ async function registryAgents(walk) {
     await kept.waitFor({ timeout: 30_000 });
     await settle();
     await shoot("registry-sessions");
-    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    const row = (title) => page
+      .locator("div")
+      .filter({ has: page.getByText(title, { exact: true }) })
+      .filter({ has: page.getByRole("button", { name: "Delete", exact: true }) })
+      .last();
+    await row("A talk the agent kept").getByRole("button", { name: "Delete", exact: true }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Confirm" }).click();
     await kept.waitFor({ state: "hidden", timeout: 30_000 });
+    await row("An older talk").getByRole("button", { name: "Import", exact: true }).click();
+    await page.getByRole("button", { name: "Imported", exact: true }).waitFor({ timeout: 30_000 });
     const sessions = walk.calls.list
       .slice(listing)
       .filter(({ method }) => /AcpRegistrySession/.test(method));
     assert.ok(sessions.length >= 2, "the page lists and deletes");
     assert.deepEqual(sessions.filter(({ status }) => status !== "ok"), [], "every call is answered");
+    await page.goto(origin);
+    // The list is drawn anew while the app loads, and a click into that is lost.
+    await settle();
+    await page.getByText("An older talk").first().click();
+    await said(page, "We decided to keep it.").waitFor({ timeout: 30_000 });
+    await settle();
+    await shoot("registry-imported");
   } finally {
     registry.close();
   }
