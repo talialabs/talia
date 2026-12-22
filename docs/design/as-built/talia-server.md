@@ -61,7 +61,13 @@ an MCP server, a plugin that does not ship with it, a hook, another model or ano
 command turns up. It sees a command when it is asked for, so it detects and does not
 prevent.
 
-How to run talia for use: `docs/running.md`; `scripts/package.sh` builds the folder.
+How to run talia for use: `docs/running.md`; `scripts/package.sh` builds the folder and
+`scripts/acceptance` takes both walks, scripted and real, on exactly the files in it.
+
+The real agent stands behind a guard (`real-claude.mjs`), which stops it when anything of
+the user's setup turns up. It lets through the server's own MCP server and one request
+for a thread's title. That one asks for `claude-haiku-4-5`; the CLI uses the walk's model
+beside it.
 
 `TALIA_TEST_SESSION=<secret>` replaces sign-in for whoever sends
 `Authorization: Bearer <secret>` or `?wsTicket=<secret>`; loopback only.
