@@ -1753,6 +1753,11 @@ pub trait ProviderStatus: Send + Sync {
     async fn limits(&self, _now: i64) -> Option<serde_json::Value> {
         None
     }
+    /// [`Self::limits`] where no person asked for a new reading (`fresh` is
+    /// off): a driver may answer `None` and read in its own time.
+    async fn recent_limits(&self, now: i64) -> Option<serde_json::Value> {
+        self.limits(now).await
+    }
     /// The windows of the limits that a turn's report changes, as an array of
     /// `ServerProviderUsageWindow`. The default takes the report for just that.
     fn reported(&self, info: &serde_json::Value) -> Option<serde_json::Value> {
