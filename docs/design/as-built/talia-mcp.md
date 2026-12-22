@@ -84,13 +84,17 @@ Not built, and said so or left out:
 
 The worktree tools are `tools/worktrees.rs` over the kernel's `ThreadWorktrees` (`talia-vcs`).
 
+## Servers that failed to start
+
+`McpSessions` (`talia-provider`) keeps which MCP servers an agent could not use, with where each is defined: the machine's settings, the project's, or the agent's own configuration. `McpSession::project` is there for that. A server that connects later is taken off the list. So is one the user changes, removes or switches off (`agent_tools::settles`, run by a task that follows the settings). `talia-providers` shows the list as `mcpStartupFailures` to clients with `providers:manage`.
+
 ## Missing
 
 - A headless browser: `html_preview` has no screenshot and pages have no measured heights.
 - `recordHtmlRender`, which the adapters for OpenCode and ACP agents need (their results lose `structuredContent`).
 - `t3_thread_group` and `create_threads`. Uncompiled drafts are on the local branch `wip/talia-mcp-thread-tools`.
 - Projects, themes; preview, devices, issues and the pull request tools beyond links.
-- Clients from outside a thread and OAuth; the gateway for other MCP servers (`routeThroughGateway`); the methods for events and skills; variables looked up in a login shell; the report of the user's servers that failed to start.
+- Clients from outside a thread and OAuth; the gateway for other MCP servers (`routeThroughGateway`); the methods for events and skills; variables looked up in a login shell; signing in to one of the user's servers (`mcp.signIn…`), so the web app's button for that fails.
 - The Stop hook that lets a turn end while a delegated task will still wake the thread.
 - Forge detection: tools for forges count as listed for every project, as upstream does while it does not know.
 - `schedule_task` decodes the fields of each schedule kind itself (`decoded_schedule`), since the advertised schema lists them all as optional; it names one problem at a time. A webhook schedule is passed on as it is.

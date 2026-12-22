@@ -26,13 +26,17 @@ export default {
     await t.settle();
     const thread = await watchThread(t, threadId);
     t.releaseClaude();
-    await thread.waitFor((item) => JSON.stringify(item).includes('"completed"'), "the first run to complete");
+    // A message sent before the run has quite ended joins it, or not, depending
+    // on which is faster.
+    await turnEnds(thread, "completed", 1);
+    await t.settle();
     await sendMessage(t, threadId, "write", "PARITY WRITE a file");
     await turnEnds(thread, "completed", 2);
     await thread.waitFor(eventOf("checkpoint.captured"), "a checkpoint");
 
     await sendMessage(t, threadId, "plan", "PARITY PLAN the work");
     await turnEnds(thread, "completed", 3);
+    await t.settle();
     const attached = thread.items.find(eventOf("provider-session.attached"));
     if (attached) {
       await t.dispatch("detach the session", {

@@ -26,7 +26,7 @@ use talia_contracts::{DateTimeUtc, ProviderInstanceId};
 use talia_kernel::{
     DriverList, Env, ProviderSnapshot, ProviderSnapshots, RateLimitReports, SettingsReader,
 };
-use talia_provider::AdapterCatalog;
+use talia_provider::{AdapterCatalog, McpSessions};
 use tokio_util::sync::CancellationToken;
 
 /// Epoch milliseconds as `Date.toISOString` writes them.
@@ -115,9 +115,10 @@ impl Feature for ProvidersFeature {
         app.provides::<dyn ProviderSnapshots>(Arc::new(Snapshots(Arc::clone(&providers))));
         app.provides::<dyn RateLimitReports>(Arc::new(Reports(Arc::clone(&providers))));
         app.unary(REFRESH, Refresh(Arc::clone(&providers)));
+        let mcp = app.wants::<McpSessions>();
         app.slot::<ConfigParts>()
             .0
-            .push(Arc::new(Config(Arc::clone(&providers))));
+            .push(Arc::new(Config(Arc::clone(&providers), mcp)));
         app.on_start(Phase::Background, move |stop: CancellationToken| {
             let providers = providers();
             let reader = reader.clone();

@@ -17,7 +17,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::permissions::Handler;
 use super::{Live, Shared, TEN_SECONDS, history, required_native_id};
-use crate::adapter::driver;
+use crate::adapter::{Adapter, driver};
 use crate::catalog::Selection;
 use crate::exit::Exit;
 use crate::launch::{self, LaunchError};
@@ -106,6 +106,8 @@ struct Launched {
     messages: Messages,
     /// It ended before it was ready.
     ended: bool,
+    /// The user's MCP servers it was started without.
+    left_out: Vec<String>,
 }
 
 /// `isClaudeProviderContinuationTurn`: Claude woke by itself, and the turn
@@ -516,7 +518,12 @@ impl Shared {
             query,
             messages,
             ended,
+            left_out,
         } = launched?;
+        for server in &left_out {
+            let Adapter { id, host, .. } = &*self.adapter;
+            (host.mcp).failed_to_start(&input.thread_id, id, server, None);
+        }
         let closed = CancellationToken::new();
         let opened = OpenedProcess {
             native_thread_id: native.to_owned(),
@@ -667,17 +674,19 @@ impl Shared {
         let mut servers = mcp.map_or(&[][..], |mcp| &mcp.servers);
         let mut attempt = options.clone();
         let mut tries = 0;
+        let mut left_out = Vec::new();
         loop {
             let spawner = (host.spawners)(host.env.uuids.v4());
             let (query, messages) =
                 Query::start(attempt, &*spawner, Arc::clone(&host.ids)).map_err(cause)?;
-            let launched = |query, ended| Launched {
+            let launched = |query, ended, left_out| Launched {
                 query,
                 messages,
                 ended,
+                left_out,
             };
             if servers.is_empty() {
-                return Ok(launched(query, false));
+                return Ok(launched(query, false, left_out));
             }
             let registered = tokio::select! {
                 // The session closed; whoever gets this CLI ends it.
@@ -685,7 +694,7 @@ impl Shared {
                 registered = self.register(&query, servers, phase) => registered,
             };
             let late = match registered {
-                Ok(ended) => return Ok(launched(query, ended)),
+                Ok(ended) => return Ok(launched(query, ended, left_out)),
                 Err(late) => late,
             };
             tracing::warn!(error = %late, "starting Claude again");
@@ -696,7 +705,9 @@ impl Shared {
                 1 => {}
                 // Which server held it up is unknown. The server's own is last.
                 2 if late == RegistrationTimeout::Register && servers.len() > 1 => {
-                    servers = &servers[servers.len() - 1..];
+                    let (users, own) = servers.split_at(servers.len() - 1);
+                    left_out = users.iter().map(|(name, _)| name.clone()).collect();
+                    servers = own;
                 }
                 _ => return Err(cause(late)),
             }
