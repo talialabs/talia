@@ -564,6 +564,13 @@ impl ClaudeEvents {
     /// One line of the CLI.
     pub fn message(&mut self, process: ProcessId, message: &Message, now: Timestamp) -> Step {
         self.run_timers(now);
+        // A suggestion belongs to no turn; [`Self::prompt_suggestion`] offers it.
+        if matches!(
+            message.body,
+            talia_claude_cli::message::Body::PromptSuggestion(_)
+        ) {
+            return self.take();
+        }
         let mut turn = self.active.take();
         if let Some(frame) = self.arrived(process, message, &mut turn) {
             let init = frames::is_system(message, "init");

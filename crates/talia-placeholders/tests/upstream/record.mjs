@@ -32,7 +32,6 @@ const streams = {
   "orchestration.subscribeShell": { requestCompletionMarker: true },
   subscribeAuthAccess: {},
   subscribeProjectClones: {},
-  "orchestration.subscribePromptSuggestion": { threadId: "thread:none" },
 };
 // The answer depends on the agent asked about.
 const agents = ["claudeAgent", "codex", "antigravity"];

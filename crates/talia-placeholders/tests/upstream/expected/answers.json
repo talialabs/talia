@@ -363,14 +363,6 @@
    "items": [
     []
    ]
-  },
-  "orchestration.subscribePromptSuggestion": {
-   "payload": {
-    "threadId": "thread:none"
-   },
-   "items": [
-    null
-   ]
   }
  },
  "agentStreams": {
