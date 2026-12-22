@@ -51,6 +51,15 @@ Also on Rune. Not usable as a dependency: its views are tied to its own HTTP cli
 - **Not tried on a Mac by a person:** the keyboard's input methods, the clipboard, the trackpad, the space for the window's buttons (a fixed 80 points), a second screen.
 - **Open upstream and relevant:** a hidden macOS window keeps a full-size drawable (#11441), a 120 Hz window beside a 60 Hz main screen animates at 60 (#11542).
 
+## Against the web app
+
+`native/looks/looks` draws the redesigned web app and this one from the same server and invented threads, lists what differs and writes pages (see `native/looks/README.md`). `native/looks/numbers.json` holds, per scene, the share of differing pixels outside text and the number of texts more than 1 point off; a run that makes one worse fails. The web app is right wherever they differ. Its largest differences today:
+
+- No details panel on the right, so the conversation column stands 134 to 148 points further right.
+- The sidebar has no buttons or search at its top, lists working and settled threads inline where the web folds them away, and lays its cards out differently.
+- No approval card and no "Run failed" strip. Tool calls are not grouped.
+- The output of a command is never shown: the server leaves it out of the thread and the web app asks for it with `orchestration.getTurnItem` when a row is opened; this app does not.
+
 ## Missing, in pieces for one worker each
 
 1. Cards for approvals and questions, with their answers (today the sidebar only says that one waits).
