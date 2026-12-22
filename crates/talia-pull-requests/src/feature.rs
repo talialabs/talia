@@ -553,10 +553,7 @@ impl Needs {
 #[async_trait]
 impl HostMedia for Shared {
     fn claim(&self, url: &str) -> Option<HostMediaUrl> {
-        let settings = self.0.settings.current();
-        let github = serde_json::to_value(settings.source_control_hosts.get("github"));
-        let off = github.is_ok_and(|github| github["enabled"] == Value::Bool(false));
-        media::media_url(url).filter(|_| !off)
+        media::claimed(&self.0.settings.current(), url)
     }
 
     async fn fetch(&self, mut request: HostMediaRequest) -> Result<Option<HostMediaAnswer>, Cause> {
@@ -635,6 +632,15 @@ impl SettlementPullRequests for Shared {
 
 #[async_trait]
 impl PullRequestCreation for Shared {
+    async fn pushed(&self, project: &str) {
+        // The push can have opened or moved a pull request of any repository,
+        // so listings are read again too, and everyone who shows one.
+        let (_, projects) = self.0.listing.turn_ended(project).await;
+        self.0.listing.invalidate();
+        self.0.summaries.invalidate_projects(&projects);
+        self.refresh(None, "turn-pushed");
+    }
+
     async fn published_head(
         &self,
         cwd: &str,

@@ -352,6 +352,7 @@ cases!(
     worktree_sparse,
     worktree_remote,
     worktree_remove,
+    worktree_annexed,
     worktree_force_remove,
     worktree_submodules,
     worktree_branches,

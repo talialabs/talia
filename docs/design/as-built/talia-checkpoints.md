@@ -17,10 +17,16 @@ records and the row the client shows. Upstream: `v2/CheckpointService.ts`,
   `command:effect:checkpoint.capture:<run>`. A Stop that came after the agent's
   end becomes the run's end here. Then it tells the parent of a delegated task,
   if `DelegationHooks` exists.
-- `Refreshes` (`refresh.rs`): after a capture, also one with nothing to do, asks
-  `dyn VcsStatusRefresh` (`talia-vcs`) for the folder's git status, and
-  `dyn ProjectFolders` for the repository of a project that had none. In the
-  background, ended by the feature's stop hook.
+- `Refreshes` (`refresh.rs`): what `RunFinalizationService` reads again after a
+  capture, also one with nothing to do. The file index (`FileIndex`) and the git
+  status (`VcsStatusRefresh`) of the run's folder, then the project's repository
+  if none is known (`ProjectFolders::find_repository`) and, if the thread is on
+  the branch checked out there, not the default one, and no newer run works, its
+  pull request. Tracked repositories the run has a checkpoint of get their status
+  read. In the background, ended by the feature's stop hook. Where upstream
+  interrupts a lookup for a newer one, the newer one here waits for it: a dropped
+  git or forge read could leave a half-done cache. Proved against upstream
+  (`tests/upstream/after-run.sh`).
 - `Diffs` (`diff.rs`): `orchestration.getTurnDiff` and
   `orchestration.getFullThreadDiff` (`checkpointing/CheckpointDiffQuery.ts`): the patch
   between two turns, without the files that only a pull or a rebase brought in.
@@ -90,9 +96,6 @@ with the scripted `claude`.
     turn start). The rollback then fails before the agent goes back: no session
     opens in a folder that is gone.
   - Task folders and tracked repositories, with `rollbackUnrestored`.
-- Of what upstream refreshes after a capture (`RunFinalizationService`): the
-  file search's index, the pull request, and the status of tracked
-  repositories.
 - Objects staged before a timeout are not reused by the next capture; `talia-git`
   has no such option. Costs time only.
 - The crate makes its own `GitDriver`, so the limit of concurrent git commands

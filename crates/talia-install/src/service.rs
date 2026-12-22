@@ -17,7 +17,7 @@ use talia_claude::settings::{set, var};
 use talia_claude_cli::Env;
 use talia_claude_cli::executable::find_on_path;
 use talia_codex::managed::Programs;
-use talia_kernel::{ProviderSnapshots, SettingsReader};
+use talia_kernel::{AgentDownloads, ProviderSnapshots, SettingsReader};
 use talia_providers::config::{self, Instance};
 use tokio::sync::broadcast::{Receiver, error::RecvError};
 use tokio_util::sync::CancellationToken;
@@ -616,6 +616,54 @@ struct Lazy(Arc<dyn Fn() -> Arc<Installs> + Send + Sync>);
 
 struct Subscribe(Lazy);
 
+/// Antigravity's download, for the one-click update
+/// (`AntigravityDriver.updateManagedRuntime`).
+struct Download(Lazy);
+
+#[async_trait]
+impl AgentDownloads for Download {
+    async fn releases(&self) -> (Option<String>, Option<String>) {
+        let installer = Arc::clone(&(self.0.0)().0.antigravity);
+        installer.refresh(false).await;
+        let state = installer.state();
+        (state.installed_version, state.version)
+    }
+
+    async fn channel_release(&self) -> Option<String> {
+        let installs = (self.0.0)();
+        installs.0.antigravity.channel_release().await
+    }
+
+    async fn install(&self, told: &(dyn Fn(String) + Send + Sync)) -> Result<(), String> {
+        let installer = Arc::clone(&(self.0.0)().0.antigravity);
+        let (_, mut changes) = installer.watch();
+        let started = installer.start().await.map_err(|error| error.to_string())?;
+        let operation = started.operation_id.clone();
+        let mut state = installer.state();
+        // Downloaded bytes repeat a state many times: each step is told once.
+        let mut said = None;
+        while state.operation_id == operation && state.is_running() {
+            let step = state.message.clone().map(|message| (state.phase, message));
+            if let Some((_, message)) = &step
+                && step != said
+            {
+                told(message.clone());
+                said = step;
+            }
+            state = match changes.recv().await {
+                Ok(next) => next,
+                Err(RecvError::Lagged(_)) => installer.state(),
+                Err(RecvError::Closed) => break,
+            };
+        }
+        if state.phase == Phase::Succeeded {
+            return Ok(());
+        }
+        let why = state.message;
+        Err(why.unwrap_or_else(|| "Could not update the Antigravity runtime.".to_owned()))
+    }
+}
+
 fn instance_of(payload: &Value) -> Result<&str, RpcError> {
     payload["instanceId"]
         .as_str()
@@ -681,6 +729,7 @@ impl Feature for InstallFeature {
             }
         });
         app.stream("provider.install.subscribe", Subscribe(lazy.clone()));
+        app.provides::<dyn AgentDownloads>(Arc::new(Download(lazy.clone())));
         let follows = lazy.clone();
         app.on_start(StartPhase::Background, move |stop| {
             let installs = (follows.0)();

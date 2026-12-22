@@ -177,6 +177,12 @@ const answer = Effect.fn("answer")(function* (store, outbox, call, strings) {
       return yield* store.getNextTurnItemOrdinal(call.threadId);
     case "appOwnedChildren":
       return yield* store.listAppOwnedChildThreadIds(call.threadId);
+    case "visibleItems": {
+      const { visibleTurnItems } = yield* store.getThreadProjection(call.threadId);
+      return visibleTurnItems
+        .filter((row) => row.visibility !== "synthetic")
+        .map((row) => strings.of(ENCODERS.turnItems(row.item)));
+    }
     case "hasUnsettledCapture":
       return yield* outbox.hasUnsettledCheckpointCapture(call.threadId);
     default:
