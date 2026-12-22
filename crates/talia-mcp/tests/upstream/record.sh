@@ -24,6 +24,12 @@ if [ "$upstream" = "$TALIA_UPSTREAM" ]; then
 fi
 
 cp "$here"/*.ts "$upstream/apps/server/src/mcp/"
+# The gateway's cases go after the part of upstream's test that sets its world up.
+{
+  sed '/^it\.live(/,$d' "$upstream/apps/server/src/mcp/McpGateway.test.ts"
+  cat "$here/gateway-cases.tail.ts"
+} > "$upstream/apps/server/src/mcp/TaliaMcpGateway.test.ts"
+rm "$upstream/apps/server/src/mcp/gateway-cases.tail.ts"
 cd "$upstream/apps/server"
 unset XDG_RUNTIME_DIR
 home="$(mktemp -d)"
