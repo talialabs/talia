@@ -1178,7 +1178,8 @@ async function undoInOldWorktree(walk) {
   const folder = join(sandbox.dir, "base", "worktrees", "project", "tree");
   rmSync(join(folder, "parity.txt"));
   await send(page, "PARITY WRITE a file to take back");
-  await said(page, "Wrote parity.txt.").nth(1).waitFor();
+  // The turn from before the import said it too.
+  await page.getByRole("region", { name: "Conversation" }).getByText("Wrote parity.txt.").nth(1).waitFor();
   await page.getByRole("button", { name: "Stop generation" }).waitFor({ state: "hidden" });
   await settle();
   const written = await conversation(page);
