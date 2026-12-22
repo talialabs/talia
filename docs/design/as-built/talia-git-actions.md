@@ -32,7 +32,9 @@ What a user does with git in the web app, beside following the branch.
   its answers; `cargo test` replays them. Not compared: `generatedAt`, the completion token, the
   length of git's output in errors, error causes (talia sends none on a text generation
   error), how long a hook took, and whether a line of
-  output came before or after a hook event.
+  output came before or after a hook event. The tests run with a `bin` of links to the programs
+  they need, so that the machine's `gh` cannot show, and compare `git worktree list` without
+  its column padding, which differs from one git to another.
 - Pull requests are compared against a fake GitHub (`upstream/github.mjs`, `it/github.rs`):
   results, the requests that change or decide something, and the questions to the model. The
   server's own status lookups are left out, as they are made when it pleases.

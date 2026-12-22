@@ -29,12 +29,11 @@ fn tool(folder: &Path, name: &str, text: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// The tools of `folder` and the system's, which hold none of them but git.
+/// The tools of `folder` and no others: what the machine running this has
+/// installed must not show.
 fn environment(folder: &Path, extra: &[(&str, &str)]) -> Vec<(OsString, OsString)> {
-    let mut path = folder.as_os_str().to_owned();
-    path.push(":/usr/bin:/bin");
     let mut env = vec![
-        ("PATH".into(), path),
+        ("PATH".into(), folder.as_os_str().to_owned()),
         ("HOME".into(), folder.as_os_str().to_owned()),
     ];
     env.extend(extra.iter().map(|(k, v)| (k.into(), v.into())));
