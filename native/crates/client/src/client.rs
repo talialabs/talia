@@ -86,11 +86,6 @@ pub enum Action {
     Run(Script),
     /// Puts the terminal of the action away.
     CloseRun,
-    /// Saves a project's actions.
-    SaveScripts {
-        project: String,
-        scripts: Vec<Value>,
-    },
     /// Loads the turns before those of the open thread.
     LoadOlder,
     /// Connects now instead of later.
@@ -487,7 +482,6 @@ impl Worker {
                     | Action::Queued { .. }
                     | Action::Switch { .. }
                     | Action::Run(_)
-                    | Action::SaveScripts { .. }
                     | Action::LoadOlder => {
                         self.fail("Not connected.");
                     }
@@ -544,7 +538,6 @@ impl Worker {
                     | Action::Switch { .. }
                     | Action::LoadOlder
                     | Action::Run(_)
-                    | Action::SaveScripts { .. }
                     | Action::RetryNow => {}
                     Action::CloseRun => self.drop_run(),
                     Action::Call { number, .. } => self.call_offline(number),

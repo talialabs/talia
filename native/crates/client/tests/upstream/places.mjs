@@ -21,6 +21,20 @@ const TEXTS = [
   "@a b", "@a\u00a0b", "word", "@@x", "$$x", "@$x", "$@x",
 ];
 
+const PROJECT_FILES = [
+  "{}", "[]", "", "{", "null", '{"scripts": []}', '{"scripts": null}', '{"scripts": {}}',
+  '{"scripts": [{"name": "Test", "command": "cargo test"}]}',
+  '\ufeff{"scripts": [{"name": " padded ", "command": "  c  ", "icon": "lint"}]}',
+  '{// one\n"scripts": [/* two */ {"name": "a", "command": "echo // not a comment /* nor */",},],}',
+  '{"scripts": [{"name": "a", "command": "b"}] /* never closed',
+  '{"scripts": [,]}', '{,}', '{"scripts": [{"name": "a", "command": "b"},,]}', '{"scripts": [{"name": "a,]", "command": "\\\"}"}]}',
+  '{"scripts": [{"name": "a"}]}', '{"scripts": [{"name": "  ", "command": "b"}]}', '{"scripts": [{"name": "a", "command": ""}]}',
+  '{"scripts": [{"name": "a", "command": "b", "icon": "rocket"}]}', '{"scripts": [{"name": "a", "command": "b", "async": "no"}]}',
+  '{"scripts": [{"name": "a", "command": "b", "previewUrl": ""}]}', '{"scripts": [{"name": "a", "command": "b", "extra": 1}]}',
+  '{"extra": true, "scripts": [{"name": "a", "command": "b", "runOnSettle": true}]}',
+  `{"scripts": ${JSON.stringify(Array.from({ length: 51 }, (_, i) => ({ name: `n${i}`, command: "c" })))}}`,
+];
+
 const PATHS = [
   "src/main.rs", "src", "bin", "src/lib", "Makefile", "README", "readme.md", ".gitignore", ".github",
   "docs/My Folder", "docs/My Folder/a file.md", "a b.txt", "me@example.com", "@scope/pkg",
@@ -122,6 +136,42 @@ try {
       ),
     })),
   };
+  // The actions of a project, from the checkout itself: these files are the same there and in WEB.
+  const { resolveProjectScripts } = await import(join(upstream, "packages/shared/src/projectScripts.ts"));
+  const { parseT3ProjectFile } = await import(join(upstream, "packages/shared/src/t3ProjectFile.ts"));
+  const { releaseClaimedRoles } = await import(join(upstream, "apps/web/src/projectScripts.ts"));
+  const action = (id, extra = {}) => ({ id, name: id, command: `run ${id}`, icon: "play", runOnWorktreeCreate: false, ...extra });
+  const lists = { none: undefined, empty: [], one: [action("o")] };
+  answers.scripts = [undefined, [], [action("set")]].flatMap((override) =>
+    [true, false].flatMap((folded) =>
+      [undefined, null, [], [action("legacy")]].flatMap((legacy) =>
+        [lists.empty, lists.one].flatMap((own) =>
+          [[], [action("everyone")]].map((defaults) => {
+            const settings = {
+              defaultProjectScripts: defaults,
+              projectSettingsFolded: folded,
+              projectSettingsOverrides: override === undefined ? {} : { p: { defaultProjectScripts: override } },
+              projectScriptOverrides: legacy === undefined ? {} : { p: legacy },
+            };
+            return { settings, own, shown: resolveProjectScripts(settings, { id: "p", scripts: own }) };
+          }),
+        ),
+      ),
+    ),
+  );
+  answers.projectFiles = PROJECT_FILES.map((text) => {
+    const file = parseT3ProjectFile(text);
+    return { text, scripts: file && (file.scripts ?? []).map((one) => [one.name, one.command, one.icon ?? "play"]) };
+  });
+  const flags = [{}, { runOnWorktreeCreate: true }, { runOnSettle: true }, { runOnWorktreeCreate: true, runOnSettle: true }];
+  answers.claimed = flags.flatMap((mine) =>
+    flags.map((theirs) => {
+      const script = action("there", theirs);
+      const saved = action("saved", mine);
+      return { script, saved, left: releaseClaimedRoles(script, { runOnSettle: false, ...saved }) };
+    }),
+  );
+
   mkdirSync(new URL("expected/", import.meta.url), { recursive: true });
   writeFileSync(new URL("expected/places.json", import.meta.url), `${JSON.stringify(answers, null, 1)}\n`);
 } finally {

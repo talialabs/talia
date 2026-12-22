@@ -37,7 +37,7 @@ pub struct ProjectAction {
 }
 
 impl ProjectAction {
-    fn read(raw: &Value) -> Option<Self> {
+    pub(crate) fn read(raw: &Value) -> Option<Self> {
         Some(Self {
             name: raw["name"].as_str()?.to_owned(),
             command: raw["command"].as_str()?.to_owned(),
