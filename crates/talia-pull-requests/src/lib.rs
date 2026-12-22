@@ -39,6 +39,7 @@ mod routing;
 mod scope;
 mod settlement;
 mod sign_in;
+mod stack;
 mod stats;
 mod summary;
 mod talk;

@@ -273,6 +273,11 @@ pub trait ImportedWork: Send + Sync {
 pub trait ProjectFolders: Send + Sync {
     /// `None` for a project that does not exist or was deleted.
     async fn workspace_root(&self, project_id: &ProjectId) -> Result<Option<String>, Cause>;
+    /// Whether a project that was not deleted has `root` as its folder
+    /// (`findActiveByWorkspaceRoot`), written as it is stored.
+    async fn is_active_root(&self, _root: &str) -> Result<bool, Cause> {
+        Ok(false)
+    }
     /// Whether the project is put away (`archivedAt`): no thread moves into it.
     async fn is_archived(&self, _project_id: &ProjectId) -> Result<bool, Cause> {
         Ok(false)
@@ -965,6 +970,13 @@ pub enum WorktreePlace {
     Ours(PathBuf),
     /// The same for the folder of a thread without a project, which no git knows.
     Scratch(PathBuf),
+    /// In the folder of a task in several repositories, which goes as a whole:
+    /// whoever uses any part of it keeps it.
+    Task {
+        root: PathBuf,
+        /// The thread's own place in it, which may be gone.
+        worktree: PathBuf,
+    },
 }
 
 /// Asked again right before the removal; an answer is why the worktree stays.
@@ -984,6 +996,12 @@ pub struct UnneededWorktree {
     pub keep_ignored_files: bool,
     /// `None` when it is due whatever its commits are.
     pub only_if: Option<ShippedRule>,
+    /// For a subagent's thread that is settled: the branches of the threads it
+    /// works for, nearest first. Its work also ships through theirs.
+    pub finished_for: Option<Vec<String>>,
+    /// The same for all of one sweep: what is asked of a remote is asked once in
+    /// each.
+    pub sweep: u64,
     /// Everything is looked at and nothing removed.
     pub dry_run: bool,
     pub kept_since: KeptSince,
@@ -1015,6 +1033,19 @@ pub enum WorktreeRemoval {
     WouldRemove {
         shipped: Option<String>,
     },
+    /// Of a task in several repositories. In a dry run `removed` would go.
+    Checkouts {
+        removed: Vec<RemovedCheckout>,
+        /// The path and why it stays.
+        kept: Vec<(String, String)>,
+        shipped: Option<String>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RemovedCheckout {
+    pub path: String,
+    pub bytes: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1278,6 +1309,10 @@ pub trait CheckpointScopes: Send + Sync {
     -> Result<CheckpointScope, Cause>;
     /// Snapshots the folder before a run changes it.
     async fn capture_baseline(&self, input: BaselineInput) -> Result<(), Cause>;
+    /// Makes the next snapshot of a project's folder faster, for a person who
+    /// is typing into it (`prepareProjectCheckpoint`). Nothing to wait for:
+    /// a snapshot never waits for this, and it fails quietly.
+    async fn prepare_project_checkpoint(&self, _cwd: &str) {}
 }
 
 #[derive(Clone, Debug)]
@@ -2535,6 +2570,8 @@ pub struct BranchPullRequest {
     /// The checked-out commit is what that pull request merged into the default
     /// branch, so nothing of it is left to ship.
     pub shipped: bool,
+    /// The commit that `pr` has or had at its head, if the forge said it.
+    pub head_sha: Option<String>,
     /// The forge could not be asked: the two above are at best what was seen
     /// last, and nothing may be removed on their word.
     pub failed: bool,
