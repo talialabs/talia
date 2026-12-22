@@ -38,6 +38,7 @@ pub mod look;
 mod media;
 pub mod mentions;
 pub mod new_thread;
+pub mod pages_view;
 pub mod pairing;
 pub mod panel;
 pub mod plan;
@@ -145,16 +146,17 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     };
     let width = cx.window_size().0;
     let new = main.new_draft();
-    let listed = new.is_none() && main.thread_row().is_some();
+    let page = pages_view::view(app, main, dark);
+    let listed = page.is_none() && new.is_none() && main.thread_row().is_some();
     let open = listed && main.panel_tabs().is_some();
     // The panel takes the details card's place.
     let offered = !open && width >= panel::FITS && listed;
     let details = offered && !main.details_hidden;
     let right = open.then(|| right_panel::width(main, width));
-    let thread = match new {
+    let thread = page.unwrap_or_else(|| match new {
         Some(draft) => new_thread::view(app, main, draft, dark),
         None => thread::view(app, main, dark, details || open),
-    };
+    });
     let mut menus = Vec::new();
     row_menu::view(app, main, dark, &mut menus);
     row()

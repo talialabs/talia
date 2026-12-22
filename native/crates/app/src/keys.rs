@@ -51,7 +51,7 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     };
     // An approval behind the settings page is not answered by a key pressed on the page.
-    if main.settings_page().is_some() {
+    if main.settings_page().is_some() || main.page().is_some() {
         return false;
     }
     let Some((request, decision)) = main
