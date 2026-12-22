@@ -10,7 +10,7 @@ engine commits, and checks receipts, mode limits and the mode ceiling before it 
 | `start.rs` | the run starts now, or once its workspace is ready (`defer_start`) |
 | `queue.rs` | the run waits behind an active one |
 | `steer.rs` | the message joins the running turn, or stops it and goes on as the run's next attempt |
-| `queued.rs`, `queued/` | what a person does with a queued message: `promote.rs`, `cancel.rs` |
+| `queued.rs`, `queued/` | what a person does with a queued message: `promote.rs`, `cancel.rs`, `edit.rs`, `reorder.rs`, `resume.rs` |
 | `goals.rs` | which agents run `/goal` themselves |
 | `ask.rs` | reads and questions to agents that several of these need |
 | `records.rs` | run, attempt, node, scope and message of a new run, shared by both |
@@ -43,7 +43,12 @@ message joins the running turn by the same code as a new one. A command, a skill
 mid-turn and a message for a turn that compacts go first in the queue instead; `/goal` and the
 compaction case stop the turn too. `queued-run.cancel` (delete, `14492-14555`): a wake also gives up
 the results it carried, and all of its cohort when `thread.settle` cancels it
-(`Decide::dispose_whole_cohort`).
+(`Decide::dispose_whole_cohort`). `queued-run.edit` replaces the text, and the files, context and
+model when it names them. `queued-run.reorder` moves a run before another or to the end.
+`queue.resume` and `queued-run.start` (both in `resume.rs`) end the hold and start the next run, or
+the named one, through `QueueControl`. `queued-run.start` refuses a disabled agent when a
+`SettingsReader` is there. That an edit to `/logout` needs `providers:manage` is checked in the
+`CommandIntake` of `talia-web`, because a handler does not see the caller's scopes.
 
 ## Refused, "… is not available on this server yet"
 
@@ -57,10 +62,9 @@ the results it carried, and all of its cohort when `thread.settle` cancels it
 
 Different from upstream without a refusal:
 
-- A message for a turn that is still starting is stored with `steerWhenReadyRunId`, but nothing moves
-  it into the turn once that runs: it is sent as the next turn. The same happens to one promoted then.
 - Deleting a wake with the result of a task on another machine does not hand that result to another
   task that shares it (`emitRemoteTaskCompletion`).
+- An edit with an `outputSchema` problem is refused only for commands.
 
 ## Proof
 
@@ -68,11 +72,11 @@ Different from upstream without a refusal:
 every event with its id, every effect and every error. The big read of a decision must be the read
 upstream made and is answered with upstream's rows, so a decision that needs a row upstream left out
 fails. Goals and answers run `talia-cmd-control`'s handler too. `talia-server`'s `first_turn` sends a
-message into a running turn of the scripted `claude`.
+message into a running turn of the scripted `claude`, and there uses every command on queued messages.
 
 Written from the code but not compared: a session with background work, `defer_start` on a thread
 that already ran, the resume notice after a usage limit or a missing folder, a queued run whose
-provider was removed, and a turn that restarts on another instance which shares its conversation.
+provider was removed, `queued-run.start` for a disabled agent, and a turn that restarts on another instance which shares its conversation.
 
 ## Surprises
 
