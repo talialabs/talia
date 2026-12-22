@@ -826,7 +826,7 @@ impl Start {
         now: Timestamp,
     ) -> Vec<EventDraft> {
         let of_session = [
-            EventBody::ProviderSessionUpdated(Box::new(session.provider_session().clone())),
+            EventBody::ProviderSessionUpdated(Box::new(session.shown_session())),
             EventBody::ProviderThreadUpdated(Box::new(thread.clone())),
         ];
         let of_session = of_session.map(|body| {

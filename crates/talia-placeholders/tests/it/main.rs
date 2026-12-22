@@ -34,6 +34,9 @@ fn allowed(method: &str, mut theirs: Value) -> Value {
         "subscribeTerminalMetadata" => {
             theirs[0]["managerId"] = json!("00000000-0000-0000-0000-000000000000");
         }
+        "subscribeDiscoveredLocalServers" => {
+            theirs[0]["scannedAt"] = json!("1970-01-01T00:00:00.000Z");
+        }
         // The recorder's own session; sign-in replaces the whole answer.
         "subscribeAuthAccess" => theirs[0]["payload"]["clientSessions"] = json!([]),
         _ => {}
@@ -75,7 +78,20 @@ impl talia_app::RpcSink for Sink {
 #[tokio::test]
 async fn streams_start_as_an_empty_upstream_and_stay_open() {
     let app = app();
-    for (method, stream) in recorded()["streams"].as_object().expect("streams") {
+    let recorded = recorded();
+    let mut streams: Vec<(&String, &Value)> = Vec::new();
+    streams.extend(recorded["streams"].as_object().expect("streams"));
+    for (method, asked) in recorded["agentStreams"].as_object().expect("streams") {
+        streams.extend(
+            asked
+                .as_array()
+                .expect("agents")
+                .iter()
+                .map(|one| (method, one)),
+        );
+    }
+    assert_eq!(streams.len(), 13);
+    for (method, stream) in streams {
         let request = RpcRequest::local(method, stream["payload"].clone());
         let stop: CancellationToken = request.cancelled.clone();
         let (sender, mut items) = mpsc::unbounded_channel();

@@ -25,6 +25,7 @@ mod stream;
 mod trim;
 mod view;
 mod wire;
+mod worktrees;
 
 pub use feature::ShellFeature;
 pub use projects::{ProjectChange, ProjectShells};

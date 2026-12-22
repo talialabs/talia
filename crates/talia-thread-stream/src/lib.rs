@@ -10,6 +10,7 @@ mod input;
 mod projection;
 mod replay;
 mod subscribe;
+mod turn_item;
 
 use serde::Serialize;
 use talia_app::{ConfigParts, Feature, FixedConfig, Registry};
@@ -19,6 +20,7 @@ use talia_store::Store;
 
 pub use projection::GetThreadProjection;
 pub use subscribe::ThreadStream;
+pub use turn_item::GetTurnItem;
 
 #[derive(Debug, thiserror::Error)]
 pub enum StreamError {
@@ -77,6 +79,10 @@ impl Feature for ThreadStreamFeature {
             store: app.needs::<Store>(),
         };
         app.unary("orchestration.getThreadProjection", projection);
+        let item = turn_item::GetTurnItem {
+            store: app.needs::<Store>(),
+        };
+        app.unary("orchestration.getTurnItem", item);
         http::register(app);
         let config = FixedConfig::flags(&["threadResumeCompletionMarker"]);
         app.slot::<ConfigParts>()

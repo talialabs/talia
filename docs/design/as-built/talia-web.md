@@ -13,7 +13,8 @@ service (the descriptor). It needs `ServerOptions` and `Env`, and uses
 - `/.well-known/t3/environment`, with the environment id kept in the state folder.
 - Attachment uploads and asset URLs for attachments, with ranges and validators.
 - `talia_web::around_routes`, a middleware with CORS and compression for the routes of other features. `talia-server`
-  has to apply it, or their `OPTIONS` requests are refused.
+  has to apply it, or their `OPTIONS` requests are refused. Of the bodies without a length it compresses only
+  JSON; anything else, an event stream say, passes as it is.
 
 ## Missing
 

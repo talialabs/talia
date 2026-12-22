@@ -135,6 +135,26 @@ impl GitDriver {
         Ok(Some(remote))
     }
 
+    /// Waits for a running fetch of `remote`, which holds locks on its refs.
+    pub(crate) async fn finish_status_fetch(&self, cwd: &Path, remote: &str) -> Result<()> {
+        let Some(common) = self.common_dir(cwd).await? else {
+            return Ok(());
+        };
+        let running = self
+            .status
+            .fetches
+            .lock()
+            .get(&(common, remote.to_owned()))
+            .and_then(|remote| remote.running.clone());
+        if let Some(mut running) = running {
+            tokio::select! {
+                () = self.vcs.cancel.cancelled() => return Err(Error::Cancelled),
+                _ = running.changed() => {}
+            }
+        }
+        Ok(())
+    }
+
     /// The fetch to wait for, started unless one runs or none is due.
     fn start_fetch(&self, key: &Key) -> Option<watch::Receiver<()>> {
         let now = self.clock.monotonic();

@@ -1,0 +1,137 @@
+[
+ null,
+ {
+  "first": {
+   "_tag": "snapshot",
+   "local": {
+    "isRepo": false,
+    "hasPrimaryRemote": false,
+    "isDefaultRef": false,
+    "refName": null,
+    "hasWorkingTreeChanges": false,
+    "workingTree": {
+     "files": [],
+     "insertions": 0,
+     "deletions": 0
+    }
+   },
+   "remote": null
+  },
+  "state": {
+   "local": {
+    "isRepo": false,
+    "hasPrimaryRemote": false,
+    "isDefaultRef": false,
+    "refName": null,
+    "hasWorkingTreeChanges": false,
+    "workingTree": {
+     "files": [],
+     "insertions": 0,
+     "deletions": 0
+    }
+   },
+   "remote": null
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": null
+ },
+ {
+  "first": {
+   "_tag": "snapshot",
+   "local": {
+    "isRepo": false,
+    "hasPrimaryRemote": false,
+    "isDefaultRef": false,
+    "refName": null,
+    "hasWorkingTreeChanges": false,
+    "workingTree": {
+     "files": [],
+     "insertions": 0,
+     "deletions": 0
+    }
+   },
+   "remote": null
+  },
+  "state": {
+   "local": {
+    "isRepo": true,
+    "hasPrimaryRemote": false,
+    "isDefaultRef": true,
+    "refName": "main",
+    "hasWorkingTreeChanges": false,
+    "workingTree": {
+     "rootPath": "$ROOT/a",
+     "files": [],
+     "insertions": 0,
+     "deletions": 0
+    },
+    "branchChanges": {
+     "baseRef": null,
+     "insertions": 0,
+     "deletions": 0
+    }
+   },
+   "remote": {
+    "hasUpstream": false,
+    "aheadCount": 0,
+    "behindCount": 0,
+    "aheadOfDefaultCount": 0,
+    "pr": null
+   }
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": null
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "VcsUnsupportedOperationError",
+     "operation": "VcsProvisioningService.resolveRequestedKind",
+     "kind": "unknown",
+     "detail": "A concrete VCS driver kind is required for repository provisioning."
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "VcsUnsupportedOperationError",
+     "operation": "VcsDriverRegistry.get",
+     "kind": "jj",
+     "detail": "No jj VCS driver is registered."
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "VcsProcessExitError",
+     "operation": "GitVcsDriver.initRepository",
+     "command": "git",
+     "cwd": "$ROOT/missing",
+     "argumentCount": 3,
+     "exitCode": 128,
+     "detail": "Process exited with a non-zero status.",
+     "failureKind": "command-failed",
+     "stderrLength": 92,
+     "stderrTruncated": false
+    }
+   }
+  ]
+ }
+]

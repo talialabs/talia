@@ -44,6 +44,13 @@ method is missing and fails when a built one answers wrongly:
 
     scripts/heavy cargo nextest run -p talia-server --no-capture boot
 
+`first_turn.rs` goes the main path with a scripted `claude` (the program
+`fake-claude` of this package, `tests/programs/`). It fails on every refusal,
+failed effect and warning that `KNOWN_GAPS` does not name. `defaults.rs` lists
+the port methods whose service still keeps the trait's default. One test uses
+the installed `claude` and runs by hand only; `TALIA_TEST_CLAUDE_CONFIG_DIR`
+names the folder with the login, and nothing else of its owner is loaded.
+
 By hand, with the web app (`scripts/build-upstream-web.sh` prints its folder):
 
     talia serve --base-dir <tmp> --port 0 --static-dir <web>

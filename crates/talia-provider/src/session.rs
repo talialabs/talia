@@ -46,6 +46,11 @@ pub trait SessionRuntime: Send + Sync {
     fn instance_id(&self) -> &ProviderInstanceId;
     fn driver(&self) -> &ProviderDriverKind;
     fn provider_session(&self) -> &ProviderSession;
+    /// The session as clients should see it now, with what its start is doing
+    /// (`startupPhase`).
+    fn shown_session(&self) -> ProviderSession {
+        self.provider_session().clone()
+    }
     fn features(&self) -> SessionFeatures {
         SessionFeatures::default()
     }
