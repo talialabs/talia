@@ -10,7 +10,9 @@ use axum::http::Method;
 use axum::routing::get;
 use talia_app::{EnvironmentCapabilities, Feature, Need, Phase, Registry, ServerOptions};
 use talia_auth::SessionCheck;
-use talia_kernel::{EffectError, EffectHandler, Env, OrchestrationRegistry as _, PendingEffect};
+use talia_kernel::{
+    EffectError, EffectHandler, Env, OrchestrationRegistry as _, PageRenderer, PendingEffect,
+};
 use talia_mcp::ToolError;
 use talia_prims::{Clock, UuidSource};
 use tokio::sync::OnceCell;
@@ -18,6 +20,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::browser::{Config, ServerBrowser};
 use crate::chrome::install::{Archives, Online};
+use crate::render::Renderer;
 use crate::sessions::Sessions;
 use crate::tools::broker::Broker;
 use crate::{chrome, rpc, stream, tools};
@@ -162,6 +165,7 @@ impl Feature for PreviewFeature {
         let services = Shared(Arc::new(LazyLock::new(build)));
         rpc::register(app, &services);
         tools::register(app, &services);
+        app.provides::<dyn PageRenderer>(Arc::new(Renderer::new(services.clone())));
         let watched = services.clone();
         app.http(
             Method::GET,

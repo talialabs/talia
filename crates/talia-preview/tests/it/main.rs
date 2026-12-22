@@ -9,6 +9,7 @@ mod calls;
 mod install;
 mod lifetimes;
 mod recording;
+mod render;
 mod reported;
 mod sessions;
 mod stream;

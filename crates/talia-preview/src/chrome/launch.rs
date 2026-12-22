@@ -8,7 +8,7 @@
 //! - The browser leads a process group of its own, which is killed with it. If
 //!   this process dies, the pipe closes and the browser exits by itself.
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::io;
 use std::os::fd::OwnedFd;
 use std::path::PathBuf;
@@ -164,10 +164,18 @@ fn keep_tail(tail: &Mutex<String>, chunk: &[u8]) {
 }
 
 pub async fn launch(launch: &Launch) -> Result<Running, LaunchError> {
+    launch_with(launch, ARGUMENTS).await
+}
+
+/// [`launch`] with other arguments, for a browser that is no one's profile.
+pub(crate) async fn launch_with(
+    launch: &Launch,
+    arguments: impl IntoIterator<Item = impl AsRef<OsStr>>,
+) -> Result<Running, LaunchError> {
     let (their_input, our_output) = pipe_pair()?;
     let (our_input, their_output) = pipe_pair()?;
     let mut command = Command::new(&launch.executable);
-    command.args(ARGUMENTS);
+    command.args(arguments);
     let mut profile = OsString::from("--user-data-dir=");
     profile.push(&launch.user_data_dir);
     command.arg(profile);
@@ -219,7 +227,7 @@ pub async fn launch(launch: &Launch) -> Result<Running, LaunchError> {
         pipe::Sender::from_owned_fd(our_output)?,
     );
     let version = connection.send(BROWSER, "Browser.getVersion", serde_json::json!({}));
-    let answered = tokio::time::timeout(START_TIMEOUT, version).await;
+    // Held from here on, so that a caller that gives up takes the group along.
     let mut running = Running {
         connection,
         product: String::new(),
@@ -228,6 +236,7 @@ pub async fn launch(launch: &Launch) -> Result<Running, LaunchError> {
         killed: AtomicBool::new(false),
         child: tokio::sync::Mutex::new(child),
     };
+    let answered = tokio::time::timeout(START_TIMEOUT, version).await;
     match answered {
         Ok(Ok(version)) => {
             running.product = version["product"].as_str().unwrap_or_default().to_owned();
