@@ -303,6 +303,13 @@ impl Runtime {
         self.activate(method, id, meta).await
     }
 
+    /// Opens a new session and signs in nowhere, for a session nobody sees: a
+    /// sign-in the agent asks for could open a browser.
+    pub async fn open_unsigned(&self) -> Result<String, AcpError> {
+        let opened = self.activate("session/new", None, None);
+        self.within_startup("session/new", opened).await
+    }
+
     /// Opens a copy of a session, which stays as it is.
     pub async fn fork(&self, source: &str, meta: Option<Value>) -> Result<String, AcpError> {
         let forked = self.activate("session/fork", Some(source), meta.as_ref());

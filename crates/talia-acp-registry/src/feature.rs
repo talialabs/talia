@@ -8,7 +8,9 @@ use serde_json::Value;
 use talia_acp::session::{AcpAdapter, Host, Instance as Adapter};
 use talia_app::{Feature, Need, Registry as App, ServerOptions, Want};
 use talia_claude_cli::process_env;
-use talia_kernel::{Cause, DriverFactory, DriverList, Env, ProviderSnapshots, ProviderStatus};
+use talia_kernel::{
+    Cause, DriverFactory, DriverList, Env, ProviderSnapshots, ProviderStatus, TextGenerator,
+};
 use talia_model::*;
 use talia_prims::SystemRandom;
 use talia_provider::{
@@ -20,6 +22,7 @@ use crate::flavor::{DRIVER, Registry};
 use crate::settings::Instance;
 use crate::spawner::Marked;
 use crate::status::{Cache, Status};
+use crate::text::Writer;
 
 const NO_SWITCH: &str = "The active ACP session does not expose a model-switch capability.";
 
@@ -129,6 +132,14 @@ impl DriverFactory for Driver {
             clock: Arc::clone(&host.env.clock),
             cache,
         })))
+    }
+
+    fn text_generator(&self) -> Option<Arc<dyn TextGenerator>> {
+        let host = self.host();
+        Some(Arc::new(Writer {
+            spawner: Arc::clone(&host.spawner),
+            clock: Arc::clone(&host.env.clock),
+        }))
     }
 }
 
