@@ -2,20 +2,25 @@
 //! is told what happened so far when it cannot read the native conversation.
 //! See `docs/design/as-built/talia-cmd-fork.md`.
 //!
-//! The decisions that start turns (`talia-cmd-message`, `talia-cmd-queue`) ask
-//! for these parts through [`ContextHandoffs`].
+//! [`Forks`] decides `thread.fork`. The decisions that start turns
+//! (`talia-cmd-message`, `talia-cmd-queue`) ask for what the next agent is told
+//! through [`ContextHandoffs`].
 
 use std::sync::Arc;
 
 use async_trait::async_trait;
 use talia_app::{Feature, Registry, Want};
 use talia_kernel::{
-    Cause, ContextHandoffs, Env, HandoffError, ImportedHistory, ReadError, Reads, RestartHistory,
-    SwitchHandoff, SwitchHandoffs, SwitchHistory, SwitchPlan,
+    Cause, CommandHandler, ContextHandoffs, Decide, DispatchError, Env, HandoffError,
+    ImportedHistory, OrchestrationRegistry, Outbox, ReadError, Reads, RestartHistory,
+    SettingsReader, SwitchHandoff, SwitchHandoffs, SwitchHistory, SwitchPlan, WorkspaceHolds,
 };
 use talia_model::*;
 use talia_provider::AdapterCatalog;
 
+mod capture;
+mod fork;
+mod helpers;
 mod history;
 mod switch;
 
@@ -73,6 +78,55 @@ impl ContextHandoffs for Handoffs {
     }
 }
 
+/// What the commands ask other crates for.
+#[derive(Clone)]
+pub struct Services {
+    /// Without it no fork joins a thread group.
+    pub settings: Want<dyn SettingsReader>,
+    /// Without it no worktree is being prepared.
+    pub holds: Want<dyn WorkspaceHolds>,
+    /// Without it a fork right after a turn does not wait for its checkpoint.
+    pub outbox: Want<dyn Outbox>,
+}
+
+/// The handler of `thread.fork`.
+pub struct Forks {
+    services: Services,
+}
+
+impl Forks {
+    pub const COMMANDS: [&str; 1] = ["thread.fork"];
+
+    #[must_use]
+    pub fn new(services: Services) -> Self {
+        Self { services }
+    }
+}
+
+#[async_trait]
+impl CommandHandler for Forks {
+    async fn decide(&self, cx: &mut Decide<'_>, command: &Command) -> Result<(), DispatchError> {
+        match command {
+            Command::Client(client) => match client.as_ref() {
+                ClientCommand::ThreadFork(fork) => {
+                    fork::fork(&self.services, cx, command, fork).await
+                }
+                _ => Err(helpers::unbuilt(cx, command)),
+            },
+            _ => Err(helpers::unbuilt(cx, command)),
+        }
+    }
+
+    async fn before_locks(
+        &self,
+        reads: &dyn Reads,
+        command: &Command,
+    ) -> Result<(), DispatchError> {
+        capture::awaited(&self.services, reads, command).await;
+        Ok(())
+    }
+}
+
 pub struct CmdFork;
 
 impl Feature for CmdFork {
@@ -83,5 +137,13 @@ impl Feature for CmdFork {
     fn register(&self, app: &mut Registry) {
         let adapters = app.wants::<dyn AdapterCatalog>();
         app.provides::<dyn ContextHandoffs>(Arc::new(Handoffs { adapters }));
+        let forks = Arc::new(Forks::new(Services {
+            settings: app.wants::<dyn SettingsReader>(),
+            holds: app.wants::<dyn WorkspaceHolds>(),
+            outbox: app.wants::<dyn Outbox>(),
+        }));
+        for command in Forks::COMMANDS {
+            app.command(command, forks.clone());
+        }
     }
 }

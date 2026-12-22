@@ -304,6 +304,46 @@ pub(crate) fn fork_source_run_ids(
     }
 }
 
+/// `isRunShownByLiveFork`: whether the run is not past the last one that a live
+/// fork shows (`lastRunsShownByLiveForks`).
+pub(crate) fn is_run_shown_by_live_fork(
+    conn: &Connection,
+    thread_id: &ThreadId,
+    run_id: &RunId,
+) -> Result<bool, Failure> {
+    const SHOWN: &str = "WITH RECURSIVE showing(thread_id, deleted_at, through) AS (
+          SELECT fork.thread_id, fork.deleted_at, fork_run.ordinal
+          FROM orchestration_v2_projection_context_transfers AS transfer
+          JOIN orchestration_v2_projection_threads AS fork
+            ON fork.thread_id = transfer.target_thread_id
+          JOIN orchestration_v2_projection_runs AS fork_run
+            ON fork_run.run_id = json_extract(fork.payload_json, '$.forkedFrom.runId')
+          WHERE transfer.source_thread_id = ?1
+            AND transfer.type = 'fork'
+            AND fork_run.thread_id = ?1
+            AND json_extract(fork.payload_json, '$.forkedFrom.type') = 'run'
+            AND json_extract(fork.payload_json, '$.forkedFrom.threadId') = ?1
+            AND json_extract(fork.payload_json, '$.lineage.sideChat') IS NOT 1
+          UNION
+          SELECT child.thread_id, child.deleted_at, showing.through
+          FROM showing
+          JOIN orchestration_v2_projection_context_transfers AS transfer
+            ON transfer.source_thread_id = showing.thread_id AND transfer.type = 'fork'
+          JOIN orchestration_v2_projection_threads AS child
+            ON child.thread_id = transfer.target_thread_id
+          WHERE json_extract(child.payload_json, '$.forkedFrom.type') = 'run'
+            AND json_extract(child.payload_json, '$.forkedFrom.threadId') = showing.thread_id
+            AND json_extract(child.payload_json, '$.lineage.sideChat') IS NOT 1
+        )
+        SELECT EXISTS (
+          SELECT 1 FROM orchestration_v2_projection_runs
+          WHERE thread_id = ?1 AND run_id = ?2
+            AND ordinal <= (SELECT MAX(through) FROM showing WHERE deleted_at IS NULL)
+        )";
+    let mut shown = conn.prepare_cached(SHOWN)?;
+    Ok(shown.query_row([thread_id.as_str(), run_id.as_str()], |row| row.get(0))?)
+}
+
 /// `EffectOutbox.get`, narrowed to the status its callers look at.
 pub(crate) fn effect_is_unsettled(conn: &Connection, effect_id: &str) -> Result<bool, Failure> {
     let mut sql = Sql::new("SELECT 1 FROM orchestration_v2_effect_outbox WHERE effect_id =");

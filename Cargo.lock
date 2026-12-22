@@ -2482,14 +2482,18 @@ name = "talia-cmd-fork"
 version = "0.0.0"
 dependencies = [
  "async-trait",
+ "serde",
+ "serde_json",
  "talia-app",
  "talia-contracts",
+ "talia-fold",
  "talia-kernel",
  "talia-model",
  "talia-prims",
  "talia-provider",
  "talia-rules",
  "thiserror 2.0.21",
+ "tokio",
 ]
 
 [[package]]
