@@ -68,6 +68,11 @@ impl Feature for AgentToolsFeature {
             add_tool(app, name, tool);
         }
 
+        let capabilities = capabilities::Capabilities {
+            services: Arc::clone(&services),
+            delegated: tasks.clone(),
+        };
+        add_tool(app, "orchestrator_capabilities", capabilities);
         let worktrees = app.wants::<dyn ThreadWorktrees>();
         for (name, tool) in [
             ("t3_worktree_handoff", Worktree::Handoff),
@@ -81,12 +86,6 @@ impl Feature for AgentToolsFeature {
             };
             add_tool(app, name, tool);
         }
-
-        let capabilities = capabilities::Capabilities {
-            services: Arc::clone(&services),
-            delegated: tasks.clone(),
-        };
-        add_tool(app, "orchestrator_capabilities", capabilities);
 
         let background_wait = background::BackgroundWait {
             services: Arc::clone(&services),
