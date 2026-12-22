@@ -10,6 +10,8 @@ use talia_import::Import;
 use talia_store::StateDir;
 use tracing::Level;
 
+use crate::tracefile::Recorder;
+
 /// Not upstream's 3773: a talia beside an installed T3 Code would take the port
 /// that app starts on, and its clients would reach the wrong server.
 pub const DEFAULT_PORT: u16 = 4773;
@@ -80,6 +82,8 @@ pub struct Options {
     pub log_level: Level,
     /// The secret of [`TEST_SESSION`].
     pub test_session: Option<String>,
+    /// Where the log's warnings go for the diagnostics page.
+    pub recorder: Recorder,
 }
 
 #[derive(Debug)]
@@ -438,6 +442,7 @@ pub fn parse(
             None => Port::Automatic,
         },
         headless,
+        recorder: Recorder::default(),
         log_level: match given("log-level", "T3CODE_LOG_LEVEL") {
             Some((name, value)) => level(&name, &value)?,
             None => Level::INFO,

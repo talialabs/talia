@@ -485,7 +485,7 @@ async function longThread(walk) {
  * Opens a new thread of Claude in the walk's own project, whatever is open now and
  * whatever projects and agents the steps before left behind.
  */
-async function newThread(walk) {
+async function newThread(walk, { account = "Claude" } = {}) {
   const { page, sandbox } = walk;
   await page.getByRole("navigation", { name: "Threads" }).getByRole("button", { name: "New thread" }).click();
   // With more projects than one the button asks for one, or takes one by itself.
@@ -499,7 +499,7 @@ async function newThread(walk) {
   await LOOKS[walk.look].draftOf(page, basename(sandbox.project)).waitFor();
   await composer(page).waitFor();
   // A draft keeps the agent of the thread before it.
-  await pickAccount(walk, "Claude");
+  if (account) await pickAccount(walk, account);
 }
 
 async function choose({ page }, access) {
@@ -2159,7 +2159,8 @@ async function memoryWarning(walk) {
   writeFileSync(join(machine, "proc/pressure/memory"), stalls("50.00"));
   writeFileSync(join(machine, "proc/pressure/cpu"), stalls("0.00"));
   writeFileSync(join(machine, "proc/pressure/io"), stalls("0.00"));
-  await newThread(walk);
+  // Whatever agent the draft has: run alone, the menu may hold only one.
+  await newThread(walk, { account: null });
   sandbox.env.TALIA_PRESSURE_ROOT = machine;
   try {
     await walk.restart();
@@ -2182,6 +2183,31 @@ async function memoryWarning(walk) {
   } finally {
     delete sandbox.env.TALIA_PRESSURE_ROOT;
     await walk.restart();
+  }
+}
+
+/**
+ * What the server warns of is listed on the diagnostics page: here a key
+ * binding that cannot be read, in a file that changes while the server runs.
+ */
+async function loggedWarning(walk) {
+  const { page, origin, settle, shoot, sandbox } = walk;
+  const file = join(sandbox.base, "userdata", "keybindings.json");
+  const before = existsSync(file) ? readFileSync(file, "utf8") : "[]";
+  writeFileSync(file, JSON.stringify([{ key: "mod+nothing+at+all", command: "no.such.command" }]));
+  const warning = page.getByText(/ignoring invalid keybinding entry/).first();
+  try {
+    // The server notices the change a moment later, and the page asks once.
+    await waitUntil(async () => {
+      await page.goto(`${origin}/settings/diagnostics`);
+      return warning.waitFor({ timeout: 12_000 }).then(() => true, () => false);
+    }, "the warning is listed", 60_000);
+    await warning.scrollIntoViewIfNeeded();
+    await settle(500, 1_000);
+    await shoot("logged-warning");
+  } finally {
+    writeFileSync(file, before);
+    await page.goto(origin);
   }
 }
 
@@ -3893,6 +3919,7 @@ const IMPORTED = [
   { name: "undo in a worktree that T3 Code uses too", run: undoInOldWorktree, needs: ["an old long thread"] },
   { name: "a new thread in a worktree of the imported home", run: worktree, needs: ["an old long thread"] },
   { name: "undo with files in a worktree of its own", run: undo, needs: ["an old long thread"] },
+  { name: "a warning of the server on the diagnostics page", run: loggedWarning, needs: ["add a project"], ours: true },
   { name: "the warning that memory runs short", run: memoryWarning, needs: ["add a project"], ours: true },
   { name: "a page that loses its connection in a turn", run: lidClosed, needs: ["an old long thread"] },
   { name: "these threads after a restart", run: restartAgain, needs: ["an old long thread"] },
@@ -4771,6 +4798,7 @@ const STEPS = [
   { name: "a wakeup Claude scheduled", run: claudeWakeup, needs: ["add a project"] },
   { name: "a message found by its words", run: find, needs: ["add a project"] },
   { name: "a server in a terminal, and the diagnostics page", run: diagnostics, needs: ["add a project"], ours: true },
+  { name: "a warning of the server on the diagnostics page", run: loggedWarning, needs: ["add a project"], ours: true },
   { name: "the warning that memory runs short", run: memoryWarning, needs: ["add a project"], ours: true },
   { name: "a page that loses its connection in a turn", run: lidClosed, needs: ["add a project"] },
   { name: "these threads after a restart", run: restartAgain, needs: ["add a project"] },

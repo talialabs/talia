@@ -50,8 +50,9 @@ The environment and home are handed in (`Machine`), so tests use a temporary one
 
 - Guest links, on purpose: they live on the host T3 Connect serves, which talia
   does not have, so nothing of `apps/server/src/guest` is built.
-- Trace records hold one span for each call and no log lines, so the page's
-  warnings and errors stay empty; upstream also traces what happens inside a call.
+- Upstream also traces what happens inside a call; `talia-server` writes one
+  span for a call, with what was logged while answering it, and a record of its
+  own for a warning from elsewhere (`tracefile.rs`).
 - Linux only: elsewhere process diagnostics say so and host resources fail.
 - `server.getHostResources` names only one disk and ignores the cgroup's
   limits.

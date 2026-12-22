@@ -210,7 +210,10 @@ fn idle_between(before: Option<&Cpu>, after: Option<&Cpu>) -> Option<f64> {
         .ancestors
         .iter()
         .map(|(path, limit)| idle_under(before.ancestors.get(path), limit))
-        .fold(host.min(idle_under(Some(&before.own), &after.own)), f64::min);
+        .fold(
+            host.min(idle_under(Some(&before.own), &after.own)),
+            f64::min,
+        );
     Some(idle.max(0.0))
 }
 
@@ -294,10 +297,7 @@ impl Sampler {
             .lines()
             .find_map(|line| line.strip_prefix("0::"))
             .filter(|path| path.starts_with('/'))?;
-        Some(format!(
-            "{root}{}",
-            path.strip_suffix('/').unwrap_or(path)
-        ))
+        Some(format!("{root}{}", path.strip_suffix('/').unwrap_or(path)))
     }
 
     fn limit(&self, cgroup: Option<&str>) -> Limit {
@@ -306,11 +306,12 @@ impl Sampler {
             let (quota, period) = text.trim().split_once(' ')?;
             Some(quota.parse::<u64>().ok()? as f64 / period.parse::<u64>().ok()? as f64)
         });
-        let usage = cgroup
-            .filter(|_| max.is_some())
-            .and_then(|cgroup| {
-                field(&self.files.read(&format!("{cgroup}/cpu.stat")), "usage_usec ")
-            });
+        let usage = cgroup.filter(|_| max.is_some()).and_then(|cgroup| {
+            field(
+                &self.files.read(&format!("{cgroup}/cpu.stat")),
+                "usage_usec ",
+            )
+        });
         Limit { quota: max, usage }
     }
 
@@ -468,8 +469,8 @@ impl Sampler {
             });
         // Host PSI also counts tasks a cgroup outside the server's holds back,
         // so a level it would raise is checked against the server's own CPUs.
-        let group = cpu_some
-            .is_some_and(|some| levels::cpu_psi_level(previous.cpu, some) != Level::None);
+        let group =
+            cpu_some.is_some_and(|some| levels::cpu_psi_level(previous.cpu, some) != Level::None);
         let now = clock.now_millis();
         let mut host_cpu = if load_per_cpu.is_some() {
             let (idle, total, count) = ticks(&read("/proc/stat"), None);

@@ -108,7 +108,8 @@ impl Processes {
         if set(CODEX_MARKER).is_some() {
             return Some(("codex", None));
         }
-        if variable(&environment, TERMINAL.0) == Some(TERMINAL.1.as_bytes()) && set(THREAD).is_some()
+        if variable(&environment, TERMINAL.0) == Some(TERMINAL.1.as_bytes())
+            && set(THREAD).is_some()
         {
             return Some(("terminal", thread()));
         }
@@ -172,7 +173,8 @@ mod tests {
         let environment: String = environment.iter().map(|one| format!("{one}\0")).collect();
         fs::write(proc.join(format!("{pid}/environ")), environment).expect("the environment");
         fs::write(proc.join(format!("{pid}/comm")), "sh\n").expect("the name");
-        let stat = format!("{pid} (sh) S 1 1 1 0 -1 0 0 0 0 0 {ticks} 1 2 3 20 0 1 0 500 1000 {pages} 0");
+        let stat =
+            format!("{pid} (sh) S 1 1 1 0 -1 0 0 0 0 0 {ticks} 1 2 3 20 0 1 0 500 1000 {pages} 0");
         fs::write(proc.join(format!("{pid}/stat")), stat).expect("the stat");
     }
 
