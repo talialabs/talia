@@ -20,13 +20,14 @@ command goes through (`ThreadMessageIntake.dispatchCommand`). It needs
   `T3CODE_ENVIRONMENT_LABEL` and `T3CODE_ENVIRONMENT_MACHINE_KIND` name the
   machine and its kind; the `environmentName` setting goes before the first.
 - Attachment uploads and asset URLs for attachments, with ranges and validators.
-  Over 50 MiB (to 2 GiB) only on a direct route (`talia_app::is_direct_route`):
+  Over 50 MiB (to 2 GiB) only over a direct route (`talia_app::route_of`):
   room for twice the file and 1 GiB must be free (`room.rs`), a quiet upload is
   given up after five minutes, and an unfinished file goes with its request.
   A stop ends the uploads under way and waits for their files to go; what a
   crash leaves goes with the sweep of pending uploads, an hour later. The config
   tells a direct client the larger limit, with `tailscalePeer` when the peer
   itself is on the tailnet.
+- The background image of a published theme.
 - Asset URLs for `media-file`, `workspace-file` and `draft-workspace-file`
   (what may be served is `talia-files`' `assets.rs`; signing and the answer are
   here), images in tool output, and upstream's headers, sandbox policies,
@@ -48,13 +49,19 @@ command goes through (`ThreadMessageIntake.dispatchCommand`). It needs
   has to apply it, or their `OPTIONS` requests are refused. Of the bodies without a length it compresses only
   JSON; anything else, an event stream say, passes as it is.
 
+## Pictures of private pull requests
+
+A signed address of the kind `github-media` is answered by `host_media.rs`
+(`sourceControlMediaResponse`): talia asks `talia_kernel::HostMedia` for the
+file and passes its bytes on as they come, so the login never reaches the
+client. An address the host does not claim is refused as before.
+
 ## Missing
 
-- Project favicons are not looked for: every project gets upstream's answer for
-  one without, and the app draws initials.
-- Private pull request media is not fetched with the host's credential.
-- Native app icons and theme backgrounds are signed and then not found (there
-  are none on Linux, and talia publishes no themes).
+- Pictures and films of a private GitLab merge request are not fetched with
+  GitLab's login (GitHub's are, see talia-pull-requests).
+- Native app icons are signed and then not found: upstream has them on macOS
+  only, and talia does not yet.
 - Text extraction from documents.
   An answer therefore names no extracted text.
 - In the intake: the import of legacy transcripts before a command

@@ -12,6 +12,7 @@ pub mod claims;
 mod cleanup;
 mod compress;
 mod environment;
+mod host_media;
 mod images;
 mod input;
 mod intake;
@@ -30,22 +31,25 @@ mod upload;
 mod upstream_cases;
 
 use std::collections::HashSet;
+use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use async_trait::async_trait;
 use axum::body::{Body, HttpBody as _};
-use axum::extract::Request;
+use axum::extract::{ConnectInfo, Request};
 use axum::http::{Method, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::Response;
 use serde_json::{Value, json};
 use talia_app::{
     BodyDeadline, Environment, EnvironmentCapabilities, Feature, Need, Phase, Registry, RpcRequest,
-    ServerOptions, Want,
+    ServerOptions, Want, route_of,
 };
 use talia_documents::DocumentText;
-use talia_kernel::{AttachmentTexts, Env, FileAssets, ProjectFavicons, Reads, SettingsReader};
+use talia_kernel::{
+    AttachmentTexts, Env, FileAssets, HostMedia, ProjectFavicons, Reads, SettingsReader,
+};
 use talia_model::ChatAttachment;
 use talia_prims::{Random, SystemRandom};
 use tokio::sync::OnceCell;
@@ -135,7 +139,9 @@ struct Web {
     favicons: Want<dyn ProjectFavicons>,
     files: Want<dyn FileAssets>,
     reads: Want<dyn Reads>,
+    host_media: Want<dyn HostMedia>,
     documents: std::sync::OnceLock<DocumentText>,
+    /// What large uploads in progress hold of the disk.
     room: room::Room,
     uploads: upload::Uploads,
 }
@@ -230,11 +236,12 @@ impl Web {
         }
         if parts.method == Method::POST && raw.starts_with(upload::ROUTE) {
             let token = pathname.get(upload::ROUTE.len()..).unwrap_or_default();
-            let route = upload::Route {
-                direct: talia_app::is_direct_route(parts),
+            let peer = parts.extensions.get::<ConnectInfo<SocketAddr>>();
+            let incoming = upload::Incoming {
+                route: route_of(&parts.headers, peer.map(|connected| connected.0.ip())),
                 deadline: parts.extensions.get::<BodyDeadline>(),
             };
-            return upload::receive(self, token, &parts.headers, route, body).await;
+            return upload::receive(self, token, &parts.headers, incoming, body).await;
         }
         if !read {
             return Reply::empty(StatusCode::NOT_FOUND);
@@ -332,6 +339,7 @@ impl Feature for WebFeature {
             favicons: app.wants::<dyn ProjectFavicons>(),
             files: app.wants::<dyn FileAssets>(),
             reads: app.wants::<dyn Reads>(),
+            host_media: app.wants::<dyn HostMedia>(),
             documents: std::sync::OnceLock::new(),
             room: room::Room::new(self.free_disk.clone()),
             uploads: upload::Uploads::default(),

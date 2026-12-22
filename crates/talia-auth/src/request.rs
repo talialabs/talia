@@ -3,7 +3,7 @@
 //! `EnvironmentAuth.ts` 745-880.
 
 use std::collections::BTreeMap;
-use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
 use axum::extract::ConnectInfo;
 use axum::http::request::Parts;
@@ -205,6 +205,12 @@ fn is_loopback(address: &str) -> bool {
         .parse::<Ipv4Addr>()
         .is_ok_and(|address| address.is_loopback())
         || address == "::1"
+}
+
+/// The other end of the connection.
+pub(crate) fn peer(parts: &Parts) -> Option<IpAddr> {
+    let connected = parts.extensions.get::<ConnectInfo<SocketAddr>>()?;
+    Some(connected.0.ip())
 }
 
 /// The client's address. A loopback peer is a proxy on this machine, and only

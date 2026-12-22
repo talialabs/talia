@@ -1,122 +1,137 @@
-//! Whether a request reaches this server with nothing in between that limits
-//! how much it may carry (`isDirectRouteRequest`, `auth/utils.ts`): a relay or
-//! tunnel has its own limit on a body.
-//!
-//! It only widens what an upload may hold. It opens nothing: the upload is
-//! signed for the client that asked, and the disk is checked on the way.
+//! Whether a request came over a route that can carry a large body
+//! (`isDirectRouteRequest` and `isTailscalePeerRequest`,
+//! `apps/server/src/auth/utils.ts`; the address ranges are
+//! `packages/shared/src/hostClassification.ts`).
 
-use std::net::{IpAddr, SocketAddr};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
-use axum::extract::ConnectInfo;
-use axum::http::request::Parts;
+use axum::http::HeaderMap;
 
-/// The time the body of a request may take to arrive, as a switch: the server
-/// puts one on each request that has a body and times it, and an upload taken
-/// as large turns it off (`allowLongUpload`).
-#[derive(Clone, Debug, Default)]
-pub struct BodyDeadline(Arc<AtomicBool>);
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Route {
+    /// Through a relay or a tunnel, or nobody can say. They have body limits of
+    /// their own.
+    #[default]
+    Relayed,
+    Direct,
+    /// Direct, and the peer itself has a Tailscale address.
+    TailscalePeer,
+}
 
-impl BodyDeadline {
-    pub fn lift(&self) {
-        self.0.store(true, Ordering::Release);
+/// The route of a request with these `headers` from `peer`, the other end of
+/// its connection.
+#[must_use]
+pub fn route_of(headers: &HeaderMap, peer: Option<IpAddr>) -> Route {
+    let Some(peer) = peer.map(unmapped) else {
+        return Route::Relayed;
+    };
+    // Cloudflare tunnels can look like loopback even with no forwarded address.
+    if headers.contains_key("cf-ray") {
+        return Route::Relayed;
     }
-
-    #[must_use]
-    pub fn lifted(&self) -> bool {
-        self.0.load(Ordering::Acquire)
+    // A loopback peer is a proxy on this machine (Tailscale Serve); only the
+    // entry it appended is believed.
+    let client = match peer.is_loopback() {
+        false => peer,
+        true => forwarded_by(headers).unwrap_or(peer),
+    };
+    let forwarded = headers.contains_key("x-forwarded-for") || headers.contains_key("forwarded");
+    // A proxy can carry public traffic even on loopback. Tailscale Serve
+    // forwards a tailnet address.
+    let direct = match forwarded {
+        true => is_tailnet(client) || is_shared(client),
+        false => is_private(client),
+    };
+    match direct {
+        false => Route::Relayed,
+        true if !forwarded && (is_tailnet(peer) || is_shared(peer)) => Route::TailscalePeer,
+        true => Route::Direct,
     }
 }
 
-/// The socket's own address, whatever a proxy says of it.
-fn peer(parts: &Parts) -> Option<IpAddr> {
-    let peer = parts.extensions.get::<ConnectInfo<SocketAddr>>()?.0.ip();
-    Some(peer.to_canonical())
+/// The last entry of `X-Forwarded-For`, when it is an address.
+fn forwarded_by(headers: &HeaderMap) -> Option<IpAddr> {
+    let value = headers.get_all("x-forwarded-for").iter().next_back()?;
+    let last = value.to_str().ok()?.rsplit(',').next()?.trim();
+    let last = last.strip_prefix("::ffff:").unwrap_or(last);
+    // Node takes an IPv6 address with a zone.
+    let bare = match last.split_once('%') {
+        Some((address, zone)) if !zone.is_empty() && address.contains(':') => address,
+        _ => last,
+    };
+    bare.parse().ok()
 }
 
-/// The address the request came from. A loopback peer is a proxy on this
-/// machine, and only the entry it added to `X-Forwarded-For`, the last, is
-/// believed.
-fn address(parts: &Parts) -> Option<IpAddr> {
-    let peer = peer(parts)?;
-    if !peer.is_loopback() {
-        return Some(peer);
+fn unmapped(address: IpAddr) -> IpAddr {
+    match address {
+        IpAddr::V6(v6) => v6.to_ipv4_mapped().map_or(address, IpAddr::V4),
+        IpAddr::V4(_) => address,
     }
-    // Lines of one header read as one list, so the last line has the last entry.
-    let forwarded = parts
-        .headers
-        .get_all("x-forwarded-for")
-        .iter()
-        .next_back()
-        .and_then(|value| value.to_str().ok())
-        .and_then(|list| list.rsplit(',').next())
-        .and_then(|last| last.trim().parse::<IpAddr>().ok())
-        .map(|ip| ip.to_canonical());
-    Some(forwarded.unwrap_or(peer))
-}
-
-/// Tailscale's range, which carriers share.
-fn is_shared(address: IpAddr) -> bool {
-    matches!(address, IpAddr::V4(v4) if matches!(v4.octets(), [100, 64..=127, ..]))
 }
 
 fn is_tailnet(address: IpAddr) -> bool {
     matches!(address, IpAddr::V6(v6) if v6.segments()[..3] == [0xfd7a, 0x115c, 0xa1e0])
 }
 
-/// `isPrivateNetworkHost`, of an address.
+/// 100.64.0.0/10.
+fn is_shared(address: IpAddr) -> bool {
+    matches!(address, IpAddr::V4(v4) if v4.octets()[0] == 100 && (64..128).contains(&v4.octets()[1]))
+}
+
 fn is_private(address: IpAddr) -> bool {
     match address {
-        IpAddr::V4(v4) => {
-            let [first, second, ..] = v4.octets();
-            match first {
-                0 | 10 | 127 => true,
-                100 => (64..=127).contains(&second),
-                172 => (16..=31).contains(&second),
-                192 => second == 168,
-                169 => second == 254,
-                198 => (18..=19).contains(&second),
-                _ => false,
+        IpAddr::V4(v4) => is_private_v4(v4),
+        IpAddr::V6(v6) => is_private_v6(v6),
+    }
+}
+
+fn is_private_v4(address: Ipv4Addr) -> bool {
+    let [a, b, ..] = address.octets();
+    matches!(a, 0 | 10 | 127)
+        || is_shared(IpAddr::V4(address))
+        || (a == 172 && (16..32).contains(&b))
+        || (a == 192 && b == 168)
+        || (a == 169 && b == 254)
+        || (a == 198 && (18..20).contains(&b))
+}
+
+fn is_private_v6(address: Ipv6Addr) -> bool {
+    let first = address.segments()[0];
+    address.is_loopback()
+        || address.is_unspecified()
+        || first & 0xfe00 == 0xfc00
+        || first & 0xffc0 == 0xfe80
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `tests/upstream/route.mjs` writes what upstream says of these.
+    #[test]
+    fn a_route_is_told_as_upstream_tells_it() {
+        let cases: serde_json::Value =
+            serde_json::from_str(include_str!("../tests/upstream/route.json")).unwrap();
+        let cases = cases.as_array().unwrap();
+        assert!(cases.len() > 100);
+        for case in cases {
+            let mut headers = HeaderMap::new();
+            for (name, value) in case["headers"].as_object().unwrap() {
+                headers.insert(
+                    axum::http::HeaderName::try_from(name).unwrap(),
+                    value.as_str().unwrap().parse().unwrap(),
+                );
             }
+            let peer = case["peer"].as_str().map(|peer| peer.parse().unwrap());
+            let expected = match (
+                case["direct"].as_bool().unwrap(),
+                case["tailscalePeer"].as_bool().unwrap(),
+            ) {
+                (false, _) => Route::Relayed,
+                (true, false) => Route::Direct,
+                (true, true) => Route::TailscalePeer,
+            };
+            assert_eq!(route_of(&headers, peer), expected, "{case}");
         }
-        IpAddr::V6(v6) => {
-            let first = v6.segments()[0];
-            v6.is_loopback()
-                || v6.is_unspecified()
-                || first & 0xfe00 == 0xfc00
-                || first & 0xffc0 == 0xfe80
-        }
     }
-}
-
-fn is_forwarded(parts: &Parts) -> bool {
-    parts.headers.contains_key("x-forwarded-for") || parts.headers.contains_key("forwarded")
-}
-
-/// Whether the peer itself has a Tailscale address and nothing forwarded the
-/// request (`isTailscalePeerRequest`): the client is then on a direct route of
-/// the tailnet, whatever host name it dialed.
-#[must_use]
-pub fn is_tailscale_peer(parts: &Parts) -> bool {
-    peer(parts).is_some_and(|peer| is_tailnet(peer) || is_shared(peer)) && !is_forwarded(parts)
-}
-
-/// Whether the request came over a route of the local machine, network or
-/// tailnet, not through a relay or a public proxy.
-#[must_use]
-pub fn is_direct_route(parts: &Parts) -> bool {
-    // A Cloudflare tunnel can look like loopback even with no forwarded address.
-    if parts.headers.contains_key("cf-ray") {
-        return false;
-    }
-    let Some(address) = address(parts) else {
-        return false;
-    };
-    // A proxy can carry public traffic even on loopback. Tailscale Serve
-    // forwards a tailnet address.
-    if is_forwarded(parts) {
-        return is_tailnet(address) || is_shared(address);
-    }
-    is_private(address)
 }

@@ -1,3 +1,4 @@
+use crate::route::Route;
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 use std::pin::Pin;
@@ -20,41 +21,30 @@ pub struct ClientSession {
     pub query: BTreeMap<String, String>,
 }
 
-/// Where [`ClientSession::set_direct_route`] keeps its answer: no name a URL's
-/// query can hold, as the setter removes it first.
-const DIRECT_ROUTE: &str = "\0direct-route";
-const TAILSCALE_PEER: &str = "\0tailscale-peer";
+/// Where [`ClientSession::set_route`] keeps the route, among the query's words.
+const ROUTE: &str = "talia:route";
 
 impl ClientSession {
     pub fn has_scope(&self, scope: &str) -> bool {
         self.scopes.contains(scope)
     }
 
-    /// Whether the socket came over a route that carries large uploads
-    /// ([`crate::is_direct_route`]).
+    /// How this connection reaches the server. Whoever makes the session says;
+    /// what the client put in the query under the same name is dropped.
+    pub fn set_route(&mut self, route: Route) {
+        match route {
+            Route::Relayed => self.query.remove(ROUTE),
+            Route::Direct => self.query.insert(ROUTE.to_owned(), "direct".to_owned()),
+            Route::TailscalePeer => self.query.insert(ROUTE.to_owned(), "tailscale".to_owned()),
+        };
+    }
+
     #[must_use]
-    pub fn direct_route(&self) -> bool {
-        self.query.contains_key(DIRECT_ROUTE)
-    }
-
-    /// Set from the upgrade request, over whatever its query says.
-    pub fn set_direct_route(&mut self, direct: bool) {
-        self.query.remove(DIRECT_ROUTE);
-        if direct {
-            self.query.insert(DIRECT_ROUTE.to_owned(), String::new());
-        }
-    }
-
-    /// Whether that route is the tailnet's, from the peer itself.
-    pub fn tailscale_peer(&self) -> bool {
-        self.query.contains_key(TAILSCALE_PEER)
-    }
-
-    /// Set from the upgrade request, over whatever its query says.
-    pub fn set_tailscale_peer(&mut self, peer: bool) {
-        self.query.remove(TAILSCALE_PEER);
-        if peer {
-            self.query.insert(TAILSCALE_PEER.to_owned(), String::new());
+    pub fn route(&self) -> Route {
+        match self.query.get(ROUTE).map(String::as_str) {
+            Some("direct") => Route::Direct,
+            Some("tailscale") => Route::TailscalePeer,
+            _ => Route::Relayed,
         }
     }
 }

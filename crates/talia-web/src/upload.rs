@@ -11,7 +11,7 @@ use futures_util::StreamExt as _;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
-use talia_app::{BodyDeadline, RpcError};
+use talia_app::{BodyDeadline, Route, RpcError};
 use talia_prims::Clock;
 use talia_prims::clock::timeout;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
@@ -193,9 +193,8 @@ impl Uploads {
 }
 
 /// How the request of an upload came in.
-pub(crate) struct Route<'a> {
-    /// Nothing between the client and here limits the size of a body.
-    pub direct: bool,
+pub(crate) struct Incoming<'a> {
+    pub route: Route,
     /// The server's limit on the time the body takes.
     pub deadline: Option<&'a BodyDeadline>,
 }
@@ -216,7 +215,7 @@ pub(crate) async fn receive(
     web: &Web,
     token: &str,
     headers: &HeaderMap,
-    route: Route<'_>,
+    incoming: Incoming<'_>,
     body: AxumBody,
 ) -> Reply {
     if token.is_empty() {
@@ -236,7 +235,7 @@ pub(crate) async fn receive(
     }
     let large = claims.size_bytes > MAX_FILE_BYTES;
     // A relay or tunnel has its own limit, and the bytes travel on this request.
-    if large && !route.direct {
+    if large && incoming.route == Route::Relayed {
         return Reply::text(
             StatusCode::PAYLOAD_TOO_LARGE,
             "This connection accepts files up to 50 MB.",
@@ -268,7 +267,7 @@ pub(crate) async fn receive(
         None
     };
     // Taken: it may now take as long as it takes, while it keeps coming.
-    if let Some(deadline) = route.deadline.filter(|_| large) {
+    if let Some(deadline) = incoming.deadline.filter(|_| large) {
         deadline.lift();
     }
     let part = directory.join(format!("{file_name}.{}.part", web.env.get().uuids.v4()));

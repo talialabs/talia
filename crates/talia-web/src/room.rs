@@ -83,3 +83,29 @@ impl Room {
         Some(Claim { room: self, bytes })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const GIB: u64 = 1024 * 1024 * 1024;
+
+    #[tokio::test]
+    async fn uploads_in_progress_leave_less_room() {
+        // The reserve, and twice 2 GiB.
+        let room = Room::new(Arc::new(|_| 5 * GIB));
+        let folder = Path::new("/nowhere");
+        let first = room.take(folder, GIB).await;
+        assert!(first.is_some());
+        let second = room.take(folder, GIB).await;
+        assert!(second.is_some());
+        assert!(room.take(folder, 1).await.is_none());
+        drop(first);
+        assert!(room.take(folder, GIB).await.is_some());
+    }
+
+    #[test]
+    fn a_folder_that_is_there_says_what_is_free() {
+        assert!(of_this_machine()(Path::new(".")) > 0);
+    }
+}

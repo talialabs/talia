@@ -6,6 +6,8 @@
 mod files;
 pub mod rules;
 
+pub use files::background_image;
+
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

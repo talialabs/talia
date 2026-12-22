@@ -50,6 +50,24 @@ fn connect() -> Result<Pool, String> {
 }
 
 impl Transport {
+    /// One `GET`, redirects not followed, the body as it arrives. The caller
+    /// says what the headers carry to this address.
+    ///
+    /// # Errors
+    ///
+    /// No answer: what failed, without the address.
+    pub(crate) async fn open(
+        &self,
+        url: &url::Url,
+        headers: HeaderMap,
+    ) -> Result<Response<Incoming>, String> {
+        let mut request = Request::new(Full::new(Bytes::new()));
+        *request.uri_mut() = url.as_str().parse::<Uri>().map_err(|e| e.to_string())?;
+        *request.headers_mut() = headers;
+        let pool = self.0.get_or_init(connect).as_ref().map_err(Clone::clone)?;
+        pool.request(request).await.map_err(chain)
+    }
+
     /// The error names what failed and never the address, which can name
     /// branches and commits.
     /// Sends one request and follows redirects, without the `Authorization`

@@ -1,59 +1,32 @@
-//! Which requests are direct, as upstream says of the same ones
-//! (`tests/upstream/routes.sh`).
+//! What `route.json` cannot hold: a header on two lines, and a query that
+//! claims a route.
 
-use std::net::{IpAddr, SocketAddr};
+use std::net::IpAddr;
 
-use axum::extract::ConnectInfo;
-use axum::http::Request;
-use serde_json::Value;
-use talia_app::{ClientSession, is_direct_route, is_tailscale_peer};
-
-#[test]
-fn direct_routes_are_upstreams() {
-    let cases: Value = serde_json::from_str(include_str!("../upstream/routes.json")).expect("JSON");
-    let expected: Vec<(bool, bool)> =
-        serde_json::from_str(include_str!("../upstream/expected/routes.json")).expect("JSON");
-    let cases = cases.as_array().expect("cases");
-    assert_eq!(cases.len(), expected.len());
-    for (case, (direct, tailscale)) in cases.iter().zip(expected) {
-        let mut request = Request::builder();
-        for (name, value) in case["headers"].as_object().expect("headers") {
-            request = request.header(name, value.as_str().expect("text"));
-        }
-        if let Some(peer) = case["peer"].as_str() {
-            let peer: IpAddr = peer.parse().expect("an address");
-            request = request.extension(ConnectInfo(SocketAddr::new(peer, 50_000)));
-        }
-        let (parts, ()) = request.body(()).expect("a request").into_parts();
-        assert_eq!(is_direct_route(&parts), direct, "{case}");
-        assert_eq!(is_tailscale_peer(&parts), tailscale, "{case}");
-    }
-}
+use axum::http::HeaderMap;
+use talia_app::{ClientSession, Route, route_of};
 
 #[test]
 fn the_last_line_of_a_repeated_header_counts() {
-    let direct = |lines: [&str; 2]| {
-        let mut request = Request::builder().extension(ConnectInfo(SocketAddr::new(
-            IpAddr::from([127, 0, 0, 1]),
-            50_000,
-        )));
+    let route = |lines: [&str; 2]| {
+        let mut headers = HeaderMap::new();
         for line in lines {
-            request = request.header("x-forwarded-for", line);
+            headers.append("x-forwarded-for", line.parse().expect("a header"));
         }
-        is_direct_route(&request.body(()).expect("a request").into_parts().0)
+        route_of(&headers, Some(IpAddr::from([127, 0, 0, 1])))
     };
-    assert!(!direct(["100.64.0.1", "203.0.113.9"]));
-    assert!(direct(["203.0.113.9", "100.64.0.1"]));
+    assert_eq!(route(["100.64.0.1", "203.0.113.9"]), Route::Relayed);
+    assert_eq!(route(["203.0.113.9", "100.64.0.1"]), Route::Direct);
 }
 
 #[test]
-fn a_query_cannot_claim_a_direct_route() {
+fn a_query_cannot_claim_a_route() {
     let mut session = ClientSession::default();
     session
         .query
-        .insert("\0direct-route".to_owned(), String::new());
-    session.set_direct_route(false);
-    assert!(!session.direct_route());
-    session.set_direct_route(true);
-    assert!(session.direct_route());
+        .insert("talia:route".to_owned(), "tailscale".to_owned());
+    session.set_route(Route::Relayed);
+    assert_eq!(session.route(), Route::Relayed);
+    session.set_route(Route::Direct);
+    assert_eq!(session.route(), Route::Direct);
 }

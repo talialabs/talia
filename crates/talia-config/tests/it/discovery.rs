@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Map, Value, json};
-use talia_app::RpcRequest;
+use talia_app::{Route, RpcRequest};
 use talia_config::discovery::direct::{Bound, bound_endpoints, isolated_bridges};
 use talia_config::discovery::machine::{Machine, ThisMachine};
 use talia_config::discovery::{Interface, remote_open};
@@ -341,34 +341,35 @@ async fn the_stream_does_not_wait_for_ssh_and_sends_it_after() {
 #[tokio::test]
 async fn a_direct_connection_is_told_it_may_upload_more() {
     let server_ = server("0.0.0.0", network(), false);
-    let asked = |method: &str, direct: bool, tailnet: bool| {
+    let asked = |method: &str, route: Route| {
         let mut request = RpcRequest::local(method, json!({}));
         let mut session = (*request.session).clone();
-        session.set_direct_route(direct);
-        session.set_tailscale_peer(tailnet);
+        session.set_route(route);
         request.session = Arc::new(session);
         request
     };
     let limit = |config: &Value| {
         config["environment"]["capabilities"]["fileAttachments"]["maxUploadBytes"].clone()
     };
-    for (direct, tailnet, expected) in [
-        (false, false, json!({ "maxUploadBytes": 52_428_800 })),
-        (true, false, json!({ "maxUploadBytes": 2_147_483_648_u64 })),
+    for (route, expected) in [
+        (Route::Relayed, json!({ "maxUploadBytes": 52_428_800 })),
         (
-            true,
-            true,
+            Route::Direct,
+            json!({ "maxUploadBytes": 2_147_483_648_u64 }),
+        ),
+        (
+            Route::TailscalePeer,
             json!({ "maxUploadBytes": 2_147_483_648_u64, "tailscalePeer": true }),
         ),
     ] {
-        let request = asked("server.getConfig", direct, tailnet);
+        let request = asked("server.getConfig", route);
         let config = server_.app.rpc.call(request).await.expect("a config");
         assert_eq!(
             config["environment"]["capabilities"]["fileAttachments"],
             expected
         );
     }
-    let request = asked("subscribeServerConfig", true, false);
+    let request = asked("subscribeServerConfig", Route::Direct);
     let mut stream = server_.subscribe_request(request);
     assert_eq!(
         limit(&stream.next().await["config"]),
