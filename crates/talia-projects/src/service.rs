@@ -14,7 +14,9 @@ use talia_contracts_rpc::{
     Project, ProjectAddedFoldersItem, ProjectMutationProjectCreate, ProjectMutationProjectDelete,
     ProjectMutationProjectUpdate,
 };
-use talia_kernel::{Cause, Dispatcher, Env, KeyedLocks, ProjectSettings, ProjectSettingsChange};
+use talia_kernel::{
+    Cause, Dispatcher, Env, ForgeLogins, KeyedLocks, ProjectSettings, ProjectSettingsChange,
+};
 use talia_prims::DateTimeUtc;
 use talia_store::{Store, rusqlite};
 use tokio::sync::{Mutex, watch};
@@ -132,6 +134,7 @@ pub struct Parts {
     pub processes: BTreeMap<OsString, OsString>,
     pub settings: Want<dyn ProjectSettings>,
     pub dispatcher: Want<dyn Dispatcher>,
+    pub forges: Want<dyn ForgeLogins>,
 }
 
 /// The server's clock, once the server has one.
@@ -145,7 +148,7 @@ impl Projects {
             folder_syncs: FolderSyncs::default(),
             this: this.clone(),
             variables: Arc::new(parts.processes.clone()),
-            identities: Identities::new(now(parts.env.clone()), parts.processes),
+            identities: Identities::new(now(parts.env.clone()), parts.processes, parts.forges),
             store: parts.store,
             env: parts.env,
             folders: parts.options,

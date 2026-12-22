@@ -194,6 +194,13 @@ pub trait Flavor: Send + Sync {
     fn accepts_http_mcp(&self) -> bool {
         false
     }
+    /// Whether this server's tools are offered over HTTP to an agent that says
+    /// it takes that (`mcpOverHttp`). The others reach them through
+    /// `acp-mcp-bridge`, a command on standard input, which every agent takes:
+    /// some say they take HTTP servers and drop them.
+    fn mcp_over_http(&self) -> bool {
+        false
+    }
     /// Why the session `native` must not be reopened for work in `cwd`.
     async fn reopen_refusal(&self, _native: &str, _cwd: &str) -> Option<AcpError> {
         None
@@ -270,6 +277,11 @@ pub trait Flavor: Send + Sync {
     }
     /// Whether the agent shortens its history when it gets `/compact`.
     fn compacts(&self) -> bool {
+        self.compacts_by_command()
+    }
+    /// Whether `/compact` is a prompt that only a session which lists the
+    /// command `compact` understands (`compactViaAdvertisedCommand`).
+    fn compacts_by_command(&self) -> bool {
         false
     }
     /// Whether Stop starts the agent anew before the next turn.

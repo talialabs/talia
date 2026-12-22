@@ -1,9 +1,9 @@
-// What the walk installs from, on this machine: a release server in place of
-// Google's, whose Antigravity is the scripted stand-in of `agy`, and a `curl`
-// in place of the vendors' websites.
+// What the walk installs from, on this machine: release servers in place of
+// Google's and OpenAI's, whose Antigravity and Codex are the scripted stand-ins,
+// and a `curl` in place of the vendors' websites.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -27,21 +27,38 @@ function archive() {
   }
 }
 
-/** Serves until `close`; `base` is what `TALIA_ANTIGRAVITY_RELEASES` takes. */
-export async function antigravityReleases() {
-  const body = archive();
-  const [os, system] = process.platform === "darwin" ? ["mac", "darwin"] : ["linux", "linux"];
-  const [cpu, machine] = process.arch === "x64" ? ["x64", "x64"] : ["arm64", "arm"];
+/** The release the walk has in the place of the one talia pins. */
+const CODEX = "0.166.0";
+
+/** A Codex package as OpenAI's, whose `codex` is the scripted stand-in. */
+function codexPackage(target) {
+  const folder = mkdtempSync(join(tmpdir(), "release-"));
+  try {
+    const file = (path, text) => {
+      mkdirSync(join(folder, path, ".."), { recursive: true });
+      writeFileSync(join(folder, path), text);
+      chmodSync(join(folder, path), 0o755);
+    };
+    const manifest = { layoutVersion: 1, version: CODEX, target, entrypoint: "bin/codex" };
+    file("codex-package.json", JSON.stringify(manifest));
+    const script = join(PARITY, "fake-codex", "codex.mjs");
+    const says = `[ "$1" = --version ] && { echo 'codex-cli ${CODEX}'; exit 0; }`;
+    file("bin/codex", `#!/bin/sh\n${says}\nexec '${process.execPath}' '${script}' "$@"\n`);
+    file("bin/codex-code-mode-host", "#!/bin/sh\n");
+    file("codex-path/rg", "#!/bin/sh\n");
+    const names = ["codex-package.json", "bin", "codex-path"];
+    return execFileSync("tar", ["-czf", "-", "-C", folder, ...names]);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
+
+/** Serves `body` or what `answer` says until `close`; `base` ends with `/`. */
+async function serve(answer) {
   let base;
   const server = createServer((request, response) => {
-    const found = request.url.startsWith("/manifests/")
-      ? JSON.stringify({
-          version: VERSION,
-          url: `${base}antigravity-cli/${VERSION}-42/${system}-${machine}/cli_${os}_${cpu}.tar.gz`,
-          sha512: createHash("sha512").update(body).digest("hex"),
-        })
-      : body;
-    response.writeHead(200, { "content-length": Buffer.byteLength(found) });
+    const found = answer(request.url, base);
+    response.writeHead(found === undefined ? 404 : 200, { "content-length": Buffer.byteLength(found ?? "") });
     response.end(found);
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -53,6 +70,36 @@ export async function antigravityReleases() {
       server.close();
     },
   };
+}
+
+/**
+ * Serves until `close`; `base` is what `TALIA_CODEX_RELEASES` takes and `pin`
+ * what `TALIA_CODEX_PIN` takes.
+ */
+export async function codexReleases() {
+  const cpu = process.arch === "x64" ? "x86_64" : "aarch64";
+  const target = `${cpu}-${process.platform === "darwin" ? "apple-darwin" : "unknown-linux-musl"}`;
+  const body = codexPackage(target);
+  const path = `/releases/rust-v${CODEX}/codex-package-${target}.tar.gz`;
+  const server = await serve((url) => (url === path ? body : undefined));
+  const sha256 = createHash("sha256").update(body).digest("hex");
+  return { ...server, version: CODEX, pin: `${CODEX}:${sha256}:${body.length}` };
+}
+
+/** Serves until `close`; `base` is what `TALIA_ANTIGRAVITY_RELEASES` takes. */
+export async function antigravityReleases() {
+  const body = archive();
+  const [os, system] = process.platform === "darwin" ? ["mac", "darwin"] : ["linux", "linux"];
+  const [cpu, machine] = process.arch === "x64" ? ["x64", "x64"] : ["arm64", "arm"];
+  return serve((url, base) =>
+    url.startsWith("/manifests/")
+      ? JSON.stringify({
+          version: VERSION,
+          url: `${base}antigravity-cli/${VERSION}-42/${system}-${machine}/cli_${os}_${cpu}.tar.gz`,
+          sha512: createHash("sha512").update(body).digest("hex"),
+        })
+      : body,
+  );
 }
 
 /**

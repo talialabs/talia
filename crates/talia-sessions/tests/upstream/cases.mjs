@@ -732,6 +732,17 @@ const agentServers = [
   },
 ];
 
+// The thread's conversation is another agent's: the instance id was given to another one. Made after
+// the other cases, so that the ids of their events stay.
+const otherDriver = () => {
+  const of = (driver) => ({ ...open(), driver });
+  return [
+    { name: "the thread is another agent's", ...alone, steps: [of("claudeAgent")] },
+    { name: "the thread is this agent's", ...alone, steps: [of("codex")] },
+    { name: "another agent's thread meets a live session", ...alone, steps: [open(), of("claudeAgent")] },
+  ];
+};
+
 export const cases = [
   { name: "open and shut down", stored: [thread(T1)], steps: [open()] },
   {
@@ -840,4 +851,5 @@ export const cases = [
   },
   ...idle,
   ...agentServers,
+  ...otherDriver(),
 ];

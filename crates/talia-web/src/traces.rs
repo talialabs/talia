@@ -1,12 +1,17 @@
 //! `POST /api/observability/v1/traces`, where the web app sends its own spans.
-//! Upstream records them and passes them on; talia keeps none yet, but only a
-//! signed-in client that may operate gets to send them, as upstream has it.
+//! Only a signed-in client that may operate gets to send them, and a batch is
+//! answered as upstream's route and its decompression middleware answer it
+//! (`http.ts:755-812`). What becomes of it is [`arrived`]'s.
 
+use std::io::Read as _;
 use std::sync::Arc;
 
-use axum::http::StatusCode;
+use axum::body::Body;
 use axum::http::request::Parts;
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse as _, Response};
+use flate2::bufread::{GzDecoder, ZlibDecoder};
+use serde::de::IgnoredAny;
 use talia_auth::SessionCheck;
 use talia_contracts::AuthEnvironmentScope as Scope;
 
@@ -14,18 +19,104 @@ use crate::reply;
 
 pub(crate) const PATH: &str = "/api/observability/v1/traces";
 
-/// Without sign-in on this server nobody may.
-pub(crate) async fn receive(auth: Option<&Arc<dyn SessionCheck>>, parts: &Parts) -> Response {
-    let mut response = match auth {
-        None => StatusCode::UNAUTHORIZED.into_response(),
-        Some(auth) => match auth
-            .authenticate_for(parts, Scope::OrchestrationOperate)
-            .await
-        {
-            Ok(_) => StatusCode::NO_CONTENT.into_response(),
-            Err(refusal) => refusal,
-        },
+/// What a compressed batch may unpack to (`API_MAX_BODY_BYTES`).
+const UNPACKED: usize = 1024 * 1024;
+/// What is read of a batch as it is sent. Upstream has no limit of its own here.
+const SENT: usize = 4 * 1024 * 1024;
+
+#[derive(Clone, Copy)]
+enum Coding {
+    Gzip,
+    Deflate,
+}
+
+/// The codings of a body in the order they were put on; `None` if one of them
+/// cannot be taken off.
+fn codings(headers: &HeaderMap) -> Option<Vec<Coding>> {
+    let mut codings = Vec::new();
+    for value in headers.get_all(header::CONTENT_ENCODING) {
+        for member in value.to_str().ok()?.split(',') {
+            match member.trim().to_ascii_lowercase().as_str() {
+                "" | "identity" => {}
+                "gzip" => codings.push(Coding::Gzip),
+                "deflate" => codings.push(Coding::Deflate),
+                _ => return None,
+            }
+        }
+    }
+    Some(codings)
+}
+
+/// One coding taken off, or the status that says why not.
+fn unpack(coding: Coding, packed: &[u8]) -> Result<Vec<u8>, StatusCode> {
+    let most = UNPACKED as u64 + 1;
+    let mut plain = Vec::new();
+    let read = match coding {
+        Coding::Gzip => GzDecoder::new(packed).take(most).read_to_end(&mut plain),
+        Coding::Deflate => ZlibDecoder::new(packed).take(most).read_to_end(&mut plain),
     };
+    if plain.len() > UNPACKED {
+        return Err(StatusCode::PAYLOAD_TOO_LARGE);
+    }
+    read.map_err(|_| StatusCode::BAD_REQUEST)?;
+    Ok(plain)
+}
+
+/// The JSON a body holds; an empty body holds none. It is only checked, so that
+/// a batch of many small objects takes no more memory than its bytes.
+async fn batch(codings: &[Coding], body: Body) -> Result<Vec<u8>, StatusCode> {
+    // What is over the bound stays unread, and a client that left hears nothing.
+    let sent = axum::body::to_bytes(body, SENT)
+        .await
+        .map_err(|_| StatusCode::PAYLOAD_TOO_LARGE)?;
+    let mut text = Vec::from(sent);
+    for coding in codings.iter().rev() {
+        text = unpack(*coding, &text)?;
+    }
+    if !text.is_empty() {
+        talia_json::from_slice::<IgnoredAny>(&text).map_err(|_| StatusCode::BAD_REQUEST)?;
+    }
+    Ok(text)
+}
+
+/// Where a batch of spans arrives: OTLP trace data as the app wrote it, which
+/// may be any JSON, or nothing. talia keeps and forwards none of it yet.
+fn arrived(_batch: &[u8]) {}
+
+/// Without sign-in on this server nobody may.
+async fn taken(auth: Option<&Arc<dyn SessionCheck>>, parts: &Parts, body: Body) -> Response {
+    let Some(codings) = codings(&parts.headers) else {
+        let mut response = StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response();
+        let known = HeaderValue::from_static("gzip, deflate");
+        response
+            .headers_mut()
+            .insert(header::ACCEPT_ENCODING, known);
+        return response;
+    };
+    let Some(auth) = auth else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    if let Err(refusal) = auth
+        .authenticate_for(parts, Scope::OrchestrationOperate)
+        .await
+    {
+        return refusal;
+    }
+    match batch(&codings, body).await {
+        Ok(batch) => {
+            arrived(&batch);
+            StatusCode::NO_CONTENT.into_response()
+        }
+        Err(status) => status.into_response(),
+    }
+}
+
+pub(crate) async fn receive(
+    auth: Option<&Arc<dyn SessionCheck>>,
+    parts: &Parts,
+    body: Body,
+) -> Response {
+    let mut response = taken(auth, parts, body).await;
     reply::add_cors(response.headers_mut());
     response
 }

@@ -184,6 +184,52 @@ mod tests {
         false
     }
 
+    /// Whether the process is there and not yet ended.
+    fn alive(pid: u32) -> bool {
+        std::fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|stat| {
+            stat.rsplit(')')
+                .next()
+                .is_some_and(|rest| !rest.trim_start().starts_with('Z'))
+        })
+    }
+
+    // Upstream stops at its next start what a crashed server left. Here it ends
+    // when the server does: all the spawner holds is closed, as by `kill -9`.
+    #[test]
+    fn a_server_that_goes_away_leaves_no_agent_and_nothing_it_started() {
+        let server = std::thread::spawn(|| {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .expect("a runtime");
+            runtime.block_on(async {
+                let command = Command {
+                    program: "/bin/sh".to_owned(),
+                    args: vec!["-c".to_owned(), "sleep 600 & echo $!; wait".to_owned()],
+                    env: Default::default(),
+                    cwd: None,
+                };
+                let mut connection = marked().spawn(&command, None).expect("started");
+                let mut said = String::new();
+                let mut lines = tokio::io::BufReader::new(&mut connection.stdout);
+                tokio::io::AsyncBufReadExt::read_line(&mut lines, &mut said)
+                    .await
+                    .expect("read");
+                let child: u32 = said.trim().parse().expect("a pid");
+                assert!(alive(child));
+                // Neither closed nor dropped before the runtime ends.
+                std::mem::forget(connection);
+                child
+            })
+        });
+        let child = server.join().expect("the server's thread");
+        let asked = std::time::Instant::now();
+        while alive(child) {
+            assert!(asked.elapsed().as_secs() < 10, "process {child} still runs");
+            std::thread::yield_now();
+        }
+    }
+
     #[tokio::test]
     async fn the_folder_of_a_launch_goes_with_its_process() {
         let root = tempfile::tempdir().expect("a folder");
