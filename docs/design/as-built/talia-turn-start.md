@@ -72,7 +72,6 @@ person's message does this, not an agent's or a schedule's.
 - A copy compacted in the background is applied for agents that make one (Claude); OpenCode makes none yet.
 - A start waits for an undo of files in its folder (`FolderLeases`), but not yet
   for a branch switch, a pull or a commit there.
-- There are no launch slots for delegated tasks.
 - After a change of model the window of the new model is known for Claude only (`getModelContextWindow`);
   OpenCode, pi and ACP agents report it with their first usage.
 - Codex only: message references, receipts for steers carried into a restart,
