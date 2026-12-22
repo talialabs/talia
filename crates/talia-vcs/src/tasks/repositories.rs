@@ -90,7 +90,7 @@ fn tracked(path: String, name: String, found: bool) -> Option<ProjectTrackedFold
 
 /// Every folder a project works in besides its own: what is found inside it
 /// now, then what someone added. Read from disk each time.
-pub(crate) async fn project_folders(
+pub async fn project_folders(
     project_root: &str,
     stored: Vec<ProjectTrackedFolder>,
 ) -> Vec<ProjectTrackedFolder> {

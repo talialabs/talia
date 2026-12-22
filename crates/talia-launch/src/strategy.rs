@@ -135,7 +135,7 @@ impl Launcher {
             Some(base) if names_repositories => Some(base.clone()),
             base => {
                 if worktrees.is_plain_folder(project_id).await {
-                    if !names_repositories {
+                    if !names_repositories && !worktrees.has_task_folder(project_id).await {
                         return of(WorkspaceStrategy::Root(Root {
                             r#type: lit::Root,
                             branch: None,

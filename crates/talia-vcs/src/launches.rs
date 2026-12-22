@@ -316,6 +316,13 @@ impl WorktreeLaunches for Shared {
         matches!(found, Ok(None))
     }
 
+    async fn has_task_folder(&self, project_id: &ProjectId) -> bool {
+        let wanted = WantedWorktree::default();
+        // A plan that cannot be made is left to the launch, which says why.
+        let plan = self.get().plan_of(project_id.as_str(), &wanted).await;
+        plan.map_or(true, |plan| plan.is_some())
+    }
+
     async fn check(
         &self,
         project_id: &ProjectId,

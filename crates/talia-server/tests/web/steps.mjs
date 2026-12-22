@@ -107,7 +107,8 @@ const LOOKS = {
       }
     },
     chooseNewWorktree: async (page) => {
-      await page.getByRole("button", { name: /^Workspace: / }).click();
+      // The one under the composer; the panel of a new project may show a second.
+      await page.getByRole("button", { name: /^Workspace: / }).first().click();
       await page.getByRole("menuitemradio", { name: /^New worktree/ }).click();
     },
     /** A terminal is a tab like the others. */
@@ -2805,6 +2806,64 @@ eval "exec $last"
   git(sandbox.dir, "config", "--global", "--unset", "core.sshCommand");
 }
 
+/**
+ * A project folder with two repositories in it: a thread in a new worktree gets
+ * a worktree of each, and takes them with it when it goes.
+ */
+async function taskFolder(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  const git = (cwd, ...args) => execFileSync("git", args, { cwd, env: sandbox.env, encoding: "utf8" }).trim();
+  const shop = join(sandbox.dir, "shop");
+  for (const name of ["api", "web"]) {
+    const repository = join(shop, name);
+    mkdirSync(repository, { recursive: true });
+    git(repository, "init", "--quiet");
+    writeFileSync(join(repository, `${name}.txt`), `${name}\n`);
+    git(repository, "add", "-A");
+    git(repository, "commit", "--quiet", "-m", "One");
+  }
+  // The step before may have left the app loading, which takes no keys yet.
+  await page.goto(origin);
+  await page.getByRole("combobox", { name: "Search threads" }).waitFor();
+  await settle();
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.getByRole("option", { name: /^Add project/ }).click();
+  await page.getByRole("option", { name: /^Local folder/ }).click();
+  const search = page.getByRole("dialog").getByRole("combobox");
+  await search.fill(shop);
+  await settle(1_500);
+  await search.press("Enter");
+  await page.waitForURL(/\/draft\//);
+  await composer(page).waitFor();
+  await settle();
+  await LOOKS[walk.look].chooseNewWorktree(page);
+  await settle();
+  await shoot("task-folder-new");
+  await send(page, "Hello from two repositories");
+  await said(page, HELLO).waitFor();
+  await settle();
+  await shoot("task-folder");
+
+  const made = join(sandbox.base, "worktrees", "shop");
+  const folders = readdirSync(made);
+  assert.equal(folders.length, 1, "one folder for the thread");
+  const folder = join(made, folders[0]);
+  for (const name of ["api", "web"]) {
+    const checkout = join(folder, name);
+    assert.equal(readFileSync(join(checkout, `${name}.txt`), "utf8"), `${name}\n`);
+    assert.equal(git(checkout, "rev-parse", "--path-format=absolute", "--git-common-dir"), join(shop, name, ".git"));
+  }
+  const branch = git(join(folder, "api"), "branch", "--show-current");
+  assert.equal(git(join(folder, "web"), "branch", "--show-current"), branch, "one branch for both");
+
+  await deleteThread(walk);
+  await answerWorktreeToo(walk, /^(Confirm|Delete)/);
+  await waitUntil(() => !existsSync(folder), "the worktrees are gone");
+  for (const name of ["api", "web"]) {
+    assert.equal(git(join(shop, name), "worktree", "list").includes(folder), false, "for git too");
+  }
+}
+
 /** The server's machine has an editor, a script that writes down how it was started. */
 async function openInEditor(walk) {
   const { page, origin, sandbox, settle, shoot } = walk;
@@ -2890,7 +2949,8 @@ const STEPS = [
   { name: "a thread of Codex", run: codex, needs: ["add a project"] },
   { name: "another login for Codex", run: codexLogin, needs: ["add a project"] },
   { name: "a folder opened in an editor", run: openInEditor, needs: ["add a project"] },
-  // Late: it leaves the app in a project of its own.
+  // Late: these leave the app in a project of their own.
+  { name: "a worktree of several repositories", run: taskFolder, needs: ["add a project"] },
   { name: "a repository cloned as a project", run: cloneProject, needs: ["add a project"] },
   // Last: it adds accounts and MCP servers that the other steps do not expect.
   { name: "every settings page", run: everySettingsPage, needs: ["add a project"], ours: true },

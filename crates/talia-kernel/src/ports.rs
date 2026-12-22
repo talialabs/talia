@@ -590,6 +590,11 @@ pub trait WorktreeLaunches: Send + Sync {
     /// True only when the project's folder is known not to be a git repository
     /// (`isNonGitProject`).
     async fn is_plain_folder(&self, project_id: &ProjectId) -> bool;
+    /// Whether a worktree of the project is a task folder with repositories of
+    /// its own (`taskFolders.plan`), which a plain folder can have too.
+    async fn has_task_folder(&self, _project_id: &ProjectId) -> bool {
+        false
+    }
     /// Refuses a base or a branch that cannot work before the thread exists
     /// (`checkWorktreeBase`).
     async fn check(

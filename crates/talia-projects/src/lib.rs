@@ -6,6 +6,7 @@
 
 mod clones;
 mod delete;
+mod discovery;
 mod error;
 mod feed;
 mod folders;

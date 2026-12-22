@@ -24,7 +24,7 @@ use talia_app::RpcError;
 pub(crate) use create::Creation;
 pub(crate) use layout::Commands;
 pub(crate) use plan::{Chosen, Plan};
-pub(crate) use repositories::project_folders;
+pub use repositories::project_folders;
 
 /// Upstream's `TaskFolder`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
