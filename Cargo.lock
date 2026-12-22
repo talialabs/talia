@@ -1967,11 +1967,13 @@ version = "0.0.0"
 dependencies = [
  "anyhow",
  "async-trait",
+ "axum",
  "futures-util",
  "regex",
  "serde",
  "serde_json",
  "talia-app",
+ "talia-auth",
  "talia-contracts",
  "talia-contracts-rpc",
  "talia-json",
