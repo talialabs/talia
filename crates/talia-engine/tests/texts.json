@@ -167,6 +167,18 @@
   "wire": "{\"_tag\":\"OrchestrationV2DispatchCommandError\",\"commandId\":\"c\",\"commandType\":\"thread.archive\",\"message\":\"Failed to load orchestration projection for thread t.\",\"detail\":\"Failed to load orchestration projection for thread t.\",\"cause\":{\"name\":\"OrchestratorProjectionError\",\"message\":\"Failed to load orchestration projection for thread t.\"}}"
  },
  {
+  "error": "OrchestratorProjectionError",
+  "fields": {
+   "threadId": "t"
+  },
+  "cause": {
+   "missing": "t"
+  },
+  "message": "Failed to load orchestration projection for thread t.",
+  "detail": "No orchestration projection exists for thread t.",
+  "wire": "{\"_tag\":\"OrchestrationV2DispatchCommandError\",\"commandId\":\"c\",\"commandType\":\"thread.archive\",\"message\":\"No orchestration projection exists for thread t.\",\"detail\":\"No orchestration projection exists for thread t.\",\"cause\":{\"name\":\"OrchestratorProjectionError\",\"message\":\"Failed to load orchestration projection for thread t.\",\"cause\":{\"name\":\"ProjectionStoreThreadNotFoundError\",\"message\":\"No orchestration projection exists for thread t.\"}}}"
+ },
+ {
   "error": "OrchestratorDomainEventStreamError",
   "fields": {},
   "message": "Failed while streaming orchestration domain events.",

@@ -50,6 +50,7 @@ pub enum GitFailureReason {
     RefNotFound,
     PushRejectedByRemote,
     PushRejectedNonFastForward,
+    PushHookFailed,
 }
 
 impl GitFailureReason {
@@ -68,6 +69,7 @@ impl GitFailureReason {
             Self::RefNotFound => "ref_not_found",
             Self::PushRejectedByRemote => "push_rejected_by_remote",
             Self::PushRejectedNonFastForward => "push_rejected_non_fast_forward",
+            Self::PushHookFailed => "push_hook_failed",
         }
     }
 }

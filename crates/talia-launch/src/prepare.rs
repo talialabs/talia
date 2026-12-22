@@ -30,6 +30,8 @@ pub(crate) struct Preparation {
     /// Absent for a launch without a message.
     pub run_id: Option<RunId>,
     pub strategy: WorkspaceStrategy,
+    /// The thread whose agent asked for the run; [`Launcher::resume`] finds it.
+    pub asked_by: Option<ThreadId>,
     pub project_check_started_at: Option<Timestamp>,
 }
 
@@ -62,6 +64,7 @@ impl Launcher {
             (WorkspaceStrategy::Worktree(worktree), Some(worktrees)) => {
                 let mut wanted = strategy::wanted(worktree);
                 wanted.project_check_started_at = preparation.project_check_started_at;
+                wanted.asked_by = preparation.asked_by.clone();
                 let hold = worktrees.hold(&preparation.thread_id);
                 Some((worktrees, wanted, hold))
             }
@@ -253,9 +256,11 @@ impl Launcher {
                 let Preparation {
                     thread_id,
                     project_id,
+                    asked_by,
                     ..
                 } = preparation;
-                let script = worktrees.run_setup_script(thread_id, project_id, worktree, None);
+                let asked_by = asked_by.clone();
+                let script = worktrees.run_setup_script(thread_id, project_id, worktree, asked_by);
                 script.await.map_err(|cause| {
                     preparation.failed("run-setup-script")(Underlying::Port(cause))
                 })?;

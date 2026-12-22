@@ -124,8 +124,8 @@ impl Shared {
         };
         let to_start = matches!(input.target, RollbackTarget::ThreadStart { .. });
         // Going back to a turn without a cursor removes nothing from Claude's
-        // conversation.
-        if to_start || cursor.is_some() {
+        // conversation, and in a shared one the turns stay for the other server.
+        if (to_start || cursor.is_some()) && !self.adapter.host.is_shared(native) {
             let undone = match head(thread) {
                 Ok(head) => {
                     let at = cursor.as_deref();

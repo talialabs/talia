@@ -60,7 +60,7 @@ const NOTHING: Untracked = Untracked::Ready {
 };
 
 /// Keeps the time: a newer one can make git trust racily clean entries.
-fn copy_index(from: &Path, to: &Path) -> io::Result<()> {
+pub(crate) fn copy_index(from: &Path, to: &Path) -> io::Result<()> {
     let modified = std::fs::metadata(from)?.modified()?;
     let seconds = modified
         .duration_since(UNIX_EPOCH)

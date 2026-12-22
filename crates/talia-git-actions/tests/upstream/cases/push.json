@@ -1,0 +1,251 @@
+{
+ "setup": [
+  "git init -q --bare repo.git && git init -q repo && cd repo && printf 'a\\n' > a.txt && git add -A && git commit -qm 'Start' && git remote add origin \"$PWD/../repo.git\" && git push -qu origin main && git remote set-head origin main && git switch -qc topic && printf 't\\n' >> a.txt && git commit -qam 'Topic'",
+  "git init -q --bare behind.git && git init -q behind && cd behind && printf 'a\\n' > a.txt && git add -A && git commit -qm 'Start' && git remote add origin \"$PWD/../behind.git\" && git push -qu origin main && git remote set-head origin main && printf 'ahead\\n' >> a.txt && git commit -qam 'Theirs' && git push -q && git reset -q --hard HEAD~1",
+  "git init -q --bare diverged.git && git init -q diverged && cd diverged && printf 'a\\n' > a.txt && git add -A && git commit -qm 'Start' && git remote add origin \"$PWD/../diverged.git\" && git push -qu origin main && git remote set-head origin main && printf 'ahead\\n' >> a.txt && git commit -qam 'Theirs' && git push -q && git reset -q --hard HEAD~1 && printf 'mine\\n' > mine.txt && git add -A && git commit -qm 'Mine'",
+  "git init -q alone && cd alone && printf 'a\\n' > a.txt && git add -A && git commit -qm 'Start'",
+  "git init -q --bare base.git && git init -q base && cd base && printf 'a\\n' > a.txt && git add -A && git commit -qm 'Start' && git remote add origin \"$PWD/../base.git\" && git push -qu origin main && git remote set-head origin main && git switch -qc topic --track origin/main && printf 't\\n' >> a.txt && git commit -qam 'Topic'",
+  "git init -q --bare empty.git && git init -q empty && cd empty && printf 'a\\n' > a.txt && git add -A && git commit -qm 'Start' && git remote add origin \"$PWD/../empty.git\" && git push -qu origin main && git remote set-head origin main && git switch -qc topic --track origin/main",
+  "git init -q --bare fork.git && git init -q fork && cd fork && printf 'a\\n' > a.txt && git add -A && git commit -qm 'Start' && git remote add origin \"$PWD/../fork.git\" && git push -qu origin main && git remote set-head origin main && git init -q --bare ../mine.git && git remote add mine \"$PWD/../mine.git\" && git config remote.pushDefault mine && printf 'f\\n' >> a.txt && git commit -qam 'Forked'",
+  "git init -q --bare locally.git && git init -q locally && cd locally && printf 'a\\n' > a.txt && git add -A && git commit -qm 'Start' && git remote add origin \"$PWD/../locally.git\" && git push -qu origin main && git remote set-head origin main && git switch -qc top --track main && printf 't\\n' >> a.txt && git commit -qam 'Top'",
+  "git init -q --bare gone.git && git init -q gone && cd gone && printf 'a\\n' > a.txt && git add -A && git commit -qm 'Start' && git remote add origin \"$PWD/../gone.git\" && git push -qu origin main && git remote set-head origin main && git switch -qc topic && git push -qu origin topic && git -C ../gone.git branch -qD topic && git fetch -qp",
+  "git init -q --bare vanished.git && git init -q vanished && cd vanished && printf 'a\\n' > a.txt && git add -A && git commit -qm 'Start' && git remote add origin \"$PWD/../vanished.git\" && git push -qu origin main && git remote set-head origin main && git switch -qc topic && git push -qu origin topic && git -C ../vanished.git branch -qD topic",
+  "git init -q --bare slash.git && git init -q slash && cd slash && printf 'a\\n' > a.txt && git add -A && git commit -qm 'Start' && git remote add origin \"$PWD/../slash.git\" && git push -qu origin main && git remote set-head origin main && git switch -qc origin/odd && printf 'o\\n' >> a.txt && git commit -qam 'Odd'",
+  "git init -q --bare unreachable.git && git init -q unreachable && cd unreachable && printf 'a\\n' > a.txt && git add -A && git commit -qm 'Start' && git remote add origin \"$PWD/../unreachable.git\" && git push -qu origin main && git remote set-head origin main && git remote set-url origin \"$PWD/../absent.git\" && printf 't\\n' >> a.txt && git commit -qam 'Topic'",
+  "git init -q --bare refused.git && git init -q refused && cd refused && printf 'a\\n' > a.txt && git add -A && git commit -qm 'Start' && git remote add origin \"$PWD/../refused.git\" && git push -qu origin main && git remote set-head origin main && printf 'r\\n' >> a.txt && git commit -qam 'Refused'",
+  "mkdir -p refused.git/hooks && printf '#!/bin/sh\\necho \"no thanks\" >&2\\nexit 1\\n' > refused.git/hooks/pre-receive && chmod +x refused.git/hooks/pre-receive",
+  "git init -q --bare guarded.git && git init -q guarded && cd guarded && printf 'a\\n' > a.txt && git add -A && git commit -qm 'Start' && git remote add origin \"$PWD/../guarded.git\" && git push -qu origin main && git remote set-head origin main && printf 'g\\n' >> a.txt && git commit -qam 'Guarded'",
+  "mkdir -p guarded/.git/hooks && printf '#!/bin/sh\\necho \"checking\"\\necho \"not now\" >&2\\nexit 3\\n' > guarded/.git/hooks/pre-push && chmod +x guarded/.git/hooks/pre-push",
+  "git init -q --bare second.git && git init -q second && cd second && printf 'a\\n' > a.txt && git add -A && git commit -qm 'Start' && git remote add origin \"$PWD/../second.git\" && git push -qu origin main && git remote set-head origin main && git init -q --bare ../up.git && git remote add up \"$PWD/../up.git\" && git remote remove origin && git switch -qc topic"
+ ],
+ "steps": [
+  {
+   "run": {
+    "actionId": "a29",
+    "cwd": "$ROOT/repo",
+    "action": "push"
+   }
+  },
+  {
+   "show": "cd repo && git symbolic-ref -q HEAD || git rev-parse HEAD; git log --all --format='%H %s%d%n%b' --topo-order; git --no-optional-locks status --porcelain=v1 -uall; git config --local --list | grep -E '^branch\\.' || true"
+  },
+  {
+   "show": "git -C repo.git log --all --format='%H %s%d' --topo-order"
+  },
+  {
+   "run": {
+    "actionId": "a30",
+    "cwd": "$ROOT/repo",
+    "action": "push"
+   }
+  },
+  {
+   "run": {
+    "actionId": "a31",
+    "cwd": "$ROOT/repo",
+    "action": "commit_push",
+    "commitMessage": "Nothing"
+   }
+  },
+  {
+   "sh": "cd repo && printf 'u\\n' >> a.txt"
+  },
+  {
+   "run": {
+    "actionId": "a32",
+    "cwd": "$ROOT/repo",
+    "action": "commit_push",
+    "commitMessage": "More topic"
+   }
+  },
+  {
+   "show": "git -C repo.git log --all --format='%H %s%d' --topo-order"
+  },
+  {
+   "run": {
+    "actionId": "a33",
+    "cwd": "$ROOT/repo",
+    "action": "push",
+    "expectedBranch": "main"
+   }
+  },
+  {
+   "sh": "cd repo && git switch -q main && printf 'm\\n' > m.txt"
+  },
+  {
+   "run": {
+    "actionId": "a34",
+    "cwd": "$ROOT/repo",
+    "action": "commit_push",
+    "commitMessage": "On the default branch",
+    "filePaths": [
+     "m.txt"
+    ]
+   }
+  },
+  {
+   "show": "git -C repo.git log --all --format='%H %s%d' --topo-order"
+  },
+  {
+   "run": {
+    "actionId": "a35",
+    "cwd": "$ROOT/behind",
+    "action": "push"
+   }
+  },
+  {
+   "run": {
+    "actionId": "a36",
+    "cwd": "$ROOT/diverged",
+    "action": "push"
+   }
+  },
+  {
+   "show": "cd diverged && git symbolic-ref -q HEAD || git rev-parse HEAD; git log --all --format='%H %s%d%n%b' --topo-order; git --no-optional-locks status --porcelain=v1 -uall; git config --local --list | grep -E '^branch\\.' || true"
+  },
+  {
+   "sh": "cd alone && printf 'w\\n' > w.txt"
+  },
+  {
+   "run": {
+    "actionId": "a37",
+    "cwd": "$ROOT/alone",
+    "action": "commit_push",
+    "commitMessage": "Kept here"
+   }
+  },
+  {
+   "show": "cd alone && git symbolic-ref -q HEAD || git rev-parse HEAD; git log --all --format='%H %s%d%n%b' --topo-order; git --no-optional-locks status --porcelain=v1 -uall; git config --local --list | grep -E '^branch\\.' || true"
+  },
+  {
+   "run": {
+    "actionId": "a38",
+    "cwd": "$ROOT/alone",
+    "action": "push"
+   }
+  },
+  {
+   "run": {
+    "actionId": "a39",
+    "cwd": "$ROOT/base",
+    "action": "push"
+   }
+  },
+  {
+   "show": "cd base && git symbolic-ref -q HEAD || git rev-parse HEAD; git log --all --format='%H %s%d%n%b' --topo-order; git --no-optional-locks status --porcelain=v1 -uall; git config --local --list | grep -E '^branch\\.' || true"
+  },
+  {
+   "show": "git -C base.git log --all --format='%H %s%d' --topo-order"
+  },
+  {
+   "run": {
+    "actionId": "a40",
+    "cwd": "$ROOT/empty",
+    "action": "push"
+   }
+  },
+  {
+   "show": "cd empty && git symbolic-ref -q HEAD || git rev-parse HEAD; git log --all --format='%H %s%d%n%b' --topo-order; git --no-optional-locks status --porcelain=v1 -uall; git config --local --list | grep -E '^branch\\.' || true"
+  },
+  {
+   "run": {
+    "actionId": "a41",
+    "cwd": "$ROOT/fork",
+    "action": "push"
+   }
+  },
+  {
+   "show": "cd fork && git symbolic-ref -q HEAD || git rev-parse HEAD; git log --all --format='%H %s%d%n%b' --topo-order; git --no-optional-locks status --porcelain=v1 -uall; git config --local --list | grep -E '^branch\\.' || true"
+  },
+  {
+   "show": "git -C mine.git log --all --format='%H %s%d' --topo-order"
+  },
+  {
+   "run": {
+    "actionId": "a42",
+    "cwd": "$ROOT/fork",
+    "action": "push"
+   }
+  },
+  {
+   "run": {
+    "actionId": "a43",
+    "cwd": "$ROOT/locally",
+    "action": "push"
+   }
+  },
+  {
+   "show": "cd locally && git symbolic-ref -q HEAD || git rev-parse HEAD; git log --all --format='%H %s%d%n%b' --topo-order; git --no-optional-locks status --porcelain=v1 -uall; git config --local --list | grep -E '^branch\\.' || true"
+  },
+  {
+   "show": "git -C locally.git log --all --format='%H %s%d' --topo-order"
+  },
+  {
+   "run": {
+    "actionId": "a44",
+    "cwd": "$ROOT/gone",
+    "action": "push"
+   }
+  },
+  {
+   "show": "cd gone && git symbolic-ref -q HEAD || git rev-parse HEAD; git log --all --format='%H %s%d%n%b' --topo-order; git --no-optional-locks status --porcelain=v1 -uall; git config --local --list | grep -E '^branch\\.' || true"
+  },
+  {
+   "show": "git -C gone.git log --all --format='%H %s%d' --topo-order"
+  },
+  {
+   "run": {
+    "actionId": "a45",
+    "cwd": "$ROOT/vanished",
+    "action": "push"
+   }
+  },
+  {
+   "show": "git -C vanished.git log --all --format='%H %s%d' --topo-order"
+  },
+  {
+   "run": {
+    "actionId": "a46",
+    "cwd": "$ROOT/slash",
+    "action": "push"
+   }
+  },
+  {
+   "show": "cd slash && git symbolic-ref -q HEAD || git rev-parse HEAD; git log --all --format='%H %s%d%n%b' --topo-order; git --no-optional-locks status --porcelain=v1 -uall; git config --local --list | grep -E '^branch\\.' || true"
+  },
+  {
+   "run": {
+    "actionId": "a47",
+    "cwd": "$ROOT/unreachable",
+    "action": "push"
+   }
+  },
+  {
+   "run": {
+    "actionId": "a48",
+    "cwd": "$ROOT/refused",
+    "action": "push"
+   }
+  },
+  {
+   "run": {
+    "actionId": "a49",
+    "cwd": "$ROOT/guarded",
+    "action": "push"
+   }
+  },
+  {
+   "show": "git -C guarded.git log --all --format='%H %s%d' --topo-order"
+  },
+  {
+   "run": {
+    "actionId": "a50",
+    "cwd": "$ROOT/second",
+    "action": "push"
+   }
+  },
+  {
+   "show": "cd second && git symbolic-ref -q HEAD || git rev-parse HEAD; git log --all --format='%H %s%d%n%b' --topo-order; git --no-optional-locks status --porcelain=v1 -uall; git config --local --list | grep -E '^branch\\.' || true"
+  }
+ ]
+}

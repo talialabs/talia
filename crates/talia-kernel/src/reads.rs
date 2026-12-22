@@ -32,11 +32,31 @@ pub trait Reads: Send + Sync {
         Err(ReadError::NotBuilt("fork_source_run_ids"))
     }
 
+    /// Whether a fork that is not deleted still shows this run of the thread,
+    /// directly or through a fork of its own (`isRunShownByLiveFork`).
+    async fn is_run_shown_by_live_fork(
+        &self,
+        _thread_id: &ThreadId,
+        _run_id: &RunId,
+    ) -> Result<bool, ReadError> {
+        Err(ReadError::NotBuilt("is_run_shown_by_live_fork"))
+    }
+
     async fn turn_item(
         &self,
         thread_id: &ThreadId,
         item_id: &TurnItemId,
     ) -> Result<Option<TurnItem>, ReadError>;
+
+    /// The newest items of some runs and types, newest first; `None` stands for
+    /// items without a run (`getTurnItemTail`).
+    async fn turn_item_tail(
+        &self,
+        _thread_id: &ThreadId,
+        _tail: ItemTail,
+    ) -> Result<Vec<TurnItem>, ReadError> {
+        Err(ReadError::NotBuilt("turn_item_tail"))
+    }
 
     async fn next_turn_item_ordinal(&self, _thread_id: &ThreadId) -> Result<u64, ReadError> {
         Err(ReadError::NotBuilt("next_turn_item_ordinal"))
@@ -166,10 +186,40 @@ pub trait Reads: Send + Sync {
         Err(ReadError::NotBuilt("threads_with_unread_steers"))
     }
 
+    /// Child threads of delegated tasks whose result their parent does not have
+    /// though the run is over, oldest first
+    /// (`getRecoveryThreadIds("subagent-results")`).
+    async fn threads_with_unsent_results(&self) -> Result<Vec<ThreadId>, ReadError> {
+        Err(ReadError::NotBuilt("threads_with_unsent_results"))
+    }
+
+    /// Threads with a wake for delegated tasks that is out, oldest first
+    /// (`getRecoveryThreadIds("delegated-completions")`).
+    async fn threads_with_open_wakes(&self) -> Result<Vec<ThreadId>, ReadError> {
+        Err(ReadError::NotBuilt("threads_with_open_wakes"))
+    }
+
+    /// Whether a task of this child has no result yet, or its wake is not
+    /// settled (`hasPendingDelegatedCompletion`).
+    async fn owes_delegated_result(&self, _child_id: &ThreadId) -> Result<bool, ReadError> {
+        Err(ReadError::NotBuilt("owes_delegated_result"))
+    }
+
     /// One stored effect (`EffectOutbox.get`).
     async fn stored_effect(&self, _effect_id: &str) -> Result<Option<StoredEffect>, ReadError> {
         Err(ReadError::NotBuilt("stored_effect"))
     }
+}
+
+/// See [`Reads::turn_item_tail`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct ItemTail {
+    pub run_ids: Vec<Option<RunId>>,
+    /// Upstream's strings.
+    pub types: Vec<&'static str>,
+    pub limit: u64,
+    /// The ordinal and id of the oldest item that is known already.
+    pub before: Option<(u64, TurnItemId)>,
 }
 
 /// One thread of [`Reads::folder_users`].
@@ -230,7 +280,8 @@ pub struct RoutableSubagent {
 
 #[derive(Clone, Debug, thiserror::Error)]
 pub enum ReadError {
-    #[error("Orchestration thread {0} was not found.")]
+    /// `ProjectionStoreThreadNotFoundError` (`ProjectionStore.ts:209-218`).
+    #[error("No orchestration projection exists for thread {0}.")]
     NotFound(ThreadId),
     #[error("Failed to read orchestration records.")]
     Failed { cause: Cause },

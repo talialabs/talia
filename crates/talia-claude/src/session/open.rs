@@ -153,8 +153,8 @@ impl Shared {
             }
             state.events.native_thread_id(known).to_owned()
         };
-        self.files
-            .set_turn(input.thread_id.as_str(), cwd.as_deref());
+        let list = self.adapter.host.task_list(&input.thread_id);
+        self.files.set_turn(&list, cwd.as_deref());
         let continuation = is_continuation(input);
         let prompt_uuid = (!continuation).then(|| self.adapter.host.env.uuids.v4());
         let selection = self.adapter.catalog.compile(&input.model_selection);
@@ -453,7 +453,7 @@ impl Shared {
                 .native_thread_has_turns
                 .unwrap_or(input.provider_turn_ordinal > 1);
         let title = input.app_thread.title.as_str().to_owned();
-        let options = self.options(
+        let mut options = self.options(
             input,
             native,
             &policy,
@@ -467,8 +467,18 @@ impl Shared {
         if resume {
             let instance = Arc::clone(&self.adapter.instance);
             let (cwd, native) = (cwd.clone(), native.to_owned());
+            let list = self.adapter.host.task_list(&input.thread_id);
             let thread = input.thread_id.as_str().to_owned();
-            blocking(move || adopt_task_list(&instance, cwd.as_deref(), &thread, &native)).await?;
+            blocking(move || {
+                adopt_task_list(&instance, cwd.as_deref(), &list, &[&thread, &native]);
+            })
+            .await?;
+        }
+        if resume && self.adapter.host.is_shared(native) {
+            // Two servers must not write one transcript. The CLI reports the
+            // new id, and from then on it is the thread's own.
+            options.fork_session = true;
+            options.session_id = Some(self.adapter.host.env.uuids.v4());
         }
         let phase = if resume { "resume" } else { "launch" };
         self.update(|state, now| state.events.startup_phase(Some(phase), now));
@@ -653,7 +663,7 @@ impl Shared {
                 _ => return Err(cause(late)),
             }
             attempt = options.clone();
-            if attempt.resume.is_none() {
+            if attempt.session_id.is_some() {
                 // The first one may have left a transcript under the old id.
                 attempt.session_id = Some(host.env.uuids.v4());
             }
@@ -715,7 +725,10 @@ impl Shared {
         // The thread, for tools that ask which one started them.
         let thread = input.thread_id.as_str();
         set(&mut env, "T3CODE_THREAD_ID", thread);
-        let list = task_list_id(instance).unwrap_or(thread).to_owned();
+        let list = match task_list_id(instance) {
+            Some(list) => list.to_owned(),
+            None => self.adapter.host.task_list(&input.thread_id),
+        };
         set(&mut env, "CLAUDE_CODE_TASK_LIST_ID", list);
 
         let settings: &ClaudeSettings = &instance.settings;

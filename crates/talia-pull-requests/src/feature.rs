@@ -8,10 +8,14 @@ use async_trait::async_trait;
 use serde_json::Value;
 use talia_app::{Feature, Need, Registry, ServerOptions};
 use talia_git::{GitDriver, GitSettings};
-use talia_kernel::{BranchHead, BranchPullRequest, BranchPullRequests, Env, SettingsReader};
+use talia_kernel::{
+    BranchHead, BranchPullRequest, BranchPullRequests, Env, EventSink, OrchestrationRegistry,
+    ProjectFolders, SettingsReader,
+};
 
 use crate::branch::BranchLookup;
 use crate::github::{GhProcess, GitHub, GitHubConfig, HostSettings, api_endpoints};
+use crate::links::{self, PullRequestCommands};
 
 /// What the parts work with, once per server.
 struct Services {
@@ -127,5 +131,13 @@ impl Feature for PullRequestsFeature {
         };
         let services = Shared(Arc::new(LazyLock::new(Box::new(move || needs.build()))));
         app.provides::<dyn BranchPullRequests>(Arc::new(services));
+
+        let commands = Arc::new(PullRequestCommands::new(
+            app.wants::<dyn ProjectFolders>(),
+            app.wants::<dyn EventSink>(),
+        ));
+        for kind in links::TYPES {
+            app.command(kind, commands.clone());
+        }
     }
 }
