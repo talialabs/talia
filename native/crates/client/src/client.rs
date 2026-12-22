@@ -22,7 +22,8 @@ use crate::rpc::{Conversation, Message, Received, Refusal, RequestId, socket_url
 use crate::shell::{ShellFold, ShellView};
 use crate::store::Session;
 use crate::thread::{Gap, ThreadFold, ThreadView};
-use crate::wire::{HistoryPage, ShellItem, ThreadItem};
+use crate::vcs::{self, Changes};
+use crate::wire::{HistoryPage, ShellItem, ThreadItem, VcsEvent};
 
 const SOCKET_OPEN_TIMEOUT: Duration = Duration::from_secs(15);
 /// The web app's: a `Ping` after this long without a frame…
@@ -67,6 +68,8 @@ pub struct View {
     pub shell: Arc<ShellView>,
     /// The open thread.
     pub thread: Option<Arc<ThreadView>>,
+    /// The lines changed in the open thread's checkout, when it is a repository.
+    pub changes: Option<Changes>,
 }
 
 pub struct Client {
@@ -94,6 +97,7 @@ impl Client {
             connection: State::START,
             shell: Arc::default(),
             thread: None,
+            changes: None,
         });
         let (outbox, events) = mpsc::unbounded_channel();
         let worker = Worker {
@@ -186,9 +190,17 @@ struct Link {
     conversation: Conversation,
     shell: RequestId,
     thread: Option<RequestId>,
+    vcs: Option<Checkout>,
     heard: Instant,
     pinged: Option<Instant>,
     pages: mpsc::UnboundedSender<Page>,
+}
+
+/// The folder whose changes are followed.
+struct Checkout {
+    /// None once the server has ended the stream.
+    request: Option<RequestId>,
+    cwd: String,
 }
 
 /// An answer to [`Action::LoadOlder`].
@@ -292,6 +304,7 @@ impl Worker {
             conversation: Conversation::new(window),
             shell: 0,
             thread: None,
+            vcs: None,
             heard: since,
             pinged: None,
             pages,
@@ -375,6 +388,7 @@ impl Worker {
     async fn begin(&mut self, link: &mut Link) -> Result<(), Ended> {
         self.subscribe_shell(link).await?;
         self.subscribe_thread(link).await?;
+        self.subscribe_vcs(link).await?;
         for command in &mut self.commands {
             command.send(link).await?;
         }
@@ -417,6 +431,34 @@ impl Worker {
         Ok(())
     }
 
+    /// Follows the checkout of the open thread. Nothing happens while it stays the same.
+    async fn subscribe_vcs(&mut self, link: &mut Link) -> Result<(), Ended> {
+        let cwd = self.thread.as_ref().and_then(|thread| {
+            let view = self.publisher.borrow();
+            let row = view.shell.thread(thread.id())?;
+            (!row.cwd.is_empty()).then(|| row.cwd.clone())
+        });
+        if link.vcs.as_ref().map(|checkout| &checkout.cwd) == cwd.as_ref() {
+            return Ok(());
+        }
+        if let Some(old) = link.vcs.take().and_then(|checkout| checkout.request)
+            && let Some(interrupt) = link.conversation.interrupt(old)
+        {
+            link.send(interrupt).await?;
+        }
+        self.publish(|view| view.changes = None);
+        if let Some(cwd) = cwd {
+            // A passive reader: it does not keep the server asking the remote.
+            let payload = json!({"cwd": cwd, "includeRemote": false, "omitWorkingTreeFiles": true});
+            let request = link.request("subscribeVcsStatus", &payload).await?;
+            link.vcs = Some(Checkout {
+                request: Some(request),
+                cwd,
+            });
+        }
+        Ok(())
+    }
+
     async fn receive(&mut self, link: &mut Link, text: &str) -> Result<(), Ended> {
         let Received { message, reply } = link.conversation.receive(text).map_err(Ended::Lost)?;
         if let Some(reply) = reply {
@@ -436,6 +478,19 @@ impl Worker {
                 if changed {
                     let shell = Arc::new(self.shell.view());
                     self.publish(|view| view.shell = shell);
+                }
+                self.subscribe_vcs(link).await
+            }
+            Some(Message::Chunk(id, values))
+                if { link.vcs.as_ref() }.is_some_and(|it| it.request == Some(id)) =>
+            {
+                for value in values {
+                    let Ok(VcsEvent { local: Some(local) }) = serde_json::from_str(value.get())
+                    else {
+                        continue;
+                    };
+                    let changes = vcs::changes(local);
+                    self.publish(|view| view.changes = changes);
                 }
                 Ok(())
             }
@@ -473,6 +528,12 @@ impl Worker {
                         .map_or_else(String::new, |refusal| refusal.text);
                     return Err(Ended::Lost(format!("The list of threads ended. {why}")));
                 }
+                if let Some(checkout) = &mut link.vcs
+                    && checkout.request == Some(id)
+                {
+                    checkout.request = None;
+                    return Ok(());
+                }
                 if Some(id) == link.thread {
                     link.thread = None;
                     if let (Some(thread), Err(refusal)) = (&mut self.thread, result) {
@@ -507,7 +568,8 @@ impl Worker {
         match action {
             Action::Open(thread) => {
                 self.open(thread);
-                self.subscribe_thread(link).await
+                self.subscribe_thread(link).await?;
+                self.subscribe_vcs(link).await
             }
             Action::Send { thread, text } => {
                 let shell = Arc::clone(&self.publisher.borrow().shell);

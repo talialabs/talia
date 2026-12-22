@@ -56,7 +56,7 @@ Also on Rune. Not usable as a dependency: its views are tied to its own HTTP cli
 `native/looks/looks` draws the redesigned web app and this one from the same server and invented threads, lists what differs and writes pages (see `native/looks/README.md`). `native/looks/numbers.json` holds, per scene, the share of differing pixels outside text and the number of texts more than 1 point off; a run that makes one worse fails. The web app is right wherever they differ. What still differs:
 
 - The sidebar has no folder or new-thread button and none of the pages at its bottom (settings, pull requests, usage). Its search looks in titles and project names, not in messages.
-- The details panel has no Changes, Limits or project actions, and cannot compact the context.
+- The details panel has no Limits or project actions, and cannot compact the context. Its Changes row counts from `subscribeVcsStatus` alone: on a branch where the web app asks `review.getDiffPreview` and says "vs main", this one can say "Uncommitted", because the client does not read the answer of a single request.
 - A code block has a copy button but no wrap switch (it always wraps) and no sign of its language. A table has no copy button, and under an answer there is no row with copy, fork, reply and the time.
 - No approval card and no "Run failed" strip. Tool calls are not grouped, and the message field is plainer.
 - The output of a command is never shown: the server leaves it out of the thread and the web app asks for it with `orchestration.getTurnItem` when a row is opened; this app does not.

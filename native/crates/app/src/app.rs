@@ -273,6 +273,7 @@ impl Main {
                 connection: Connection::START,
                 shell: Arc::default(),
                 thread: None,
+                changes: None,
             },
             selected: None,
             rows: Vec::new(),

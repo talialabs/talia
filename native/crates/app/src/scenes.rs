@@ -10,6 +10,7 @@ use talia_native_client::thread::{
     Item, Kind, Older, RunStatus, RunTimes, Status, ThreadView, Tool, ToolKind,
 };
 use talia_native_client::time::Millis;
+use talia_native_client::vcs::Changes;
 use talia_native_client::wire::ContextUsage;
 use talia_native_client::{View, wire};
 
@@ -98,6 +99,11 @@ fn show(app: &mut App, dark: bool, thread: ThreadView) {
         connection: Connection::Connected { failures: 0 },
         shell: Arc::new(shell(running)),
         thread: Some(Arc::new(thread)),
+        changes: Some(Changes {
+            base: Some("main".into()),
+            insertions: 42,
+            deletions: 7,
+        }),
     });
     app.screen = Screen::Main(Box::new(main));
 }
@@ -129,6 +135,7 @@ fn shell(running: bool) -> ShellView {
         Arc::new(wire::Project {
             id: id.into(),
             title: title.into(),
+            workspace_root: String::new(),
         })
     };
     ShellView {

@@ -33,6 +33,8 @@ pub struct ThreadRow {
     pub provider: String,
     pub access: Access,
     pub branch: Option<String>,
+    /// The folder it works in, empty while unknown.
+    pub cwd: String,
     /// It works in a worktree of its own, not in the project's folder.
     pub worktree: bool,
     pub state: ThreadState,
@@ -57,6 +59,7 @@ impl ThreadRow {
             provider: "claudeAgent".to_owned(),
             access: Access::Full,
             branch: Some("main".to_owned()),
+            cwd: String::new(),
             worktree: false,
             state,
             section: Section::of(state, false),
@@ -196,6 +199,9 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
             _ => Access::Supervised,
         },
         branch: thread.branch.clone(),
+        cwd: thread.worktree_path.clone().unwrap_or_else(|| {
+            project.map_or_else(String::new, |project| project.workspace_root.clone())
+        }),
         worktree: thread.worktree_path.is_some(),
         state,
         section,

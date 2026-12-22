@@ -74,6 +74,8 @@ pub struct ShellSnapshot {
 pub struct Project {
     pub id: String,
     pub title: String,
+    #[serde(default)]
+    pub workspace_root: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -150,6 +152,33 @@ pub struct ThreadSnapshot {
     pub history_cursor: Option<String>,
     #[serde(default)]
     pub has_more_history: Option<bool>,
+}
+
+/// What `subscribeVcsStatus` says, of which only the line counts are read.
+#[derive(Debug, Deserialize)]
+pub struct VcsEvent {
+    /// Absent from an event that is only about the remote.
+    #[serde(default)]
+    pub local: Option<VcsLocal>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VcsLocal {
+    pub is_repo: bool,
+    pub working_tree: Lines,
+    #[serde(default)]
+    pub branch_changes: Option<Lines>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Lines {
+    /// Of a branch's count; the working tree has none.
+    #[serde(default)]
+    pub base_ref: Option<String>,
+    pub insertions: u64,
+    pub deletions: u64,
 }
 
 #[derive(Debug, Deserialize)]

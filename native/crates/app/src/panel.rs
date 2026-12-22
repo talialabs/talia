@@ -1,8 +1,9 @@
 //! The card at the right of an open thread, as the web app's "Thread details": where it runs, which
-//! checkout and branch, and how full the agent's context is. The web app's other rows (changes,
-//! project actions, usage limits) come with the things they show.
+//! checkout and branch, the lines changed there, and how full the agent's context is. The web app's
+//! other rows (project actions, usage limits) come with the things they show.
 
 use rune::{Color, El, Icon, Shadow, col, el, icon, row, text};
+use talia_native_client::vcs::Changes;
 use talia_native_client::wire::ContextUsage;
 
 use crate::app::{App, Main};
@@ -79,7 +80,13 @@ fn card(look: &Look, main: &Main) -> El {
                 .box_shadow(soft(1.0, 2.0, 0.06))
                 .child(line(look, &icons::CLOUD, &main.environment))
                 .child(line(look, &icons::FOLDER, checkout))
-                .children(branch.map(|branch| line(look, &icons::BRANCH, branch))),
+                .children(branch.map(|branch| line(look, &icons::BRANCH, branch)))
+                .children(
+                    main.view
+                        .changes
+                        .as_ref()
+                        .map(|changes| changed(look, changes)),
+                ),
         )
         .children(context.map(|context| filled(look, context)))
 }
@@ -93,6 +100,41 @@ fn line(look: &Look, sign: &'static Icon, words: &str) -> El {
         .items_center()
         .child(icon(sign, 16.0).color(look.muted))
         .child(text(words).font(SMALL_MEDIUM).color(look.title).truncate())
+}
+
+/// The lines the checkout has changed, against the branch's base or uncommitted.
+fn changed(look: &Look, changes: &Changes) -> El {
+    let base = changes
+        .base
+        .as_ref()
+        .map_or_else(|| "Uncommitted".to_owned(), |base| format!("vs {base}"));
+    let count = |words: String| text(words).font(SMALL_MEDIUM.mono()).color(look.muted);
+    row()
+        .h(28.0)
+        .pl(10.0)
+        .pr(4.0)
+        .items_center()
+        .label(format!(
+            "Changes {base}: {} additions, {} deletions",
+            changes.insertions, changes.deletions
+        ))
+        .child(icon(&icons::DIFF, 16.0).color(look.muted))
+        .child(
+            text("Changes")
+                .font(SMALL_MEDIUM)
+                .color(look.title)
+                .ml(10.0),
+        )
+        .child(
+            text(base)
+                .font(SMALL_MEDIUM)
+                .color(look.muted)
+                .ml(6.0)
+                .grow(1.0)
+                .truncate(),
+        )
+        .child(count(format!("+{}", changes.insertions)))
+        .child(count(format!("-{}", changes.deletions)).ml(7.0))
 }
 
 /// How full the context is: a bar and a percentage, the number of tokens when the agent does not say
