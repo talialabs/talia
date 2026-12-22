@@ -25,6 +25,7 @@ use crate::server::{Home, PATIENCE, SECRET, Server, command};
 mod accounts;
 mod delegated;
 mod installed;
+mod scratch;
 mod search;
 mod worktree;
 

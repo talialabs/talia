@@ -311,6 +311,23 @@ pub(crate) fn delete(conn: &Connection, task_id: &str) -> talia_store::Result<()
     Ok(())
 }
 
+/// Gives the tasks of these threads to a project, and says how many moved.
+pub(crate) fn move_to_project(
+    conn: &Connection,
+    thread_ids: &[&str],
+    project_id: &str,
+) -> talia_store::Result<usize> {
+    let mut moved = 0;
+    for thread_id in thread_ids {
+        moved += conn.run(
+            "UPDATE scheduled_tasks SET project_id = ?1
+             WHERE project_id != ?1 AND thread_id = ?2",
+            [project_id, *thread_id],
+        )?;
+    }
+    Ok(moved)
+}
+
 /// Removes the tasks bound to a thread, and says how many there were.
 pub(crate) fn delete_for_thread(conn: &Connection, thread_id: &str) -> talia_store::Result<usize> {
     conn.run(

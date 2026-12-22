@@ -19,7 +19,7 @@ pub enum BranchNaming<'a> {
 }
 
 /// Folds accented Latin letters to ASCII; other scripts pass through.
-fn fold_latin_diacritics(text: &str) -> String {
+pub fn fold_latin_diacritics(text: &str) -> String {
     if text.is_ascii() {
         return text.to_owned();
     }

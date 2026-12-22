@@ -267,6 +267,35 @@ pub trait ThreadShells: Send + Sync {
     }
 }
 
+/// The folders threads without a project work in (`ManagedProjectFolders`).
+/// `talia-projects`.
+#[async_trait]
+pub trait ScratchFolders: Send + Sync {
+    /// Whether this is the No project project.
+    async fn is_scratch_project(&self, project_id: &ProjectId) -> bool;
+
+    /// A new folder for a thread of the No project project, named after `text`;
+    /// `None` for any other project.
+    async fn folder_for_thread(
+        &self,
+        project_id: &ProjectId,
+        thread_id: &ThreadId,
+        text: &str,
+    ) -> Result<Option<String>, Cause>;
+}
+
+/// The scheduled tasks bound to threads. `talia-schedules`.
+#[async_trait]
+pub trait ThreadTasks: Send + Sync {
+    /// Moves the tasks of these threads to the project they now belong to
+    /// (`moveThreadTasks`).
+    async fn move_to_project(
+        &self,
+        thread_ids: &[ThreadId],
+        project_id: &ProjectId,
+    ) -> Result<(), Cause>;
+}
+
 /// A thread an agent's search found (`ThreadSearchHit`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ThreadHit {
