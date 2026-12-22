@@ -32,6 +32,7 @@ use crate::chatgpt::secrets::{Folder, Memory, Secrets};
 use crate::chatgpt::{self, Account, ChatGptSignIn, Registration, Transferred};
 use crate::claude::ClaudeSignIn;
 use crate::codex::{self, CodexSignIn};
+use crate::credits::{self, Redemptions};
 use crate::flow::{
     Callback, CallbackMode, Controls, Flow, Given, Owner, Refused, SignIn, StopSessions, refused,
 };
@@ -137,6 +138,7 @@ pub struct SignIns {
     /// The logins that the server keeps, by instance. All that use one take it
     /// from here, so that they take turns.
     accounts: Mutex<BTreeMap<ProviderInstanceId, Arc<Account>>>,
+    redemptions: Redemptions,
     /// Held while a call starts to change credentials, of whichever instance.
     changing: tokio::sync::Mutex<()>,
 }
@@ -148,6 +150,7 @@ impl SignIns {
             deps,
             controllers: Mutex::default(),
             accounts: Mutex::default(),
+            redemptions: Redemptions::default(),
             changing: tokio::sync::Mutex::new(()),
         })
     }
@@ -177,10 +180,7 @@ impl SignIns {
             };
             (credentials, Arc::new(sign_in))
         } else {
-            let entry = serde_json::to_value(&instance.entry).ok()?;
-            let (settings, variables) = talia_codex::settings::parse_instance(&entry).ok()?;
-            let (env, home) = (&self.deps.host.env, self.home());
-            let codex = talia_codex::settings::Instance::new(settings, &variables, env, &home);
+            let codex = self.codex(&instance)?;
             let home = codex.home.clone();
             let credentials: Which = Arc::new(move || (owner, codex::login_key(&home)));
             let sign_in = CodexSignIn {
@@ -197,6 +197,42 @@ impl SignIns {
             flow: Arc::new(flow),
             chatgpt: None,
         })
+    }
+
+    fn codex(&self, instance: &Instance) -> Option<talia_codex::settings::Instance> {
+        let entry = serde_json::to_value(&instance.entry).ok()?;
+        let (settings, variables) = talia_codex::settings::parse_instance(&entry).ok()?;
+        let (env, home) = (&self.deps.host.env, self.home());
+        let codex = talia_codex::settings::Instance::new(settings, &variables, env, &home);
+        Some(codex)
+    }
+
+    /// Uses up a reset of its limits that the account of an instance has banked.
+    async fn consume_reset_credit(&self, id: &ProviderInstanceId) -> Result<Value, Refused> {
+        let failed = credits::failed;
+        let instances = config::instances(&(self.deps.settings)());
+        let instance = instances.into_iter().find(|instance| &instance.id == id);
+        let instance = instance.ok_or_else(|| failed("Provider instance not found."))?;
+        if !instance.enabled() {
+            return Err(failed("This provider is disabled."));
+        }
+        // Claude's credits are not read yet, so there is none to be used.
+        if instance.driver() == CLAUDE {
+            return Ok(json!({"outcome": "noCredit"}));
+        }
+        let codex = Some(&instance).filter(|one| one.driver() == CODEX && !is_managed(one));
+        let codex = codex.and_then(|instance| self.codex(instance));
+        let codex = codex.ok_or_else(|| failed("This provider does not bank reset credits."))?;
+        let env = &self.deps.env;
+        let outcome = self.redemptions.with_codex(&codex, env).await?;
+        if let Some(snapshots) = &self.deps.snapshots
+            && !credits::confirm(&outcome, id, &**snapshots, env).await
+        {
+            return Err(failed(
+                "The reset was applied, but Codex could not confirm the new limits. Refresh to check.",
+            ));
+        }
+        Ok(json!({"outcome": outcome}))
     }
 
     /// The login that the server keeps for the instance `id`.
@@ -673,6 +709,24 @@ pub async fn answer(
     // On its own: a client that leaves does not stop a change halfway.
     let done = tokio::spawn((source.0)().call(call)).await;
     done.map_err(|_| RpcError::Die("The sign-in ended unexpectedly.".to_owned()))?
+        .map_err(|error| failure(&shown, error))
+}
+
+/// `provider.consumeResetCredit`.
+pub async fn consume_reset_credit(source: Source, request: RpcRequest) -> Result<Value, RpcError> {
+    // A hub that shares accounts, which talia does not read.
+    if request.payload.get("sourceId").is_some() {
+        return Err(RpcError::Fail(json!({
+            "_tag": "UsageLimitSourceError",
+            "detail": "The usage limit source is missing or disabled.",
+        })));
+    }
+    let instance = instance_of(&request.payload)?;
+    let shown = json!(instance);
+    // On its own: it costs credit, and somebody has to hear what came of it.
+    let work = async move { (source.0)().consume_reset_credit(&instance).await };
+    let done = tokio::spawn(work).await;
+    done.map_err(|_| RpcError::Die("The reset ended unexpectedly.".to_owned()))?
         .map_err(|error| failure(&shown, error))
 }
 
