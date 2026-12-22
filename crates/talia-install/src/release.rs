@@ -15,6 +15,8 @@ pub struct Source {
     manifests: String,
     /// What the address of a release has to start with.
     downloads: String,
+    /// The server is on this machine, so it is spoken to without TLS.
+    local: bool,
 }
 
 impl Source {
@@ -23,7 +25,13 @@ impl Source {
         Self {
             manifests: MANIFESTS.to_owned(),
             downloads: DOWNLOADS.to_owned(),
+            local: false,
         }
+    }
+
+    #[must_use]
+    pub fn is_local(&self) -> bool {
+        self.local
     }
 
     /// A release server on this machine, for tests. Nothing else can stand in
@@ -37,6 +45,7 @@ impl Source {
             Self {
                 manifests: format!("{base}/manifests"),
                 downloads: format!("{base}/antigravity-cli/"),
+                local: true,
             }
         })
     }

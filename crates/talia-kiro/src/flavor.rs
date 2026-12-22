@@ -444,6 +444,7 @@ impl Flavor for Kiro {
             set(&mut env, name, value.reveal());
         }
         Ok(Start {
+            keep: None,
             command: command(&self.instance, env, cwd),
             auth_method: None,
             authenticate_eagerly: false,
