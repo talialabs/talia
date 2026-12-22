@@ -200,16 +200,17 @@ impl Item {
 /// wants the board's own item.
 fn browser_url(api_url: Option<&str>, id: i64, project: Option<&str>) -> Option<String> {
     static API: LazyLock<Option<Regex>> = LazyLock::new(|| {
-        Regex::new(
-            r"(?i)^(https?://([^/]+))(?:/([^/]+))?(?:/[^/]+)?/_apis/wit/workItems/",
-        )
-        .ok()
+        Regex::new(r"(?i)^(https?://([^/]+))(?:/([^/]+))?(?:/[^/]+)?/_apis/wit/workItems/").ok()
     });
     let found = API.as_ref()?.captures(api_url?)?;
     let project = encode_uri_component(project?).ok()?;
     let origin = found.get(1)?.as_str();
     // A legacy organization is its hostname, so the path starts with a project.
-    let legacy = found.get(2)?.as_str().to_lowercase().ends_with(".visualstudio.com");
+    let legacy = found
+        .get(2)?
+        .as_str()
+        .to_lowercase()
+        .ends_with(".visualstudio.com");
     let base = match legacy {
         true => origin.to_owned(),
         false => format!("{origin}/{}", found.get(3)?.as_str()),
@@ -272,7 +273,10 @@ fn item(raw: RawItem, closed: &Closed) -> Option<Item> {
         ("closedAt", json!(filled(fields.closed.as_deref()))),
         ("assignees", json!(assignees)),
         ("labels", json!(labels)),
-        ("commentCount", json!(fields.comment_count.unwrap_or(0).max(0))),
+        (
+            "commentCount",
+            json!(fields.comment_count.unwrap_or(0).max(0)),
+        ),
     ]);
     Some(Item {
         summary,

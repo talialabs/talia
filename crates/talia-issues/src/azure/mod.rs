@@ -107,8 +107,7 @@ struct Project {
 }
 
 fn scoped(host: &str, scope: &str) -> Result<Project, TrackerError> {
-    let refused =
-        || TrackerError::failed("An Azure DevOps scope is named `organization/project`.");
+    let refused = || TrackerError::failed("An Azure DevOps scope is named `organization/project`.");
     let parts: Vec<&str> = scope
         .split('/')
         .map(trim)
@@ -247,6 +246,11 @@ fn field_args(
         .collect())
 }
 
+/// A list that names something.
+fn given(list: &[String]) -> Option<&[String]> {
+    (!list.is_empty()).then_some(list)
+}
+
 /// What a failed `az` said, without repeating any of it.
 fn refused(failure: Failure) -> TrackerError {
     let (reason, detail) = match failure {
@@ -372,8 +376,7 @@ impl Azure {
         mut args: Vec<String>,
         body: &Value,
     ) -> Result<String, TrackerError> {
-        let unwritable =
-            |_| TrackerError::failed("Could not write the Azure DevOps request body.");
+        let unwritable = |_| TrackerError::failed("Could not write the Azure DevOps request body.");
         let file = tempfile::Builder::new()
             .prefix("talia-azure-issue-")
             .tempfile()
@@ -611,8 +614,7 @@ impl IssueTracker for Azure {
         let args = invoke(&at, "workitemsbatch", &[], &[], Some("POST"), API_VERSION);
         let body = json!({ "ids": wanted, "fields": LIST_FIELDS });
         let raw = self.send(cwd, args, &body).await?;
-        let mut items =
-            shape::work_items(&raw, &closed).ok_or_else(|| unreadable("listIssues"))?;
+        let mut items = shape::work_items(&raw, &closed).ok_or_else(|| unreadable("listIssues"))?;
         // The cursor is the last row WIQL sorted, so its order is restored.
         let position: HashMap<String, usize> = ids
             .iter()
@@ -670,8 +672,8 @@ impl IssueTracker for Azure {
                 let route = [format!("id={number}")];
                 let args = invoke(&project, "updates", &route, &query, None, API_VERSION);
                 let raw = self.az(cwd, args, None).await?;
-                let (found, count) = shape::events(&raw, &closed().await?)
-                    .ok_or_else(|| unreadable("getIssue"))?;
+                let (found, count) =
+                    shape::events(&raw, &closed().await?).ok_or_else(|| unreadable("getIssue"))?;
                 events.extend(found);
                 if (count as u64) < PAGE_SIZE {
                     break;
@@ -767,14 +769,15 @@ impl IssueTracker for Azure {
         let members = async {
             let raw = self.az(cwd, team(&["list", "--top", "10"]), None).await?;
             let teams = read(&raw)?;
-            let reads = teams.iter().map(|one| {
-                let top = PAGE_SIZE.to_string();
-                let args = team(&["list-member", "--team", &one.id, "--top", &top]);
-                async move {
-                    let raw = self.az(cwd, args, None).await?;
-                    shape::decoded::<Vec<shape::Member>>(&raw)
-                        .ok_or_else(|| unreadable("listCandidates"))
-                }
+            let top = PAGE_SIZE.to_string();
+            let lists: Vec<Vec<String>> = teams
+                .iter()
+                .map(|one| team(&["list-member", "--team", &one.id, "--top", &top]))
+                .collect();
+            let reads = lists.into_iter().map(|args| async move {
+                let raw = self.az(cwd, args, None).await?;
+                shape::decoded::<Vec<shape::Member>>(&raw)
+                    .ok_or_else(|| unreadable("listCandidates"))
             });
             let members: Vec<Vec<shape::Member>> =
                 stream::iter(reads).buffered(3).try_collect().await?;
@@ -808,10 +811,7 @@ impl IssueTracker for Azure {
             .copied()
             .find(|name| offered.contains(name))
             .or_else(|| offered.first().copied())
-            .ok_or_else(|| {
-                TrackerError::failed("The project offers no work item type to file.")
-            })?;
-        let given = |list: &[String]| (!list.is_empty()).then_some(list);
+            .ok_or_else(|| TrackerError::failed("The project offers no work item type to file."))?;
         let fields = field_args(given(issue.labels), given(issue.assignees))?;
         let closed = shape::closed_names(&types);
         let mut args = owned([
@@ -896,14 +896,22 @@ impl IssueTracker for Azure {
             });
         }
         // One stdin, so each value read from it needs its own call.
-        let apart = texts.iter().filter(|((_, stdin), _)| stdin.is_some()).count() > 1;
+        let apart = texts
+            .iter()
+            .filter(|((_, stdin), _)| stdin.is_some())
+            .count()
+            > 1;
         let batches: Vec<Vec<_>> = match apart {
             true => texts.into_iter().map(|text| vec![text]).collect(),
             false => vec![texts],
         };
         for (index, batch) in batches.into_iter().enumerate() {
             // `az` keeps only the last `--fields`.
-            let mut pairs = if index == 0 { fields.clone() } else { Vec::new() };
+            let mut pairs = if index == 0 {
+                fields.clone()
+            } else {
+                Vec::new()
+            };
             let (mut args, mut stdin) = (Vec::new(), None);
             for ((arg, text_in), field) in batch {
                 match field {
@@ -945,9 +953,8 @@ impl IssueTracker for Azure {
         reacted: bool,
     ) -> Result<(), TrackerError> {
         let (project, number) = self.target(at)?;
-        let subject = subject.ok_or_else(|| {
-            TrackerError::failed("Azure DevOps reactions go on comments only.")
-        })?;
+        let subject = subject
+            .ok_or_else(|| TrackerError::failed("Azure DevOps reactions go on comments only."))?;
         if shape::positive(subject).is_none() {
             return Err(TrackerError::failed(
                 "The comment id names no Azure DevOps comment.",
@@ -955,9 +962,8 @@ impl IssueTracker for Azure {
         }
         let content = serde_json::to_value(content).unwrap_or_default();
         let kind = content.as_str().and_then(shape::reaction_type);
-        let kind = kind.ok_or_else(|| {
-            TrackerError::failed("Azure DevOps has no such reaction.")
-        })?;
+        let kind =
+            kind.ok_or_else(|| TrackerError::failed("Azure DevOps has no such reaction."))?;
         let route = [
             format!("workItemId={number}"),
             format!("commentId={subject}"),
