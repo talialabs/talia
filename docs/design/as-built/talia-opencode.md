@@ -24,6 +24,8 @@ it. The scripted agent is `parity/fake-opencode`; scenarios 50 to 58.
 - Titles, branch names and commit and pull request texts (`text.rs`), in a
   session that may only read and is removed again.
 - The models of a folder with a configuration of its own.
+- OpenCode Go's usage limits (`go.rs`), against what upstream reads of the same
+  made-up home folders (`tests/oracle/limits.mjs`).
 
 ## Processes and access
 
@@ -41,7 +43,11 @@ it. The scripted agent is `parity/fake-opencode`; scenarios 50 to 58.
   appears, when a `task` call names it, and before each prompt.
 - A question or request that no turn takes is refused, so that OpenCode does not
   wait for ever.
-- talia reads and writes none of OpenCode's own files.
+- talia writes none of OpenCode's own files. It reads two, only in `go.rs` and
+  only once the user allows usage access: `auth.json` and, read-only, the
+  credential table of `opencode.db`, for OpenCode Go's key. The key goes to
+  `https://opencode.ai/zen/go/v1/usage` and nowhere else; what is published is
+  its SHA-256. Never for a server somebody else runs.
 
 ## Missing
 
@@ -49,7 +55,8 @@ it. The scripted agent is `parity/fake-opencode`; scenarios 50 to 58.
 - Background compaction: talia has no scheduler for it (nothing reads a
   compaction threshold), so there is nothing to plug into. A fork does not
   look for the copy such a compaction would have left.
-- OpenCode Go usage limits.
+- Go usage limits were never tried against opencode.ai itself. A redirect is
+  not followed. The usage of a Console workspace is OpenCode 2's.
 - A server somebody else runs that stops answering leaves its turn running.
   Upstream watches only the exit of its own (read in the code, not run).
 

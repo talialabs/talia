@@ -19,6 +19,7 @@ mod adapter;
 mod catalog;
 pub mod client;
 mod feature;
+mod go;
 mod host;
 mod ledger;
 mod owner;

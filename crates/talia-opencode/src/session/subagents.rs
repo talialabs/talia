@@ -29,6 +29,8 @@ pub(crate) struct Subagent {
     pub node: NodeId,
     /// The session of OpenCode the call was made in.
     pub owner: String,
+    /// The call that had made that session a subagent's, as it stood then.
+    owner_call: Option<String>,
     call: CallTurn,
     prompt: String,
     title: Option<String>,
@@ -89,17 +91,29 @@ fn model_of_call(part: &Value) -> Option<String> {
 impl State {
     /// The thread a person answers for when the session `native` asks: the one
     /// at the top, and the node of the subagent directly below it.
+    ///
+    /// Above the first call it follows what each asking session was when it
+    /// made its call, not what it is now: a subagent's own subagent can go on
+    /// with the session above it (`task_id`), and the two would point at each
+    /// other.
     pub(super) fn top_of(&self, native: &str) -> (String, Option<NodeId>) {
-        let mut at = native.to_owned();
+        let mut at = native;
         let mut below = None;
-        while let Some(child) = self.threads.get(&at).and_then(|it| it.child.as_ref())
-            && let Some(subagent) = self.subagents.get(&child.call)
-            && subagent.owner != at
-        {
-            below = Some(subagent.node.clone());
-            at.clone_from(&subagent.owner);
+        let thread = self.threads.get(native);
+        let mut call = thread.and_then(|it| Some(&it.child.as_ref()?.call));
+        // No way up is longer than there are calls.
+        for _ in 0..self.subagents.len() {
+            let Some(subagent) = call.and_then(|call| self.subagents.get(call)) else {
+                break;
+            };
+            if subagent.owner == at {
+                break;
+            }
+            below = Some(&subagent.node);
+            at = &subagent.owner;
+            call = subagent.owner_call.as_ref();
         }
-        (at, below)
+        (at.to_owned(), below.cloned())
     }
 
     /// A `task` part (`emitSubagent`). `outcome` is how the session of a
@@ -122,6 +136,8 @@ impl State {
         let title = records::tool_title(part)
             .or_else(|| input["description"].as_str())
             .map(str::to_owned);
+        let owner = self.threads.get(native);
+        let owner_call = owner.and_then(|it| Some(it.child.as_ref()?.call.clone()));
         if let Some(turn) = self.threads.get_mut(native).and_then(|it| it.turn.as_mut()) {
             turn.usage.subagents = true;
             if !self.subagents.contains_key(id) {
@@ -132,6 +148,7 @@ impl State {
                 let subagent = Subagent {
                     node: derive::node_from_provider_item(&driver, id),
                     owner: native.to_owned(),
+                    owner_call,
                     call: CallTurn {
                         thread: turn.thread.clone(),
                         run: turn.run.clone(),

@@ -22,10 +22,12 @@ hyper-rustls.workspace = true
 hyper-util = { workspace = true, features = ["client-legacy", "http1"] }
 indexmap.workspace = true
 regex.workspace = true
+rusqlite.workspace = true
 rustix = { workspace = true, features = ["process"] }
 rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 talia-acp = { path = "../talia-acp" }
 talia-app = { path = "../talia-app" }
 talia-claude = { path = "../talia-claude" }
