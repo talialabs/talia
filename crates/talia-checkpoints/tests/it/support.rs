@@ -137,16 +137,23 @@ pub fn records(json: &Value) -> ThreadRecords {
     let thread = serde_json::from_value(json["thread"].clone()).unwrap();
     ThreadRecords {
         runs: list(json, "runs"),
+        attempts: list(json, "attempts"),
         nodes: list(json, "nodes"),
+        subagents: list(json, "subagents"),
+        provider_sessions: list(json, "providerSessions"),
         provider_threads: list(json, "providerThreads"),
+        provider_turns: list(json, "providerTurns"),
+        messages: list(json, "messages"),
+        plans: list(json, "plans"),
         turn_items: list(json, "turnItems"),
         checkpoint_scopes: list(json, "checkpointScopes"),
         checkpoints: list(json, "checkpoints"),
+        context_handoffs: list(json, "contextHandoffs"),
         ..ThreadRecords::of(thread)
     }
 }
 
-/// [`FakeReads`] with the filters the effect uses.
+/// [`FakeReads`] with the filters the effects use.
 #[derive(Clone)]
 pub struct Stored(pub Arc<Mutex<ThreadRecords>>);
 
@@ -172,6 +179,25 @@ impl Reads for Stored {
         let mut found = reads
             .thread_records(thread_id, fields, RecordFilter::default())
             .await?;
+        let known = RecordFilter {
+            run_ids: filter.run_ids.clone(),
+            node_ids: filter.node_ids.clone(),
+            message_ids: filter.message_ids.clone(),
+            subagent_ids: filter.subagent_ids.clone(),
+            provider_thread_ids: filter.provider_thread_ids.clone(),
+            checkpoint_ids: filter.checkpoint_ids.clone(),
+            turn_item_types: filter.turn_item_types.clone(),
+            turn_item_statuses: filter.turn_item_statuses.clone(),
+            turn_item_run_ids: filter.turn_item_run_ids.clone(),
+            ..RecordFilter::default()
+        };
+        assert_eq!(known, filter, "a filter these tests do not know");
+        if let Some(ids) = &filter.message_ids {
+            found.messages.retain(|it| ids.contains(&it.id));
+        }
+        if let Some(ids) = &filter.subagent_ids {
+            found.subagents.retain(|it| ids.contains(&it.id));
+        }
         if let Some(ids) = &filter.run_ids {
             found.runs.retain(|run| ids.contains(&run.id));
         }

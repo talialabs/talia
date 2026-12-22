@@ -80,6 +80,10 @@ impl ToolError {
 #[async_trait]
 pub trait Tool: Send + Sync {
     async fn call(&self, call: ToolCall) -> Result<ToolOutput, ToolError>;
+    /// Whether what it needs is there. Agents are not told of one that is not.
+    fn is_available(&self) -> bool {
+        true
+    }
 }
 
 #[async_trait]

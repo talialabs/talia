@@ -16,7 +16,7 @@ use talia_contracts::{
 };
 use talia_kernel::testing::{CountingUuids, FakeReads, id};
 use talia_kernel::{Env, McpCredentials, McpLease, Reads, SettingsReader};
-use talia_mcp::{DEFINITIONS, McpFeature, ToolCall, ToolError, add_tool};
+use talia_mcp::{AgentToolsFeature, DEFINITIONS, McpFeature, ToolCall, ToolError, add_tool};
 use talia_model::{ProviderInstanceId, ServerSettings, Thread, ThreadId, ThreadRecords};
 use talia_prims::{ManualClock, SeededRandom};
 use talia_provider::{
@@ -120,6 +120,8 @@ struct Surroundings {
     clock: ManualClock,
     settings: Arc<Settings>,
     needs: Mutex<Option<Needs>>,
+    /// Without the fakes, for the crate's own tools.
+    bare: bool,
 }
 
 struct Needs {
@@ -192,6 +194,9 @@ impl Feature for Surroundings {
             credentials: app.needs::<dyn McpCredentials>(),
             sessions: app.needs::<McpSessions>(),
         });
+        if self.bare {
+            return;
+        }
         add_tool(app, "send_to_user", send_to_user);
         add_tool(app, "t3_background_wait", background_wait);
         for definition in DEFINITIONS.iter() {
@@ -230,16 +235,27 @@ pub struct Answer {
 
 impl World {
     pub fn new() -> Self {
+        Self::of(false, &[])
+    }
+
+    /// The server's own tools over these services, without fakes.
+    pub fn with_tools(services: &dyn Feature) -> Self {
+        Self::of(true, &[services, &AgentToolsFeature])
+    }
+
+    fn of(bare: bool, more: &[&dyn Feature]) -> Self {
         let around = Surroundings {
             clock: ManualClock::at(0),
             settings: Arc::new(Settings(Mutex::new(json!({})))),
             needs: Mutex::default(),
+            bare,
         };
         let feature = McpFeature {
             random: Arc::new(SeededRandom::from_number(1)),
             variables: |name| (name == "SET").then(|| "value".to_owned()),
         };
-        let mut app = talia_app::assemble(&[&around, &feature]).expect("they fit");
+        let mut app = talia_app::assemble(&[&[&around as &dyn Feature, &feature], more].concat())
+            .expect("they fit");
         let handler = app.http.remove(0).handler;
         let needs = around.needs.lock().unwrap().take().unwrap();
         Self {
@@ -264,7 +280,7 @@ impl World {
 
     /// Signs a thread's agent in.
     pub async fn sign_in(&self, thread: &str) -> (Arc<McpSession>, McpLease) {
-        let instance = if thread == "thread-codex" {
+        let instance = if thread == "thread-codex" || thread.starts_with("t-") {
             CODEX
         } else {
             CLAUDE
@@ -282,6 +298,31 @@ impl World {
             headers: parts.headers,
             body,
         }
+    }
+
+    /// One request in an MCP session of its own.
+    pub async fn ask(&self, session: &McpSession, method: &str, params: Value) -> Value {
+        let post = |body: Value| {
+            Request::post("/mcp")
+                .header("authorization", session.authorization.reveal())
+                .header("content-type", "application/json")
+                .header("accept", "application/json, text/event-stream")
+                .body(Body::from(body.to_string()))
+                .unwrap()
+        };
+        let begin = self.send(post(json!({
+            "jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {
+                "protocolVersion": "2025-06-18", "capabilities": {},
+                "clientInfo": { "name": "talia", "version": "1" },
+            },
+        })));
+        let id = begin.await.headers["mcp-session-id"].clone();
+        let mut request = post(json!({
+            "jsonrpc": "2.0", "id": 1, "method": method, "params": params,
+        }));
+        request.headers_mut().insert("mcp-session-id", id);
+        let text = self.send(request).await.text().await;
+        serde_json::from_str(&text).unwrap_or(Value::String(text))
     }
 
     /// Whether the endpoint takes a credential.

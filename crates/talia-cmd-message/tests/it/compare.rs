@@ -45,8 +45,10 @@ async fn check(name: &str) {
             }
             // The engine says so of a refused command with files, once its receipt
             // is stored.
-            let files = answer["command"]["attachments"].as_array().unwrap();
-            if !files.is_empty() && ours["tag"] == "OrchestratorDispatchError" {
+            let files = answer["command"]["attachments"].as_array();
+            if files.is_some_and(|files| !files.is_empty())
+                && ours["tag"] == "OrchestratorDispatchError"
+            {
                 assert_eq!(theirs["tag"], "OrchestratorCommandRejectedError");
                 ours["tag"] = theirs["tag"].clone();
                 ours["message"] = theirs["message"].clone();
@@ -184,4 +186,48 @@ cases! {
     declined_after_stop: "declined-after-stop",
     declined_moved_on: "declined-moved-on",
     declined_held_queue: "declined-held-queue",
+    promote: "promote",
+    promote_one_of_three: "promote-one-of-three",
+    promote_acknowledged: "promote-acknowledged",
+    promote_changed_model: "promote-changed-model",
+    promote_model_changed_meanwhile: "promote-model-changed-meanwhile",
+    promote_other_provider: "promote-other-provider",
+    promote_restart: "promote-restart",
+    promote_declined: "promote-declined",
+    promote_starting: "promote-starting",
+    promote_starting_limited: "promote-starting-limited",
+    promote_starting_unsupported: "promote-starting-unsupported",
+    promote_starting_goal: "promote-starting-goal",
+    promote_while_compacting: "promote-while-compacting",
+    promote_while_compacting_stopped: "promote-while-compacting-stopped",
+    promote_while_compacting_goal: "promote-while-compacting-goal",
+    promote_fresh: "promote-fresh",
+    promote_wants_result: "promote-wants-result",
+    promote_command: "promote-command",
+    promote_command_behind: "promote-command-behind",
+    promote_own_turn: "promote-own-turn",
+    promote_own_turn_behind: "promote-own-turn-behind",
+    promote_goal: "promote-goal",
+    promote_goal_status: "promote-goal-status",
+    promote_goal_pause: "promote-goal-pause",
+    promote_stopping: "promote-stopping",
+    promote_goal_stopping: "promote-goal-stopping",
+    promote_unknown_target: "promote-unknown-target",
+    promote_ended_target: "promote-ended-target",
+    promote_not_queued: "promote-not-queued",
+    promote_deleted_thread: "promote-deleted-thread",
+    promote_scheduled: "promote-scheduled",
+    promote_scheduled_other_model: "promote-scheduled-other-model",
+    promote_scheduled_command: "promote-scheduled-command",
+    promote_scheduled_own_turn: "promote-scheduled-own-turn",
+    cancel: "cancel",
+    cancel_one_of_three: "cancel-one-of-three",
+    cancel_declined: "cancel-declined",
+    cancel_running: "cancel-running",
+    cancel_unknown: "cancel-unknown",
+    cancel_guest: "cancel-guest",
+    cancel_guest_waiting: "cancel-guest-waiting",
+    promote_wake: "promote-wake",
+    cancel_wake: "cancel-wake",
+    cancel_wake_of_one: "cancel-wake-of-one",
 }
