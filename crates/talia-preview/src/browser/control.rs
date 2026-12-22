@@ -2,7 +2,7 @@
 //! while no viewer holds control; a viewer takes it at once, and waits for what
 //! is running before acting itself. Actions run one at a time, in order.
 
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use tokio::sync::Mutex as Queue;
 
@@ -41,6 +41,8 @@ pub struct Control {
     agent: Option<String>,
     owner: Mutex<Owner>,
     queue: Queue<()>,
+    /// Held by a navigation that was answered before it was under way.
+    navigating: Arc<Queue<()>>,
 }
 
 impl Control {
@@ -104,7 +106,7 @@ impl Control {
         run: impl Future<Output = T>,
     ) -> Result<T, Interrupted> {
         let generation = self.check_agent(agent)?;
-        let _turn = self.queue.lock().await;
+        let _turn = self.turn().await;
         if self.check_agent(agent).map_err(|_| CHANGED)? != generation {
             return Err(CHANGED);
         }
@@ -132,16 +134,38 @@ impl Control {
         run: impl Future<Output = T>,
     ) -> Result<T, Interrupted> {
         let generation = self.holds(viewer)?;
-        let _turn = self.queue.lock().await;
+        let _turn = self.turn().await;
         if self.holds(viewer).map_err(|_| CHANGED)? != generation {
             return Err(CHANGED);
         }
         Ok(run.await)
     }
 
+    /// The turn to act, once nothing tracked is under way.
+    async fn turn(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        let turn = self.queue.lock().await;
+        drop(self.navigating.lock().await);
+        turn
+    }
+
+    /// Keeps the actions that come next waiting for `work`, which whoever
+    /// holds the turn now does not wait for.
+    pub fn track(&self, work: impl Future<Output = ()> + Send + 'static) {
+        let navigating = Arc::clone(&self.navigating);
+        // Taken now, so that what comes next finds it held.
+        let held = Arc::clone(&navigating).try_lock_owned();
+        tokio::spawn(async move {
+            let _held = match held {
+                Ok(held) => held,
+                Err(_) => navigating.lock_owned().await,
+            };
+            work.await;
+        });
+    }
+
     /// Runs what the server itself does to the tab, in turn.
     pub async fn system<T>(&self, run: impl Future<Output = T>) -> Result<T, Interrupted> {
-        let _turn = self.queue.lock().await;
+        let _turn = self.turn().await;
         if self.lock().closed {
             return Err(CLOSED);
         }

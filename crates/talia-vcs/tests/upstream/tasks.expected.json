@@ -1,0 +1,695 @@
+{
+  "a plain folder with two repositories in it": [
+    {
+      "answer": {
+        "worktree": {
+          "path": "{worktrees}/shop/t3-task-{hash}",
+          "refName": "t3/task"
+        }
+      },
+      "tree": {
+        "{worktrees}/shop": "folder",
+        "{worktrees}/shop/t3-task-{hash}": "folder",
+        "{worktrees}/shop/t3-task-{hash}/api": "worktree on t3/task",
+        "{worktrees}/shop/t3-task-{hash}/api/api.txt": "file",
+        "{worktrees}/shop/t3-task-{hash}/docs": "-> {root}/shop/docs",
+        "{worktrees}/shop/t3-task-{hash}/notes.md": "-> {root}/shop/notes.md",
+        "{worktrees}/shop/t3-task-{hash}/web": "worktree on t3/task",
+        "{worktrees}/shop/t3-task-{hash}/web/web.txt": "file"
+      },
+      "branches": {
+        "{root}/shop/api": [
+          "main",
+          "t3/task"
+        ],
+        "{root}/shop/web": [
+          "main",
+          "t3/task"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "root": "{worktrees}/shop/t3-task-{hash}",
+        "projectId": "project:task-folders",
+        "projectRoot": "{root}/shop",
+        "anchor": "{root}/shop",
+        "projectPath": "{worktrees}/shop/t3-task-{hash}",
+        "projectIsWorktree": false,
+        "repositories": [
+          {
+            "repositoryPath": "{root}/shop/api",
+            "worktreePath": "{worktrees}/shop/t3-task-{hash}/api",
+            "name": "api"
+          },
+          {
+            "repositoryPath": "{root}/shop/web",
+            "worktreePath": "{worktrees}/shop/t3-task-{hash}/web",
+            "name": "web"
+          }
+        ],
+        "baseBranch": "main"
+      },
+      "tree": {
+        "{worktrees}/shop": "folder",
+        "{worktrees}/shop/t3-task-{hash}": "folder",
+        "{worktrees}/shop/t3-task-{hash}/api": "worktree on t3/task",
+        "{worktrees}/shop/t3-task-{hash}/api/api.txt": "file",
+        "{worktrees}/shop/t3-task-{hash}/docs": "-> {root}/shop/docs",
+        "{worktrees}/shop/t3-task-{hash}/notes.md": "-> {root}/shop/notes.md",
+        "{worktrees}/shop/t3-task-{hash}/web": "worktree on t3/task",
+        "{worktrees}/shop/t3-task-{hash}/web/web.txt": "file"
+      },
+      "branches": {
+        "{root}/shop/api": [
+          "main",
+          "t3/task"
+        ],
+        "{root}/shop/web": [
+          "main",
+          "t3/task"
+        ]
+      }
+    },
+    {
+      "answer": null,
+      "tree": {
+        "{worktrees}/shop": "folder",
+        "{worktrees}/shop/t3-task-{hash}": "folder",
+        "{worktrees}/shop/t3-task-{hash}/api": "worktree on t3/task",
+        "{worktrees}/shop/t3-task-{hash}/api/api.txt": "file",
+        "{worktrees}/shop/t3-task-{hash}/docs": "-> {root}/shop/docs",
+        "{worktrees}/shop/t3-task-{hash}/notes.md": "-> {root}/shop/notes.md",
+        "{worktrees}/shop/t3-task-{hash}/web": "worktree on t3/task",
+        "{worktrees}/shop/t3-task-{hash}/web/web.txt": "file"
+      },
+      "branches": {
+        "{root}/shop/api": [
+          "main",
+          "t3/task"
+        ],
+        "{root}/shop/web": [
+          "main",
+          "t3/task"
+        ]
+      }
+    },
+    {
+      "error": "api already has a worktree in this thread.",
+      "tree": {
+        "{worktrees}/shop": "folder",
+        "{worktrees}/shop/t3-task-{hash}": "folder",
+        "{worktrees}/shop/t3-task-{hash}/api": "worktree on t3/task",
+        "{worktrees}/shop/t3-task-{hash}/api/api.txt": "file",
+        "{worktrees}/shop/t3-task-{hash}/docs": "-> {root}/shop/docs",
+        "{worktrees}/shop/t3-task-{hash}/notes.md": "-> {root}/shop/notes.md",
+        "{worktrees}/shop/t3-task-{hash}/web": "worktree on t3/task",
+        "{worktrees}/shop/t3-task-{hash}/web/web.txt": "file"
+      },
+      "branches": {
+        "{root}/shop/api": [
+          "main",
+          "t3/task"
+        ],
+        "{root}/shop/web": [
+          "main",
+          "t3/task"
+        ]
+      }
+    },
+    {
+      "answer": "",
+      "tree": {
+        "{worktrees}/shop": "folder",
+        "{worktrees}/shop/t3-task-{hash}": "folder",
+        "{worktrees}/shop/t3-task-{hash}/api": "worktree on t3/task",
+        "{worktrees}/shop/t3-task-{hash}/api/api.txt": "file",
+        "{worktrees}/shop/t3-task-{hash}/api/mine.txt": "file",
+        "{worktrees}/shop/t3-task-{hash}/docs": "-> {root}/shop/docs",
+        "{worktrees}/shop/t3-task-{hash}/notes.md": "-> {root}/shop/notes.md",
+        "{worktrees}/shop/t3-task-{hash}/web": "worktree on t3/task",
+        "{worktrees}/shop/t3-task-{hash}/web/web.txt": "file"
+      },
+      "branches": {
+        "{root}/shop/api": [
+          "main",
+          "t3/task"
+        ],
+        "{root}/shop/web": [
+          "main",
+          "t3/task"
+        ]
+      }
+    },
+    {
+      "error": "Kept {worktrees}/shop/t3-task-{hash}/api (fatal: '{worktrees}/shop/t3-task-{hash}/api' contains modified or untracked files, use --force to delete it).",
+      "tree": {
+        "{worktrees}/shop": "folder",
+        "{worktrees}/shop/t3-task-{hash}": "folder",
+        "{worktrees}/shop/t3-task-{hash}/api": "worktree on t3/task",
+        "{worktrees}/shop/t3-task-{hash}/api/api.txt": "file",
+        "{worktrees}/shop/t3-task-{hash}/api/mine.txt": "file",
+        "{worktrees}/shop/t3-task-{hash}/docs": "-> {root}/shop/docs",
+        "{worktrees}/shop/t3-task-{hash}/notes.md": "-> {root}/shop/notes.md"
+      },
+      "branches": {
+        "{root}/shop/api": [
+          "main",
+          "t3/task"
+        ],
+        "{root}/shop/web": [
+          "main",
+          "t3/task"
+        ]
+      }
+    },
+    {
+      "answer": "",
+      "tree": {
+        "{worktrees}/shop": "folder",
+        "{worktrees}/shop/t3-task-{hash}": "folder",
+        "{worktrees}/shop/t3-task-{hash}/api": "worktree on t3/task",
+        "{worktrees}/shop/t3-task-{hash}/api/api.txt": "file",
+        "{worktrees}/shop/t3-task-{hash}/docs": "-> {root}/shop/docs",
+        "{worktrees}/shop/t3-task-{hash}/notes.md": "-> {root}/shop/notes.md"
+      },
+      "branches": {
+        "{root}/shop/api": [
+          "main",
+          "t3/task"
+        ],
+        "{root}/shop/web": [
+          "main",
+          "t3/task"
+        ]
+      }
+    },
+    {
+      "tree": {
+        "{worktrees}/shop": "folder"
+      },
+      "branches": {
+        "{root}/shop/api": [
+          "main",
+          "t3/task"
+        ],
+        "{root}/shop/web": [
+          "main",
+          "t3/task"
+        ]
+      }
+    }
+  ],
+  "a repository with one added beside it, and another added later": [
+    {
+      "answer": {
+        "worktree": {
+          "path": "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}/shop",
+          "refName": "feature"
+        }
+      },
+      "tree": {
+        "{worktrees}/talia-tasks-record-UkU95F": "folder",
+        "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}": "folder",
+        "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}/lib": "worktree on feature",
+        "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}/lib/lib.txt": "file",
+        "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}/shop": "worktree on feature",
+        "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}/shop/app.txt": "file"
+      },
+      "branches": {
+        "{root}/shop": [
+          "feature",
+          "main"
+        ],
+        "{root}/lib": [
+          "feature",
+          "main"
+        ],
+        "{root}/empty": []
+      }
+    },
+    {
+      "error": "\"{root}/tools\" is not a tracked folder of the project.",
+      "tree": {
+        "{worktrees}/talia-tasks-record-UkU95F": "folder",
+        "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}": "folder",
+        "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}/lib": "worktree on feature",
+        "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}/lib/lib.txt": "file",
+        "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}/shop": "worktree on feature",
+        "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}/shop/app.txt": "file"
+      },
+      "branches": {
+        "{root}/shop": [
+          "feature",
+          "main"
+        ],
+        "{root}/lib": [
+          "feature",
+          "main"
+        ],
+        "{root}/empty": []
+      }
+    },
+    {
+      "error": "\"{root}/plain\" is not a Git repository.",
+      "tree": {
+        "{worktrees}/talia-tasks-record-UkU95F": "folder",
+        "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}": "folder",
+        "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}/lib": "worktree on feature",
+        "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}/lib/lib.txt": "file",
+        "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}/shop": "worktree on feature",
+        "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}/shop/app.txt": "file"
+      },
+      "branches": {
+        "{root}/shop": [
+          "feature",
+          "main"
+        ],
+        "{root}/lib": [
+          "feature",
+          "main"
+        ],
+        "{root}/empty": []
+      }
+    },
+    {
+      "error": "\"{root}/shop\" is not a tracked folder of the project.",
+      "tree": {
+        "{worktrees}/talia-tasks-record-UkU95F": "folder",
+        "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}": "folder",
+        "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}/lib": "worktree on feature",
+        "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}/lib/lib.txt": "file",
+        "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}/shop": "worktree on feature",
+        "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}/shop/app.txt": "file"
+      },
+      "branches": {
+        "{root}/shop": [
+          "feature",
+          "main"
+        ],
+        "{root}/lib": [
+          "feature",
+          "main"
+        ],
+        "{root}/empty": []
+      }
+    },
+    {
+      "error": "lib already has a worktree in this thread.",
+      "tree": {
+        "{worktrees}/talia-tasks-record-UkU95F": "folder",
+        "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}": "folder",
+        "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}/lib": "worktree on feature",
+        "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}/lib/lib.txt": "file",
+        "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}/shop": "worktree on feature",
+        "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}/shop/app.txt": "file"
+      },
+      "branches": {
+        "{root}/shop": [
+          "feature",
+          "main"
+        ],
+        "{root}/lib": [
+          "feature",
+          "main"
+        ],
+        "{root}/empty": []
+      }
+    },
+    {
+      "answer": null,
+      "tree": {
+        "{worktrees}/talia-tasks-record-UkU95F": "folder",
+        "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}": "folder",
+        "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}/lib": "worktree on feature",
+        "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}/lib/lib.txt": "file",
+        "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}/shop": "worktree on feature",
+        "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}/shop/app.txt": "file"
+      },
+      "branches": {
+        "{root}/shop": [
+          "feature",
+          "main"
+        ],
+        "{root}/lib": [
+          "feature",
+          "main"
+        ],
+        "{root}/empty": [],
+        "{root}/tools": [
+          "main"
+        ]
+      }
+    },
+    {
+      "error": "Could not create the empty worktree: git branch failed",
+      "tree": {
+        "{worktrees}/talia-tasks-record-UkU95F": "folder",
+        "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}": "folder",
+        "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}/lib": "worktree on feature",
+        "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}/lib/lib.txt": "file",
+        "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}/shop": "worktree on feature",
+        "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}/shop/app.txt": "file"
+      },
+      "branches": {
+        "{root}/shop": [
+          "feature",
+          "main"
+        ],
+        "{root}/lib": [
+          "feature",
+          "main"
+        ],
+        "{root}/empty": [],
+        "{root}/tools": [
+          "main"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "root": "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}",
+        "projectId": "project:task-folders",
+        "projectRoot": "{root}/shop",
+        "anchor": "{root}",
+        "projectPath": "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}/shop",
+        "projectIsWorktree": true,
+        "repositories": [
+          {
+            "repositoryPath": "{root}/lib",
+            "worktreePath": "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}/lib",
+            "name": "lib"
+          },
+          {
+            "repositoryPath": "{root}/tools",
+            "worktreePath": "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}/tools",
+            "name": "tools"
+          }
+        ],
+        "baseBranch": "main"
+      },
+      "tree": {
+        "{worktrees}/talia-tasks-record-UkU95F": "folder",
+        "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}": "folder",
+        "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}/lib": "worktree on feature",
+        "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}/lib/lib.txt": "file",
+        "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}/shop": "worktree on feature",
+        "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}/shop/app.txt": "file",
+        "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}/tools": "worktree on feature",
+        "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}/tools/tools.txt": "file"
+      },
+      "branches": {
+        "{root}/shop": [
+          "feature",
+          "main"
+        ],
+        "{root}/lib": [
+          "feature",
+          "main"
+        ],
+        "{root}/empty": [],
+        "{root}/tools": [
+          "feature",
+          "main"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "root": "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}",
+        "projectId": "project:task-folders",
+        "projectRoot": "{root}/shop",
+        "anchor": "{root}",
+        "projectPath": "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}/shop",
+        "projectIsWorktree": true,
+        "repositories": [
+          {
+            "repositoryPath": "{root}/lib",
+            "worktreePath": "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}/lib",
+            "name": "lib"
+          },
+          {
+            "repositoryPath": "{root}/tools",
+            "worktreePath": "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}/tools",
+            "name": "tools"
+          }
+        ],
+        "baseBranch": "main"
+      },
+      "tree": {
+        "{worktrees}/talia-tasks-record-UkU95F": "folder",
+        "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}": "folder",
+        "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}/lib": "worktree on feature",
+        "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}/lib/lib.txt": "file",
+        "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}/shop": "worktree on feature",
+        "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}/shop/app.txt": "file",
+        "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}/tools": "worktree on feature",
+        "{worktrees}/talia-tasks-record-UkU95F/feature-{hash}/tools/tools.txt": "file"
+      },
+      "branches": {
+        "{root}/shop": [
+          "feature",
+          "main"
+        ],
+        "{root}/lib": [
+          "feature",
+          "main"
+        ],
+        "{root}/empty": [],
+        "{root}/tools": [
+          "feature",
+          "main"
+        ]
+      }
+    },
+    {
+      "tree": {
+        "{worktrees}/talia-tasks-record-UkU95F": "folder"
+      },
+      "branches": {
+        "{root}/shop": [
+          "feature",
+          "main"
+        ],
+        "{root}/lib": [
+          "feature",
+          "main"
+        ],
+        "{root}/empty": [],
+        "{root}/tools": [
+          "feature",
+          "main"
+        ]
+      }
+    }
+  ],
+  "a name that one repository has": [
+    {
+      "answer": {
+        "worktree": {
+          "path": "{worktrees}/talia-tasks-record-FXtFfj/t3-one-2-{hash}/shop",
+          "refName": "t3/one-2"
+        }
+      },
+      "tree": {
+        "{worktrees}/talia-tasks-record-FXtFfj": "folder",
+        "{worktrees}/talia-tasks-record-FXtFfj/t3-one-2-{hash}": "folder",
+        "{worktrees}/talia-tasks-record-FXtFfj/t3-one-2-{hash}/lib": "worktree on t3/one-2",
+        "{worktrees}/talia-tasks-record-FXtFfj/t3-one-2-{hash}/lib/lib.txt": "file",
+        "{worktrees}/talia-tasks-record-FXtFfj/t3-one-2-{hash}/shop": "worktree on t3/one-2",
+        "{worktrees}/talia-tasks-record-FXtFfj/t3-one-2-{hash}/shop/app.txt": "file"
+      },
+      "branches": {
+        "{root}/shop": [
+          "main",
+          "t3/one-2"
+        ],
+        "{root}/lib": [
+          "main",
+          "t3/one",
+          "t3/one-2"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "worktree": {
+          "path": "{worktrees}/talia-tasks-record-FXtFfj/t3-one-3-{hash}/shop",
+          "refName": "t3/one-3"
+        }
+      },
+      "tree": {
+        "{worktrees}/talia-tasks-record-FXtFfj": "folder",
+        "{worktrees}/talia-tasks-record-FXtFfj/t3-one-2-{hash}": "folder",
+        "{worktrees}/talia-tasks-record-FXtFfj/t3-one-2-{hash}/lib": "worktree on t3/one-2",
+        "{worktrees}/talia-tasks-record-FXtFfj/t3-one-2-{hash}/lib/lib.txt": "file",
+        "{worktrees}/talia-tasks-record-FXtFfj/t3-one-2-{hash}/shop": "worktree on t3/one-2",
+        "{worktrees}/talia-tasks-record-FXtFfj/t3-one-2-{hash}/shop/app.txt": "file",
+        "{worktrees}/talia-tasks-record-FXtFfj/t3-one-3-{hash}": "folder",
+        "{worktrees}/talia-tasks-record-FXtFfj/t3-one-3-{hash}/lib": "worktree on t3/one-3",
+        "{worktrees}/talia-tasks-record-FXtFfj/t3-one-3-{hash}/lib/lib.txt": "file",
+        "{worktrees}/talia-tasks-record-FXtFfj/t3-one-3-{hash}/shop": "worktree on t3/one-3",
+        "{worktrees}/talia-tasks-record-FXtFfj/t3-one-3-{hash}/shop/app.txt": "file"
+      },
+      "branches": {
+        "{root}/shop": [
+          "main",
+          "t3/one-2",
+          "t3/one-3"
+        ],
+        "{root}/lib": [
+          "main",
+          "t3/one",
+          "t3/one-2",
+          "t3/one-3"
+        ]
+      }
+    }
+  ],
+  "a name the project folder has": [
+    {
+      "error": "Could not create the worktrees: git branch failed",
+      "tree": {
+        "{worktrees}/talia-tasks-record-BphWpm": "folder"
+      },
+      "branches": {
+        "{root}/shop": [
+          "main",
+          "taken"
+        ],
+        "{root}/lib": [
+          "main"
+        ]
+      }
+    }
+  ],
+  "a failing hook takes everything back": [
+    {
+      "error": "Could not create the lib worktree: git worktree add failed",
+      "tree": {
+        "{worktrees}/talia-tasks-record-CL2J04": "folder"
+      },
+      "branches": {
+        "{root}/shop": [
+          "main"
+        ],
+        "{root}/lib": [
+          "main"
+        ]
+      }
+    }
+  ],
+  "a layout command of the project": [
+    {
+      "answer": {
+        "commands": [
+          {
+            "kind": "create",
+            "command": "mkdir -p \"$T3_WORKTREE_PROJECT_PATH\" && git -C api worktree add -q -b \"$T3_WORKTREE_BRANCH\" \"$T3_WORKTREE_PROJECT_PATH/api\"",
+            "approved": false
+          },
+          {
+            "kind": "remove",
+            "command": "echo gone > removed.txt",
+            "approved": false
+          }
+        ]
+      },
+      "tree": {},
+      "branches": {
+        "{root}/shop/api": [
+          "main"
+        ]
+      }
+    },
+    {
+      "error": "This project lays out its worktrees with its own command (worktreeLayout in t3.json), which nobody has approved as it is written now. Review and approve it in the web or desktop app, under Worktree layout in the project's settings or when starting a worktree thread there.",
+      "tree": {
+        "{worktrees}/shop": "folder"
+      },
+      "branches": {
+        "{root}/shop/api": [
+          "main"
+        ]
+      }
+    },
+    {
+      "answer": null,
+      "tree": {
+        "{worktrees}/shop": "folder"
+      },
+      "branches": {
+        "{root}/shop/api": [
+          "main"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "commands": [
+          {
+            "kind": "create",
+            "command": "mkdir -p \"$T3_WORKTREE_PROJECT_PATH\" && git -C api worktree add -q -b \"$T3_WORKTREE_BRANCH\" \"$T3_WORKTREE_PROJECT_PATH/api\"",
+            "approved": true
+          },
+          {
+            "kind": "remove",
+            "command": "echo gone > removed.txt",
+            "approved": true
+          }
+        ]
+      },
+      "tree": {
+        "{worktrees}/shop": "folder"
+      },
+      "branches": {
+        "{root}/shop/api": [
+          "main"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "worktree": {
+          "path": "{worktrees}/shop/laid-{hash}",
+          "refName": "laid"
+        }
+      },
+      "tree": {
+        "{worktrees}/shop": "folder",
+        "{worktrees}/shop/laid-{hash}": "folder",
+        "{worktrees}/shop/laid-{hash}/api": "worktree on laid",
+        "{worktrees}/shop/laid-{hash}/api/api.txt": "file"
+      },
+      "branches": {
+        "{root}/shop/api": [
+          "laid",
+          "main"
+        ]
+      }
+    },
+    {
+      "tree": {
+        "{worktrees}/shop": "folder"
+      },
+      "branches": {
+        "{root}/shop/api": [
+          "laid",
+          "main"
+        ]
+      }
+    },
+    {
+      "answer": "gone\n",
+      "tree": {
+        "{worktrees}/shop": "folder"
+      },
+      "branches": {
+        "{root}/shop/api": [
+          "laid",
+          "main"
+        ]
+      }
+    }
+  ]
+}

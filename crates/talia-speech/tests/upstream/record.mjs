@@ -209,6 +209,16 @@ post("acceleration read only", "/api/voice/acceleration", json({ acceleration: "
 post("prepare, operate only", "/api/voice/models/prepare", null, { operateOnly: true });
 post("prepare local, operate only", "/api/voice/synthesis/local/prepare", json({ model: "" }), { operateOnly: true });
 post("unload, operate only", "/api/voice/models/unload", null, { operateOnly: true });
+const CLEANUP = {
+  options: { speechCustomWords: [], speechPostProcessingPrompt: { mode: "default", customInstructions: "" } },
+  transcript: " \n ",
+  draft: { text: "", selection: { start: 0, end: 0 } },
+};
+post("clean up nothing", "/api/voice/post-process", json(CLEANUP));
+post("clean up without a draft", "/api/voice/post-process", json({ ...CLEANUP, draft: undefined }));
+post("clean up in an unknown mode", "/api/voice/post-process", json({ ...CLEANUP, options: { ...CLEANUP.options, speechPostProcessingPrompt: { mode: "other", customInstructions: "" } } }));
+post("clean up with a null cue", "/api/voice/post-process", json({ ...CLEANUP, options: { ...CLEANUP.options, speechCorrectionWord: null } }));
+post("clean up read only", "/api/voice/post-process", json(CLEANUP), { readOnly: true });
 
 const { cloudSteps } = await import("./record-cloud.mjs").then((module) =>
   module.cloud({ json, binary, upload, OPTIONS, SILENCE, SYNTHESIS }),

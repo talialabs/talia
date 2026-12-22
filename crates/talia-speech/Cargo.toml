@@ -28,6 +28,7 @@ talia-contracts = { path = "../talia-contracts" }
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
 talia-prims = { path = "../talia-prims" }
+tempfile.workspace = true
 tokio.workspace = true
 tower-service.workspace = true
 tracing.workspace = true
@@ -37,7 +38,6 @@ url.workspace = true
 anyhow.workspace = true
 async-trait.workspace = true
 futures-util.workspace = true
-tempfile.workspace = true
 tokio-tungstenite.workspace = true
 tokio-util.workspace = true
 talia-kernel = { path = "../talia-kernel", features = ["testing"] }

@@ -2,13 +2,13 @@
 //! and what can be done to it.
 
 use std::collections::{HashMap, VecDeque};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use serde_json::{Value, json};
 use talia_prims::{Clock, UuidSource, timeout};
-use tokio::sync::mpsc;
+use tokio::sync::{Notify, OnceCell, mpsc, watch};
 use tokio_util::sync::CancellationToken;
 
 use super::control::Control;
@@ -20,6 +20,7 @@ use crate::chrome;
 use crate::chrome::launch::Running;
 use crate::model::{ColorScheme, NavStatus, Snapshot, Viewport};
 use crate::sessions::{Sessions, Status};
+use crate::tools::broker::HostError;
 
 /// A fill viewport nobody has measured (`UNATTACHED_FILL_VIEWPORT`).
 pub const UNATTACHED_SIZE: (u32, u32) = (1280, 800);
@@ -33,6 +34,21 @@ const TITLE_WORLD: &str = "talia-preview-title";
 const TITLE_BINDING: &str = "__taliaPreviewTitleChanged";
 /// Upstream's `titleChange.raw.js`.
 const TITLE_CHANGE: &str = include_str!("../../data/title_change.js");
+/// How many steps of documents loading a tab remembers.
+const MARK_LIMIT: usize = 256;
+/// How long a page may take to answer before its script counts as stuck.
+const PROBE: Duration = Duration::from_secs(1);
+/// The longest result an agent's script may have.
+const MAX_EVALUATION_BYTES: usize = 64_000;
+
+/// What came of sending a page to an address.
+#[derive(Clone, Debug, Default)]
+pub struct Navigated {
+    /// The document it asked for; none within one.
+    pub loader: Option<String>,
+    /// The browser's word for why there is no page.
+    pub error: Option<String>,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Dialog {
@@ -82,6 +98,8 @@ struct State {
     network: VecDeque<NetworkEntry>,
     /// Method and address of requests under way.
     requests: HashMap<String, (String, String)>,
+    /// How far the main frame's documents got, by their loader.
+    marks: VecDeque<(String, String)>,
 }
 
 /// A browser context of its own, disposed with the last of its pages.
@@ -106,6 +124,8 @@ pub struct Place {
     pub context: Option<Arc<Context>>,
     /// A page that is there already: a pop-up.
     pub target: Option<String>,
+    /// Its place in the order tabs were made.
+    pub created: u64,
 }
 
 pub struct Tab {
@@ -124,6 +144,14 @@ pub struct Tab {
     state: Mutex<State>,
     /// Cancelled when the tab closes.
     pub(crate) gone: CancellationToken,
+    pub(crate) created: u64,
+    /// When an agent last used it, in milliseconds.
+    used_at: AtomicI64,
+    initial_url: Option<String>,
+    initial: OnceCell<Result<Navigated, String>>,
+    /// Told when a document gets further.
+    changed: watch::Sender<()>,
+    viewer_came: Notify,
 }
 
 fn push_bounded<T>(queue: &mut VecDeque<T>, entry: T) {
@@ -227,6 +255,7 @@ impl Tab {
             .unwrap_or_default()
             .to_owned();
         let events = connection.events(&session);
+        let now = clock.now_millis();
         let tab = Arc::new(Self {
             thread_id: snapshot.thread_id.clone(),
             tab_id: snapshot.tab_id.clone(),
@@ -245,6 +274,15 @@ impl Tab {
                 ..State::default()
             }),
             gone: CancellationToken::new(),
+            created: place.created,
+            used_at: AtomicI64::new(now),
+            initial_url: match &snapshot.nav_status {
+                NavStatus::Loading { url, .. } if !popup => Some(url.clone()),
+                _ => None,
+            },
+            initial: OnceCell::new(),
+            changed: watch::Sender::new(()),
+            viewer_came: Notify::new(),
         });
         if let Err(error) = tab.set_up(snapshot).await {
             tab.close().await;
@@ -254,10 +292,10 @@ impl Tab {
         if popup {
             // It loads on its own, and may have done so before it was heard.
             tab.catch_up().await;
-        } else if let NavStatus::Loading { url, .. } = &snapshot.nav_status {
-            let (tab, url) = (Arc::clone(&tab), url.clone());
+        } else {
+            let loading = Arc::clone(&tab);
             tokio::spawn(async move {
-                if let Err(error) = tab.navigate(&url).await {
+                if let Err(error) = loading.initial_load().await {
                     tracing::debug!(%error, "a preview tab could not be sent to its address");
                 }
             });
@@ -297,6 +335,8 @@ impl Tab {
         ] {
             self.call(domain, json!({})).await?;
         }
+        self.call("Page.setLifecycleEventsEnabled", json!({ "enabled": true }))
+            .await?;
         let tree = self.call("Page.getFrameTree", json!({})).await?;
         let frame = &tree["frameTree"]["frame"];
         {
@@ -428,10 +468,194 @@ impl Tab {
         Ok(())
     }
 
-    pub(crate) async fn navigate(&self, url: &str) -> Result<(), CdpError> {
-        self.call("Page.navigate", json!({ "url": url }))
+    pub(crate) async fn navigate(&self, url: &str) -> Result<Navigated, CdpError> {
+        let answer = self.call("Page.navigate", json!({ "url": url })).await?;
+        let text = |key: &str| {
+            answer[key]
+                .as_str()
+                .filter(|text| !text.is_empty())
+                .map(str::to_owned)
+        };
+        Ok(Navigated {
+            loader: text("loaderId"),
+            error: text("errorText"),
+        })
+    }
+
+    /// The load of the address the session opened with, which is begun once.
+    pub(crate) async fn initial_load(&self) -> Result<Navigated, String> {
+        let load = || async {
+            match &self.initial_url {
+                Some(url) => self.navigate(url).await.map_err(|error| error.to_string()),
+                None => Ok(Navigated::default()),
+            }
+        };
+        self.initial.get_or_init(load).await.clone()
+    }
+
+    /// Waits until the document of `loader`, or one that replaced it, got to
+    /// `stage` (`DOMContentLoaded` or `load`). No longer than `limit`.
+    pub(crate) async fn wait_for(&self, loader: Option<&str>, stage: &str, limit: Duration) {
+        let Some(loader) = loader else { return };
+        let mut changes = self.changed.subscribe();
+        let reached = async {
+            loop {
+                {
+                    let state = self.lock();
+                    let from = state.marks.iter().position(|(seen, _)| seen == loader);
+                    if let Some(from) = from
+                        && (state.load_error.is_some()
+                            || state.marks.iter().skip(from).any(|(_, name)| name == stage))
+                    {
+                        return;
+                    }
+                }
+                if changes.changed().await.is_err() {
+                    return;
+                }
+            }
+        };
+        tokio::select! {
+            _ = timeout(&*self.clock, limit, reached) => {}
+            () = self.gone.cancelled() => {}
+        }
+    }
+
+    /// Waits until the browser's error page is up, after a failed navigation.
+    pub(crate) async fn wait_for_error_page(&self, limit: Duration) {
+        let mut changes = self.changed.subscribe();
+        let up = async {
+            while !self.url().starts_with("chrome-error://") {
+                if changes.changed().await.is_err() {
+                    return;
+                }
+            }
+        };
+        tokio::select! {
+            _ = timeout(&*self.clock, limit, up) => {}
+            () = self.gone.cancelled() => {}
+        }
+    }
+
+    fn terminate_script(self: &Arc<Self>) {
+        // Not waited for: a renderer held by something else may never answer.
+        let tab = Arc::clone(self);
+        tokio::spawn(async move {
+            let _ = tab.call("Runtime.terminateExecution", json!({})).await;
+        });
+    }
+
+    /// Stops a script that holds the page, before the page is sent elsewhere.
+    pub(crate) async fn leave_busy_page(self: &Arc<Self>, budget: Duration) {
+        if self.lock().dialog.is_some() {
+            return;
+        }
+        let probe = self.call("Runtime.evaluate", json!({ "expression": "0" }));
+        if timeout(&*self.clock, budget.min(PROBE), probe)
             .await
-            .map(drop)
+            .is_none()
+        {
+            self.terminate_script();
+        }
+    }
+
+    /// Runs a script of an agent's.
+    pub(crate) async fn evaluate(
+        self: &Arc<Self>,
+        expression: &str,
+        await_promise: bool,
+        limit_ms: u64,
+    ) -> Result<Value, HostError> {
+        let params = json!({
+            "expression": expression,
+            "awaitPromise": await_promise,
+            "returnByValue": true,
+        });
+        let run = async {
+            let classic = self.call("Runtime.evaluate", params.clone()).await?;
+            let failure = &classic["exceptionDetails"];
+            // What the parser rejects ran nothing. The console's mode allows
+            // `await` at the top level.
+            let unparsed = failure["exception"]["className"] == "SyntaxError"
+                && failure.get("scriptId").is_some()
+                && failure.get("stackTrace").is_none();
+            if unparsed && expression.contains("await") {
+                let mut again = params.clone();
+                again["replMode"] = true.into();
+                self.call("Runtime.evaluate", again).await
+            } else {
+                Ok(classic)
+            }
+        };
+        let answered = timeout(&*self.clock, Duration::from_millis(limit_ms), run).await;
+        let Some(answered) = answered else {
+            self.terminate_script();
+            return Err(HostError {
+                tag: "PreviewAutomationTimeoutError".to_owned(),
+                message: format!("Evaluation did not finish within {limit_ms}ms and was stopped."),
+                detail: None,
+            });
+        };
+        let answered = answered.map_err(HostError::execution)?;
+        if let Some(failure) = answered.get("exceptionDetails") {
+            let described = failure["exception"]["description"]
+                .as_str()
+                .or_else(|| failure["text"].as_str());
+            return Err(HostError::execution(described.unwrap_or_default()));
+        }
+        let result = &answered["result"];
+        let value = match result.get("value") {
+            Some(value) => value.clone(),
+            None => result.get("description").cloned().unwrap_or(Value::Null),
+        };
+        let size = talia_json::stringify(&value).len();
+        if size > MAX_EVALUATION_BYTES {
+            return Err(HostError::too_large(
+                format!("Evaluation result is {size} bytes; the limit is {MAX_EVALUATION_BYTES}."),
+                MAX_EVALUATION_BYTES,
+            ));
+        }
+        Ok(value)
+    }
+
+    /// The address of the main frame.
+    pub(crate) fn url(&self) -> String {
+        self.lock().url.clone()
+    }
+
+    pub(crate) fn is_loading(&self) -> bool {
+        self.lock().loading
+    }
+
+    /// Why the tab shows the browser's error page, if it does.
+    pub(crate) fn load_error(&self) -> Option<NavStatus> {
+        let state = self.lock();
+        state
+            .url
+            .starts_with("chrome-error://")
+            .then(|| state.load_error.clone())
+            .flatten()
+    }
+
+    pub(crate) fn setting(&self) -> Viewport {
+        self.lock().setting.clone()
+    }
+
+    pub(crate) fn used_at(&self) -> i64 {
+        self.used_at.load(Ordering::Relaxed)
+    }
+
+    pub(crate) fn mark_used(&self) {
+        self.used_at
+            .store(self.clock.now_millis(), Ordering::Relaxed);
+    }
+
+    /// Waits for somebody to watch the tab, no longer than `limit`.
+    pub(crate) async fn await_viewer(&self, limit: Duration) {
+        let came = self.viewer_came.notified();
+        if self.viewers().is_empty() {
+            let _ = timeout(&*self.clock, limit, came).await;
+        }
     }
 
     /// Back or forward one step, if there is one.
@@ -704,7 +928,24 @@ impl Tab {
                 };
                 push_bounded(&mut state.network, entry);
             }
-            "Network.loadingFailed" => self.request_failed(params).await,
+            "Page.lifecycleEvent" => {
+                {
+                    let mut state = self.lock();
+                    if params["frameId"].as_str() != Some(state.main_frame.as_str()) {
+                        return;
+                    }
+                    if state.marks.len() == MARK_LIMIT {
+                        state.marks.pop_front();
+                    }
+                    let text = |key: &str| params[key].as_str().unwrap_or_default().to_owned();
+                    state.marks.push_back((text("loaderId"), text("name")));
+                }
+                self.changed.send_replace(());
+            }
+            "Network.loadingFailed" => {
+                self.request_failed(params).await;
+                self.changed.send_replace(());
+            }
             "Network.loadingFinished" => {
                 let request = params["requestId"].as_str().unwrap_or_default();
                 self.lock().requests.remove(request);
@@ -864,6 +1105,7 @@ impl Tab {
 
     pub(crate) fn add_viewer(&self, viewer: Arc<Viewer>) {
         self.lock().viewers.push(viewer);
+        self.viewer_came.notify_waiters();
     }
 
     pub(crate) fn remove_viewer(&self, id: &str) {
