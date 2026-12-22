@@ -18,11 +18,9 @@ import { UPSTREAM } from "../../../parity/lib/upstream.mjs";
 import { createProject, createThread, eventOf, sendMessage, SHELL, synchronized, threadPayload, turnEnds, watchThread } from "../../../parity/scenarios/shared/flows.mjs";
 
 const run = (name) => import(`../../../parity/lib/run/${name}.mjs`);
-const { readIgnored } = await run("compare");
 const { createRoot, createSandbox, removeRoot } = await run("sandbox");
 const { killEverything } = await run("server");
 const { runSide } = await run("side");
-const { judge } = await run("verdict");
 
 const [talia, prune, ...flags] = process.argv.slice(2).map((arg) => (arg.startsWith("--") ? arg : resolve(arg)));
 const serve = "serve --port {port} --host 127.0.0.1 --base-dir {base_dir} {project}";
@@ -66,7 +64,8 @@ const copy = (origin, name) => {
   const sandbox = createSandbox(root, name);
   rmSync(sandbox.base, { recursive: true });
   cpSync(origin.base, sandbox.base, { recursive: true });
-  sandbox.env.HOME = origin.home;
+  // The agents' own sessions lie in the home: each copy goes on with its own.
+  cpSync(origin.home, sandbox.home, { recursive: true });
   return sandbox;
 };
 
@@ -110,7 +109,8 @@ const say = async (t, watched, threadId, name, text) => {
   return { status: ended.event.payload.status, answer: items.filter((item) => item.type === "assistant_message").map((item) => item.text).join("\n") };
 };
 
-const NAMES = ["long", "fork", "rewound", "archived", "agent", "imported", "open"];
+/** All but `open` say nothing new when a server starts. */
+const QUIET = ["long", "fork", "rewound", "archived", "agent", "imported"];
 const home = {
   title: "a home",
   async run(t) {
@@ -178,25 +178,39 @@ const rowsOf = (db) => {
 };
 const count = (db, sql) => Object.values(db.prepare(sql).get())[0];
 
-const read = {
+/** What a person sees, to the letter: both servers read copies of one home. */
+const reading = (shown) => ({
   title: "the threads",
   async run(t) {
     await t.connect();
-    await t.settle(1500);
+    // The turn that was cut goes on by itself, in both.
+    let open;
+    for (let tries = 0; tries < 60; tries += 1) {
+      open = await projection(t, t.id("open"));
+      if (open.runs.length > 2 && !open.runs.some((entry) => ["queued", "preparing", "starting", "running", "waiting"].includes(entry.status))) break;
+      await t.settle(1000);
+    }
+    shown["the turn that was cut"] = [
+      open.runs.map((entry) => entry.status),
+      open.turnItems.map((item) => [item.type, item.status, item.text ?? null]),
+    ];
     const shell = await t.subscribe("shell", "orchestration.subscribeShell", SHELL);
     await shell.waitFor(synchronized, "synchronized");
-    await shell.waitFor((item) => item.resolvedRepositoryIdentityRoots, "the projects' repositories");
+    const { snapshot } = shell.items.find((item) => item.kind === "snapshot");
+    shown["the list"] = snapshot.threads.filter((thread) => thread.id !== t.id("open"));
     await shell.close();
-    for (const name of NAMES) {
+    const archived = (await t.call("archived", "orchestration.getArchivedShellSnapshot", {})).value;
+    shown["the archived threads"] = archived.threads;
+    for (const name of QUIET) {
       const threadId = t.id(name);
       const thread = await t.subscribe(`thread ${name}`, "orchestration.subscribeThread", threadPayload(threadId));
       await thread.waitFor(synchronized, "synchronized");
+      shown[`the thread ${name}`] = thread.items;
       await thread.close();
-      await t.call(`projection of ${name}`, "orchestration.getThreadProjection", { threadId });
+      shown[`all of ${name}`] = await projection(t, threadId);
     }
-    await t.call("archived shells", "orchestration.getArchivedShellSnapshot", {});
   },
-};
+});
 
 const seen = {};
 const goOn = {
@@ -232,6 +246,7 @@ const goOn = {
     seen["undo to an old turn"] = undone.runs.filter((entry) => entry.status !== "rolled_back").length === 2 ? "ok" : JSON.stringify(undone.runs.map((entry) => entry.status));
     seen["and on from there"] = (await say(t, watched, long, "after-undo", "PARITY RECALL")).status === "completed" ? "ok" : "not completed";
     await watched.close();
+    const once = await projection(t, long);
     await t.dispatch("send again", {
       type: "message.dispatch",
       commandId: t.id("send-long-1"),
@@ -244,8 +259,8 @@ const goOn = {
       dispatchMode: { type: "queue_after_active" },
     });
     await t.settle(1000);
-    const after = await projection(t, long);
-    seen["a command that comes twice"] = after.runs.length === undone.runs.length + 1 ? "ok" : `${after.runs.length} runs after ${undone.runs.length}`;
+    const twice = await projection(t, long);
+    seen["a command that comes twice"] = JSON.stringify(once) === JSON.stringify(twice) ? "ok" : `${once.runs.length} runs, then ${twice.runs.length}`;
   },
 };
 
@@ -284,16 +299,15 @@ try {
   }
   check("most of the events are gone", gone > total / 2, `${gone} of ${total}`);
 
-  const before = await play(read, untouched, TALIA_SERVER);
-  const wanted = (step) => /^(shell|thread|projection|archived)/.test(step.label);
-  const compare = (what, side) => {
-    for (const each of [before, side]) {
-      const { items } = each.records.find((record) => record.label === "shell").value;
-      items.sort((x, y) => (x.kind === "synchronized") - (y.kind === "synchronized"));
-    }
-    for (const step of judge(before, side, readIgnored()).filter(wanted)) check(`${what}, ${step.label}: as before`, step.status === "pass", step.detail);
-  };
-  compare("talia", await play(read, copy(ours, "ours-read"), TALIA_SERVER));
+  const [before, after] = [{}, {}];
+  await play(reading(before), untouched, TALIA_SERVER);
+  await play(reading(after), copy(ours, "ours-read"), TALIA_SERVER);
+  for (const [what, shown] of Object.entries(before)) {
+    const [a, b] = [shown, after[what]].map((value) => JSON.stringify(value));
+    let at = 0;
+    while (at < a.length && a[at] === b?.[at]) at += 1;
+    check(`${what}: as before (${a.length} characters)`, a === b && a.length > 100, `${a.slice(Math.max(0, at - 80), at + 120)}\n      now ${b?.slice(Math.max(0, at - 80), at + 120)}`);
+  }
 
   await play(goOn, ours, TALIA_SERVER);
   for (const [what, found] of Object.entries(seen)) check(what, found === (what.startsWith("back in") ? "snapshot" : "ok"), found);
