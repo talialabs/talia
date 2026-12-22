@@ -3893,6 +3893,7 @@ dependencies = [
  "base64",
  "flate2",
  "futures-util",
+ "hyper",
  "regex",
  "rustix",
  "serde",
