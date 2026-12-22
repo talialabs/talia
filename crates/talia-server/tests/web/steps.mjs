@@ -729,10 +729,76 @@ async function deleteWithWorktree(walk) {
   // Looked for at once: the message goes away by itself, on a slow machine before the app has settled.
   await question.getByRole("button", { name: /^(Confirm|Delete)/ }).click();
   await page.getByText("Failed to delete worktree", { exact: true }).waitFor();
-  await page.getByText(/it has changes that are not committed/).waitFor();
+  await page.getByText(/Could not remove \S+ The worktree has changes that are not committed/).waitFor();
   await shoot("worktree-kept-with-its-changes");
   await settle();
   assert.equal(readFileSync(join(changed, "parity.txt"), "utf8"), "parity\n", "the agent's file is still there");
+}
+
+/**
+ * Nothing is cleaned up until a rule is on. Then what deleted threads left goes,
+ * but not with changes nobody has seen, and the page says why.
+ */
+async function storageCleanup(walk) {
+  const { page, settle, shoot } = walk;
+  const isGone = (folder) => () => !existsSync(folder);
+  const inUse = await inNewWorktree(walk, "Hello from a worktree in use", HELLO);
+  const itsThread = page.url();
+  const left = await inNewWorktree(walk, "Hello from a worktree to be left", HELLO);
+  await deleteThread(walk);
+  await answerWorktreeToo(walk, "Cancel");
+  const changed = await inNewWorktree(walk, "PARITY WRITE a file and leave it", "Wrote parity.txt.");
+  await deleteThread(walk);
+  await answerWorktreeToo(walk, "Cancel");
+
+  await openSettings(walk, "Maintenance");
+  const deleteNow = page.getByRole("button", { name: "Delete now", exact: true });
+  await deleteNow.waitFor();
+  await settle();
+  assert.ok(await deleteNow.isDisabled(), "nothing to do without a rule");
+  assert.ok(existsSync(left), "no rule is on at first");
+  await shoot("cleanup-without-rules");
+  const to = (name) => page.getByRole("button", { name, exact: true }).click();
+  await to("Worktrees");
+  const rule = page.getByRole("switch", { name: "Delete worktrees with deleted threads" });
+  await rule.click();
+  await waitUntil(isGone(left), "the worktree of a deleted thread to go by itself");
+  await settle();
+  await shoot("cleanup-rule");
+  await to("Maintenance");
+  await deleteNow.click();
+  await settle(800);
+  await page.getByRole("button", { name: /^Last run/ }).click();
+  await page.getByText(/^Has uncommitted changes/).waitFor();
+  await page.getByText(changed, { exact: true }).scrollIntoViewIfNeeded();
+  await settle();
+  await shoot("cleanup-kept");
+  assert.equal(readFileSync(join(changed, "parity.txt"), "utf8"), "parity\n", "the agent's file is still there");
+
+  rmSync(join(changed, "parity.txt"));
+  await deleteNow.click();
+  await page.getByText("Thread was deleted", { exact: true }).waitFor();
+  assert.ok(!existsSync(changed), "without the file the folder goes");
+  assert.ok(existsSync(join(inUse, "README.md")), "the one in use stays");
+  await page.getByText("Thread was deleted", { exact: true }).scrollIntoViewIfNeeded();
+  await settle();
+  await shoot("cleanup-removed");
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+
+  await page.goto(itsThread);
+  await said(page, HELLO).waitFor();
+  await settle();
+  await deleteThread(walk);
+  const question = page.getByRole("alertdialog").filter({ hasText: WORKTREE_TOO });
+  if (await question.count()) await answerWorktreeToo(walk, "Cancel");
+  await waitUntil(isGone(inUse), "the worktree to go after its thread, without being asked for");
+
+  await openSettings(walk, "Worktrees");
+  await rule.click();
+  await settle();
+  // The page behind it has no thread any more.
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await settle();
 }
 
 /** What is not committed after a turn, down to the line. */
@@ -1905,6 +1971,7 @@ const STEPS = [
   { name: "undo, with and without files", run: undo, needs: ["add a project"] },
   { name: "a new worktree", run: worktree, needs: ["add a project"] },
   { name: "a thread deleted with its worktree", run: deleteWithWorktree, needs: ["add a project"] },
+  { name: "worktrees that a rule cleans up", run: storageCleanup, needs: ["add a project"] },
   { name: "a terminal", run: terminal, needs: ["add a project"] },
   { name: "a review of the changes", run: review, needs: ["add a project"] },
   { name: "a commit from the git menu", run: commit, needs: ["add a project"] },

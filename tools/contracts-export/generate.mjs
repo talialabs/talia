@@ -242,6 +242,13 @@ function acceptsNull(schema, guard = 0) {
   return schema.type === "null";
 }
 
+/** Whether the schema is a name for `Option<…>`: its definition is a nullable union. */
+function namesOption(schema, guard = 0) {
+  if (!isRef(schema) || guard >= 64) return false;
+  const def = defs[refName(schema)];
+  return def["x-talia-option"] === undefined && (splitNull(def).nullable || namesOption(def, guard + 1));
+}
+
 function integerType(schema) {
   const minimum = Math.max(schema.minimum ?? -Infinity, schema.exclusiveMinimum ?? -Infinity);
   return minimum >= 0 ? "u64" : "i64";
@@ -450,6 +457,10 @@ function structFields(name, def) {
       const undefinedOnly = !nullable && schema["x-talia-undefined-or"] === true && !acceptsNull(inner);
       type = `Option<Option<${type}>>`;
       attributes.push("default", `skip_serializing_if = ${undefinedOnly ? `"${current.root}::stored::skip_undefined"` : '"Option::is_none"'}`, `with = "${current.root}::serde_util::double_option"`);
+    } else if (namesOption(inner)) {
+      // The same for a type that has the null itself: its name is an `Option` already.
+      type = `Option<${type}>`;
+      attributes.push("default", `skip_serializing_if = "Option::is_none"`, `with = "${current.root}::serde_util::double_option"`);
     } else {
       type = `Option<${type}>`;
       attributes.push("default", `skip_serializing_if = "Option::is_none"`);

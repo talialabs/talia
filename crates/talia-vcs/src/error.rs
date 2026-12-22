@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 use talia_app::RpcError;
-use talia_contracts::lit;
+use talia_contracts::{AuthEnvironmentScope, EnvironmentAuthorizationError, lit};
 use talia_contracts_rpc::{GitCommandError, GitCommandFailureReason, GitManagerError};
 
 /// Upstream's `GitManagerServiceError`, as far as this crate raises it.
@@ -12,6 +12,9 @@ pub enum VcsError {
     Command(Box<GitCommandError>),
     #[error("Git manager failed in {}: {}", .0.operation, .0.detail)]
     Manager(Box<GitManagerError>),
+    /// talia's own refusal to remove a worktree, as the sentence for the user.
+    #[error("{0}")]
+    Kept(String),
     #[error("The Git operation was cancelled.")]
     Cancelled,
 }
@@ -66,7 +69,7 @@ impl VcsError {
         match &mut self {
             Self::Command(error) => error.cause = Some(Some(defect)),
             Self::Manager(error) => error.cause = Some(Some(defect)),
-            Self::Cancelled => {}
+            Self::Kept(_) | Self::Cancelled => {}
         }
         self
     }
@@ -129,6 +132,17 @@ impl VcsError {
         let value = match self {
             Self::Command(error) => serde_json::to_value(error),
             Self::Manager(error) => serde_json::to_value(error),
+            // The app shows `Could not remove <folder>. <message>` and cuts it
+            // off after four lines. The message of a `GitCommandError` starts with
+            // the operation and the whole path, which leaves no room for the
+            // reason. This is the only other error the method has, and the app
+            // does nothing with it but show its message.
+            Self::Kept(message) => serde_json::to_value(EnvironmentAuthorizationError {
+                tag: lit::EnvironmentAuthorizationError,
+                message,
+                required_scope: AuthEnvironmentScope::SourceControlWrite,
+                required_permission: None,
+            }),
             Self::Cancelled => return Err(RpcError::Interrupted),
         };
         value.map_err(|error| RpcError::Die(error.to_string()))
