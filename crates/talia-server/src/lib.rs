@@ -15,6 +15,7 @@ mod run;
 mod runtime_state;
 pub mod shell;
 mod test_session;
+mod tracefile;
 pub mod version;
 mod watch;
 mod ws;

@@ -2034,7 +2034,6 @@ const UNANSWERED = {
   // Comes from a thread an earlier step left open behind the settings.
   "workspace.taskFolder": "no task folders, which is right for a plain project",
   "provider.install.subscribe": "nothing is installed from here: idle",
-  "server.getTraceDiagnostics": "its error field says that no trace files are written",
   "preview.reportProfiles": "the names of a client's browser profiles, which only agents' tools read",
 };
 
@@ -2043,6 +2042,13 @@ const LOADING =
   /\b(Loading|Checking|Discovering|Collecting|Fetching|Scanning|Connecting|Detecting)\b[^|]{0,60}(…|\.\.\.)|\bWaiting for\b|^(\.\.\.|…)$/;
 const BROKEN =
   /\w+\.\w+ is not available on this server yet|Defect|SchemaError|_tag|\[object |\bundefined\b|\bNaN\b|An error occurred|went wrong|Unknown request|Failed to|Could not/;
+
+/** What the calls that failed said, from the server's trace file. */
+function tracedFailures(sandbox) {
+  const file = join(sandbox.base, "userdata", "logs", "server.trace.ndjson");
+  const records = readFileSync(file, "utf8").split("\n").filter(Boolean);
+  return records.map((line) => JSON.parse(line).exit).flatMap((exit) => (exit._tag === "Failure" ? [exit.cause] : []));
+}
 
 /**
  * Every page of the settings, with a second Claude account and MCP servers of
@@ -2083,8 +2089,11 @@ async function everySettingsPage(walk) {
     while (Date.now() - since < 30_000 && (await loading())) await delay(500);
     if (Date.now() - since > 500) detail(`${name}: was loading for ${Date.now() - since} ms after it was quiet`);
     const body = (await shown.allInnerTexts()).join("\n");
+    // The diagnostics page quotes what failed, as the trace file says it.
+    const quoted = name === "diagnostics" ? tracedFailures(sandbox) : [];
     for (const line of body.split("\n").map((line) => line.trim())) {
-      if (LOADING.test(line) || BROKEN.test(line)) wrong.push(`${name}: ${line.slice(0, 200)}`);
+      const broken = BROKEN.test(line) && !quoted.some((cause) => cause.includes(line));
+      if (LOADING.test(line) || broken) wrong.push(`${name}: ${line.slice(0, 200)}`);
     }
     const spinning = await spinners.count();
     if (spinning > 0) {
@@ -2103,6 +2112,8 @@ async function everySettingsPage(walk) {
   // The redesigned app has one page more.
   for (const name of walk.look === "redesign" ? [...SETTINGS, "layout"] : SETTINGS) {
     await visit(name);
+    // The calls made so far are in the server's trace file, which the page reads.
+    if (name === "diagnostics") await page.getByText(/ws\.rpc\./).first().waitFor();
     await check(name);
     if (name === "tools") {
       await page.getByText("walk-server").first().waitFor();

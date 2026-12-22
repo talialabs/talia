@@ -15,9 +15,11 @@ The environment and home are handed in (`Machine`), so tests use a temporary one
   state is on.
 - `server.getDatabaseStorage`, with the `databaseStorage` capability. The app only
   speaks up for a database that cannot shrink by itself, and talia's can.
-- The trace section of the diagnostics page as a placeholder: what upstream says
-  when it has no trace files, with talia's own reason in the error fields. The
-  resource monitor and `server.signalProcess` are `talia-telemetry`'s.
+- `server.getTraceDiagnostics` (`traces.rs`, a port of `TraceDiagnostics.ts`):
+  what `logs/server.trace.ndjson` and its ten backups add up to.
+  `tests/upstream/make-traces.mjs` records upstream's answer for made-up files,
+  an unreadable one and none. `talia-server` writes the files. The resource
+  monitor and `server.signalProcess` are `talia-telemetry`'s.
 - `guestShare.create` answers as upstream without T3 Connect: `disabled` while
   the Labs setting is off, else `connect_unavailable`.
 - What talia cannot do, in upstream's form (`unbuilt.rs`,
@@ -32,7 +34,8 @@ The environment and home are handed in (`Machine`), so tests use a temporary one
 
 - Guest links, on purpose: they live on the host T3 Connect serves, which talia
   does not have, so nothing of `apps/server/src/guest` is built.
-- Trace files, so the trace section is empty.
+- Trace records hold one span for each call and no log lines, so the page's
+  warnings and errors stay empty; upstream also traces what happens inside a call.
 - Linux only: elsewhere process diagnostics say so and host resources fail.
 - Only one disk is named.
 

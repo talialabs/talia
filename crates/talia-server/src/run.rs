@@ -22,6 +22,7 @@ use crate::methods::{self, MethodLog};
 use crate::options::{DEFAULT_PORT, Options, Port, create_folders};
 use crate::runtime_state::Published;
 use crate::test_session::TestSession;
+use crate::tracefile::Traces;
 use crate::ws::{self, Socket};
 use crate::{features::features, watch as intervals};
 
@@ -299,9 +300,13 @@ impl Running {
         } = assemble(&features, is_test)?;
         let start = std::mem::take(&mut app.start);
         let rpc = std::mem::take(&mut app.rpc);
+        let traces = Traces::open(&self.server.state_dir, self.env.clone())
+            .inspect_err(|error| tracing::warn!(%error, "could not open the trace file"))
+            .ok()
+            .map(Arc::new);
         let socket = Socket {
             methods: Arc::new(
-                methods::router(rpc, Arc::clone(&sessions), Arc::clone(&self.log))
+                methods::router(rpc, Arc::clone(&sessions), Arc::clone(&self.log), traces)
                     .map_err(Error::Methods)?,
             ),
             sessions,

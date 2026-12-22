@@ -1,0 +1,17 @@
+
+   
+not json
+[1,2]
+null
+17
+{}
+{"type":"effect-span","name":"","kind":"internal","traceId":"00000000000000000000000000000147","spanId":"0000000000000148","sampled":true,"startTimeUnixNano":"1780000003000000000","endTimeUnixNano":"1780000003001000000","durationMs":1,"attributes":{"rpc.method":""},"events":[],"links":[],"exit":{"_tag":"Success"}}
+{"type":"effect-span","name":"no.duration","kind":"internal","traceId":"00000000000000000000000000000149","spanId":"0000000000000150","sampled":true,"startTimeUnixNano":"1780000003000000000","endTimeUnixNano":"1780000003001000000","durationMs":"1","attributes":{"rpc.method":"no.duration"},"events":[],"links":[],"exit":{"_tag":"Success"}}
+{"type":"effect-span","name":"no.end","kind":"internal","traceId":"00000000000000000000000000000151","spanId":"0000000000000152","sampled":true,"startTimeUnixNano":"1780000003000000000","endTimeUnixNano":"later","durationMs":1,"attributes":{"rpc.method":"no.end"},"events":[],"links":[],"exit":{"_tag":"Success"}}
+{"type":"effect-span","name":"no.ids","kind":"internal","traceId":" ","spanId":"0000000000000154","sampled":true,"startTimeUnixNano":"1780000003000000000","endTimeUnixNano":"1780000003001000000","durationMs":1,"attributes":{"rpc.method":"no.ids"},"events":[],"links":[],"exit":{"_tag":"Success"}}
+{"type":"effect-span","name":"short.end","kind":"internal","traceId":"00000000000000000000000000000155","spanId":"0000000000000156","sampled":true,"startTimeUnixNano":"1","endTimeUnixNano":"999999","durationMs":1,"attributes":{"rpc.method":"short.end"},"events":[],"links":[],"exit":{"_tag":"Success"}}
+{"type":"effect-span","name":"long.end","kind":"internal","traceId":"00000000000000000000000000000157","spanId":"0000000000000158","sampled":true,"startTimeUnixNano":"1780000003020000000","endTimeUnixNano":"0000000001780000009999000000","durationMs":1,"attributes":{"rpc.method":"long.end"},"events":[],"links":[],"exit":{"_tag":"Success"}}
+{"type":"effect-span","name":"too.far","kind":"internal","traceId":"00000000000000000000000000000159","spanId":"0000000000000160","sampled":true,"startTimeUnixNano":"1780000003030000000","endTimeUnixNano":"9999999999999999999999999999999999999999","durationMs":1,"attributes":{"rpc.method":"too.far"},"events":[],"links":[],"exit":{"_tag":"Success"}}
+{"type":"effect-span","name":"no.start","kind":"internal","traceId":"00000000000000000000000000000161","spanId":"0000000000000162","sampled":true,"endTimeUnixNano":"1780000003041000000","durationMs":1,"attributes":{"rpc.method":"no.start"},"events":[],"links":[],"exit":{"_tag":"Success"}}
+{"type":"effect-span","name":"ws.rpc.server.getConfig","kind":"internal","traceId":"00000000000000000000000000000163","spanId":"0000000000000164","sampled":true,"startTimeUnixNano":"1780000003050000000","endTimeUnixNano":"1780000003057000000","durationMs":7,"attributes":{"rpc.method":"server.getConfig"},"events":[],"links":[],"exit":{"_tag":"Success"}}
+{"type":"effect-span","name":"trailing.return","kind":"internal","traceId":"00000000000000000000000000000165","spanId":"0000000000000166","sampled":true,"startTimeUnixNano":"1780000003060000000","endTimeUnixNano":"1780000003062000000","durationMs":2,"attributes":{"rpc.method":"trailing.return"},"events":[],"links":[],"exit":{"_tag":"Success"}}

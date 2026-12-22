@@ -15,11 +15,9 @@ not listed stay open and silent through `talia-app`.
 | --- | --- | --- |
 | `agentSessions.import` | no task | Refuses, truly. No account's history is imported; T3 Code's threads come with `talia import`. |
 | `preview.reportProfiles` | no task | True: accepted and dropped. |
-| `server.getTraceDiagnostics` | no task | Says that no trace files are written. |
 | `server.reclaimDatabaseSpace` | no task | Refuses with the reason. |
 
-The trace diagnostics and reclaim answers are registered by `talia-host`, the
-rest here. This crate also still registers `orchestration.subscribeShell`,
+The reclaim answer is registered by `talia-host`, the rest here. This crate also still registers `orchestration.subscribeShell`,
 `getArchivedShellSnapshot`, `getOlderSettledThreads`, `getThreadTitles`,
 `subscribeAuthAccess`, `server.getSettings` and `server.refreshProviders`;
 features answer all of those.
