@@ -10,13 +10,14 @@ use talia_git::{GitDriver, GitSettings};
 use talia_kernel::{
     BranchPullRequests, Cause, Dispatcher, Env, ImportedWork, ManagedCeiling, Reads,
     ScriptTerminals, SettingsReader, SettleScripts, ThreadWorktrees, VcsStatusRefresh,
-    WorkspaceHolds, WorktreeLaunches, WorktreeRestore,
+    WorkspaceHolds, WorktreeCleanup, WorktreeLaunches, WorktreeRestore,
 };
 use talia_store::Store;
 
 use crate::actions::GitActionHost;
 use crate::broadcaster::Broadcaster;
 use crate::leases::Leases;
+use crate::neighbours::Neighbours;
 use crate::restore::Restores;
 use crate::rpc;
 use crate::settings::ServerPolicy;
@@ -43,6 +44,7 @@ pub(crate) struct Services {
     pub home: PathBuf,
     /// Worktrees that another server uses too.
     pub imported: Option<Arc<dyn ImportedWork>>,
+    pub neighbours: Neighbours,
 }
 
 /// Made at its first use: features get their services only after all have
@@ -85,7 +87,11 @@ impl Needs {
         let base = options.base_dir.clone();
         let restores = Restores::new(options.state_dir.join("pending-worktree-setup"));
         let home = self.environment.iter().find(|(name, _)| name == "HOME");
-        let home = home.map(|(_, home)| home.into()).unwrap_or_default();
+        let home: PathBuf = home.map(|(_, home)| home.into()).unwrap_or_default();
+        let mut variables = self.environment.iter();
+        let named = variables.find(|(name, _)| name == "T3CODE_HOME");
+        let named = named.map(|(_, folder)| folder.clone());
+        let neighbours = Neighbours::new(&home, named, &base);
         let mut git = GitSettings::new(self.environment.into_iter().collect());
         // A folder under the state directory never belongs to a repository
         // around it, say after `git init ~`.
@@ -119,6 +125,7 @@ impl Needs {
             worktrees: base.join("worktrees"),
             home,
             imported: self.imported.get().cloned(),
+            neighbours,
         }
     }
 }
@@ -168,6 +175,7 @@ impl Feature for VcsFeature {
         app.provides::<dyn WorkspaceHolds>(Arc::new(services.clone()));
         app.provides::<dyn WorktreeLaunches>(Arc::new(services.clone()));
         app.provides::<dyn WorktreeRestore>(Arc::new(services.clone()));
+        app.provides::<dyn WorktreeCleanup>(Arc::new(services.clone()));
         app.provides::<dyn GitActionHost>(Arc::new(services.clone()));
         app.provides::<dyn SettleScripts>(Arc::new(services.clone()));
         let worktrees = Worktrees::new(services.clone(), app.wants::<dyn Dispatcher>());

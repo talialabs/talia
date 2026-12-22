@@ -1,7 +1,10 @@
 //! What happens to a thread's terminals when its work is done: settling closes
 //! those nobody uses, and running programs keep a thread from being settled.
 
+use std::path::PathBuf;
 use std::sync::Arc;
+
+use talia_contracts_rpc::TerminalSessionStatus;
 
 use super::{Inner, Key, State, Terminals, is_running};
 use crate::process;
@@ -147,5 +150,30 @@ impl Terminals {
                 .any(|r| processes.running(r.pid, r.shell.as_deref()).is_some()),
             None => running.iter().any(|r| r.busy),
         }
+    }
+
+    /// Whether a terminal is open that was started in one of the folders or
+    /// inside one, whatever its shell does and wherever that is now.
+    pub async fn is_open_in(&self, folders: &[PathBuf]) -> bool {
+        use TerminalSessionStatus::{Running, Starting};
+        let places: Vec<String> = {
+            let state = self.0.state();
+            let sessions = state.sessions.values();
+            let open = sessions.filter(|it| matches!(it.status, Starting | Running));
+            open.flat_map(|session| {
+                let worktree = session.worktree_path.as_ref().map(ToString::to_string);
+                worktree.into_iter().chain([session.cwd.clone()])
+            })
+            .collect()
+        };
+        for place in places {
+            let real = tokio::fs::canonicalize(&place).await.ok();
+            let names = [Some(PathBuf::from(place)), real];
+            let is_in = |name: &PathBuf| folders.iter().any(|folder| name.starts_with(folder));
+            if names.iter().flatten().any(is_in) {
+                return true;
+            }
+        }
+        false
     }
 }
