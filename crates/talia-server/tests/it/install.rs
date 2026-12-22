@@ -325,3 +325,15 @@ fn only_a_commit_is_packed_and_never_over_what_is_installed() {
         assert!(said.contains("is installed"), "{said}");
     }
 }
+
+#[test]
+fn a_service_is_restarted_as_one() {
+    let home = Home::new();
+    let units = home.top().join(".config/systemd/user");
+    std::fs::create_dir_all(&units).unwrap();
+    std::fs::write(units.join("talia.service"), "").unwrap();
+    let said = home.installs(&package(&home.top(), "1111111"));
+    let restart = format!("{}/talia service restart\n", home.link().display());
+    assert!(said.ends_with(&restart), "{said}");
+    assert!(!said.contains("tmux"), "{said}");
+}

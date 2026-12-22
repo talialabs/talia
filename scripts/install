@@ -344,6 +344,11 @@ def install(package, home, home_given):
                 shutil.rmtree(old)
                 print(f"Removed {old}.")
 
+        unit = os.path.join(home, ".config", "systemd", "user", "talia.service")
+        if os.path.isfile(unit):
+            print("Nothing was restarted: the service goes on as it was. To use the new version:")
+            print(f"    {shlex.quote(app)} service restart")
+            return
         print("Nothing was restarted: a talia that runs goes on as it was. To use the new one, "
               "press Ctrl+C in its terminal (`tmux -L talia attach`) and start it again:")
         print(f"    {start}")

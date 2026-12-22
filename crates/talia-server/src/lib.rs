@@ -14,6 +14,7 @@ mod methods;
 pub mod options;
 mod run;
 mod runtime_state;
+pub mod service;
 pub mod shell;
 mod test_session;
 mod tracefile;

@@ -9,6 +9,7 @@ mod legacy;
 mod login_path;
 mod memory;
 mod server;
+mod service;
 mod sign_in;
 mod start_stop;
 mod token;
