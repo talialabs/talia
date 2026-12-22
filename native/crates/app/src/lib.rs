@@ -28,6 +28,7 @@ pub mod keys;
 pub mod kit;
 pub mod limits;
 pub mod look;
+pub mod mentions;
 pub mod new_thread;
 pub mod pairing;
 pub mod panel;
