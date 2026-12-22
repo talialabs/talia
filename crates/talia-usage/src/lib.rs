@@ -17,7 +17,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use base64::Engine as _;
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
-use talia_app::{Feature, Need, Registry, RpcError, RpcRequest, ServerOptions, Want};
+use talia_app::{
+    EnvironmentCapabilities, Feature, Need, Registry, RpcError, RpcRequest, ServerOptions, Want,
+};
 use talia_claude::settings as claude;
 use talia_contracts::{
     NonBlankString, ProviderDriverKind, ProviderInstanceId, ProviderUsageAccess, ServerSettings,
@@ -517,6 +519,8 @@ impl Feature for UsageFeature {
     }
 
     fn register(&self, app: &mut Registry) {
+        app.slot::<EnvironmentCapabilities>()
+            .announce(&["usagePriceOverrides", "usageModelAliases"]);
         let parts = self
             .parts
             .lock()
