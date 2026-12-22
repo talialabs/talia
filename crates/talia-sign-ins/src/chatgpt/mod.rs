@@ -7,10 +7,12 @@
 //! nowhere but to OpenAI and to the `codex` that runs with them. None of the
 //! types that hold one has a `Debug`.
 
+pub mod broker;
 mod callback;
 mod oauth;
 mod page;
 pub mod secrets;
+pub mod token;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};

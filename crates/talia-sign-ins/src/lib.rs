@@ -75,6 +75,8 @@ impl Feature for SignInsFeature {
             snapshots: app.wants::<dyn ProviderSnapshots>(),
             catalogs: app.wants::<Catalogs>(),
             runtimes: app.wants::<Runtimes>(),
+            // Now: an update can put another file in its place.
+            program: std::env::current_exe().unwrap_or_default(),
         };
         let feedback = Feedback {
             reads: needs.reads.clone(),

@@ -159,12 +159,12 @@ impl SettingsReader for Settings {
 }
 
 pub struct World {
-    clock: ManualClock,
-    folder: tempfile::TempDir,
+    pub clock: ManualClock,
+    pub folder: tempfile::TempDir,
     settings: Arc<Settings>,
     released: Arc<Released>,
     read_again: Arc<ReadAgain>,
-    sign_ins: Arc<SignIns>,
+    pub sign_ins: Arc<SignIns>,
 }
 
 fn settings(instances: &Value) -> Arc<ServerSettings> {
@@ -172,7 +172,7 @@ fn settings(instances: &Value) -> Arc<ServerSettings> {
 }
 
 impl World {
-    fn new(sessions: Vec<(&'static str, &'static str, &'static str)>) -> Self {
+    pub fn new(sessions: Vec<(&'static str, &'static str, &'static str)>) -> Self {
         let nowhere = Place {
             discovery: "http://127.0.0.1:9/".to_owned(),
             ..Place::default()
@@ -228,6 +228,7 @@ impl World {
                 random: Arc::new(SystemRandom),
                 environment_id: "here".to_owned(),
                 origin: "http://127.0.0.1:3773".to_owned(),
+                program: "/opt/talia".into(),
             },
         });
         let world = Self {

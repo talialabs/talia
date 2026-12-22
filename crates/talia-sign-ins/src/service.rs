@@ -17,6 +17,7 @@ use talia_antigravity::spawner::Leasing;
 use talia_antigravity::spawner::Marked;
 use talia_app::{Need, RpcError, RpcRequest, RpcSink, Streaming, Want};
 use talia_claude_cli::Spawner;
+use talia_codex::managed::Login;
 use talia_codex::settings::{NOT_YET, RUNS_MANAGED};
 use talia_contracts::OrchestrationV2ProviderSessionStatus as SessionStatus;
 use talia_kernel::{
@@ -32,8 +33,9 @@ use tokio_util::sync::CancellationToken;
 
 use crate::OnChanged;
 use crate::antigravity::{self, Agy};
+use crate::chatgpt::broker::{Access, Broker};
 use crate::chatgpt::secrets::{Folder, Memory, Secrets};
-use crate::chatgpt::{self, Account, ChatGptSignIn, Registration, Transferred};
+use crate::chatgpt::{self, Account, ChatGptSignIn, Registration, Transferred, token};
 use crate::claude::ClaudeSignIn;
 use crate::codex::{self, CodexSignIn};
 use crate::credits::{self, Redemptions};
@@ -71,6 +73,18 @@ pub struct ChatGpt {
     pub environment_id: String,
     /// The app on this server.
     pub origin: String,
+    /// This program, which `codex` runs for its tokens
+    /// ([`token::run`](chatgpt::token::run)).
+    pub program: PathBuf,
+}
+
+/// Where `codex` asks for tokens. It opens with the first account that is used.
+#[derive(Default)]
+enum Listening {
+    #[default]
+    NotYet,
+    Open(Broker),
+    Over,
 }
 
 const CODEX: &str = "codex";
@@ -149,6 +163,7 @@ pub struct SignIns {
     /// The logins that the server keeps, by instance. All that use one take it
     /// from here, so that they take turns.
     accounts: Mutex<BTreeMap<ProviderInstanceId, Arc<Account>>>,
+    broker: tokio::sync::Mutex<Listening>,
     redemptions: Redemptions,
     /// Held while a call starts to change credentials, of whichever instance.
     changing: tokio::sync::Mutex<()>,
@@ -161,6 +176,7 @@ impl SignIns {
             deps,
             controllers: Mutex::default(),
             accounts: Mutex::default(),
+            broker: tokio::sync::Mutex::default(),
             redemptions: Redemptions::default(),
             changing: tokio::sync::Mutex::new(()),
         })
@@ -276,6 +292,61 @@ impl SignIns {
             )
         });
         Arc::clone(account)
+    }
+
+    /// The path of the socket for tokens.
+    async fn token_endpoint(&self) -> std::io::Result<String> {
+        let mut broker = self.broker.lock().await;
+        match &*broker {
+            Listening::Open(broker) => return Ok(broker.endpoint().to_owned()),
+            Listening::Over => return Err(std::io::ErrorKind::BrokenPipe.into()),
+            Listening::NotYet => {}
+        }
+        let this = Weak::clone(&self.this);
+        let access: Access = Arc::new(move |id, key| {
+            let this = Weak::clone(&this);
+            Box::pin(async move {
+                let account = this.upgrade()?.chatgpt_account(&id);
+                let credentials = account.access(Some(key)).await.ok()?;
+                Some(credentials.access_token)
+            })
+        });
+        let ChatGpt {
+            environment_id,
+            random,
+            ..
+        } = &self.deps.chatgpt;
+        let parents = vec![std::env::temp_dir(), "/tmp".into()];
+        let env = self.deps.env.clone();
+        let opened = Broker::open(parents, environment_id.clone(), env, &**random, access).await?;
+        let endpoint = opened.endpoint().to_owned();
+        *broker = Listening::Open(opened);
+        Ok(endpoint)
+    }
+
+    /// With what `codex` runs for the account that the server keeps for `id`.
+    /// Its token is renewed first if it is about to end.
+    pub async fn codex_login(&self, id: &ProviderInstanceId) -> Result<Login, Refused> {
+        // Before the token: a renewal is of no use without it.
+        let endpoint = self.token_endpoint().await.map_err(|error| {
+            tracing::warn!(%error, "no socket for the tokens of ChatGPT accounts");
+            let detail =
+                "Could not prepare the private managed Codex token listener. Restart T3 and retry.";
+            refused("runtime", detail)
+        })?;
+        let key = self.chatgpt_account(id).access(None).await?.key();
+        let ChatGpt {
+            environment_id,
+            program,
+            ..
+        } = &self.deps.chatgpt;
+        let timeout_ms = token::COMMAND_TIMEOUT.as_secs() * 1000;
+        Ok(Login {
+            command: program.display().to_string(),
+            args: token::arguments(&endpoint, id, environment_id, &key),
+            key,
+            timeout_ms,
+        })
     }
 
     fn parts(
@@ -633,6 +704,10 @@ impl SignIns {
         let Controllers { live, closing } = std::mem::take(&mut *self.locked());
         futures_util::future::join_all(live.iter().map(|one| one.flow.close())).await;
         futures_util::future::join_all(closing.iter().map(|(_, ended)| ended.cancelled())).await;
+        let broker = std::mem::replace(&mut *self.broker.lock().await, Listening::Over);
+        if let Listening::Open(broker) = broker {
+            broker.close().await;
+        }
         let accounts = self.accounts.lock();
         let accounts = accounts.unwrap_or_else(PoisonError::into_inner).clone();
         futures_util::future::join_all(accounts.values().map(|account| account.close())).await;
@@ -932,6 +1007,8 @@ pub struct Needs {
     pub snapshots: Want<dyn ProviderSnapshots>,
     pub catalogs: Want<Catalogs>,
     pub runtimes: Want<Runtimes>,
+    /// See [`ChatGpt::program`].
+    pub program: PathBuf,
 }
 
 impl Needs {
@@ -948,6 +1025,7 @@ impl Needs {
                 tracing::warn!(%error, "no sign-in with ChatGPT");
                 String::new()
             }),
+            program: self.program.clone(),
             origin: talia_auth::local_origin(options.host.as_deref(), options.port),
         };
         Deps {
