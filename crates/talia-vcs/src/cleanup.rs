@@ -10,6 +10,7 @@
 //! Code on the same machine has that folder too. Nothing goes that the server uses which the data was
 //! imported from, whose submodules have something of their own, or in which any program runs.
 
+pub(crate) mod leftovers;
 mod scratch;
 mod shipped;
 mod task;
@@ -20,12 +21,14 @@ use std::sync::{Mutex, PoisonError};
 use async_trait::async_trait;
 use futures_util::FutureExt as _;
 use futures_util::future::BoxFuture;
+use serde_json::Value;
 use talia_git::{
     CountToo, RemoveWorktree, Unasked, UnsavedWork, WorktreeState, is_home_in_worktree,
     is_own_worktree_name, resolve_path, worktrees_directory,
 };
 use talia_kernel::{
-    Cause, UnneededWorktree, UnusedFolder, WorktreeCleanup, WorktreePlace, WorktreeRemoval,
+    Cause, FinishedRemoval, UnneededWorktree, UnusedFolder, WorktreeCleanup, WorktreePlace,
+    WorktreeRemoval, cause,
 };
 
 use crate::at_risk::{Loss, occupied, what_would_be_lost_with_submodules};
@@ -305,17 +308,28 @@ impl Services {
         &self,
         removal: &RemoveWorktree,
         submodules: Option<CountToo>,
+        entry: &'a Value,
         may_go: MayGo<'a>,
     ) -> Result<(), Stop> {
+        let folder = removal.path.as_path();
         let stopped = Mutex::new(None);
-        let slot = &stopped;
+        let noted = Mutex::new(None);
+        let (slot, note) = (&stopped, &noted);
         let last_look = || {
-            let looked = may_go().map(move |found| {
-                let stop = found.err()?;
-                let reason = stop.reason().to_owned();
-                *slot.lock().unwrap_or_else(PoisonError::into_inner) = Some(stop);
-                Some(reason)
-            });
+            let looked = async move {
+                if let Err(stop) = may_go().await {
+                    let reason = stop.reason().to_owned();
+                    *slot.lock().unwrap_or_else(PoisonError::into_inner) = Some(stop);
+                    return Some(reason);
+                }
+                match self.note_removal(folder, entry).await {
+                    Ok(metadata) => {
+                        *note.lock().unwrap_or_else(PoisonError::into_inner) = Some(metadata);
+                    }
+                    Err(error) => tracing::warn!(%error, "could not note a removal"),
+                }
+                None
+            };
             looked.boxed()
         };
         let unasked = Unasked {
@@ -323,6 +337,12 @@ impl Services {
             last_look: &last_look,
         };
         let removed = self.workflow.git.remove_unasked(removal, unasked).await;
+        let noted = noted.into_inner().unwrap_or_else(PoisonError::into_inner);
+        if let Some(metadata) = noted
+            && let Err(error) = self.settle_note(folder, &metadata).await
+        {
+            tracing::warn!(%error, "could not settle the note of a removal");
+        }
         let stopped = stopped.into_inner().unwrap_or_else(PoisonError::into_inner);
         match (removed, stopped) {
             (Ok(()), _) => Ok(()),
@@ -407,7 +427,8 @@ impl Services {
             };
             looked.boxed()
         };
-        self.remove_unasked(&removal, Some(count), &may_go).await?;
+        self.remove_unasked(&removal, Some(count), &request.entry, &may_go)
+            .await?;
         Ok(WorktreeRemoval::Removed {
             bytes: Some(bytes),
             shipped,
@@ -459,6 +480,13 @@ impl WorktreeCleanup for Shared {
             Ok(Err(Stop::Failed(reason))) => WorktreeRemoval::Failed(reason),
             Err(error) => WorktreeRemoval::Failed(error.to_string()),
         }
+    }
+
+    async fn finish(&self, dry_run: bool) -> Result<Vec<FinishedRemoval>, Cause> {
+        let services = self.clone();
+        // Dropped halfway, it would leave pieces of its own.
+        let finished = tokio::spawn(async move { services.get().finish_removals(dry_run).await });
+        finished.await.map_err(cause)?
     }
 
     async fn unused(&self) -> Result<Vec<UnusedFolder>, Cause> {

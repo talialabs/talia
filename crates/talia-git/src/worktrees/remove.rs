@@ -128,6 +128,69 @@ fn move_tree(from: &Path, to: &Path, links: &mut Vec<PathBuf>) -> io::Result<()>
     std::fs::remove_dir(from)
 }
 
+/// What a removal adds to the name of the folder whose files it moves aside,
+/// before six hex digits.
+const ASIDE: &str = ".removing-";
+
+/// The folders beside `folder` that hold files of it since a removal of it
+/// ended half-way.
+pub fn moved_aside(folder: &Path) -> io::Result<Vec<PathBuf>> {
+    let (Some(parent), Some(name)) = (folder.parent(), folder.file_name()) else {
+        return Ok(Vec::new());
+    };
+    let mut start = name.to_owned();
+    start.push(ASIDE);
+    let entries = match std::fs::read_dir(parent) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(error),
+    };
+    let mut found = Vec::new();
+    for entry in entries {
+        let entry = entry?;
+        let name = entry.file_name();
+        let id = name
+            .as_encoded_bytes()
+            .strip_prefix(start.as_encoded_bytes());
+        let is_id = id.is_some_and(|id| id.len() == 6 && id.iter().all(u8::is_ascii_hexdigit));
+        if is_id && entry.file_type()?.is_dir() {
+            found.push(entry.path());
+        }
+    }
+    found.sort();
+    Ok(found)
+}
+
+/// A file of `from` whose place in `to` is taken.
+fn taken(from: &Path, to: &Path) -> io::Result<Option<PathBuf>> {
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        let there = match std::fs::symlink_metadata(&target) {
+            Ok(there) => there,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(error),
+        };
+        if !there.is_dir() || !entry.file_type()?.is_dir() {
+            return Ok(Some(target));
+        }
+        if let Some(found) = taken(&entry.path(), &target)? {
+            return Ok(Some(found));
+        }
+    }
+    Ok(None)
+}
+
+/// Moves what [`moved_aside`] found back into the folder, or nothing if that
+/// would replace a file.
+pub fn put_back(aside: &Path, folder: &Path) -> io::Result<()> {
+    if let Some(file) = taken(aside, folder)? {
+        let error = format!("'{}' is there already", file.display());
+        return Err(io::Error::new(io::ErrorKind::AlreadyExists, error));
+    }
+    move_tree(aside, folder, &mut Vec::new())
+}
+
 /// Removes a folder, or leaves it as it was.
 fn remove_folder(folder: &Path, aside: &Path) -> io::Result<()> {
     std::fs::create_dir(aside)?;
@@ -388,7 +451,7 @@ impl GitDriver {
         let aside = {
             let mut name = worktree.clone().into_os_string();
             let id = self.ids.v4();
-            name.push(format!(".removing-{}", id.get(..6).unwrap_or(&id)));
+            name.push(format!("{ASIDE}{}", id.get(..6).unwrap_or(&id)));
             PathBuf::from(name)
         };
         let folder = worktree.clone();

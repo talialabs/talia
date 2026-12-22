@@ -63,5 +63,5 @@ pub use worktrees::{
     BaseCommit, CountToo, InWorktree, NewWorktree, RemoteBranch, RemoveWorktree, ShippedRef,
     SubmoduleWork, Unasked, UnsavedWork, Worktree, WorktreeEvent, WorktreeProgress,
     WorktreeSettings, WorktreeStart, WorktreeState, is_home_in_worktree, is_own_worktree_name,
-    worktrees_directory,
+    moved_aside, put_back, worktrees_directory,
 };

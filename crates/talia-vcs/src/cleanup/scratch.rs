@@ -46,7 +46,7 @@ fn remove_folder(folder: &Path) -> std::io::Result<()> {
 impl Services {
     /// The folder of all those folders, if it is really inside the server's home
     /// (`scratchFolderRoot`).
-    pub(super) async fn scratch_root(&self) -> Option<PathBuf> {
+    pub(crate) async fn scratch_root(&self) -> Option<PathBuf> {
         let home = self.worktrees.parent()?;
         let root = tokio::fs::canonicalize(home.join("scratch")).await.ok()?;
         let home = tokio::fs::canonicalize(home).await.ok()?;
