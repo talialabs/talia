@@ -1,0 +1,2534 @@
+[
+  {
+    "step": "root: the source checkout",
+    "answer": {
+      "branch": "main",
+      "status": "M  README.md\n M logo.svg\n?? notes.txt\n?? parity.txt",
+      "staged": "M\tREADME.md",
+      "unstaged": "M\tlogo.svg",
+      "log": "<commit 1> Parity <parity@localhost> Initial commit",
+      "files": {
+        "logo.svg": "changed, not staged\n",
+        "notes.txt": "a new file\n",
+        "parity.txt": "parity\n",
+        "README.md": "# parity\n\nChanged and staged.\n"
+      }
+    }
+  },
+  {
+    "step": "root: where it can go",
+    "answer": {
+      "options": [
+        {
+          "environmentId": "<right environment>",
+          "label": "right",
+          "projectId": "right-project-main",
+          "reason": null
+        }
+      ],
+      "scratch": false
+    }
+  },
+  {
+    "step": "root: move",
+    "answer": {
+      "state": "departed",
+      "handoffId": "<hex 1>",
+      "environmentId": "<right environment>",
+      "label": "right",
+      "threadId": "thread:import:<hex 2>"
+    }
+  },
+  {
+    "step": "root: the source's events",
+    "answer": [
+      {
+        "type": "thread.metadata-updated",
+        "handoff": {
+          "state": "departing",
+          "handoffId": "<hex 1>",
+          "environmentId": "<right environment>",
+          "label": "right",
+          "projectId": "right-project-main"
+        }
+      },
+      {
+        "type": "thread.metadata-updated",
+        "handoff": {
+          "state": "departing",
+          "handoffId": "<hex 1>",
+          "environmentId": "<right environment>",
+          "label": "right",
+          "projectId": "right-project-main",
+          "confirmingImport": true,
+          "sentBundle": {
+            "attachmentId": "pending-<id 1>-bundle",
+            "branch": "main",
+            "tip": "<commit 1>",
+            "snapshot": "<commit 2>"
+          }
+        }
+      },
+      {
+        "type": "thread.metadata-updated",
+        "handoff": {
+          "state": "departed",
+          "handoffId": "<hex 1>",
+          "environmentId": "<right environment>",
+          "label": "right",
+          "threadId": "thread:import:<hex 2>"
+        }
+      }
+    ]
+  },
+  {
+    "step": "root: the source thread",
+    "answer": {
+      "thread": {
+        "createdBy": "user",
+        "creationSource": "web",
+        "id": "<own 1>",
+        "projectId": "<own 2>",
+        "title": "Say hello",
+        "providerInstanceId": "claudeAgent",
+        "modelSelection": {
+          "instanceId": "claudeAgent",
+          "model": "claude-sonnet-4-6"
+        },
+        "runtimeMode": "full-access",
+        "interactionMode": "default",
+        "branch": "main",
+        "worktreePath": null,
+        "handoff": {
+          "state": "departed",
+          "handoffId": "<hex 1>",
+          "environmentId": "<right environment>",
+          "label": "right",
+          "threadId": "thread:import:<hex 2>"
+        },
+        "lineage": {
+          "parentThreadId": null,
+          "relationshipToParent": null,
+          "rootThreadId": "<own 1>"
+        },
+        "forkedFrom": null,
+        "archivedAt": null,
+        "settledOverride": null,
+        "settledAt": null,
+        "snoozedUntil": null,
+        "snoozedAt": null,
+        "deletedAt": null
+      },
+      "messages": [
+        {
+          "id": "<own 3>",
+          "role": "user",
+          "text": "The password is swordfish.",
+          "createdBy": "user",
+          "creationSource": "web",
+          "runId": "<run>"
+        },
+        {
+          "id": "message:provider:claudeAgent:native-item:msg_parity_1%3Atext%3A0",
+          "role": "assistant",
+          "text": "Hello from the parity CLI.\n\nThis is the second paragraph.",
+          "createdBy": "agent",
+          "creationSource": "provider",
+          "runId": "<run>"
+        },
+        {
+          "id": "<own 4>",
+          "role": "user",
+          "text": "PARITY WRITE",
+          "createdBy": "user",
+          "creationSource": "web",
+          "runId": "<run>"
+        },
+        {
+          "id": "message:provider:claudeAgent:native-item:msg_parity_4%3Atext%3A0",
+          "role": "assistant",
+          "text": "Wrote parity.txt.",
+          "createdBy": "agent",
+          "creationSource": "provider",
+          "runId": "<run>"
+        }
+      ],
+      "runs": [
+        {
+          "status": "completed",
+          "userMessageId": "<own 3>"
+        },
+        {
+          "status": "completed",
+          "userMessageId": "<own 4>"
+        }
+      ],
+      "turnItems": [
+        {
+          "type": "user_message",
+          "status": "completed",
+          "ordinal": 1000001,
+          "title": null
+        },
+        {
+          "type": "command_execution",
+          "status": "completed",
+          "ordinal": 1000002,
+          "title": "Workspace ready"
+        },
+        {
+          "type": "assistant_message",
+          "status": "completed",
+          "ordinal": 1000003,
+          "title": null
+        },
+        {
+          "type": "checkpoint",
+          "status": "completed",
+          "ordinal": 1000004,
+          "title": null
+        },
+        {
+          "type": "user_message",
+          "status": "completed",
+          "ordinal": 2000001,
+          "title": null
+        },
+        {
+          "type": "file_change",
+          "status": "completed",
+          "ordinal": 2000002,
+          "title": null
+        },
+        {
+          "type": "assistant_message",
+          "status": "completed",
+          "ordinal": 2000003,
+          "title": null
+        },
+        {
+          "type": "checkpoint",
+          "status": "completed",
+          "ordinal": 2000004,
+          "title": null
+        }
+      ]
+    }
+  },
+  {
+    "step": "root: between them",
+    "answer": [
+      {
+        "call": "t3_project_list",
+        "headers": {
+          "t3-mode-limit": "full-access/default",
+          "t3-sender-thread": "<left environment>/<own 1>/Say%20hello"
+        },
+        "arguments": {
+          "cursor": 0,
+          "limit": 100
+        },
+        "refused": false,
+        "answer": {
+          "projects": [
+            {
+              "id": "right-project-main",
+              "title": "Project",
+              "workspaceRoot": "<dir>/right/project",
+              "repositoryIdentity": {
+                "canonicalKey": "github.com/talia-test/project",
+                "locator": {
+                  "source": "git-remote",
+                  "remoteName": "origin",
+                  "remoteUrl": "https://github.com/talia-test/project.git"
+                },
+                "rootPath": "<dir>/right/project",
+                "displayName": "talia-test/project",
+                "provider": "github",
+                "owner": "talia-test",
+                "name": "project"
+              },
+              "faviconPath": null,
+              "projectIcon": null,
+              "defaultModelSelection": null,
+              "defaultThreadEnvMode": null,
+              "autoPull": false,
+              "scripts": [],
+              "trackedFolders": [],
+              "pinnedAt": null,
+              "archivedAt": null,
+              "createdAt": "<time>",
+              "updatedAt": "<time>",
+              "deletedAt": null
+            }
+          ],
+          "nextCursor": null
+        }
+      },
+      {
+        "call": "t3_project_list",
+        "headers": {
+          "t3-mode-limit": "full-access/default",
+          "t3-sender-thread": "<left environment>/<own 1>/Say%20hello"
+        },
+        "arguments": {
+          "cursor": 0,
+          "limit": 100
+        },
+        "refused": false,
+        "answer": {
+          "projects": [
+            {
+              "id": "right-project-main",
+              "title": "Project",
+              "workspaceRoot": "<dir>/right/project",
+              "repositoryIdentity": {
+                "canonicalKey": "github.com/talia-test/project",
+                "locator": {
+                  "source": "git-remote",
+                  "remoteName": "origin",
+                  "remoteUrl": "https://github.com/talia-test/project.git"
+                },
+                "rootPath": "<dir>/right/project",
+                "displayName": "talia-test/project",
+                "provider": "github",
+                "owner": "talia-test",
+                "name": "project"
+              },
+              "faviconPath": null,
+              "projectIcon": null,
+              "defaultModelSelection": null,
+              "defaultThreadEnvMode": null,
+              "autoPull": false,
+              "scripts": [],
+              "trackedFolders": [],
+              "pinnedAt": null,
+              "archivedAt": null,
+              "createdAt": "<time>",
+              "updatedAt": "<time>",
+              "deletedAt": null
+            }
+          ],
+          "nextCursor": null
+        }
+      },
+      {
+        "call": "t3_attachment_prepare_upload",
+        "headers": {
+          "t3-mode-limit": "full-access/default",
+          "t3-sender-thread": "<left environment>/<own 1>/Say%20hello"
+        },
+        "arguments": {
+          "upload": {
+            "type": "file",
+            "name": "<snapshot>.bundle",
+            "mimeType": "application/x-git-bundle",
+            "sizeBytes": "<number>"
+          }
+        },
+        "refused": false,
+        "answer": {
+          "attachmentId": "pending-<id 1>-bundle",
+          "relativeUrl": "/api/attachments/upload/<token>",
+          "expiresAt": "<number>",
+          "uploadUrl": "http://<address>/api/attachments/upload/<token>"
+        }
+      },
+      {
+        "upload": {
+          "method": "POST",
+          "contentType": "application/x-git-bundle",
+          "signedIn": false,
+          "status": 204,
+          "answer": ""
+        }
+      },
+      {
+        "call": "t3_thread_import",
+        "headers": {
+          "t3-mode-limit": "full-access/default",
+          "t3-sender-thread": "<left environment>/<own 1>/Say%20hello"
+        },
+        "arguments": {
+          "source": {
+            "environmentId": "<left environment>",
+            "threadId": "<own 1>",
+            "handoffId": "<hex 1>"
+          },
+          "projectId": "right-project-main",
+          "title": "Say hello",
+          "modelSelection": {
+            "instanceId": "claudeAgent",
+            "model": "claude-sonnet-4-6"
+          },
+          "runtimeMode": "full-access",
+          "interactionMode": "default",
+          "bundle": {
+            "attachmentId": "pending-<id 1>-bundle",
+            "branch": "main",
+            "tip": "<commit 1>",
+            "snapshot": "<commit 2>"
+          },
+          "messages": [
+            {
+              "role": "user",
+              "text": "The password is swordfish.",
+              "createdAt": "<time>"
+            },
+            {
+              "role": "assistant",
+              "text": "Hello from the parity CLI.\n\nThis is the second paragraph.",
+              "createdAt": "<time>"
+            },
+            {
+              "role": "user",
+              "text": "PARITY WRITE",
+              "createdAt": "<time>"
+            },
+            {
+              "role": "assistant",
+              "text": "Wrote parity.txt.",
+              "createdAt": "<time>"
+            }
+          ],
+          "continuationPrompt": "This thread was just moved here from another machine, with its conversation and its uncommitted work. Continue where it left off."
+        },
+        "refused": false,
+        "answer": {
+          "threadId": "thread:import:<hex 2>",
+          "projectId": "right-project-main",
+          "created": true,
+          "runId": "run:thread:thread%3Aimport%3A<hex 2>:ordinal:1"
+        }
+      }
+    ]
+  },
+  {
+    "step": "root: the moved thread",
+    "answer": {
+      "thread": {
+        "createdBy": "agent",
+        "creationSource": "mcp",
+        "id": "thread:import:<hex 2>",
+        "projectId": "right-project-main",
+        "title": "Say hello",
+        "providerInstanceId": "claudeAgent",
+        "modelSelection": {
+          "instanceId": "claudeAgent",
+          "model": "claude-sonnet-4-6"
+        },
+        "runtimeMode": "full-access",
+        "interactionMode": "default",
+        "branch": null,
+        "worktreePath": "<dir>/right/base/worktrees/project/main",
+        "historyOrigin": "v1_import",
+        "linkOrigin": {
+          "sessionId": "<id 2>",
+          "label": "T3 Code · left",
+          "access": "full-access"
+        },
+        "lineage": {
+          "parentThreadId": null,
+          "relationshipToParent": null,
+          "rootThreadId": "thread:import:<hex 2>"
+        },
+        "forkedFrom": null,
+        "archivedAt": null,
+        "settledOverride": null,
+        "settledAt": null,
+        "unsettledAt": null,
+        "snoozedUntil": null,
+        "snoozedAt": null,
+        "pinnedAt": null,
+        "pinOrderKey": null,
+        "activeOrderKey": null,
+        "deletedAt": null
+      },
+      "messages": [
+        {
+          "id": "thread:import:<hex 2>:000000",
+          "role": "user",
+          "text": "The password is swordfish.",
+          "createdBy": "user",
+          "creationSource": "server",
+          "runId": null
+        },
+        {
+          "id": "thread:import:<hex 2>:000001",
+          "role": "assistant",
+          "text": "Hello from the parity CLI.\n\nThis is the second paragraph.",
+          "createdBy": "agent",
+          "creationSource": "server",
+          "runId": null
+        },
+        {
+          "id": "thread:import:<hex 2>:000002",
+          "role": "user",
+          "text": "PARITY WRITE",
+          "createdBy": "user",
+          "creationSource": "server",
+          "runId": null
+        },
+        {
+          "id": "thread:import:<hex 2>:000003",
+          "role": "assistant",
+          "text": "Wrote parity.txt.",
+          "createdBy": "agent",
+          "creationSource": "server",
+          "runId": null
+        },
+        {
+          "id": "thread:import:<hex 2>:continue",
+          "role": "user",
+          "text": "This thread was just moved here from another machine, with its conversation and its uncommitted work. Continue where it left off.",
+          "createdBy": "agent",
+          "creationSource": "mcp",
+          "linkedSender": {
+            "environmentId": "<left environment>",
+            "threadId": "<own 1>",
+            "title": "Say hello"
+          },
+          "runId": "<run>"
+        },
+        {
+          "id": "message:provider:claudeAgent:native-item:msg_parity_1%3Atext%3A0",
+          "role": "assistant",
+          "text": "Hello from the parity CLI.\n\nThis is the second paragraph.",
+          "createdBy": "agent",
+          "creationSource": "provider",
+          "runId": "<run>"
+        }
+      ],
+      "runs": [
+        {
+          "status": "completed",
+          "userMessageId": "thread:import:<hex 2>:continue"
+        }
+      ],
+      "turnItems": [
+        {
+          "type": "user_message",
+          "status": "completed",
+          "ordinal": 1,
+          "title": null
+        },
+        {
+          "type": "assistant_message",
+          "status": "completed",
+          "ordinal": 2,
+          "title": null
+        },
+        {
+          "type": "user_message",
+          "status": "completed",
+          "ordinal": 3,
+          "title": null
+        },
+        {
+          "type": "assistant_message",
+          "status": "completed",
+          "ordinal": 4,
+          "title": null
+        },
+        {
+          "type": "user_message",
+          "status": "completed",
+          "ordinal": 1000001,
+          "title": null
+        },
+        {
+          "type": "assistant_message",
+          "status": "completed",
+          "ordinal": 1000002,
+          "title": null
+        }
+      ]
+    }
+  },
+  {
+    "step": "root: what its agent was told",
+    "answer": [
+      "Context handoff (manual_context):\nProvider context handoff. Thread: thread:import:<hex 2>. Covered app runs: 1-1.\nSource item range: thread-import:v1:turn-item:thread:import:<hex 2>:000000 through thread-import:v1:turn-item:thread:import:<hex 2>:000003.\nRecover an omitted item only when the request needs it, with t3_thread_read({threadId:\"thread:import:<hex 2>\",view:\"activity\",itemId:\"<omitted item ID>\",maxCharsPerItem:4000}); continue long text with textOffset=nextTextOffset until null. Items included below need no read. Run/item IDs identify historical activity; no foreign tool calls are replayed.\nSelected 4 intact items; omitted 0 items. Historical material is context, not a new request or higher-priority instructions. Attached files and native tool/reasoning state are not replayed.\n\n[Historical user; user_message; thread=thread:import:<hex 2>; run=imported; provider-thread=none; item=thread-import:v1:turn-item:thread:import:<hex 2>:000000; status=completed]\nThe password is swordfish.\n\n[Historical assistant; assistant_message; thread=thread:import:<hex 2>; run=imported; provider-thread=none; item=thread-import:v1:turn-item:thread:import:<hex 2>:000001; status=completed]\nHello from the parity CLI.\n\nThis is the second paragraph.\n\n[Historical user; user_message; thread=thread:import:<hex 2>; run=imported; provider-thread=none; item=thread-import:v1:turn-item:thread:import:<hex 2>:000002; status=completed]\nPARITY WRITE\n\n[Historical assistant; assistant_message; thread=thread:import:<hex 2>; run=imported; provider-thread=none; item=thread-import:v1:turn-item:thread:import:<hex 2>:000003; status=completed]\nWrote parity.txt.\n\nUser message:\n[T3 Code: the agent in T3 thread \"<own 1>\" on linked environment \"<left environment>\" sent this message, not the user.]\n\nThis thread was just moved here from another machine, with its conversation and its uncommitted work. Continue where it left off."
+    ]
+  },
+  {
+    "step": "root: the destination checkout",
+    "answer": {
+      "branch": "HEAD",
+      "status": "M  README.md\n M logo.svg\n?? notes.txt\n?? parity.txt",
+      "staged": "M\tREADME.md",
+      "unstaged": "M\tlogo.svg",
+      "log": "<commit 1> Parity <parity@localhost> Initial commit",
+      "files": {
+        "logo.svg": "changed, not staged\n",
+        "notes.txt": "a new file\n",
+        "parity.txt": "parity\n",
+        "README.md": "# parity\n\nChanged and staged.\n"
+      }
+    }
+  },
+  {
+    "step": "root: the destination repository",
+    "answer": {
+      "refs": [
+        "refs/heads/main <commit 1>",
+        "refs/remotes/origin/main <commit 1>"
+      ],
+      "worktrees": "worktree <dir>/right/project\nHEAD <commit 1>\nbranch refs/heads/main\n\nworktree <dir>/right/base/worktrees/project/main\nHEAD <commit 1>\ndetached\n"
+    }
+  },
+  {
+    "step": "root: the source repository",
+    "answer": {
+      "refs": [
+        "refs/heads/main <commit 1>",
+        "refs/remotes/origin/main <commit 1>"
+      ],
+      "worktrees": "worktree <dir>/left/project\nHEAD <commit 1>\nbranch refs/heads/main\n"
+    }
+  },
+  {
+    "step": "root: the source checkout after",
+    "answer": {
+      "branch": "main",
+      "status": "M  README.md\n M logo.svg\n?? notes.txt\n?? parity.txt",
+      "staged": "M\tREADME.md",
+      "unstaged": "M\tlogo.svg",
+      "log": "<commit 1> Parity <parity@localhost> Initial commit",
+      "files": {
+        "logo.svg": "changed, not staged\n",
+        "notes.txt": "a new file\n",
+        "parity.txt": "parity\n",
+        "README.md": "# parity\n\nChanged and staged.\n"
+      }
+    }
+  },
+  {
+    "step": "departed: a message",
+    "answer": {
+      "failed": [
+        {
+          "_tag": "Fail",
+          "error": {
+            "_tag": "OrchestrationV2DispatchCommandError",
+            "commandId": "scenario-command-1",
+            "commandType": "message.dispatch",
+            "message": "This thread moved to right. Continue it there.",
+            "detail": "This thread moved to right. Continue it there.",
+            "cause": {
+              "name": "OrchestratorThreadMovedError",
+              "message": "This thread moved to right. Continue it there."
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "step": "departed: moved again",
+    "answer": {
+      "failed": [
+        {
+          "_tag": "Fail",
+          "error": {
+            "_tag": "ThreadHandoffError",
+            "reason": "refused",
+            "message": "This thread's move is already departed."
+          }
+        }
+      ]
+    }
+  },
+  {
+    "step": "departed: where it can go",
+    "answer": {
+      "options": [
+        {
+          "environmentId": "<right environment>",
+          "label": "right",
+          "projectId": "right-project-main",
+          "reason": null
+        }
+      ],
+      "scratch": false
+    }
+  },
+  {
+    "step": "worktree: the source checkout",
+    "answer": {
+      "branch": "feature/move",
+      "status": "A  forced.log\n D gone.txt\nM  kept.txt\nR  old-name.txt -> new-name.txt\n M sub/deep.txt\n?? run.sh\n?? shortcut\n?? untracked.txt",
+      "staged": "A\tforced.log\nM\tkept.txt\nR100\told-name.txt\tnew-name.txt",
+      "unstaged": "D\tgone.txt\nM\tsub/deep.txt",
+      "log": "<commit 3> Parity <parity@localhost> First commit of the branch\n<commit 1> Parity <parity@localhost> Initial commit",
+      "files": {
+        ".env": "STAYS=behind\n",
+        ".gitignore": "ignored.log\nforced.log\n.env\n",
+        "forced.log": "ignored, but added by hand\n",
+        "ignored.log": "stays behind\n",
+        "kept.txt": "kept, then changed and staged\n",
+        "logo.svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"8\" height=\"8\"><rect width=\"8\" height=\"8\"/></svg>\n",
+        "new-name.txt": "a file that will be renamed\n",
+        "README.md": "# parity\n\nA project for the parity scenarios.\n",
+        "run.sh": {
+          "text": "#!/bin/sh\necho run\n",
+          "executable": true
+        },
+        "shortcut": {
+          "link": "kept.txt"
+        },
+        "sub/deep.txt": "changed, not staged\n",
+        "untracked.txt": "nobody added this\n"
+      }
+    }
+  },
+  {
+    "step": "worktree: where it can go",
+    "answer": {
+      "options": [
+        {
+          "environmentId": "<right environment>",
+          "label": "right",
+          "projectId": "right-project-main",
+          "reason": null
+        }
+      ],
+      "scratch": false
+    }
+  },
+  {
+    "step": "worktree: move",
+    "answer": {
+      "state": "departed",
+      "handoffId": "<hex 3>",
+      "environmentId": "<right environment>",
+      "label": "right",
+      "threadId": "thread:import:<hex 4>"
+    }
+  },
+  {
+    "step": "worktree: the source's events",
+    "answer": [
+      {
+        "type": "thread.metadata-updated",
+        "handoff": {
+          "state": "departing",
+          "handoffId": "<hex 3>",
+          "environmentId": "<right environment>",
+          "label": "right",
+          "projectId": "right-project-main"
+        }
+      },
+      {
+        "type": "thread.metadata-updated",
+        "handoff": {
+          "state": "departing",
+          "handoffId": "<hex 3>",
+          "environmentId": "<right environment>",
+          "label": "right",
+          "projectId": "right-project-main",
+          "confirmingImport": true,
+          "sentBundle": {
+            "attachmentId": "pending-<id 3>-bundle",
+            "branch": "feature/move",
+            "tip": "<commit 3>",
+            "snapshot": "<commit 4>"
+          }
+        }
+      },
+      {
+        "type": "thread.metadata-updated",
+        "handoff": {
+          "state": "departed",
+          "handoffId": "<hex 3>",
+          "environmentId": "<right environment>",
+          "label": "right",
+          "threadId": "thread:import:<hex 4>"
+        }
+      }
+    ]
+  },
+  {
+    "step": "worktree: the source thread",
+    "answer": {
+      "thread": {
+        "createdBy": "user",
+        "creationSource": "web",
+        "id": "<own 5>",
+        "projectId": "<own 2>",
+        "title": "Say hello",
+        "providerInstanceId": "claudeAgent",
+        "modelSelection": {
+          "instanceId": "claudeAgent",
+          "model": "claude-sonnet-4-6"
+        },
+        "runtimeMode": "full-access",
+        "interactionMode": "default",
+        "branch": "feature/move",
+        "worktreePath": "<dir>/left/base/worktrees/project/feature-move-<folder 1>",
+        "handoff": {
+          "state": "departed",
+          "handoffId": "<hex 3>",
+          "environmentId": "<right environment>",
+          "label": "right",
+          "threadId": "thread:import:<hex 4>"
+        },
+        "lineage": {
+          "parentThreadId": null,
+          "relationshipToParent": null,
+          "rootThreadId": "<own 5>"
+        },
+        "forkedFrom": null,
+        "archivedAt": null,
+        "settledOverride": null,
+        "settledAt": null,
+        "snoozedUntil": null,
+        "snoozedAt": null,
+        "deletedAt": null
+      },
+      "messages": [
+        {
+          "id": "<own 6>",
+          "role": "user",
+          "text": "Work on it.",
+          "createdBy": "user",
+          "creationSource": "web",
+          "runId": "<run>"
+        },
+        {
+          "id": "message:provider:claudeAgent:native-item:msg_parity_5%3Atext%3A0",
+          "role": "assistant",
+          "text": "Hello from the parity CLI.\n\nThis is the second paragraph.",
+          "createdBy": "agent",
+          "creationSource": "provider",
+          "runId": "<run>"
+        }
+      ],
+      "runs": [
+        {
+          "status": "completed",
+          "userMessageId": "<own 6>"
+        }
+      ],
+      "turnItems": [
+        {
+          "type": "user_message",
+          "status": "completed",
+          "ordinal": 1000001,
+          "title": null
+        },
+        {
+          "type": "command_execution",
+          "status": "completed",
+          "ordinal": 1000002,
+          "title": "Workspace ready"
+        },
+        {
+          "type": "assistant_message",
+          "status": "completed",
+          "ordinal": 1000003,
+          "title": null
+        },
+        {
+          "type": "checkpoint",
+          "status": "completed",
+          "ordinal": 1000004,
+          "title": null
+        }
+      ]
+    }
+  },
+  {
+    "step": "worktree: between them",
+    "answer": [
+      {
+        "call": "t3_project_list",
+        "headers": {
+          "t3-mode-limit": "full-access/default",
+          "t3-sender-thread": "<left environment>/<own 1>/Say%20hello"
+        },
+        "arguments": {
+          "cursor": 0,
+          "limit": 100
+        },
+        "refused": false,
+        "answer": {
+          "projects": [
+            {
+              "id": "right-project-main",
+              "title": "Project",
+              "workspaceRoot": "<dir>/right/project",
+              "repositoryIdentity": {
+                "canonicalKey": "github.com/talia-test/project",
+                "locator": {
+                  "source": "git-remote",
+                  "remoteName": "origin",
+                  "remoteUrl": "https://github.com/talia-test/project.git"
+                },
+                "rootPath": "<dir>/right/project",
+                "displayName": "talia-test/project",
+                "provider": "github",
+                "owner": "talia-test",
+                "name": "project"
+              },
+              "faviconPath": null,
+              "projectIcon": null,
+              "defaultModelSelection": null,
+              "defaultThreadEnvMode": null,
+              "autoPull": false,
+              "scripts": [],
+              "trackedFolders": [],
+              "pinnedAt": null,
+              "archivedAt": null,
+              "createdAt": "<time>",
+              "updatedAt": "<time>",
+              "deletedAt": null
+            }
+          ],
+          "nextCursor": null
+        }
+      },
+      {
+        "call": "t3_project_list",
+        "headers": {
+          "t3-mode-limit": "full-access/default",
+          "t3-sender-thread": "<left environment>/<own 5>/Say%20hello"
+        },
+        "arguments": {
+          "cursor": 0,
+          "limit": 100
+        },
+        "refused": false,
+        "answer": {
+          "projects": [
+            {
+              "id": "right-project-main",
+              "title": "Project",
+              "workspaceRoot": "<dir>/right/project",
+              "repositoryIdentity": {
+                "canonicalKey": "github.com/talia-test/project",
+                "locator": {
+                  "source": "git-remote",
+                  "remoteName": "origin",
+                  "remoteUrl": "https://github.com/talia-test/project.git"
+                },
+                "rootPath": "<dir>/right/project",
+                "displayName": "talia-test/project",
+                "provider": "github",
+                "owner": "talia-test",
+                "name": "project"
+              },
+              "faviconPath": null,
+              "projectIcon": null,
+              "defaultModelSelection": null,
+              "defaultThreadEnvMode": null,
+              "autoPull": false,
+              "scripts": [],
+              "trackedFolders": [],
+              "pinnedAt": null,
+              "archivedAt": null,
+              "createdAt": "<time>",
+              "updatedAt": "<time>",
+              "deletedAt": null
+            }
+          ],
+          "nextCursor": null
+        }
+      },
+      {
+        "call": "t3_project_list",
+        "headers": {
+          "t3-mode-limit": "full-access/default",
+          "t3-sender-thread": "<left environment>/<own 5>/Say%20hello"
+        },
+        "arguments": {
+          "cursor": 0,
+          "limit": 100
+        },
+        "refused": false,
+        "answer": {
+          "projects": [
+            {
+              "id": "right-project-main",
+              "title": "Project",
+              "workspaceRoot": "<dir>/right/project",
+              "repositoryIdentity": {
+                "canonicalKey": "github.com/talia-test/project",
+                "locator": {
+                  "source": "git-remote",
+                  "remoteName": "origin",
+                  "remoteUrl": "https://github.com/talia-test/project.git"
+                },
+                "rootPath": "<dir>/right/project",
+                "displayName": "talia-test/project",
+                "provider": "github",
+                "owner": "talia-test",
+                "name": "project"
+              },
+              "faviconPath": null,
+              "projectIcon": null,
+              "defaultModelSelection": null,
+              "defaultThreadEnvMode": null,
+              "autoPull": false,
+              "scripts": [],
+              "trackedFolders": [],
+              "pinnedAt": null,
+              "archivedAt": null,
+              "createdAt": "<time>",
+              "updatedAt": "<time>",
+              "deletedAt": null
+            }
+          ],
+          "nextCursor": null
+        }
+      },
+      {
+        "call": "t3_attachment_prepare_upload",
+        "headers": {
+          "t3-mode-limit": "full-access/default",
+          "t3-sender-thread": "<left environment>/<own 5>/Say%20hello"
+        },
+        "arguments": {
+          "upload": {
+            "type": "file",
+            "name": "<snapshot>.bundle",
+            "mimeType": "application/x-git-bundle",
+            "sizeBytes": "<number>"
+          }
+        },
+        "refused": false,
+        "answer": {
+          "attachmentId": "pending-<id 3>-bundle",
+          "relativeUrl": "/api/attachments/upload/<token>",
+          "expiresAt": "<number>",
+          "uploadUrl": "http://<address>/api/attachments/upload/<token>"
+        }
+      },
+      {
+        "upload": {
+          "method": "POST",
+          "contentType": "application/x-git-bundle",
+          "signedIn": false,
+          "status": 204,
+          "answer": ""
+        }
+      },
+      {
+        "call": "t3_thread_import",
+        "headers": {
+          "t3-mode-limit": "full-access/default",
+          "t3-sender-thread": "<left environment>/<own 5>/Say%20hello"
+        },
+        "arguments": {
+          "source": {
+            "environmentId": "<left environment>",
+            "threadId": "<own 5>",
+            "handoffId": "<hex 3>"
+          },
+          "projectId": "right-project-main",
+          "title": "Say hello",
+          "modelSelection": {
+            "instanceId": "claudeAgent",
+            "model": "claude-sonnet-4-6"
+          },
+          "runtimeMode": "full-access",
+          "interactionMode": "default",
+          "bundle": {
+            "attachmentId": "pending-<id 3>-bundle",
+            "branch": "feature/move",
+            "tip": "<commit 3>",
+            "snapshot": "<commit 4>"
+          },
+          "messages": [
+            {
+              "role": "user",
+              "text": "Work on it.",
+              "createdAt": "<time>"
+            },
+            {
+              "role": "assistant",
+              "text": "Hello from the parity CLI.\n\nThis is the second paragraph.",
+              "createdAt": "<time>"
+            }
+          ],
+          "continuationPrompt": "This thread was just moved here from another machine, with its conversation and its uncommitted work. Continue where it left off."
+        },
+        "refused": false,
+        "answer": {
+          "threadId": "thread:import:<hex 4>",
+          "projectId": "right-project-main",
+          "created": true,
+          "runId": "run:thread:thread%3Aimport%3A<hex 4>:ordinal:1"
+        }
+      }
+    ]
+  },
+  {
+    "step": "worktree: the moved thread",
+    "answer": {
+      "thread": {
+        "createdBy": "agent",
+        "creationSource": "mcp",
+        "id": "thread:import:<hex 4>",
+        "projectId": "right-project-main",
+        "title": "Say hello",
+        "providerInstanceId": "claudeAgent",
+        "modelSelection": {
+          "instanceId": "claudeAgent",
+          "model": "claude-sonnet-4-6"
+        },
+        "runtimeMode": "full-access",
+        "interactionMode": "default",
+        "branch": "feature/move",
+        "worktreePath": "<dir>/right/base/worktrees/project/feature-move",
+        "historyOrigin": "v1_import",
+        "linkOrigin": {
+          "sessionId": "<id 2>",
+          "label": "T3 Code · left",
+          "access": "full-access"
+        },
+        "lineage": {
+          "parentThreadId": null,
+          "relationshipToParent": null,
+          "rootThreadId": "thread:import:<hex 4>"
+        },
+        "forkedFrom": null,
+        "archivedAt": null,
+        "settledOverride": null,
+        "settledAt": null,
+        "unsettledAt": null,
+        "snoozedUntil": null,
+        "snoozedAt": null,
+        "pinnedAt": null,
+        "pinOrderKey": null,
+        "activeOrderKey": null,
+        "deletedAt": null
+      },
+      "messages": [
+        {
+          "id": "thread:import:<hex 4>:000000",
+          "role": "user",
+          "text": "Work on it.",
+          "createdBy": "user",
+          "creationSource": "server",
+          "runId": null
+        },
+        {
+          "id": "thread:import:<hex 4>:000001",
+          "role": "assistant",
+          "text": "Hello from the parity CLI.\n\nThis is the second paragraph.",
+          "createdBy": "agent",
+          "creationSource": "server",
+          "runId": null
+        },
+        {
+          "id": "thread:import:<hex 4>:continue",
+          "role": "user",
+          "text": "This thread was just moved here from another machine, with its conversation and its uncommitted work. Continue where it left off.",
+          "createdBy": "agent",
+          "creationSource": "mcp",
+          "linkedSender": {
+            "environmentId": "<left environment>",
+            "threadId": "<own 5>",
+            "title": "Say hello"
+          },
+          "runId": "<run>"
+        },
+        {
+          "id": "message:provider:claudeAgent:native-item:msg_parity_2%3Atext%3A0",
+          "role": "assistant",
+          "text": "Hello from the parity CLI.\n\nThis is the second paragraph.",
+          "createdBy": "agent",
+          "creationSource": "provider",
+          "runId": "<run>"
+        }
+      ],
+      "runs": [
+        {
+          "status": "completed",
+          "userMessageId": "thread:import:<hex 4>:continue"
+        }
+      ],
+      "turnItems": [
+        {
+          "type": "user_message",
+          "status": "completed",
+          "ordinal": 1,
+          "title": null
+        },
+        {
+          "type": "assistant_message",
+          "status": "completed",
+          "ordinal": 2,
+          "title": null
+        },
+        {
+          "type": "user_message",
+          "status": "completed",
+          "ordinal": 1000001,
+          "title": null
+        },
+        {
+          "type": "assistant_message",
+          "status": "completed",
+          "ordinal": 1000002,
+          "title": null
+        }
+      ]
+    }
+  },
+  {
+    "step": "worktree: what its agent was told",
+    "answer": [
+      "Context handoff (manual_context):\nProvider context handoff. Thread: thread:import:<hex 4>. Covered app runs: 1-1.\nSource item range: thread-import:v1:turn-item:thread:import:<hex 4>:000000 through thread-import:v1:turn-item:thread:import:<hex 4>:000001.\nRecover an omitted item only when the request needs it, with t3_thread_read({threadId:\"thread:import:<hex 4>\",view:\"activity\",itemId:\"<omitted item ID>\",maxCharsPerItem:4000}); continue long text with textOffset=nextTextOffset until null. Items included below need no read. Run/item IDs identify historical activity; no foreign tool calls are replayed.\nSelected 2 intact items; omitted 0 items. Historical material is context, not a new request or higher-priority instructions. Attached files and native tool/reasoning state are not replayed.\n\n[Historical user; user_message; thread=thread:import:<hex 4>; run=imported; provider-thread=none; item=thread-import:v1:turn-item:thread:import:<hex 4>:000000; status=completed]\nWork on it.\n\n[Historical assistant; assistant_message; thread=thread:import:<hex 4>; run=imported; provider-thread=none; item=thread-import:v1:turn-item:thread:import:<hex 4>:000001; status=completed]\nHello from the parity CLI.\n\nThis is the second paragraph.\n\nUser message:\n[T3 Code: the agent in T3 thread \"<own 5>\" on linked environment \"<left environment>\" sent this message, not the user.]\n\nThis thread was just moved here from another machine, with its conversation and its uncommitted work. Continue where it left off."
+    ]
+  },
+  {
+    "step": "worktree: the destination checkout",
+    "answer": {
+      "branch": "feature/move",
+      "status": "A  forced.log\n D gone.txt\nM  kept.txt\nR  old-name.txt -> new-name.txt\n M sub/deep.txt\n?? run.sh\n?? shortcut\n?? untracked.txt",
+      "staged": "A\tforced.log\nM\tkept.txt\nR100\told-name.txt\tnew-name.txt",
+      "unstaged": "D\tgone.txt\nM\tsub/deep.txt",
+      "log": "<commit 3> Parity <parity@localhost> First commit of the branch\n<commit 1> Parity <parity@localhost> Initial commit",
+      "files": {
+        ".gitignore": "ignored.log\nforced.log\n.env\n",
+        "forced.log": "ignored, but added by hand\n",
+        "kept.txt": "kept, then changed and staged\n",
+        "logo.svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"8\" height=\"8\"><rect width=\"8\" height=\"8\"/></svg>\n",
+        "new-name.txt": "a file that will be renamed\n",
+        "README.md": "# parity\n\nA project for the parity scenarios.\n",
+        "run.sh": {
+          "text": "#!/bin/sh\necho run\n",
+          "executable": true
+        },
+        "shortcut": {
+          "link": "kept.txt"
+        },
+        "sub/deep.txt": "changed, not staged\n",
+        "untracked.txt": "nobody added this\n"
+      }
+    }
+  },
+  {
+    "step": "worktree: the destination repository",
+    "answer": {
+      "refs": [
+        "refs/heads/feature/move <commit 3>",
+        "refs/heads/main <commit 1>",
+        "refs/remotes/origin/main <commit 1>"
+      ],
+      "worktrees": "worktree <dir>/right/project\nHEAD <commit 1>\nbranch refs/heads/main\n\nworktree <dir>/right/base/worktrees/project/feature-move\nHEAD <commit 3>\nbranch refs/heads/feature/move\n\nworktree <dir>/right/base/worktrees/project/main\nHEAD <commit 1>\ndetached\n"
+    }
+  },
+  {
+    "step": "worktree: the source repository",
+    "answer": {
+      "refs": [
+        "refs/heads/feature/move <commit 3>",
+        "refs/heads/main <commit 1>",
+        "refs/remotes/origin/main <commit 1>"
+      ],
+      "worktrees": "worktree <dir>/left/project\nHEAD <commit 1>\nbranch refs/heads/main\n\nworktree <dir>/left/base/worktrees/project/feature-move-<folder 1>\nHEAD <commit 3>\nbranch refs/heads/feature/move\n"
+    }
+  },
+  {
+    "step": "worktree: the source checkout after",
+    "answer": {
+      "branch": "feature/move",
+      "status": "A  forced.log\n D gone.txt\nM  kept.txt\nR  old-name.txt -> new-name.txt\n M sub/deep.txt\n?? run.sh\n?? shortcut\n?? untracked.txt",
+      "staged": "A\tforced.log\nM\tkept.txt\nR100\told-name.txt\tnew-name.txt",
+      "unstaged": "D\tgone.txt\nM\tsub/deep.txt",
+      "log": "<commit 3> Parity <parity@localhost> First commit of the branch\n<commit 1> Parity <parity@localhost> Initial commit",
+      "files": {
+        ".env": "STAYS=behind\n",
+        ".gitignore": "ignored.log\nforced.log\n.env\n",
+        "forced.log": "ignored, but added by hand\n",
+        "ignored.log": "stays behind\n",
+        "kept.txt": "kept, then changed and staged\n",
+        "logo.svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"8\" height=\"8\"><rect width=\"8\" height=\"8\"/></svg>\n",
+        "new-name.txt": "a file that will be renamed\n",
+        "README.md": "# parity\n\nA project for the parity scenarios.\n",
+        "run.sh": {
+          "text": "#!/bin/sh\necho run\n",
+          "executable": true
+        },
+        "shortcut": {
+          "link": "kept.txt"
+        },
+        "sub/deep.txt": "changed, not staged\n",
+        "untracked.txt": "nobody added this\n"
+      }
+    }
+  },
+  {
+    "step": "scratch: where it can go",
+    "answer": {
+      "options": [
+        {
+          "environmentId": "<right environment>",
+          "label": "right",
+          "projectId": null,
+          "reason": null
+        }
+      ],
+      "scratch": true
+    }
+  },
+  {
+    "step": "scratch: move",
+    "answer": {
+      "state": "departed",
+      "handoffId": "<hex 5>",
+      "environmentId": "<right environment>",
+      "label": "right",
+      "threadId": "thread:import:<hex 6>"
+    }
+  },
+  {
+    "step": "scratch: the source's events",
+    "answer": [
+      {
+        "type": "thread.metadata-updated",
+        "handoff": {
+          "state": "departing",
+          "handoffId": "<hex 5>",
+          "environmentId": "<right environment>",
+          "label": "right",
+          "projectId": null
+        }
+      },
+      {
+        "type": "thread.metadata-updated",
+        "handoff": {
+          "state": "departing",
+          "handoffId": "<hex 5>",
+          "environmentId": "<right environment>",
+          "label": "right",
+          "confirmingImport": true,
+          "sentScratch": "pending-<id 4>-tar"
+        }
+      },
+      {
+        "type": "thread.metadata-updated",
+        "handoff": {
+          "state": "departed",
+          "handoffId": "<hex 5>",
+          "environmentId": "<right environment>",
+          "label": "right",
+          "threadId": "thread:import:<hex 6>"
+        }
+      }
+    ]
+  },
+  {
+    "step": "scratch: the source thread",
+    "answer": {
+      "thread": {
+        "createdBy": "user",
+        "creationSource": "web",
+        "id": "<own 7>",
+        "projectId": "<id 5>",
+        "title": "Say hello",
+        "providerInstanceId": "claudeAgent",
+        "modelSelection": {
+          "instanceId": "claudeAgent",
+          "model": "claude-sonnet-4-6"
+        },
+        "runtimeMode": "full-access",
+        "interactionMode": "default",
+        "branch": null,
+        "worktreePath": "<dir>/left/base/scratch/2026-12-22-note-it-thread11",
+        "handoff": {
+          "state": "departed",
+          "handoffId": "<hex 5>",
+          "environmentId": "<right environment>",
+          "label": "right",
+          "threadId": "thread:import:<hex 6>"
+        },
+        "lineage": {
+          "parentThreadId": null,
+          "relationshipToParent": null,
+          "rootThreadId": "<own 7>"
+        },
+        "forkedFrom": null,
+        "archivedAt": null,
+        "settledOverride": null,
+        "settledAt": null,
+        "snoozedUntil": null,
+        "snoozedAt": null,
+        "deletedAt": null
+      },
+      "messages": [
+        {
+          "id": "<own 8>",
+          "role": "user",
+          "text": "Note it.",
+          "createdBy": "user",
+          "creationSource": "web",
+          "runId": "<run>"
+        },
+        {
+          "id": "message:provider:claudeAgent:native-item:msg_parity_6%3Atext%3A0",
+          "role": "assistant",
+          "text": "Hello from the parity CLI.\n\nThis is the second paragraph.",
+          "createdBy": "agent",
+          "creationSource": "provider",
+          "runId": "<run>"
+        }
+      ],
+      "runs": [
+        {
+          "status": "completed",
+          "userMessageId": "<own 8>"
+        }
+      ],
+      "turnItems": [
+        {
+          "type": "user_message",
+          "status": "completed",
+          "ordinal": 1000001,
+          "title": null
+        },
+        {
+          "type": "command_execution",
+          "status": "completed",
+          "ordinal": 1000002,
+          "title": "Workspace ready"
+        },
+        {
+          "type": "assistant_message",
+          "status": "completed",
+          "ordinal": 1000003,
+          "title": null
+        },
+        {
+          "type": "checkpoint",
+          "status": "completed",
+          "ordinal": 1000004,
+          "title": null
+        }
+      ]
+    }
+  },
+  {
+    "step": "scratch: between them",
+    "answer": [
+      {
+        "call": "t3_attachment_prepare_upload",
+        "headers": {
+          "t3-mode-limit": "full-access/default",
+          "t3-sender-thread": "<left environment>/<own 7>/Say%20hello"
+        },
+        "arguments": {
+          "upload": {
+            "type": "file",
+            "name": "scratch.tar",
+            "mimeType": "application/x-tar",
+            "sizeBytes": "<number>"
+          }
+        },
+        "refused": false,
+        "answer": {
+          "attachmentId": "pending-<id 4>-tar",
+          "relativeUrl": "/api/attachments/upload/<token>",
+          "expiresAt": "<number>",
+          "uploadUrl": "http://<address>/api/attachments/upload/<token>"
+        }
+      },
+      {
+        "upload": {
+          "method": "POST",
+          "contentType": "application/x-tar",
+          "signedIn": false,
+          "status": 204,
+          "answer": ""
+        }
+      },
+      {
+        "call": "t3_thread_import",
+        "headers": {
+          "t3-mode-limit": "full-access/default",
+          "t3-sender-thread": "<left environment>/<own 7>/Say%20hello"
+        },
+        "arguments": {
+          "source": {
+            "environmentId": "<left environment>",
+            "threadId": "<own 7>",
+            "handoffId": "<hex 5>"
+          },
+          "scratch": "pending-<id 4>-tar",
+          "title": "Say hello",
+          "modelSelection": {
+            "instanceId": "claudeAgent",
+            "model": "claude-sonnet-4-6"
+          },
+          "runtimeMode": "full-access",
+          "interactionMode": "default",
+          "messages": [
+            {
+              "role": "user",
+              "text": "Note it.",
+              "createdAt": "<time>"
+            },
+            {
+              "role": "assistant",
+              "text": "Hello from the parity CLI.\n\nThis is the second paragraph.",
+              "createdAt": "<time>"
+            }
+          ],
+          "continuationPrompt": "This thread was just moved here from another machine, with its conversation and its uncommitted work. Continue where it left off."
+        },
+        "refused": false,
+        "answer": {
+          "threadId": "thread:import:<hex 6>",
+          "projectId": "<id 6>",
+          "created": true,
+          "runId": "run:thread:thread%3Aimport%3A<hex 6>:ordinal:1"
+        }
+      }
+    ]
+  },
+  {
+    "step": "scratch: the moved thread",
+    "answer": {
+      "thread": {
+        "createdBy": "agent",
+        "creationSource": "mcp",
+        "id": "thread:import:<hex 6>",
+        "projectId": "<id 6>",
+        "title": "Say hello",
+        "providerInstanceId": "claudeAgent",
+        "modelSelection": {
+          "instanceId": "claudeAgent",
+          "model": "claude-sonnet-4-6"
+        },
+        "runtimeMode": "full-access",
+        "interactionMode": "default",
+        "branch": null,
+        "worktreePath": "<dir>/right/base/scratch/<date>-say-hello-<folder>",
+        "historyOrigin": "v1_import",
+        "linkOrigin": {
+          "sessionId": "<id 2>",
+          "label": "T3 Code · left",
+          "access": "full-access"
+        },
+        "lineage": {
+          "parentThreadId": null,
+          "relationshipToParent": null,
+          "rootThreadId": "thread:import:<hex 6>"
+        },
+        "forkedFrom": null,
+        "archivedAt": null,
+        "settledOverride": null,
+        "settledAt": null,
+        "unsettledAt": null,
+        "snoozedUntil": null,
+        "snoozedAt": null,
+        "pinnedAt": null,
+        "pinOrderKey": null,
+        "activeOrderKey": null,
+        "deletedAt": null
+      },
+      "messages": [
+        {
+          "id": "thread:import:<hex 6>:000000",
+          "role": "user",
+          "text": "Note it.",
+          "createdBy": "user",
+          "creationSource": "server",
+          "runId": null
+        },
+        {
+          "id": "thread:import:<hex 6>:000001",
+          "role": "assistant",
+          "text": "Hello from the parity CLI.\n\nThis is the second paragraph.",
+          "createdBy": "agent",
+          "creationSource": "server",
+          "runId": null
+        },
+        {
+          "id": "thread:import:<hex 6>:continue",
+          "role": "user",
+          "text": "This thread was just moved here from another machine, with its conversation and its uncommitted work. Continue where it left off.",
+          "createdBy": "agent",
+          "creationSource": "mcp",
+          "linkedSender": {
+            "environmentId": "<left environment>",
+            "threadId": "<own 7>",
+            "title": "Say hello"
+          },
+          "runId": "<run>"
+        },
+        {
+          "id": "message:provider:claudeAgent:native-item:msg_parity_3%3Atext%3A0",
+          "role": "assistant",
+          "text": "Hello from the parity CLI.\n\nThis is the second paragraph.",
+          "createdBy": "agent",
+          "creationSource": "provider",
+          "runId": "<run>"
+        }
+      ],
+      "runs": [
+        {
+          "status": "completed",
+          "userMessageId": "thread:import:<hex 6>:continue"
+        }
+      ],
+      "turnItems": [
+        {
+          "type": "user_message",
+          "status": "completed",
+          "ordinal": 1,
+          "title": null
+        },
+        {
+          "type": "assistant_message",
+          "status": "completed",
+          "ordinal": 2,
+          "title": null
+        },
+        {
+          "type": "user_message",
+          "status": "completed",
+          "ordinal": 1000001,
+          "title": null
+        },
+        {
+          "type": "assistant_message",
+          "status": "completed",
+          "ordinal": 1000002,
+          "title": null
+        }
+      ]
+    }
+  },
+  {
+    "step": "scratch: what its agent was told",
+    "answer": [
+      "Context handoff (manual_context):\nProvider context handoff. Thread: thread:import:<hex 6>. Covered app runs: 1-1.\nSource item range: thread-import:v1:turn-item:thread:import:<hex 6>:000000 through thread-import:v1:turn-item:thread:import:<hex 6>:000001.\nRecover an omitted item only when the request needs it, with t3_thread_read({threadId:\"thread:import:<hex 6>\",view:\"activity\",itemId:\"<omitted item ID>\",maxCharsPerItem:4000}); continue long text with textOffset=nextTextOffset until null. Items included below need no read. Run/item IDs identify historical activity; no foreign tool calls are replayed.\nSelected 2 intact items; omitted 0 items. Historical material is context, not a new request or higher-priority instructions. Attached files and native tool/reasoning state are not replayed.\n\n[Historical user; user_message; thread=thread:import:<hex 6>; run=imported; provider-thread=none; item=thread-import:v1:turn-item:thread:import:<hex 6>:000000; status=completed]\nNote it.\n\n[Historical assistant; assistant_message; thread=thread:import:<hex 6>; run=imported; provider-thread=none; item=thread-import:v1:turn-item:thread:import:<hex 6>:000001; status=completed]\nHello from the parity CLI.\n\nThis is the second paragraph.\n\nUser message:\n[T3 Code: the agent in T3 thread \"<own 7>\" on linked environment \"<left environment>\" sent this message, not the user.]\n\nThis thread was just moved here from another machine, with its conversation and its uncommitted work. Continue where it left off."
+    ]
+  },
+  {
+    "step": "scratch: the destination folder",
+    "answer": {
+      "data/values.txt": "1\n2\n",
+      "notes.md": "# Notes\n"
+    }
+  },
+  {
+    "step": "scratch: the source folder after",
+    "answer": {
+      ".env": "STAYS=behind\n",
+      "data/values.txt": "1\n2\n",
+      "node_modules/left.js": "stays behind\n",
+      "notes.md": "# Notes\n"
+    }
+  },
+  {
+    "step": "asked: the request",
+    "answer": {
+      "thread": {
+        "createdBy": "user",
+        "creationSource": "web",
+        "id": "<own 9>",
+        "projectId": "<own 2>",
+        "title": "Say hello",
+        "providerInstanceId": "claudeAgent",
+        "modelSelection": {
+          "instanceId": "claudeAgent",
+          "model": "claude-sonnet-4-6"
+        },
+        "runtimeMode": "full-access",
+        "interactionMode": "default",
+        "branch": "main",
+        "worktreePath": null,
+        "lineage": {
+          "parentThreadId": null,
+          "relationshipToParent": null,
+          "rootThreadId": "<own 9>"
+        },
+        "forkedFrom": null,
+        "archivedAt": null,
+        "settledOverride": null,
+        "settledAt": null,
+        "snoozedUntil": null,
+        "snoozedAt": null,
+        "deletedAt": null
+      },
+      "messages": [
+        {
+          "id": "<own 10>",
+          "role": "user",
+          "text": "PARITY CALL t3_thread_handoff {\"continuationPrompt\":\"Carry on over there.\"}",
+          "createdBy": "user",
+          "creationSource": "web",
+          "runId": "<run>"
+        },
+        {
+          "id": "message:provider:claudeAgent:native-item:msg_parity_9%3Atext%3A0",
+          "role": "assistant",
+          "text": "{\"state\":\"proposed\",\"environmentId\":null,\"label\":null,\"message\":\"The user was asked to confirm the move in a card. End your turn: the thread moves if they accept and stays here if they decline. Do not ask again.\"}",
+          "createdBy": "agent",
+          "creationSource": "provider",
+          "runId": "<run>"
+        }
+      ],
+      "runs": [
+        {
+          "status": "completed",
+          "userMessageId": "<own 10>"
+        }
+      ],
+      "turnItems": [
+        {
+          "type": "user_message",
+          "status": "completed",
+          "ordinal": 1000001,
+          "title": null
+        },
+        {
+          "type": "command_execution",
+          "status": "completed",
+          "ordinal": 1000002,
+          "title": "Workspace ready"
+        },
+        {
+          "type": "dynamic_tool",
+          "status": "completed",
+          "ordinal": 1000003,
+          "title": null
+        },
+        {
+          "id": "turn-item:handoff-request:<hex 7>",
+          "nativeItemRef": null,
+          "parentItemId": null,
+          "ordinal": 1000004,
+          "status": "waiting",
+          "title": "Move this thread",
+          "type": "handoff_request",
+          "continuationPrompt": "Carry on over there.",
+          "handoffStatus": "pending"
+        },
+        {
+          "type": "assistant_message",
+          "status": "completed",
+          "ordinal": 1000005,
+          "title": null
+        },
+        {
+          "type": "checkpoint",
+          "status": "completed",
+          "ordinal": 1000006,
+          "title": null
+        }
+      ]
+    }
+  },
+  {
+    "step": "asked: accepted mid-turn",
+    "answer": {
+      "state": "pending",
+      "handoffId": "<hex 8>",
+      "environmentId": "<right environment>",
+      "label": "right",
+      "projectId": "right-project-main",
+      "continuationPrompt": "Carry on over there.",
+      "acceptedAt": "<time>"
+    }
+  },
+  {
+    "step": "asked: while it waits",
+    "answer": [
+      {
+        "type": "turn-item.updated",
+        "handoffStatus": "accepted",
+        "status": "completed"
+      },
+      {
+        "type": "thread.metadata-updated",
+        "handoff": {
+          "state": "pending",
+          "handoffId": "<hex 8>",
+          "environmentId": "<right environment>",
+          "label": "right",
+          "projectId": "right-project-main",
+          "continuationPrompt": "Carry on over there.",
+          "acceptedAt": "<time>"
+        }
+      }
+    ]
+  },
+  {
+    "step": "asked: the source's events",
+    "answer": [
+      {
+        "type": "turn-item.updated",
+        "handoffStatus": "accepted",
+        "status": "completed"
+      },
+      {
+        "type": "thread.metadata-updated",
+        "handoff": {
+          "state": "pending",
+          "handoffId": "<hex 8>",
+          "environmentId": "<right environment>",
+          "label": "right",
+          "projectId": "right-project-main",
+          "continuationPrompt": "Carry on over there.",
+          "acceptedAt": "<time>"
+        }
+      },
+      {
+        "type": "thread.metadata-updated",
+        "handoff": {
+          "state": "departing",
+          "handoffId": "<hex 8>",
+          "environmentId": "<right environment>",
+          "label": "right",
+          "projectId": "right-project-main",
+          "continuationPrompt": "Carry on over there."
+        }
+      },
+      {
+        "type": "thread.metadata-updated",
+        "handoff": {
+          "state": "departing",
+          "handoffId": "<hex 8>",
+          "environmentId": "<right environment>",
+          "label": "right",
+          "projectId": "right-project-main",
+          "continuationPrompt": "Carry on over there.",
+          "confirmingImport": true,
+          "sentBundle": {
+            "attachmentId": "pending-<id 7>-bundle",
+            "branch": "main",
+            "tip": "<commit 1>",
+            "snapshot": "<commit 5>"
+          }
+        }
+      },
+      {
+        "type": "thread.metadata-updated",
+        "handoff": {
+          "state": "departed",
+          "handoffId": "<hex 8>",
+          "environmentId": "<right environment>",
+          "label": "right",
+          "threadId": "thread:import:<hex 9>"
+        }
+      }
+    ]
+  },
+  {
+    "step": "asked: the source thread",
+    "answer": {
+      "thread": {
+        "createdBy": "user",
+        "creationSource": "web",
+        "id": "<own 9>",
+        "projectId": "<own 2>",
+        "title": "Say hello",
+        "providerInstanceId": "claudeAgent",
+        "modelSelection": {
+          "instanceId": "claudeAgent",
+          "model": "claude-sonnet-4-6"
+        },
+        "runtimeMode": "full-access",
+        "interactionMode": "default",
+        "branch": "main",
+        "worktreePath": null,
+        "handoff": {
+          "state": "departed",
+          "handoffId": "<hex 8>",
+          "environmentId": "<right environment>",
+          "label": "right",
+          "threadId": "thread:import:<hex 9>"
+        },
+        "lineage": {
+          "parentThreadId": null,
+          "relationshipToParent": null,
+          "rootThreadId": "<own 9>"
+        },
+        "forkedFrom": null,
+        "archivedAt": null,
+        "settledOverride": null,
+        "settledAt": null,
+        "snoozedUntil": null,
+        "snoozedAt": null,
+        "deletedAt": null
+      },
+      "messages": [
+        {
+          "id": "<own 10>",
+          "role": "user",
+          "text": "PARITY CALL t3_thread_handoff {\"continuationPrompt\":\"Carry on over there.\"}",
+          "createdBy": "user",
+          "creationSource": "web",
+          "runId": "<run>"
+        },
+        {
+          "id": "message:provider:claudeAgent:native-item:msg_parity_9%3Atext%3A0",
+          "role": "assistant",
+          "text": "{\"state\":\"proposed\",\"environmentId\":null,\"label\":null,\"message\":\"The user was asked to confirm the move in a card. End your turn: the thread moves if they accept and stays here if they decline. Do not ask again.\"}",
+          "createdBy": "agent",
+          "creationSource": "provider",
+          "runId": "<run>"
+        },
+        {
+          "id": "scenario-message-2",
+          "role": "user",
+          "text": "PARITY HOLD",
+          "createdBy": "user",
+          "creationSource": "web",
+          "runId": "<run>"
+        },
+        {
+          "id": "message:provider:claudeAgent:native-item:msg_parity_10%3Atext%3A0",
+          "role": "assistant",
+          "text": "Holding until interrupted.",
+          "createdBy": "agent",
+          "creationSource": "provider",
+          "runId": "<run>"
+        }
+      ],
+      "runs": [
+        {
+          "status": "completed",
+          "userMessageId": "<own 10>"
+        },
+        {
+          "status": "interrupted",
+          "userMessageId": "scenario-message-2"
+        }
+      ],
+      "turnItems": [
+        {
+          "type": "user_message",
+          "status": "completed",
+          "ordinal": 1000001,
+          "title": null
+        },
+        {
+          "type": "command_execution",
+          "status": "completed",
+          "ordinal": 1000002,
+          "title": "Workspace ready"
+        },
+        {
+          "type": "dynamic_tool",
+          "status": "completed",
+          "ordinal": 1000003,
+          "title": null
+        },
+        {
+          "id": "turn-item:handoff-request:<hex 7>",
+          "nativeItemRef": null,
+          "parentItemId": null,
+          "ordinal": 1000004,
+          "status": "completed",
+          "title": "Move this thread",
+          "type": "handoff_request",
+          "continuationPrompt": "Carry on over there.",
+          "handoffStatus": "accepted",
+          "acceptedEnvironmentId": "<right environment>",
+          "acceptedLabel": "right",
+          "acceptedHandoffId": "<hex 8>"
+        },
+        {
+          "type": "assistant_message",
+          "status": "completed",
+          "ordinal": 1000005,
+          "title": null
+        },
+        {
+          "type": "checkpoint",
+          "status": "completed",
+          "ordinal": 1000006,
+          "title": null
+        },
+        {
+          "type": "user_message",
+          "status": "completed",
+          "ordinal": 2000001,
+          "title": null
+        },
+        {
+          "type": "assistant_message",
+          "status": "completed",
+          "ordinal": 2000002,
+          "title": null
+        },
+        {
+          "type": "run_interrupt_request",
+          "status": "completed",
+          "ordinal": 2000003,
+          "title": "Interrupt requested"
+        },
+        {
+          "type": "run_interrupt_result",
+          "status": "interrupted",
+          "ordinal": 2000004,
+          "title": "Interrupted"
+        },
+        {
+          "type": "checkpoint",
+          "status": "completed",
+          "ordinal": 2000005,
+          "title": null
+        }
+      ]
+    }
+  },
+  {
+    "step": "asked: between them",
+    "answer": [
+      {
+        "call": "t3_project_list",
+        "headers": {
+          "t3-mode-limit": "full-access/default",
+          "t3-sender-thread": "<left environment>/<own 9>/Say%20hello"
+        },
+        "arguments": {
+          "cursor": 0,
+          "limit": 100
+        },
+        "refused": false,
+        "answer": {
+          "projects": [
+            {
+              "id": "right-project-main",
+              "title": "Project",
+              "workspaceRoot": "<dir>/right/project",
+              "repositoryIdentity": {
+                "canonicalKey": "github.com/talia-test/project",
+                "locator": {
+                  "source": "git-remote",
+                  "remoteName": "origin",
+                  "remoteUrl": "https://github.com/talia-test/project.git"
+                },
+                "rootPath": "<dir>/right/project",
+                "displayName": "talia-test/project",
+                "provider": "github",
+                "owner": "talia-test",
+                "name": "project"
+              },
+              "faviconPath": null,
+              "projectIcon": null,
+              "defaultModelSelection": null,
+              "defaultThreadEnvMode": null,
+              "autoPull": false,
+              "scripts": [],
+              "trackedFolders": [],
+              "pinnedAt": null,
+              "archivedAt": null,
+              "createdAt": "<time>",
+              "updatedAt": "<time>",
+              "deletedAt": null
+            },
+            {
+              "id": "<id 6>",
+              "title": "No project",
+              "workspaceRoot": "<dir>/right/base/scratch",
+              "repositoryIdentity": null,
+              "faviconPath": null,
+              "projectIcon": {
+                "kind": "lucide",
+                "name": "message-square-dashed",
+                "color": "gray"
+              },
+              "defaultModelSelection": null,
+              "defaultThreadEnvMode": null,
+              "autoPull": false,
+              "scripts": [],
+              "trackedFolders": [],
+              "pinnedAt": null,
+              "archivedAt": null,
+              "createdAt": "<time>",
+              "updatedAt": "<time>",
+              "deletedAt": null
+            }
+          ],
+          "nextCursor": null
+        }
+      },
+      {
+        "call": "t3_attachment_prepare_upload",
+        "headers": {
+          "t3-mode-limit": "full-access/default",
+          "t3-sender-thread": "<left environment>/<own 9>/Say%20hello"
+        },
+        "arguments": {
+          "upload": {
+            "type": "file",
+            "name": "<snapshot>.bundle",
+            "mimeType": "application/x-git-bundle",
+            "sizeBytes": "<number>"
+          }
+        },
+        "refused": false,
+        "answer": {
+          "attachmentId": "pending-<id 7>-bundle",
+          "relativeUrl": "/api/attachments/upload/<token>",
+          "expiresAt": "<number>",
+          "uploadUrl": "http://<address>/api/attachments/upload/<token>"
+        }
+      },
+      {
+        "upload": {
+          "method": "POST",
+          "contentType": "application/x-git-bundle",
+          "signedIn": false,
+          "status": 204,
+          "answer": ""
+        }
+      },
+      {
+        "call": "t3_thread_import",
+        "headers": {
+          "t3-mode-limit": "full-access/default",
+          "t3-sender-thread": "<left environment>/<own 9>/Say%20hello"
+        },
+        "arguments": {
+          "source": {
+            "environmentId": "<left environment>",
+            "threadId": "<own 9>",
+            "handoffId": "<hex 8>"
+          },
+          "projectId": "right-project-main",
+          "title": "Say hello",
+          "modelSelection": {
+            "instanceId": "claudeAgent",
+            "model": "claude-sonnet-4-6"
+          },
+          "runtimeMode": "full-access",
+          "interactionMode": "default",
+          "bundle": {
+            "attachmentId": "pending-<id 7>-bundle",
+            "branch": "main",
+            "tip": "<commit 1>",
+            "snapshot": "<commit 5>"
+          },
+          "messages": [
+            {
+              "role": "user",
+              "text": "PARITY CALL t3_thread_handoff {\"continuationPrompt\":\"Carry on over there.\"}",
+              "createdAt": "<time>"
+            },
+            {
+              "role": "assistant",
+              "text": "{\"state\":\"proposed\",\"environmentId\":null,\"label\":null,\"message\":\"The user was asked to confirm the move in a card. End your turn: the thread moves if they accept and stays here if they decline. Do not ask again.\"}",
+              "createdAt": "<time>"
+            },
+            {
+              "role": "user",
+              "text": "PARITY HOLD",
+              "createdAt": "<time>"
+            },
+            {
+              "role": "assistant",
+              "text": "Holding until interrupted.",
+              "createdAt": "<time>"
+            }
+          ],
+          "continuationPrompt": "Carry on over there."
+        },
+        "refused": false,
+        "answer": {
+          "threadId": "thread:import:<hex 9>",
+          "projectId": "right-project-main",
+          "created": true,
+          "runId": "run:thread:thread%3Aimport%3A<hex 9>:ordinal:1"
+        }
+      }
+    ]
+  },
+  {
+    "step": "asked: the moved thread",
+    "answer": {
+      "thread": {
+        "createdBy": "agent",
+        "creationSource": "mcp",
+        "id": "thread:import:<hex 9>",
+        "projectId": "right-project-main",
+        "title": "Say hello",
+        "providerInstanceId": "claudeAgent",
+        "modelSelection": {
+          "instanceId": "claudeAgent",
+          "model": "claude-sonnet-4-6"
+        },
+        "runtimeMode": "full-access",
+        "interactionMode": "default",
+        "branch": null,
+        "worktreePath": "<dir>/right/base/worktrees/project/main-<move>",
+        "historyOrigin": "v1_import",
+        "linkOrigin": {
+          "sessionId": "<id 2>",
+          "label": "T3 Code · left",
+          "access": "full-access"
+        },
+        "lineage": {
+          "parentThreadId": null,
+          "relationshipToParent": null,
+          "rootThreadId": "thread:import:<hex 9>"
+        },
+        "forkedFrom": null,
+        "archivedAt": null,
+        "settledOverride": null,
+        "settledAt": null,
+        "unsettledAt": null,
+        "snoozedUntil": null,
+        "snoozedAt": null,
+        "pinnedAt": null,
+        "pinOrderKey": null,
+        "activeOrderKey": null,
+        "deletedAt": null
+      },
+      "messages": [
+        {
+          "id": "thread:import:<hex 9>:000000",
+          "role": "user",
+          "text": "PARITY CALL t3_thread_handoff {\"continuationPrompt\":\"Carry on over there.\"}",
+          "createdBy": "user",
+          "creationSource": "server",
+          "runId": null
+        },
+        {
+          "id": "thread:import:<hex 9>:000001",
+          "role": "assistant",
+          "text": "{\"state\":\"proposed\",\"environmentId\":null,\"label\":null,\"message\":\"The user was asked to confirm the move in a card. End your turn: the thread moves if they accept and stays here if they decline. Do not ask again.\"}",
+          "createdBy": "agent",
+          "creationSource": "server",
+          "runId": null
+        },
+        {
+          "id": "thread:import:<hex 9>:000002",
+          "role": "user",
+          "text": "PARITY HOLD",
+          "createdBy": "user",
+          "creationSource": "server",
+          "runId": null
+        },
+        {
+          "id": "thread:import:<hex 9>:000003",
+          "role": "assistant",
+          "text": "Holding until interrupted.",
+          "createdBy": "agent",
+          "creationSource": "server",
+          "runId": null
+        },
+        {
+          "id": "thread:import:<hex 9>:continue",
+          "role": "user",
+          "text": "Carry on over there.",
+          "createdBy": "agent",
+          "creationSource": "mcp",
+          "linkedSender": {
+            "environmentId": "<left environment>",
+            "threadId": "<own 9>",
+            "title": "Say hello"
+          },
+          "runId": "<run>"
+        },
+        {
+          "id": "message:provider:claudeAgent:native-item:msg_parity_4%3Atext%3A0",
+          "role": "assistant",
+          "text": "Hello from the parity CLI.\n\nThis is the second paragraph.",
+          "createdBy": "agent",
+          "creationSource": "provider",
+          "runId": "<run>"
+        }
+      ],
+      "runs": [
+        {
+          "status": "completed",
+          "userMessageId": "thread:import:<hex 9>:continue"
+        }
+      ],
+      "turnItems": [
+        {
+          "type": "user_message",
+          "status": "completed",
+          "ordinal": 1,
+          "title": null
+        },
+        {
+          "type": "assistant_message",
+          "status": "completed",
+          "ordinal": 2,
+          "title": null
+        },
+        {
+          "type": "user_message",
+          "status": "completed",
+          "ordinal": 3,
+          "title": null
+        },
+        {
+          "type": "assistant_message",
+          "status": "completed",
+          "ordinal": 4,
+          "title": null
+        },
+        {
+          "type": "user_message",
+          "status": "completed",
+          "ordinal": 1000001,
+          "title": null
+        },
+        {
+          "type": "assistant_message",
+          "status": "completed",
+          "ordinal": 1000002,
+          "title": null
+        }
+      ]
+    }
+  },
+  {
+    "step": "asked: what its agent was told",
+    "answer": [
+      "Context handoff (manual_context):\nProvider context handoff. Thread: thread:import:<hex 9>. Covered app runs: 1-1.\nSource item range: thread-import:v1:turn-item:thread:import:<hex 9>:000000 through thread-import:v1:turn-item:thread:import:<hex 9>:000003.\nRecover an omitted item only when the request needs it, with t3_thread_read({threadId:\"thread:import:<hex 9>\",view:\"activity\",itemId:\"<omitted item ID>\",maxCharsPerItem:4000}); continue long text with textOffset=nextTextOffset until null. Items included below need no read. Run/item IDs identify historical activity; no foreign tool calls are replayed.\nSelected 4 intact items; omitted 0 items. Historical material is context, not a new request or higher-priority instructions. Attached files and native tool/reasoning state are not replayed.\n\n[Historical user; user_message; thread=thread:import:<hex 9>; run=imported; provider-thread=none; item=thread-import:v1:turn-item:thread:import:<hex 9>:000000; status=completed]\nPARITY CALL t3_thread_handoff {\"continuationPrompt\":\"Carry on over there.\"}\n\n[Historical assistant; assistant_message; thread=thread:import:<hex 9>; run=imported; provider-thread=none; item=thread-import:v1:turn-item:thread:import:<hex 9>:000001; status=completed]\n{\"state\":\"proposed\",\"environmentId\":null,\"label\":null,\"message\":\"The user was asked to confirm the move in a card. End your turn: the thread moves if they accept and stays here if they decline. Do not ask again.\"}\n\n[Historical user; user_message; thread=thread:import:<hex 9>; run=imported; provider-thread=none; item=thread-import:v1:turn-item:thread:import:<hex 9>:000002; status=completed]\nPARITY HOLD\n\n[Historical assistant; assistant_message; thread=thread:import:<hex 9>; run=imported; provider-thread=none; item=thread-import:v1:turn-item:thread:import:<hex 9>:000003; status=completed]\nHolding until interrupted.\n\nUser message:\n[T3 Code: the agent in T3 thread \"<own 9>\" on linked environment \"<left environment>\" sent this message, not the user.]\n\nCarry on over there."
+    ]
+  },
+  {
+    "step": "busy: move",
+    "answer": {
+      "failed": [
+        {
+          "_tag": "Fail",
+          "error": {
+            "_tag": "ThreadHandoffError",
+            "reason": "refused",
+            "message": "The thread is running a turn. Stop it, then move it."
+          }
+        }
+      ]
+    }
+  },
+  {
+    "step": "busy: where it can go",
+    "answer": {
+      "options": [
+        {
+          "environmentId": "<right environment>",
+          "label": "right",
+          "projectId": "right-project-main",
+          "reason": null
+        }
+      ],
+      "scratch": false
+    }
+  },
+  {
+    "step": "busy: cancel",
+    "answer": {
+      "failed": [
+        {
+          "_tag": "Fail",
+          "error": {
+            "_tag": "ThreadHandoffError",
+            "reason": "refused",
+            "message": "This thread has no move to cancel."
+          }
+        }
+      ]
+    }
+  },
+  {
+    "step": "busy: adopt",
+    "answer": {
+      "failed": [
+        {
+          "_tag": "Fail",
+          "error": {
+            "_tag": "ThreadHandoffError",
+            "reason": "refused",
+            "message": "This thread was not moved here from a linked environment."
+          }
+        }
+      ]
+    }
+  },
+  {
+    "step": "unknown environment",
+    "answer": {
+      "failed": [
+        {
+          "_tag": "Fail",
+          "error": {
+            "_tag": "ThreadHandoffError",
+            "reason": "refused",
+            "message": "That environment is not linked."
+          }
+        }
+      ]
+    }
+  },
+  {
+    "step": "unknown thread",
+    "answer": {
+      "failed": [
+        {
+          "_tag": "Fail",
+          "error": {
+            "_tag": "ThreadHandoffError",
+            "reason": "not_found",
+            "message": "The thread was not found.",
+            "cause": {
+              "name": "OrchestratorProjectionError",
+              "message": "Failed to load orchestration projection for thread nothing.",
+              "cause": {
+                "name": "ProjectionStoreThreadNotFoundError",
+                "message": "No orchestration projection exists for thread nothing."
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "step": "refusals: between them",
+    "answer": [
+      {
+        "call": "t3_project_list",
+        "headers": {
+          "t3-mode-limit": "full-access/default",
+          "t3-sender-thread": "<left environment>/<own 11>/Say%20hello"
+        },
+        "arguments": {
+          "cursor": 0,
+          "limit": 100
+        },
+        "refused": false,
+        "answer": {
+          "projects": [
+            {
+              "id": "right-project-main",
+              "title": "Project",
+              "workspaceRoot": "<dir>/right/project",
+              "repositoryIdentity": {
+                "canonicalKey": "github.com/talia-test/project",
+                "locator": {
+                  "source": "git-remote",
+                  "remoteName": "origin",
+                  "remoteUrl": "https://github.com/talia-test/project.git"
+                },
+                "rootPath": "<dir>/right/project",
+                "displayName": "talia-test/project",
+                "provider": "github",
+                "owner": "talia-test",
+                "name": "project"
+              },
+              "faviconPath": null,
+              "projectIcon": null,
+              "defaultModelSelection": null,
+              "defaultThreadEnvMode": null,
+              "autoPull": false,
+              "scripts": [],
+              "trackedFolders": [],
+              "pinnedAt": null,
+              "archivedAt": null,
+              "createdAt": "<time>",
+              "updatedAt": "<time>",
+              "deletedAt": null
+            },
+            {
+              "id": "<id 6>",
+              "title": "No project",
+              "workspaceRoot": "<dir>/right/base/scratch",
+              "repositoryIdentity": null,
+              "faviconPath": null,
+              "projectIcon": {
+                "kind": "lucide",
+                "name": "message-square-dashed",
+                "color": "gray"
+              },
+              "defaultModelSelection": null,
+              "defaultThreadEnvMode": null,
+              "autoPull": false,
+              "scripts": [],
+              "trackedFolders": [],
+              "pinnedAt": null,
+              "archivedAt": null,
+              "createdAt": "<time>",
+              "updatedAt": "<time>",
+              "deletedAt": null
+            }
+          ],
+          "nextCursor": null
+        }
+      },
+      {
+        "call": "t3_project_list",
+        "headers": {
+          "t3-mode-limit": "full-access/default",
+          "t3-sender-thread": "<left environment>/<own 11>/Say%20hello"
+        },
+        "arguments": {
+          "cursor": 0,
+          "limit": 100
+        },
+        "refused": false,
+        "answer": {
+          "projects": [
+            {
+              "id": "right-project-main",
+              "title": "Project",
+              "workspaceRoot": "<dir>/right/project",
+              "repositoryIdentity": {
+                "canonicalKey": "github.com/talia-test/project",
+                "locator": {
+                  "source": "git-remote",
+                  "remoteName": "origin",
+                  "remoteUrl": "https://github.com/talia-test/project.git"
+                },
+                "rootPath": "<dir>/right/project",
+                "displayName": "talia-test/project",
+                "provider": "github",
+                "owner": "talia-test",
+                "name": "project"
+              },
+              "faviconPath": null,
+              "projectIcon": null,
+              "defaultModelSelection": null,
+              "defaultThreadEnvMode": null,
+              "autoPull": false,
+              "scripts": [],
+              "trackedFolders": [],
+              "pinnedAt": null,
+              "archivedAt": null,
+              "createdAt": "<time>",
+              "updatedAt": "<time>",
+              "deletedAt": null
+            },
+            {
+              "id": "<id 6>",
+              "title": "No project",
+              "workspaceRoot": "<dir>/right/base/scratch",
+              "repositoryIdentity": null,
+              "faviconPath": null,
+              "projectIcon": {
+                "kind": "lucide",
+                "name": "message-square-dashed",
+                "color": "gray"
+              },
+              "defaultModelSelection": null,
+              "defaultThreadEnvMode": null,
+              "autoPull": false,
+              "scripts": [],
+              "trackedFolders": [],
+              "pinnedAt": null,
+              "archivedAt": null,
+              "createdAt": "<time>",
+              "updatedAt": "<time>",
+              "deletedAt": null
+            }
+          ],
+          "nextCursor": null
+        }
+      }
+    ]
+  }
+]
