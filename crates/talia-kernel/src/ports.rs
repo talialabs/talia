@@ -623,6 +623,11 @@ pub trait VcsStatusRefresh: Send + Sync {
     /// those who watch the folder. Returns when that is done. Callers run it in
     /// the background, for one folder also several at a time.
     async fn refresh_local_status(&self, cwd: &str) -> Result<(), Cause>;
+    /// The branch checked out in `cwd` (`resolveBranchName(cwd, "HEAD")`).
+    /// `None` when there is none or git cannot say.
+    async fn checked_out_branch(&self, _cwd: &str) -> Option<String> {
+        None
+    }
 }
 
 /// The queue of a thread. `talia-cmd-queue`.
