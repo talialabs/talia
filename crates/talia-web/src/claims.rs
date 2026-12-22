@@ -113,8 +113,7 @@ async fn claim_one(
     let Some(parsed) = store::parse_id(id) else {
         return Err(cannot("invalid attachment id"));
     };
-    let segment =
-        store::thread_segment(thread_id).ok_or_else(|| cannot("invalid thread id"))?;
+    let segment = store::thread_segment(thread_id).ok_or_else(|| cannot("invalid thread id"))?;
     let current = store::path_by_id(directory, id)
         .await
         .ok_or_else(|| cannot("attachment not found (removed or expired)"))?;

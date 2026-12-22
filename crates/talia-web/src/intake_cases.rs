@@ -15,8 +15,7 @@ use talia_kernel::{
     KeyedLocks, Reads, RejectedCommand, SettingsReader, ThreadGuard,
 };
 use talia_model::{
-    Command, Event, EventBody, EventDraft, EventId, StoredEvent, ThreadId, ThreadRecords,
-    Timestamp,
+    Command, Event, EventBody, EventDraft, EventId, StoredEvent, ThreadId, ThreadRecords, Timestamp,
 };
 use talia_prims::{ManualClock, SeededRandom, Uuids};
 
@@ -160,16 +159,10 @@ impl Dispatcher for Engine {
             panic!("a client's command");
         };
         let wire = serde_json::to_value(client).expect("JSON");
-        self.dispatched
-            .lock()
-            .expect("the list")
-            .push(wire.clone());
+        self.dispatched.lock().expect("the list").push(wire.clone());
         match self.case["outcome"].as_str() {
             Some("rejected") => Err(DispatchError::rejected(&command, "why")),
-            Some("failed") => Err(DispatchError::failed(
-                &command,
-                talia_kernel::cause("why"),
-            )),
+            Some("failed") => Err(DispatchError::failed(&command, talia_kernel::cause("why"))),
             _ => Ok(Dispatched {
                 sequence: 1,
                 events: self.events(&wire),
@@ -321,7 +314,13 @@ async fn run(case: &Value) -> Value {
     let dispatched = engine.dispatched.lock().expect("the list").clone();
     let mut files: Vec<String> = std::fs::read_dir(&directory)
         .expect("the folder")
-        .map(|entry| entry.expect("a file").file_name().into_string().expect("text"))
+        .map(|entry| {
+            entry
+                .expect("a file")
+                .file_name()
+                .into_string()
+                .expect("text")
+        })
         .map(|name| settle(&name, &directory, &given))
         .collect();
     files.sort();
