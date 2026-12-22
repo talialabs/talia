@@ -14,7 +14,7 @@ use talia_contracts::{
     OrchestrationV2RunAttemptStatus as AttemptStatus,
     OrchestrationV2TurnItemCompaction as CompactionItem, OrchestrationV2TurnItemStatus,
 };
-use talia_kernel::{RecordFilter, Write};
+use talia_kernel::{RecordFilter, Write, cause};
 use talia_model::*;
 use talia_provider::{BackgroundCompactions, ReadyCompaction, SessionRuntime};
 use talia_rules::{self as rules, CompactionApply, CompactionMessage};
@@ -46,6 +46,11 @@ struct Taken {
 }
 
 impl Taken {
+    /// The thread is on the copy.
+    fn keep(&mut self) {
+        self.used = true;
+    }
+
     async fn discard(mut self) {
         self.used = true;
         self.compactions.release(&self.copy);
@@ -169,19 +174,13 @@ impl Start {
         if !compactions.take(&copy) {
             return Ok(false);
         }
-        let mut taken = Taken {
+        let taken = Taken {
             compactions: Arc::clone(compactions),
             session: Arc::clone(session),
             copy,
             used: false,
         };
-        let outcome = self.move_onto(&taken, reason, &usage).await;
-        if matches!(outcome, Ok(Outcome::Ended | Outcome::Moved)) {
-            taken.used = true;
-        } else {
-            taken.discard().await;
-        }
-        match outcome? {
+        match self.move_onto(taken, reason, &usage).await? {
             Outcome::Unused => Ok(false),
             Outcome::Stopped | Outcome::Ended => Err(Halt::Settled),
             Outcome::Moved => Ok(true),
@@ -190,7 +189,7 @@ impl Start {
 
     async fn move_onto(
         &self,
-        taken: &Taken,
+        taken: Taken,
         reason: Option<CompactionApply>,
         usage: &[&TokenUsage],
     ) -> Result<Outcome, Halt> {
@@ -199,7 +198,10 @@ impl Start {
         let command = match reason {
             Some(CompactionApply::Command) => true,
             Some(CompactionApply::Due) => false,
-            Some(CompactionApply::DoesNotFit) | None => return Ok(Outcome::Unused),
+            Some(CompactionApply::DoesNotFit) | None => {
+                taken.discard().await;
+                return Ok(Outcome::Unused);
+            }
         };
         let selection = &copy.source.model_selection;
         let applied = session.apply_prepared_compaction(thread, &copy.prepared, selection);
@@ -208,6 +210,7 @@ impl Start {
             None
         });
         let Some(applied) = applied.filter(|applied| records::native_id(applied).is_some()) else {
+            taken.discard().await;
             return Ok(Outcome::Unused);
         };
         let counts = rules::background_compaction_token_counts(
@@ -263,12 +266,16 @@ impl Start {
     /// Writes the move onto the copy, and for a `/compact` the end of the run
     /// (`writeBeforeStart`). `None`: the copy was dropped meanwhile and nothing
     /// was written. `Some(false)`: the run moved on.
+    ///
+    /// The write and what becomes of the copy after it do not depend on the
+    /// caller (`Effect.uninterruptible`): a write that was handed over commits
+    /// also when the server stops meanwhile, and then the thread is on the copy.
     async fn write_compacted(
         &self,
         applied: ProviderThread,
         counts: Option<(u64, u64)>,
         command: bool,
-        taken: &Taken,
+        mut taken: Taken,
     ) -> Result<Option<bool>, Halt> {
         let run = self.run();
         let (attempt, root_node) = (&self.starting.attempt, &self.starting.root_node);
@@ -361,13 +368,25 @@ impl Start {
             .collect();
         events.extend(carried);
         if !(self.background_compaction_enabled() && taken.compactions.release(&taken.copy)) {
+            taken.discard().await;
             return Ok(None);
         }
-        let written = self.sink().write(Write {
+        let sink = Arc::clone(self.sink());
+        let write = Write {
             events,
             guard: self.starting.guard(RunStatus::Starting),
             ..Write::default()
+        };
+        let written = tokio::spawn(async move {
+            let written = sink.write(write).await;
+            if written.as_ref().is_ok_and(|written| written.committed) {
+                taken.keep();
+            } else {
+                taken.discard().await;
+            }
+            written
         });
-        Ok(Some(written.await?.committed))
+        let written = written.await.map_err(|error| Halt::Failed(cause(error)))?;
+        Ok(Some(written?.committed))
     }
 }
