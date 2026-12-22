@@ -202,6 +202,44 @@ fn a_commit_and_push_can_go_to_a_branch_of_its_own() {
     assert_eq!(payload["featureBranch"], true);
 }
 
+/// The payload of the last request to open something in an editor.
+fn opened(runtime: &Runtime<App>) -> Value {
+    let found = actions(runtime)
+        .iter()
+        .rev()
+        .find_map(|action| match action {
+            Action::Call { call, .. } if call.method == "shell.openInEditor" => {
+                Some(call.payload.clone())
+            }
+            _ => None,
+        });
+    found.expect("something to open")
+}
+
+#[test]
+fn the_folder_and_a_changed_file_open_in_an_editor() {
+    let mut runtime = scene("git");
+    // A server with no editor offers nothing to press.
+    assert!(runtime.find("environment").is_none());
+    runtime.update(|app, _| {
+        let config = json!({"availableEditors": ["vscode", "file-manager"]});
+        app.main_mut().expect("the main screen").set_config(&config);
+    });
+    settle(&mut runtime);
+    click(&mut runtime, "environment");
+    click(&mut runtime, "open-in:vscode");
+    assert!(runtime.find("open-in:vscode").is_none());
+    assert_eq!(
+        opened(&runtime),
+        json!({"cwd": "/work/lighthouse", "editor": "vscode", "position": {}})
+    );
+    click(&mut runtime, "git-options");
+    click(&mut runtime, "git-commit");
+    click(&mut runtime, "file:docs/signal.md/open");
+    assert_eq!(opened(&runtime)["cwd"], "/work/lighthouse/docs/signal.md");
+    assert_eq!(opened(&runtime)["editor"], "vscode");
+}
+
 /// Runs git in `folder` with the temporary home and returns what it prints.
 fn git(home: &Path, folder: &Path, args: &[&str]) -> String {
     let output = std::process::Command::new("git")
