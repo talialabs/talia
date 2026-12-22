@@ -274,7 +274,7 @@ async fn of_an_imported_thread_only_what_this_server_named_goes() -> Result<()> 
     let own = checkpoint_ref("scope:deleted:imported", 4);
     world.sh(&format!("git -C repo update-ref {own} HEAD"))?;
     let plan = world.plan().await?;
-    assert_eq!(world.doomed_refs(&plan, "deleted"), [own.clone()]);
+    assert_eq!(world.doomed_refs(&plan, "deleted"), std::slice::from_ref(&own));
     assert_eq!(of(&plan, "deleted").context("no plan")?.scopes, [""; 0]);
     world.clean(&plan).await;
     let left = world.left().await?;
