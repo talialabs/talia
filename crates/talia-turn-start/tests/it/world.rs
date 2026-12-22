@@ -178,6 +178,8 @@ pub struct World {
     pub watch: Mutex<Option<Watch>>,
     live_events: Mutex<Vec<tokio::sync::mpsc::UnboundedSender<Arc<StoredEvent>>>>,
     compactions: Arc<BackgroundCompactions>,
+    /// Every write is stored, but its answer waits for a permit of this.
+    pub answers: Mutex<Option<Arc<tokio::sync::Semaphore>>>,
 }
 
 fn lock<T>(of: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -205,6 +207,7 @@ impl World {
             watch: Mutex::default(),
             live_events: Mutex::default(),
             compactions: Arc::default(),
+            answers: Mutex::default(),
         })
     }
 
@@ -509,6 +512,10 @@ impl EventSink for World {
         }));
         if committed {
             self.apply(&write.events);
+        }
+        let answers = lock(&self.answers).clone();
+        if let Some(answers) = answers {
+            answers.acquire().await.unwrap().forget();
         }
         Ok(Written {
             committed,

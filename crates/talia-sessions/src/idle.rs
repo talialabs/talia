@@ -65,13 +65,18 @@ enum Delegated {
     Delivered,
 }
 
+/// Whether a new process could go on with what this one knows.
+fn can_resume(runtime: &dyn SessionRuntime) -> bool {
+    let known = runtime.features().can_resume_after_restart;
+    let turns = &runtime.provider_session().capabilities.turns;
+    known.unwrap_or(turns.supports_native_resume.flatten() == Some(true))
+}
+
 fn timeout_of(runtime: &dyn SessionRuntime) -> Duration {
     if let Some(timeout) = runtime.idle_timeout_ms() {
         return Duration::from_millis(timeout.max(1));
     }
-    let known = runtime.features().can_resume_after_restart;
-    let turns = &runtime.provider_session().capabilities.turns;
-    if known.unwrap_or(turns.supports_native_resume.flatten() == Some(true)) {
+    if can_resume(runtime) {
         TIMEOUT
     } else {
         TIMEOUT_WITHOUT_RESUME
@@ -175,11 +180,13 @@ impl Inner {
             _ => timeout,
         };
         let mut sleep = self.env().clock.sleep(first);
+        let held_until = self.held_for_viewers(&live);
         let tasks = live.tasks.clone();
         tasks.spawn(async move {
             let look = async {
                 loop {
                     sleep.await;
+                    inner.wait_for_viewers(&live, &what, held_until, timeout).await;
                     let checked = match &what {
                         Watched::Process(timer) => inner.check_process(&live, *timer).await,
                         Watched::Thread(native, generation) => {
@@ -202,6 +209,60 @@ impl Inner {
                 }
             }
         });
+    }
+
+    /// Until when a viewer of a thread keeps it loaded, counted from now: only
+    /// in a shared process of an agent that asks for it, which could resume and
+    /// has no idle time of its own.
+    fn held_for_viewers(&self, live: &Live) -> Option<i64> {
+        let held = live.runtime.viewed_idle_timeout_ms()?;
+        let applies =
+            live.shared && live.runtime.idle_timeout_ms().is_none() && can_resume(&*live.runtime);
+        applies.then(|| {
+            let held = i64::try_from(held).unwrap_or(i64::MAX);
+            self.env().clock.now_millis().saturating_add(held)
+        })
+    }
+
+    /// Returns when nobody looks any more, or when a viewer has held it long
+    /// enough. A process that takes up new settings does not wait.
+    async fn wait_for_viewers(
+        &self,
+        live: &Live,
+        what: &Watched,
+        until: Option<i64>,
+        timeout: Duration,
+    ) {
+        let Some(until) = until else { return };
+        while !live.launch.superseded() && self.looked_at(live, what) {
+            let remaining = until.saturating_sub(self.env().clock.now_millis());
+            let Ok(remaining @ 1..) = u64::try_from(remaining) else {
+                return;
+            };
+            let next = timeout.min(Duration::from_millis(remaining));
+            self.env().clock.sleep(next).await;
+        }
+    }
+
+    /// Whether somebody looks at a thread loaded here, or at the one whose
+    /// native thread the timer would unload (`isViewed`).
+    fn looked_at(&self, live: &Live, what: &Watched) -> bool {
+        let Some(viewers) = self.deps.viewers.get() else {
+            return false;
+        };
+        let threads = self.entry(live, |entry| match what {
+            Watched::Process(_) => entry.loaded.keys().cloned().collect(),
+            Watched::Thread(native, _) => {
+                let idle = entry.idle_threads.get(native);
+                let loaded = idle.filter(|idle| {
+                    let key = entry.loaded.get(&idle.thread_id);
+                    key.is_some_and(|key| key.is_of(&idle.provider_thread))
+                });
+                Vec::from_iter(loaded.map(|idle| idle.thread_id.clone()))
+            }
+        });
+        let threads = threads.unwrap_or_default();
+        threads.iter().any(|thread| viewers.is_viewed(thread))
     }
 
     /// `releaseIfStillIdle`

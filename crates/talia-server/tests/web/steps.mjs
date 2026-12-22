@@ -2223,8 +2223,9 @@ async function codexLogin(walk) {
 /**
  * A ChatGPT account whose login the server keeps, on a machine that has no
  * `codex`: it is added, the server downloads a Codex of its own, the person
- * signs in, and a thread is answered. The release and OpenAI are servers on
- * this machine.
+ * signs in, and a thread is answered. A newer release comes out, and the
+ * account's page updates to it. The releases and OpenAI are servers on this
+ * machine.
  */
 async function keptChatGptAccount(walk) {
   const releases = await codexReleases();
@@ -2238,7 +2239,11 @@ async function keptChatGptAccount(walk) {
         TALIA_CODEX_RELEASES: releases.base,
         TALIA_CODEX_PIN: releases.pin,
         TALIA_CHATGPT_SIGN_IN: openai.base,
+        // With update checks on, neither Claude's model list nor npm is asked.
+        TALIA_MODEL_MANIFEST_URL: "",
       },
+      settings: { enableProviderUpdateChecks: true },
+      prepare: ({ bin }) => writeFileSync(join(bin, "npm"), "#!/bin/sh\nexit 1\n", { mode: 0o755 }),
     });
     const page = await walk.open(undefined, its.origin);
     const mine = { ...walk, page, origin: its.origin, token: its.token, sandbox: its.sandbox };
@@ -2275,6 +2280,22 @@ async function keptChatGptAccount(walk) {
     await said(page, "Parity says hello.").waitFor({ timeout: 60_000 });
     await settle();
     await shoot("kept-account-answer");
+
+    // A newer release is out: the account says so, and its button installs it.
+    releases.publish("0.167.0");
+    await its.restart();
+    await page.goto(`${its.origin}/settings/providers`);
+    await LOOKS[walk.look].chooseProvider(page, "ChatGPT - Personal");
+    const offered = page.getByRole("button", { name: "Update now" }).first();
+    await offered.waitFor({ timeout: 60_000 });
+    await shoot("kept-account-update-offered");
+    await offered.click();
+    await page.getByText(/v?0\.167\.0/).first().waitFor({ timeout: 90_000 });
+    await offered.waitFor({ state: "detached", timeout: 60_000 });
+    const next = join(its.sandbox.base, "tools", "codex", "0.167.0", "bin", "codex");
+    assert.ok(existsSync(next), "the server downloaded the newer Codex");
+    await settle();
+    await shoot("kept-account-updated");
   } finally {
     releases.close();
     openai.close();
