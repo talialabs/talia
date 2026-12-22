@@ -10,21 +10,44 @@
 - The effect `scheduled-tasks.cleanup` removes a deleted thread's tasks.
 - The port `ScheduledTaskTools` (in `talia-kernel`) for the agent tools: list, save, delete, run now.
 
+## Webhooks
+
+`src/webhook/`: a task's URL `/api/hooks/<task>/<token>`, `rotateWebhookToken`, the delivery log and its two calls,
+signatures, filters, replay and coalescing keys, the limits, and runs that outlive the request. The route is
+`talia-workflows`' (it answers both kinds of hook and hands a task's on through `TaskHooks`); the signing secret
+is collected by `talia-mcp` (`SecretRefs`).
+
+For a review before a merge, everything that gives access:
+
+- `webhook/verify.rs`: the token and signature checks. `webhook/trigger.rs`: the order they are made in.
+- `webhook/route.rs`: what a sender is told. `talia-workflows/src/hooks.rs`: the route, without sign-in.
+- `webhook/template.rs` (what of a request reaches the agent, and which headers are redacted) and `webhook/log.rs`.
+- `service.rs` `webhook_of` and `rows.rs` `webhook_credentials`: how the token and secret are kept.
+
+Limits upstream does not state: a prompt is rendered only until it is past refusing (a deeply nested value is
+thousands of times its request written out), a replay or coalescing key only to 16 MiB (past that the request
+has no key and runs), and a body has 300 s to arrive (Node's `requestTimeout`; other routes have no such limit yet).
+Not ported yet: upstream's tests of the rate limits, `queue_full`, two requests at once and a held restart.
+
 ## Proof
 
-`tests/upstream/regenerate.sh` writes all four files from upstream's own code; `cargo test` needs no Node.
+`tests/upstream/regenerate.sh` writes all five files from upstream's own code; `cargo test` needs no Node.
 
 - `schedule.json`: a few thousand next-run, equality and missed-slot cases of `Schedule.ts`, 2015 to 2025 (later years differ by the time zone data of the two machines).
 - `tasks.json`: saves, pauses and deletes through `ScheduledTaskService`: answers and rows.
 - `runs.json`: 10 scenarios of the same service with the launch and the send replaced: what it asks of them and the rows after every step.
 - `recovery.json`: 128 interrupted rows and what upstream's startup leaves of them.
 
+- `webhook.json`: templates, redaction, filters, signatures, and four scenarios of the same service's deliveries.
+  Parity `33-webhooks` sends requests to both servers.
+
 Only in Rust: gate scripts with a real shell, the time limit, one run at a time, the port. `talia-server/tests/it/first_turn/scheduled.rs` runs a task through the server with the scripted `claude`, and once after a restart.
 
 ## Missing
 
 - The agent tools are `talia-mcp`'s (`tools/schedules.rs`), over the port; who may see and change a task is checked there.
-- Webhook triggers: saving or resuming one is refused; a stored one is listed, its URL is not served. `rotateWebhookToken` and the delivery methods are still placeholders.
+- Webhooks: talia has no relay, so a task's `url` is null (the app builds it from the address it is on), relay
+  headers are never trusted and the maximum age of a request never expires one. No managed policy `webhookTasks`.
 - `moveThreadTasks`: nothing in talia moves a thread to another project yet. A run does follow a thread that has moved.
 - `blockedByPolicy` on a listed task.
 - Restart continuations and the restore of a removed worktree are not built in talia, so a gate script of a thread whose worktree was removed runs in the project folder, as upstream's does before the run.

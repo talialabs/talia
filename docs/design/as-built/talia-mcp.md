@@ -32,7 +32,7 @@ The server's own MCP server, `t3-code`: every session of an agent gets it.
 | `delegate_task`, `task_status`, `task_cancel` | work once something provides `talia_kernel::DelegatedTasks` (`talia-cmd-delegation`); until then not listed |
 | `orchestrator_capabilities` | works; `talia-cmd-delegation` answers it (`DelegatedTasks::capabilities`) |
 | `tool_search`, `tool_call` | work, for agents that defer tools |
-| the link tools, `pull_request_list`, `pull_request_read`, `pull_request_update` | work, on GitHub |
+| the link tools, the other `pull_request_*` tools | work, on GitHub |
 | the rest of the 102 | not built, not listed |
 
 ## Linked environments
@@ -125,11 +125,14 @@ The path through a running server with the scripted agent is `first_turn/thread_
 
 ## Pull request tools
 
-`tools/forge.rs` is `pull_request_list`, `pull_request_read` and `pull_request_update`. They reach GitHub only through `talia_kernel::PullRequestActions` (the web app's `pullRequests.*` by name), which `talia-pull-requests` provides. `TaliaMcpForge.test.ts` records upstream's real service against an invented GitHub (`TaliaMcpForgeGitHub.ts`); `it::forge` answers the same requests and compares every answer and every write.
+`tools/forge.rs` is `pull_request_create`, `pull_request_list`, `pull_request_read`, `pull_request_update`, `pull_request_review`, `pull_request_respond` and `pull_request_merge`; `review_position.rs` places line comments in the diff as upstream does. Opening pushes through `talia_kernel::AgentPullRequests` (`talia-git-actions`); the rest reaches GitHub only through `talia_kernel::PullRequestActions` (the web app's `pullRequests.*` by name), which `talia-pull-requests` provides. `TaliaMcpForge.test.ts` records upstream's real service against an invented GitHub (`TaliaMcpForgeGitHub.ts`); `it::forge` answers the same requests and compares every answer and every write.
 
 - The conversation is read as the web app reads it, so GitHub is asked for more than upstream's lighter read asks; the answer is the same.
 - A read does not first refresh a pull request after a push of the checkout, as `pullRequestRead` of `GitManager` does.
 - A project on no forge is listed these tools, where upstream hides them (see forge detection below).
+- A merge with `stack` is refused: talia cannot merge a stack. `read_pull_request_guide` and `write_pull_request_guides` are not built (there is no guide service).
+- `pull_request_create` does not join the new pull request to a native stack (`linkStack`), so a result never has `stack`; `stack` is taken and ignored.
+- Below full access (by the thread's modes or an administrator's `maxRuntimeMode`), upstream asks the person before the repository's push hooks run. talia asks nothing yet. For a client that declares MCP elicitation (Claude does) `pull_request_create` refuses before the push when a push would run such a hook; for one that does not, the hooks stay off and the result says so, as upstream does. To build: the question (`McpClientInput.ts`), which no adapter may answer by itself, not even in full access, and which carries `pushHooks` instead of an app name (upstream `CodexAdapter.ts`, `mcpSessions.findApprovalRequest`).
 
 The worktree tools are `tools/worktrees.rs` over the kernel's `ThreadWorktrees` (`talia-vcs`).
 
@@ -190,7 +193,7 @@ talia-server's `first_turn/agent_tools.rs`.
 - `recordHtmlRender`, which the adapters for OpenCode and ACP agents need (their results lose `structuredContent`).
 - `t3_workflow` (upstream lists it to outside clients only; `talia-workflows` has what it would read).
 - `t3_thread_send_attachments`; uploads only for a move (`t3_attachment_prepare_upload`/`_discard`).
-- The project tools beyond the list, themes; preview, devices, issues; creating, reviewing, merging and watching pull requests, review guides and CI.
+- The project tools beyond the list, themes; preview, devices, issues; watching pull requests, review guides and CI.
 - The OAuth approval that signs in a client from outside a thread (its session is accepted, but nothing here makes one; `t3 thread` writes its own); the methods for events and skills; signing in through an agent's own OAuth.
 - `mcpApps.*`.
 - The Stop hook that lets a turn end while a delegated task will still wake the thread.

@@ -35,6 +35,17 @@ pub(crate) struct Opening<'a> {
     pub thread: Option<&'a str>,
     pub stop: &'a CancellationToken,
     pub terms: Terms,
+    /// What an agent wrote, in place of what a model would.
+    pub given: Option<Given<'a>>,
+}
+
+/// A title and description that are not the model's to write.
+pub(crate) struct Given<'a> {
+    pub title: &'a str,
+    pub body: &'a str,
+    /// The branch to open into, when one is named.
+    pub base: Option<&'a str>,
+    pub draft: bool,
 }
 
 impl PullRequests<'_> {
@@ -116,7 +127,10 @@ impl PullRequests<'_> {
                 self.head(branch, upstream, None).await
             }
         };
-        if let Some(found) = self.open_of(&head, None).await? {
+        // A head can be open into several bases: only one into the named one
+        // is this request.
+        let named = opening.given.as_ref().and_then(|given| given.base);
+        if let Some(found) = self.open_of(&head, named).await? {
             return Ok(json!({
                 "status": "opened_existing",
                 "url": found.url,
@@ -139,14 +153,29 @@ impl PullRequests<'_> {
             ));
         }
         let upstream = status.upstream_ref.as_deref();
-        let base = self.base(branch, upstream, &head).await?;
-        let (title, body) = self.written(&opening, &base, &head, told).await?;
+        let mut base = self.base(branch, upstream, &head).await?;
+        if let Some(named) = named {
+            base.branch = named.to_owned();
+            base.revision = named.to_owned();
+        }
+        let (title, body) = match &opening.given {
+            Some(given) => (given.title.to_owned(), given.body.to_owned()),
+            None => self.written(&opening, &base, &head, told).await?,
+        };
         told(format!("Creating {}...", opening.terms.singular));
         let cwd = self.cwd.to_string_lossy();
-        self.creation
-            .create_pull_request(&cwd, &head, &base.branch, &title, &body)
-            .await
-            .map_err(|failure| forge_failed(self.cwd, failure))?;
+        let draft = opening.given.as_ref().is_some_and(|given| given.draft);
+        let creation = self.creation;
+        let opened = if draft {
+            creation
+                .create_draft_pull_request(&cwd, &head, &base.branch, &title, &body)
+                .await
+        } else {
+            creation
+                .create_pull_request(&cwd, &head, &base.branch, &title, &body)
+                .await
+        };
+        opened.map_err(|failure| forge_failed(self.cwd, failure))?;
         // It exists now, so a lookup that fails only loses what it would add.
         let created = match self.open_of(&head, Some(&base.branch)).await {
             Ok(created) => created,
