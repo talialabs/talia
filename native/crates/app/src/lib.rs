@@ -17,6 +17,7 @@ pub mod actions;
 pub mod app;
 pub mod approval;
 pub mod ask;
+pub mod attachments;
 pub mod choose;
 pub mod clipboard;
 pub mod composer;

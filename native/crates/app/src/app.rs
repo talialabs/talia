@@ -522,6 +522,7 @@ impl Main {
             } => {
                 self.notice = Some(format!("Not sent. {reason}"));
                 self.field.give_back(&thread, message.pictures);
+                self.give_files_back(&thread, message.files);
                 self.put_back(&thread, message.text);
             }
             Event::Failed { reason } => self.notice = Some(reason),

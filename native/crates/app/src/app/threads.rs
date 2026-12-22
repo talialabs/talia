@@ -381,8 +381,13 @@ impl Main {
             model,
             access: access.to_owned(),
             workspace,
+            files: Vec::new(),
         };
         let pictures = self.field.take(&id);
+        let launch = Launch {
+            files: self.take_files(&id),
+            ..launch
+        };
         if let Some(draft) = self.threads.find_mut(&id) {
             draft.stage = Stage::Sending(launch.text.clone());
         }
@@ -485,6 +490,7 @@ impl Main {
             draft.stage = Stage::Writing;
         }
         self.field.give_back(&launch.thread, pictures);
+        self.give_files_back(&launch.thread, launch.files.clone());
         self.put_back(&launch.thread, launch.text.clone());
         self.notice = Some(format!("Not sent. {reason}"));
     }
