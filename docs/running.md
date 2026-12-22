@@ -1,8 +1,10 @@
 # Running talia
 
-talia runs Claude. Threads of Codex and other agents are there after an import, but an agent
-of theirs does not answer: "not available on this server yet". T3 Code stays as it is, and
-going back to it is just using it.
+talia runs Claude. Threads of Codex and other agents are there after an import, to read and to
+go on with Claude: click the model below the message field, choose Claude and one of its
+models, and send. Claude gets what was said so far. Without that, a message there is not sent:
+"No orchestration provider adapter is registered for codex." "Set up Codex", which the page
+offers, does not work yet. T3 Code stays as it is, and going back to it is just using it.
 
 The commands below take `~/.local/share/talia-app`, the folder `scripts/package.sh` makes, as
 given. Do not build it again before the first try: that takes ten minutes or more.
@@ -24,21 +26,33 @@ given. Do not build it again before the first try: that takes ten minutes or mor
        ~/.local/share/talia-app/talia import
 
    Read what it prints: what was stopped in the copy, which secrets have to be entered again,
-   what was left out. "Nothing was imported" is followed by the reason.
+   what was left out. "Stopping what goes on in the other app" means in the copy too: T3 Code
+   and its agents go on. "Nothing was imported" is followed by the reason.
 
 4. **Start it:**
 
        ~/.local/share/talia-app/talia serve --port 4773
 
-5. **Open the link** after `Pairing URL:` in the laptop's browser. It works once and for five
-   minutes; for a new one, press Ctrl+C and start again. Lines with `WARN methods: missing`
-   can be ignored: they name what talia cannot do yet.
+   It is ready in a second or so and keeps this terminal.
 
-6. **Leave it running** with Ctrl+B and then D. After the laptop was closed, do step 1 again
-   and reload the page. `tmux -L talia attach` comes back to the server.
+5. **Open the link** after `Pairing URL:` in the laptop's browser. It works once and for five
+   minutes; for a new one, press Ctrl+C and start again. The imported threads are on the left.
+   Lines with `WARN methods: missing`, or with "is not available on this server yet", can be
+   ignored: they name what talia cannot do yet.
+
+6. **Leave it running** with Ctrl+B and then D, or just close the window. After the laptop was
+   closed, do step 1 again; the page connects by itself, or reload it. `tmux -L talia attach`
+   comes back to the server. If that finds none, do steps 2 and 4 again: the browser stays
+   signed in, and a turn that was cut off goes on ("T3 Code restarted and resumed this turn").
 
 Ctrl+C, a closed terminal and a signal all stop it in order, and turns that ran go on at the
 next start (the setting "Continue threads after restarts", on as in T3 Code).
+
+**The redesigned web app**, `web-redesign` in the same folder (`scripts/package.sh` does not add it),
+works on the same data. Press Ctrl+C, start talia like this, and reload the page; without
+`--static-dir` it is the usual one again:
+
+       ~/.local/share/talia-app/talia serve --port 4773 --static-dir ~/.local/share/talia-app/web-redesign
 
 More on the import:
 
@@ -76,7 +90,9 @@ in what both work with:
   `~/.t3`, also for new talia threads there: "File restore requires an isolated worktree". It
   would put the whole worktree back to how it was, and with it remove what an agent of T3 Code
   has changed there since. "Revert and keep changes" works, and in new worktrees of talia both do.
-- talia removes no worktree that it was given by the import; do that in T3 Code.
+- talia removes no worktree that it was given by the import; do that in T3 Code. One that is
+  gone is made again, in the same place below `~/.t3/worktrees`, by a message in its thread.
+- "Create PR" in the git menu asks nothing: it pushes the branch and creates the pull request.
 - Claude's sessions: the first message in an imported thread goes on in a copy of the
   session (`--fork-session`), so both apps can continue the same thread, each its own way.
 - Turns that ran, queued messages, scheduled tasks, pull request watches and delegated
