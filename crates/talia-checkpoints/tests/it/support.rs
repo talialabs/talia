@@ -290,7 +290,7 @@ impl Server {
             stored: Stored(Arc::new(Mutex::new(records))),
             sink: FakeSink::default(),
             delegation: Want::absent(),
-            refreshes: Refreshes::new(Want::absent()),
+            refreshes: Refreshes::new(Want::absent(), Want::absent()),
             meanwhile: None,
             cancel: CancellationToken::new(),
         }
