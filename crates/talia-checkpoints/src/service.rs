@@ -20,6 +20,7 @@ use talia_kernel::{
     BaselineInput, Cause, CheckpointScopes, Env, ImportedWork, KeyedLocks, RootScopeInput, cause,
 };
 use talia_model::*;
+use talia_prims::Clock;
 use tokio::sync::OwnedMutexGuard;
 use tokio_util::sync::CancellationToken;
 

@@ -193,13 +193,11 @@ impl Feature for ProvidersFeature {
         });
         app.provides::<dyn ProviderSnapshots>(Arc::new(Snapshots(Arc::clone(&providers))));
         app.provides::<dyn RateLimitReports>(Arc::new(Reports(Arc::clone(&providers))));
-        app.unary(
-            REFRESH,
-            Refresh {
-                providers: Arc::clone(&providers),
-                checkpoints: app.wants::<dyn CheckpointScopes>(),
-            },
-        );
+        let refresh = Refresh {
+            providers: Arc::clone(&providers),
+            checkpoints: app.wants::<dyn CheckpointScopes>(),
+        };
+        app.unary(REFRESH, refresh);
         let sessions = app.wants::<dyn Sessions>();
         app.unary(
             maintain::UPDATE,
