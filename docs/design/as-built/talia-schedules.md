@@ -26,8 +26,8 @@ For a review before a merge, everything that gives access:
 
 Limits upstream does not state: a prompt is rendered only until it is past refusing (a deeply nested value is
 thousands of times its request written out), a replay or coalescing key only to 16 MiB (past that the request
-has no key and runs), and a body has 300 s to arrive (Node's `requestTimeout`; other routes have no such limit yet).
-Not ported yet: upstream's tests of the rate limits, `queue_full`, two requests at once and a held restart.
+has no key and runs). `tests/it/webhook_limits.rs` is upstream's tests of the rate limit, the full queue, one
+request sent twice at once and a held delivery across a restart.
 
 ## Proof
 

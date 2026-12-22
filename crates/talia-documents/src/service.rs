@@ -219,16 +219,25 @@ mod tests {
     async fn a_caller_that_goes_away_leaves_nothing_behind() {
         let service = DocumentText::new(Arc::new(ManualClock::default()));
         let path = Path::new("/nonexistent/talia-documents/a.docx");
+        // Another caller has the path, so this one waits.
+        let held = Arc::new(tokio::sync::Mutex::new(()));
+        service
+            .state()
+            .running
+            .insert(path.to_owned(), Arc::clone(&held));
+        let other = Arc::clone(&held).lock_owned().await;
         {
             let mut gone = std::pin::pin!(service.ensure(path));
-            // Polled until it has its entry, and dropped there.
-            while service.state().running.is_empty() {
+            // The map, this test's two and the waiting caller's.
+            while Arc::strong_count(&held) < 4 {
                 tokio::select! {
                     biased;
-                    _ = &mut gone => panic!("it ended before it was seen waiting"),
+                    _ = &mut gone => panic!("it did not wait for the other caller"),
                     () = tokio::task::yield_now() => {}
                 }
             }
+            drop(other);
+            drop(held);
         }
         assert_eq!(service.state().running.len(), 0);
     }

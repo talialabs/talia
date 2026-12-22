@@ -1,6 +1,8 @@
 """Sample documents of our own, besides those upstream's tests build. All the
 text in them is made up."""
 
+import json
+import random
 import sys
 import zipfile
 from pathlib import Path
@@ -333,5 +335,67 @@ def open_documents(folder):
     package(folder / "slides.odp", {"content.xml": odf(f"<office:presentation>{pages}</office:presentation>"), "styles.xml": layers})
 
 
+# What a terminal leaves in saved output, in pieces to be shuffled.
+TERMINAL = [
+    "a", "bc", "loading ", " ", " 50%", "\t", "\r", "\n", "\r\n", "\b", "\u65e5", "\u00e9", "e\u0301", "\u0301", "\U0001F44D", "\u200d",
+    "\x1b[K", "\x1b[1K", "\x1b[2K", "\x1b[J", "\x1b[0J", "\x1b[2J", "\x1b[3D", "\x1b[2C", "\x1b[5G", "\x1b[`", "\x1b[2a", "\x1b[99999D", "\x1b[99999C",
+    "\x1b[s", "\x1b[u", "\x1b7", "\x1b8", "\x1bc", "\x1b[31m", "\x1b[0m", "\x1b[2X", "\x1b[2@", "\x1b[2P", "\x1b[P", "\x1b[3b", "\x1b[b", "\x1b[2I",
+    "\x1b[99I", "\x1b[Z", "\x1b[E", "\x1b[F", "\x1b[1;4H", "\x1b[3f", "\x1b[?25l", "\x1b[0 q", "\x1b[\x003D",
+    "\x1b]0;title\x07", "\x1b]0;t", "\x1b]8;;http://x\x1b\\", "\x1b\\", "\x1bP", "\x1b_x", "\x1b^", "\x1bX", "\x1b\x00P",
+    "\x9b", "\x9bK", "\x9b2 q", "\x90", "\x9d", "\x9c", "\x9e", "\x1b", "\x1b[", "\x1b[1", "\x1b(0", "\x1b ", "\x1bE", "\x85",
+    "\x18", "\x1a", "\x07", "\x00", "\x7f", "\x0c", "123;", "[", "]", ";", "?", "m", "K", "P",
+]
+
+
+def notebooks(folder):
+    chance = random.Random(79)
+
+    def soup(most):
+        return "".join(chance.choice(TERMINAL) for _ in range(chance.randint(1, most)))
+
+    def book(path, cells):
+        (folder / path).write_text(json.dumps({"cells": cells, "nbformat": 4}), encoding="utf-8")
+
+    def code(outputs, source="x"):
+        return {"cell_type": "code", "source": source, "outputs": outputs}
+
+    def stream(text, name="stdout"):
+        return {"output_type": "stream", "name": name, "text": text}
+
+    def shown(**data):
+        return {"output_type": "display_data", "data": {key.replace("_", "/", 1): value for key, value in data.items()}}
+
+    for number in range(40):
+        most = 6 if number < 16 else 24 if number < 32 else 120
+        book(f"stream{number:02}.ipynb", [code([stream(soup(most))]) for _ in range(20)])
+    for number in range(8):
+        book(f"plain{number}.ipynb", [code([
+            shown(text_plain=soup(12)),
+            {"output_type": "error", "ename": soup(3), "evalue": soup(3), "traceback": [soup(10), soup(10)]},
+            stream([soup(5), soup(5)]), stream(soup(5)), stream(soup(5), "stderr"),
+        ]) for _ in range(8)])
+    long = ["\r".join(f"{step:3}%|{'#' * (step // 10)}" for step in range(101)), "a\tb\rcc", "wide \u65e5\u65e5\u65e5\rab", "\u0301x\ry", "1234567890\r\U0001F44D"]
+    book("redraws.ipynb", [code([stream(line)]) for line in long])
+    book("shapes.ipynb", [
+        {"cell_type": "markdown", "source": ["# Title\n", "", 5, "text"]},
+        {"cell_type": "odd", "source": None},
+        "not a cell", None, [], {},
+        {"source": "\x00"},
+        code([None, 5, "text", [], {}, {"text": None}, {"text": "  "}, {"output_type": "stream", "text": "nameless\r1"}], ""),
+        code([shown(text_plain="<IPython.core.display.Markdown object>", text_markdown="**md**"), shown(text_plain="<IPython.core.display.Markdown object>", text_markdown=" ")]),
+        code([shown(text_plain=" ", text_markdown="m", text_latex="l"), shown(text_plain="<IPython.core.display.Math object>", text_latex="$x$")]),
+        code([shown(application_json={"b": [1, 1.5, 1e300, -0.0, "\x00\ud800"], "1": True}), shown(text_plain="<IPython.core.display.JSON object>", application_json=None)]),
+        code([shown(image_png="AAAA")]),
+        code([stream("   "), stream("\n\n", "stderr"), stream("after\n\n\n"), shown(text_plain="next")]),
+        {"cell_type": "raw", "source": "ends\n\n"},
+        {"cell_type": "raw", "source": "pair \ud83d"},
+        code([stream(["\ud83d", "\ude00"])], "\n"),
+    ])
+    book("long.ipynb", [code([stream("line\n" * 100000)]) for _ in range(3)])
+    (folder / "none.ipynb").write_text('\ufeff{"cells": []}', encoding="utf-8")
+    (folder / "bad.ipynb").write_text('{"cells": 1}', encoding="utf-8")
+
+
 if __name__ == "__main__":
     samples(Path(sys.argv[1]))
+    notebooks(Path(sys.argv[1]))

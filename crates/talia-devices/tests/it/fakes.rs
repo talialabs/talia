@@ -24,6 +24,7 @@ use talia_auth::{Connection, SessionCheck, TicketUse};
 use talia_contracts::ServerSettings;
 use talia_kernel::{Cause, Env, SettingsReader, SettingsWriter};
 use talia_prims::{SeededRandom, SystemClock, Uuids};
+use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 const TOOLS: [(&str, &str, &str); 2] = [
@@ -236,11 +237,11 @@ impl Drop for Hub {
 }
 
 /// The server settings, changed as `server.updateSettings` changes them.
-pub struct Settings(Mutex<Value>);
+pub struct Settings(Mutex<Value>, watch::Sender<()>);
 
 impl Settings {
     pub fn new(initial: &Value) -> Arc<Self> {
-        Arc::new(Self(Mutex::new(initial.clone())))
+        Arc::new(Self(Mutex::new(initial.clone()), watch::Sender::new(())))
     }
 }
 
@@ -253,7 +254,11 @@ impl SettingsReader for Settings {
     }
 
     fn changes(&self) -> BoxStream<'static, ()> {
-        futures_util::stream::pending().boxed()
+        futures_util::stream::unfold(self.1.subscribe(), |mut changed| async move {
+            changed.changed().await.ok()?;
+            Some(((), changed))
+        })
+        .boxed()
     }
 }
 
@@ -266,6 +271,7 @@ impl SettingsWriter for Settings {
                 current[key] = value.clone();
             }
         }
+        self.1.send_replace(());
         Ok(SettingsReader::current(self))
     }
 }

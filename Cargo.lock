@@ -2933,6 +2933,7 @@ version = "0.0.0"
 dependencies = [
  "encoding_rs",
  "flate2",
+ "icu_properties",
  "indexmap",
  "regex",
  "serde_json",
@@ -3166,6 +3167,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "toml",
+ "tracing",
 ]
 
 [[package]]
@@ -3405,6 +3407,7 @@ dependencies = [
  "talia-contracts",
  "talia-contracts-rpc",
  "talia-engine",
+ "talia-feedback",
  "talia-fold",
  "talia-git",
  "talia-issues",
@@ -3931,6 +3934,7 @@ dependencies = [
  "base64",
  "flate2",
  "futures-util",
+ "hyper",
  "regex",
  "rustix",
  "serde",
