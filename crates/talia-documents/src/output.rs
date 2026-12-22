@@ -81,7 +81,44 @@ impl Writer {
         value
     }
 
-    fn spent(&self) -> Flow {
+    /// A notebook's text is written as it stands, under the same budget.
+    pub fn remaining(&self) -> usize {
+        self.remaining
+    }
+
+    pub fn notebook_take(&mut self, raw: &str) -> String {
+        self.take(&talia_json::utf16::to_well_formed(raw))
+    }
+
+    pub fn notebook_append(&mut self, value: &str) {
+        self.result.push_str(value);
+    }
+
+    pub fn notebook(&mut self, raw: &str) -> Flow {
+        let value = self.notebook_take(raw);
+        self.notebook_append(&value);
+        self.spent()
+    }
+
+    /// What is missing of `newlines` newlines at the end of the text.
+    pub fn notebook_gap(&self, newlines: usize) -> &'static str {
+        // Nothing written yet counts as a blank line.
+        let start = self
+            .result
+            .char_indices()
+            .rev()
+            .nth(2)
+            .map_or(0, |(at, _)| at);
+        let tail = format!("\n\n{}", &self.result[start..]);
+        let present = if tail.ends_with("\n\n") || tail.ends_with("\n\r\n") {
+            2
+        } else {
+            usize::from(tail.ends_with('\n'))
+        };
+        &"\n\n"[..newlines.saturating_sub(present)]
+    }
+
+    pub fn spent(&self) -> Flow {
         if self.remaining == 0 {
             Err(Stop::Truncated)
         } else {

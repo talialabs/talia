@@ -293,4 +293,8 @@ pub trait DeviceHost: Send + Sync {
     async fn stop_agent(&self);
     /// Stops helpers. Devices themselves keep running; the user owns those.
     async fn stop(&self);
+    /// Gives up, for good, what the host is in the middle of installing or
+    /// connecting: called when it is going away, before anything that would
+    /// wait for that work.
+    fn interrupt(&self) {}
 }

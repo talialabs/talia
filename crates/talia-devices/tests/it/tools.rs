@@ -58,6 +58,10 @@ exit 1
 
 const NPM: &str = r#"
 echo "npm $1 $4 $5 $6 in $(/bin/pwd -P)" >> "$D/log"
+if [ -e "$D/npm-hangs" ]; then
+  echo $$ > "$D/npm.pid"
+  exec /bin/sleep 60
+fi
 if [ -e "$D/npm-fails" ]; then
   echo 'registry rejected https://private:credential@example.test/package' >&2
   exit 1
@@ -569,4 +573,41 @@ async fn the_tools_run_where_the_server_was_started() -> anyhow::Result<()> {
         "{log:?}"
     );
     stop(&app).await
+}
+
+/// The server's stop does not end an agent's call, and the call holds the lock
+/// the stop takes: the install is given up.
+#[tokio::test]
+async fn a_server_stop_ends_an_install_in_progress() -> anyhow::Result<()> {
+    let rig = Rig::new().await?;
+    for name in [
+        "home/Android/Sdk/platform-tools/adb",
+        "home/Android/Sdk/emulator/emulator",
+    ] {
+        script(&rig.base(), &rig.base().join(name), EMULATOR)?;
+    }
+    rig.set("npm-hangs", "")?;
+    let app = Arc::new(server(&rig, &json!({ "enableDeviceSupport": true }))?);
+    let listing = tokio::spawn({
+        let app = app.clone();
+        async move {
+            let request = RpcRequest::local("device.list", json!({}));
+            app.rpc.call(request).await
+        }
+    });
+    let npm = || {
+        let text = fs::read_to_string(rig.base().join("npm.pid")).ok()?;
+        Pid::from_raw(text.trim().parse().ok()?)
+    };
+    rig.until(|_| npm().is_some()).await?;
+    let npm = npm().ok_or_else(|| anyhow::anyhow!("no npm"))?;
+    stop(&app).await?;
+    // Gone by the time the stop returns, with what it had unpacked.
+    assert!(test_kill_process(npm).is_err(), "npm is still running");
+    let left = rig.folders(HUB);
+    assert!(left.is_empty(), "{left:?}");
+    timeout(PATIENCE, listing)
+        .await??
+        .map_err(|error| anyhow::anyhow!("{error:?}"))?;
+    Ok(())
 }

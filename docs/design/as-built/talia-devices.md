@@ -21,7 +21,16 @@ Upstream: `apps/server/src/device` and `packages/contracts/src/device.ts`.
   upstream's `agentDeviceLauncher.mjs`). `tests/upstream/record-tools.sh` records upstream's
   answers, `tests/it/agents.rs` replays them. A deleted or archived thread's sessions close.
 
-Who can reach a port or another machine is decided in `proxy.rs`: the three lists of paths, the
+- Another machine as a host over SSH (`src/ssh/`): the hosts of the `deviceHosts` setting, added,
+  replaced and stopped as it changes; `device.testHost`; the hub and agent daemon started there
+  by upstream's `sshDevice.raw.cjs` (copied as `ssh/sshDevice.cjs`) and reached through ports
+  `ssh` forwards to loopback; reconnecting when `ssh` leaves or the hub stops answering.
+  `tests/upstream/record-ssh.sh` records upstream's `ssh` arguments, script digests, errors and
+  which hosts it takes for this machine.
+
+Who can reach a port or another machine is decided in `ssh/` (what is run where, and which
+ports are forwarded: nothing is sent to a forwarded port before `ssh` says it holds it, or
+after it has left) and in `proxy.rs`: the three lists of paths, the
 scope each needs, the headers that pass either way.
 
 Agents: only one whose credential has the `device` capability (the settings and its thread
@@ -33,7 +42,9 @@ Files that install, delete, stop processes or hold tokens: `toolchain.rs` (insta
 `maintenance.rs` with `deviceToolMaintenance.cjs` (upstream's script, run as it is; deletes old
 tool versions), `local.rs` (stops a hub or daemon a previous server left), `agent_target.rs`
 (writes a daemon's token to a file), `shim.rs` (writes the launchers and removes those of
-closed sessions, only below `<state>/device/targets`).
+closed sessions, only below `<state>/device/targets`), `ssh/sshDevice.cjs` (installs, stops
+processes and writes tokens on the other machine, below its `~/.t3/device`), `ssh/hosts.rs`
+(removes a dropped host's config file).
 
 ## Where it differs
 
@@ -42,6 +53,13 @@ closed sessions, only below `<state>/device/targets`).
 - serve-sim's settings (`/vendor/serve-sim/api`) name the hub's token, which runs commands
   through the hub for whoever has it. Upstream passes it to any reader; here `execToken` is cut
   out, and settings that cannot be shown to lack the token are not passed on.
+- A host is this machine when its address can be bound to here, not by listing interfaces
+  (an IPv6 link-local address is therefore not recognised).
+- A failed command's output also has `hubToken` cut out.
+- Stopping the server, or dropping a host, gives up the connect or install in progress, and a
+  stop of the helpers is given 30 s in all. Upstream interrupts its reconnect but waits for a
+  call's; here an agent's tool call is not ended by the server stopping (`talia-mcp`), so it
+  could hold the stop for as long as an install.
 - A hub that exited is 503, and one that takes more than 300 s to start an answer is 500.
 - Not changed from upstream: a WebRTC view goes straight from the browser to the hub once its
   offer is answered, so revoking the session does not end a view already set up; and a `dpop`
@@ -53,8 +71,8 @@ real `node`, and checks nothing without one).
 
 ## Missing
 
-- Hosts over SSH, EAS and Simlock; `device.testHost`, `device.easAccount`,
-  `device.simlockIdentity`.
+- EAS and Simlock hosts; `device.easAccount`, `device.simlockIdentity`.
+- A walk step with a host over SSH: nothing has run against a real `ssh` or a second machine.
 - No launcher for Windows.
 - A project folder handed to `device.open` (only EAS hosts use it).
 - A close that fails when a thread is deleted or archived is not tried again (upstream's effect

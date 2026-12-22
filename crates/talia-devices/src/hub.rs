@@ -367,7 +367,7 @@ impl HubOperations {
                 "adb",
                 &["devices"],
                 RunOptions {
-                    timeout: limit,
+                    timeout: Some(limit),
                     ..RunOptions::default()
                 },
             )
@@ -456,7 +456,7 @@ impl HubOperations {
                     "adb",
                     &["-s", serial, "shell", "getprop", "sys.boot_completed"],
                     RunOptions {
-                        timeout: ADB_DEVICES_TIMEOUT.min(remaining),
+                        timeout: Some(ADB_DEVICES_TIMEOUT.min(remaining)),
                         ..RunOptions::default()
                     },
                 )
@@ -574,7 +574,7 @@ impl HubOperations {
                 "sh",
                 &["-c", DEFAULT_DISPLAY_SCREENSHOT, "sh", udid],
                 RunOptions {
-                    timeout: SCREENSHOT_TIMEOUT,
+                    timeout: Some(SCREENSHOT_TIMEOUT),
                     max_output_bytes: 64 * 1024 * 1024,
                     ..RunOptions::default()
                 },
