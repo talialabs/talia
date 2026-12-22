@@ -82,7 +82,8 @@ export async function onBoth({ scenario, prepare = () => {}, instead = () => fal
 
   let failed = 0;
   for (const step of new Set([...Object.keys(theirs), ...Object.keys(ours)])) {
-    const equal = isDeepStrictEqual(theirs[step], ours[step]);
+    // A scenario that broke off the same way on both has compared too little.
+    const equal = step !== "the end" && isDeepStrictEqual(theirs[step], ours[step]);
     const short = JSON.stringify(theirs[step]) ?? "";
     console.log(`${equal ? "ok  " : "DIFF"}  ${step}${equal && short.length < 400 ? `  ${short}` : ""}`);
     if (equal) continue;
