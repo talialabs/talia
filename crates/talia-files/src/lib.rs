@@ -26,7 +26,9 @@ mod write;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use serde_json::{Value, json};
-use talia_app::{Feature, Need, Registry, RpcError, RpcRequest, ServerOptions, Want};
+use talia_app::{
+    EnvironmentCapabilities, Feature, Need, Registry, RpcError, RpcRequest, ServerOptions, Want,
+};
 use talia_kernel::{Env, FileAssets, ProjectFavicons, SettingsReader};
 use talia_store::Store;
 use tokio::sync::Semaphore;
@@ -316,6 +318,9 @@ impl Feature for FilesFeature {
         );
         app.provides::<dyn ProjectFavicons>(files.favicons());
         app.provides::<dyn FileAssets>(files.assets());
+        // The app offers to copy ignored files to another machine only with these.
+        app.slot::<EnvironmentCapabilities>()
+            .announce(&["ignoredFileListing", "ignoredFileSearch"]);
         let service = Arc::clone(&files);
         app.unary("projects.readFile", move |request: RpcRequest| {
             let files = Arc::clone(&service);
