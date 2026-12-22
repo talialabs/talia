@@ -24,6 +24,8 @@ pub mod prompt;
 pub mod query_options;
 mod session;
 pub mod settings;
+pub mod skills;
+pub mod tail;
 
 pub use adapter::{ClaudeFactory, capabilities};
 pub use feature::ClaudeFeature;

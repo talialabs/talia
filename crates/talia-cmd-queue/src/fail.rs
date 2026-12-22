@@ -11,7 +11,7 @@ use talia_contracts::{
 };
 use talia_kernel::{Cause, DispatchError, RecordFilter};
 use talia_model::*;
-use talia_provider::KnownFailure;
+use talia_provider::{KnownFailure, find_cause};
 use talia_rules as rules;
 
 use crate::Queue;
@@ -42,10 +42,14 @@ fn text(text: &str) -> TrimmedNonEmptyString {
 /// `makeProviderFailure` as the queue calls it.
 fn failure(error: &DispatchError) -> ProviderFailure {
     let message = known_message(error).and_then(|known| TrimmedNonEmptyString::new(known).ok());
+    let (class, code) = match find_cause::<rules::CapabilityUnsupported>(error) {
+        Some(_) => (FailureClass::ValidationError, "context_handoff_unsupported"),
+        None => (FailureClass::Unknown, "queued_start_failed"),
+    };
     ProviderFailure {
-        class: FailureClass::Unknown,
+        class,
         message: message.unwrap_or_else(|| text("Provider turn failed.")),
-        code: Some(text("queued_start_failed")),
+        code: Some(text(code)),
         retryable: None,
         reset_at: None,
         verification_url: None,

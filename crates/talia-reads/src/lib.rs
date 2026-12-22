@@ -79,6 +79,12 @@ impl Reads for SqlReads {
             .await
     }
 
+    async fn fork_source_run_ids(&self, thread_id: &ThreadId) -> Result<Vec<RunId>, ReadError> {
+        let thread_id = thread_id.clone();
+        self.read(move |conn| control::fork_source_run_ids(conn, &thread_id))
+            .await
+    }
+
     async fn turn_item(
         &self,
         thread_id: &ThreadId,

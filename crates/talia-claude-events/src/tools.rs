@@ -64,7 +64,7 @@ pub(crate) struct ToolCall {
 }
 
 impl ToolCall {
-    fn kind(&self) -> ToolKind {
+    pub fn kind(&self) -> ToolKind {
         kind_of(&normalized(&self.name))
     }
 

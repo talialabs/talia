@@ -1,0 +1,138 @@
+{
+ "setup": [
+  "git init -q repo",
+  "cd repo && seq 1 40000 > big.txt && seq 1 10 > small.txt && git add -A && git commit -qm 'Start'",
+  "cd repo && seq 1 40000 | sed 's/^/changed /' > big.txt && printf 'eleven\\n' >> small.txt && seq 1 200000 > huge-untracked.txt",
+  "git init -q many && cd many && git commit -q --allow-empty -m 'Start' && seq 1 5001 | sed 's/^/f/' | xargs touch",
+  "git init -q wide && cd wide && seq 1 10 > a.txt && git add -A && git commit -qm 'Start' && seq 1 30 | while read i; do seq 1 1000 > \"new$i.txt\"; done && echo more >> a.txt"
+ ],
+ "steps": [
+  {
+   "project": "p",
+   "folder": "repo"
+  },
+  {
+   "project": "many",
+   "folder": "many"
+  },
+  {
+   "project": "wide",
+   "folder": "wide"
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "sourceKind": "working-tree"
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "sourceKind": "working-tree",
+    "metadataOnly": true
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "sourceKind": "working-tree",
+    "includeFileFingerprints": true,
+    "metadataOnly": true
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "file": {
+     "path": "big.txt",
+     "previousPath": null,
+     "sourceKind": "working-tree",
+     "changeType": "change"
+    },
+    "includeFileFingerprints": true
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "file": {
+     "path": "huge-untracked.txt",
+     "previousPath": null,
+     "sourceKind": "working-tree",
+     "changeType": "new"
+    },
+    "includeFileFingerprints": true
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "file": {
+     "path": "small.txt",
+     "previousPath": null,
+     "sourceKind": "working-tree",
+     "changeType": "change"
+    },
+    "includeFileFingerprints": true
+   }
+  },
+  {
+   "call": "review.getDiffFileContents",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "sourceKind": "working-tree",
+    "changeType": "new",
+    "baseRef": null,
+    "headRef": null,
+    "oldPath": "huge-untracked.txt",
+    "newPath": "huge-untracked.txt"
+   }
+  },
+  {
+   "call": "review.getDiffFileContents",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "sourceKind": "working-tree",
+    "changeType": "change",
+    "baseRef": "HEAD",
+    "headRef": null,
+    "oldPath": "big.txt",
+    "newPath": "small.txt"
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/many"
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/many",
+    "trackedOnly": true
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/wide",
+    "sourceKind": "working-tree"
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/wide",
+    "sourceKind": "working-tree",
+    "metadataOnly": true
+   }
+  }
+ ]
+}

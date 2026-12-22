@@ -1,0 +1,338 @@
+[
+ null,
+ null,
+ null,
+ null,
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/main-repo",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": false,
+     "files": []
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes",
+     "baseRef": null,
+     "headRef": "main",
+     "mergeBase": "HEAD",
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": false,
+     "files": []
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/alias",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": false,
+     "files": []
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes",
+     "baseRef": null,
+     "headRef": "main",
+     "mergeBase": "HEAD",
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": false,
+     "files": []
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/tracked",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": false,
+     "files": []
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes",
+     "baseRef": null,
+     "headRef": "main",
+     "mergeBase": "HEAD",
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": false,
+     "files": []
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/listed",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": false,
+     "files": []
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes vs main",
+     "baseRef": "main",
+     "headRef": "listed",
+     "mergeBase": "43b44c5c56487fe6214865304aac226c31f8ea1e",
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": false,
+     "files": []
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/listed/inner",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": false,
+     "files": []
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes vs main",
+     "baseRef": "main",
+     "headRef": "listed",
+     "mergeBase": "43b44c5c56487fe6214865304aac226c31f8ea1e",
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": false,
+     "files": []
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$BASE/worktrees/main-repo/managed",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": false,
+     "files": []
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes vs main",
+     "baseRef": "main",
+     "headRef": "managed",
+     "mergeBase": "43b44c5c56487fe6214865304aac226c31f8ea1e",
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": false,
+     "files": []
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$BASE/worktrees/main-repo/managed/inner",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": false,
+     "files": []
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes vs main",
+     "baseRef": "main",
+     "headRef": "managed",
+     "mergeBase": "43b44c5c56487fe6214865304aac226c31f8ea1e",
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": false,
+     "files": []
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "VcsRepositoryDetectionError",
+     "operation": "ReviewService.getDiffPreview",
+     "cwd": "$ROOT/unused",
+     "detail": "Review diff preview cwd must stay within the configured workspace root."
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "VcsRepositoryDetectionError",
+     "operation": "ReviewService.getDiffPreview",
+     "cwd": "$ROOT/stray",
+     "detail": "Review diff preview cwd must stay within the configured workspace root."
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "VcsRepositoryDetectionError",
+     "operation": "ReviewService.getDiffPreview",
+     "cwd": "$ROOT/other",
+     "detail": "Review diff preview cwd must stay within the configured workspace root."
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "VcsRepositoryDetectionError",
+     "operation": "ReviewService.getDiffPreview",
+     "cwd": "$BASE/worktrees/link",
+     "detail": "Review diff preview cwd must stay within the configured workspace root."
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "VcsRepositoryDetectionError",
+     "operation": "ReviewService.getDiffPreview",
+     "cwd": "$ROOT/main-repo/../stranger",
+     "detail": "Review diff preview cwd must stay within the configured workspace root."
+    }
+   }
+  ]
+ },
+ null,
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitCommandError",
+     "operation": "GitVcsDriver.getReviewDiffFileContents.workingTree.fs.realPath",
+     "command": "fs.realPath",
+     "cwd": "$BASE/userdata",
+     "detail": "Diff file 'secrets/key' is not available."
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitCommandError",
+     "operation": "GitVcsDriver.getReviewDiffFileContents.workingTree.fs.realPath",
+     "command": "fs.realPath",
+     "cwd": "$BASE/userdata",
+     "detail": "Diff file 'notes.sqlite-wal' is not available."
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "oldContents": "",
+   "newContents": "o\n"
+  }
+ }
+]

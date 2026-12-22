@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use anyhow::{Context, Result};
 use axum::Router;
-use serde_json::Value;
+use serde_json::{Value, json};
 use talia_app::App;
 use talia_kernel::testing::FakeSink;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
@@ -43,9 +43,12 @@ async fn get(
     stream.read_to_string(&mut answer).await?;
     let (head, body) = answer.split_once("\r\n\r\n").context("no head")?;
     let status = head.split(' ').nth(1).context("no status")?.parse()?;
-    let body = match body.is_empty() {
-        true => Value::Null,
-        false => serde_json::from_str(body)?,
+    // Upstream sends an empty refusal with no length.
+    let chunked = head.to_lowercase().contains("transfer-encoding: chunked");
+    let body = match body {
+        "" => Value::Null,
+        "0\r\n\r\n" if chunked => json!("empty, chunked"),
+        body => serde_json::from_str(body)?,
     };
     Ok((status, body))
 }
@@ -75,8 +78,8 @@ async fn the_shell_route() -> Result<()> {
         "threads",
     );
 
-    let (status, _) = get(server, &path, "1", read).await?;
-    assert_eq!(status, 400);
+    let (status, body) = get(server, &path, "1", read).await?;
+    assert_eq!((status, body), (400, json!("empty, chunked")));
 
     let (status, body) = get(server, &path, "2", Some("terminal:operate")).await?;
     assert_eq!(status, 403);

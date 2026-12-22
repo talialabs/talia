@@ -56,6 +56,20 @@ impl Spawner for Scripts {
     ) -> Result<Connection, Error> {
         let mut script = self.waiting.lock().unwrap().pop_front().unwrap();
         let session = session_id(command);
+        // What commands print is there from the start.
+        let cwd = command.cwd.as_ref().map(|cwd| cwd.display().to_string());
+        let root = talia_claude::tail::root(&command.env, cwd.as_deref(), false);
+        script.steps.retain(|step| {
+            let Step::Send(line) = step else { return true };
+            let Some(output) = line["output"].as_str() else {
+                return true;
+            };
+            let folder = root.join("-work").join(&session).join("tasks");
+            std::fs::create_dir_all(&folder).unwrap();
+            let name = format!("{}.output", line["task"].as_str().unwrap());
+            std::fs::write(folder.join(name), output).unwrap();
+            false
+        });
         for step in &mut script.steps {
             if let Step::Send(line) = step
                 && !line["type"].as_str().unwrap().starts_with("control_")
@@ -138,7 +152,7 @@ pub struct Session {
     pub thread: ProviderThread,
     pub events: Vec<Value>,
     mcp: Arc<McpSessions>,
-    adapter: Arc<dyn ProviderAdapter>,
+    pub adapter: Arc<dyn ProviderAdapter>,
     incoming: AdapterEvents,
     setup: Setup,
     turns: i64,
@@ -462,7 +476,8 @@ impl Session {
                 sender_thread_id: None,
                 carried_steers: Vec::new(),
             },
-            inline_context_length: None,
+            inline_context_length: { options["inlineContextLength"].as_u64() }
+                .map(|length| usize::try_from(length).unwrap()),
             model_selection: selection,
             runtime_policy: policy,
             app_context: options["appContext"]
@@ -625,6 +640,7 @@ pub fn summary(event: &Value) -> String {
     if event["atPromptStart"] == true {
         words.push("at the start of an answer");
     }
+    words.extend(event["chunk"].as_str());
     words.join(" ")
 }
 
