@@ -13,7 +13,7 @@ use talia_contracts::{
 use talia_kernel::{CancelEffects, Decide, DispatchError, EffectRequest, RecordFilter, cause};
 use talia_model::{
     ClientCommand, Command, EventBody, EventDraft, ProviderSessionDetached, RecordField, Run,
-    RunStatus, ThreadId, ThreadRecords, Timestamp, TurnItem,
+    RunStatus, ThreadId, ThreadRecords, Timestamp,
 };
 
 use crate::archive;
@@ -145,7 +145,11 @@ async fn thread(
     );
     cx.effect(command, "terminal.cleanup", EffectRequest::TerminalCleanup);
     cx.effect(command, "preview.cleanup", EffectRequest::PreviewCleanup);
-    let attachment_ids = attachment_ids(&records);
+    let attachment_ids = cx.reads.thread_attachment_ids(&id, false).await;
+    let attachment_ids = attachment_ids.map_err(|error| DispatchError::Projection {
+        thread_id: id.clone(),
+        cause: Some(cause(error)),
+    })?;
     if !attachment_ids.is_empty() {
         cx.effect(
             command,
@@ -279,29 +283,4 @@ fn end_runs(
         cx.emit(event(EventBody::RuntimeRequestUpdated(Box::new(request))).node(node_id));
     }
     runs
-}
-
-/// The files the thread's messages and answers hold.
-fn attachment_ids(records: &ThreadRecords) -> Vec<String> {
-    let sent = records
-        .messages
-        .iter()
-        .flat_map(|message| &message.attachments)
-        .map(talia_contracts::stored::to_value);
-    let answered = records.turn_items.iter().filter_map(|item| match item {
-        TurnItem::UserInputRequest(item) => value(&item.question_answer),
-        _ => None,
-    });
-    let answered = answered
-        .flat_map(|answer| answer.attachments_by_question_id.values().flatten())
-        .map(talia_contracts::stored::to_value);
-    let mut ids: Vec<String> = Vec::new();
-    for attachment in sent.chain(answered).flatten() {
-        if let Some(id) = attachment["id"].as_str()
-            && !ids.iter().any(|known| known == id)
-        {
-            ids.push(id.to_owned());
-        }
-    }
-    ids
 }

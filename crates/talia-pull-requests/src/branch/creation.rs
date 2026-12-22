@@ -10,9 +10,7 @@ use talia_prims::DateTimeUtc;
 use super::head::{self, Forge, HeadContext, Query};
 use super::repo::Repo;
 use super::{BranchLookup, PAGE};
-use crate::github::{
-    Context, CredentialError, GitHubError, Method, RestRequest, Wanted,
-};
+use crate::github::{Context, CredentialError, GitHubError, Method, RestRequest, Wanted};
 use crate::repository::Locator;
 
 const STAKES: &str = crate::github::ACCESS_HINT_STAKES;
@@ -71,7 +69,10 @@ fn failure(
             Some("unauthenticated"),
         ),
         GitHubError::RateLimit { retry_at, .. } => (
-            format!("GitHub API rate limit exceeded. Requests resume {}.", reset(*retry_at)),
+            format!(
+                "GitHub API rate limit exceeded. Requests resume {}.",
+                reset(*retry_at)
+            ),
             Some("rate-limited"),
         ),
         GitHubError::Paused { retry_at, .. } => (

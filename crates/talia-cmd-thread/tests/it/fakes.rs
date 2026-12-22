@@ -36,6 +36,17 @@ impl Reads for TestReads {
         self.0.thread_records(thread_id, fields, filter).await
     }
 
+    async fn thread_attachment_ids(
+        &self,
+        thread_id: &ThreadId,
+        include_shown_by_live_fork: bool,
+    ) -> Result<Vec<String>, ReadError> {
+        let reads = &self.0;
+        reads
+            .thread_attachment_ids(thread_id, include_shown_by_live_fork)
+            .await
+    }
+
     async fn turn_item(
         &self,
         thread_id: &ThreadId,

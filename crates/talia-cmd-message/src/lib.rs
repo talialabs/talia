@@ -9,7 +9,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use talia_app::{Feature, Registry, Want};
+use talia_app::{EnvironmentCapabilities, Feature, Registry, Want};
 use talia_kernel::{
     CommandHandler, ContextHandoffs, Decide, DelegationHooks, DispatchError, OrchestrationRegistry,
     PolicyResolver, QueueControl, Reads, Sessions, SettingsReader, WorkspaceHolds,
@@ -99,6 +99,8 @@ impl Feature for CmdMessage {
     }
 
     fn register(&self, app: &mut Registry) {
+        app.slot::<EnvironmentCapabilities>()
+            .announce(&["freshContext"]);
         let services = Services {
             adapters: app.wants::<dyn AdapterCatalog>(),
             policy: app.wants::<dyn PolicyResolver>(),

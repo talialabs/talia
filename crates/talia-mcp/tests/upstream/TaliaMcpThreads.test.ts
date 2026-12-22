@@ -1,4 +1,4 @@
-// talia: records what upstream answers for t3_thread_list and t3_thread_read over a small set of
+// talia: records what upstream answers for the thread tools over a small set of
 // stored threads. Not upstream code. See record.sh.
 //
 // The orchestrator, the projections and the MCP server are upstream's, over an in-memory
@@ -227,9 +227,18 @@ thread("t-side", 15, {
 thread("t-elsewhere", 14, { projectId: ProjectId.make("project:two") });
 thread("t-deleted", 13, { deletedAt: at(13) });
 thread("t-worktree", 12, { branch: "fix/one", worktreePath: "/work/one" });
+thread("t-native", 11, {
+  lineage: child("t-running", "subagent"),
+  createdBy: "agent",
+  creationSource: "provider",
+});
 
 const read = (label: string, args: Record<string, unknown>) =>
   ({ tool: "t3_thread_read", label, arguments: args }) as const;
+const send = (label: string, args: Record<string, unknown>) =>
+  ({ tool: "t3_thread_send", label, arguments: args }) as const;
+const wait = (label: string, args: Record<string, unknown>) =>
+  ({ tool: "t3_thread_wait", label, arguments: args }) as const;
 const list = (label: string, args: Record<string, unknown>) =>
   ({ tool: "t3_thread_list", label, arguments: args }) as const;
 
@@ -261,6 +270,40 @@ const calls = [
   read("a deleted thread", { threadId: "t-deleted" }),
   read("a thread that is not there", { threadId: "t-none" }),
   read("a link for an id", { threadId: `t3-thread://v2/${environmentId}/t-done` }),
+  wait("a finished thread", { threadId: "t-done" }),
+  wait("its first run", { threadId: "t-done", runId: "run:t-done:1" }),
+  wait("a run of another thread", { threadId: "t-done", runId: "run:t-running:1" }),
+  wait("a thread without a run", { threadId: "t-idle" }),
+  wait("a failed run", { threadId: "t-failed" }),
+  wait("a run that goes on", { threadId: "t-running", timeoutMs: 1 }),
+  wait("too long", { threadId: "t-done", timeoutMs: 46000 }),
+  wait("too short", { threadId: "t-done", timeoutMs: 0 }),
+  wait("a thread that is not there", { threadId: "t-none" }),
+  send("to an idle thread", { threadId: "t-idle", message: "Go.", clientRequestId: "one" }),
+  send("the same again", { threadId: "t-idle", message: "Go.", clientRequestId: "one" }),
+  send("its key for other words", { threadId: "t-idle", message: "Stop.", clientRequestId: "one" }),
+  send("queued behind it", {
+    threadId: "t-idle",
+    message: "Then this.",
+    mode: "queue",
+    clientRequestId: "two",
+  }),
+  send("to a thread that runs", { threadId: "t-running", message: "Me.", clientRequestId: "own" }),
+  send("steer with nothing to steer", {
+    threadId: "t-done",
+    message: "Left.",
+    mode: "steer",
+    clientRequestId: "three",
+  }),
+  send("restart with nothing to restart", {
+    threadId: "t-done",
+    message: "Again.",
+    mode: "restart",
+    clientRequestId: "four",
+  }),
+  send("to an archived thread", { threadId: "t-archived", message: "Hi.", clientRequestId: "five" }),
+  send("to a provider's subagent", { threadId: "t-native", message: "Hi.", clientRequestId: "six" }),
+  send("to a thread that is not there", { threadId: "t-none", message: "Hi." }),
 ];
 
 const projects = Layer.mock(ProjectService)({

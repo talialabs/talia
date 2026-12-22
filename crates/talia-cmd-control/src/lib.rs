@@ -163,6 +163,6 @@ impl Feature for CmdControl {
             app.command(kind, control.clone());
         }
         app.slot::<EnvironmentCapabilities>()
-            .announce(&["threadStop"]);
+            .announce(&["threadStop", "questionAttachments"]);
     }
 }
