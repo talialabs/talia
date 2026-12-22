@@ -26,9 +26,8 @@ Upstream takes the port for ours and overwrites the other.
 `talia pair --tailscale` uses the same calls and `who_answers`
 (`talia-cli/src/pair/tailscale.rs`).
 
-**Missing:** SSH
-information (`readTailscaleSshEnabled`, remote open targets), and the LAN
-addresses of `directEndpoints`.
+**Missing:** SSH information (`readTailscaleSshEnabled`, remote open targets).
+`talia-config` has its own reading of `tailscale status` for the other addresses.
 
 **Not verified:** against a real `tailscale`; the tests run a script in its place,
 and the https probe has only been tried against http.
