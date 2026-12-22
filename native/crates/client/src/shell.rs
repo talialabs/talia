@@ -1,0 +1,332 @@
+//! The list of threads: upstream's `state/shellReducer.ts`, and the rows of the sidebar.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use crate::time::{Millis, optional};
+use crate::wire::{Location, Project, ShellItem, ShellSnapshot, Thread};
+
+/// What the sidebar shows. A thread that did not change is the same `Arc` as before.
+#[derive(Clone, Debug, Default)]
+pub struct ShellView {
+    pub projects: Vec<Arc<Project>>,
+    /// Newest first; settled ones after all others.
+    pub threads: Vec<Arc<ThreadRow>>,
+    /// The whole list has arrived.
+    pub loaded: bool,
+}
+
+impl ShellView {
+    #[must_use]
+    pub fn thread(&self, id: &str) -> Option<&Arc<ThreadRow>> {
+        self.threads.iter().find(|thread| thread.id == id)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ThreadRow {
+    pub id: String,
+    pub title: String,
+    pub project: String,
+    pub model: String,
+    /// `claudeAgent`, `codex`, … or the name of another account.
+    pub provider: String,
+    pub access: Access,
+    pub branch: Option<String>,
+    pub state: ThreadState,
+    pub settled: bool,
+    /// When the user last wrote, or it was made.
+    pub at: Millis,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Access {
+    Full,
+    Auto,
+    Edits,
+    Supervised,
+}
+
+/// In the order in which the web app decides (`resolveThreadStatusPill`), without the states whose
+/// screens are not built.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ThreadState {
+    NeedsApproval,
+    NeedsInput,
+    Working,
+    Starting,
+    Failed,
+    /// An answer the user has not seen.
+    Completed,
+    Idle,
+}
+
+impl ThreadState {
+    /// A turn runs, so that there is something to stop.
+    #[must_use]
+    pub fn is_running(self) -> bool {
+        matches!(
+            self,
+            Self::NeedsApproval | Self::NeedsInput | Self::Working | Self::Starting
+        )
+    }
+}
+
+fn state(thread: &Thread) -> ThreadState {
+    if let Some(request) = &thread.pending_runtime_request {
+        return match request.kind.as_str() {
+            "user_input" => ThreadState::NeedsInput,
+            _ => ThreadState::NeedsApproval,
+        };
+    }
+    let unseen = || {
+        let seen = optional(thread.last_visited_at.as_ref());
+        optional(thread.latest_run_completed_at.as_ref())
+            .is_some_and(|done| seen.is_some_and(|seen| seen < done))
+    };
+    match thread.status.as_str() {
+        "running" | "waiting" => ThreadState::Working,
+        "preparing" | "starting" | "queued" => ThreadState::Starting,
+        "failed" if unseen() => ThreadState::Failed,
+        _ if unseen() => ThreadState::Completed,
+        _ => ThreadState::Idle,
+    }
+}
+
+fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
+    let project = projects
+        .iter()
+        .find(|project| project.id == thread.project_id);
+    let at = optional(thread.latest_user_message_at.as_ref())
+        .or_else(|| crate::time::millis(&thread.created_at));
+    ThreadRow {
+        id: thread.id.clone(),
+        title: thread.title.clone(),
+        project: project.map_or_else(String::new, |project| project.title.clone()),
+        model: model_name(&thread.model_selection.model),
+        provider: thread.model_selection.instance_id.clone(),
+        access: match thread.runtime_mode.as_str() {
+            "full-access" => Access::Full,
+            "auto" => Access::Auto,
+            "auto-accept-edits" => Access::Edits,
+            _ => Access::Supervised,
+        },
+        branch: thread.branch.clone(),
+        state: state(thread),
+        settled: thread.settled_override.as_deref() == Some("settled")
+            || (thread.settled_at.is_some() && thread.settled_override.is_none()),
+        at: at.unwrap_or_default(),
+    }
+}
+
+/// `claude-opus-5-5` as `Opus 5.5`. The server's config has the real names; until this client reads
+/// it, this is right for Claude's and leaves others as they are.
+fn model_name(model: &str) -> String {
+    let Some(name) = model.strip_prefix("claude-") else {
+        return model.to_owned();
+    };
+    let mut parts = name.split('-');
+    let family = parts.next().unwrap_or_default();
+    // A date at the end is no part of the version.
+    let version: Vec<&str> = parts.filter(|part| part.len() < 3).collect();
+    let mut letters = family.chars();
+    let family = letters.next().map_or_else(String::new, |first| {
+        first.to_uppercase().chain(letters).collect()
+    });
+    format!("{family} {}", version.join(".")).trim().to_owned()
+}
+
+/// The stream so far.
+#[derive(Default)]
+pub struct ShellFold {
+    sequence: Option<i64>,
+    projects: Vec<Arc<Project>>,
+    threads: HashMap<String, Thread>,
+    rows: HashMap<String, Arc<ThreadRow>>,
+}
+
+impl ShellFold {
+    /// Where the stream can go on after a reconnect.
+    #[must_use]
+    pub fn sequence(&self) -> Option<i64> {
+        self.sequence
+    }
+
+    /// Whether the view changed.
+    pub fn apply(&mut self, item: ShellItem) -> bool {
+        match item {
+            // It only says which repositories the projects are, which nothing shows yet.
+            ShellItem::Snapshot {
+                resolved_roots: Some(_),
+                ..
+            }
+            | ShellItem::Synchronized
+            | ShellItem::Other => false,
+            ShellItem::Snapshot { snapshot, .. } => {
+                self.restore(snapshot);
+                true
+            }
+            ShellItem::Cursor { sequence } => {
+                self.is_new(sequence);
+                false
+            }
+            ShellItem::ProjectUpdated { sequence, project } => {
+                self.is_new(sequence) && {
+                    let known = self.projects.iter().position(|old| old.id == project.id);
+                    match known {
+                        Some(index) => self.projects[index] = Arc::new(project),
+                        None => self.projects.push(Arc::new(project)),
+                    }
+                    self.rebuild();
+                    true
+                }
+            }
+            ShellItem::ProjectRemoved {
+                sequence,
+                project_id,
+            } => {
+                self.is_new(sequence) && {
+                    self.projects.retain(|project| project.id != project_id);
+                    self.rebuild();
+                    true
+                }
+            }
+            ShellItem::ThreadUpdated {
+                sequence,
+                location,
+                thread,
+            } => {
+                self.is_new(sequence)
+                    && match location {
+                        Location::Active => self.keep(*thread),
+                        Location::Archive => self.remove(&thread.id),
+                    }
+            }
+            ShellItem::ThreadRemoved {
+                sequence,
+                thread_id,
+            } => self.is_new(sequence) && self.remove(&thread_id),
+        }
+    }
+
+    fn is_new(&mut self, sequence: i64) -> bool {
+        let new = self.sequence.is_none_or(|known| sequence > known);
+        if new {
+            self.sequence = Some(sequence);
+        }
+        new
+    }
+
+    fn restore(&mut self, snapshot: ShellSnapshot) {
+        self.sequence = Some(snapshot.snapshot_sequence);
+        self.projects = snapshot.projects.into_iter().map(Arc::new).collect();
+        self.threads = snapshot
+            .threads
+            .into_iter()
+            .map(|thread| (thread.id.clone(), thread))
+            .collect();
+        self.rebuild();
+    }
+
+    /// Every row again; one that reads the same stays the same `Arc`.
+    fn rebuild(&mut self) {
+        let old = std::mem::take(&mut self.rows);
+        self.rows = self
+            .threads
+            .iter()
+            .map(|(id, thread)| {
+                let row = row(thread, &self.projects);
+                let row = match old.get(id) {
+                    Some(old) if **old == row => Arc::clone(old),
+                    _ => Arc::new(row),
+                };
+                (id.clone(), row)
+            })
+            .collect();
+    }
+
+    fn keep(&mut self, thread: Thread) -> bool {
+        let row = row(&thread, &self.projects);
+        let changed = self.rows.get(&thread.id).is_none_or(|old| **old != row);
+        if changed {
+            self.rows.insert(thread.id.clone(), Arc::new(row));
+        }
+        self.threads.insert(thread.id.clone(), thread);
+        changed
+    }
+
+    fn remove(&mut self, id: &str) -> bool {
+        self.threads.remove(id);
+        self.rows.remove(id).is_some()
+    }
+
+    #[must_use]
+    pub fn view(&self) -> ShellView {
+        let mut threads: Vec<Arc<ThreadRow>> = self.rows.values().cloned().collect();
+        threads.sort_unstable_by(|a, b| (a.settled, b.at, &b.id).cmp(&(b.settled, a.at, &a.id)));
+        ShellView {
+            projects: self.projects.clone(),
+            threads,
+            loaded: self.sequence.is_some(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn item(value: serde_json::Value) -> ShellItem {
+        serde_json::from_value(value).unwrap()
+    }
+
+    fn thread(id: &str, minute: u32, status: &str) -> serde_json::Value {
+        json!({
+            "id": id, "projectId": "p", "title": id, "status": status,
+            "modelSelection": {"instanceId": "claudeAgent", "model": "claude-opus-5-5"},
+            "runtimeMode": "full-access", "createdAt": "2026-12-21T09:00:00.000Z",
+            "latestUserMessageAt": format!("2026-12-21T10:{minute:02}:00.000Z"),
+        })
+    }
+
+    #[test]
+    fn threads_are_newest_first_and_unchanged_ones_stay_the_same() {
+        let mut fold = ShellFold::default();
+        assert!(fold.apply(item(json!({"kind": "snapshot", "snapshot": {
+            "schemaVersion": 1, "snapshotSequence": 5, "archivedThreads": [],
+            "projects": [{"id": "p", "title": "A project"}],
+            "threads": [thread("one", 1, "idle"), thread("two", 2, "completed")],
+        }}))));
+        let before = fold.view();
+        let ids = |view: &ShellView| -> Vec<String> {
+            view.threads
+                .iter()
+                .map(|thread| thread.id.clone())
+                .collect()
+        };
+        assert_eq!(ids(&before), ["two", "one"]);
+        assert_eq!(before.threads[0].model, "Opus 5.5");
+        assert_eq!(before.threads[0].project, "A project");
+
+        let event = |sequence| {
+            item(
+                json!({"kind": "thread.updated", "sequence": sequence, "location": "active",
+                "thread": thread("one", 3, "running")}),
+            )
+        };
+        assert!(!fold.apply(event(5)), "it is in the snapshot");
+        assert!(fold.apply(event(6)));
+        let after = fold.view();
+        assert_eq!(ids(&after), ["one", "two"]);
+        assert_eq!(after.threads[0].state, ThreadState::Working);
+        assert!(Arc::ptr_eq(&before.threads[0], &after.threads[1]));
+
+        let removed = json!({"kind": "thread.removed", "sequence": 7, "location": "active",
+            "threadId": "two"});
+        assert!(fold.apply(item(removed)));
+        assert_eq!(ids(&fold.view()), ["one"]);
+        assert!(!fold.apply(item(json!({"kind": "from the future"}))));
+    }
+}

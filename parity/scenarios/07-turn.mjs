@@ -32,7 +32,10 @@ export default {
     await t.settle();
     await sendMessage(t, threadId, "write", "PARITY WRITE a file");
     await turnEnds(thread, "completed", 2);
-    await thread.waitFor(eventOf("checkpoint.captured"), "a checkpoint");
+    // The second run's, not the first's: a message sent while it is taken is queued by one server
+    // and starts a run on the other, on a busy machine.
+    const taken = (item) => eventOf("checkpoint.captured")(item) && item.event.runId?.endsWith(":ordinal:2");
+    await thread.waitFor(taken, "the checkpoint of the second run");
 
     await sendMessage(t, threadId, "plan", "PARITY PLAN the work");
     await turnEnds(thread, "completed", 3);

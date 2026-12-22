@@ -591,7 +591,12 @@ echo bye > ../bye
     }
     let environ = std::path::PathBuf::from(format!("/proc/{}/environ", left.trim()));
     let runs = || std::fs::read(&environ).is_ok_and(|it| !it.is_empty());
-    assert!(runs());
+    // While the shell is turning into the sleep, its environment reads as empty.
+    let asked = std::time::Instant::now();
+    while !runs() {
+        assert!(asked.elapsed().as_secs() < 5, "not running: {left}");
+        tokio::task::yield_now().await;
+    }
     session.runtime.close().await;
     assert!(dir.join("bye").exists());
     let asked = std::time::Instant::now();

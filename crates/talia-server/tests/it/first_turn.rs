@@ -1141,7 +1141,10 @@ async fn what_a_person_does_with_queued_messages() {
         .map(str::to_owned)
         .collect();
     assert_eq!(said, ["now", "moved", "better", "chosen", "first"]);
-    let problems = stored.problems(&log.text());
+    let mut problems = stored.problems(&log.text());
+    // The interrupted `claude` exits with 1, as the real one does, and is now and then seen to
+    // before its session is closed.
+    problems.retain(|line| !line.ends_with("Claude Code process exited with code 1"));
     assert_eq!(problems, Vec::<String>::new(), "{}", log.text());
 }
 

@@ -68,13 +68,16 @@ fn get_or_create(
     fresh: impl FnOnce() -> Vec<u8>,
     uuids: &dyn UuidSource,
 ) -> io::Result<Vec<u8>> {
-    if let Some(bytes) = read_filled(path)? {
-        return Ok(bytes);
-    }
-    // Older versions could leave an empty file, which is never usable.
-    match fs::remove_file(path) {
+    match fs::read(path) {
+        Ok(bytes) if !bytes.is_empty() => return Ok(bytes),
+        // Older versions could leave an empty file, which is never usable. Only a file seen
+        // empty is removed: one that was missing may be another process's by now.
+        Ok(_) => match fs::remove_file(path) {
+            Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
+            _ => {}
+        },
         Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
-        _ => {}
+        Err(_) => {}
     }
     publish(path, &fresh(), uuids)?;
     read_filled(path)?.ok_or_else(|| io::Error::other("empty after it was written"))

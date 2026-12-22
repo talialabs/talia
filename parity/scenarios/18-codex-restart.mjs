@@ -5,6 +5,7 @@ export default {
   title: "a codex thread after a restart",
   priority: 1,
   codex: true,
+  racing: { "provider-session.updated": "written by the session that opens again while the run's start stores its own events" },
   async run(t) {
     await t.connect();
     const { threadId, thread } = await openThread(t);

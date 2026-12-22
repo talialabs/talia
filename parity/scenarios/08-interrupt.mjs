@@ -4,6 +4,7 @@ import { eventOf, openThread, sendMessage, turnEnds } from "./shared/flows.mjs";
 export default {
   title: "interrupt a turn",
   priority: 1,
+  racing: { "provider-session.updated": "written by the session's own writer beside the events of the turn that is stopped" },
   async run(t) {
     await t.connect();
     const { threadId, thread } = await openThread(t);
