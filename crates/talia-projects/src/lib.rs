@@ -107,6 +107,11 @@ impl ProjectShells for Projects {
         self.identities.resolve(workspace_root).await
     }
 
+    async fn refresh_identity(&self, workspace_root: &str) {
+        self.identities.invalidate(&[workspace_root]);
+        self.identities.resolve(workspace_root).await;
+    }
+
     fn resolutions(&self) -> BoxStream<'static, String> {
         let resolved = self.identities.subscribe();
         futures_util::stream::unfold(resolved, |mut resolved| async {

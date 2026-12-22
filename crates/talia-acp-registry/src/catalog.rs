@@ -3,7 +3,7 @@
 //! is gone (`AcpRegistrySupport.ts`).
 
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -22,6 +22,10 @@ const MAX_BYTES: usize = 1024 * 1024;
 const TIMEOUT: Duration = Duration::from_secs(30);
 /// How old an index a search is answered from, in milliseconds.
 const SEARCH_MAX_AGE: i64 = 5 * 60 * 1000;
+/// How old an index may be before the check of an installed agent asks for a
+/// newer one, and how long it leaves a registry alone that did not answer.
+const CHECK_MAX_AGE: i64 = 15 * 60 * 1000;
+const FAILURE_PAUSE: i64 = 60 * 1000;
 /// Older clients leave the limit out and take at most this many.
 const SEARCH_LIMIT: u64 = 20;
 
@@ -30,6 +34,8 @@ struct Held {
     index: Option<Arc<Index>>,
     /// When it came from the network, for one that did.
     fetched_at: Option<i64>,
+    /// When the network last did not give it, unless it has since.
+    failed_at: Option<i64>,
 }
 
 pub struct Catalog {
@@ -38,7 +44,11 @@ pub struct Catalog {
     file: PathBuf,
     fetch: Arc<dyn Fetch>,
     clock: Arc<dyn Clock>,
-    held: tokio::sync::Mutex<Held>,
+    /// Never held across a wait: who has an index to hand is answered while
+    /// another one is on its way.
+    held: Mutex<Held>,
+    /// One download at a time.
+    fetching: tokio::sync::Mutex<()>,
     /// This computer as the index names it.
     platform: Option<String>,
 }
@@ -89,7 +99,8 @@ impl Catalog {
             file: caches.join("acp-registry").join("registry.json"),
             fetch,
             clock,
-            held: tokio::sync::Mutex::default(),
+            held: Mutex::default(),
+            fetching: tokio::sync::Mutex::default(),
             platform: index::platform(),
         }
     }
@@ -142,21 +153,47 @@ impl Catalog {
         decode(&text).ok()
     }
 
+    fn held(&self) -> std::sync::MutexGuard<'_, Held> {
+        self.held.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The index held, if it came from the network less than `age` ago.
+    fn younger_than(&self, age: i64) -> Option<Arc<Index>> {
+        let now = self.clock.now_millis();
+        let held = self.held();
+        // A clock set back makes the stamp untrustworthy.
+        let fresh = held
+            .fetched_at
+            .is_some_and(|at| (0..age).contains(&(now - at)));
+        held.index.clone().filter(|_| fresh)
+    }
+
     /// The index from the network. When it cannot be had, the last one that
-    /// came is the answer.
-    async fn refreshed(&self, held: &mut Held) -> Result<Arc<Index>, Refusal> {
+    /// came is the answer. The caller holds `fetching`.
+    async fn refreshed(&self) -> Result<Arc<Index>, Refusal> {
         match self.download().await {
             Ok((index, text)) => {
                 self.keep(text).await;
                 let index = Arc::new(index);
+                let now = self.clock.now_millis();
+                let mut held = self.held();
                 held.index = Some(Arc::clone(&index));
-                held.fetched_at = Some(self.clock.now_millis());
+                held.fetched_at = Some(now);
+                held.failed_at = None;
                 Ok(index)
             }
             Err(refusal) => {
+                let now = self.clock.now_millis();
+                let none = self.held().index.is_none();
+                let kept = match none {
+                    true => self.kept().await.map(Arc::new),
+                    false => None,
+                };
+                let mut held = self.held();
                 held.fetched_at = None;
+                held.failed_at = Some(now);
                 if held.index.is_none() {
-                    held.index = self.kept().await.map(Arc::new);
+                    held.index = kept;
                 }
                 held.index.clone().ok_or(refusal)
             }
@@ -165,34 +202,58 @@ impl Catalog {
 
     /// The index as the registry has it now.
     pub async fn latest(&self) -> Result<Arc<Index>, Refusal> {
-        let mut held = self.held.lock().await;
-        self.refreshed(&mut held).await
+        let _fetching = self.fetching.lock().await;
+        self.refreshed().await
     }
 
     /// Any index there is: the one held, else the one on disk, else the
     /// network's.
     pub async fn loaded(&self) -> Result<Arc<Index>, Refusal> {
-        let mut held = self.held.lock().await;
-        if held.index.is_none() {
-            held.index = self.kept().await.map(Arc::new);
+        let held = self.held().index.clone();
+        if let Some(index) = held {
+            return Ok(index);
         }
-        match &held.index {
-            Some(index) => Ok(Arc::clone(index)),
-            None => self.refreshed(&mut held).await,
+        if let Some(index) = self.kept().await {
+            // A download that ended meanwhile wins.
+            let mut held = self.held();
+            return Ok(Arc::clone(
+                held.index.get_or_insert_with(|| Arc::new(index)),
+            ));
+        }
+        let _fetching = self.fetching.lock().await;
+        let held = self.held().index.clone();
+        match held {
+            Some(index) => Ok(index),
+            None => self.refreshed().await,
+        }
+    }
+
+    async fn no_older_than(&self, age: i64) -> Result<Arc<Index>, Refusal> {
+        if let Some(index) = self.younger_than(age) {
+            return Ok(index);
+        }
+        let _fetching = self.fetching.lock().await;
+        match self.younger_than(age) {
+            Some(index) => Ok(index),
+            None => self.refreshed().await,
         }
     }
 
     /// An index a few minutes old will do.
     pub async fn recent(&self) -> Result<Arc<Index>, Refusal> {
-        let mut held = self.held.lock().await;
+        self.no_older_than(SEARCH_MAX_AGE).await
+    }
+
+    /// Asks for a newer index, so that the check of an installed agent learns
+    /// of its updates. A registry that did not answer is left alone for a
+    /// while.
+    pub async fn renew(&self) {
         let now = self.clock.now_millis();
-        // A clock set back makes the stamp untrustworthy.
-        if let (Some(index), Some(fetched_at)) = (&held.index, held.fetched_at)
-            && (0..SEARCH_MAX_AGE).contains(&(now - fetched_at))
-        {
-            return Ok(Arc::clone(index));
+        let failed_at = self.held().failed_at;
+        if failed_at.is_some_and(|at| (0..FAILURE_PAUSE).contains(&(now - at))) {
+            return;
         }
-        self.refreshed(&mut held).await
+        let _ = self.no_older_than(CHECK_MAX_AGE).await;
     }
 
     /// The `AcpRegistrySearchResult`. An agent whose package manager is not on

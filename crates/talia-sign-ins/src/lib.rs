@@ -5,6 +5,8 @@
 //! - [`antigravity`]: the same for Google's agent, which has a state machine of
 //!   its own.
 //! - [`chatgpt`]: a ChatGPT account whose login the server keeps for `codex`.
+//! - `credits`, `feedback`: `provider.consumeResetCredit` and
+//!   `provider.uploadFeedback`.
 //! - [`service`]: which instance a call is about, and the sessions and other
 //!   instances a change concerns.
 
@@ -12,6 +14,8 @@ pub mod antigravity;
 pub mod chatgpt;
 pub mod claude;
 pub mod codex;
+mod credits;
+mod feedback;
 pub mod flow;
 mod process;
 pub mod service;
@@ -28,6 +32,7 @@ use talia_kernel::{
 };
 use talia_model::ProviderInstanceId;
 
+use feedback::Feedback;
 use service::{CALLS, HandOff, Needs, SignIns, Source, Subscribe, answer};
 
 /// As upstream's `Hex.encode`.
@@ -71,6 +76,13 @@ impl Feature for SignInsFeature {
             catalogs: app.wants::<Catalogs>(),
             runtimes: app.wants::<Runtimes>(),
         };
+        let feedback = Feedback {
+            reads: needs.reads.clone(),
+            sessions: needs.sessions.clone(),
+        };
+        app.unary("provider.uploadFeedback", move |request: RpcRequest| {
+            feedback.clone().upload(request)
+        });
         let built = OnceLock::new();
         let source = Source(Arc::new(move || {
             Arc::clone(built.get_or_init(|| SignIns::new(needs.deps())))
@@ -82,6 +94,10 @@ impl Feature for SignInsFeature {
                 answer(source.clone(), name, request)
             });
         }
+        let credits = source.clone();
+        app.unary("provider.consumeResetCredit", move |request: RpcRequest| {
+            service::consume_reset_credit(credits.clone(), request)
+        });
         app.stream(
             "provider.chatgpt.handoff.subscribe",
             HandOff(source.clone()),

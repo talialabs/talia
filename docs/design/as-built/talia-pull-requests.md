@@ -1,6 +1,7 @@
 # talia-pull-requests
 
-Pull requests on GitHub: the login, the reads and writes, and which thread they belong to.
+Pull requests on GitHub: the login, the reads and writes, and which thread they belong to. On
+GitLab there are a checkout's merge requests and pages that only read.
 
 ## What exists
 
@@ -20,6 +21,21 @@ Pull requests on GitHub: the login, the reads and writes, and which thread they 
   watched, HTTPS then SSH, and cancel.
 - Also here: `sourceControl.lookupRepository` and `cloneRepository`, discovery, the pull request
   of a branch for thread status and settling, checking one out as a thread, link commands.
+- `sourceControl.publishRepository` (`publish.rs`: the repository is made at GitHub, added as a
+  remote and pushed to, HTTPS tried after a refused SSH key), `publishHost`, `star` and `starred`
+  (`account.rs`). `pingdotgg/t3code` always counts as starred, so the app never asks talia's
+  users to star upstream.
+- Signing in to a GitHub App with a code (`github/app.rs`, `sign_in.rs`), on when
+  `T3CODE_FEATURE_FLAGS` names `github_app_client_id`. The session is a secret kept through
+  `SignInStore` (`talia-settings`), refreshed ahead of expiry, and ranks below a saved token and
+  an owner rule, above the environment and `gh`. What the app may not reach is asked again with
+  the user's own credential. `appAccess` says which repositories the installations cover.
+- On a GitLab remote, over `glab` (`gitlab.rs`): the git menu opens a merge request and finds
+  the open one, a branch's status names it, and a merge request is opened as a thread (its head
+  is `refs/merge-requests/<n>/head`). `GITLAB_TOKEN` is withheld when the checkout or the call
+  names another host.
+- The pull request pages of a GitLab project (`gitlab_page.rs`), to read only: the list, a
+  merge request, its conversation and its changes. Held against `record.sh gitlab`.
 - One open page costs GitHub what upstream's does, request for request (counted in the walk on
   the same fake): 8 to open (core, file counts, two run lists, conversation, review threads,
   commit counts, stack), 2 more for the Code tab (diff, viewed files), then 3 about every 38 s
@@ -45,7 +61,24 @@ it asked GitHub and answered; `cargo test` replays that against a fake GitHub. T
   `PullRequestSyncReactor` to refresh the links of threads from it.
 - A push from the git menu sends no `turn-pushed` refresh (a turn's end does send one).
 - A manual refresh of one pull request forgets every held answer, not that one's alone.
-- No Enterprise variant of the core query, no watching of a pull request, no other forge.
+- No Enterprise variant of the core query.
+- GitLab pages act on nothing (no comment, review, merge, label or reviewer), show no
+  pipeline jobs, review threads or reactions, list one page of each project without line
+  counts, and read neither a file GitLab withholds nor instances too old for `/diffs`.
+  Nothing on GitLab makes a draft. Forgejo, Bitbucket and Azure DevOps have nothing.
+- A read that reuses an `etag` under the app's sign-in is not asked again with the user's own
+  credential when refused.
+
+## Watching (`watch/`)
+
+`watch/rules.rs` and `message.rs` are upstream's `pullRequestWatch.ts`: what is news and what the woken thread reads. `commands.rs` decides `thread.pull-request.watch`, `.watch.sync` and `.watch.checks-reopen`; `watcher.rs` is `PullRequestWatchReactor.ts`: every two minutes, at once for a new watch, and when a merge or close command of the thread's own ends. Watches are stored on the thread's links, so they survive a restart. `tests/upstream/watch_rules.mjs` records upstream's answers to its own rule tests and `watch::tests` compares them; `it::watch` runs the watcher with the real decisions.
+
+Not as upstream:
+
+- News is at most two minutes late: upstream also follows GitHub's change feed where the account has one.
+- Review remarks are read up to the ten pages the conversation read takes; upstream goes on by cursor.
+- A read that is in flight when the watch is stopped is refused when it is recorded, not ordered against the stop.
+- The life of a watch is not logged.
 
 ## What surprised
 
