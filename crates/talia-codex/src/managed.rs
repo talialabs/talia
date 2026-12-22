@@ -11,6 +11,7 @@ use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_claude::settings::{Variable, set};
 use talia_codex_client::Env;
+use talia_kernel::SignInPass;
 use talia_model::ProviderInstanceId;
 
 use crate::home::Layout;
@@ -48,8 +49,9 @@ pub struct Account {
 pub trait Logins: Send + Sync {
     /// `None` also for a login that cannot be read.
     async fn account(&self, instance: &ProviderInstanceId) -> Option<Account>;
-    /// For a Codex that starts now. An error is a sentence for the person.
-    async fn login(&self, instance: &ProviderInstanceId) -> Result<Login, String>;
+    /// For a Codex that starts now, until the pass is withdrawn. An error is a
+    /// sentence for the person.
+    async fn login(&self, instance: &ProviderInstanceId) -> Result<(Login, SignInPass), String>;
     /// OpenAI's list of models for the sign-in `key`, if that is still who is
     /// signed in.
     async fn catalog(&self, instance: &ProviderInstanceId, key: &str) -> Option<Value>;
@@ -69,6 +71,8 @@ pub(crate) struct Ready {
     pub key: String,
     /// The program is not removed while somebody has this.
     pub held: Arc<dyn Any + Send + Sync>,
+    /// Withdrawn when the person signs in or out.
+    pub pass: SignInPass,
 }
 
 impl Host {
@@ -86,16 +90,18 @@ impl Host {
                 instance: instance.clone(),
                 key: String::new(),
                 held: Arc::new(()),
+                pass: SignInPass::default(),
             });
         }
         let managed = self.managed.as_ref().ok_or(NOT_YET)?;
         let program = managed.programs.acquire().await;
         let program = program.ok_or("Set up managed Codex before starting a session.")?;
-        let login = managed.logins.login(id).await?;
+        let (login, pass) = managed.logins.login(id).await?;
         Ok(Ready {
             instance: instance.with_login(&program.path, &login),
             key: login.key,
             held: program.held,
+            pass,
         })
     }
 }

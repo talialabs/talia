@@ -224,8 +224,18 @@ impl TextGenerator for CodexFactory {
         { instance.prepare().await }.map_err(|error| error.to_string())?;
         let catalog = self.catalog(id);
         let written = write(self.host(), &instance, &catalog, question);
-        let written = timeout(&*self.host().env.clock, LIMIT, written).await;
-        written.unwrap_or_else(|| Err("Codex CLI request timed out.".to_owned()))
+        let written = timeout(&*self.host().env.clock, LIMIT, written);
+        let written = async {
+            let written = written.await;
+            written.unwrap_or_else(|| Err("Codex CLI request timed out.".to_owned()))
+        };
+        // It ends with the login that it was started with.
+        tokio::select! {
+            written = written => written,
+            () = ready.pass.withdrawn() => {
+                Err("Provider sign-in is changing. Try again after it finishes.".to_owned())
+            }
+        }
     }
 }
 

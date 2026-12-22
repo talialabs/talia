@@ -838,12 +838,11 @@ impl Logins for SignIns {
         })
     }
 
-    async fn login(&self, id: &ProviderInstanceId) -> Result<Login, String> {
+    async fn login(&self, id: &ProviderInstanceId) -> Result<(Login, SignInPass), String> {
         // Not in the middle of a sign-in or out.
         let pass = self.admit(id).map_err(|error| error.to_string())?;
-        let login = self.codex_login(id).await.map_err(|error| error.detail);
-        drop(pass);
-        login
+        let login = self.codex_login(id).await.map_err(|error| error.detail)?;
+        Ok((login, pass))
     }
 
     async fn catalog(&self, id: &ProviderInstanceId, key: &str) -> Option<Value> {

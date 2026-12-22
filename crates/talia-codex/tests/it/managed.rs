@@ -5,17 +5,19 @@ use std::collections::BTreeSet;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::sync::{Arc, LazyLock, Mutex};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_codex::Host;
 use talia_codex::managed::{Account, Login, Logins, Managed, Program, Programs};
 use talia_codex_client::{Command, Error};
-use talia_kernel::{DriverFactory, TextGenerator, TextQuestion};
+use talia_kernel::{DriverFactory, SignInPass, TextGenerator, TextQuestion};
 use talia_model::{ModelSelection, ProviderInstanceId, ProviderThread};
 use talia_provider::{
     McpSession, McpSessions, McpTools, OpenSession, Secret, StartTurn, TurnMessage,
 };
+use tokio_util::sync::CancellationToken;
 
 use crate::codex::{ensure, factory_with, from, native, policy, selection};
 
@@ -31,6 +33,7 @@ struct Server {
     path: Option<PathBuf>,
     /// How often somebody has the program now.
     held: Arc<()>,
+    pass: SignInPass,
 }
 
 #[async_trait]
@@ -55,16 +58,17 @@ impl Logins for Server {
             shares: self.login["scopes"][0] == "chatgpt.tokens.use.direct",
         })
     }
-    async fn login(&self, _: &ProviderInstanceId) -> Result<Login, String> {
+    async fn login(&self, _: &ProviderInstanceId) -> Result<(Login, SignInPass), String> {
         if self.login.is_null() {
             return Err("Sign in with ChatGPT to use managed Codex.".to_owned());
         }
-        Ok(Login {
+        let login = Login {
             command: "/opt/talia".to_owned(),
             args: vec!["--token".to_owned()],
             key: "key".to_owned(),
             timeout_ms: 80_000,
-        })
+        };
+        Ok((login, self.pass.clone()))
     }
     async fn catalog(&self, _: &ProviderInstanceId, key: &str) -> Option<Value> {
         assert_eq!(key, "key");
@@ -397,6 +401,44 @@ echo '{"title":"Named"}' > "$2"
     assert!(args.contains(&"mine"));
     // OpenAI refuses a tier with a shared subscription.
     assert!(!args.iter().any(|arg| arg.contains("service_tier")));
+}
+
+/// Whoever signs out does not leave a title behind that is still being written.
+#[tokio::test]
+async fn a_title_ends_when_the_person_signs_out() {
+    let home = tempfile::tempdir().unwrap();
+    let path = home.path().join("codex");
+    let script = "#!/bin/sh\n[ \"$1\" = exec ] && exec sleep 600\necho '[]'\n";
+    std::fs::write(&path, script).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let signed_out = CancellationToken::new();
+    let (factory, _) = factory_with(home.path(), 0, |host| {
+        let server = Arc::new(Server {
+            version: Some("0.156.1".to_owned()),
+            login: RECORDED["statuses"][0]["login"].clone(),
+            path: Some(path.clone()),
+            pass: SignInPass(vec![signed_out.clone()]),
+            ..Server::default()
+        });
+        host.managed = Some(Managed {
+            programs: Arc::clone(&server) as _,
+            logins: server,
+        });
+        host.process_env
+            .insert("PATH".into(), "/usr/bin:/bin".into());
+        host.spawn = Arc::new(move |command| {
+            let started = talia_codex_client::spawn(command);
+            if command.args[0] == "exec" {
+                signed_out.cancel();
+            }
+            started
+        });
+    });
+    let config = json!({ "config": { "setupMode": "managed" } });
+    let question = question(&config);
+    let answer = tokio::time::timeout(Duration::from_secs(20), factory.ask(&question)).await;
+    let changing = "Provider sign-in is changing. Try again after it finishes.";
+    assert_eq!(answer.expect("it went on"), Err(changing.to_owned()));
 }
 
 /// The program can be removed when the session is over, not before.

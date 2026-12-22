@@ -84,7 +84,7 @@ impl Logins for Kept {
         (self.0.0)().account(instance).await
     }
 
-    async fn login(&self, instance: &ProviderInstanceId) -> Result<Login, String> {
+    async fn login(&self, instance: &ProviderInstanceId) -> Result<(Login, SignInPass), String> {
         (self.0.0)().login(instance).await
     }
 
