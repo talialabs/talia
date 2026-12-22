@@ -72,9 +72,10 @@ async fn streams_the_settings_upstream_streams_sparsely() {
             let answered = started.app.rpc.call(request).await;
             assert_eq!(answered.is_ok(), !step["result"].is_null(), "{name}");
             let mut expected = step.get("patched").cloned();
-            // A change is told after the write, and again when the file is seen.
+            // A change is told after the write, and again when the file is seen,
+            // which is within two looks of the watcher.
             while let Ok(Some(event)) =
-                tokio::time::timeout(Duration::from_secs(1), events.next()).await
+                tokio::time::timeout(Duration::from_secs(5), events.next()).await
             {
                 let event = compactor.event(event);
                 assert_eq!(event["type"], "settingsPatched");

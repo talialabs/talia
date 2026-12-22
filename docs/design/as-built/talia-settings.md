@@ -7,7 +7,7 @@ Upstream: `serverSettings.ts`, `shared/serverSettings.ts` (the patch), `shared/b
 - `Settings` (feature): loads `settings.json` in `Phase::Configure`, provides `SettingsReader` (with `changes()`) and `ProjectSettings`, registers `server.getSettings` and `server.updateSettings`, fills `ConfigParts`.
 - Loading is upstream's whole load, with the write-back of older formats. A rejected file gives upstream's safe defaults and refuses every write.
 - Updates: the patch, provider instance mutations, project changes, echoed redacted values, secrets that follow their address, secret files with rollback, atomic replacement.
-- Edits of the file made beside the server: it is looked at every 100 ms and read once it stops changing.
+- Edits of `settings.json` and `keybindings.json` made beside the server: one task looks at both every two seconds and reads one once it has stopped changing. No file watcher crate is in the lock file.
 - `SecretFiles`: `<state>/secrets/<name>.bin`.
 - The client's redacted form and `settingsUpdated` events.
 - The compact forms, for a client whose digest of the defaults is upstream's: `sparseSettings` and `settingsPatched` in the config stream, `SparseServerSettings` as the answer of an update, and only the keybindings that differ from the defaults. `talia-config` runs them through `ConfigPart::compactor`.

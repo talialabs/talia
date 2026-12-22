@@ -1,16 +1,24 @@
 //! Edits of `settings.json` and `keybindings.json` made beside the server
 //! (upstream's `startWatcher`s). Upstream watches the directory and waits
-//! 100 ms for a burst of events to end; talia looks at the file every 100 ms
-//! and reads it once it has stopped changing.
+//! 100 ms for a burst of events to end; talia has no file watcher among its
+//! dependencies, so one task looks at both files every two seconds, and reads
+//! one once it has stopped changing for 100 ms.
 
 use std::fs;
 use std::os::unix::fs::MetadataExt;
-use std::path::PathBuf;
+use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
 use tokio_util::sync::CancellationToken;
 
-const EVERY: Duration = Duration::from_millis(100);
+use crate::keybindings::Keybindings;
+use crate::service::SettingsService;
+
+/// Between two looks: a server on a laptop should not wake it up more often.
+const EVERY: Duration = Duration::from_secs(2);
+/// How long a changed file has to stay as it is to be read.
+const SETTLED: Duration = Duration::from_millis(100);
 
 /// What tells one version of the file from the next, through a link.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,7 +30,7 @@ pub(crate) struct Fingerprint {
 }
 
 /// `None` for a file that is not there.
-pub(crate) fn fingerprint(path: &std::path::Path) -> Option<Fingerprint> {
+pub(crate) fn fingerprint(path: &Path) -> Option<Fingerprint> {
     let metadata = fs::metadata(path).ok()?;
     Some(Fingerprint {
         device: metadata.dev(),
@@ -32,26 +40,67 @@ pub(crate) fn fingerprint(path: &std::path::Path) -> Option<Fingerprint> {
     })
 }
 
-/// Calls `changed` after each change of the file since `seen`, until
-/// `shutdown`.
+/// One file as it was last read.
+pub(crate) struct Watched {
+    seen: Option<Fingerprint>,
+}
+
+impl Watched {
+    /// To be taken before the file is read, so that no later edit goes
+    /// unnoticed.
+    pub(crate) fn new(path: &Path) -> Self {
+        Self {
+            seen: fingerprint(path),
+        }
+    }
+
+    /// Whether the file changed since it was seen. Waits for a file that is
+    /// still being written.
+    async fn changed(&mut self, path: &Path) -> bool {
+        let mut now = fingerprint(path);
+        if now == self.seen {
+            return false;
+        }
+        loop {
+            tokio::time::sleep(SETTLED).await;
+            let again = fingerprint(path);
+            if again == now {
+                break;
+            }
+            now = again;
+        }
+        self.seen = now;
+        true
+    }
+}
+
+/// Has each file read again after it changes, until `shutdown`.
 pub(crate) async fn watch(
-    path: PathBuf,
-    mut seen: Option<Fingerprint>,
+    settings: Arc<SettingsService>,
+    mut settings_file: Watched,
+    keybindings: Arc<Keybindings>,
+    mut keybindings_file: Watched,
     shutdown: CancellationToken,
-    mut changed: impl AsyncFnMut(),
 ) {
-    let mut unsettled = seen;
-    loop {
-        tokio::select! {
-            () = shutdown.cancelled() => return,
-            () = tokio::time::sleep(EVERY) => {}
+    let look = async {
+        loop {
+            tokio::time::sleep(EVERY).await;
+            if keybindings_file.changed(keybindings.path()).await {
+                let changed = keybindings.clone();
+                if let Err(error) = tokio::task::spawn_blocking(move || changed.revalidate()).await
+                {
+                    tracing::warn!(%error, "failed to read changed keybindings");
+                }
+            }
+            if settings_file.changed(settings.path()).await
+                && let Err(error) = settings.revalidate().await
+            {
+                tracing::warn!(%error, "failed to read changed settings");
+            }
         }
-        let now = fingerprint(&path);
-        // A file still being written is left for the next look.
-        if now != seen && now == unsettled {
-            seen = now;
-            changed().await;
-        }
-        unsettled = now;
+    };
+    tokio::select! {
+        () = shutdown.cancelled() => {}
+        () = look => {}
     }
 }

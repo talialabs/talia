@@ -105,41 +105,26 @@ impl Feature for Settings {
             let keybindings = service.keybindings().clone();
             let service = service.get().clone();
             async move {
-                start_keybindings(keybindings, shutdown.clone()).await;
-                // Seen before the read, so that no later edit goes unnoticed.
-                let path = service.path().to_owned();
-                let seen = watch::fingerprint(&path);
+                // Each file is seen before it is read.
+                let keybindings_file = watch::Watched::new(keybindings.path());
+                let started = keybindings.clone();
+                // As upstream: without keybindings the server still starts.
+                if let Err(error) = tokio::task::spawn_blocking(move || started.start()).await {
+                    tracing::warn!(%error, "failed to start the keybindings");
+                }
+                let settings_file = watch::Watched::new(service.path());
                 service.load().await?;
-                tokio::spawn(watch::watch(path, seen, shutdown, async move || {
-                    if let Err(error) = service.revalidate().await {
-                        tracing::warn!(%error, "failed to read changed settings");
-                    }
-                }));
+                tokio::spawn(watch::watch(
+                    service,
+                    settings_file,
+                    keybindings,
+                    keybindings_file,
+                    shutdown,
+                ));
                 Ok(())
             }
         });
     }
-}
-
-/// As upstream: without keybindings the server still starts.
-async fn start_keybindings(
-    keybindings: Arc<Keybindings>,
-    shutdown: tokio_util::sync::CancellationToken,
-) {
-    let path = keybindings.path().to_owned();
-    // Seen before the start's own write: the edit of another process during it
-    // is then not missed.
-    let seen = watch::fingerprint(&path);
-    let started = keybindings.clone();
-    if let Err(error) = tokio::task::spawn_blocking(move || started.start()).await {
-        tracing::warn!(%error, "failed to start the keybindings");
-    }
-    tokio::spawn(watch::watch(path, seen, shutdown, async move || {
-        let changed = keybindings.clone();
-        if let Err(error) = tokio::task::spawn_blocking(move || changed.revalidate()).await {
-            tracing::warn!(%error, "failed to read changed keybindings");
-        }
-    }));
 }
 
 /// The service, built once the services it asks for are resolved.
