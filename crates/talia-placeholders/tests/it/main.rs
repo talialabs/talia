@@ -1,41 +1,14 @@
 //! Each placeholder against what upstream's server answered when it had nothing
 //! to show (`tests/upstream/record.sh`).
 
-use std::sync::Arc;
-
 use serde_json::{Value, json};
-use talia_app::{App, Feature, Registry, RpcError, RpcRequest};
-use talia_contracts::ServerSettings;
-use talia_kernel::SettingsReader;
+use talia_app::{App, RpcError, RpcRequest};
 use talia_placeholders::PlaceholdersFeature;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
-/// The settings the recording's second account was made with.
-struct SecondAccount(Arc<ServerSettings>);
-
-impl SettingsReader for SecondAccount {
-    fn current(&self) -> Arc<ServerSettings> {
-        Arc::clone(&self.0)
-    }
-}
-
-impl Feature for SecondAccount {
-    fn name(&self) -> &'static str {
-        "settings"
-    }
-
-    fn register(&self, app: &mut Registry) {
-        app.provides::<dyn SettingsReader>(Arc::new(SecondAccount(Arc::clone(&self.0))));
-    }
-}
-
 fn app() -> App {
-    let settings = serde_json::from_value(json!({
-        "providerInstances": {"claude_work": {"driver": "claudeAgent", "displayName": "Work"}},
-    }));
-    let settings = SecondAccount(Arc::new(settings.expect("settings")));
-    talia_app::assemble(&[&settings, &PlaceholdersFeature]).expect("the features fit")
+    talia_app::assemble(&[&PlaceholdersFeature]).expect("the features fit")
 }
 
 fn recorded() -> Value {
@@ -48,8 +21,6 @@ fn allowed(method: &str, mut theirs: Value) -> Value {
     match method {
         // The recording turns update checks off, to stay offline.
         "server.getSettings" => theirs["enableProviderUpdateChecks"] = json!(true),
-        // On purpose: true, so that the app does not ask to star upstream.
-        "sourceControl.starred" => theirs = json!(true),
         // The recorder's own session; sign-in replaces the whole answer.
         "subscribeAuthAccess" => theirs[0]["payload"]["clientSessions"] = json!([]),
         _ => {}
@@ -92,18 +63,8 @@ impl talia_app::RpcSink for Sink {
 async fn streams_start_as_an_empty_upstream_and_stay_open() {
     let app = app();
     let recorded = recorded();
-    let mut streams: Vec<(&String, &Value)> = Vec::new();
-    streams.extend(recorded["streams"].as_object().expect("streams"));
-    for (method, asked) in recorded["agentStreams"].as_object().expect("streams") {
-        streams.extend(
-            asked
-                .as_array()
-                .expect("agents")
-                .iter()
-                .map(|one| (method, one)),
-        );
-    }
-    assert_eq!(streams.len(), 6);
+    let streams = recorded["streams"].as_object().expect("streams");
+    assert_eq!(streams.len(), 2);
     for (method, stream) in streams {
         let request = RpcRequest::local(method, stream["payload"].clone());
         let stop: CancellationToken = request.cancelled.clone();
@@ -122,22 +83,6 @@ async fn streams_start_as_an_empty_upstream_and_stay_open() {
         stop.cancel();
         assert!(running.await.expect("joined").is_err(), "{method}");
     }
-}
-
-/// An instance nothing is known about still gets an answer: the app would wait
-/// for one for ever.
-#[tokio::test]
-async fn an_instance_the_settings_do_not_name_is_idle() {
-    let app = app();
-    let request = RpcRequest::local(
-        "provider.install.subscribe",
-        json!({ "instanceId": "somebody_else" }),
-    );
-    request.cancelled.cancel();
-    let mut items = Vec::new();
-    assert!(app.rpc.stream(request, &mut items).await.is_err());
-    assert_eq!(items.len(), 1);
-    assert_eq!(items[0]["phase"], "idle");
 }
 
 /// The app shows what these say, so they say it in the form it reads.

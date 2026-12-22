@@ -29,7 +29,7 @@ use crate::migrate::{
 use crate::patch;
 use crate::schema;
 use crate::secret_store::{SecretError, SecretFiles};
-use crate::slots::{Mapped, SecretSlot, map_secrets};
+use crate::slots::{self, Mapped, SecretSlot, map_secrets};
 use crate::sparse;
 use crate::value::{Object, object, str_at};
 use crate::write::persist;
@@ -499,6 +499,55 @@ impl SettingsService {
             Ok(next)
         })
         .await
+    }
+
+    /// [`talia_kernel::SignInStore::save_sign_in`].
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::update`].
+    pub async fn save_sign_in(
+        self: &Arc<Self>,
+        kind: &str,
+        host: &str,
+        session: Option<String>,
+        replacing: Option<String>,
+    ) -> Result<Option<String>, ServerSettingsError> {
+        let secrets = self.secrets.clone();
+        let path = self.path.clone();
+        let (kind, host) = (kind.to_owned(), slots::host_key(host));
+        let saved = {
+            let (kind, host) = (kind.clone(), host.clone());
+            move |settings: &Value| {
+                settings["sourceControlHosts"][&kind]["signIns"][&host]
+                    .as_str()
+                    .map(str::to_owned)
+            }
+        };
+        let was = saved.clone();
+        let changed = self
+            .change(move |current| {
+                if let Some(replacing) = &replacing {
+                    let filled = materialize(current, &secrets).map_err(|error| {
+                        ServerSettingsError::new("read-secret", &path).because("Error", error)
+                    })?;
+                    if was(&filled).as_ref() != Some(replacing) {
+                        return Ok(current.clone());
+                    }
+                }
+                let mut sign_ins = current["sourceControlHosts"][&kind]["signIns"]
+                    .as_object()
+                    .cloned()
+                    .unwrap_or_default();
+                match session {
+                    Some(session) => sign_ins.insert(host, Value::String(session)),
+                    None => sign_ins.remove(&host),
+                };
+                let change = json!({ "sourceControlHosts": { kind: { "signIns": sign_ins } } });
+                Ok(patch::apply(current, &change))
+            })
+            .await?;
+        Ok(saved(&changed))
     }
 
     /// Merges a change of a project into its entry of

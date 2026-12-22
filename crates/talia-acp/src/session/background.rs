@@ -351,7 +351,9 @@ impl State {
         true
     }
 
-    /// Gives up everything that waits on this agent's process.
+    /// Gives up everything that waits on this agent's process. The rows of
+    /// commands that were given up end with it: as stopped, unless the caller
+    /// has said before how (`end_released`).
     pub(super) fn forget_background(&mut self, out: &mut Vec<AdapterEvent>, now: Timestamp) {
         for waiting in std::mem::take(&mut self.background.waiting) {
             answer_nothing(&waiting);
@@ -360,7 +362,7 @@ impl State {
         self.background.asked = None;
         self.background.generation += 1;
         self.background.parked_at = None;
-        self.background.released.clear();
+        self.end_released(out, now, "interrupted");
         let idle = std::mem::take(&mut self.background.idle);
         let mut emit = Emit {
             names: &self.names,
@@ -960,11 +962,9 @@ impl Shared {
                     if background.generation != generation || background.asked.is_none() {
                         return;
                     }
+                    // Only the request is over: what the agent said and asked
+                    // stays for the next one (`clearOwner`).
                     background.asked = None;
-                    background.wake.clear();
-                    for waiting in std::mem::take(&mut background.waiting) {
-                        answer_nothing(&waiting);
-                    }
                 });
             }),
         });

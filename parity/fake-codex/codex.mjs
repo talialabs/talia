@@ -764,6 +764,15 @@ const LOGINS = {
   },
 };
 
+/** What the next reset of the account's limits comes to, if one is left. */
+function nextReset() {
+  const file = join(homedir(), ".parity-resets");
+  if (!existsSync(file)) return undefined;
+  const [next, ...left] = readFileSync(file, "utf8").split("\n").filter(Boolean);
+  writeFileSync(file, left.join("\n"));
+  return next;
+}
+
 /** Commands that go on after their turn, by thread. */
 const left = new Map();
 
@@ -782,6 +791,12 @@ const METHODS = {
     return {};
   },
   "account/rateLimits/read": () => refuse("chatgpt authentication required to read rate limits"),
+  // Outcomes to give, one each time: `.parity-resets` in HOME, or none is banked.
+  "account/rateLimitResetCredit/consume": () => ({ outcome: nextReset() ?? "noCredit" }),
+  "feedback/upload": ({ threadId, reason }) => {
+    if (reason === "refuse") refuse("feedback is disabled by configuration");
+    return { threadId };
+  },
   "model/list": () => ({ data: MODELS, nextCursor: null }),
   "skills/list": ({ cwds }) => ({ data: (cwds ?? []).map((cwd) => ({ cwd, skills: [], errors: [] })) }),
   "config/read": () => ({ config: {}, origins: {} }),

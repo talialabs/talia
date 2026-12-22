@@ -11,13 +11,13 @@
 use std::io::ErrorKind;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use talia_git::{GitDriver, UnsavedWork};
 use talia_prims::Clock;
 
-use crate::measure::{Keep, measure};
+use crate::measure::{Keep, measure_beside};
 
 /// An agent or a terminal that was told to end is given ten seconds.
 const LOOKS: u32 = 50;
@@ -187,11 +187,26 @@ pub(crate) enum Loss {
 /// Ignored files count as nothing, except repositories. `worktree` is its real
 /// path. Programs that run in it are another question: [`occupied`].
 pub(crate) async fn what_would_be_lost(git: &GitDriver, worktree: &Path) -> Result<u64, Loss> {
-    let unsaved = git.unsaved_work(worktree).await;
+    what_would_be_lost_beside(git, worktree, &[]).await
+}
+
+/// [`what_would_be_lost`] without what is at `nested`, paths below `worktree`
+/// of checkouts that the caller asks about themselves.
+pub(crate) async fn what_would_be_lost_beside(
+    git: &GitDriver,
+    worktree: &Path,
+    nested: &[PathBuf],
+) -> Result<u64, Loss> {
+    let named: Vec<String> = nested
+        .iter()
+        .map(|it| it.to_string_lossy().into_owned())
+        .collect();
+    let unsaved = git.unsaved_work_beside(worktree, &named).await;
     if let Some(work) = unsaved.map_err(Loss::Unknown)? {
         return Err(Loss::Work(work));
     }
-    let measured = measure(worktree).await;
+    let beside: Vec<PathBuf> = nested.iter().map(|it| worktree.join(it)).collect();
+    let measured = measure_beside(worktree, &beside).await;
     match measured.keep {
         Some(keep) => Err(Loss::Folder(keep)),
         None => Ok(measured.bytes),

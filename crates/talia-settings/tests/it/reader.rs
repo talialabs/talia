@@ -289,3 +289,36 @@ async fn a_lasting_yes_to_a_tool_is_kept_for_its_project() {
     let file = fs::read_to_string(state.path().join("settings.json")).unwrap();
     assert!(file.contains("t3_thread_list"), "{file}");
 }
+
+#[tokio::test]
+async fn a_sign_in_is_saved_as_a_secret_and_replaced_only_while_unchanged() {
+    let state = tempfile::tempdir().unwrap();
+    let service = Arc::new(SettingsService::new(state.path()));
+    let save = |session: Option<&str>, replacing: Option<&str>| {
+        service.save_sign_in(
+            "github",
+            "GitHub.com",
+            session.map(str::to_owned),
+            replacing.map(str::to_owned),
+        )
+    };
+    let read = || {
+        let settings = serde_json::to_value(&*service.settings()).unwrap();
+        settings["sourceControlHosts"]["github"]["signIns"]["github.com"].clone()
+    };
+
+    let saved = save(Some("made-up-session"), None).await.unwrap();
+    assert_eq!(saved.as_deref(), Some("made-up-session"));
+    assert_eq!(read(), "made-up-session");
+    let file = fs::read_to_string(state.path().join("settings.json")).unwrap();
+    assert!(!file.contains("made-up-session"), "{file}");
+
+    // Somebody else signed in since: the old session's refresh leaves it.
+    let kept = save(Some("stale"), Some("an-older-session")).await.unwrap();
+    assert_eq!(kept.as_deref(), Some("made-up-session"));
+    let next = save(Some("next"), Some("made-up-session")).await.unwrap();
+    assert_eq!(next.as_deref(), Some("next"));
+
+    assert_eq!(save(None, Some("next")).await.unwrap(), None);
+    assert_eq!(read(), Value::Null);
+}

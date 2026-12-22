@@ -33,7 +33,9 @@ use talia_app::{
     ServerOptions,
 };
 use talia_contracts::{ProjectId, ServerSettings};
-use talia_kernel::{Cause, ProjectSettings, ProjectSettingsChange, SettingsReader, SettingsWriter};
+use talia_kernel::{
+    Cause, ProjectSettings, ProjectSettingsChange, SettingsReader, SettingsWriter, SignInStore,
+};
 use talia_store::Store;
 
 use config_part::SettingsPart;
@@ -74,6 +76,7 @@ impl Feature for Settings {
         app.provides::<dyn SettingsReader>(service.clone());
         app.provides::<dyn ProjectSettings>(service.clone());
         app.provides::<dyn SettingsWriter>(service.clone());
+        app.provides::<dyn SignInStore>(service.clone());
         let part = service.clone();
         app.slot::<ConfigParts>()
             .0
@@ -181,6 +184,22 @@ impl SettingsReader for Lazy {
 
     fn changes(&self) -> BoxStream<'static, ()> {
         self.get().changes()
+    }
+}
+
+#[async_trait]
+impl SignInStore for Lazy {
+    async fn save_sign_in(
+        &self,
+        kind: &str,
+        host: &str,
+        session: Option<String>,
+        replacing: Option<String>,
+    ) -> Result<Option<String>, Cause> {
+        self.get()
+            .save_sign_in(kind, host, session, replacing)
+            .await
+            .map_err(talia_kernel::cause)
     }
 }
 

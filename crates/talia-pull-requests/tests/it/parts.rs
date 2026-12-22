@@ -48,7 +48,7 @@ async fn an_account_is_named_and_verified_as_upstream_does_it() -> anyhow::Resul
                 match method.as_ref().and_then(Value::as_str) {
                     Some("routing") => listing.routing(&input).await,
                     Some("routingIdentity") => listing.routing_identity(&input).await,
-                    _ => listing.verify_route(&input).await.map(|()| Value::Null),
+                    _ => listing.verify_route(&input).await.map(|_| Value::Null),
                 }
             })
         },

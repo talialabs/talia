@@ -83,4 +83,22 @@ impl Shared {
             let _ = timeout(&**clock, TEN_SECONDS, closing.cancelled()).await;
         }
     }
+
+    /// `/feedback`: Codex sends the logs of the thread to OpenAI, and says under
+    /// which name.
+    pub(super) async fn upload_feedback(
+        &self,
+        thread: &ProviderThread,
+        reason: Option<String>,
+    ) -> Result<String, Failed> {
+        let native = required_native_id(thread)?;
+        let mut params = json!({"classification": "bug", "includeLogs": true});
+        if let Some(reason) = reason.filter(|reason| !reason.is_empty()) {
+            params["reason"] = json!(reason);
+        }
+        params["threadId"] = json!(native);
+        let answer = { self.client.request("feedback/upload", Some(params)) }.await?;
+        let id = answer["threadId"].as_str().map(str::to_owned);
+        id.ok_or_else(|| Failed::Refused("Codex named no feedback.".to_owned()))
+    }
 }

@@ -1,17 +1,25 @@
 //! The model that writes commit messages and change request texts for the git
-//! menu (`TextGeneration.ts` with `sourceControlWriterModelSelection`). The
+//! menu (`TextGeneration.ts` with `sourceControlWriterModelSelection`), and the
+//! one that cleans up a dictation (`speechPostProcessingModelSelection`). The
 //! prompts are the asker's.
 
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use async_trait::async_trait;
 use serde_json::Value;
 use talia_app::{Need, Registry, ServerOptions, Want};
 use talia_kernel::{
-    DriverList, Env, ModelQuestion, SettingsReader, SourceControlModel, TextGenerator, TextQuestion,
+    DriverList, Env, ModelQuestion, SettingsReader, SourceControlModel, TextGenerator,
+    TextQuestion, TranscriptCleanup,
 };
 
-use crate::title::{Health, TitleError, Writers, writer};
+use crate::title::{Health, TitleError, Writers, invalid, writer};
+
+/// `TranscriptionPostProcessingOutput`.
+const CLEANED: &str = r#"{"type":"object","properties":{"transcription":{"type":"string"}},"required":["transcription"],"additionalProperties":false}"#;
+/// `TRANSCRIPTION_JSON_REPLY_INSTRUCTION`, for a model that is not held to the
+/// schema (`enforcesOutputSchema`).
+const REPLY_WITH_JSON: &str = r#"Return only a JSON object with a single "transcription" string containing the cleaned transcript. This response format overrides any output-format instructions above. Do not include Markdown fences or commentary."#;
 
 /// Asks the model of the settings.
 struct Texts {
@@ -24,7 +32,8 @@ struct Texts {
 }
 
 impl Texts {
-    async fn answer(&self, question: ModelQuestion) -> Result<Value, TitleError> {
+    /// The model that writes what `own` is the setting for, and who can ask it.
+    fn writer(&self, project: &str, own: &str) -> Result<(&Writers, writer::Writer), TitleError> {
         let Some(settings) = self.settings.get() else {
             return Err(TitleError(
                 "Settings are not available on this server yet.".to_owned(),
@@ -33,14 +42,18 @@ impl Texts {
         let settings = settings.current();
         let all =
             serde_json::to_value(&*settings).map_err(|error| TitleError(error.to_string()))?;
-        let project = question.project_id.as_deref().unwrap_or_default();
-        let own = "sourceControlWriterModelSelection";
         let writers = self.writers.get_or_init(|| {
             let (options, env) = (self.options.get(), self.env.get());
             Writers::of_this_server(options, env, self.drivers.get(), &self.health)
         });
         let writes = |driver: &str| writers.writes(driver);
         let writer = writer::choose(&settings, &all, project, Some(own), &writes)?;
+        Ok((writers, writer))
+    }
+
+    async fn answer(&self, question: ModelQuestion) -> Result<Value, TitleError> {
+        let project = question.project_id.as_deref().unwrap_or_default();
+        let (writers, writer) = self.writer(project, "sourceControlWriterModelSelection")?;
         let asked = TextQuestion {
             instance: writer.instance,
             selection: writer.selection,
@@ -52,12 +65,42 @@ impl Texts {
         };
         writers.ask(&asked).await.map_err(TitleError)
     }
+
+    async fn cleaned(&self, cwd: String, prompt: String) -> Result<String, TitleError> {
+        let (writers, writer) = self.writer("", "speechPostProcessingModelSelection")?;
+        let named = writer.instance["driver"].as_str();
+        let driver = named.unwrap_or(writer.selection.instance_id.as_str());
+        let prompt = if matches!(driver, "claudeAgent" | "codex") {
+            prompt
+        } else {
+            format!("{prompt}\n\n{REPLY_WITH_JSON}")
+        };
+        let asked = TextQuestion {
+            instance: writer.instance,
+            selection: writer.selection,
+            cwd,
+            prompt,
+            attachments: Vec::new(),
+            schema: CLEANED,
+            for_title: false,
+        };
+        let answer = writers.ask(&asked).await.map_err(TitleError)?;
+        let text = answer.get("transcription").and_then(Value::as_str);
+        Ok(text.ok_or_else(|| invalid(&asked))?.to_owned())
+    }
 }
 
 #[async_trait]
 impl SourceControlModel for Texts {
     async fn ask(&self, question: ModelQuestion) -> Result<Value, String> {
         self.answer(question).await.map_err(|error| error.0)
+    }
+}
+
+#[async_trait]
+impl TranscriptCleanup for Texts {
+    async fn clean(&self, cwd: String, prompt: String) -> Result<String, String> {
+        self.cleaned(cwd, prompt).await.map_err(|error| error.0)
     }
 }
 
@@ -70,5 +113,7 @@ pub(crate) fn register(app: &mut Registry) {
         health: crate::title::Health::of(app),
         writers: OnceLock::new(),
     };
-    app.provides::<dyn SourceControlModel>(std::sync::Arc::new(texts));
+    let texts = Arc::new(texts);
+    app.provides::<dyn SourceControlModel>(Arc::clone(&texts) as Arc<dyn SourceControlModel>);
+    app.provides::<dyn TranscriptCleanup>(texts);
 }

@@ -9,14 +9,15 @@ use talia_app::{EnvironmentCapabilities, Feature, Need, Registry, ServerOptions,
 use talia_git::{GitDriver, GitSettings};
 use talia_kernel::{
     BranchPullRequests, Cause, Dispatcher, Env, ImportedWork, ManagedCeiling, Reads,
-    ScriptTerminals, SettingsReader, SettleScripts, ThreadWorktrees, VcsStatusRefresh,
-    WorkspaceHolds, WorktreeCleanup, WorktreeLaunches, WorktreeRestore,
+    ScriptTerminals, SettingsReader, SettleScripts, ThreadFolders, ThreadWorktrees,
+    VcsStatusRefresh, WorkspaceHolds, WorktreeCleanup, WorktreeLaunches, WorktreeRestore,
 };
 use talia_store::Store;
 
 use crate::actions::GitActionHost;
 use crate::broadcaster::Broadcaster;
 use crate::leases::Leases;
+use crate::locks::Locks;
 use crate::neighbours::Neighbours;
 use crate::restore::Restores;
 use crate::rpc;
@@ -45,6 +46,10 @@ pub(crate) struct Services {
     /// Worktrees that another server uses too.
     pub imported: Option<Arc<dyn ImportedWork>>,
     pub neighbours: Neighbours,
+    /// What a project's own commands run with.
+    pub environment: Vec<(OsString, OsString)>,
+    /// One layout command of a project at a time.
+    pub layouts: Locks,
 }
 
 /// Made at its first use: features get their services only after all have
@@ -92,7 +97,7 @@ impl Needs {
         let named = variables.find(|(name, _)| name == "T3CODE_HOME");
         let named = named.map(|(_, folder)| folder.clone());
         let neighbours = Neighbours::new(&home, named, &base);
-        let mut git = GitSettings::new(self.environment.into_iter().collect());
+        let mut git = GitSettings::new(self.environment.iter().cloned().collect());
         // A folder under the state directory never belongs to a repository
         // around it, say after `git init ~`.
         git.ceiling = Some(base.clone());
@@ -126,6 +131,8 @@ impl Needs {
             home,
             imported: self.imported.get().cloned(),
             neighbours,
+            environment: self.environment,
+            layouts: Locks::default(),
         }
     }
 }
@@ -174,6 +181,7 @@ impl Feature for VcsFeature {
         app.provides::<dyn VcsStatusRefresh>(Arc::new(services.clone()));
         app.provides::<dyn WorkspaceHolds>(Arc::new(services.clone()));
         app.provides::<dyn WorktreeLaunches>(Arc::new(services.clone()));
+        app.provides::<dyn ThreadFolders>(Arc::new(services.clone()));
         app.provides::<dyn WorktreeRestore>(Arc::new(services.clone()));
         app.provides::<dyn WorktreeCleanup>(Arc::new(services.clone()));
         app.provides::<dyn GitActionHost>(Arc::new(services.clone()));

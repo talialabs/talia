@@ -18,7 +18,9 @@ use talia_prims::{ManualClock, SystemRandom};
 use talia_provider::{AdapterEvents, OpenSession, SessionRuntime};
 use talia_providers::{Host, Timeouts};
 use talia_sign_ins::chatgpt::Place;
-use talia_sign_ins::service::{ChatGpt, Deps, HandOff, SignIns, Source, Subscribe, answer};
+use talia_sign_ins::service::{
+    ChatGpt, Deps, HandOff, SignIns, Source, Subscribe, answer, consume_reset_credit,
+};
 use tokio::sync::{mpsc, watch};
 
 const LINK: &str = "https://claude.ai/oauth/authorize?abc123";
@@ -204,6 +206,7 @@ impl World {
         let current = Arc::clone(&world_settings);
         let clock = ManualClock::default();
         let sign_ins = SignIns::new(Deps {
+            runtime: None,
             env: Env {
                 clock: Arc::new(clock.clone()),
                 uuids: crate::codex::random_ids(),
@@ -516,6 +519,86 @@ async fn nothing_uses_a_login_that_still_ends() {
     assert!(world.admits("claudeAgent").is_ok());
     start("twin").await.unwrap();
     world.sign_ins.close().await;
+}
+
+/// Whether a reset costs credit twice depends on the key it is asked for with.
+#[tokio::test]
+async fn a_banked_reset_is_used_up_once() {
+    let world = World::new(Vec::new());
+    let codex = world.folder.path().join("codex");
+    let answers = |answers: &str| {
+        let script = format!(
+            "#!/bin/sh\nwhile IFS= read -r line; do\n  id=${{line#*\\\"id\\\":}}; id=${{id%%,*}}\n  \
+             case \"$line\" in\n  *Credit/consume*) echo \"$line\" >> \"$HOME/asked\"\n    {answers} ;;\n  \
+             *initialized*) ;;\n  *) echo \"{{\\\"id\\\":$id,\\\"result\\\":{{}}}}\" ;;\n  esac\ndone\n"
+        );
+        std::fs::write(&codex, script).unwrap();
+        std::fs::set_permissions(&codex, std::fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    let account = |more: Value| {
+        let mut config = json!({"binaryPath": codex});
+        config
+            .as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        json!({"driver": "codex", "config": config})
+    };
+    let mut off = account(json!({}));
+    off["enabled"] = json!(false);
+    world.configure(&json!({
+        "codex": account(json!({})), "same": account(json!({"homePath": "~/.codex"})),
+        "off": off, "kept": account(json!({"setupMode": "managed"})),
+        "claudeAgent": {"driver": "claudeAgent"},
+    }));
+    let reset = |instance: &str| {
+        let payload = json!({"instanceId": instance});
+        consume_reset_credit(world.source(), by("me", payload))
+    };
+    for (instance, words) in [
+        ("nobody", "Provider instance not found."),
+        ("off", "This provider is disabled."),
+        ("kept", "This provider does not bank reset credits."),
+    ] {
+        assert_eq!(detail(reset(instance).await), words);
+    }
+    let none = json!({"outcome": "noCredit"});
+    assert_eq!(reset("claudeAgent").await.unwrap(), none);
+
+    // It may have been used, so the next try is the same one, also by an
+    // instance with the same login.
+    answers("exit 1");
+    let failed = "Codex could not redeem the reset credit.";
+    assert_eq!(detail(reset("codex").await), failed);
+    answers(r#"echo "{\"id\":$id,\"result\":{\"outcome\":\"alreadyRedeemed\"}}""#);
+    for instance in ["same", "codex"] {
+        let done = json!({"outcome": "alreadyRedeemed"});
+        assert_eq!(reset(instance).await.unwrap(), done);
+    }
+    let asked = std::fs::read_to_string(world.folder.path().join("asked")).unwrap();
+    let asked = asked
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap());
+    let keys: Vec<_> = asked
+        .map(|it: Value| it["params"]["idempotencyKey"].clone())
+        .collect();
+    assert_eq!(keys.len(), 3);
+    assert!(keys[0].is_string());
+    assert_eq!(keys[0], keys[1]);
+    assert_ne!(keys[1], keys[2]);
+
+    // Nobody can read the limits again here.
+    answers(r#"echo "{\"id\":$id,\"result\":{\"outcome\":\"reset\"}}""#);
+    let applied = reset("codex");
+    tokio::pin!(applied);
+    let applied = loop {
+        tokio::select! {
+            done = &mut applied => break done,
+            () = world.clock.advance(Duration::from_secs(1)) => {}
+        }
+    };
+    let unconfirmed =
+        "The reset was applied, but Codex could not confirm the new limits. Refresh to check.";
+    assert_eq!(detail(applied), unconfirmed);
 }
 
 /// Its login is the server's: it goes to another server, and comes from one.

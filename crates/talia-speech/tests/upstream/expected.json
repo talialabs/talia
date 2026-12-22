@@ -17540,6 +17540,75 @@
           "traceId": "<trace>"
         }
       }
+    },
+    {
+      "name": "clean up nothing",
+      "method": "POST",
+      "path": "/api/voice/post-process",
+      "body": "{\"options\":{\"speechCustomWords\":[],\"speechPostProcessingPrompt\":{\"mode\":\"default\",\"customInstructions\":\"\"}},\"transcript\":\" \\n \",\"draft\":{\"text\":\"\",\"selection\":{\"start\":0,\"end\":0}}}",
+      "type": "application/json",
+      "answer": {
+        "status": 200,
+        "type": "application/json",
+        "body": {
+          "text": " \n "
+        }
+      }
+    },
+    {
+      "name": "clean up without a draft",
+      "method": "POST",
+      "path": "/api/voice/post-process",
+      "body": "{\"options\":{\"speechCustomWords\":[],\"speechPostProcessingPrompt\":{\"mode\":\"default\",\"customInstructions\":\"\"}},\"transcript\":\" \\n \"}",
+      "type": "application/json",
+      "answer": {
+        "status": 400,
+        "type": "",
+        "body": ""
+      }
+    },
+    {
+      "name": "clean up in an unknown mode",
+      "method": "POST",
+      "path": "/api/voice/post-process",
+      "body": "{\"options\":{\"speechCustomWords\":[],\"speechPostProcessingPrompt\":{\"mode\":\"other\",\"customInstructions\":\"\"}},\"transcript\":\" \\n \",\"draft\":{\"text\":\"\",\"selection\":{\"start\":0,\"end\":0}}}",
+      "type": "application/json",
+      "answer": {
+        "status": 400,
+        "type": "",
+        "body": ""
+      }
+    },
+    {
+      "name": "clean up with a null cue",
+      "method": "POST",
+      "path": "/api/voice/post-process",
+      "body": "{\"options\":{\"speechCustomWords\":[],\"speechPostProcessingPrompt\":{\"mode\":\"default\",\"customInstructions\":\"\"},\"speechCorrectionWord\":null},\"transcript\":\" \\n \",\"draft\":{\"text\":\"\",\"selection\":{\"start\":0,\"end\":0}}}",
+      "type": "application/json",
+      "answer": {
+        "status": 400,
+        "type": "",
+        "body": ""
+      }
+    },
+    {
+      "name": "clean up read only",
+      "method": "POST",
+      "path": "/api/voice/post-process",
+      "body": "{\"options\":{\"speechCustomWords\":[],\"speechPostProcessingPrompt\":{\"mode\":\"default\",\"customInstructions\":\"\"}},\"transcript\":\" \\n \",\"draft\":{\"text\":\"\",\"selection\":{\"start\":0,\"end\":0}}}",
+      "type": "application/json",
+      "readOnly": true,
+      "answer": {
+        "status": 403,
+        "type": "application/json",
+        "body": {
+          "_tag": "EnvironmentScopeRequiredError",
+          "code": "insufficient_scope",
+          "requiredScope": "orchestration:operate",
+          "requiredPermission": "orchestration:operate",
+          "traceId": "<trace>"
+        }
+      }
     }
   ],
   "socket": [
