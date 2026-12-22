@@ -2,8 +2,9 @@
 
 use serde::Deserialize;
 use serde_json::Value;
-use sha2::{Digest as _, Sha256};
 use talia_thread_stream::command_output::Screen;
+
+use crate::support::kept;
 
 #[derive(Deserialize)]
 struct Case {
@@ -19,17 +20,6 @@ struct Step {
     truncated: bool,
     dropped: bool,
     resume: Value,
-}
-
-/// A long result is recorded as its length and hash.
-fn kept(text: &str) -> Value {
-    let units = text.encode_utf16().count();
-    if units <= 500 {
-        return text.into();
-    }
-    let hash = Sha256::digest(text.as_bytes());
-    let hex: String = hash.iter().map(|byte| format!("{byte:02x}")).collect();
-    serde_json::json!({ "units": units, "sha256": hex })
 }
 
 fn difference(case: &Case) -> Option<String> {
