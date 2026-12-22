@@ -1536,6 +1536,7 @@ dependencies = [
  "serde_json",
  "talia-app",
  "talia-contracts",
+ "talia-engine",
  "talia-kernel",
  "talia-model",
  "talia-prims",
@@ -1570,6 +1571,8 @@ dependencies = [
  "indexmap",
  "serde",
  "serde_json",
+ "talia-json",
+ "talia-prims",
  "thiserror",
 ]
 
@@ -1982,6 +1985,7 @@ dependencies = [
  "talia-projects",
  "talia-providers",
  "talia-reads",
+ "talia-recovery",
  "talia-rpc",
  "talia-run",
  "talia-schema",

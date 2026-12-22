@@ -42,6 +42,7 @@ talia-prims = { path = "../talia-prims" }
 talia-projects = { path = "../talia-projects" }
 talia-providers = { path = "../talia-providers" }
 talia-reads = { path = "../talia-reads" }
+talia-recovery = { path = "../talia-recovery" }
 talia-rpc = { path = "../talia-rpc" }
 talia-run = { path = "../talia-run" }
 talia-schema = { path = "../talia-schema" }

@@ -40,6 +40,23 @@ pub trait ConfigPart: Send + Sync {
     }
 }
 
+/// Fields that never change, such as what a feature can do.
+pub struct FixedConfig(pub Map<String, Value>);
+
+impl FixedConfig {
+    /// Fields that are only there or not.
+    pub fn flags(names: &[&str]) -> Self {
+        let flags = names.iter().map(|name| ((*name).to_owned(), true.into()));
+        Self(flags.collect())
+    }
+}
+
+impl ConfigPart for FixedConfig {
+    fn current(&self, _: &ClientSession, _: &Value) -> Map<String, Value> {
+        self.0.clone()
+    }
+}
+
 /// Filled with `app.slot::<ConfigParts>().0.push(..)`.
 #[derive(Clone, Default)]
 pub struct ConfigParts(pub Vec<Arc<dyn ConfigPart>>);
@@ -58,6 +75,14 @@ pub trait Environment: Send + Sync {
 /// `app.slot::<EnvironmentCapabilities>().0.insert(..)`.
 #[derive(Clone, Debug, Default)]
 pub struct EnvironmentCapabilities(pub Map<String, Value>);
+
+impl EnvironmentCapabilities {
+    /// Advertises capabilities that are only there or not.
+    pub fn announce(&mut self, names: &[&str]) {
+        let flags = names.iter().map(|name| ((*name).to_owned(), true.into()));
+        self.0.extend(flags);
+    }
+}
 
 /// What the lifecycle `welcome` event says besides the folder:
 /// `bootstrapProjectId` and the like (`serverRuntimeStartup.ts:302-386`).

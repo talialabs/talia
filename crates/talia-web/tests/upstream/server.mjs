@@ -186,6 +186,18 @@ await withUpstream(async ({ port, cookie, connect, scrub }) => {
     resource: { _tag: "attachment", attachmentId: "pending-00000000-0000-4000-8000-000000000000" },
   });
 
+  // A project without a favicon, in a folder every machine has. Upstream answers
+  // only for a project's own folder, so it gets one first.
+  await client.call("projects.mutate", {
+    type: "project.create",
+    commandId: "command-favicon",
+    projectId: "project-favicon",
+    title: "share",
+    workspaceRoot: "/usr/share",
+  });
+  await rpc("favicon-asset", "assets.createUrl", { resource: { _tag: "project-favicon", cwd: "/usr/share" } });
+  await http("favicon-get", { path: url("favicon-asset") });
+
   await rpc("delete", "attachments.delete", { attachmentId: { $ref: "image-url.value.attachmentId" } });
   await http("deleted-get", { path: imageUrl });
   await rpc("delete-again", "attachments.delete", { attachmentId: { $ref: "image-url.value.attachmentId" } });

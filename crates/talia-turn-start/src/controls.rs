@@ -199,7 +199,7 @@ impl RunControls for Controls {
         thread.native_metadata = replacement.native_metadata.clone();
         thread.native_thread_ref = replacement.native_thread_ref.clone();
         thread.native_conversation_head_ref = replacement.native_conversation_head_ref.clone();
-        thread.context_usage = start.context_usage(&replacement);
+        thread.context_usage = start.context_usage(&replacement).into();
         thread.updated_at = start.env().now();
         let mut attempt = self.attempt.clone();
         attempt.native_thread_id = Some(native.map(str::to_owned));

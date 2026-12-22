@@ -448,6 +448,18 @@
     }
    }
   },
+  "server.getProviderRuntimeModeLimits": {
+   "payload": {
+    "instanceId": "codex",
+    "cwd": "/usr/share"
+   },
+   "exit": {
+    "_tag": "Success",
+    "value": {
+     "limits": []
+    }
+   }
+  },
   "preview.reportProfiles": {
    "payload": {
     "profiles": [],

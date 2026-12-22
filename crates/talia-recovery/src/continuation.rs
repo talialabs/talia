@@ -7,9 +7,8 @@ use talia_kernel::{ReadError, Reads, RecordFilter};
 use talia_model::*;
 use talia_rules::{latest_provider_turn_for_attempt, never_started, run_ran_after};
 
-use crate::items::{Open, head, is_delegation_item};
+use crate::items::{Open, head, is_delegation_item, is_live};
 use crate::names::*;
-use crate::narrow::is_live;
 use crate::work::*;
 
 /// `restartContinuationBlocked`: the user put the thread away or has something
