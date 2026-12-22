@@ -15,7 +15,7 @@ use talia_prims::Clock;
 use talia_shell::ProjectShells;
 
 use crate::detail::Refusals;
-use crate::forgejo::Gt;
+use crate::forgejo::ForgejoCli;
 use crate::github::rows::{self, ListRow, Slice};
 use crate::github::{Context, GitHub, GitHubError, GraphQlRequest, RestRequest};
 use crate::gitlab::Glab;
@@ -121,7 +121,7 @@ pub struct Listing {
     /// What reads the projects on GitLab.
     glab: Option<Glab>,
     /// What reads those on Forgejo and Gitea.
-    gt: Option<Gt>,
+    gt: Option<ForgejoCli>,
     /// Knows what the app's sign-in reaches.
     pub(crate) sign_in: Option<Arc<SignIn>>,
     /// Whose each credential is, by its fingerprint.
@@ -500,7 +500,7 @@ impl Listing {
     /// Also lists and shows the projects on Forgejo and Gitea, over a `gt` run
     /// with `env`.
     pub fn with_forgejo(mut self, env: HashMap<String, String>) -> Self {
-        self.gt = Some(Gt::new(env, Arc::clone(&self.clock)));
+        self.gt = Some(ForgejoCli::new(env, Arc::clone(&self.clock)));
         self
     }
 
@@ -512,7 +512,7 @@ impl Listing {
     }
 
     /// The same for Forgejo and Gitea.
-    pub(crate) async fn on_forgejo(&self, input: &Value) -> Option<(&Gt, Repository)> {
+    pub(crate) async fn on_forgejo(&self, input: &Value) -> Option<(&ForgejoCli, Repository)> {
         let gt = self.gt.as_ref()?;
         Some((gt, self.of_kind("forgejo", input).await?))
     }
@@ -522,12 +522,29 @@ impl Listing {
         let found = self.found(&of_project).await.ok()?;
         let wanted = talia_prims::js::trim(input["repository"].as_str().unwrap_or_default());
         let host = input["host"].as_str().map(str::to_lowercase);
-        let (_, own) = found.into_iter().find(|(kind, repository)| {
+        let own = found.iter().find(|(kind, repository)| {
             kind == wanted_kind
                 && repository.name.eq_ignore_ascii_case(wanted)
                 && host.as_ref().is_none_or(|host| *host == repository.host)
-        })?;
-        Some(own)
+        });
+        if let Some((_, own)) = own {
+            return Some(own.clone());
+        }
+        // Another repository of a GitLab is read through any checkout on that
+        // host, the selected project's first. GitLab's pages write nothing.
+        if wanted_kind != "gitlab" {
+            return None;
+        }
+        let host = host?;
+        let everywhere = self.found(&json!({})).await.ok()?;
+        let (_, route) = found
+            .into_iter()
+            .chain(everywhere)
+            .find(|(kind, one)| kind == wanted_kind && one.host == host)?;
+        Some(Repository {
+            name: wanted.to_owned(),
+            ..route
+        })
     }
 
     /// Forgets what has been answered.
@@ -903,9 +920,19 @@ impl Listing {
                 let owner = text(identity, "owner")?;
                 Some(format!("{owner}/{}", text(identity, "name")?))
             });
-        let host = text(identity, "canonicalKey")
-            .and_then(|key| key.split('/').next())
-            .map(str::to_lowercase);
+        // A Forgejo server is its host and port, which only the canonical key
+        // of an HTTP remote lacks (`changeRequestHost`).
+        let web = match text(identity, "provider") {
+            Some("forgejo") => identity["locator"]["remoteUrl"]
+                .as_str()
+                .and_then(crate::forgejo::web_address),
+            _ => None,
+        };
+        let host = web.map(|(authority, _)| authority).or_else(|| {
+            text(identity, "canonicalKey")
+                .and_then(|key| key.split('/').next())
+                .map(str::to_lowercase)
+        });
         match (text(identity, "provider"), host, name) {
             (Some(kind), Some(host), Some(name)) => Some((kind.to_owned(), host, name)),
             _ => None,

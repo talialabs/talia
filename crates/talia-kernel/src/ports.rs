@@ -643,6 +643,42 @@ pub trait WorktreeRestore: Send + Sync {
     async fn set_up(&self, thread: &Thread) -> Result<bool, Cause>;
 }
 
+/// Keeps those who use a folder apart (`workspaceLease.ts`): what one of them
+/// writes must not be lost to another who puts files back, switches the branch
+/// or removes the folder. Every method waits until the folder is free; to stop
+/// waiting, drop the call. Always `wants`: without it nothing else changes
+/// folders. `talia-vcs`.
+#[async_trait]
+pub trait FolderLeases: Send + Sync {
+    /// For an undo that puts files back, from before the agent forgets its turns
+    /// to the last file (`withCheckpointRestoreReservation`). No turn starts in
+    /// the folder, in one above it or in one below it meanwhile.
+    async fn undo(&self, worktree: &str) -> FolderLease;
+    /// For the start of a turn, until its run is shown as running
+    /// (`withTurnStartReservation`). Without a worktree the thread works in its
+    /// project's folder.
+    async fn start_turn(&self, project_id: &ProjectId, worktree: Option<&str>) -> FolderLease;
+}
+
+/// Gives the folder back when dropped.
+#[must_use]
+pub struct FolderLease(Box<dyn std::any::Any + Send + Sync>);
+
+impl FolderLease {
+    /// `held` ends the lease when it is dropped.
+    pub fn new(held: impl Send + Sync + 'static) -> Self {
+        Self(Box::new(held))
+    }
+}
+
+impl std::fmt::Debug for FolderLease {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("FolderLease")
+            .field(&self.0.type_id())
+            .finish()
+    }
+}
+
 /// Removes worktrees that nobody needs any more (the git part of
 /// `storageCleanup.ts`). Which are due is the caller's to say; whether one can
 /// go without losing anything is checked here, and more strictly than upstream.
@@ -1127,6 +1163,20 @@ pub trait Sessions: Send + Sync {
     /// Whether the session is there. Unlike [`Sessions::get`] this is no use of
     /// it.
     async fn is_live(&self, _id: &ProviderSessionId) -> bool {
+        false
+    }
+    /// Until the guard drops, no session of these instances opens or is taken
+    /// up again: their program is being replaced. Who asks meanwhile waits.
+    fn hold_instances(
+        &self,
+        _instances: &[ProviderInstanceId],
+    ) -> Box<dyn std::any::Any + Send + Sync> {
+        Box::new(())
+    }
+    /// Releases the sessions of these instances that no turn runs on.
+    async fn release_idle(&self, _instances: &[ProviderInstanceId]) {}
+    /// Whether a turn runs on an agent of one of these instances.
+    async fn at_work(&self, _instances: &[ProviderInstanceId]) -> bool {
         false
     }
     /// The other threads whose agent is the same process; none when it serves
@@ -1709,6 +1759,8 @@ pub struct TextQuestion {
     /// The provider instance's entry in the settings, `null` for a built-in one.
     pub instance: serde_json::Value,
     pub selection: ModelSelection,
+    /// Whose settings say which other instances may answer.
+    pub project: Option<String>,
     pub cwd: String,
     pub prompt: String,
     /// As stored; images are shown to the model.

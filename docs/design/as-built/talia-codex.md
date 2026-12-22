@@ -116,9 +116,12 @@ The copy keeps the ids of the turns (upstream's recording
 `thread_merge_back_siblings` shows it). A thread that a user brings in from Codex
 itself (`importedNativeThread`) is continued in place, as upstream does.
 
-`thread/fork` has the two minutes of every request, upstream's has no limit.
-Undo first stops the subagents the thread still has at work, and what they left
-running; when Codex does not confirm that in ten seconds, nothing is undone.
+`thread/fork` has two minutes, upstream's has no limit. What undo asks
+(`thread/read`, `thread/turns/list`, `thread/revert`) has none, as upstream's.
+Undo first stops the subagents of the thread whose turn still runs, and their
+commands; when Codex does not confirm that in ten seconds, nothing is undone. A
+background command of a subagent that is done already goes on, as upstream's
+does.
 
 ## Proof
 
@@ -160,13 +163,23 @@ Proof: parity scenario `43-codex-forms`, walk step "questions in Codex".
 
 A subagent is a thread of Codex's own on the same app-server. `events/agent.rs`
 says what one is and which records it makes, `events/subagents.rs` when: a
-`collabAgentToolCall` (older models), a `subAgentActivity` item (newer ones) or a
-`thread/started` with a parent, in any order. What a thread says before anything
-named it waits (`Early`). Its turns go through the same `events/` code as the
+`collabAgentToolCall` (older models) or a `subAgentActivity` item (newer ones).
+A `thread/started` is not looked at, as upstream. A turn that starts in a thread
+nothing named yet waits until something does (`Early`); whatever else such a
+thread says before that is dropped, as upstream. Its turns go through the same `events/` code as the
 person's, with `Turn.subagent` set, into a thread of their own; its requests for
 approval are shown in the thread the person wrote in. A subagent whose model
 nobody named is asked for (`Action::ReadModel`, one `thread/read`).
-Stop and undo end them all, also those that start meanwhile. One that ends after
+Stop and undo end them all, also those that start meanwhile. A Stop
+(`session/stop.rs`) tells every turn before it reports a refusal, and then ends
+what is left here, so that nothing below a stopped run works on unseen. When it is
+cut off (the session manager waits 15 s) or Codex does not confirm it in ten
+seconds, it goes on by itself: it waits for the turn it was asked to stop, not for
+the subagents, and then ends those that are left. A second Stop asks again. Two
+differences from upstream: a refusal for a turn that has ended meanwhile is no
+failure, and after a true refusal background commands are ended as well (upstream
+leaves them running). An ended turn is kept while a subagent below it works,
+because its questions belong to that turn. One that ends after
 its turn asks for a new one (`ProviderContinuation`), as Codex tells nobody.
 
 Proof: parity scenarios `45-codex-subagents` (one, one inside another with a

@@ -31,7 +31,7 @@ talia-provider = { path = "../talia-provider" }
 talia-store = { path = "../talia-store" }
 thiserror.workspace = true
 tokio.workspace = true
-tokio-util.workspace = true
+tokio-util = { workspace = true, features = ["rt"] }
 tracing.workspace = true
 unicode-segmentation.workspace = true
 url.workspace = true
@@ -40,6 +40,7 @@ url.workspace = true
 anyhow.workspace = true
 talia-kernel = { path = "../talia-kernel", features = ["testing"] }
 tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
 
 [[test]]
 name = "it"
