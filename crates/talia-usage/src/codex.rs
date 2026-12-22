@@ -267,13 +267,7 @@ impl State {
         }
     }
 
-    fn ledger_entry(
-        &mut self,
-        payload: &Value,
-        at: i64,
-        usage: Usage,
-        records: &mut Vec<Record>,
-    ) {
+    fn ledger_entry(&mut self, payload: &Value, at: i64, usage: Usage, records: &mut Vec<Record>) {
         let Some(billed) = self.attribution(at) else {
             return;
         };
@@ -369,9 +363,8 @@ impl State {
                 .is_some_and(|held| cumulative.iter().zip(&held).any(|(now, held)| now < held));
             let rewound = lowered && previous_at.is_some_and(|held| at > held);
             let reconciled = match previous {
-                Some(held) if !rewound => {
-                    (0..last.len()).all(|key| cumulative[key].checked_sub(held[key]) == Some(last[key]))
-                }
+                Some(held) if !rewound => (0..last.len())
+                    .all(|key| cumulative[key].checked_sub(held[key]) == Some(last[key])),
                 _ => minus(&cumulative, &last).is_some(),
             };
             if !restarted && !reconciled {
@@ -414,6 +407,12 @@ impl State {
         }
         self.last_signature = Some(last);
         records.extend(earlier.iter().map(|request| self.record(request, None)));
-        records.push(self.record(&Request { billed, usage: last }, None));
+        records.push(self.record(
+            &Request {
+                billed,
+                usage: last,
+            },
+            None,
+        ));
     }
 }

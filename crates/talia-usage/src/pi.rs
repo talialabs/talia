@@ -131,7 +131,11 @@ pub(crate) fn parse(
 fn launch_session_dir(launch_args: &str) -> Option<String> {
     // Space at the edges goes, unless it is escaped.
     let mut text = launch_args.trim_start_matches(js::is_js_whitespace);
-    while let Some(last) = text.chars().next_back().filter(|c| js::is_js_whitespace(*c)) {
+    while let Some(last) = text
+        .chars()
+        .next_back()
+        .filter(|c| js::is_js_whitespace(*c))
+    {
         let before = &text[..text.len() - last.len_utf8()];
         if before.chars().rev().take_while(|c| *c == '\\').count() % 2 == 1 {
             break;
@@ -175,7 +179,9 @@ pub(crate) fn folders(
             let settings = std::fs::read_to_string(agent.join("settings.json")).unwrap_or_default();
             let settings = serde_json::from_str::<Value>(&settings).unwrap_or_default();
             // A relative folder follows each launch's own.
-            let set = settings["sessionDir"].as_str().filter(|dir| !dir.is_empty());
+            let set = settings["sessionDir"]
+                .as_str()
+                .filter(|dir| !dir.is_empty());
             let set = set.map(expand).filter(|folder| folder.is_absolute());
             set.unwrap_or_else(|| agent.join("sessions"))
         },

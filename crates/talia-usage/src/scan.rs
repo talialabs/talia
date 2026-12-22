@@ -182,9 +182,7 @@ impl Library {
             }
         }
         for root in roots {
-            found
-                .files
-                .extend(self.gone(provider, root, since, &there));
+            found.files.extend(self.gone(provider, root, since, &there));
         }
         found
     }

@@ -526,7 +526,10 @@ impl Usage {
                 };
                 let instance =
                     claude::Instance::new(settings, &variables, &self.machine.env, places);
-                Some(vec![Source::of(provider, instance.config_dir.join("projects"))])
+                Some(vec![Source::of(
+                    provider,
+                    instance.config_dir.join("projects"),
+                )])
             }
             Provider::Codex => {
                 let (settings, variables) = codex_settings::parse_instance(entry).ok()?;
@@ -546,7 +549,12 @@ impl Usage {
                 let env = claude::agent_env(&self.machine.env, &[], &variables, home);
                 let args = entry["config"]["launchArgs"].as_str().unwrap_or_default();
                 let folders = pi::folders(args, &env, home);
-                Some(folders.into_iter().map(|dir| Source::of(provider, dir)).collect())
+                Some(
+                    folders
+                        .into_iter()
+                        .map(|dir| Source::of(provider, dir))
+                        .collect(),
+                )
             }
         }
     }
