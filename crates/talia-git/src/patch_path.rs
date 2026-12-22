@@ -31,7 +31,7 @@ pub(crate) fn quote(path: &str) -> String {
 }
 
 /// Unescapes a path, with or without its quotes.
-pub(crate) fn unquote(token: &str) -> String {
+pub fn unquote(token: &str) -> String {
     let body = token
         .strip_prefix('"')
         .and_then(|rest| rest.strip_suffix('"'))

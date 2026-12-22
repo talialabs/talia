@@ -51,7 +51,7 @@ pub struct ToolCall {
     pub approval_command: Option<String>,
 }
 
-const MAX_CONTENT_TEXT: usize = 65_536;
+pub(crate) const MAX_CONTENT_TEXT: usize = 65_536;
 
 /// `value.trim().slice(0, max)`
 fn metadata(value: Option<&Value>, max: usize) -> String {

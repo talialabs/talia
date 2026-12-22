@@ -9,7 +9,7 @@ use talia_store::{FromRow, Query};
 use crate::error::{Failure, TaskError};
 
 /// One row, as stored.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub(crate) struct TaskRow {
     pub task_id: String,
     title: String,
@@ -38,6 +38,15 @@ pub(crate) struct TaskRow {
     webhook_token: Option<String>,
     webhook_secret: Option<String>,
     pub pending_outcome_message_id: Option<String>,
+}
+
+/// By its id alone: a row holds the webhook's token and secret.
+impl std::fmt::Debug for TaskRow {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TaskRow")
+            .field("task_id", &self.task_id)
+            .finish_non_exhaustive()
+    }
 }
 
 impl FromRow for TaskRow {
@@ -219,6 +228,10 @@ pub(crate) struct Webhook {
     pub secret: Option<String>,
     /// Without it the stored secret stays.
     pub secret_changed: bool,
+    /// What the row was read to hold, for a save that finds it gone by then: a
+    /// token nobody has had, and whether the secret above was the row's.
+    pub fresh_token: Option<String>,
+    pub kept_secret: bool,
 }
 
 /// Inserts or updates the task (`saveTask`). Run transitions own the columns
@@ -368,14 +381,19 @@ pub(crate) fn move_to_project(
 }
 
 /// Removes the tasks bound to a thread, and says how many there were.
-pub(crate) fn delete_for_thread(conn: &Connection, thread_id: &str) -> talia_store::Result<usize> {
+/// The ids of the tasks it removed.
+pub(crate) fn delete_for_thread(
+    conn: &Connection,
+    thread_id: &str,
+) -> talia_store::Result<Vec<String>> {
     conn.run(
         "DELETE FROM scheduled_task_webhook_deliveries
          WHERE task_id IN (SELECT task_id FROM scheduled_tasks WHERE thread_id = ?)",
         [thread_id],
     )?;
-    conn.run(
-        "DELETE FROM scheduled_tasks WHERE thread_id = ?",
+    let removed: Vec<Text> = conn.all(
+        "DELETE FROM scheduled_tasks WHERE thread_id = ? RETURNING task_id",
         [thread_id],
-    )
+    )?;
+    Ok(removed.into_iter().map(|id| id.0).collect())
 }

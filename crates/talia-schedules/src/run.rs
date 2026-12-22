@@ -57,8 +57,6 @@ pub(crate) struct Delivery {
     pub prompt: String,
     /// Set once the prompt has reached a thread, whatever is recorded of it.
     pub dispatched: AtomicBool,
-    /// Set once the run's held delivery is marked as running.
-    held: AtomicBool,
 }
 
 impl Delivery {
@@ -67,7 +65,6 @@ impl Delivery {
             id,
             prompt,
             dispatched: AtomicBool::new(false),
-            held: AtomicBool::new(false),
         }
     }
 }
@@ -551,23 +548,19 @@ impl Schedules {
         let started_at = started.format_iso();
         let (marked, stamp) = (id.clone(), started_at.clone());
         let held = delivery.map(|delivery| delivery.id.clone());
-        let persisted = self
-            .ports()
+        self.ports()
             .store
             .get()
             .write(move |tx| {
                 sql::mark_running(tx, &marked, &stamp, held.as_deref())?;
                 // Recovery must tell this delivery from the windows that wait.
-                Ok::<_, Failure>(match &held {
-                    Some(held) => sql::hold_running(tx, held)?,
-                    None => false,
-                })
+                if let Some(held) = &held {
+                    sql::hold_running(tx, held)?;
+                }
+                Ok::<_, Failure>(())
             })
             .await
             .map_err(|error| error.told(Some(&id), "Could not mark schedule task as running."))?;
-        if let Some(delivery) = delivery {
-            delivery.held.store(persisted, Ordering::Relaxed);
-        }
         self.notify();
 
         let fire_key = match delivery {
@@ -602,21 +595,26 @@ impl Schedules {
         };
 
         // A lost reply can hide a command that was accepted; a delivery asks, so
-        // that its sender's retry does not run it again.
+        // that its sender's retry does not run it again. Asked of the writer, and
+        // taken as accepted when it cannot be told: a second run is worse.
         let sent = match (sent, delivery) {
-            (Err(refused), Some(_)) => {
+            (Err(refused), Some(delivery)) => {
                 let command = command_id.clone();
                 let accepted = self
                     .ports()
                     .store
                     .get()
-                    .read(move |conn| Ok::<_, Failure>(sql::accepted_thread(conn, &command)?))
-                    .await;
+                    .write(move |tx| Ok::<_, Failure>(sql::accepted_thread(tx, &command)?))
+                    .await
+                    .map_err(|error| {
+                        delivery.dispatched.store(true, Ordering::Relaxed);
+                        error.told(Some(&id), "Could not record schedule task run.")
+                    })?;
                 match accepted {
-                    Ok(Some(thread)) => ThreadId::new(thread)
+                    Some(thread) => ThreadId::new(thread)
                         .map(|thread| (thread, false))
                         .map_err(|_| refused),
-                    _ => Err(refused),
+                    None => Err(refused),
                 }
             }
             (sent, _) => sent,
@@ -731,12 +729,21 @@ impl Schedules {
         let queued = sent.is_some_and(|(_, queued)| queued);
         let (row_id, thread) = (id.clone(), thread_id.clone());
         let held = delivery.map(|delivery| delivery.id.clone());
+        // A lost reply left the task without the thread its first run made.
+        let unbound = held.clone().filter(|_| {
+            succeeded
+                && active.thread_id.is_none()
+                && thread_mode(&active) != ScheduledTaskThreadMode::NewThread
+        });
         let (recorded, written) = self
             .ports()
             .store
             .get()
             .write(move |tx| {
                 let started_at = started.format_iso();
+                if let Some(delivery) = &unbound {
+                    sql::bind_recovered(tx, &row_id, delivery)?;
+                }
                 let current = rows::find(tx, &row_id)?;
                 let source = current.clone().unwrap_or(task);
                 // A run nobody scheduled starts a fresh interval, unless an

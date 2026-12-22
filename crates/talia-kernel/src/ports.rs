@@ -2100,7 +2100,7 @@ pub trait ScheduledTaskTools: Send + Sync {
 
 /// A request on a webhook URL, as it was received. SECURITY: the URL is open to
 /// anyone, and the token in it is all that says the sender may call it.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct HookRequest {
     pub hook_id: String,
     pub token: String,
@@ -2109,6 +2109,17 @@ pub struct HookRequest {
     /// Lower-case names, each once, without cookies.
     pub headers: Vec<(String, String)>,
     pub body: Vec<u8>,
+}
+
+/// Without the token, the headers, the query or the body, which may carry
+/// credentials.
+impl std::fmt::Debug for HookRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HookRequest")
+            .field("hook_id", &self.hook_id)
+            .field("method", &self.method)
+            .finish_non_exhaustive()
+    }
 }
 
 /// What the sender of a webhook is told.
@@ -2238,6 +2249,65 @@ pub trait PullRequestCreation: Send + Sync {
         title: &str,
         body: &str,
     ) -> Result<(), ForgeFailure>;
+
+    /// The same, opened as a draft.
+    async fn create_draft_pull_request(
+        &self,
+        cwd: &str,
+        head: &PublishedHead,
+        base: &str,
+        title: &str,
+        body: &str,
+    ) -> Result<(), ForgeFailure>;
+}
+
+/// A pull request that an agent asks to have opened (`createPullRequest` of
+/// `GitManager.ts`).
+#[derive(Clone, Debug)]
+pub struct AgentPullRequest {
+    pub cwd: String,
+    /// The branch to open it for: the one checked out in `cwd` when `None`,
+    /// else in whichever worktree has it.
+    pub head: Option<String>,
+    pub title: String,
+    pub body: String,
+    pub base: Option<String>,
+    pub draft: bool,
+    pub private: bool,
+    pub hooks: PushHooks,
+}
+
+/// What a push for an agent may do with the repository's push hooks, which are
+/// its owner's code.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PushHooks {
+    Run,
+    /// They need a person's yes, which the caller's client can be asked for.
+    /// Nothing asks yet, so a push that would run one is refused.
+    NeedApproval,
+    /// They need a yes and nobody can be asked: they are left out.
+    Off,
+}
+
+#[derive(Clone, Debug)]
+pub struct OpenedForAgent {
+    /// False when the branch already had one.
+    pub created: bool,
+    /// `None` when the host accepted it and does not list it yet.
+    pub url: Option<String>,
+    pub head: String,
+    /// `None` when the host does not list it.
+    pub draft: Option<bool>,
+    /// The repository has push hooks, and they did not run.
+    pub hooks_skipped: bool,
+}
+
+/// Implemented by `talia-git-actions`.
+#[async_trait]
+pub trait AgentPullRequests: Send + Sync {
+    /// Pushes the branch where it needs it and opens its pull request. `Err`
+    /// is what the agent is told.
+    async fn open_for_agent(&self, input: AgentPullRequest) -> Result<OpenedForAgent, String>;
 }
 
 /// A pull request that somebody named by its number, URL or branch.

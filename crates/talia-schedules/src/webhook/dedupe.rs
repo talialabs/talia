@@ -73,7 +73,7 @@ fn key(template: Option<&Option<String>>, request: &Request) -> String {
         return String::new();
     };
     let rendered = render(template, request, "", true);
-    if !rendered.missing.is_empty() || rendered.prompt.is_empty() {
+    if !rendered.missing.is_empty() || rendered.prompt.is_empty() || rendered.cut {
         return String::new();
     }
     let digest = Sha256::digest(rendered.prompt.as_bytes());

@@ -376,6 +376,18 @@ impl World {
     }
 
     pub async fn ask_as(&self, authorization: &str, method: &str, params: Value) -> Value {
+        self.ask_with(authorization, json!({}), method, params)
+            .await
+    }
+
+    /// [`Self::ask_as`] of a client that declared `capabilities`.
+    pub async fn ask_with(
+        &self,
+        authorization: &str,
+        capabilities: Value,
+        method: &str,
+        params: Value,
+    ) -> Value {
         let post = |body: Value| {
             Request::post("/mcp")
                 .header("authorization", authorization)
@@ -386,7 +398,7 @@ impl World {
         };
         let begin = self.send(post(json!({
             "jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {
-                "protocolVersion": "2025-06-18", "capabilities": {},
+                "protocolVersion": "2025-06-18", "capabilities": capabilities,
                 "clientInfo": { "name": "talia", "version": "1" },
             },
         })));

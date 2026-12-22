@@ -28,6 +28,9 @@ use crate::service::Service;
 const PREFIX: &str = "wf-";
 pub(crate) const ROUTE: &str = "/api/hooks/{hook_id}/{token}";
 const MAX_BODY_BYTES: usize = 1024 * 1024;
+/// How long a body may take to arrive: Node's `requestTimeout`, which upstream
+/// keeps.
+const BODY_WAIT: std::time::Duration = std::time::Duration::from_secs(300);
 const OUTCOME: HeaderName = HeaderName::from_static("x-t3-hook-outcome");
 /// The relay's limit for one hook, kept here too: a hook's URL can be called
 /// without the relay.
@@ -306,7 +309,10 @@ async fn received(
         parts.method,
         Method::GET | Method::POST | Method::PUT | Method::PATCH | Method::HEAD
     ) {
-        return StatusCode::NOT_FOUND.into_response();
+        // No body and, as upstream's, no length.
+        let nothing =
+            futures_util::stream::empty::<Result<axum::body::Bytes, std::convert::Infallible>>();
+        return (StatusCode::NOT_FOUND, Body::from_stream(nothing)).into_response();
     }
     if parts.method == Method::HEAD {
         let mut refused = error(
@@ -329,8 +335,14 @@ async fn received(
     if announced.is_some_and(|length| length > MAX_BODY_BYTES) {
         return error(too_large, "body_too_large", "body_too_large");
     }
-    // A chunked request says no length, so the reader itself is capped.
-    let Ok(body) = axum::body::to_bytes(body, MAX_BODY_BYTES).await else {
+    // A chunked request says no length, so the reader itself is capped. One
+    // that trickles in holds its connection no longer than upstream's would.
+    let read = tokio::time::timeout(BODY_WAIT, axum::body::to_bytes(body, MAX_BODY_BYTES));
+    let Ok(read) = read.await else {
+        let close = [(header::CONNECTION, "close")];
+        return (StatusCode::REQUEST_TIMEOUT, close).into_response();
+    };
+    let Ok(body) = read else {
         return error(too_large, "body_too_large_or_unreadable", "body_too_large");
     };
     if !hook_id.starts_with(PREFIX) {
