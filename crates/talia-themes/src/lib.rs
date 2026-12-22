@@ -7,7 +7,7 @@ mod files;
 pub mod rules;
 
 // What `talia theme` publishes with when it has only the folder.
-pub use files::{MAX_FILE_BYTES, published, read_guarded};
+pub use files::{MAX_FILE_BYTES, background_image, published, read_guarded};
 pub use rules::{has_colors, is_id, is_publishable, stock};
 
 use std::os::unix::fs::MetadataExt as _;
@@ -268,15 +268,8 @@ impl EnvironmentThemes for Themes {
     }
 }
 
-/// `environmentThemesUpdated`, without the background revisions: the images
-/// are not served yet, and a client would ask for them.
+/// `environmentThemesUpdated`.
 fn event(themes: &[Value]) -> Value {
-    let mut themes = themes.to_vec();
-    for theme in &mut themes {
-        if let Some(theme) = theme.as_object_mut() {
-            theme.shift_remove("background");
-        }
-    }
     json!({ "version": 1, "type": "environmentThemesUpdated", "payload": { "themes": themes } })
 }
 

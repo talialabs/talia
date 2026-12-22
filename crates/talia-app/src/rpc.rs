@@ -1,3 +1,4 @@
+use crate::route::Route;
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 use std::pin::Pin;
@@ -20,9 +21,31 @@ pub struct ClientSession {
     pub query: BTreeMap<String, String>,
 }
 
+/// Where [`ClientSession::set_route`] keeps the route, among the query's words.
+const ROUTE: &str = "talia:route";
+
 impl ClientSession {
     pub fn has_scope(&self, scope: &str) -> bool {
         self.scopes.contains(scope)
+    }
+
+    /// How this connection reaches the server. Whoever makes the session says;
+    /// what the client put in the query under the same name is dropped.
+    pub fn set_route(&mut self, route: Route) {
+        match route {
+            Route::Relayed => self.query.remove(ROUTE),
+            Route::Direct => self.query.insert(ROUTE.to_owned(), "direct".to_owned()),
+            Route::TailscalePeer => self.query.insert(ROUTE.to_owned(), "tailscale".to_owned()),
+        };
+    }
+
+    #[must_use]
+    pub fn route(&self) -> Route {
+        match self.query.get(ROUTE).map(String::as_str) {
+            Some("direct") => Route::Direct,
+            Some("tailscale") => Route::TailscalePeer,
+            _ => Route::Relayed,
+        }
     }
 }
 

@@ -4,7 +4,7 @@
 use std::fs;
 use std::io::{ErrorKind, Read, Write as _};
 use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 
@@ -51,6 +51,33 @@ fn background(folder: &Path, id: &str) -> Option<String> {
             nanos.unsigned_abs(),
         ];
         Some(parts.map(base36).join("-"))
+    })
+}
+
+/// The image published beside theme `id`, opened so that what is read is what
+/// was looked at (`findThemeBackground`, then `openMediaFile`): a regular file
+/// in the themes folder, not a link, and not one over the limit.
+#[must_use]
+pub fn background_image(folder: &Path, id: &str) -> Option<(PathBuf, fs::File)> {
+    if !rules::is_id(id) {
+        return None;
+    }
+    // The themes folder may be a link; the file in it may not.
+    let folder = fs::canonicalize(folder).ok()?;
+    BACKGROUNDS.iter().find_map(|extension| {
+        let path = folder.join(format!("{id}.{extension}"));
+        let before = fs::symlink_metadata(&path).ok()?;
+        if !before.is_file() || before.len() > MAX_BACKGROUND_BYTES {
+            return None;
+        }
+        let file = fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(&path)
+            .ok()?;
+        let info = file.metadata().ok()?;
+        let same = info.dev() == before.dev() && info.ino() == before.ino();
+        (info.is_file() && same).then_some((path, file))
     })
 }
 
