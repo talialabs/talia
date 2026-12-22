@@ -6,7 +6,7 @@ A server for coding agents, written in Rust. The web app of [T3 Code](https://t3
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="progress/calls-dark.svg">
-  <img src="progress/calls-light.svg" width="760" alt="127 of 281 calls work on talia, over time">
+  <img src="progress/calls-light.svg" width="760" alt="130 of 281 calls work on talia, over time">
 </picture>
 
 <picture>
@@ -14,7 +14,7 @@ A server for coding agents, written in Rust. The web app of [T3 Code](https://t3
   <img src="progress/areas-light.svg" width="760" alt="What works on talia, by area">
 </picture>
 
-Calls differ in size and importance, and a few won’t be built, so this isn’t the share of work done. At the last full check, all 1,934 tests passed, and so did the walk through the web app in a real browser.
+Calls differ in size and importance, and a few won’t be built, so this isn’t the share of work done. At the last full check, all 1,978 tests passed, and so did the walk through the web app in a real browser.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="progress/speed-dark.svg">
@@ -28,7 +28,6 @@ Calls differ in size and importance, and a few won’t be built, so this isn’t
 Found in review and being fixed. Tests passing doesn’t cover them.
 
 - Google Antigravity: a permission can still be answered after Stop, a session can resume in the wrong folder, and child processes can outlive it. Don’t use it yet.
-- “Delete the worktree too?” can miss work in three rare cases: a submodule that was never checked out, a repository inside an ignored folder, and changes that Git keeps aside during an unfinished rebase or merge. Answer No if unsure.
 
 ## The native app
 
@@ -36,5 +35,5 @@ Found in review and being fixed. Tests passing doesn’t cover them.
 
 <img src="progress/app-a-thread-light.png" width="760" alt="a thread light">
 
-<sub>Updated every half hour while work goes on. Last change: 22 December 2026, 11:32 UTC. Created in [T3 Code](https://t3.codes).</sub>
-<!-- 127/32/1934/845/app-a-thread-dark.png,app-a-thread-light.png/496 -->
+<sub>Updated every half hour while work goes on. Last change: 22 December 2026, 12:00 UTC. Created in [T3 Code](https://t3.codes).</sub>
+<!-- 130/35/1978/867/app-a-thread-dark.png,app-a-thread-light.png/263 -->
