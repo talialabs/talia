@@ -12,6 +12,10 @@ const KNOWN: &[&str] = &[
     "RunControls::inherited_background_items",
     // talia-import: one pass over a copied home, during which no settings change.
     "SettingsReader::changes",
+    // talia-pull-requests: no merges through the server yet, and the status cache of
+    // talia-vcs is not told.
+    "SettlementPullRequests::invalidate_status",
+    "SettlementPullRequests::merges",
 ];
 
 fn sources(folder: &Path, found: &mut Vec<PathBuf>) {

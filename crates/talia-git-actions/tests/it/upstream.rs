@@ -51,6 +51,13 @@ fn by_stream(run: &mut Value) {
 fn comparable(value: &mut Value) {
     match value {
         Value::Object(fields) => {
+            // Upstream keeps its parser's complaint there; talia sends none.
+            if fields
+                .get("_tag")
+                .is_some_and(|tag| tag == "TextGenerationError")
+            {
+                fields.remove("cause");
+            }
             if fields.get("durationMs").is_some_and(Value::is_number) {
                 fields.insert("durationMs".to_owned(), "some".into());
             }
@@ -76,7 +83,7 @@ async fn play(name: &str) -> Result<()> {
     let upstream = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/upstream");
     let case = std::fs::read_to_string(upstream.join(format!("cases/{name}.json")))?;
     let expected = std::fs::read_to_string(upstream.join(format!("expected/{name}.json")))?;
-    let server = Server::new().await?;
+    let server = Server::scripted().await?;
     let case: Value = serde_json::from_str(
         &case
             .replace("$ROOT", &server.root)
@@ -110,6 +117,9 @@ async fn play(name: &str) -> Result<()> {
             Value::Null
         } else if let Some(line) = text("show") {
             server.sh(line)?.into()
+        } else if let Some(patch) = step.get("set") {
+            server.set(patch)?;
+            Value::Null
         } else if let Some(payload) = step.get("run") {
             server.run(payload.clone()).await
         } else if let Some(thread) = text("thread") {
@@ -175,7 +185,7 @@ macro_rules! cases {
 }
 
 cases!(changes, limits, states, conversions, workspaces);
-cases!(commit, branches, push, hooks, merges, requests);
+cases!(commit, branches, push, hooks, merges, requests, writing);
 
 #[tokio::test(flavor = "multi_thread")]
 async fn reading_leaves_no_trace() -> Result<()> {

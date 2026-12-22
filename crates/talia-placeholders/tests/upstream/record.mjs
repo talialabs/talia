@@ -27,7 +27,6 @@ const calls = {
     observedAt: "2026-01-02T03:04:05.000Z",
   },
   "server.refreshProviders": { omitProviders: true },
-  "server.discoverSourceControl": {},
   "server.getSettings": {},
   "server.getProviderRuntimeModeLimits": { instanceId: "codex", cwd: "/usr/share" },
   "preview.reportProfiles": { profiles: [], defaultProfileId: "default", recordingFrameRate: 30 },

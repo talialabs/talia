@@ -11,22 +11,25 @@ What a user does with git in the web app, beside following the branch.
   feature branch, a new upstream, progress events, the closing notice. The git commands are in
   `talia-git/src/actions/`; the checkout lease, the idle check and the status refresh come from
   `talia-vcs` (`GitActionHost`).
+- A commit without a typed message gets one from a model (and a new branch its name, in the
+  same question, as upstream): the prompt, the diff's limits, the writing style of the project
+  and the cleaning of the answer are here (`writing.rs`), the call is the kernel's
+  `SourceControlModel`, which `talia-launch` provides with `claude -p` and the model of
+  `sourceControlWriterModelSelection`.
 - The change request actions answer as upstream does without a forge login: `gh` installed or
   not for GitHub, no provider for other hosts. A commit and push happen first, as upstream.
 - Proof: `tests/upstream/record.sh` runs upstream's server on the cases in `cases/` and records
   its answers; `cargo test` replays them. Not compared: `generatedAt`, the completion token, the
-  length of git's output in errors, error causes, how long a hook took, and whether a line of
+  length of git's output in errors, error causes (talia sends none on a text generation
+  error), how long a hook took, and whether a line of
   output came before or after a hook event.
 
 ## Missing
 
-- A commit without a typed message is refused with a `TextGenerationError`. `CommitWriter` is
-  the port for the model call (upstream `textGeneration.generateCommitMessage`); whoever
-  provides it must also cut the diff to upstream's limits and apply the writing style and
-  `sourceControlWriterModelSelection` settings.
 - `git.resolvePullRequest`, `git.preparePullRequestThread`, `sourceControl.*`, cloning.
 - A run is not held back from starting while a commit is being made (upstream's turn-start
   lease).
+- Only Claude writes: a writer set to another provider gets Claude's small model.
 - Forges other than GitHub without a login answer with a sentence of our own, not compared.
 - Text in GB18030 or EUC-KR is read as UTF-8 with replacement characters.
 - Upstream keeps a copy of the index with fresh stats between reads. That only saves time.
