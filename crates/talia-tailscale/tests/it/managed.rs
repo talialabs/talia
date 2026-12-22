@@ -238,7 +238,10 @@ async fn a_call_that_is_out_of_time_takes_what_it_started_along() {
     let pid = pid.expect("a process");
 
     clock.advance(Duration::from_secs(10)).await;
-    let error = publishing.await.expect("ends").expect_err("out of time");
+    // Well before the program would end by itself.
+    let ended = tokio::time::timeout(Duration::from_secs(30), publishing).await;
+    let ended = ended.expect("the call gives up");
+    let error = ended.expect("ends").expect_err("out of time");
     assert!(matches!(error, Error::Timeout { .. }), "{error}");
     until("its end", || {
         rustix::process::test_kill_process(pid).is_err()
