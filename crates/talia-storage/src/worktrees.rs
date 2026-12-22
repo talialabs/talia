@@ -171,7 +171,7 @@ async fn finish(ports: &Ports, cleanup: &dyn WorktreeCleanup, swept: &mut Swept)
         reason,
     } in finished
     {
-        tracing::info!(%entry, ?outcome, reason, dry_run, "an earlier removal");
+        tracing::info!(path = %entry["path"], ?outcome, reason, dry_run, "an earlier removal");
         let entry = serde_json::from_value(entry);
         let entry = entry.unwrap_or_else(|_| plain_entry(Outcome::Kept, Kind::Worktree, ""));
         let (outcome, reason) = match outcome {
