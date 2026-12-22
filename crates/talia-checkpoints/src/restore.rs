@@ -92,6 +92,7 @@ impl Checkpoints {
             && let Err(error) = put(&git, scope, &before, Submodules::These(saved.clone())).await
         {
             // The snapshot stays: it can be the only copy.
+            let error = RestoreFailure::from(error);
             tracing::warn!(
                 cwd = %scope.cwd,
                 before,

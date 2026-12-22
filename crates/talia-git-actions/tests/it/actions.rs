@@ -29,9 +29,18 @@ pub struct Heard {
     /// Refuses a checkout, as while a run works in it.
     busy: bool,
     /// Pulls when the status is read, as a project can want.
-    pub pulls: bool,
+    pulls: bool,
     worktrees: PathBuf,
     set_up: Mutex<Vec<String>>,
+}
+
+impl Heard {
+    pub fn that_pulls() -> Self {
+        Self {
+            pulls: true,
+            ..Self::default()
+        }
+    }
 }
 
 #[async_trait]

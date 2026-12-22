@@ -133,10 +133,7 @@ async fn a_branch_of_another_worktree_is_pushed_and_opened_with_what_the_agent_w
 /// The status is read when the request is open, and that can pull.
 #[tokio::test]
 async fn the_checkout_is_free_again_when_the_status_is_read() -> Result<()> {
-    let heard = Arc::new(Heard {
-        pulls: true,
-        ..Heard::default()
-    });
+    let heard = Arc::new(Heard::that_pulls());
     let host = Host {
         heard: Arc::clone(&heard),
         writes: false,
