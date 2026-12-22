@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 use talia_native_client::time::Millis;
 
 use crate::app::App;
+use crate::app::settings::Page;
 use crate::scenes::{self, NOW};
 
 const MINUTE: Millis = 60_000;
@@ -37,7 +38,11 @@ pub fn config(session: u8) -> Value {
             {"instanceId": "claudeAgent", "driver": "claudeAgent", "enabled": true,
              "installed": true, "status": "ready", "version": "2.1.0",
              "auth": {"status": "authenticated", "label": "Max", "email": "keeper@example.com"},
-             "models": [{"slug": "claude-opus-5-5", "name": "Claude Opus 5.5", "isDefault": true},
+             "models": [{"slug": "claude-opus-5-5", "name": "Claude Opus 5.5", "isDefault": true,
+                         "capabilities": {"optionDescriptors": [{"id": "effort", "label": "Effort",
+                            "type": "select", "options": [{"id": "low", "label": "Low"},
+                            {"id": "medium", "label": "Medium", "isDefault": true},
+                            {"id": "high", "label": "High"}]}]}},
                         {"slug": "claude-sonnet-5-5", "name": "Claude Sonnet 5.5"}],
              "usageLimits": {"checkedAt": at(-1), "windows": [
                 window("five_hour", "session", "Session", session, 95, 300),
@@ -59,5 +64,13 @@ pub fn limits(app: &mut App, dark: bool, session: u8) {
         main.set_config(&config(session));
         // The thread's model is one the configuration has.
         main.choose_model("claude-opus-5-5");
+    }
+}
+
+/// The settings page over the window.
+pub fn page(app: &mut App, dark: bool, page: Page) {
+    limits(app, dark, 46);
+    if let Some(main) = app.main_mut() {
+        main.open_settings(page);
     }
 }
