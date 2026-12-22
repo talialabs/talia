@@ -2482,14 +2482,18 @@ name = "talia-cmd-fork"
 version = "0.0.0"
 dependencies = [
  "async-trait",
+ "serde",
+ "serde_json",
  "talia-app",
  "talia-contracts",
+ "talia-fold",
  "talia-kernel",
  "talia-model",
  "talia-prims",
  "talia-provider",
  "talia-rules",
  "thiserror 2.0.21",
+ "tokio",
 ]
 
 [[package]]
@@ -2626,6 +2630,7 @@ dependencies = [
 name = "talia-files"
 version = "0.0.0"
 dependencies = [
+ "async-trait",
  "base64",
  "fff-search",
  "notify",
@@ -2708,6 +2713,31 @@ dependencies = [
  "tempfile",
  "tokio",
  "tokio-util",
+ "tracing",
+]
+
+[[package]]
+name = "talia-import"
+version = "0.0.0"
+dependencies = [
+ "rustix",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-contracts",
+ "talia-json",
+ "talia-kernel",
+ "talia-log",
+ "talia-model",
+ "talia-prims",
+ "talia-reads",
+ "talia-recovery",
+ "talia-rules",
+ "talia-schema",
+ "talia-store",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
  "tracing",
 ]
 
@@ -3087,10 +3117,22 @@ dependencies = [
 name = "talia-schedules"
 version = "0.0.0"
 dependencies = [
+ "async-trait",
+ "serde",
  "serde_json",
+ "talia-app",
  "talia-contracts",
  "talia-contracts-rpc",
+ "talia-json",
+ "talia-kernel",
+ "talia-model",
  "talia-prims",
+ "talia-schema",
+ "talia-store",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -3109,6 +3151,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-search"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "icu_normalizer",
+ "icu_properties",
+ "regress",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-contracts",
+ "talia-json",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-store",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "unicode-segmentation",
+ "url",
+]
+
+[[package]]
 name = "talia-server"
 version = "0.0.0"
 dependencies = [
@@ -3118,6 +3186,7 @@ dependencies = [
  "base64",
  "flate2",
  "futures-util",
+ "regex",
  "rustix",
  "serde",
  "serde_json",
@@ -3154,7 +3223,9 @@ dependencies = [
  "talia-recovery",
  "talia-rpc",
  "talia-run",
+ "talia-schedules",
  "talia-schema",
+ "talia-search",
  "talia-session-effects",
  "talia-sessions",
  "talia-settings",
@@ -3428,6 +3499,7 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+ "unicode-segmentation",
  "url",
 ]
 

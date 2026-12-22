@@ -13,8 +13,10 @@ mod places;
 mod provider;
 mod records;
 mod rpc;
+mod scripts;
 mod settings;
 mod setup;
+mod text;
 mod watch;
 mod workflow;
 

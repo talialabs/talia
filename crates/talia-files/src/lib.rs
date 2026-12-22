@@ -7,6 +7,7 @@ mod directory;
 mod entries;
 mod entries_errors;
 mod errno;
+mod favicon;
 mod file_errors;
 mod git;
 mod host;
@@ -25,7 +26,7 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 use talia_app::{Feature, Need, Registry, RpcError, RpcRequest, ServerOptions, Want};
-use talia_kernel::{Env, SettingsReader};
+use talia_kernel::{Env, ProjectFavicons, SettingsReader};
 use talia_store::Store;
 use tokio::sync::Semaphore;
 
@@ -75,14 +76,25 @@ impl Files {
         })
     }
 
+    /// The server's own state, which is not served.
+    fn internal(&self) -> Internal {
+        Internal {
+            state_dir: lossy(&self.options.get().state_dir),
+            process_cwd: self.process_cwd.clone(),
+        }
+    }
+
+    /// The projects' icons, which `talia-web` signs and serves.
+    #[must_use]
+    pub fn favicons(self: &Arc<Self>) -> Arc<dyn ProjectFavicons> {
+        Arc::new(favicon::Favicons(Arc::clone(self)))
+    }
+
     fn reader(&self) -> read::Reader {
         read::Reader {
             clock: Arc::clone(&self.env.get().clock),
             home: self.home.clone(),
-            internal: Internal {
-                state_dir: lossy(&self.options.get().state_dir),
-                process_cwd: self.process_cwd.clone(),
-            },
+            internal: self.internal(),
             lanes: Arc::clone(&self.reads),
         }
     }
@@ -289,6 +301,7 @@ impl Feature for FilesFeature {
                 .map(|dir| lossy(&dir))
                 .unwrap_or_else(|_| "/".to_owned()),
         );
+        app.provides::<dyn ProjectFavicons>(files.favicons());
         let service = Arc::clone(&files);
         app.unary("projects.readFile", move |request: RpcRequest| {
             let files = Arc::clone(&service);

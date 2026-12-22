@@ -620,18 +620,6 @@
     }
    }
   },
-  "orchestration.searchThreads": {
-   "payload": {
-    "query": "nothing",
-    "limit": 20
-   },
-   "exit": {
-    "_tag": "Success",
-    "value": {
-     "matches": []
-    }
-   }
-  },
   "orchestration.getThreadTitles": {
    "payload": {
     "threadIds": [
@@ -761,15 +749,6 @@
    "payload": {},
    "items": [
     []
-   ]
-  },
-  "scheduledTasks.subscribe": {
-   "payload": {},
-   "items": [
-    {
-     "tasks": [],
-     "timeZone": "UTC"
-    }
    ]
   },
   "orchestration.subscribePromptSuggestion": {

@@ -24,6 +24,8 @@ pub fn in_empty_home(test: &str, body: impl Future<Output = ()>) {
         .env("XDG_CONFIG_HOME", home.path().join(".config"))
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        // As a server started without a locale, whatever the machine's is.
+        .env("LC_ALL", "C")
         .output()
         .expect("the test again");
     let output = format!(

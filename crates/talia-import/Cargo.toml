@@ -1,0 +1,39 @@
+[package]
+name = "talia-import"
+version = "0.0.0"
+description = "`talia import`: a home of upstream's server copied into one talia can use beside it"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+rustix = { workspace = true, features = ["fs"] }
+serde.workspace = true
+serde_json.workspace = true
+talia-app = { path = "../talia-app" }
+talia-contracts = { path = "../talia-contracts" }
+talia-json = { path = "../talia-json" }
+talia-kernel = { path = "../talia-kernel" }
+talia-log = { path = "../talia-log" }
+talia-model = { path = "../talia-model" }
+talia-reads = { path = "../talia-reads" }
+talia-recovery = { path = "../talia-recovery" }
+talia-rules = { path = "../talia-rules" }
+talia-schema = { path = "../talia-schema" }
+talia-store = { path = "../talia-store" }
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+talia-kernel = { path = "../talia-kernel", features = ["testing"] }
+talia-prims = { path = "../talia-prims" }
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"

@@ -4,8 +4,7 @@
 use std::sync::Arc;
 
 use talia_contracts::{
-    OrchestrationV2Actor as Actor, OrchestrationV2ContextTransferType as TransferType,
-    OrchestrationV2CreationSource as CreationSource,
+    OrchestrationV2Actor as Actor, OrchestrationV2CreationSource as CreationSource,
     OrchestrationV2ProviderSessionDetached as SessionDetached,
     OrchestrationV2SubagentOrigin as Origin, OrchestrationV2ThreadHistoryOrigin as HistoryOrigin,
     OrchestrationV2ThreadLaunchWorkspaceStrategy as WorkspaceStrategy,
@@ -22,7 +21,7 @@ use talia_rules as rules;
 
 use crate::ask;
 use crate::dispatch::{Delivery, Send};
-use crate::moved::{self, Leaving};
+use crate::moved::{self, Before};
 use crate::records::NewRun;
 use crate::refuse::{failed, handing_over, optional, value};
 
@@ -35,7 +34,7 @@ pub(crate) async fn start(
     delivery: Delivery,
     deferred: Option<Option<WorkspaceStrategy>>,
 ) -> Result<(), DispatchError> {
-    refuse_other_contexts(&send)?;
+    let waiting = Waiting::of(&send)?;
     let now = send.cx.now();
     let continued = send.current_provider_thread().cloned();
     update_selection(&mut send, &delivery.selection, now);
@@ -46,15 +45,20 @@ pub(crate) async fn start(
         None => None,
     };
     let detach = sessions_to_detach(&send, continued.as_ref(), switch.as_ref()).await?;
-    if !send.is_fresh()
-        && let (Some(active), Some(switch)) = (leaves, switch)
-    {
-        let leaving = Leaving {
-            active: active.clone(),
-            transition: switch.transition,
+    if waiting.is_any() || (!send.is_fresh() && switch.is_some()) {
+        if send.is_fresh() {
+            return Err(send.fail(match waiting.merge {
+                Some(_) => "Send a message without /clear to apply the merged context first.",
+                None => "A fresh session can't start while a fork or merge is still being applied.",
+            }));
+        }
+        let from = Before {
+            active: continued,
+            switch: switch.map(|switch| switch.transition),
             detach,
+            waiting,
         };
-        return moved::start(send, delivery, leaving, now).await;
+        return moved::start(send, delivery, from, now).await;
     }
 
     let message = send.message;
@@ -133,6 +137,11 @@ pub(crate) async fn start(
         cx.emit(new.draft(body).run(new.run_id.clone()));
     }
     new.emit(cx, EventBody::RunCreated(Box::new(run)));
+    if let Some(transfer) = &waiting.superseded_fork {
+        let (run_id, instance) = (new.run_id.clone(), instance.clone());
+        let event = rules::fork_transfer_superseded_event(transfer, run_id, instance, now);
+        cx.emit(event);
+    }
     let attempt = new.attempt(&provider_thread_id);
     new.emit(cx, EventBody::RunAttemptCreated(Box::new(attempt)));
     let node = new.root_node(&provider_thread_id, scope.as_ref());
@@ -156,15 +165,53 @@ pub(crate) async fn start(
     Ok(())
 }
 
-/// Forks and merges hand context over to the new run. That is not built.
-fn refuse_other_contexts(send: &Send<'_, '_>) -> Result<(), DispatchError> {
-    if send.waits_for_transfer(TransferType::MergeBack) {
-        return Err(send.unbuilt("Continuing a thread after a merge"));
+/// What other threads left for this thread's next run.
+#[derive(Default)]
+pub(crate) struct Waiting {
+    /// The thread is a fork that has not started yet.
+    pub fork: Option<ContextTransfer>,
+    /// A fork was merged back into it.
+    pub merge: Option<ContextTransfer>,
+    /// Earlier merges of the same fork.
+    pub superseded_merges: Vec<ContextTransfer>,
+    /// A fork's history that a fresh start does without.
+    superseded_fork: Option<ContextTransfer>,
+}
+
+impl Waiting {
+    fn of(send: &Send<'_, '_>) -> Result<Self, DispatchError> {
+        let fork = rules::pending_fork_transfer(&send.records).cloned();
+        let merges = rules::pending_merge_back_transfers(&send.records);
+        let from_two = { merges.iter() }
+            .any(|transfer| transfer.source_thread_id != merges[0].source_thread_id);
+        if from_two {
+            return Err(send.fail(format!(
+                "Thread {} has pending merge-back transfers from multiple forks.",
+                send.message.thread_id
+            )));
+        }
+        let merge = rules::latest_context_transfer(&merges).cloned();
+        let earlier = merges.into_iter();
+        let earlier = earlier.filter(|t| Some(&t.id) != merge.as_ref().map(|merge| &merge.id));
+        let superseded_merges = earlier.cloned().collect();
+        // A scheduled fresh run is a side conversation; the thread's own next
+        // run still wants the fork's context.
+        let drops_fork = send.is_fresh() && value(&send.message.scheduled_task_id).is_none();
+        let (fork, superseded_fork) = match drops_fork {
+            true => (None, fork),
+            false => (fork, None),
+        };
+        Ok(Self {
+            fork,
+            merge,
+            superseded_merges,
+            superseded_fork,
+        })
     }
-    if send.waits_for_transfer(TransferType::Fork) {
-        return Err(send.unbuilt("Continuing a forked thread"));
+
+    fn is_any(&self) -> bool {
+        self.fork.is_some() || self.merge.is_some()
     }
-    Ok(())
 }
 
 /// The selection may have moved ahead of the conversation, so the switch is

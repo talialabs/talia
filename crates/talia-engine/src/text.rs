@@ -39,9 +39,8 @@ pub fn user_facing(error: &(dyn Error + 'static)) -> Option<String> {
     told.pop()
 }
 
-/// The error upstream has where ours is more exact: `Rejected` says for every
-/// command that the refusal is recorded, upstream's class for it exists only
-/// for commands with files.
+/// What a handler refused, as upstream's decision fails: its `Rejected` exists
+/// there only for commands with files. A refusal before the locks keeps it.
 pub fn as_upstream(command: &Command, error: DispatchError) -> DispatchError {
     match error {
         DispatchError::Rejected {

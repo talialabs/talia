@@ -34,7 +34,10 @@ pub fn features() -> Vec<Box<dyn Feature>> {
         // Its preparations dispatch, so it ends before the engine does.
         Box::new(talia_launch::LaunchFeature),
         Box::new(talia_web::IntakeFeature),
+        // Its runs dispatch and launch, so it ends before those do.
+        Box::new(talia_schedules::SchedulesFeature::default()),
         Box::new(talia_shell::ShellFeature),
+        Box::new(talia_search::SearchFeature),
         Box::new(talia_thread_stream::ThreadStreamFeature),
         Box::new(talia_web::WebFeature::new()),
         Box::new(talia_config::ConfigFeature::new()),

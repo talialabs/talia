@@ -5,6 +5,7 @@
 //! kernel. The session manager opens sessions and pumps [`AdapterEvent`]s; no
 //! other crate reads an adapter's event stream.
 
+mod continuation;
 mod error;
 mod event;
 pub mod failure;
@@ -12,6 +13,7 @@ mod input;
 mod mcp;
 mod session;
 
+pub use continuation::{ContinuationRequest, Continuations};
 pub use error::{AdapterError, KnownFailure, NativeSessionLoadFailed, OutcomeUnknown, find_cause};
 pub use event::{
     AdapterEvent, Disposition, ModelCooldown, SelectionChange, SteerStatus, TerminalStatus,
@@ -20,6 +22,6 @@ pub use event::{
 pub use input::*;
 pub use mcp::{MCP_SERVER, McpCapability, McpServer, McpSession, McpSessions, McpTools};
 pub use session::{
-    AdapterCatalog, AdapterEvents, InstanceMetadata, OpenAdapterSession, ProviderAdapter,
-    SessionFeatures, SessionRuntime,
+    AdapterCatalog, AdapterEvents, AwaitTasks, InstanceMetadata, OpenAdapterSession,
+    ProviderAdapter, SessionFeatures, SessionRuntime, UnmatchedTasks,
 };

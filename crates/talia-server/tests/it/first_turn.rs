@@ -40,7 +40,7 @@ const THREAD: &str = "thread-first-turn";
 const PROJECT: &str = "project-first-turn";
 
 /// The settings that make the server run the scripted `claude`.
-fn use_fake_claude(home: &Home) {
+pub fn use_fake_claude(home: &Home) {
     use_claude(home, Path::new(env!("CARGO_BIN_EXE_fake-claude")));
 }
 

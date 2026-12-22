@@ -43,7 +43,6 @@ const calls = {
     before: { settledAt: "2026-01-02T03:04:05.000Z" },
     limit: 0,
   },
-  "orchestration.searchThreads": { query: "nothing", limit: 20 },
   "orchestration.getThreadTitles": { threadIds: ["thread:none"] },
   // The recorder's home has no sign-in.
   "sourceControl.starred": { provider: "github", host: "github.com", repository: "owner/name" },
@@ -53,7 +52,6 @@ const streams = {
   "orchestration.subscribeShell": { requestCompletionMarker: true },
   subscribeAuthAccess: {},
   subscribeProjectClones: {},
-  "scheduledTasks.subscribe": {},
   "orchestration.subscribePromptSuggestion": { threadId: "thread:none" },
   subscribeDiscoveredLocalServers: {},
 };

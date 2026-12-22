@@ -18,9 +18,9 @@ use talia_git::{
 use talia_kernel::{ReadError, Reads, RecordFilter};
 use talia_model::*;
 
-use crate::SharedCheckpoints;
 use crate::capture::has_settled;
 use crate::records::ref_of;
+use crate::{Checkpoints, SharedCheckpoints};
 
 /// Ends a patch that was cut off (`CHECKPOINT_DIFF_TRUNCATED_MARKER`).
 const TRUNCATED: &str = "\n\n[truncated]";
@@ -158,6 +158,7 @@ impl Diffs {
         })?;
         let range = Range {
             git,
+            checkpoints: self.checkpoints.get(),
             records: &records,
             turns,
         };
@@ -189,6 +190,8 @@ impl Diffs {
 /// Finds the two checkpoints of a range of turns.
 struct Range<'a> {
     git: &'a GitDriver,
+    /// Says how the refs are named.
+    checkpoints: &'a Checkpoints,
     records: &'a ThreadRecords,
     turns: Turns,
 }
@@ -257,7 +260,13 @@ impl Range<'_> {
             let Some(first) = scopes.find(|scope| scope.kind == ScopeKind::RootRun) else {
                 return Ok(None);
             };
-            let baseline = ref_of(&first.id, 0);
+            let mut baseline = self.checkpoints.ref_of(first, 0);
+            if self.checkpoints.is_imported(first)
+                && !self.git.has_checkpoint_ref(cwd, &baseline).await?
+            {
+                // Made by the server the thread comes from.
+                baseline = ref_of(&first.id, 0);
+            }
             let not_recorded = checkpoints.iter().any(|it| {
                 it.scope_id == first.id
                     && it.ordinal_within_scope == 0

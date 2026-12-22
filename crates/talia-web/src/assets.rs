@@ -1,7 +1,8 @@
-//! Signed URLs for attachments and serving them (`assets/AssetAccess.ts`,
-//! `http.ts:117-466`, `842-923`). Workspace files and other asset kinds are not
-//! served yet. A project's favicon is not looked for: every project gets the
-//! answer upstream gives one without, and the app draws its initials.
+//! Signed URLs for attachments and projects' icons, and serving them
+//! (`assets/AssetAccess.ts`, `http.ts:117-466`, `842-923`). Workspace files and
+//! other asset kinds are not served yet. Without somebody to look for icons,
+//! every project gets the answer upstream gives one without, and the app draws
+//! its initials.
 
 use std::path::Path;
 
@@ -9,7 +10,9 @@ use axum::body::Bytes;
 use axum::http::{HeaderMap, Method, StatusCode, header};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use sha2::{Digest as _, Sha256};
 use talia_app::RpcError;
+use talia_kernel::{Favicon, FaviconSource};
 use tokio::io::AsyncReadExt as _;
 
 use crate::Web;
@@ -27,8 +30,14 @@ const URL_TTL_MILLIS: i64 = 60 * 60_000;
 const HTML_BUCKET_MILLIS: i64 = 30 * 60_000;
 const KIND: &str = "attachment";
 const FAVICON: &str = "project-favicon";
+/// An icon outside its project's folder.
+const EXTERNAL_FAVICON: &str = "project-favicon-external";
 /// `PROJECT_FAVICON_FALLBACK_MARKER`: the app reads it and does not ask.
 const NO_FAVICON: &str = "project-favicon-missing";
+/// Icon URLs last to the end of the next half hour, so reloads hit the cache.
+const FAVICON_BUCKET_MILLIS: i64 = 30 * 60_000;
+/// The image of an `.icns` that is served: the smallest this wide.
+const ICNS_MIN_SIZE: u32 = 96;
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -138,34 +147,81 @@ async fn header_of(path: &Path) -> std::io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
+/// The signed claims of an icon's URL.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct FaviconClaims<'a> {
     version: u8,
     kind: &'static str,
-    workspace_root: &'a str,
-    relative_path: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    workspace_root: Option<&'a str>,
+    /// `null` for a project without an icon, absent for an external one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    relative_path: Option<Option<&'a str>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    file_path: Option<&'a str>,
     expires_at: i64,
 }
 
-/// The URL upstream issues for a project without a favicon. Fetching it finds
-/// nothing, there as here.
-async fn no_favicon(web: &Web, resource: &Fields<'_>) -> Result<Value, RpcError> {
-    let cwd = resource.string("cwd")?;
-    let expires_at = web.env.get().clock.now_millis() + URL_TTL_MILLIS;
+fn favicon_expiry(web: &Web) -> i64 {
+    (web.env
+        .get()
+        .clock
+        .now_millis()
+        .div_euclid(FAVICON_BUCKET_MILLIS)
+        + 2)
+        * FAVICON_BUCKET_MILLIS
+}
+
+async fn favicon_url(web: &Web, favicon: &Favicon) -> Result<Value, RpcError> {
+    let expires_at = favicon_expiry(web);
+    let (kind, workspace_root, relative_path, file_path) = match &favicon.source {
+        FaviconSource::Workspace { root, relative } => (
+            FAVICON,
+            Some(root.as_str()),
+            Some(relative.as_deref()),
+            None,
+        ),
+        FaviconSource::External { path } => (EXTERNAL_FAVICON, None, None, Some(path.as_str())),
+    };
     let claims = talia_json::to_vec(&FaviconClaims {
         version: 1,
-        kind: FAVICON,
-        workspace_root: cwd,
-        relative_path: None,
+        kind,
+        workspace_root,
+        relative_path,
+        file_path,
         expires_at,
     })
     .map_err(internal)?;
     let token = web.signer.token(&claims).await.map_err(internal)?;
-    Ok(json!({
-        "relativeUrl": format!("{ROUTE}{token}/{NO_FAVICON}"),
+    let mut result = json!({
+        "relativeUrl": format!("{ROUTE}{token}/{}", encode(&favicon.name)),
         "expiresAt": expires_at,
-    }))
+    });
+    if let Some(source_path) = &favicon.source_path {
+        result["sourcePath"] = source_path.as_str().into();
+    }
+    Ok(result)
+}
+
+/// The answer for a `project-favicon` resource.
+async fn favicon(web: &Web, payload: &Value, resource: &Fields<'_>) -> Result<Value, RpcError> {
+    let found = match web.favicons.get() {
+        Some(favicons) => favicons
+            .locate(&payload["resource"])
+            .await
+            .map_err(RpcError::Fail)?,
+        // Nobody looks: fetching the URL finds nothing, there as here.
+        None => Favicon {
+            source: FaviconSource::Workspace {
+                root: resource.string("cwd")?.to_owned(),
+                relative: None,
+            },
+            name: NO_FAVICON.to_owned(),
+            source_path: None,
+        },
+    };
+    favicon_url(web, &found).await
 }
 
 /// `assets.createUrl`.
@@ -173,7 +229,7 @@ pub(crate) async fn create_url(web: &Web, payload: &Value) -> Result<Value, RpcE
     let resource = Fields::of(payload)?.object("resource")?;
     let tag = resource.string("_tag")?;
     if tag == FAVICON {
-        return no_favicon(web, &resource).await;
+        return favicon(web, payload, &resource).await;
     }
     if tag != KIND {
         return Err(RpcError::Die(format!(
@@ -328,16 +384,108 @@ fn byte_range(header: &str, size: u64) -> Option<Range> {
     Some(Range::Part { start, end })
 }
 
-async fn claims(web: &Web, token: &str) -> Option<Claims> {
+/// What a token was signed for.
+enum Signed {
+    Attachment(Claims),
+    Favicon(FaviconSource),
+}
+
+async fn signed(web: &Web, token: &str) -> Option<Signed> {
     let mut parts = token.split('.');
     let payload = parts.next().filter(|p| !p.is_empty())?;
     let signature = parts.next().filter(|p| !p.is_empty())?;
     let claims = web.signer.open(payload, signature).await?;
-    let claims: Claims = serde_json::from_slice(&claims).ok()?;
-    let usable = claims.version == 1
-        && claims.kind == KIND
-        && claims.expires_at > web.env.get().clock.now_millis();
-    usable.then_some(claims)
+    let claims: Value = serde_json::from_slice(&claims).ok()?;
+    let usable =
+        claims["version"] == 1 && claims["expiresAt"].as_i64()? > web.env.get().clock.now_millis();
+    if !usable {
+        return None;
+    }
+    let text = |name: &str| claims[name].as_str().map(str::to_owned);
+    match claims["kind"].as_str()? {
+        KIND => serde_json::from_value(claims).ok().map(Signed::Attachment),
+        FAVICON => Some(Signed::Favicon(FaviconSource::Workspace {
+            root: text("workspaceRoot")?,
+            relative: text("relativePath"),
+        })),
+        EXTERNAL_FAVICON => Some(Signed::Favicon(FaviconSource::External {
+            path: text("filePath")?,
+        })),
+        _ => None,
+    }
+}
+
+/// The PNG of an `.icns` closest to `min_size` from above, or else the largest
+/// (`extractIcnsPng`).
+fn icns_png(bytes: &[u8], min_size: u32) -> Option<&[u8]> {
+    let number = |at: usize| {
+        bytes
+            .get(at..at + 4)
+            .and_then(|b| b.try_into().ok())
+            .map(u32::from_be_bytes)
+    };
+    if number(0)? != u32::from_be_bytes(*b"icns") {
+        return None;
+    }
+    let end = usize::try_from(number(4)?).ok()?.min(bytes.len());
+    let mut best: Option<(&[u8], u32)> = None;
+    let mut at = 8;
+    while at + 8 <= end {
+        let length = usize::try_from(number(at + 4)?).ok()?;
+        if length < 8 || at + length > end {
+            break;
+        }
+        let entry = &bytes[at + 8..at + length];
+        at += length;
+        if !entry.starts_with(b"\x89PNG") {
+            continue;
+        }
+        let Some((width, _)) = images::dimensions(entry) else {
+            continue;
+        };
+        let better = best.is_none_or(|(_, best)| {
+            if best < min_size {
+                width > best
+            } else {
+                width >= min_size && width < best
+            }
+        });
+        if better {
+            best = Some((entry, width));
+        }
+    }
+    best.map(|(png, _)| png)
+}
+
+/// The image inside an `.icns` icon.
+async fn serve_icns(path: &Path, request: &HeaderMap) -> Reply {
+    let Ok(bytes) = tokio::fs::read(path).await else {
+        return Reply::not_found();
+    };
+    let Some(png) = icns_png(&bytes, ICNS_MIN_SIZE) else {
+        return Reply::not_found();
+    };
+    let hash: String = Sha256::digest(png)
+        .iter()
+        .take(16)
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    let etag = format!("W/\"b-{hash}\"");
+    let mut reply = Reply::empty(StatusCode::OK);
+    reply.set(header::CACHE_CONTROL, "private, max-age=3600");
+    reply.set(header::X_CONTENT_TYPE_OPTIONS, "nosniff");
+    reply.set(header::ETAG, &etag);
+    let asked = request
+        .get(header::IF_NONE_MATCH)
+        .and_then(|v| v.to_str().ok());
+    if matches_etag(asked, &etag) {
+        reply.status = StatusCode::NOT_MODIFIED;
+        reply.set(header::VARY, "Accept-Encoding");
+        return reply;
+    }
+    reply.set(header::CONTENT_TYPE, "image/png");
+    reply.body = Body::Bytes(Bytes::copy_from_slice(png));
+    reply
 }
 
 /// `GET /api/assets/<token>/<name>`; the name of an attachment is not checked.
@@ -348,11 +496,37 @@ pub(crate) async fn serve(web: &Web, suffix: &str, method: &Method, request: &He
     else {
         return Reply::not_found();
     };
-    let Some(claims) = claims(web, token).await else {
-        return Reply::not_found();
-    };
-    let Some(path) = store::path_by_id(&web.attachments_dir(), &claims.attachment_id).await else {
-        return Reply::not_found();
+    let (path, claims) = match signed(web, token).await {
+        Some(Signed::Attachment(claims)) => {
+            let attachments = web.attachments_dir();
+            let Some(path) = store::path_by_id(&attachments, &claims.attachment_id).await else {
+                return Reply::not_found();
+            };
+            (path, claims)
+        }
+        Some(Signed::Favicon(source)) => {
+            let Some(favicons) = web.favicons.get() else {
+                return Reply::not_found();
+            };
+            let Some(path) = favicons.file(&source).await else {
+                return Reply::not_found();
+            };
+            if path.to_string_lossy().to_lowercase().ends_with(".icns") {
+                return serve_icns(&path, request).await;
+            }
+            // Served as a plain file: nothing claims a type or a download.
+            let claims = Claims {
+                version: 1,
+                kind: FAVICON.to_owned(),
+                attachment_id: String::new(),
+                download: None,
+                file_name: None,
+                mime_type: None,
+                expires_at: 0,
+            };
+            (path, claims)
+        }
+        None => return Reply::not_found(),
     };
     let Ok(meta) = tokio::fs::metadata(&path).await else {
         return Reply::not_found();

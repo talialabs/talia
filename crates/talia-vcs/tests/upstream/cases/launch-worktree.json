@@ -1,0 +1,217 @@
+{
+ "setup": [
+  "git init -q -b main repo; cd repo; echo one > a.txt; echo '*.slow filter=slow' > .gitattributes; echo x > b.slow; git config filter.slow.required true; git config filter.slow.clean cat; git config filter.slow.smudge cat; git add -A; git commit -qm first; git branch other",
+  "git init -q --bare origin.git; cd repo; git remote add origin ../origin.git; git push -q origin main; git clone -q ../origin.git ../elsewhere; cd ../elsewhere; echo two > two.txt; git add -A; git commit -qm second; git push -q origin main"
+ ],
+ "steps": [
+  {
+   "project": "p",
+   "folder": "repo"
+  },
+  {
+   "call": "orchestration.launchThread",
+   "payload": {
+    "commandId": "one:",
+    "creationSource": "web",
+    "threadId": "t1",
+    "projectId": "p",
+    "title": "t1",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-haiku-4-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "workspaceStrategy": {
+     "type": "worktree",
+     "baseRef": "main"
+    }
+   }
+  },
+  {
+   "open": "t1",
+   "method": "subscribeWorktreeSetup",
+   "payload": {
+    "threadId": "t1"
+   }
+  },
+  {
+   "settle": "t1"
+  },
+  {
+   "out": "cd repo; git worktree list --porcelain | grep -v HEAD; git branch --format='%(refname:short) %(upstream:short)'"
+  },
+  {
+   "events": "one:"
+  },
+  {
+   "call": "orchestration.launchThread",
+   "payload": {
+    "commandId": "one:",
+    "creationSource": "web",
+    "threadId": "t1",
+    "projectId": "p",
+    "title": "t1",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-haiku-4-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "workspaceStrategy": {
+     "type": "worktree",
+     "baseRef": "main"
+    }
+   }
+  },
+  {
+   "call": "orchestration.launchThread",
+   "payload": {
+    "commandId": "two:",
+    "creationSource": "web",
+    "threadId": "t2",
+    "projectId": "p",
+    "title": "t2",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-haiku-4-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "workspaceStrategy": {
+     "type": "worktree",
+     "baseRef": "main",
+     "branch": "feature/x",
+     "startFromOrigin": true
+    }
+   }
+  },
+  {
+   "open": "t2",
+   "method": "subscribeWorktreeSetup",
+   "payload": {
+    "threadId": "t2"
+   }
+  },
+  {
+   "settle": "t2"
+  },
+  {
+   "events": "two:"
+  },
+  {
+   "out": "cd repo; git worktree list --porcelain | grep -v HEAD; git branch --format='%(refname:short) %(upstream:short)'"
+  },
+  {
+   "out": "git -C repo log --format=%s feature/x"
+  },
+  {
+   "call": "orchestration.launchThread",
+   "payload": {
+    "commandId": "three:",
+    "creationSource": "web",
+    "threadId": "t3",
+    "projectId": "p",
+    "title": "t3",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-haiku-4-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "workspaceStrategy": {
+     "type": "worktree",
+     "baseRef": "missing"
+    }
+   }
+  },
+  {
+   "call": "orchestration.launchThread",
+   "payload": {
+    "commandId": "four:",
+    "creationSource": "web",
+    "threadId": "t4",
+    "projectId": "p",
+    "title": "t4",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-haiku-4-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "workspaceStrategy": {
+     "type": "worktree",
+     "baseRef": "main",
+     "branch": "other"
+    }
+   }
+  },
+  {
+   "call": "orchestration.launchThread",
+   "payload": {
+    "commandId": "five:",
+    "creationSource": "web",
+    "threadId": "t5",
+    "projectId": "p",
+    "title": "t5",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-haiku-4-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "workspaceStrategy": {
+     "type": "worktree",
+     "baseRef": "main",
+     "branch": "feature/x"
+    }
+   }
+  },
+  {
+   "call": "vcs.createWorktree",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "refName": "main",
+    "newRefName": "mine",
+    "path": null
+   },
+   "worktree": "$MINE"
+  },
+  {
+   "call": "orchestration.launchThread",
+   "payload": {
+    "commandId": "six:",
+    "creationSource": "web",
+    "threadId": "t6",
+    "projectId": "p",
+    "title": "t6",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-haiku-4-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "workspaceStrategy": {
+     "type": "existing_worktree",
+     "worktreePath": "$MINE"
+    }
+   }
+  },
+  {
+   "open": "t6",
+   "method": "subscribeWorktreeSetup",
+   "payload": {
+    "threadId": "t6"
+   }
+  },
+  {
+   "settle": "t6"
+  },
+  {
+   "events": "six:"
+  },
+  {
+   "out": "cd repo; git worktree list --porcelain | grep -v HEAD; git branch --format='%(refname:short) %(upstream:short)'"
+  }
+ ]
+}

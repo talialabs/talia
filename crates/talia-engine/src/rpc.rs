@@ -48,7 +48,7 @@ impl DispatchCommand {
                 "requiredScope": "orchestration:operate",
                 "requiredPermission": "providers:manage",
             }))),
-            Err(error) => Err(fail(&text::as_upstream(&known, error))),
+            Err(error) => Err(fail(&error)),
         }
     }
 

@@ -119,29 +119,7 @@ pub(crate) async fn ensure_steers(
 pub(crate) fn limit_forbids_parked(cx: &Decide<'_>) -> bool {
     let any = (RuntimeMode::FullAccess, ProviderInteractionMode::Default);
     cx.mode_limit
-        .is_some_and(|limit| exceeded_mode(limit, any).is_some())
-}
-
-/// `exceededDispatchModeLimit`.
-fn exceeded_mode(
-    limit: (RuntimeMode, ProviderInteractionMode),
-    modes: (RuntimeMode, ProviderInteractionMode),
-) -> Option<&'static str> {
-    let rank = |mode| match mode {
-        RuntimeMode::ApprovalRequired => 0,
-        RuntimeMode::AutoAcceptEdits => 1,
-        RuntimeMode::Auto => 2,
-        RuntimeMode::FullAccess => 3,
-    };
-    if rank(modes.0) > rank(limit.0) {
-        Some("runtime")
-    } else if modes.1 == ProviderInteractionMode::Default
-        && limit.1 == ProviderInteractionMode::Plan
-    {
-        Some("interaction")
-    } else {
-        None
-    }
+        .is_some_and(|limit| rules::exceeded_mode(limit, any).is_some())
 }
 
 impl<'a> Steer<'a, '_> {
@@ -357,7 +335,7 @@ impl<'a> Steer<'a, '_> {
             (RuntimeMode::FullAccess, ProviderInteractionMode::Default),
             |modes| (modes.runtime_mode, modes.interaction_mode),
         );
-        match exceeded_mode(limit, modes) {
+        match rules::exceeded_mode(limit, modes) {
             None => Ok(()),
             Some(mode) => Err(DispatchError::AboveModeLimit {
                 command_id: self.command.command_id().clone(),
