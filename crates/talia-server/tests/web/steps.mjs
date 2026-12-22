@@ -6,6 +6,7 @@ import { connect, createServer } from "node:net";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
+import { addCodex } from "../../../../parity/lib/run/sandbox.mjs";
 import { node, serveGitHub, writeGh, writeNoSsh } from "../../../talia-git-actions/tests/upstream/github.mjs";
 import { PAGE, servePage } from "../../../talia-pull-requests/tests/upstream/page-github.mjs";
 
@@ -837,6 +838,71 @@ async function branchOff(walk) {
   await remember(walk, "branched");
 }
 
+/**
+ * Codex runs a command, takes a message into its turn, is stopped, answers
+ * after that and after a restart, and asks before a command.
+ */
+async function codex(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  await followUp(walk, "Steer");
+  addCodex(sandbox);
+  await walk.restart();
+  await page.reload();
+  await settle();
+  await newThread(walk);
+  await page.getByRole("button", { name: /^(Claude|GPT)/ }).last().click();
+  const picker = page.getByRole("dialog", { name: "Choose model" });
+  await picker.getByRole("button", { name: "Codex", exact: true }).click();
+  await shoot("codex-models");
+  await picker.getByRole("option", { name: /^GPT Parity(?! Mini)/ }).first().click();
+  await page.keyboard.press("Escape");
+  await picker.waitFor({ state: "hidden" });
+
+  await send(page, "PARITY RUN a command");
+  await said(page, "The command printed parity.").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("codex-command");
+  await send(page, "PARITY ITEMS of all kinds");
+  await said(page, "Everything is done.").waitFor();
+  await settle();
+  await shoot("codex-items");
+
+  await send(page, "PARITY STEER me");
+  await said(page, "Waiting for more.").waitFor();
+  await composer(page).click();
+  await composer(page).pressSequentially("and be quick");
+  await page.getByRole("button", { name: "Steer message" }).click();
+  await said(page, "You added: and be quick").waitFor();
+
+  await send(page, "PARITY HOLD please");
+  await said(page, "Holding until interrupted.").waitFor();
+  await page.getByRole("button", { name: "Stop generation" }).click();
+  await said(page, "Run interrupted").waitFor();
+  await settle();
+  await shoot("codex-stopped");
+  await send(page, "PARITY hello again");
+  await said(page, "Parity says hello again.").waitFor();
+
+  const address = page.url();
+  await walk.restart();
+  await page.goto(address);
+  await said(page, "Parity says hello again.").waitFor();
+  await send(page, "PARITY good morning");
+  await said(page, "Parity says good morning.").waitFor({ timeout: 30_000 });
+
+  await newThread(walk);
+  await choose(walk, "Supervised");
+  await send(page, "PARITY ASK first");
+  const approve = page.getByRole("button", { name: /^(Approve|Allow)/ }).first();
+  await approve.waitFor();
+  await settle(800);
+  await shoot("codex-permission");
+  await approve.click();
+  await said(page, "The answer was accept.").waitFor();
+  await settle();
+  await shoot("codex-answered");
+}
+
 /** A second Claude account beside the default one: the same program, another config folder. */
 async function addAccount(walk) {
   const { page, sandbox, settle } = walk;
@@ -1202,12 +1268,6 @@ async function everySettingsPage(walk) {
   await page.goto(origin);
 }
 
-/**
- * `needs`: the steps before it that it cannot work without. `real`: whether the
- * real agent takes it too, or only that one. `small`: the same for a window as
- * narrow as a phone's, where the list of threads is not beside the conversation.
- * `ours`: about talia's gaps, so not for upstream's server.
- */
 /**
  * A connection to the server that can be cut off as a laptop's is when its lid
  * closes: nothing arrives, nothing says so, and on waking the old sockets are
@@ -1676,6 +1736,12 @@ const IMPORTED = [
   { name: "these threads after a restart", run: restartAgain, needs: ["an old long thread"] },
 ];
 
+/**
+ * `needs`: the steps before it that it cannot work without. `real`: whether the
+ * real agent takes it too, or only that one. `small`: the same for a window as
+ * narrow as a phone's, where the list of threads is not beside the conversation.
+ * `ours`: about talia's gaps, so not for upstream's server.
+ */
 const STEPS = [
   { name: "sign in", run: signIn, real: true, small: true },
   { name: "add a project", run: addProject, needs: ["sign in"], real: true, small: true },
@@ -1711,6 +1777,8 @@ const STEPS = [
   { name: "a pull request from the git menu", run: pullRequest, needs: ["add a project"] },
   { name: "the pull requests page", run: pullRequestsPage, needs: ["add a project"] },
   { name: "a pull request as a thread", run: pullRequestThreads, needs: ["add a project"] },
+  // After the steps of Claude: a new thread prefers Codex once it is there.
+  { name: "a thread of Codex", run: codex, needs: ["add a project"] },
   // Last: it adds accounts and MCP servers that the other steps do not expect.
   { name: "every settings page", run: everySettingsPage, needs: ["add a project"], ours: true },
 ];
