@@ -26,6 +26,7 @@ use crate::app::right::Surface;
 use crate::app::settings::Page;
 use crate::app::{App, Main, Pairing, Screen, Server};
 use crate::diff_scenes;
+use crate::field::Menu;
 use crate::settings_scenes;
 use crate::sign_in_scenes;
 
@@ -111,6 +112,7 @@ pub const ALL: &[(&str, Scene)] = &[
     ("project", |app| a_project(app, false, false)),
     ("remove-project", |app| a_project(app, false, true)),
     ("remove-project-dark", |app| a_project(app, true, true)),
+    ("models", two_accounts),
     ("actions", |app| actions(app, false)),
     ("streaming", |app| streaming(app, false)),
     ("streaming-dark", |app| streaming(app, true)),
@@ -1131,6 +1133,27 @@ fn field(app: &mut App, dark: bool) {
             main.attach(picture);
         }
     }
+}
+
+/// The list of models with a second provider to take one of.
+fn two_accounts(app: &mut App) {
+    tools(app, false);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    let mut other = main.view.catalog.providers.first().cloned();
+    if let Some(other) = &mut other {
+        "codex".clone_into(&mut other.instance);
+        "Codex".clone_into(&mut other.name);
+        for (model, name) in other.models.iter_mut().zip(["GPT-6", "GPT-6 Mini"]) {
+            name.clone_into(&mut model.name);
+        }
+    }
+    let providers = main.view.catalog.providers.iter().cloned().chain(other);
+    main.view.catalog = Arc::new(Catalog {
+        providers: providers.collect(),
+    });
+    main.open_menu(Menu::Model);
 }
 
 fn catalog() -> Catalog {

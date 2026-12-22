@@ -61,7 +61,7 @@ impl Main {
             self.decide(&request, Decision::Decline);
         }
         let row = self.view.shell.thread(&thread).cloned();
-        let (model, access) = self.field.changes(row.as_deref());
+        let (model, access) = self.take_changes(row.as_deref());
         let message = Outgoing {
             text,
             queue,

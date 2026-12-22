@@ -676,3 +676,121 @@ fn a_project_is_removed_only_once_the_question_is_answered() {
     // The open thread went with its project: one of another is open.
     assert_eq!(open_project(&runtime), Some("Harbour map"));
 }
+
+/// A second account of the same agent, which the server has as a provider of its own.
+fn second_account(home: &Home) {
+    let path = home.path().join("base/userdata/settings.json");
+    let written = std::fs::read_to_string(&path).expect("the settings");
+    let mut settings: Value = serde_json::from_str(&written).expect("json");
+    let mut work = settings["providerInstances"]["claudeAgent"].clone();
+    work["displayName"] = "Work".into();
+    settings["providerInstances"]["claude_work"] = work;
+    std::fs::write(&path, settings.to_string()).expect("the settings");
+}
+
+#[test]
+fn a_real_server_hands_a_thread_over_to_another_providers_model() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    second_account(&home);
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&home.path().join("home"));
+    let host = host_with(store, talia_native::clock);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(crate::FRAME);
+    runtime.click("link");
+    crate::enter(&mut runtime, &link);
+    until(&mut runtime, "the models of both", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| {
+            main.thread().is_some() && main.catalog().provider("claude_work").is_some()
+        })
+    });
+    // A first turn, so that there is something to hand over.
+    writing(&mut runtime, "hello");
+    press(&mut runtime, Key::Enter);
+    let answers = |runtime: &Runtime<App>| {
+        let thread = runtime.state.main().and_then(|main| main.thread());
+        thread.map_or(0, |thread| {
+            let items = thread.items.iter();
+            items
+                .filter(|item| {
+                    matches!(
+                        item.kind,
+                        Kind::Assistant {
+                            streaming: false,
+                            ..
+                        }
+                    )
+                })
+                .count()
+        })
+    };
+    let at_rest = |runtime: &Runtime<App>| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| !main.is_running())
+    };
+    until(&mut runtime, "the first answer", |runtime| {
+        answers(runtime) == 1 && at_rest(runtime)
+    });
+
+    runtime.click("model");
+    until(&mut runtime, "the other account's models", |runtime| {
+        runtime
+            .find("model:claude_work:claude-sonnet-5-5")
+            .is_some()
+    });
+    runtime.click("model:claude_work:claude-sonnet-5-5");
+    settle(&mut runtime);
+    writing(&mut runtime, "again");
+    press(&mut runtime, Key::Enter);
+    until(&mut runtime, "the answer of the other account", |runtime| {
+        let main = runtime.state.main();
+        if let Some(notice) = main.and_then(|main| main.notice.as_ref()) {
+            panic!("{notice}");
+        }
+        let handed = main.and_then(|main| main.thread_row());
+        answers(runtime) == 2
+            && handed.is_some_and(|row| row.selection.instance_id == "claude_work")
+    });
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+#[test]
+fn a_model_of_another_provider_goes_with_the_next_message_in_a_mode_it_takes() {
+    let mut runtime = scene("models");
+    runtime.update(|app, _| {
+        let Some(main) = app.main_mut() else {
+            return;
+        };
+        let mut catalog = (*main.view.catalog).clone();
+        for provider in &mut catalog.providers {
+            if provider.instance == "codex" {
+                provider.modes = vec!["approval-required"];
+            }
+        }
+        main.view.catalog = catalog.into();
+    });
+    settle(&mut runtime);
+    runtime.click("model:codex:claude-sonnet-5-5");
+    settle(&mut runtime);
+    // The thread has full access, which this provider does not take.
+    assert_eq!(main_of(&runtime).access(), Some("approval-required"));
+    writing(&mut runtime, "Go on");
+    press(&mut runtime, Key::Enter);
+    let Some(Action::Send { message, .. }) = actions(&runtime).last() else {
+        panic!("{:?}", actions(&runtime).last());
+    };
+    assert_eq!(message.access, Some("approval-required"));
+    let model = message.model.as_ref().expect("a model");
+    assert_eq!(model["instanceId"], "codex");
+    assert_eq!(model["model"], "claude-sonnet-5-5");
+}
