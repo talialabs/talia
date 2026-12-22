@@ -533,6 +533,7 @@ impl Needs {
         let sign_in = Arc::new(SignIn::new(github.clone()));
         let claims = Claims::new(forge_env, Arc::clone(&env.clock), github.clone());
         let glab_env = variables.clone();
+        let media_env = variables.clone();
         let branches = Arc::new(BranchLookup::new(git.clone(), github.clone(), variables));
         let summaries = Arc::new(Summaries::new(
             git.clone(),
@@ -550,7 +551,12 @@ impl Needs {
         .with_gitlab(glab_env)
         .with_sign_in(Arc::clone(&sign_in));
         let live = Arc::new(Live::new(Arc::clone(&env.clock), env.uuids.v4()));
-        let media = Arc::new(media::of(github.clone(), Arc::clone(&env.clock)));
+        let media = Arc::new(media::of(
+            github.clone(),
+            media_env,
+            options.cwd.clone(),
+            Arc::clone(&env.clock),
+        ));
         let settlement = Settlement::new(
             Arc::clone(&summaries),
             Arc::clone(&branches),

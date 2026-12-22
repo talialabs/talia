@@ -78,9 +78,10 @@ merge that was sent and fails in any way but GitHub's own refusal says that it m
 running; writes and `linkStack` run in a task of their own, so that a caller who gives up does
 not leave readers with what was held before.
 
-## Pictures and films (`media.rs`)
+## Pictures and films (`media.rs`, `media/`)
 
-`gitHubMediaFetch.ts`, behind `talia_kernel::HostMedia`. A login goes only to
+`gitHubMediaFetch.ts` and `gitLabMediaFetch.ts`, behind `talia_kernel::HostMedia`.
+GitHub's login goes only to
 `https` addresses of `github.com` and its `www`, `raw` and `media` hosts, without
 a port; a redirect is followed by hand, at most three times, and each hop is
 decided for itself. A private attachment is asked for through GitHub's markdown
@@ -88,8 +89,18 @@ renderer, a file kept by Git LFS from `media.githubusercontent.com/media/…`. A
 host has ten seconds to connect, five minutes to begin its answer and as long
 between two pieces of it; the whole has no limit. Proof:
 `tests/upstream/media.mjs` records upstream's requests and `media_tests.rs`
-compares talia's, the `authorization` header included. **Not tried against
-GitHub itself.**
+compares talia's, the `authorization` header included.
+
+A GitLab upload (`/uploads/<secret>/<name>` below a project) is read through the
+API with the token `glab` stores for its host (`media/glab.rs`), and at its own
+address without one where that fails. The token goes to the upload's origin and
+to no other; only a host `glab` is signed in to, or gitlab.com, is asked at all;
+`glab` runs with the token variables of the environment emptied, and its top
+level token is not taken for a host it does not know. Proof:
+`tests/upstream/media-gitlab.mjs` and `media/gitlab_tests.rs`, the `glab` there
+a script.
+
+**Not tried against GitHub or GitLab itself.**
 
 ## Review guides (`guides/`)
 
