@@ -6,7 +6,8 @@ import { connect, createServer } from "node:net";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-import { serveGitHub, writeGh } from "../../../talia-git-actions/tests/upstream/github.mjs";
+import { serveGitHub, writeGh, writeNoSsh } from "../../../talia-git-actions/tests/upstream/github.mjs";
+import { PAGE, servePage } from "../../../talia-pull-requests/tests/upstream/page-github.mjs";
 
 /** What the guard of the real `claude` lets through (`real-claude.mjs`). */
 export const REAL = {
@@ -1230,6 +1231,60 @@ async function pullRequest(walk) {
   }
 }
 
+/** The pull requests page lists, opens and comments, and every call it makes is answered. */
+async function pullRequestsPage(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  const git = (...args) => execFileSync("git", args, { cwd: sandbox.project, env: sandbox.env, encoding: "utf8" });
+  const github = join(sandbox.dir, "github-page");
+  mkdirSync(github);
+  const socket = join(github, "api.sock");
+  writeGh(sandbox.bin, github, socket);
+  // Nothing may leave the machine once the project names a repository on GitHub.
+  writeNoSsh(sandbox.bin);
+  if (git("remote").includes("origin")) git("remote", "remove", "origin");
+  git("remote", "add", "origin", "git@github.com:Acme/App.git");
+  const fake = await servePage(socket);
+  try {
+    // Upstream asks `gh` for its socket once, as it starts.
+    await walk.restart();
+    await page.goto(`${origin}/pull-requests`);
+    await page.getByText(PAGE.row, { exact: true }).first().waitFor();
+    await settle();
+    await shoot("pull-requests-list");
+    await page.getByText(PAGE.row, { exact: true }).first().click();
+    await page.getByText(PAGE.title, { exact: true }).first().waitFor();
+    await page.getByText(PAGE.remark, { exact: true }).first().waitFor();
+    await settle();
+    await shoot("pull-request-conversation");
+    const tab = (name) => page.getByRole("tab", { name }).or(page.getByRole("button", { name, exact: true })).first();
+    await tab("Code").click();
+    await page.getByText("0 / 3", { exact: true }).waitFor();
+    await settle();
+    await shoot("pull-request-code");
+    await page.getByRole("checkbox").first().click();
+    await waitUntil(() => fake.asked.includes("SetFileViewed"), "the tick reaches GitHub");
+    await page.getByText("1 / 3", { exact: true }).waitFor();
+    await tab("Summary").click();
+    // The two looks name the button that opens the checks differently.
+    await page.getByRole("button", { name: /^Checks:|1 of 8 failing/ }).first().click();
+    await page.getByText(PAGE.check, { exact: true }).first().waitFor();
+    await settle();
+    await shoot("pull-request-checks");
+    await page.getByRole("button", { name: "Comment on pull request" }).click();
+    await page.getByPlaceholder("Leave a comment").fill("A remark from the walk");
+    // The other button of this name chooses what the box writes.
+    await page.getByRole("button", { name: "Comment", exact: true }).last().click();
+    await waitUntil(() => fake.asked.includes("AddComment"), "the comment reaches GitHub");
+    await settle();
+    await shoot("pull-request-commented");
+    assert.ok(fake.asked.includes("PullRequestCore"), "the pull request is read from GitHub");
+    const calls = walk.calls.lines().filter((line) => /pullRequests\./.test(line) && /^(FAILS|missing)/.test(line));
+    assert.deepEqual(calls, [], "every call of the page is answered");
+  } finally {
+    fake.close();
+  }
+}
+
 const IMPORTED = [
   { name: "sign in to the imported home", run: enter },
   { name: "an old long thread", run: oldThread, needs: ["sign in to the imported home"] },
@@ -1272,6 +1327,7 @@ const STEPS = [
   { name: "a page that loses its connection in a turn", run: lidClosed, needs: ["add a project"] },
   { name: "these threads after a restart", run: restartAgain, needs: ["add a project"] },
   { name: "a pull request from the git menu", run: pullRequest, needs: ["add a project"] },
+  { name: "the pull requests page", run: pullRequestsPage, needs: ["add a project"] },
 ];
 
 /** The steps to take: all, or those whose name has one of the words and what they need. */
