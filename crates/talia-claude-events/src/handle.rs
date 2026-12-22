@@ -1109,25 +1109,37 @@ impl ClaudeEvents {
     }
 
     /// The CLI goes on with another model than the thread's.
-    fn model_switched(&mut self, turn: &TurnState, from: &str, to: &str) {
+    fn model_switched(&mut self, turn: &mut TurnState, from: &str, to: &str) {
         let models = &self.config.models;
         let slug = |id: &str| models.reported_slug(usage::without_1m_suffix(js::trim(id)));
         let selection = &turn.input().model_selection;
         let (from, to) = (slug(from), slug(to));
-        if from.is_empty()
-            || to.is_empty()
-            || from == to
-            || from != slug(&models.api_model_id(selection))
-        {
+        let running = turn
+            .switched_model
+            .clone()
+            .unwrap_or_else(|| slug(&models.api_model_id(selection)));
+        if from.is_empty() || from == to || from != running {
             return;
         }
+        let Some(model) = non_blank(&to) else {
+            return;
+        };
         let event = AdapterEvent::ModelSelectionUpdated {
             thread: turn.input().thread_id.clone(),
             instance: selection.instance_id.clone(),
-            model: Some((from, to)),
+            model: Some((from, to.clone())),
             changes: Vec::new(),
         };
+        let switched = ModelSelection {
+            model,
+            ..selection.clone()
+        };
+        turn.switched_model = Some(to);
         self.emit(event);
+        self.act(Action::ModelSwitched {
+            process: turn.process,
+            selection: Box::new(switched),
+        });
     }
 
     fn api_retry(&mut self, turn: &mut TurnState, raw: &Value) {
