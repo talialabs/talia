@@ -15,6 +15,7 @@ use super::Shared;
 use super::open::{blocking, prompt_error, turn_error};
 use crate::adapter::protocol;
 use crate::prompt::{Budget, Draft, compose, with_effort};
+use crate::skills;
 
 /// How long a call may run on while a steer waits (`STEER_TOOL_GRACE_MS`).
 const GRACE_MS: i64 = 3_000;
@@ -30,12 +31,13 @@ fn starts_with_a_path(text: &str) -> bool {
 }
 
 impl Shared {
-    pub(super) async fn steer(self: &Arc<Self>, input: &SteerTurn) -> Result<(), Cause> {
+    /// `false`: the message has to start a turn of its own.
+    pub(super) async fn steer(self: &Arc<Self>, input: &SteerTurn) -> Result<bool, Cause> {
         // A turn that is still being started, or a selection that is being
         // applied, comes first.
         let _turns = self.turns.lock().await;
         let turn_id = &input.provider_turn_id;
-        let (process, query, native, current, reusable, running, seen, used) = {
+        let (process, query, native, current, reusable, running, seen, used, cwd) = {
             let state = self.lock();
             let Some(live) = &state.live else {
                 return Err(cause(protocol(format!(
@@ -64,8 +66,15 @@ impl Shared {
                     .prompt_effort,
                 seen.cloned().unwrap_or_default(),
                 events.attachments_used(&native),
+                turn.input.runtime_policy.cwd.clone(),
             )
         };
+        if skills::has_mention(&input.message.text) {
+            let installed = self.skills_in(cwd).await?;
+            if skills::plan(&input.message.text, &installed, 0).is_some() {
+                return Ok(false);
+            }
+        }
         let uuid = self.adapter.host.env.uuids.v4();
         let wanted = input.model_selection.as_ref();
         let next = wanted
@@ -95,6 +104,7 @@ impl Shared {
                     bytes: used.0,
                     pages: used.1,
                 },
+                skills: None,
             })
         })
         .await?;
@@ -152,7 +162,7 @@ impl Shared {
                 return Err(cause(turn_error(error)));
             }
         }
-        Ok(())
+        Ok(true)
     }
 
     /// Every message publishes the thread once more, also one that was not sent.
