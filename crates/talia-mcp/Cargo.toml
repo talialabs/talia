@@ -15,9 +15,15 @@ base64.workspace = true
 futures-util.workspace = true
 http-body-util.workspace = true
 hmac.workspace = true
+hyper.workspace = true
+hyper-rustls.workspace = true
+hyper-util = { workspace = true, features = ["client-legacy", "http1"] }
 indexmap.workspace = true
+process-wrap.workspace = true
+psl.workspace = true
 regress.workspace = true
-rustix = { workspace = true, features = ["fs"] }
+rustix = { workspace = true, features = ["fs", "process"] }
+rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
@@ -41,6 +47,7 @@ talia-timeline = { path = "../talia-timeline" }
 talia-web = { path = "../talia-web" }
 thiserror.workspace = true
 tokio.workspace = true
+tower-service.workspace = true
 unicode-normalization.workspace = true
 unicode-segmentation.workspace = true
 tokio-util.workspace = true
@@ -48,6 +55,7 @@ tracing.workspace = true
 url.workspace = true
 
 [dev-dependencies]
+portable-pty.workspace = true
 talia-cmd-control = { path = "../talia-cmd-control" }
 talia-cmd-delegation = { path = "../talia-cmd-delegation" }
 talia-cmd-fork = { path = "../talia-cmd-fork" }

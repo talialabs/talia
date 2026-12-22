@@ -20,6 +20,7 @@ use talia_provider::{
     TurnMessage, Workspace,
 };
 use tokio::sync::OwnedMutexGuard;
+use tokio_util::sync::CancellationToken;
 
 use crate::decide::Decide;
 use crate::effect::EffectError;
@@ -279,6 +280,43 @@ pub trait ProviderSnapshots: Send + Sync {
     fn current(&self) -> Vec<ProviderSnapshot>;
     /// Checks one instance first (`refreshInstance`).
     async fn refresh(&self, instance: &ProviderInstanceId) -> Vec<ProviderSnapshot>;
+    /// Checks one instance whose account has just changed. A check that runs
+    /// already may have asked before the change, so it does not count.
+    async fn account_changed(&self, instance: &ProviderInstanceId) {
+        self.refresh(instance).await;
+    }
+    /// Finds out what an instance offers in one folder first, unless that is
+    /// known (`refreshWorkspaceSnapshot`).
+    async fn refresh_folder(
+        &self,
+        _instance: &ProviderInstanceId,
+        _cwd: &str,
+    ) -> Vec<ProviderSnapshot> {
+        self.current()
+    }
+}
+
+/// Keeps sessions from opening while the credentials they would use are being
+/// changed (`ProviderAdapterRegistry.ts`, `withAccess`). Always `wants`.
+/// `talia-sign-ins`; `talia-sessions` asks before it opens one.
+pub trait SignInGate: Send + Sync {
+    /// The error is written for the user.
+    fn admit(&self, instance: &ProviderInstanceId) -> Result<SignInPass, Cause>;
+}
+
+/// Lets a session open until the credentials change.
+#[derive(Clone, Debug, Default)]
+pub struct SignInPass(pub Vec<CancellationToken>);
+
+impl SignInPass {
+    /// Ends when a session that is still opening must not go on.
+    pub async fn withdrawn(&self) {
+        if self.0.is_empty() {
+            return std::future::pending().await;
+        }
+        let tokens = self.0.iter().map(|token| Box::pin(token.cancelled()));
+        futures_util::future::select_all(tokens).await;
+    }
 }
 
 /// Where the turns of an instance report what its account has left
@@ -1045,7 +1083,24 @@ pub trait McpCredentials: Send + Sync {
 }
 
 /// Keeps a credential valid. It is revoked when its last lease is dropped.
-pub struct McpLease(pub Option<Box<dyn FnOnce() + Send + Sync>>);
+pub struct McpLease(
+    /// What dropping the lease runs.
+    pub Option<Box<dyn FnOnce() + Send + Sync>>,
+    /// What [`McpLease::end_routes`] runs.
+    pub Option<Box<dyn Fn() + Send + Sync>>,
+);
+
+impl McpLease {
+    /// The thread left the session that holds this lease: the routes its
+    /// credential holds through this server's gateway end, unless another
+    /// lease holds the credential too (`revokeDetached`,
+    /// `ProviderSessionManager.ts:4186`). The credential itself stays.
+    pub fn end_routes(&self) {
+        if let Some(end) = &self.1 {
+            end();
+        }
+    }
+}
 
 impl Drop for McpLease {
     fn drop(&mut self) {

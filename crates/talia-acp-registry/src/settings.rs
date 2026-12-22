@@ -1,0 +1,132 @@
+//! One instance as the settings describe it (`AcpRegistrySettings`), with the
+//! environment its agent gets (`mergeProviderInstanceEnvironment`).
+
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
+
+use serde::Deserialize;
+use serde_json::Value;
+use talia_claude::launch::expand_home;
+use talia_claude::settings::{Variable, set, var};
+use talia_claude_cli::Env;
+use talia_prims::js::trim;
+
+/// Variables whose `~/` stands for the home folder (`expandHomeVariable`).
+const HOME_VARIABLES: [&str; 3] = ["CODEX_HOME", "CLAUDE_CONFIG_DIR", "GROK_HOME"];
+
+#[derive(Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct Config {
+    source: Option<String>,
+    enabled: Option<bool>,
+    agent_id: String,
+    command_path: String,
+    command_args: Vec<String>,
+    auth_method_id: String,
+    custom_models: Vec<Value>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Entry {
+    enabled: Option<bool>,
+    environment: Option<Vec<Variable>>,
+    config: Option<Config>,
+}
+
+/// Where the agent's program comes from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Source {
+    /// An agent of the public registry, by its id there.
+    Registry(String),
+    /// A command of the user's own.
+    Local,
+}
+
+/// One instance: its settings and the environment of its agent.
+#[derive(Clone)]
+pub struct Instance {
+    pub enabled: bool,
+    pub source: Source,
+    /// The command, or the program that replaces a registry agent's own.
+    pub command_path: String,
+    pub command_args: Vec<String>,
+    /// How to sign in when the agent asks for it; empty takes its first way.
+    pub auth_method_id: String,
+    pub custom_models: Vec<Value>,
+    pub env: Env,
+    pub home: PathBuf,
+}
+
+impl Instance {
+    pub fn read(entry: &Value, host: &Env, home: &Path) -> Result<Self, serde_json::Error> {
+        let entry = if entry.is_null() {
+            Entry::default()
+        } else {
+            Entry::deserialize(entry)?
+        };
+        let config = entry.config.unwrap_or_default();
+        let trimmed = |text: &str| trim(text).to_owned();
+        let env = environment(host, entry.environment.unwrap_or_default(), home);
+        let home = var(&env, "HOME")
+            .filter(|home| !home.is_empty())
+            .map_or(home.into(), PathBuf::from);
+        let source = if config.source.as_deref() == Some("local") {
+            Source::Local
+        } else {
+            Source::Registry(trimmed(&config.agent_id))
+        };
+        Ok(Self {
+            enabled: entry.enabled != Some(false) && config.enabled != Some(false),
+            source,
+            command_path: trimmed(&config.command_path),
+            command_args: config.command_args,
+            auth_method_id: trimmed(&config.auth_method_id),
+            custom_models: config.custom_models,
+            env,
+            home,
+        })
+    }
+
+    /// The file name of a local agent's command, which says whose it is.
+    #[must_use]
+    pub fn local_program(&self) -> Option<&str> {
+        let local = self.source == Source::Local;
+        local
+            .then(|| self.command_path.rsplit(['/', '\\']).next())
+            .flatten()
+    }
+
+    /// Whether this is the agent with the registry id `id`, or a local command
+    /// whose file has one of the names `programs`.
+    #[must_use]
+    pub fn is_agent(&self, id: &str, programs: &[&str]) -> bool {
+        match &self.source {
+            Source::Registry(agent) => agent == id,
+            Source::Local => self
+                .local_program()
+                .is_some_and(|program| programs.iter().any(|it| program.eq_ignore_ascii_case(it))),
+        }
+    }
+
+    pub fn expanded(&self, path: &str) -> String {
+        expand_home(path, &self.home)
+    }
+}
+
+fn environment(host: &Env, variables: Vec<Variable>, home: &Path) -> Env {
+    let mut env = host.clone();
+    for Variable { name, value } in variables {
+        match value {
+            Some(value) if HOME_VARIABLES.contains(&name.as_str()) => {
+                set(&mut env, &name, expand_home(&value, home));
+            }
+            Some(value) => set(&mut env, &name, value),
+            // A secret nobody resolved must not be replaced by the server's own.
+            None => {
+                env.remove(OsStr::new(&name));
+            }
+        }
+    }
+    env
+}

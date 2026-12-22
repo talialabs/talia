@@ -2,6 +2,7 @@
 //!
 //! Every method has the answer of an agent without peculiarities.
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -155,6 +156,9 @@ pub trait Flavor: Send + Sync {
 
     /// A session is open, and says what the account offers.
     fn opened(&self, _runtime: &Runtime) {}
+    /// The agent changed what its session offers: a config option, its mode or
+    /// its commands. `update` is the `update` of its notification.
+    fn reconfigured(&self, _runtime: &Runtime, _update: &Value) {}
 
     /// Whether another message can be sent while a prompt runs.
     fn steers_with_prompt(&self, _initialized: &Value) -> bool {
@@ -194,6 +198,11 @@ pub trait Flavor: Send + Sync {
     ) -> Option<&'static str> {
         None
     }
+    /// Whether a mode picked beside the model is applied: the agent's own
+    /// option of the category, or the list of its session modes.
+    fn mode_choices_allowed(&self, _policy: &RuntimePolicy) -> bool {
+        false
+    }
     fn permission(&self, policy: &Policy, request: &Object) -> Disposition {
         policy.permission(request)
     }
@@ -224,6 +233,12 @@ pub trait Flavor: Send + Sync {
     fn tool_exposure(&self) -> Option<&'static str> {
         None
     }
+    /// Names of the MCP servers the agent loads from its own configuration,
+    /// which a session is therefore not given.
+    async fn loaded_mcp_servers(&self) -> BTreeSet<String> {
+        BTreeSet::new()
+    }
+
     /// Whether the session was opened with the instructions about linking.
     fn session_carries_linking(&self, _initialized: &Value) -> bool {
         false
