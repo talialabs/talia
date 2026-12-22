@@ -6,7 +6,8 @@ One thread as a client reads it. Upstream: `ProjectionStore.ts` (reads),
 ## What exists
 
 - `read.rs`, `records.rs`, `window.rs`, `visibility.rs`: the whole and the
-  windowed reads of one thread, fork history included. The SQL is upstream's.
+  windowed reads of one thread, fork history included, and `thread_records`
+  for the lists a caller names. The SQL is upstream's.
 - `wire.rs`, `tool_output.rs`, `dedupe.rs`: what is cut before the wire, and
   the compact forms a client opts into.
 - `bounded.rs`, `paging.rs`: the bounded projection, page selection, cursors.
