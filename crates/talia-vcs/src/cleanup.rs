@@ -307,10 +307,8 @@ impl Services {
         what_would_be_lost(git, &real).await.map_err(at_risk)?;
 
         // That took its time. From here on no turn starts in it, and everything
-        // is looked at again. A turn holds the first of these when it asks for
-        // the second.
-        let _lease = self.leases.undo(&request.path).await;
-        let _one = self.restores.hold(Path::new(&request.path)).await;
+        // is looked at again.
+        let _lease = self.leases.undo(&request.path, true).await;
         if let Some(reason) = (request.kept_since)().await {
             return Err(Stop::Kept(reason));
         }
