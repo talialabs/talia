@@ -20,7 +20,7 @@ mod update;
 mod wait;
 mod workflow_stop;
 
-pub(super) use configure::refuse_agent_mode;
+pub(super) use configure::{current, refuse_agent_mode};
 pub(super) use launch::{started_modes, step_down};
 pub(super) use notice::Launched;
 pub(super) use wait::wait_timeout;

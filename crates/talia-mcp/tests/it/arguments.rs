@@ -102,7 +102,8 @@ fn a_models_options_are_a_list_of_choices() {
         });
         import.check(arguments.as_object().cloned().unwrap())
     };
-    let choices = serde_json::json!([{ "id": "effort", "value": "medium" }, { "id": "fast", "value": true }]);
+    let choices =
+        serde_json::json!([{ "id": "effort", "value": "medium" }, { "id": "fast", "value": true }]);
     let accepted = send(choices.clone()).unwrap();
     assert_eq!(accepted["modelSelection"]["options"], choices);
     assert!(send(serde_json::json!([{ "id": "effort" }])).is_err());

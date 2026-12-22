@@ -292,7 +292,9 @@ impl Check<'_> {
         // A model's options are a list of choices, or the object older clients
         // wrote; the advertised schema shows only the object.
         if kind.ends_with(r#"["modelSelection"]["options"]"#)
-            && value.as_array().is_some_and(|list| list.iter().all(is_choice))
+            && value
+                .as_array()
+                .is_some_and(|list| list.iter().all(is_choice))
         {
             return value;
         }
