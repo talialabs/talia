@@ -3,9 +3,15 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use async_trait::async_trait;
 use futures_util::StreamExt;
 use serde_json::{Value, json};
 use talia_app::{ClientSession, ConfigPart, RpcError, RpcRequest, Unary, Want};
+use talia_claude::ClaudeModels;
+use talia_claude::catalog::Catalog;
+use talia_claude::models::Place;
+use talia_claude::online::ManifestSource;
+use talia_claude::settings::{Instance, Places, parse_instance, set};
 use talia_prims::ManualClock;
 use talia_provider::McpSessions;
 use talia_providers::{Config, Providers, REFRESH, Refresh, Source, Timeouts};
@@ -239,4 +245,86 @@ async fn servers_that_did_not_start_are_shown_to_who_may_act() {
     };
     assert_eq!(current(&manager), failure);
     assert_eq!(current(&ClientSession::default()), Value::Null);
+}
+
+/// Answers the download with this build's manifest and one model more.
+struct OneModelMore;
+
+#[async_trait]
+impl ManifestSource for OneModelMore {
+    async fn fetch(&self) -> Option<Vec<u8>> {
+        let bundled = include_str!("../../../talia-claude/data/model-manifest.json");
+        let mut manifest: Value = serde_json::from_str(bundled).unwrap();
+        manifest["updatedAt"] = "2027-01-02T00:00:00Z".into();
+        let models = manifest["providers"]["claudeAgent"]["models"].as_array_mut()?;
+        models.push(json!({
+            "slug": "claude-opus-9", "name": "Claude Opus 9", "status": "current",
+        }));
+        Some(manifest.to_string().into_bytes())
+    }
+}
+
+/// A downloaded manifest's models are offered once the list is looked at, and
+/// turns are then sent the ids the CLI names for them.
+#[tokio::test]
+async fn a_new_model_is_offered_and_sent_the_id_the_cli_names() {
+    let machine = Machine::new();
+    machine.configure(|instances| instances.retain(|_, entry| entry["driver"] != "claudeAgent"));
+    let init = machine.root.join("cases/claudeAgent/init.json");
+    let mut answer: Value = serde_json::from_str(&std::fs::read_to_string(&init).unwrap()).unwrap();
+    answer["models"] = json!([{
+        "value": "opus", "displayName": "Opus", "description": "",
+        "resolvedModel": "us.anthropic.claude-opus-9-v1:0",
+    }]);
+    std::fs::write(&init, answer.to_string()).unwrap();
+
+    let clock = Arc::new(ManualClock::at(NOW));
+    let place = {
+        let clock = Arc::clone(&clock);
+        move || Place {
+            cache: None,
+            clock: Arc::clone(&clock) as _,
+            checks: Box::new(|| true),
+        }
+    };
+    let models = Arc::new(ClaudeModels::new(Arc::new(OneModelMore), place));
+    let mut host = machine.host(Timeouts::default());
+    host.models = Arc::clone(&models);
+    let settings = Arc::clone(&machine.settings);
+    let providers = Providers::new(
+        host,
+        Arc::new(move || Arc::clone(&settings.lock().unwrap())),
+        Arc::new(talia_kernel::DriverList::default),
+        move || Arc::clone(&clock) as Arc<dyn talia_prims::Clock>,
+    );
+    let offers = |list: &[Value]| {
+        let models = claude(list)["models"].as_array().unwrap();
+        models.iter().any(|model| model["slug"] == "claude-opus-9")
+    };
+
+    providers.refresh(None).await;
+    refresh(&providers, json!({"modelCatalogOnly": true}))
+        .await
+        .unwrap();
+    assert!(offers(&providers.current()), "{:?}", providers.current());
+
+    // As a turn in the folder of the check reads its settings.
+    let home = machine.root.join("home");
+    let mut env = talia_claude_cli::Env::new();
+    set(&mut env, "HOME", home.display().to_string());
+    let places = Places {
+        home,
+        managed: machine.root.join("managed"),
+    };
+    let (claude_settings, _) = parse_instance(&json!({})).unwrap();
+    let instance = Instance::new(claude_settings, &[], &env, places);
+    let folder = machine.root.join("base/userdata").display().to_string();
+    let catalog = Catalog::of(models.manifest().listed());
+    let routed = models.routes("claudeAgent").apply(&catalog, None, || {
+        instance.model_settings_key(Some(&folder))
+    });
+    let selection = json!({"instanceId": "claudeAgent", "model": "claude-opus-9"});
+    let selection = serde_json::from_value(selection).unwrap();
+    let sent = routed.expect("the CLI's ids apply").compile(&selection);
+    assert_eq!(sent.api_model_id, "opus");
 }
