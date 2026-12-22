@@ -1,10 +1,15 @@
 //! What is done with a turn: plan mode, compacting, the queue, going back, forks.
 
+use rune::{Env, Key, KeyEvent, Mods};
 use serde_json::json;
-use talia_native_client::{Action, Event, Refusal};
+use talia_native::app::Main;
+use talia_native::{SIZE, host_with};
+use talia_native_client::{Action, Event, Refusal, Store};
+use talia_native_testing::{Home, Server};
 
+use crate::server::{now, until};
 use crate::window::{actions, main_of};
-use crate::{scene, settle};
+use crate::{FRAME, enter, scene, settle};
 
 #[test]
 fn a_long_plan_is_cut_until_it_is_expanded() {
@@ -115,4 +120,57 @@ fn a_plan_is_saved_to_the_workspace_once() {
             false
         ))
     );
+}
+
+/// Stop pressed right after a message was queued behind the first turn of a session, which had
+/// hardly begun. The app sends both in order; the server holds the queued message and lets the turn
+/// go on.
+#[test]
+#[ignore = "the server loses this Stop (told to the lead, Dec 22)"]
+fn an_early_stop_behind_a_queued_message_is_not_lost() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&home.path().join("home"));
+    let host = host_with(store, now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the thread", |runtime| {
+        runtime
+            .state
+            .main()
+            .is_some_and(|main| main.thread().is_some())
+    });
+    runtime.click("message");
+    enter(&mut runtime, "wait for me");
+    until(&mut runtime, "the button", |runtime| {
+        runtime.find("stop").is_some()
+    });
+    for letter in "wait for me too".chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    let mut queue = KeyEvent::from(Key::Enter);
+    queue.mods = Mods {
+        cmd: true,
+        ..Mods::NONE
+    };
+    runtime.key(queue);
+    until(&mut runtime, "the button again", |runtime| {
+        runtime.find("stop").is_some()
+    });
+    runtime.click("stop");
+    until(&mut runtime, "the end of the turn", |runtime| {
+        !runtime.state.main().is_some_and(Main::is_running)
+    });
+    drop(runtime);
+    tokio.block_on(server.kill());
 }
