@@ -18,6 +18,11 @@ The thread list: its rows, the snapshot, the stream that follows it and the list
 - Rows are read with upstream's own SQL (`src/sql/`), which
   `upstream/make-fixtures.mjs` captures from upstream's projection store while it
   records the expectations. A new pin means running that script again.
+- A row is a `serde_json::Map` that is moved, not copied, on its way out; what a
+  subscriber was last sent is kept as the row's compact JSON text and parsed only
+  when it changes. A list of 3,000 rows takes about 400 ms of processor time to
+  build and write (500 before), 377 rows about 65 ms (83). What is left is mostly
+  SQLite running upstream's statements and decoding each thread's stored record.
 
 ## What others have to do
 
@@ -46,6 +51,9 @@ events with and without deltas and compact form.
 - `getWorktreeThreadIds` is in `talia-vcs`, beside the removal of worktrees.
 - Upstream's live stream replaces queued items by newer ones for a slow client.
   Here changes are only batched for 50 ms.
+- The keys of the snapshot's objects are not in upstream's order (`projects`
+  comes before `threads`, and a compact row's keys are moved about). Nothing reads
+  the order, and the comparisons ignore it.
 - Not compared with upstream: the error bodies, what a resume from a cursor
   sends, the refetch when a child of a trimmed-away thread wakes, project items
   in the stream, and a run against the web app.

@@ -3,13 +3,100 @@
 
 use serde_json::{Map, Value, json};
 use talia_model::Thread;
-use talia_store::rusqlite::{self, Row};
+use talia_store::rusqlite::{self, Row, Statement};
 
 use crate::ReadError;
 use crate::background::{Item, Work, blocked_on_thread_wait};
 use crate::read::json;
 use crate::reply::is_tool_reply;
 use crate::shell::{Shell, millis};
+
+/// Where a run's columns are.
+#[derive(Clone, Copy)]
+struct RunAt {
+    id: usize,
+    requested_at: usize,
+    started_at: usize,
+    completed_at: usize,
+    stop_requested: usize,
+    background_wake: usize,
+}
+
+/// Where each column of the thread statement is, found once: by name, rusqlite
+/// searches all of them for every value of every row.
+pub(crate) struct Columns {
+    thread_id: usize,
+    payload: usize,
+    inherits_history: usize,
+    latest: RunAt,
+    latest_status: usize,
+    quiet_tools: usize,
+    active_run_id: usize,
+    active_run_status: usize,
+    handoff_blocked: usize,
+    activity_status: usize,
+    activity_started_at: usize,
+    runless_status: usize,
+    runless_started_at: usize,
+    last_error: usize,
+    terminal_failure: usize,
+    blocking: RunAt,
+    blocking_failure: usize,
+    pending_request: usize,
+    pending_secret: usize,
+    pending_link: usize,
+    latest_user_message_at: usize,
+    latest_authored_message_at: usize,
+    has_actionable_plan: usize,
+}
+
+impl Columns {
+    pub(crate) fn of(statement: &Statement<'_>) -> rusqlite::Result<Self> {
+        let at = |name: &str| statement.column_index(name);
+        let run = |prefix: &str| {
+            let column = |name: &str| at(&format!("{prefix}_{name}"));
+            Ok::<_, rusqlite::Error>(RunAt {
+                id: column("id")?,
+                requested_at: column("requested_at")?,
+                started_at: column("started_at")?,
+                completed_at: column("completed_at")?,
+                stop_requested: column("stop_requested")?,
+                background_wake: column("background_wake")?,
+            })
+        };
+        Ok(Self {
+            thread_id: at("thread_id")?,
+            payload: at("payload_json")?,
+            inherits_history: at("inherits_history")?,
+            latest: RunAt {
+                id: at("latest_run_id")?,
+                ..run("latest_run")?
+            },
+            latest_status: at("latest_run_status")?,
+            quiet_tools: at("latest_run_quiet_tools_json")?,
+            active_run_id: at("active_run_id")?,
+            active_run_status: at("active_run_status")?,
+            handoff_blocked: at("handoff_blocked")?,
+            activity_status: at("activity_run_status")?,
+            activity_started_at: at("activity_run_started_at")?,
+            runless_status: at("runless_work_status")?,
+            runless_started_at: at("runless_work_started_at")?,
+            last_error: at("last_error")?,
+            terminal_failure: at("terminal_failure_payload_json")?,
+            blocking: RunAt {
+                id: at("blocking_run_id")?,
+                ..run("blocking_run")?
+            },
+            blocking_failure: at("blocking_failure_payload_json")?,
+            pending_request: at("pending_request_payload_json")?,
+            pending_secret: at("pending_secret_request_payload_json")?,
+            pending_link: at("pending_link_request_payload_json")?,
+            latest_user_message_at: at("latest_user_message_at")?,
+            latest_authored_message_at: at("latest_user_authored_message_at")?,
+            has_actionable_plan: at("has_actionable_proposed_plan")?,
+        })
+    }
+}
 
 /// A run's columns, the latest one or the one that blocks the queue.
 struct RunColumns {
@@ -49,43 +136,42 @@ pub(crate) struct ThreadRow {
 }
 
 impl ThreadRow {
-    pub(crate) fn read(row: &Row<'_>) -> rusqlite::Result<Self> {
-        let flag =
-            |name: &str| Ok::<_, rusqlite::Error>(row.get::<_, Option<i64>>(name)? == Some(1));
-        let run = |prefix: &str, id: &str| {
+    pub(crate) fn read(row: &Row<'_>, columns: &Columns) -> rusqlite::Result<Self> {
+        let flag = |at: usize| Ok::<_, rusqlite::Error>(row.get::<_, Option<i64>>(at)? == Some(1));
+        let run = |at: &RunAt| {
             Ok::<_, rusqlite::Error>(RunColumns {
-                id: row.get(id)?,
-                requested_at: row.get(format!("{prefix}_requested_at").as_str())?,
-                started_at: row.get(format!("{prefix}_started_at").as_str())?,
-                completed_at: row.get(format!("{prefix}_completed_at").as_str())?,
-                stop_requested: flag(&format!("{prefix}_stop_requested"))?,
-                background_wake: flag(&format!("{prefix}_background_wake"))?,
+                id: row.get(at.id)?,
+                requested_at: row.get(at.requested_at)?,
+                started_at: row.get(at.started_at)?,
+                completed_at: row.get(at.completed_at)?,
+                stop_requested: flag(at.stop_requested)?,
+                background_wake: flag(at.background_wake)?,
             })
         };
         Ok(Self {
-            thread_id: row.get("thread_id")?,
-            payload: row.get("payload_json")?,
-            inherits_history: flag("inherits_history")?,
-            latest: run("latest_run", "latest_run_id")?,
-            latest_status: row.get("latest_run_status")?,
-            quiet_tools: row.get("latest_run_quiet_tools_json")?,
-            active_run_id: row.get("active_run_id")?,
-            active_run_status: row.get("active_run_status")?,
-            handoff_blocked: flag("handoff_blocked")?,
-            activity_status: row.get("activity_run_status")?,
-            activity_started_at: row.get("activity_run_started_at")?,
-            runless_status: row.get("runless_work_status")?,
-            runless_started_at: row.get("runless_work_started_at")?,
-            last_error: row.get("last_error")?,
-            terminal_failure: row.get("terminal_failure_payload_json")?,
-            blocking: run("blocking_run", "blocking_run_id")?,
-            blocking_failure: row.get("blocking_failure_payload_json")?,
-            pending_request: row.get("pending_request_payload_json")?,
-            pending_secret: row.get("pending_secret_request_payload_json")?,
-            pending_link: row.get("pending_link_request_payload_json")?,
-            latest_user_message_at: row.get("latest_user_message_at")?,
-            latest_authored_message_at: row.get("latest_user_authored_message_at")?,
-            has_actionable_plan: flag("has_actionable_proposed_plan")?,
+            thread_id: row.get(columns.thread_id)?,
+            payload: row.get(columns.payload)?,
+            inherits_history: flag(columns.inherits_history)?,
+            latest: run(&columns.latest)?,
+            latest_status: row.get(columns.latest_status)?,
+            quiet_tools: row.get(columns.quiet_tools)?,
+            active_run_id: row.get(columns.active_run_id)?,
+            active_run_status: row.get(columns.active_run_status)?,
+            handoff_blocked: flag(columns.handoff_blocked)?,
+            activity_status: row.get(columns.activity_status)?,
+            activity_started_at: row.get(columns.activity_started_at)?,
+            runless_status: row.get(columns.runless_status)?,
+            runless_started_at: row.get(columns.runless_started_at)?,
+            last_error: row.get(columns.last_error)?,
+            terminal_failure: row.get(columns.terminal_failure)?,
+            blocking: run(&columns.blocking)?,
+            blocking_failure: row.get(columns.blocking_failure)?,
+            pending_request: row.get(columns.pending_request)?,
+            pending_secret: row.get(columns.pending_secret)?,
+            pending_link: row.get(columns.pending_link)?,
+            latest_user_message_at: row.get(columns.latest_user_message_at)?,
+            latest_authored_message_at: row.get(columns.latest_authored_message_at)?,
+            has_actionable_plan: flag(columns.has_actionable_plan)?,
         })
     }
 }
@@ -274,6 +360,9 @@ const OPTIONAL: [&str; 10] = [
     "toolOverrides",
 ];
 
+/// More keys than a shell has, so that its map is not rebuilt as it grows.
+const SHELL_KEYS: usize = 64;
+
 pub(crate) fn shell_from_row(
     row: &ThreadRow,
     provider_threads: &[Value],
@@ -283,47 +372,47 @@ pub(crate) fn shell_from_row(
 ) -> Result<Shell, ReadError> {
     // Decoded as upstream decodes it, so that defaults are filled in.
     let thread: Thread = talia_json::from_str(&row.payload)?;
-    let Value::Object(thread) = serde_json::to_value(thread)? else {
+    let Value::Object(mut thread) = serde_json::to_value(thread)? else {
         return Err(ReadError::Statement("a thread that is not an object"));
     };
-    let mut shell = Map::new();
-    let mut set = |key: &str, value: Value| {
-        shell.insert(key.to_owned(), value);
-    };
+    // The values move from the thread into the shell; only its keys are new.
+    let mut shell = Map::with_capacity(SHELL_KEYS);
     for key in COPIED {
-        set(key, thread.get(key).cloned().unwrap_or(Value::Null));
+        let value = thread.remove(key).unwrap_or(Value::Null);
+        shell.insert(key.to_owned(), value);
     }
-    set(
-        "deletedAt",
-        thread.get("deletedAt").cloned().unwrap_or(Value::Null),
-    );
+    let deleted_at = thread.remove("deletedAt").unwrap_or(Value::Null);
+    shell.insert("deletedAt".to_owned(), deleted_at);
     for key in OPTIONAL {
-        if let Some(value) = thread.get(key) {
-            set(key, value.clone());
+        if let Some(value) = thread.remove(key) {
+            shell.insert(key.to_owned(), value);
         }
     }
-    if thread
+    if shell
         .get("activeOrderKey")
         .is_some_and(|key| !key.is_null())
     {
-        let at = thread.get("activeOrderAt").cloned();
-        set("activeOrderAt", at.unwrap_or(Value::Null));
+        let at = thread.remove("activeOrderAt");
+        shell.insert("activeOrderAt".to_owned(), at.unwrap_or(Value::Null));
     }
-    match thread.get("pullRequests") {
-        Some(links) => set("pullRequests", links.clone()),
-        None => {
-            let linked = thread.get("linkedPullRequest").and_then(legacy_link);
-            set("pullRequests", linked.into_iter().collect());
-        }
+    let stored_links = thread.remove("pullRequests");
+    let has_stored_links = stored_links.is_some();
+    let links = stored_links.unwrap_or_else(|| {
+        let linked = shell.get("linkedPullRequest").and_then(legacy_link);
+        linked.into_iter().collect()
+    });
+    shell.insert("pullRequests".to_owned(), links);
+    if let Some(group) = thread.remove("group").filter(|group| !group.is_null()) {
+        shell.insert("group".to_owned(), group);
     }
-    if let Some(group) = thread.get("group").filter(|group| !group.is_null()) {
-        set("group", group.clone());
-    }
-    if let Some(tags) = thread.get("tags")
+    if let Some(tags) = thread.remove("tags")
         && tags.as_array().is_some_and(|tags| !tags.is_empty())
     {
-        set("tags", tags.clone());
+        shell.insert("tags".to_owned(), tags);
     }
+    let mut set = |key: &str, value: Value| {
+        shell.insert(key.to_owned(), value);
+    };
     let guest_messages = thread
         .get("guestShare")
         .and_then(|share| share.get("messages"))
@@ -424,7 +513,7 @@ pub(crate) fn shell_from_row(
     );
     set("hasActionableProposedPlan", row.has_actionable_plan.into());
 
-    let active_provider_thread = thread.get("activeProviderThreadId").and_then(Value::as_str);
+    let active_provider_thread = shell.get("activeProviderThreadId").and_then(Value::as_str);
     let work = Work {
         provider_threads,
         items,
@@ -435,10 +524,20 @@ pub(crate) fn shell_from_row(
             .map(|id| (id, status)),
         active_provider_thread,
         has_active_run: row.active_run_id.is_some(),
-        pull_requests: thread.get("pullRequests"),
+        pull_requests: has_stored_links
+            .then(|| shell.get("pullRequests"))
+            .flatten(),
     };
     let tasks = work.pending_tasks();
     let subagents = work.running_subagents();
+    let goal = provider_threads
+        .iter()
+        .find(|p| active_provider_thread.is_some() && text(p, "id") == active_provider_thread)
+        .and_then(|p| p.get("goal"))
+        .cloned();
+    let mut set = |key: &str, value: Value| {
+        shell.insert(key.to_owned(), value);
+    };
     if subagents > 0 || tasks.iter().any(|t| text(t, "kind") == Some("subagent")) {
         set("runningSubagentCount", subagents.into());
     }
@@ -466,11 +565,7 @@ pub(crate) fn shell_from_row(
         }
     }
     set("providerInstanceHistory", json!(history));
-    let goal = provider_threads
-        .iter()
-        .find(|p| active_provider_thread.is_some() && text(p, "id") == active_provider_thread)
-        .and_then(|p| p.get("goal"));
-    set("goal", goal.cloned().into());
+    set("goal", goal.into());
     set("itemCount", item_count.into());
     set("visibleItemCount", visible_item_count.into());
     Ok(Shell(shell))

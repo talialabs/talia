@@ -96,9 +96,12 @@ numbers are from before commands were left out of a history page (below).
 
 ## Still behind
 
-- Building the list makes far more garbage than the list is large: rows become
-  JSON values and are copied (`talia-shell`, `read.rs` and `view.rs`). It is why
-  the first list still takes about 40 MB more than an idle server.
+- The list is built without copying its rows since 3db7a9b4 (`talia-shell.md`):
+  about a fifth less processor time for the list itself. The browser's whole
+  scenario is mostly other work, so there it does not show: 10.9 to 11.4 s of the
+  server's processor time before, 9.8 to 11.1 after, three runs each in turns at
+  a load of 22 to 46. Memory at rest went from 122 to 131 MB to 112 to 114; at
+  most it stayed at 177 to 186. `measure.mjs` now reports processor time.
 - A page of older history takes the server about 110 to 170 ms when the database
   is cached, upstream 55 to 140: the other items, the runs and the attempts of
   the thread are still read and decoded in full for each page

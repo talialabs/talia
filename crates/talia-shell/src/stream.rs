@@ -266,7 +266,7 @@ impl Subscriber<'_> {
             let (listed, _) = reader.projects().await?;
             let body = identified::projects_only(sequence, listed);
             items.push(Item::Identities {
-                snapshot: identified::frame(body, &identified),
+                snapshot: identified::frame(&body, &identified),
                 roots: identified,
             });
         }
@@ -357,7 +357,7 @@ impl Subscriber<'_> {
                 if !roots.is_empty() {
                     let body = identified::projects_only(head, listed);
                     items.push(Item::Identities {
-                        snapshot: identified::frame(body, &roots),
+                        snapshot: identified::frame(&body, &roots),
                         roots,
                     });
                 }
@@ -376,7 +376,7 @@ impl Subscriber<'_> {
         self.subagents = snapshot.subagent_ids;
         let unsettled = identified::to_confirm(&snapshot.body, &snapshot.resolved_roots);
         let confirm = (!unsettled.is_empty()).then(|| Item::Identities {
-            snapshot: identified::frame(snapshot.body.clone(), &unsettled),
+            snapshot: identified::frame(&snapshot.body, &unsettled),
             roots: unsettled,
         });
         let mut items = vec![Item::Snapshot(snapshot.body)];

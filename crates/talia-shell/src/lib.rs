@@ -87,6 +87,15 @@ fn values(shells: Vec<Shell>) -> Value {
     shells.into_iter().map(Shell::into_value).collect()
 }
 
+/// An object of these keys in this order. `json!` would copy the values it is
+/// given, which here can be the whole list.
+fn object<const N: usize>(fields: [(&str, Value); N]) -> Map<String, Value> {
+    fields
+        .into_iter()
+        .map(|(key, value)| (key.to_owned(), value))
+        .collect()
+}
+
 /// `projectIdentitiesDigest`.
 fn identities_digest(projects: &[Value]) -> Result<String, ReadError> {
     let mut hash = Sha256::new();
@@ -186,12 +195,12 @@ impl ShellReader {
             })
             .await?;
         let (archived, active): (Vec<_>, Vec<_>) = shells.into_iter().partition(Shell::is_archived);
-        Ok(serde_json::json!({
-            "schemaVersion": SCHEMA_VERSION,
-            "snapshotSequence": sequence,
-            "threads": values(active),
-            "archivedThreads": values(archived),
-        }))
+        Ok(Value::Object(object([
+            ("schemaVersion", SCHEMA_VERSION.into()),
+            ("snapshotSequence", sequence.into()),
+            ("threads", values(active)),
+            ("archivedThreads", values(archived)),
+        ])))
     }
 
     /// The row of one thread; `None` once it is deleted.
