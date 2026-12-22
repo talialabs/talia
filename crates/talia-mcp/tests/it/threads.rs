@@ -169,6 +169,7 @@ impl Feature for Stack {
         Fold.register(app);
         talia_engine::EngineFeature.register(app);
         talia_cmd_message::CmdMessage.register(app);
+        talia_cmd_thread::CmdThread.register(app);
         app.provides::<dyn ProviderSnapshots>(Arc::clone(&self.providers) as _);
         app.provides::<dyn ServerLaunches>(Arc::clone(&self.launches) as _);
         CmdDelegation.register(app);
@@ -259,6 +260,40 @@ async fn lists_reads_sends_waits_and_launches_are_upstreams() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+
+    // The settle the agent asked for above waits for its turn to end.
+    let settled = async || {
+        let read = stack.store.read(|conn| {
+            let sql = "SELECT json_extract(payload_json, '$.settledOverride') \
+                 FROM orchestration_v2_projection_threads WHERE thread_id = 't-running'";
+            let found = conn.query_row(sql, [], |row| row.get::<_, Option<String>>(0))?;
+            Ok::<_, talia_store::Error>(found)
+        });
+        read.await.unwrap().as_deref() == Some("settled")
+    };
+    assert!(!settled().await, "it settled while its turn ran");
+    let seeded = recorded["seed"].as_array().unwrap().iter();
+    let mut ended = seeded
+        .clone()
+        .find(|event| event["type"] == "run.created" && event["threadId"] == "t-running")
+        .expect("the run")
+        .clone();
+    ended["id"] = json!("event:the-turn-ends");
+    ended["type"] = json!("run.updated");
+    ended["payload"]["status"] = json!("completed");
+    ended["payload"]["completedAt"] = json!("2026-01-01T01:00:00.000Z");
+    let write = Write {
+        events: vec![serde_json::from_value(ended).unwrap()],
+        ..Write::default()
+    };
+    sink.get().write(write).await.unwrap();
+    let mut looked = 0;
+    while !settled().await {
+        looked += 1;
+        assert!(looked < 1000, "the thread was never settled");
+        world.clock.advance(Duration::from_secs(1)).await;
+        tokio::task::yield_now().await;
+    }
 }
 
 /// What the agent reads: the refusal of the call, or the text of its result and
@@ -269,5 +304,9 @@ fn said(answer: &Value) -> Value {
     }
     let text = answer["result"]["content"][0]["text"].as_str();
     let text = text.map(|text| serde_json::from_str(text).unwrap_or_else(|_| json!(text)));
+    let mut text = text;
+    if let Some(sequence) = text.as_mut().and_then(|text| text.get_mut("sequence")) {
+        *sequence = json!("a sequence");
+    }
     json!({ "isError": answer["result"]["isError"], "text": text })
 }

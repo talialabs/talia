@@ -245,6 +245,10 @@ const wait = (label: string, args: Record<string, unknown>) =>
 const list = (label: string, args: Record<string, unknown>) =>
   ({ tool: "t3_thread_list", label, arguments: args }) as const;
 
+const capabilities = (label: string, args: Record<string, unknown>) =>
+  ({ tool: "orchestrator_capabilities", label, arguments: args }) as const;
+const organize = (label: string, args: Record<string, unknown>) =>
+  ({ tool: "t3_thread_organize", label, arguments: args }) as const;
 const launch = (label: string, args: Record<string, unknown>) =>
   ({ tool: "t3_thread_launch", label, arguments: { title: "Fix it", ...args } }) as const;
 const pick = (model: string, options?: Record<string, unknown>) => ({
@@ -359,6 +363,28 @@ const calls = [
   }),
   launch("scratch in a project", { message: "Go.", scratch: true, projectId: "project:two" }),
   launch("a project that is not there", { message: "Go.", projectId: "project:none" }),
+  organize("settle another thread", { action: "settle", threadId: "t-done" }),
+  organize("unsettle it", { action: "unsettle", threadId: "t-done" }),
+  organize("snooze", { action: "snooze", threadId: "t-done" }),
+  organize("snooze until a day", {
+    action: "snooze",
+    threadId: "t-failed",
+    snoozedUntil: "2030-01-01T00:00:00.000Z",
+  }),
+  organize("wake", { action: "unsnooze", threadId: "t-done" }),
+  organize("pin", { action: "pin", threadId: "t-done" }),
+  organize("pin above it", { action: "pin", threadId: "t-failed" }),
+  organize("unpin", { action: "unpin", threadId: "t-done" }),
+  organize("mark unread", { action: "mark_unread", threadId: "t-done" }),
+  organize("archive", { action: "archive", threadId: "t-done" }),
+  organize("unarchive", { action: "unarchive", threadId: "t-done" }),
+  organize("a thread that is not there", { action: "pin", threadId: "t-none" }),
+  organize("a provider's subagent", { action: "archive", threadId: "t-native" }),
+  organize("settle the calling thread", { action: "settle" }),
+  capabilities("what may be delegated to", {}),
+  capabilities("a search for models", { search: "BIG 1" }),
+  capabilities("a search that names a provider", { search: "opencode" }),
+  capabilities("a search that finds nothing", { search: "codex zzz" }),
 ];
 
 // The launches upstream's handler asked its service for.
@@ -411,6 +437,50 @@ const providers = [
         name: "GPT-5.4",
         isCustom: false,
         capabilities: { optionDescriptors: [effort] },
+      },
+    ],
+    slashCommands: [],
+    skills: [],
+  },
+  {
+    // A large catalog of a driver nothing here can run a child on.
+    instanceId: "opencode",
+    driver: "opencode",
+    displayName: "Open Code",
+    enabled: true,
+    installed: true,
+    version: null,
+    status: "error",
+    message: "It did not answer.",
+    auth: { status: "unauthenticated" },
+    checkedAt: "2026-01-01T00:00:00.000Z",
+    supportedRuntimeModes: ["approval-required", "full-access"],
+    models: [
+      { slug: "big-old", name: "Big Old", isCustom: false, isLegacy: true, capabilities: null },
+      ...Array.from({ length: 11 }, (_, index) => ({
+        slug: `big-${index}`,
+        name: `big-${index}`,
+        isCustom: false,
+        capabilities: null,
+      })),
+      {
+        slug: "mine",
+        name: "My Model",
+        isCustom: true,
+        capabilities: {
+          optionDescriptors: [
+            { type: "boolean", id: "fast", label: "Fast", currentValue: true },
+            {
+              type: "select",
+              id: "effort",
+              label: "Effort",
+              options: [
+                { id: "low", label: "Low" },
+                { id: "high", label: "High", isDefault: true },
+              ],
+            },
+          ],
+        },
       },
     ],
     slashCommands: [],

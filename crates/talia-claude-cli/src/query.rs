@@ -305,6 +305,12 @@ impl Query {
         self.core.close();
     }
 
+    /// `SIGKILL` to the CLI and everything it started, for one that no longer
+    /// answers.
+    pub fn kill(&self) {
+        self.core.control.kill();
+    }
+
     /// Waits for the CLI to exit.
     pub async fn wait_exit(&self) -> ExitStatus {
         self.core.control.wait().await

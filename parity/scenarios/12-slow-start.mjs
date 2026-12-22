@@ -1,8 +1,5 @@
 // Claude takes long to connect to its MCP servers: what shows meanwhile, Stop
 // during it, and that the next message works.
-//
-// A session's own updates and the run's events come from two sides, here and
-// upstream. One run in a few has "connected" one event later on one side.
 import { createProject, createThread, eventOf, sendMessage, turnEnds, watchThread } from "./shared/flows.mjs";
 
 const connecting = (item) => JSON.stringify(item).includes('"startupPhase":"mcp"');
@@ -10,6 +7,10 @@ const connecting = (item) => JSON.stringify(item).includes('"startupPhase":"mcp"
 export default {
   title: "a slow start",
   priority: 1,
+  racing: {
+    "provider-session.updated":
+      "the session manager stores what the starting agent reports while the run's start stores its own events",
+  },
   async run(t) {
     await t.connect();
     const projectId = await createProject(t);

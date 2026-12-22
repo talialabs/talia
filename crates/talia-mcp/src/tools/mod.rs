@@ -3,6 +3,7 @@
 
 mod access;
 mod background;
+mod capabilities;
 mod html;
 mod pull_requests;
 mod schedules;
@@ -64,6 +65,12 @@ impl Feature for AgentToolsFeature {
             };
             add_tool(app, name, tool);
         }
+
+        let capabilities = capabilities::Capabilities {
+            services: Arc::clone(&services),
+            delegated: tasks.clone(),
+        };
+        add_tool(app, "orchestrator_capabilities", capabilities);
 
         let background_wait = background::BackgroundWait {
             services: Arc::clone(&services),
