@@ -2,4 +2,26 @@
 
 # talia
 
-Created in [T3 Code](https://t3.codes).
+A server for coding agents, written in Rust. The web app of [T3 Code](https://t3.codes) runs on it unchanged. In development; the code is on the [`rewrite`](../../tree/rewrite) branch.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="progress/calls-dark.svg">
+  <img src="progress/calls-light.svg" width="760" alt="114 of 281 calls work on talia, over time">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="progress/areas-dark.svg">
+  <img src="progress/areas-light.svg" width="760" alt="What works on talia, by area">
+</picture>
+
+Calls differ in size and importance, and a few won’t be built, so this isn’t the share of work done. At the last full check, all 1,897 tests passed, and so did the walk through the web app in a real browser.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="progress/speed-dark.svg">
+  <img src="progress/speed-light.svg" width="760" alt="Memory and speed of talia against T3 Code's server">
+</picture>
+
+<sub>Measured on 22 December with invented data: 3,000 threads, a 930 MB database. One run each on a busy machine, so differences below 2× mean nothing. T3 Code’s server ran from its sources, which makes its start slower than the installed app’s. talia does less so far.</sub>
+
+<sub>Updated every half hour while work goes on. Last change: 22 December 2026, 09:55 UTC. Created in [T3 Code](https://t3.codes).</sub>
+<!-- 114/33/1897/779/ -->
