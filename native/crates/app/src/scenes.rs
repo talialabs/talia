@@ -3,8 +3,9 @@
 
 use std::sync::Arc;
 
-use rune::TextEdit;
+use rune::{Key, KeyEvent, TextEdit};
 use talia_native_client::Refusal;
+use talia_native_client::attached::{self, Source};
 use talia_native_client::catalog::{Branch, Catalog};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::output::{Color as Ink, Detail, Fetch, Style, Styled};
@@ -20,13 +21,16 @@ use talia_native_client::vcs::Changes;
 use talia_native_client::wire::ContextUsage;
 use talia_native_client::{Action, Event, RunView, View, wire};
 
+use crate::app::places::Step;
 use crate::app::right::Surface;
 use crate::app::settings::Page;
 use crate::app::{App, Main, Pairing, Screen, Server};
 use crate::diff_scenes;
 use crate::settings_scenes;
 use crate::sign_in_scenes;
+use crate::terminal_scenes;
 use crate::threads_scenes;
+use crate::turns_scenes;
 
 /// 2026-12-21 12:00 UTC.
 pub const NOW: Millis = 1_797_854_400_000;
@@ -62,11 +66,27 @@ pub const ALL: &[(&str, Scene)] = &[
     ("limits-low-dark", |app| {
         settings_scenes::limits(app, true, 86)
     }),
+    ("plan", |app| turns_scenes::plan(app, false)),
+    ("plan-dark", |app| turns_scenes::plan(app, true)),
+    ("plan-menu", turns_scenes::plan_menu),
+    ("plan-save", turns_scenes::plan_save),
     ("panel", |app| panel(app, false)),
     ("panel-dark", |app| panel(app, true)),
+    ("terminal", |app| terminal_scenes::terminal(app, false)),
+    ("terminal-dark", |app| terminal_scenes::terminal(app, true)),
     ("diff", |app| diff(app, false, diff_scenes::opened)),
     ("diff-dark", |app| diff(app, true, diff_scenes::opened)),
     ("diff-split", |app| diff(app, false, diff_scenes::split)),
+    ("diff-tree", |app| diff(app, false, diff_scenes::tree)),
+    ("diff-base", |app| diff(app, false, diff_scenes::base)),
+    ("diff-base-dark", |app| diff(app, true, diff_scenes::base)),
+    ("diff-tree-dark", |app| diff(app, true, diff_scenes::tree)),
+    ("diff-scopes", |app| diff(app, false, diff_scenes::scopes)),
+    ("diff-scopes-dark", |app| {
+        diff(app, true, diff_scenes::scopes)
+    }),
+    ("diff-more", |app| diff(app, false, diff_scenes::more)),
+    ("diff-more-dark", |app| diff(app, true, diff_scenes::more)),
     ("tools", |app| {
         let mut items = work("r1");
         items.push(answer(
@@ -105,6 +125,13 @@ pub const ALL: &[(&str, Scene)] = &[
     ("skills", |app| mentions(app, false, "$")),
     ("attached", |app| attached(app, false)),
     ("attached-dark", |app| attached(app, true)),
+    ("add-project", |app| adding_project(app, false, None)),
+    ("add-folder", |app| {
+        adding_project(app, false, Some(Step::Folder));
+    }),
+    ("add-folder-dark", |app| {
+        adding_project(app, true, Some(Step::Folder));
+    }),
     ("actions", |app| actions(app, false)),
     ("streaming", |app| streaming(app, false)),
     ("streaming-dark", |app| streaming(app, true)),
@@ -167,7 +194,7 @@ fn live(app: &mut App) {
     }
 }
 
-fn show(app: &mut App, dark: bool, thread: ThreadView) {
+pub(crate) fn show(app: &mut App, dark: bool, thread: ThreadView) {
     app.dark = Some(dark);
     app.now = NOW;
     let running = { thread.runs.last() }.is_some_and(|run| run.status == RunStatus::Running);
@@ -275,7 +302,7 @@ fn shell(first: ThreadState) -> ShellView {
     }
 }
 
-fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> ThreadView {
+pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> ThreadView {
     ThreadView {
         context: Some(ContextUsage {
             used_tokens: 61_000,
@@ -300,7 +327,7 @@ fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> ThreadView {
     }
 }
 
-fn item(id: &str, run: &str, status: Status, kind: Kind) -> Arc<Item> {
+pub(crate) fn item(id: &str, run: &str, status: Status, kind: Kind) -> Arc<Item> {
     Arc::new(Item {
         id: id.into(),
         run: Some(run.into()),
@@ -311,7 +338,7 @@ fn item(id: &str, run: &str, status: Status, kind: Kind) -> Arc<Item> {
     })
 }
 
-fn user(id: &str, run: &str, text: &str) -> Arc<Item> {
+pub(crate) fn user(id: &str, run: &str, text: &str) -> Arc<Item> {
     let kind = Kind::User {
         text: text.into(),
         attachments: Vec::new(),
@@ -321,7 +348,7 @@ fn user(id: &str, run: &str, text: &str) -> Arc<Item> {
     item(id, run, Status::Done, kind)
 }
 
-fn answer(id: &str, run: &str, text: &str) -> Arc<Item> {
+pub(crate) fn answer(id: &str, run: &str, text: &str) -> Arc<Item> {
     let kind = Kind::Assistant {
         text: text.into(),
         streaming: false,
@@ -508,6 +535,49 @@ fn mentions(app: &mut App, dark: bool, written: &str) {
     }
 }
 
+/// The dialog that adds a project: where from, or a folder being browsed.
+fn adding_project(app: &mut App, dark: bool, source: Option<Step>) {
+    tools(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    main.open_add_project();
+    let Some(source) = source else {
+        return;
+    };
+    main.choose_source(source);
+    let entry =
+        |name: &str| serde_json::json!({"name": name, "fullPath": format!("/home/k/{name}")});
+    let names = ["lighthouse", "lantern", "notes", "tide-tables", "work"];
+    let entries: Vec<_> = names.into_iter().map(entry).collect();
+    answer_call(
+        main,
+        "filesystem.browse",
+        serde_json::json!({"parentPath": "/home/k", "entries": entries}),
+    );
+    main.add_project_key(&KeyEvent::from(Key::Down), NOW);
+}
+
+/// Makes the pixels that were asked for, as the thread beside the window would.
+fn answer_pictures(main: &mut Main) {
+    let Server::Scripted(actions) = &main.server else {
+        return;
+    };
+    let wanted = actions.iter().filter_map(|action| match action {
+        Action::Fetch {
+            number,
+            source: Source::File(bytes),
+            decode,
+        } => Some((*number, Arc::clone(bytes), *decode)),
+        _ => None,
+    });
+    for (number, bytes, decode) in wanted.collect::<Vec<_>>() {
+        let decoded = decode(&bytes);
+        let file = Ok(attached::File { bytes, decoded });
+        main.heard(Event::Fetched { number, file });
+    }
+}
+
 /// Two pictures and three files: one stored, one under way, one the server refused.
 fn attached(app: &mut App, dark: bool) {
     tools(app, dark);
@@ -519,6 +589,7 @@ fn attached(app: &mut App, dark: bool) {
             main.attach(picture);
         }
     }
+    answer_pictures(main);
     main.attach_file("signal-log.csv", vec![b'x'; 18_432]);
     answer_call(
         main,
