@@ -3,6 +3,7 @@
 
 mod access;
 mod html;
+mod secret;
 mod tasks;
 
 use std::sync::Arc;
@@ -15,6 +16,7 @@ use tokio::sync::OnceCell;
 use self::access::Services;
 use self::tasks::{Task, TaskTool};
 use crate::catalogue::DEFINITIONS;
+use crate::secrets::Secrets;
 use crate::tool::{ToolCall, ToolError, ToolOutput, add_tool};
 
 /// The tools that act on this server's threads. Those of a service nobody
@@ -47,6 +49,12 @@ impl Feature for AgentToolsFeature {
             };
             add_tool(app, name, tool);
         }
+
+        let request_secret = secret::RequestSecret {
+            services: Arc::clone(&services),
+            secrets: app.wants::<Secrets>(),
+        };
+        add_tool(app, "request_secret", request_secret);
 
         add_tool(app, "html_render", html::Render(Arc::clone(&services)));
         add_tool(app, "html_preview", html::Preview(Arc::clone(&services)));

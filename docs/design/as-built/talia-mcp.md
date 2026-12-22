@@ -12,11 +12,12 @@ The server's own MCP server, `t3-code`: every session of an agent gets it.
 | Tools | State |
 | --- | --- |
 | `send_to_user` | works |
+| `request_secret` | works: card, one-use `secretRef`, `delivery: "file"`, `fields`, pasted `value` |
 | `html_render` | works; no `heights`, as upstream without a browser |
 | `html_preview` | checks the page, then answers as upstream does where there can be no browser |
 | `delegate_task`, `task_status`, `task_cancel` | work once something provides `talia_kernel::DelegatedTasks` (`talia-cmd-delegation`); until then not listed |
 | `tool_search`, `tool_call` | work, for agents that defer tools |
-| the other 94 | not built, not listed |
+| the other 93 | not built, not listed |
 
 ## The instructions
 
@@ -28,18 +29,26 @@ The text agents get about these tools is upstream's (`talia-claude`'s `data/mcp-
 
 `html_preview` says "not available on <platform>: Chrome for Testing has no headless shell for it". That is what upstream says with no browser build, and it is not literally true on linux-x64. A browser needs to be added here.
 
+## Secrets
+
+`secrets/` is upstream's `secrets/SecretRequests.ts`, and `McpFeature` brings all of it: the service `Secrets`, the command `secret_request.record` (the card), the methods `secrets.answerRequest` and `secrets.storePasted`, the `pastedSecretFiles` flag and the hourly sweep. A value goes from its payload into `<state>/secrets` (under an HMAC ref, 24 hours) or into an owner-only file under `secrets/files`; the command and the events have no field for it, and no error or log line quotes it or a payload that did not decode.
+
+- `Secrets::consume(ref, project)` is how another part of the server takes a `secretRef`. **Nothing does yet**: the tools upstream gives refs to are not built, so only `delivery: "file"` and a pasted `value` are of use to an agent.
+- No secret provider is built: the `reference` flags are not advertised, and a `reference` answer is "unreadable".
+- A card closed by a steer: upstream waits up to 500 ms for the steer to reach the provider; here the call always waits 500 ms.
+- As upstream, a pasted `value` is in the thread's timeline as an argument of the agent's own tool call (written by the provider's adapter, not by this crate).
+
 ## The port for delegated tasks
 
 `DelegatedTasks` has one method per tool. talia-mcp has already refused arguments that do not fit the schema, dropped those that were `null`, and checked that the caller's agent still works (`actsAsCaller`). `AgentCaller` carries what `McpInvocationScope` does: thread, instance, `request_namespace` (the start of ids made from a `clientRequestId`), `may_orchestrate` and `environment_id`. The service checks `may_orchestrate`. It may return the fields in any order: `tools::output` puts them into the order of the output schema, as Effect does.
 
 ## Proof
 
-`tests/upstream/record.sh` runs upstream's own endpoint in a private worktree and records `tests/fixtures/`: requests and answers on the wire, the lists of six kinds of caller, and 2,593 argument sets with upstream's refusals. For the HTML tools it records what upstream makes of some 130 pages and paths (`html_pages.json`, compared by `page::tests`) and 32 calls (`wire/html-tools.json`, compared by `it::html`). `it::tools` runs this crate's tools over rows that upstream wrote (`talia-shell`'s fixture) with a fake task service. The texts of its two refusals were read in `threadAccess.ts`, not recorded.
+`tests/upstream/record.sh` runs upstream's own endpoint in a private worktree and records `tests/fixtures/`: requests and answers on the wire, the lists of six kinds of caller, and 2,593 argument sets with upstream's refusals. For the HTML tools it records what upstream makes of some 130 pages and paths (`html_pages.json`, compared by `page::tests`) and 32 calls (`wire/html-tools.json`, compared by `it::html`). For `request_secret`, `TaliaMcpSecrets.test.ts` runs upstream's real orchestrator, secret store and `SecretRequests` with a fixed salt and records 28 calls with their answers, files and stored events (`wire/secret-tools.json`); `it::secrets` does the same over the real log and engine and compares all of it, and checks that no value is in the database, an answer or the log. `it::tools` runs this crate's tools over rows that upstream wrote (`talia-shell`'s fixture) with a fake task service. The texts of its two refusals were read in `threadAccess.ts`, not recorded.
 
 ## Missing
 
 - `t3_background_wait`: needs a method on the live session (`SessionRuntime`, talia-claude and `talia-sessions`' `exposed.rs`) for `awaitBackgroundTasks`, and the hold on the turn.
-- `request_secret`: needs the `SecretRequests` service.
 - A headless browser: `html_preview` has no screenshot and pages have no measured heights.
 - `recordHtmlRender`, which the adapters for OpenCode and ACP agents need (their results lose `structuredContent`).
 - The `t3_thread_*` tools. Uncompiled drafts of `t3_thread_list` and `t3_thread_read` are on the local branch `wip/talia-mcp-thread-tools`.
@@ -47,12 +56,13 @@ The text agents get about these tools is upstream's (`talia-claude`'s `data/mcp-
 - Clients from outside a thread and OAuth; the gateway for other MCP servers (`routeThroughGateway`); the methods for events and skills; variables looked up in a login shell; the report of the user's servers that failed to start.
 - The Stop hook that lets a turn end while a delegated task will still wake the thread.
 - Forge detection: tools for forges count as listed for every project, as upstream does while it does not know.
-- 443 of the 2,593 argument sets are refused in other words than upstream's (`KNOWN` in `arguments.rs`): the unions with a tag. They are refused all the same.
+- 418 of the 2,593 argument sets are refused in other words than upstream's (`KNOWN` in `arguments.rs`): the unions with a tag. They are refused all the same.
 - `tool_call` under `2026-07-28` is not recorded.
 
 ## What surprised
 
 - Upstream refuses a call to a tool the caller is not listed exactly like one that does not exist.
 - A caller counts as working while a subagent of it still runs in the background, also without an active run.
+- Upstream's decoder checks more than the advertised schema says (a URL, a pattern, unique names, the length of a `clientRequestId`); `arguments.rs` has those of `request_secret`, and the length for every tool.
 - `html_preview` fails in a shape of its own, also for arguments that do not fit: a result with `_tag: "AiError"`, not a `-32602` error.
 - `regress` looks for `[\s\S]*?` to the end of the text at every attempt, which made a large page quadratic. The patterns say `(?:\s|\S)*?`.

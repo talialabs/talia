@@ -4,6 +4,8 @@
 //! It works from the schema agents are shown and the two lists `record.sh`
 //! adds to it. What concerns several arguments at once is the tool's to check.
 
+use std::collections::BTreeSet;
+
 use serde_json::{Map, Value};
 use talia_prims::js;
 
@@ -12,6 +14,8 @@ use crate::catalogue::Definition;
 const MAX_NAMED: usize = 5;
 const MAX_NAME_CHARS: usize = 64;
 const MAX_SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
+/// `OrchestratorMcpClientRequestId`.
+const MAX_REQUEST_ID: usize = 256;
 
 impl Definition {
     /// The arguments the tool sees, or why it is not called.
@@ -37,6 +41,21 @@ impl Definition {
             Err(check.problems.join("\n"))
         }
     }
+}
+
+fn is_field_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    chars.next().is_some_and(|c| c.is_ascii_alphabetic())
+        && name.len() <= 32
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// A web page a secret card may open (`secretRequestPageUrl`).
+fn is_page(url: &str) -> bool {
+    url::Url::parse(url).is_ok_and(|url| {
+        matches!(url.scheme(), "http" | "https")
+            && url.host_str().is_some_and(|host| !host.is_empty())
+    })
 }
 
 fn quoted(name: &str) -> String {
@@ -231,6 +250,7 @@ impl Check<'_> {
         match value {
             Value::String(text) => {
                 self.text(schema, &text, at, kind);
+                self.unsaid(&text, at, kind);
                 Value::String(text)
             }
             Value::Number(number) => {
@@ -239,17 +259,22 @@ impl Check<'_> {
             }
             Value::Array(items) => {
                 self.length(schema, "Items", items.len(), at);
-                let kind = format!("{kind}[]");
+                let before = self.problems.len();
+                let item_kind = format!("{kind}[]");
                 let items = items.into_iter().enumerate().map(|(index, item)| {
                     self.value(
                         &schema["items"],
                         item,
                         false,
                         &format!("{at}[{index}]"),
-                        &kind,
+                        &item_kind,
                     )
                 });
-                Value::Array(items.collect())
+                let items: Vec<Value> = items.collect();
+                if self.problems.len() == before {
+                    self.unique_names(&items, at, kind);
+                }
+                Value::Array(items)
             }
             Value::Object(object) => Value::Object(self.object(schema, object, at, kind)),
             value => value,
@@ -269,6 +294,46 @@ impl Check<'_> {
             self.expected("a string with no leading or trailing whitespace", at);
         }
         self.length(schema, "Length", js::utf16_len(text), at);
+    }
+
+    /// What upstream's decoder checks of a text and its advertised schema
+    /// does not say.
+    fn unsaid(&mut self, text: &str, at: &str, kind: &str) {
+        // A pasted secret is kept as it is.
+        if self.definition.name == "request_secret" && kind == r#"["value"]"# && text.is_empty() {
+            self.expected("a non-empty string", at);
+        }
+        let text = js::trim(text);
+        if kind == r#"["clientRequestId"]"# && js::utf16_len(text) > MAX_REQUEST_ID {
+            self.expected("a value with a length of at most 256", at);
+        }
+        if self.definition.name != "request_secret" {
+            return;
+        }
+        match kind {
+            r#"["url"]"# if !is_page(text) => {
+                self.expected("an http(s) URL", at);
+            }
+            r#"["fields"][]["name"]"# if !is_field_name(text) => {
+                self.expected(
+                    "a string matching the RegExp ^[A-Za-z][A-Za-z0-9_]{0,31}$",
+                    at,
+                );
+            }
+            _ => {}
+        }
+    }
+
+    fn unique_names(&mut self, items: &[Value], at: &str, kind: &str) {
+        if self.definition.name != "request_secret" || kind != r#"["fields"]"# {
+            return;
+        }
+        let names = items.iter().filter_map(|item| item["name"].as_str());
+        let distinct: BTreeSet<&str> = names.map(js::trim).collect();
+        if distinct.len() != items.len() {
+            self.problems
+                .push(format!("Field names must be unique.\n  at {at}"));
+        }
     }
 
     fn length(&mut self, schema: &Value, of: &str, length: usize, at: &str) {
