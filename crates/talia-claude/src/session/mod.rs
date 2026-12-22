@@ -91,6 +91,9 @@ struct State {
     availability: Option<(Option<String>, Availability)>,
     /// Who waits for a person, in the order in which they asked.
     requests: IndexMap<RuntimeRequestId, (permissions::Card, permissions::Pending)>,
+    /// MCP servers' questions the user allowed for the session, by server and
+    /// message.
+    allowed_servers: HashSet<(String, String)>,
     /// Calls that are being moved to the background for a steer.
     moving: HashSet<String>,
     /// What running commands print, by the node of the call.
@@ -171,6 +174,7 @@ pub(crate) fn open(
             missing: HashSet::new(),
             availability: None,
             requests: IndexMap::new(),
+            allowed_servers: HashSet::new(),
             moving: HashSet::new(),
             tails: HashMap::new(),
         }),
@@ -320,6 +324,7 @@ impl Shared {
                     driver: self.adapter.driver.clone(),
                     detail,
                     notification,
+                    current: Arc::new(|| true),
                     retire: Arc::new(move || {
                         if let Some(shared) = shared.upgrade() {
                             shared.update(|state, now| {

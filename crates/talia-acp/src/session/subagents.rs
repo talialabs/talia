@@ -1,8 +1,6 @@
 //! The subagents an agent starts: the records beside the turn that started them
 //! (`emitSubagent`, and what `finalizeTurn` does with them).
 
-use std::collections::HashSet;
-
 use serde_json::{Value, json};
 use talia_model::*;
 
@@ -11,7 +9,7 @@ use super::turn::{Ending, Turn};
 use crate::flavor::{SubagentReport, SubagentStatus};
 use crate::model::CallStatus;
 
-/// A subagent of the running turn.
+/// A subagent of the running turn, or one that sleeps between turns.
 #[derive(Debug, Clone)]
 pub(crate) struct Subagent {
     /// What is known of it: the prompt and title it started with, the rest as
@@ -21,6 +19,40 @@ pub(crate) struct Subagent {
     ordinal: i64,
     provider_thread: Option<ProviderThreadId>,
     started: Timestamp,
+    /// Idle, and waiting to be woken.
+    pub parked: bool,
+    /// Counts the times it was taken up again.
+    pub epoch: u32,
+    /// The sessions of its call's workers, where they were learnt.
+    pub workers: Option<Vec<String>>,
+    /// The subagent as it was last written.
+    record: Value,
+}
+
+impl Subagent {
+    pub fn status(&self) -> SubagentStatus {
+        self.report.status
+    }
+
+    pub fn session(&self) -> Option<&str> {
+        self.report.session.as_deref()
+    }
+
+    /// Says that it sleeps or no longer does. The run that started it may be
+    /// over, so the record stands for itself (`setSubagentParked`).
+    pub fn park(&mut self, emit: &mut Emit<'_>, parked: bool) {
+        self.parked = parked;
+        let Value::Object(record) = &mut self.record else {
+            return;
+        };
+        if parked {
+            record.insert("parked".to_owned(), json!(true));
+        } else {
+            record.shift_remove("parked");
+        }
+        record.insert("updatedAt".to_owned(), json!(emit.now));
+        emit.session_subagent(self.record.clone());
+    }
 }
 
 /// `acpSubagentStatusIsTerminal`
@@ -33,7 +65,17 @@ fn is_over(status: SubagentStatus) -> bool {
 
 impl Turn {
     /// Takes in what a tool call says about a subagent.
-    pub fn subagent(&mut self, emit: &mut Emit<'_>, mut report: SubagentReport) {
+    pub fn subagent(&mut self, emit: &mut Emit<'_>, report: SubagentReport) {
+        self.subagent_parked(emit, report, false);
+    }
+
+    /// The same, saying whether an idle subagent waits to be woken.
+    pub fn subagent_parked(
+        &mut self,
+        emit: &mut Emit<'_>,
+        mut report: SubagentReport,
+        parked: bool,
+    ) {
         // Some agents answer Stop by failing what was running.
         if self.interrupted && report.status == SubagentStatus::Failed {
             report.status = SubagentStatus::Interrupted;
@@ -50,7 +92,8 @@ impl Turn {
         let (mut subagent, is_new) = match known.cloned() {
             Some(mut known) => {
                 let over = is_over(report.status);
-                if is_over(known.report.status) && (!over || known.report.status == report.status) {
+                let same = known.report.status == report.status && known.parked == parked;
+                if is_over(known.report.status) && (!over || same) {
                     return;
                 }
                 known.report.status = report.status;
@@ -78,6 +121,10 @@ impl Turn {
                     ordinal: self.ordinal(&report.task),
                     provider_thread: None,
                     started: emit.now,
+                    parked: false,
+                    epoch: 0,
+                    workers: None,
+                    record: Value::Null,
                 };
                 (subagent, true)
             }
@@ -92,9 +139,66 @@ impl Turn {
             subagent.provider_thread = Some(self.subagent_session(emit, &subagent, &session));
             subagent.report.session = Some(session);
         }
-        self.subagent_records(emit, &subagent);
+        subagent.parked = parked && subagent.report.status == SubagentStatus::Idle;
+        self.keep_subagent(emit, subagent);
+    }
+
+    fn keep_subagent(&mut self, emit: &mut Emit<'_>, mut subagent: Subagent) {
+        subagent.record = self.subagent_records(emit, &subagent);
         self.subagents
             .insert(subagent.report.task.clone(), subagent);
+    }
+
+    /// Takes a subagent that slept up again in this turn.
+    pub fn resume_subagent(&mut self, emit: &mut Emit<'_>, mut subagent: Subagent) {
+        subagent.ordinal = self.ordinal(&subagent.report.task);
+        subagent.epoch += 1;
+        subagent.parked = false;
+        subagent.report.status = SubagentStatus::Running;
+        subagent.report.result = None;
+        // A settled thread is unsettled only by work that began after it settled.
+        subagent.started = emit.now;
+        self.keep_subagent(emit, subagent);
+    }
+
+    pub fn knows_subagent(&self, task: &str, session: &str) -> bool {
+        self.subagents.contains_key(task) || self.has_subagent_session(session)
+    }
+
+    pub fn has_subagent_session(&self, session: &str) -> bool {
+        self.subagents
+            .values()
+            .any(|known| known.report.session.as_deref() == Some(session))
+    }
+
+    pub fn has_working_subagents(&self) -> bool {
+        self.subagents
+            .values()
+            .any(|subagent| !is_over(subagent.report.status))
+    }
+
+    /// `canIdleOutlivingSubagent`: it runs and the call that launched it is over.
+    pub fn can_idle(&self, task: &str, status: SubagentStatus, allow_idle: bool) -> bool {
+        allow_idle
+            && status == SubagentStatus::Running
+            && self.tools.get(task).is_none_or(|call| {
+                matches!(
+                    call.status,
+                    Some(CallStatus::Completed | CallStatus::Failed)
+                )
+            })
+    }
+
+    pub fn idle_subagent(&mut self, emit: &mut Emit<'_>, task: &str, parked: bool) {
+        let Some(known) = self.subagents.get(task) else {
+            return;
+        };
+        let report = SubagentReport {
+            status: SubagentStatus::Idle,
+            result: None,
+            ..known.report.clone()
+        };
+        self.subagent_parked(emit, report, parked);
     }
 
     /// The thread the subagent's words are read in, with the task it was given.
@@ -215,8 +319,9 @@ impl Turn {
         id
     }
 
-    /// The subagent as it now is: in the turn, and in its own thread.
-    fn subagent_records(&self, emit: &mut Emit<'_>, subagent: &Subagent) {
+    /// The subagent as it now is: in the turn, and in its own thread. Returns
+    /// the record of the subagent itself.
+    fn subagent_records(&self, emit: &mut Emit<'_>, subagent: &Subagent) -> Value {
         let report = &subagent.report;
         let status = report.status;
         let now = emit.now;
@@ -226,7 +331,7 @@ impl Turn {
         let turn = &self.input;
         let selection = &turn.model_selection;
         let driver = &emit.names.driver;
-        let task = json!({
+        let mut task = json!({
             "id": node,
             "threadId": turn.thread_id,
             "runId": turn.run_id,
@@ -247,6 +352,9 @@ impl Turn {
             "completedAt": completed,
             "updatedAt": now,
         });
+        if subagent.parked {
+            task["parked"] = json!(true);
+        }
         let in_turn = json!({
             "id": node,
             "threadId": turn.thread_id,
@@ -307,9 +415,10 @@ impl Turn {
             "result": report.result,
         });
         emit.node(in_turn);
-        emit.subagent(task);
+        emit.subagent(task.clone());
         emit.node(own);
         emit.item(item);
+        task
     }
 
     /// Nothing is left to say that a subagent is working once the turn that
@@ -323,21 +432,6 @@ impl Turn {
         };
         let working = [SubagentStatus::Pending, SubagentStatus::Running];
         self.restate(emit, status, |_, known| working.contains(&known));
-    }
-
-    /// A reply is over: a subagent whose launch is over too is idle
-    /// (`canIdleOutlivingSubagent`). Upstream leaves those running that `agy`'s
-    /// files still show at work; talia does not read them for this yet.
-    pub fn idle_subagents(&mut self, emit: &mut Emit<'_>) {
-        let launching: HashSet<String> = self
-            .tools
-            .values()
-            .filter(|call| !call.status.is_some_and(CallStatus::is_terminal))
-            .map(|call| call.id.clone())
-            .collect();
-        self.restate(emit, SubagentStatus::Idle, |task, known| {
-            known == SubagentStatus::Running && !launching.contains(task)
-        });
     }
 
     /// Gives the subagents that `which` picks a state of its own word.

@@ -5,7 +5,9 @@
 //! [`Shared::update`], which sends the events in the order they arose and then
 //! does what they ask for.
 
+mod fork;
 mod requests;
+mod rollback;
 mod runtime;
 mod stop;
 mod threads;
@@ -50,6 +52,9 @@ enum Failed {
     Adapter(Box<AdapterError>),
     #[error(transparent)]
     Home(#[from] crate::home::HomeError),
+    /// Found here, or in what Codex answered.
+    #[error("{0}")]
+    Refused(String),
     #[error("Codex app-server was retired and accepts no new work.")]
     Retired,
     #[error("Codex app-server did not answer {0} within 2 minutes.")]
@@ -341,6 +346,7 @@ impl Shared {
                 driver: self.adapter.driver.clone(),
                 detail: Some(detail),
                 notification,
+                current: Arc::new(|| true),
                 retire: Arc::new(|| {}),
             }),
             Action::SettleCommands {

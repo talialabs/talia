@@ -111,6 +111,11 @@ impl Started {
     }
 
     fn offer(&self, detail: Option<&str>, notification: Option<Value>) {
+        self.offer_as(detail, notification, true);
+    }
+
+    /// `current` says whether the request still stands.
+    fn offer_as(&self, detail: Option<&str>, notification: Option<Value>, current: bool) {
         let retired = Arc::clone(&self.retired);
         self.requests.offer(ContinuationRequest {
             thread_id: id("thread:1"),
@@ -118,6 +123,7 @@ impl Started {
             driver: id("claudeAgent"),
             detail: detail.map(str::to_owned),
             notification: notification.map(|it| Box::new(read(&it))),
+            current: Arc::new(move || current),
             retire: Arc::new(move || {
                 retired.fetch_add(1, Ordering::SeqCst);
             }),
@@ -152,6 +158,22 @@ fn world(thread: Value, change: impl FnOnce(&mut Scenario)) -> Arc<World> {
     let mut scenario = recording.scenarios.into_iter().next().expect("as recorded");
     change(&mut scenario);
     World::new(&whole, scenario)
+}
+
+#[tokio::test]
+async fn a_request_that_no_longer_stands_gets_no_run() {
+    let accepts = Arc::new(Accepts::default());
+    let started = Started::new(Services {
+        dispatcher: Need::ready(accepts.clone()),
+        ..world(json!({}), |_| {}).services()
+    });
+    // The user stopped the work between the request and its turn.
+    started.offer_as(Some("It is built"), None, false);
+    started.retired(1).await;
+    started.offer(Some("It is done"), None);
+    let sent = accepts.commands(1).await;
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["text"], "It is done");
 }
 
 #[tokio::test]

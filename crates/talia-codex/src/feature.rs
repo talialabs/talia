@@ -6,7 +6,9 @@ use std::sync::{Arc, OnceLock};
 
 use serde_json::Value;
 use talia_app::{Feature, Need, Registry, ServerOptions, Want};
-use talia_kernel::{Cause, DriverFactory, DriverList, Env, ProviderStatus, RateLimitReports};
+use talia_kernel::{
+    Cause, DriverFactory, DriverList, Env, ImportedWork, ProviderStatus, RateLimitReports,
+};
 use talia_model::ProviderInstanceId;
 use talia_provider::{Continuations, McpSessions, ProviderAdapter};
 
@@ -28,6 +30,7 @@ impl Feature for CodexFeature {
             mcp: app.wants::<McpSessions>(),
             continuations: app.wants::<Continuations>(),
             rate_limits: app.wants::<dyn RateLimitReports>(),
+            imported: app.wants::<dyn ImportedWork>(),
             factory: OnceLock::new(),
         };
         app.slot::<DriverList>().0.push(Arc::new(driver));
@@ -40,6 +43,7 @@ struct Driver {
     mcp: Want<McpSessions>,
     continuations: Want<Continuations>,
     rate_limits: Want<dyn RateLimitReports>,
+    imported: Want<dyn ImportedWork>,
     factory: OnceLock<CodexFactory>,
 }
 
@@ -54,6 +58,7 @@ impl Driver {
                 mcp: self.mcp.get().cloned().unwrap_or_default(),
                 continuations: self.continuations.get().cloned().unwrap_or_default(),
                 rate_limits: self.rate_limits.get().cloned(),
+                imported: self.imported.get().cloned(),
                 spawn: Arc::new(talia_codex_client::spawn),
             })
         })
