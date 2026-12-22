@@ -77,6 +77,8 @@ pub struct ShellSnapshot {
 pub struct Project {
     pub id: String,
     pub title: String,
+    #[serde(default)]
+    pub workspace_root: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -111,6 +113,13 @@ pub struct Thread {
 pub struct ModelSelection {
     pub instance_id: String,
     pub model: String,
+    pub options: Vec<OptionValue>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct OptionValue {
+    pub id: String,
+    pub value: serde_json::Value,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -156,11 +165,23 @@ pub struct ThreadSnapshot {
 pub struct Projection {
     pub runs: Vec<Run>,
     #[serde(default)]
+    pub messages: Vec<Sent>,
+    #[serde(default)]
     pub attempts: Vec<Attempt>,
     pub turn_items: Vec<TurnItem>,
     pub visible_turn_items: Vec<VisibleItem>,
     #[serde(default)]
     pub runtime_requests: Vec<RuntimeRequest>,
+}
+
+/// A message of the conversation, as far as the queue needs it.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Sent {
+    pub id: String,
+    pub role: String,
+    pub text: String,
+    pub attachments: Vec<serde::de::IgnoredAny>,
 }
 
 /// Something the agent waits for: an approval or an answer.
@@ -239,6 +260,7 @@ pub enum DeltaTarget {
 pub struct Run {
     pub id: String,
     pub status: String,
+    pub user_message_id: Option<String>,
     pub requested_at: Option<String>,
     pub started_at: Option<String>,
     pub completed_at: Option<String>,

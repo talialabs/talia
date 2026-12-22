@@ -19,6 +19,7 @@ use tokio::time::Instant;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
 use tokio_tungstenite::tungstenite::{Error as SocketError, Message as Frame};
 
+use crate::catalog::{self, Branch, Catalog};
 use crate::commands;
 use crate::connection::{self, Effect, State, step};
 use crate::http::{self, HttpError, PROTOCOL};
@@ -47,6 +48,14 @@ pub enum Action {
     Open(Option<String>),
     /// Sends a message to a thread.
     Send { thread: String, message: Outgoing },
+    /// Lists the branches of a folder.
+    Branches { cwd: String },
+    /// Checks a branch out in the thread's folder.
+    Switch {
+        thread: String,
+        cwd: String,
+        branch: String,
+    },
     /// Takes a queued message away, or puts it into the turn `into`.
     Queued {
         thread: String,
@@ -109,6 +118,10 @@ pub struct View {
     pub thread: Option<Arc<ThreadView>>,
     /// Of the rows that are open, by item.
     pub details: Arc<HashMap<String, Arc<Detail>>>,
+    /// What a message can be run with.
+    pub catalog: Arc<Catalog>,
+    /// The branches last asked for, and of which folder.
+    pub branches: Arc<(String, Vec<Branch>)>,
 }
 
 pub struct Client {
@@ -137,6 +150,8 @@ impl Client {
             shell: Arc::default(),
             thread: None,
             details: Arc::default(),
+            catalog: Arc::default(),
+            branches: Arc::default(),
         });
         let (outbox, events) = mpsc::unbounded_channel();
         let worker = Worker {
@@ -209,8 +224,23 @@ struct Command {
     origin: Origin,
 }
 
+enum Followup {
+    Message(Box<Sending>),
+    /// The thread and its new branch.
+    Branch(String, String),
+}
+
 /// What a command was for, to say when it did not work.
 enum Origin {
+    Config,
+    Branches {
+        cwd: String,
+    },
+    /// The folder was switched; the thread is told next.
+    Switch {
+        thread: String,
+        branch: String,
+    },
     /// A step of sending a message.
     Message(Box<Sending>),
     /// An answer to an approval or a question.
@@ -304,7 +334,11 @@ impl Worker {
                         self.open(thread);
                     }
                     Action::Send { thread, message } => self.not_sent(thread, message, "Not connected."),
-                    Action::Stop { .. } | Action::Queued { .. } | Action::LoadOlder => {
+                    Action::Branches { .. } => {}
+                    Action::Stop { .. }
+                    | Action::Queued { .. }
+                    | Action::Switch { .. }
+                    | Action::LoadOlder => {
                         self.fail("Not connected.");
                     }
                     Action::Details { item, open } => self.want(item, open),
@@ -338,6 +372,8 @@ impl Worker {
                     Action::Send { thread, message } => self.not_sent(thread, message, "Not connected."),
                     Action::Stop { .. }
                     | Action::Queued { .. }
+                    | Action::Branches { .. }
+                    | Action::Switch { .. }
                     | Action::LoadOlder
                     | Action::RetryNow => {}
                     Action::Details { item, open } => self.want(item, open),
@@ -458,6 +494,13 @@ impl Worker {
         for command in &mut self.commands {
             command.send(link).await?;
         }
+        // Again for every connection: the server may be another version of itself.
+        let asked = |command: &Command| matches!(command.origin, Origin::Config);
+        if !self.commands.iter().any(asked) {
+            let origin = Origin::Config;
+            self.call(link, "server.getConfig", json!({}), origin)
+                .await?;
+        }
         Ok(())
     }
 
@@ -576,36 +619,52 @@ impl Worker {
                     return self.ask_details(link).await;
                 }
                 match self.answered(id, result) {
-                    Some(sending) => self.step(link, sending).await,
+                    Some(Followup::Message(sending)) => self.step(link, sending).await,
+                    Some(Followup::Branch(thread, branch)) => {
+                        let id = commands::id("command", random());
+                        let payload = commands::branch(&id, &thread, &branch);
+                        self.command(link, payload, Origin::Other).await
+                    }
                     None => Ok(()),
                 }
             }
         }
     }
 
-    /// Returns a message that has a step left to take.
+    /// Returns what there is left to do.
     fn answered(
         &mut self,
         id: RequestId,
         result: Result<Option<Box<RawValue>>, Refusal>,
-    ) -> Option<Box<Sending>> {
+    ) -> Option<Followup> {
         let index = self
             .commands
             .iter()
             .position(|command| command.request == Some(id))?;
         let command = self.commands.remove(index);
-        match result {
+        let value = match result {
             Err(refusal) => {
                 self.unsent(command.origin, &refusal.text);
+                return None;
+            }
+            Ok(value) => value.and_then(|value| serde_json::from_str::<Value>(value.get()).ok()),
+        };
+        match command.origin {
+            Origin::Message(mut sending) => {
+                sending.goes_on(value).then_some(Followup::Message(sending))
+            }
+            Origin::Switch { thread, branch } => Some(Followup::Branch(thread, branch)),
+            Origin::Config => {
+                let catalog = Arc::new(Catalog::read(&value?));
+                self.publish(|view| view.catalog = catalog);
                 None
             }
-            Ok(value) => {
-                let Origin::Message(mut sending) = command.origin else {
-                    return None;
-                };
-                let value = value.and_then(|value| serde_json::from_str(value.get()).ok());
-                sending.goes_on(value).then_some(sending)
+            Origin::Branches { cwd } => {
+                let branches = Arc::new((cwd, catalog::branches(&value?)));
+                self.publish(|view| view.branches = branches);
+                None
             }
+            Origin::Request { .. } | Origin::Other => None,
         }
     }
 
@@ -622,7 +681,8 @@ impl Worker {
                 feedback,
                 reason: reason.to_owned(),
             }),
-            Origin::Other => self.fail(reason),
+            Origin::Other | Origin::Switch { .. } => self.fail(reason),
+            Origin::Config | Origin::Branches { .. } => {}
         }
     }
 
@@ -666,6 +726,20 @@ impl Worker {
                 let id = commands::id("command", random());
                 let sending = Sending::new(thread, message, id, running);
                 self.step(link, Box::new(sending)).await
+            }
+            Action::Branches { cwd } => {
+                let payload = json!({"cwd": cwd, "limit": 200});
+                let origin = Origin::Branches { cwd };
+                self.call(link, "vcs.listRefs", payload, origin).await
+            }
+            Action::Switch {
+                thread,
+                cwd,
+                branch,
+            } => {
+                let payload = json!({"cwd": cwd, "refName": branch});
+                let origin = Origin::Switch { thread, branch };
+                self.call(link, "vcs.switchRef", payload, origin).await
             }
             Action::Queued { thread, run, into } => {
                 let id = commands::id("command", random());

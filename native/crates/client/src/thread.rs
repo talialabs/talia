@@ -10,8 +10,8 @@ use crate::output::arguments;
 use crate::requests::{Approval, Asked, Decision, File, Reply, Waiting, given};
 use crate::time::{Millis, optional};
 use crate::wire::{
-    Attempt, DeltaTarget, HistoryPage, Run, RuntimeRequest, TextDelta, ThreadItem, ThreadSnapshot,
-    TurnItem, VisibleItem,
+    Attempt, DeltaTarget, HistoryPage, Run, RuntimeRequest, Sent, TextDelta, ThreadItem,
+    ThreadSnapshot, TurnItem, VisibleItem,
 };
 
 /// A thread as it is now. Everything that did not change since the last one is the same `Arc`.
@@ -481,6 +481,8 @@ pub struct ThreadFold {
     runs: Vec<Run>,
     attempts: Vec<Attempt>,
     requests: HashMap<String, RuntimeRequest>,
+    /// The user's messages: their text and how many pictures, by id.
+    said: HashMap<String, (String, usize)>,
     cursor: Option<String>,
     older: Older,
     problem: Option<String>,
@@ -494,6 +496,7 @@ impl ThreadFold {
             sequence: None,
             entries: Vec::new(),
             runs: Vec::new(),
+            said: HashMap::new(),
             attempts: Vec::new(),
             requests: HashMap::new(),
             cursor: None,
@@ -582,6 +585,10 @@ impl ThreadFold {
         self.sequence = Some(snapshot_sequence);
         self.problem = None;
         self.runs = projection.runs;
+        self.said.clear();
+        for message in projection.messages {
+            self.hear(message);
+        }
         self.attempts = projection.attempts;
         self.requests = projection
             .runtime_requests
@@ -735,6 +742,11 @@ impl ThreadFold {
                 }
                 Ok(true)
             }
+            "message.updated" => {
+                let message = read::<Sent>(payload)?;
+                self.hear(message);
+                Ok(true)
+            }
             "run-attempt.created" | "run-attempt.updated" => {
                 let attempt = read::<Attempt>(payload)?;
                 match self.attempts.iter().rposition(|old| old.id == attempt.id) {
@@ -864,22 +876,26 @@ impl ThreadFold {
             })
     }
 
+    /// What the user wrote for the runs that wait, as the web lists them.
     fn queued(&self) -> Arc<[Queued]> {
-        let message = |run: &str| {
-            let of_run =
-                |entry: &&Entry| entry.wire.queued && entry.wire.run.as_deref() == Some(run);
-            let item = self.entries.iter().find(of_run)?.item.as_ref()?;
-            let Kind::User { text, attachments } = &item.kind else {
-                return None;
-            };
+        let waiting = self.runs.iter().filter(|run| run.status == "queued");
+        let listed = waiting.filter_map(|run| {
+            let id = run.user_message_id.as_ref()?;
+            let (text, attachments) = self.said.get(id)?;
             Some(Queued {
-                run: run.to_owned(),
+                run: run.id.clone(),
                 text: text.clone(),
                 attachments: *attachments,
             })
-        };
-        let waiting = self.runs.iter().filter(|run| run.status == "queued");
-        waiting.filter_map(|run| message(&run.id)).collect()
+        });
+        listed.collect()
+    }
+
+    fn hear(&mut self, message: Sent) {
+        if message.role == "user" {
+            let said = (message.text, message.attachments.len());
+            self.said.insert(message.id, said);
+        }
     }
 
     #[must_use]

@@ -342,6 +342,8 @@ impl Main {
                 shell: Arc::default(),
                 thread: None,
                 details: Arc::default(),
+                catalog: Arc::default(),
+                branches: Arc::default(),
             },
             selected: None,
             rows: Vec::new(),
@@ -611,12 +613,14 @@ impl Main {
         for (request, _) in waiting {
             self.decide(&request, Decision::Decline);
         }
+        let row = self.view.shell.thread(&thread).cloned();
+        let (model, access) = self.field.changes(row.as_deref());
         let message = Outgoing {
             text,
             queue,
             pictures: self.field.take(&thread),
-            model: None,
-            access: None,
+            model,
+            access,
         };
         self.act(Action::Send { thread, message });
     }

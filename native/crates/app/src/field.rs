@@ -1,22 +1,67 @@
-//! What the message field holds besides its text, per thread: pictures, and the messages that wait.
+//! What the message field holds besides its text, per thread: pictures, what was chosen for the
+//! next message, and the messages that wait.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
 
+use talia_native_client::catalog::{self, Catalog};
 use talia_native_client::client::Action;
 use talia_native_client::send::{LARGEST_PICTURE, MOST_PICTURES, Picture};
+use talia_native_client::shell::{Access, ThreadRow};
+use talia_native_client::wire::ModelSelection;
 
 use crate::app::Main;
 
 pub const NOT_A_PICTURE: &str =
     "Only PNG, JPEG, GIF and WebP pictures up to 10 MB can be attached.";
 
+/// The list that is open under the field.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Menu {
+    Model,
+    Options,
+    Access,
+    Branch,
+}
+
+/// Goes with the next message; the thread then has it.
+#[derive(Default)]
+struct Chosen {
+    model: Option<ModelSelection>,
+    access: Option<&'static str>,
+}
+
 #[derive(Default)]
 pub struct Field {
     pictures: HashMap<String, Vec<Picture>>,
+    chosen: HashMap<String, Chosen>,
+    menu: Option<Menu>,
+}
+
+fn mode(access: Access) -> &'static str {
+    match access {
+        Access::Full => "full-access",
+        Access::Auto => "auto",
+        Access::Edits => "auto-accept-edits",
+        Access::Supervised => "approval-required",
+    }
 }
 
 impl Field {
+    /// What to send along: only what differs from what the thread has.
+    pub(crate) fn changes(
+        &mut self,
+        row: Option<&ThreadRow>,
+    ) -> (Option<serde_json::Value>, Option<&'static str>) {
+        let Some(row) = row else {
+            return (None, None);
+        };
+        let chosen = self.chosen.remove(&row.id).unwrap_or_default();
+        let model = chosen.model.filter(|model| *model != row.selection);
+        let access = chosen.access.filter(|access| *access != mode(row.access));
+        (model.as_ref().map(catalog::selection), access)
+    }
+
     pub(crate) fn take(&mut self, thread: &str) -> Vec<Picture> {
         self.pictures.remove(thread).unwrap_or_default()
     }
@@ -95,5 +140,97 @@ impl Main {
             into: into.filter(|_| steer),
         };
         self.act(action);
+    }
+
+    #[must_use]
+    pub fn catalog(&self) -> &Catalog {
+        &self.view.catalog
+    }
+
+    #[must_use]
+    pub fn menu(&self) -> Option<Menu> {
+        self.field.menu
+    }
+
+    /// Opens a list, or closes it if it is the one that is open.
+    pub fn open_menu(&mut self, menu: Menu) {
+        self.field.menu = (self.field.menu != Some(menu)).then_some(menu);
+        if self.field.menu == Some(Menu::Branch)
+            && let Some(cwd) = self.thread_row().map(|row| row.cwd.clone())
+        {
+            self.act(Action::Branches { cwd });
+        }
+    }
+
+    pub fn close_menu(&mut self) {
+        self.field.menu = None;
+    }
+
+    /// The model and options of the next message.
+    #[must_use]
+    pub fn selection(&self) -> Option<&ModelSelection> {
+        let row = self.thread_row()?;
+        let chosen = self.field.chosen.get(&row.id);
+        Some(
+            chosen
+                .and_then(|one| one.model.as_ref())
+                .unwrap_or(&row.selection),
+        )
+    }
+
+    /// The access mode of the next message.
+    #[must_use]
+    pub fn access(&self) -> Option<&'static str> {
+        let row = self.thread_row()?;
+        let chosen = self.field.chosen.get(&row.id).and_then(|one| one.access);
+        Some(chosen.unwrap_or(mode(row.access)))
+    }
+
+    fn change_model(&mut self, change: impl FnOnce(&mut ModelSelection)) {
+        let Some(mut model) = self.selection().cloned() else {
+            return;
+        };
+        change(&mut model);
+        if let Some(thread) = self.thread_id().map(str::to_owned) {
+            self.field.chosen.entry(thread).or_default().model = Some(model);
+        }
+        self.close_menu();
+    }
+
+    pub fn choose_model(&mut self, slug: &str) {
+        self.change_model(|model| {
+            if model.model != slug {
+                // Another model has other options.
+                model.options.clear();
+                model.model = slug.to_owned();
+            }
+        });
+    }
+
+    pub fn choose_option(&mut self, id: &str, value: serde_json::Value) {
+        self.change_model(|model| catalog::set(model, id, value));
+    }
+
+    pub fn choose_access(&mut self, access: &'static str) {
+        if let Some(thread) = self.thread_id().map(str::to_owned) {
+            self.field.chosen.entry(thread).or_default().access = Some(access);
+        }
+        self.close_menu();
+    }
+
+    /// Checks the branch out in the thread's folder, at once.
+    pub fn choose_branch(&mut self, branch: &str) {
+        let target = self
+            .thread_row()
+            .map(|row| (row.id.clone(), row.cwd.clone()));
+        if let Some((thread, cwd)) = target {
+            let branch = branch.to_owned();
+            self.act(Action::Switch {
+                thread,
+                cwd,
+                branch,
+            });
+        }
+        self.close_menu();
     }
 }

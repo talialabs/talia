@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::time::{Millis, optional};
-use crate::wire::{Location, Project, ShellItem, ShellSnapshot, Thread};
+use crate::wire::{Location, ModelSelection, Project, ShellItem, ShellSnapshot, Thread};
 
 /// What the sidebar shows. A thread that did not change is the same `Arc` as before.
 #[derive(Clone, Debug, Default)]
@@ -32,6 +32,9 @@ pub struct ThreadRow {
     /// `claudeAgent`, `codex`, … or the name of another account.
     pub provider: String,
     pub access: Access,
+    /// What the next turn would run with, and where.
+    pub selection: ModelSelection,
+    pub cwd: String,
     pub branch: Option<String>,
     pub state: ThreadState,
     pub settled: bool,
@@ -111,6 +114,10 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
             "auto-accept-edits" => Access::Edits,
             _ => Access::Supervised,
         },
+        selection: thread.model_selection.clone(),
+        cwd: { thread.worktree_path.clone() }.unwrap_or_else(|| {
+            project.map_or_else(String::new, |project| project.workspace_root.clone())
+        }),
         branch: thread.branch.clone(),
         state: state(thread),
         settled: thread.settled_override.as_deref() == Some("settled")

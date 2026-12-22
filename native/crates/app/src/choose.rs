@@ -1,0 +1,254 @@
+//! What the next message runs with, under the field: branch, model, its options and access, each
+//! with a list that opens above.
+
+use rune::{El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, icon, row, text};
+use talia_native_client::catalog::{MODES, chosen};
+
+use crate::app::{App, Main};
+use crate::field::Menu;
+use crate::icons;
+use crate::look::{Look, TINY, TINY_MEDIUM};
+
+/// The words of an access mode.
+fn access_words(mode: &str) -> &'static str {
+    let found = MODES.iter().find(|(one, _)| *one == mode);
+    found.map_or("Supervised", |(_, words)| words)
+}
+
+fn part(look: &Look, sign: Option<&'static Icon>, words: &str) -> El {
+    row()
+        .h(22.0)
+        .px(5.0)
+        .gap(5.0)
+        .radius(6.0)
+        .items_center()
+        .children(sign.map(|sign| icon(sign, 13.0).color(look.muted)))
+        .child(text(words).font(TINY_MEDIUM).color(look.muted))
+}
+
+/// A part of the line that opens a list.
+fn opens(
+    look: &Look,
+    main: &Main,
+    menu: Menu,
+    name: &str,
+    sign: Option<&'static Icon>,
+    words: &str,
+) -> El {
+    part(look, sign, words)
+        .key(name.to_lowercase())
+        .role("button")
+        .focusable(true)
+        .label(format!("{name}: {words}"))
+        .expanded(main.menu() == Some(menu))
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.open_menu(menu);
+            }
+        })
+}
+
+pub fn line(look: &Look, main: &Main) -> El {
+    let line = row().h(30.0).px(12.0).gap(8.0).items_center().justify_end();
+    let Some((thread, selection)) = main.thread_row().zip(main.selection()) else {
+        return line;
+    };
+    let access = main.access().unwrap_or("approval-required");
+    let model = main.catalog().model(selection);
+    let model_words = model.map_or(thread.model.as_str(), |model| model.name.as_str());
+    // The effort, or what comes first.
+    let option = model.and_then(|model| {
+        let effort = model
+            .traits
+            .iter()
+            .find(|one| one.id.to_lowercase().contains("effort"));
+        let one = effort.or(model.traits.first())?;
+        Some(chosen(selection, one)?.label.as_str())
+    });
+    let access_sign = if access == "full-access" {
+        &icons::OPEN_ACCESS
+    } else {
+        &icons::GUARDED
+    };
+    let branch = (!thread.cwd.is_empty()).then(|| {
+        let words = thread.branch.as_deref().unwrap_or("Branch");
+        opens(
+            look,
+            main,
+            Menu::Branch,
+            "Branch",
+            Some(&icons::BRANCH),
+            words,
+        )
+        .shrink()
+    });
+    line.children(branch)
+        .child(opens(look, main, Menu::Model, "Model", None, model_words))
+        .children(option.map(|words| opens(look, main, Menu::Options, "Effort", None, words)))
+        .child(opens(
+            look,
+            main,
+            Menu::Access,
+            "Access",
+            Some(access_sign),
+            access_words(access),
+        ))
+}
+
+/// One choice of a list.
+fn item(
+    look: &Look,
+    key: String,
+    words: &str,
+    on: bool,
+    choose: impl Fn(&mut Main) + 'static,
+) -> El {
+    row()
+        .key(key)
+        .role("menuitemradio")
+        .focusable(true)
+        .label(words.to_owned())
+        .checked(on)
+        .h(28.0)
+        .px(8.0)
+        .gap(8.0)
+        .radius(7.0)
+        .items_center()
+        .child(
+            text(words.to_owned())
+                .font(TINY_MEDIUM)
+                .color(look.text)
+                .grow(1.0),
+        )
+        .children(on.then(|| icon(&icons::CHECK, 14.0).color(look.text)))
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                choose(main);
+            }
+        })
+}
+
+fn heading(look: &Look, words: &str) -> El {
+    row()
+        .h(24.0)
+        .px(8.0)
+        .items_center()
+        .child(text(words.to_owned()).font(TINY).color(look.muted))
+}
+
+/// The open list, if there is one.
+pub fn menu(look: &Look, main: &Main) -> Option<El> {
+    let menu = main.menu()?;
+    let selection = main.selection()?;
+    let provider = main.catalog().provider(&selection.instance_id);
+    let mut rows = Vec::new();
+    let name = match menu {
+        Menu::Model => {
+            for model in provider.map_or(&[][..], |provider| &provider.models) {
+                let slug = model.slug.clone();
+                let on = model.slug == selection.model;
+                rows.push(item(
+                    look,
+                    format!("model:{slug}"),
+                    &model.name,
+                    on,
+                    move |main| {
+                        main.choose_model(&slug);
+                    },
+                ));
+            }
+            "Model"
+        }
+        Menu::Options => {
+            let traits = main
+                .catalog()
+                .model(selection)
+                .map_or(&[][..], |model| &model.traits);
+            for one in traits {
+                rows.push(heading(look, &one.label));
+                let set = chosen(selection, one);
+                for choice in &one.choices {
+                    let (id, value) = (one.id.clone(), choice.value.clone());
+                    let on = set.is_some_and(|set| set.value == choice.value);
+                    let key = format!("option:{id}:{}", choice.label);
+                    rows.push(item(look, key, &choice.label, on, move |main| {
+                        main.choose_option(&id, value.clone());
+                    }));
+                }
+            }
+            "Effort"
+        }
+        Menu::Access => {
+            let access = main.access();
+            for (mode, words) in MODES {
+                if provider.is_some_and(|provider| !provider.modes.contains(&mode)) {
+                    continue;
+                }
+                let on = access == Some(mode);
+                rows.push(item(
+                    look,
+                    format!("access:{mode}"),
+                    words,
+                    on,
+                    move |main| {
+                        main.choose_access(mode);
+                    },
+                ));
+            }
+            "Access"
+        }
+        Menu::Branch => {
+            let (cwd, branches) = &*main.view.branches;
+            let here = main.thread_row().is_some_and(|row| row.cwd == *cwd);
+            for branch in branches.iter().filter(|branch| here && !branch.taken) {
+                let name = branch.name.clone();
+                rows.push(item(
+                    look,
+                    format!("branch:{name}"),
+                    &branch.name,
+                    branch.current,
+                    move |main| {
+                        main.choose_branch(&name);
+                    },
+                ));
+            }
+            if rows.is_empty() {
+                rows.push(heading(
+                    look,
+                    if here {
+                        "No other branch"
+                    } else {
+                        "Loading…"
+                    },
+                ));
+            }
+            "Branch"
+        }
+    };
+    Some(
+        col()
+            .key("menu")
+            .role("menu")
+            .label(name)
+            .max_h(232.0)
+            .scroll(ScrollSpec {
+                stick_bottom: false,
+            })
+            .px(8.0)
+            .py(6.0)
+            .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
+            .children(rows),
+    )
+}
+
+/// Escape closes the open list.
+pub fn key(app: &mut App, event: &KeyEvent, _: &mut Tx) -> bool {
+    let open = app.main().is_some_and(|main| main.menu().is_some());
+    if !open || event.key != Key::Escape {
+        return false;
+    }
+    if let Some(main) = app.main_mut() {
+        main.close_menu();
+    }
+    true
+}

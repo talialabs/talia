@@ -55,6 +55,17 @@ pub fn access(command: &str, thread: &str, mode: &str) -> Value {
     })
 }
 
+/// Records the branch a thread's folder now has checked out.
+#[must_use]
+pub fn branch(command: &str, thread: &str, branch: &str) -> Value {
+    json!({
+        "type": "thread.metadata.update",
+        "commandId": command,
+        "threadId": thread,
+        "branch": branch,
+    })
+}
+
 /// Takes a queued message away.
 #[must_use]
 pub fn unqueue(command: &str, thread: &str, run: &str) -> Value {
@@ -144,6 +155,7 @@ mod tests {
             message(&id, "thread", "Later", Delivery::Queue),
             access(&id, "thread", "full-access"),
             unqueue(&id, "thread", "run"),
+            branch(&id, "thread", "main"),
             steer_queued(&id, "thread", "run", "now"),
         ];
         for sent in others {

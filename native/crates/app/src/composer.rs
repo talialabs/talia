@@ -5,14 +5,13 @@ use rune::{El, FileDialogOptions, Key, KeyEvent, Tx, col, el, icon, row, text};
 use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::send::Picture;
-use talia_native_client::shell::Access;
 use talia_native_client::thread::Queued;
 
 use talia_native_client::requests::Reply;
 
 use crate::app::{App, Main, Screen};
 use crate::look::{COLUMN, COLUMN_PAD, Look, TINY, TINY_MEDIUM};
-use crate::{ask, icons};
+use crate::{ask, choose, icons};
 
 pub const FIELD: &str = "message";
 
@@ -74,7 +73,9 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
                     .child(attach(look, is_there))
                     .child(action(look, main)),
             )
-            .child(footer(look, main)),
+            .children(choose::menu(look, main))
+            .child(choose::line(look, main))
+            .on_key(choose::key),
     )
 }
 
@@ -305,35 +306,4 @@ fn round(look: &Look, key: &str, name: &str, sign: &'static rune::Icon, on: bool
         .center()
         .fill(fill)
         .child(icon(sign, 16.0).color(ink))
-}
-
-/// What the next message will run with. Choosing it here comes later.
-fn footer(look: &Look, main: &Main) -> El {
-    let part = |sign: Option<&'static rune::Icon>, words: &str| {
-        row()
-            .gap(5.0)
-            .items_center()
-            .children(sign.map(|sign| icon(sign, 13.0).color(look.muted)))
-            .child(text(words).font(TINY_MEDIUM).color(look.muted))
-    };
-    let line = row()
-        .h(30.0)
-        .px(16.0)
-        .gap(18.0)
-        .items_center()
-        .justify_end();
-    let Some(thread) = main.thread_row() else {
-        return line;
-    };
-    let access = match thread.access {
-        Access::Full => part(Some(&icons::OPEN_ACCESS), "Full access"),
-        Access::Auto => part(Some(&icons::GUARDED), "Auto"),
-        Access::Edits => part(Some(&icons::GUARDED), "Accepts edits"),
-        Access::Supervised => part(Some(&icons::GUARDED), "Asks first"),
-    };
-    line.children(
-        { thread.branch.as_deref() }.map(|branch| part(Some(&icons::BRANCH), branch).shrink()),
-    )
-    .child(part(None, &thread.model))
-    .child(access)
 }

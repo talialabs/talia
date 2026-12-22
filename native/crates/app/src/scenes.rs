@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use rune::TextEdit;
+use talia_native_client::catalog::{Branch, Catalog};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::output::{Color as Ink, Detail, Fetch, Style, Styled};
 use talia_native_client::requests::{Approval, Asked, Decision, File, Reply, Waiting};
@@ -109,6 +110,8 @@ fn show(app: &mut App, dark: bool, thread: ThreadView) {
         connection: Connection::Connected { failures: 0 },
         shell: Arc::new(shell(running)),
         thread: Some(Arc::new(thread)),
+        catalog: Arc::new(catalog()),
+        branches: Arc::new(("/work/lighthouse".into(), branches())),
         details: Arc::default(),
     });
     app.screen = Screen::Main(Box::new(main));
@@ -131,6 +134,12 @@ fn shell(running: bool) -> ShellView {
             model: "Opus 5.5".into(),
             provider: "claudeAgent".into(),
             access: Access::Full,
+            selection: wire::ModelSelection {
+                instance_id: "claudeAgent".into(),
+                model: "claude-opus-5-5".into(),
+                options: Vec::new(),
+            },
+            cwd: "/work/lighthouse".into(),
             branch: Some("feat/fog-signal".into()),
             state,
             settled: false,
@@ -153,6 +162,7 @@ fn shell(running: bool) -> ShellView {
         Arc::new(wire::Project {
             id: id.into(),
             title: title.into(),
+            workspace_root: String::new(),
         })
     };
     ShellView {
@@ -678,4 +688,34 @@ fn field(app: &mut App, dark: bool) {
             main.attach(picture);
         }
     }
+}
+
+fn catalog() -> Catalog {
+    let model = |slug: &str, name: &str| {
+        serde_json::json!({"slug": slug, "name": name, "capabilities": {"optionDescriptors": [
+            {"id": "effort", "label": "Effort", "type": "select", "options": [
+                {"id": "low", "label": "Low"},
+                {"id": "medium", "label": "Medium", "isDefault": true},
+                {"id": "high", "label": "High"}]}]}})
+    };
+    let models = [
+        model("claude-opus-5-5", "Opus 5.5"),
+        model("claude-sonnet-5-5", "Sonnet 5.5"),
+    ];
+    Catalog::read(&serde_json::json!({"providers": [
+        {"instanceId": "claudeAgent", "displayName": "Claude", "enabled": true, "models": models}
+    ]}))
+}
+
+fn branches() -> Vec<Branch> {
+    let branch = |name: &str, current, taken| Branch {
+        name: name.into(),
+        current,
+        taken,
+    };
+    vec![
+        branch("feat/fog-signal", true, false),
+        branch("main", false, false),
+        branch("feat/tide-tables", false, true),
+    ]
 }

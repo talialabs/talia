@@ -121,3 +121,54 @@ fn a_queued_message_can_be_taken_away_or_steered() {
         "{last:?}"
     );
 }
+
+#[test]
+fn model_effort_and_access_are_chosen_for_the_next_message() {
+    let mut runtime = scene("tools");
+    runtime.click("model");
+    settle(&mut runtime);
+    runtime.click("model:claude-sonnet-5-5");
+    settle(&mut runtime);
+    assert!(
+        runtime.find("model:claude-sonnet-5-5").is_none(),
+        "the list closed"
+    );
+    runtime.click("effort");
+    settle(&mut runtime);
+    runtime.click("option:effort:High");
+    settle(&mut runtime);
+    runtime.click("access");
+    settle(&mut runtime);
+    runtime.click("access:approval-required");
+    settle(&mut runtime);
+    runtime.click("message");
+    enter(&mut runtime, "Go");
+    settle(&mut runtime);
+    let message = sent(&runtime);
+    assert_eq!(message.access, Some("approval-required"));
+    let model = message.model.as_ref().expect("a model");
+    assert_eq!(model["model"], "claude-sonnet-5-5");
+    assert_eq!(model["options"][0]["value"], "high");
+}
+
+#[test]
+fn escape_closes_a_list_and_a_branch_is_switched_at_once() {
+    let mut runtime = scene("tools");
+    runtime.click("access");
+    settle(&mut runtime);
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(runtime.find("access:full-access").is_none());
+    runtime.click("branch");
+    settle(&mut runtime);
+    assert!(
+        matches!(actions(&runtime).last(), Some(Action::Branches { cwd }) if cwd == "/work/lighthouse")
+    );
+    // One that is checked out elsewhere is not offered.
+    assert!(runtime.find("branch:feat/tide-tables").is_none());
+    runtime.click("branch:main");
+    settle(&mut runtime);
+    assert!(
+        matches!(actions(&runtime).last(), Some(Action::Switch { branch, .. }) if branch == "main")
+    );
+}

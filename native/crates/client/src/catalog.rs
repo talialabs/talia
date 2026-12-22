@@ -1,0 +1,255 @@
+//! What a message can be run with: the providers of `server.getConfig` with their models and each
+//! model's options, the access modes, and a project's branches.
+
+use serde_json::{Map, Value, json};
+
+use crate::wire::ModelSelection;
+
+/// The access modes in the web app's order, with its words for them.
+pub const MODES: [(&str, &str); 4] = [
+    ("approval-required", "Supervised"),
+    ("auto-accept-edits", "Auto-accept edits"),
+    ("auto", "Auto"),
+    ("full-access", "Full access"),
+];
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Catalog {
+    pub providers: Vec<Provider>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Provider {
+    pub instance: String,
+    pub name: String,
+    pub models: Vec<Model>,
+    /// The access modes it takes.
+    pub modes: Vec<&'static str>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Model {
+    pub slug: String,
+    pub name: String,
+    /// Its effort and the like.
+    pub traits: Vec<Trait>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Trait {
+    pub id: String,
+    pub label: String,
+    pub choices: Vec<Choice>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Choice {
+    /// A text, or for a switch true or false.
+    pub value: Value,
+    pub label: String,
+    pub is_default: bool,
+}
+
+/// A branch of the thread's folder.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Branch {
+    pub name: String,
+    pub current: bool,
+    /// It is checked out in another folder, so this one cannot switch to it.
+    pub taken: bool,
+}
+
+fn text(value: &Value, key: &str) -> String {
+    value[key].as_str().unwrap_or_default().to_owned()
+}
+
+fn list<'a>(value: &'a Value, key: &str) -> &'a [Value] {
+    value[key].as_array().map_or(&[], Vec::as_slice)
+}
+
+impl Catalog {
+    /// Reads the answer of `server.getConfig`. A provider that is off or has no model is left out.
+    #[must_use]
+    pub fn read(config: &Value) -> Self {
+        let providers = list(config, "providers").iter().filter_map(|provider| {
+            if provider["enabled"] == json!(false) || provider["installed"] == json!(false) {
+                return None;
+            }
+            let instance = text(provider, "instanceId");
+            let models: Vec<Model> = list(provider, "models")
+                .iter()
+                .filter(|model| model["isLegacy"] != json!(true))
+                .map(model)
+                .collect();
+            let takes: Vec<&str> = list(provider, "supportedRuntimeModes")
+                .iter()
+                .filter_map(Value::as_str)
+                .collect();
+            let modes = MODES.iter().map(|(mode, _)| *mode);
+            let modes = modes.filter(|mode| takes.is_empty() || takes.contains(mode));
+            let name = match text(provider, "displayName") {
+                name if name.is_empty() => instance.clone(),
+                name => name,
+            };
+            (!models.is_empty()).then(|| Provider {
+                instance,
+                name,
+                models,
+                modes: modes.collect(),
+            })
+        });
+        Self {
+            providers: providers.collect(),
+        }
+    }
+
+    #[must_use]
+    pub fn provider(&self, instance: &str) -> Option<&Provider> {
+        self.providers.iter().find(|one| one.instance == instance)
+    }
+
+    #[must_use]
+    pub fn model(&self, selection: &ModelSelection) -> Option<&Model> {
+        let provider = self.provider(&selection.instance_id)?;
+        provider
+            .models
+            .iter()
+            .find(|one| one.slug == selection.model)
+    }
+}
+
+fn model(model: &Value) -> Model {
+    let descriptors = list(&model["capabilities"], "optionDescriptors");
+    let traits = descriptors.iter().filter_map(|descriptor| {
+        let choices: Vec<Choice> = match descriptor["type"].as_str()? {
+            "select" => list(descriptor, "options")
+                .iter()
+                .map(|option| Choice {
+                    value: option["id"].clone(),
+                    label: text(option, "label"),
+                    is_default: option["isDefault"] == json!(true),
+                })
+                .collect(),
+            "boolean" => {
+                let on = descriptor["currentValue"] == json!(true);
+                [(true, "On"), (false, "Off")]
+                    .map(|(value, label)| Choice {
+                        value: value.into(),
+                        label: label.to_owned(),
+                        is_default: value == on,
+                    })
+                    .into()
+            }
+            _ => return None,
+        };
+        (!choices.is_empty()).then(|| Trait {
+            id: text(descriptor, "id"),
+            label: text(descriptor, "label"),
+            choices,
+        })
+    });
+    Model {
+        slug: text(model, "slug"),
+        name: text(model, "name"),
+        traits: traits.collect(),
+    }
+}
+
+/// The value a trait has: what the selection says, or its default.
+#[must_use]
+pub fn chosen<'a>(selection: &'a ModelSelection, one: &'a Trait) -> Option<&'a Choice> {
+    let set = selection.options.iter().find(|option| option.id == one.id);
+    set.and_then(|option| {
+        one.choices
+            .iter()
+            .find(|choice| choice.value == option.value)
+    })
+    .or_else(|| one.choices.iter().find(|choice| choice.is_default))
+}
+
+/// The selection with one trait set.
+pub fn set(selection: &mut ModelSelection, id: &str, value: Value) {
+    selection.options.retain(|option| option.id != id);
+    selection.options.push(crate::wire::OptionValue {
+        id: id.to_owned(),
+        value,
+    });
+}
+
+/// The selection as a command carries it.
+#[must_use]
+pub fn selection(selection: &ModelSelection) -> Value {
+    let mut value = Map::new();
+    value.insert("instanceId".into(), selection.instance_id.clone().into());
+    value.insert("model".into(), selection.model.clone().into());
+    if !selection.options.is_empty() {
+        let options = selection.options.iter();
+        let options: Vec<Value> = options
+            .map(|option| json!({"id": option.id, "value": option.value}))
+            .collect();
+        value.insert("options".into(), options.into());
+    }
+    value.into()
+}
+
+/// Reads the answer of `vcs.listRefs`: the local branches, the current one first.
+#[must_use]
+pub fn branches(answer: &Value) -> Vec<Branch> {
+    let refs = list(answer, "refs").iter();
+    let mut branches: Vec<Branch> = refs
+        .filter(|one| one["isRemote"] != json!(true))
+        .map(|one| Branch {
+            name: text(one, "name"),
+            current: one["current"] == json!(true),
+            taken: one["current"] != json!(true) && one["worktreePath"].is_string(),
+        })
+        .collect();
+    branches.sort_by_key(|branch| !branch.current);
+    branches
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn models_and_their_options_are_read() {
+        let config = json!({"providers": [
+            {"instanceId": "codex", "enabled": false, "models": [{"slug": "a", "name": "A"}]},
+            {"instanceId": "claudeAgent", "displayName": "Claude", "enabled": true,
+             "supportedRuntimeModes": ["full-access", "approval-required"],
+             "models": [
+                {"slug": "old", "name": "Old", "isLegacy": true},
+                {"slug": "opus", "name": "Opus", "capabilities": {"optionDescriptors": [
+                    {"id": "effort", "label": "Effort", "type": "select", "options": [
+                        {"id": "low", "label": "Low"},
+                        {"id": "high", "label": "High", "isDefault": true}]},
+                    {"id": "fastMode", "label": "Fast mode", "type": "boolean"}]}}]}
+        ]});
+        let catalog = Catalog::read(&config);
+        assert_eq!(catalog.providers.len(), 1);
+        let provider = &catalog.providers[0];
+        assert_eq!(provider.modes, ["approval-required", "full-access"]);
+        assert_eq!(provider.models.len(), 1);
+        let mut picked = ModelSelection {
+            instance_id: "claudeAgent".into(),
+            model: "opus".into(),
+            options: Vec::new(),
+        };
+        let effort = &catalog.model(&picked).expect("a model").traits[0].clone();
+        assert_eq!(
+            chosen(&picked, effort).map(|one| one.label.as_str()),
+            Some("High")
+        );
+        set(&mut picked, "effort", json!("low"));
+        assert_eq!(
+            chosen(&picked, effort).map(|one| one.label.as_str()),
+            Some("Low")
+        );
+        assert_eq!(
+            selection(&picked),
+            json!({"instanceId": "claudeAgent", "model": "opus",
+                   "options": [{"id": "effort", "value": "low"}]})
+        );
+    }
+}

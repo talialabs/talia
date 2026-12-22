@@ -16,6 +16,7 @@ use talia_native_client::time::Millis;
 pub mod app;
 pub mod approval;
 pub mod ask;
+pub mod choose;
 pub mod clipboard;
 pub mod composer;
 pub mod field;
