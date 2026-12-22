@@ -150,6 +150,10 @@ struct Old {
 }
 
 const NOW: i64 = START + 20 * DAY;
+const MARK: &str = "SELECT last_sequence FROM orchestration_v2_projection_metadata
+    WHERE projection_name = 'event-log-prune-mark'";
+const PRUNED_THROUGH: &str = "SELECT last_sequence FROM orchestration_v2_projection_metadata
+    WHERE projection_name = 'event-log-pruned-through'";
 
 fn row(stream: &str, kind: &str, version: i64, event: &str, payload: &str) -> Value {
     json!(["orchestration_events", {
@@ -209,6 +213,10 @@ impl Old {
                 Ok(rows.collect::<Result<_, _>>()?)
             });
         read.await.unwrap()
+    }
+
+    async fn number(&self, of: &'static str) -> Vec<Value> {
+        self.first(of).await
     }
 
     async fn left(&self) -> Vec<Value> {
@@ -355,6 +363,32 @@ async fn a_prompt_that_is_borrowed_meanwhile_stays() {
     // The one that was the last until then stays for the next pass.
     assert_eq!(old.log.prune().await.unwrap().events, 119);
     assert_eq!(old.left().await, [json!(1), json!(121), json!(122)]);
+    // A day from now only what this pass found at its start is a day old.
+    assert_eq!(old.number(MARK).await, [json!(121)]);
+}
+
+/// Clients trust the boundary, so it is written before the first event goes.
+#[tokio::test]
+async fn a_pass_that_was_cut_short_has_said_how_far_it_deletes() {
+    let old = Old::new((0..120).map(|_| plain()).collect(), vec![], None).await;
+    break_at(&old.store, 30).await;
+    old.log.prune().await.unwrap_err();
+    // The newest page went, but for the thread's last event.
+    assert_eq!(old.left().await.len(), 120 - 49);
+    assert_eq!(old.number(PRUNED_THROUGH).await, [json!(120)]);
+}
+
+/// What was announced goes, also when the read tables seem to be behind again.
+#[tokio::test]
+async fn a_boundary_that_was_announced_is_kept() {
+    let more = vec![number("event-log-pruned-through", 3, START)];
+    let old = Old::new(vec![plain(), plain(), plain(), plain()], more, None).await;
+    let behind = "UPDATE orchestration_v2_projection_metadata SET last_sequence = 1
+        WHERE projection_name = 'thread-projections'";
+    execute(&old.store, behind, vec![]).await;
+    old.log.prune().await.unwrap();
+    assert_eq!(old.left().await, [json!(4)]);
+    assert_eq!(old.number(PRUNED_THROUGH).await, [json!(3)]);
 }
 
 #[tokio::test]
@@ -595,6 +629,22 @@ async fn a_pass_runs_every_six_hours_and_effects_every_hour() {
     let store = Store::open(options()).await.unwrap();
     let stop = start(&store).await;
     clock.advance(pass(5 * HOUR - 1_000)).await;
+    assert!(!ran(&store).await);
+    clock.advance(pass(1_000)).await;
+    assert!(ran(&store).await);
+    stop.cancel();
+    while clock.sleepers() > 0 {
+        tokio::task::yield_now().await;
+    }
+    store.close().await;
+
+    // The clock was set back since the last pass.
+    let later = START + 100 * DAY;
+    let state = StateDir::new(directory.path());
+    std::fs::write(state.path().join("compacted-at-v2"), later.to_string()).unwrap();
+    let store = Store::open(options()).await.unwrap();
+    let stop = start(&store).await;
+    clock.advance(pass(6 * HOUR - 1_000)).await;
     assert!(!ran(&store).await);
     clock.advance(pass(1_000)).await;
     assert!(ran(&store).await);

@@ -9,9 +9,10 @@ use serde_json::{Value, json};
 use talia_app::{App, RpcError, RpcRequest, RpcSink, SinkClosed};
 use talia_contracts::OrchestrationProjectShell;
 use talia_kernel::testing::FakeSink;
-use talia_kernel::{Cause, EventSink as _, Write};
+use talia_kernel::{Cause, EventSink as _, Write, cause};
 use talia_model::Event;
 use talia_shell::{ProjectChange, ProjectShells};
+use talia_store::Store;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
@@ -23,11 +24,26 @@ const METHOD: &str = "orchestration.subscribeShell";
 struct Changing {
     listed: Vec<OrchestrationProjectShell>,
     changes: Mutex<Option<mpsc::UnboundedReceiver<ProjectChange>>>,
+    /// Events up to here are deleted while the projects are read.
+    meanwhile: Option<(Store, i64)>,
 }
 
 #[async_trait]
 impl ProjectShells for Changing {
     async fn list(&self) -> Result<Vec<OrchestrationProjectShell>, Cause> {
+        if let Some((store, through)) = &self.meanwhile {
+            let through = *through;
+            let write = store.write(move |tx| {
+                tx.execute(
+                    "INSERT OR REPLACE INTO orchestration_v2_projection_metadata
+                      (projection_name, schema_version, last_sequence, updated_at)
+                    VALUES ('event-log-pruned-through', 2, ?1, '')",
+                    [through],
+                )?;
+                Ok::<_, talia_store::Error>(())
+            });
+            write.await.map_err(cause)?;
+        }
         Ok(self.listed.clone())
     }
 
@@ -71,6 +87,17 @@ impl Client {
         log_length: usize,
         any: &Value,
     ) -> Result<Self> {
+        Self::subscribe_while(shell, payload, log_length, any, None).await
+    }
+
+    /// The log deletes events up to `pruned` while the stream begins.
+    async fn subscribe_while(
+        shell: &Value,
+        payload: Value,
+        log_length: usize,
+        any: &Value,
+        pruned: Option<i64>,
+    ) -> Result<Self> {
         let filled = Filled::new(&shell["tables"]).await?;
         let sink = FakeSink::default();
         let any: Event = serde_json::from_value(any.clone())?;
@@ -83,6 +110,7 @@ impl Client {
         let changing = Changing {
             listed: projects(&shell["projects"])?,
             changes: Mutex::new(Some(projects_receive)),
+            meanwhile: pruned.map(|through| (filled.store.clone(), through)),
         };
         let app: App = filled.app(&sink, Arc::new(changing))?;
         let (send, items) = mpsc::unbounded_channel();
@@ -221,6 +249,15 @@ async fn resuming_from_a_cursor() -> Result<()> {
         }
         let mut client = Client::subscribe(&pruned, payload, length, any).await?;
         assert_eq!(client.next().await?["kind"], kind, "after {after}");
+    }
+
+    // The same when they are deleted while it is being answered.
+    for (through, kind) in [(head - 1, "snapshot"), (head - 2, "thread.updated")] {
+        let payload = json!({ "afterSequence": head - 2, "requestCompletionMarker": true });
+        let through = Some(i64::try_from(through)?);
+        let client = Client::subscribe_while(&shell, payload, length, any, through);
+        let first = client.await?.next().await?;
+        assert_eq!(first["kind"], kind, "{through:?}: {first}");
     }
 
     // A cursor this log never had.

@@ -206,6 +206,36 @@ fn list(ids: &[i64]) -> Result<String, Failure> {
     Ok(serde_json::to_string(ids)?)
 }
 
+// The statements that delete take of the rows they are given only those that
+// may go.
+
+fn delete_events(tx: &WriteTx<'_>, old: &[i64], through: i64) -> Result<usize, Failure> {
+    let sql = format!(
+        "DELETE FROM orchestration_events AS event
+        WHERE event.sequence IN (SELECT value FROM json_each(?1))
+          AND event.sequence <= ?2 AND {PRUNABLE} = 1"
+    );
+    Ok(tx.execute(&sql, params![list(old)?, through])?)
+}
+
+fn delete_imported_events(tx: &WriteTx<'_>, old: &[i64]) -> Result<usize, Failure> {
+    let sql = format!(
+        "DELETE FROM orchestration_events AS event
+        WHERE event.sequence IN (SELECT value FROM json_each(?1))
+          AND {IMPORTED_EVENT}"
+    );
+    Ok(tx.execute(&sql, [list(old)?])?)
+}
+
+fn delete_imported_receipts(tx: &WriteTx<'_>, old: &[i64]) -> Result<usize, Failure> {
+    let sql = format!(
+        "DELETE FROM orchestration_command_receipts AS receipt
+        WHERE receipt.rowid IN (SELECT value FROM json_each(?1))
+          AND {IMPORTED_RECEIPT}"
+    );
+    Ok(tx.execute(&sql, [list(old)?])?)
+}
+
 /// What the events that stay need of older ones.
 #[derive(Default)]
 struct Borrowed {
@@ -420,13 +450,7 @@ impl Log {
                     let last = borrowed_since(tx, &mut borrowed, seen)?;
                     old.retain(|(sequence, stream)| !borrowed.needs(*sequence, stream));
                     let old: Vec<i64> = old.into_iter().map(|(sequence, _)| sequence).collect();
-                    let sql = format!(
-                        "DELETE FROM orchestration_events AS event
-                        WHERE event.sequence IN (SELECT value FROM json_each(?1))
-                          AND event.sequence <= ?2 AND {PRUNABLE} = 1"
-                    );
-                    let gone = tx.execute(&sql, params![list(&old)?, through])?;
-                    Ok((gone, borrowed, last))
+                    Ok((delete_events(tx, &old, through)?, borrowed, last))
                 });
                 let gone;
                 (gone, borrowed, seen) = delete.await?;
@@ -532,14 +556,9 @@ impl Log {
             if act == Act::Count {
                 found += old.len() as u64;
             } else if !old.is_empty() {
-                let delete = self.store().write(move |tx| -> Result<usize, Failure> {
-                    let sql = format!(
-                        "DELETE FROM orchestration_events AS event
-                        WHERE event.sequence IN (SELECT value FROM json_each(?1))
-                          AND {IMPORTED_EVENT}"
-                    );
-                    Ok(tx.execute(&sql, [list(&old)?])?)
-                });
+                let delete = self
+                    .store()
+                    .write(move |tx| delete_imported_events(tx, &old));
                 found += delete.await? as u64;
             }
             pace.rest().await;
@@ -586,14 +605,9 @@ impl Log {
             if act == Act::Count {
                 found += old.len() as u64;
             } else if !old.is_empty() {
-                let delete = self.store().write(move |tx| -> Result<usize, Failure> {
-                    let sql = format!(
-                        "DELETE FROM orchestration_command_receipts AS receipt
-                        WHERE receipt.rowid IN (SELECT value FROM json_each(?1))
-                          AND {IMPORTED_RECEIPT}"
-                    );
-                    Ok(tx.execute(&sql, [list(&old)?])?)
-                });
+                let delete = self
+                    .store()
+                    .write(move |tx| delete_imported_receipts(tx, &old));
                 found += delete.await? as u64;
             }
             pace.rest().await;
@@ -648,5 +662,67 @@ impl Log {
             }
             pace.rest().await;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use talia_store::{Options, StateDir, Store};
+
+    use super::*;
+
+    /// Each statement is given every row there is.
+    #[tokio::test]
+    async fn what_deletes_takes_only_rows_that_may_go() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = Store::open(Options::new(StateDir::new(directory.path())));
+        let store = store.await.unwrap();
+        let write = store.write(|tx| -> Result<_, Failure> {
+            let event = |sequence: i64, stream: &str, version: i64, kind: &str, payload: &str| {
+                tx.execute(
+                    "INSERT INTO orchestration_events (sequence, event_id, aggregate_kind,
+                      stream_id, stream_version, event_type, occurred_at, actor_kind,
+                      payload_json, metadata_json, application_event_version)
+                    VALUES (?1, 'event:' || ?1, 'thread', ?2, ?1, ?4, '', 'server', ?5, '{}', ?3)",
+                    params![sequence, stream, version, kind, payload],
+                )
+            };
+            event(1, "a", 2, "thread.created", "{}")?;
+            event(2, "a", 2, "run.updated", r#"{"status":"running"}"#)?;
+            event(3, "a", 2, "message.updated", "{oh")?;
+            event(4, "imported", 1, "thread.message-appended", "{}")?;
+            event(5, "pending", 1, "thread.message-appended", "{}")?;
+            event(6, "a", 2, "message.updated", "{}")?;
+            event(7, "a", 2, "message.updated", "{}")?;
+            event(8, "a", 2, "message.updated", "{}")?;
+            for (thread, at) in [("imported", Some("")), ("pending", None)] {
+                tx.execute(
+                    "INSERT INTO orchestration_v2_legacy_imports (thread_id, source_updated_at,
+                      shell_imported_at, transcript_imported_at) VALUES (?1, '', '', ?2)",
+                    params![thread, at],
+                )?;
+                for command in ["legacy", "message.dispatch"] {
+                    tx.execute(
+                        "INSERT INTO orchestration_command_receipts (command_id, aggregate_kind,
+                          aggregate_id, command_type, accepted_at, result_sequence, status)
+                        VALUES (?1 || ?2, 'thread', ?1, ?2, '', 1, 'accepted')",
+                        params![thread, command],
+                    )?;
+                }
+            }
+            let all: Vec<i64> = (1..=8).collect();
+            let gone = (
+                delete_events(tx, &all, 6)?,
+                delete_imported_events(tx, &all)?,
+                delete_imported_receipts(tx, &all)?,
+            );
+            let sql = "SELECT group_concat(sequence) FROM (
+                SELECT sequence FROM orchestration_events ORDER BY sequence)";
+            let left: String = tx.query_row(sql, [], |row| row.get(0))?;
+            Ok((gone, left))
+        });
+        let (gone, left) = write.await.unwrap();
+        assert_eq!(gone, (1, 1, 1));
+        assert_eq!(left, "1,2,3,5,7,8");
     }
 }

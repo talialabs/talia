@@ -77,10 +77,17 @@ upstream's server wrote, then opens every thread and goes on in them.
 | recovery after a restart, queued messages, undo, forks, search, `talia import` | they read the read tables, and effects that wait or run |
 | undone prompts of old steers (`first_steers`), the count of crashes of a continuation | without the effect the message goes last and the count starts at none, as upstream's |
 | a settle that waits for its turn (`talia-mcp`) | it waits for a day at most |
+| a launch or `create_threads` asked for again after a day | the receipt is there, `run.created` is not. Upstream then sends the prompt a second time; talia looks in the read tables for the run first (`talia-launch/src/launch.rs`, `talia-mcp/src/tools/threads/create.rs`) |
+| usage history of Codex (upstream `usage/CodexUsageHistory.ts:110`, not built here yet) | it needs `run.updated` with status `running`, which stays |
+| the import of old threads (`talia-import/src/legacy`, read, not run) | `transcript_imported_at` is its last write, after all messages. A thread imported half-way has none, so its version 1 events and `legacy` receipts stay. It reads the old tables and the read tables, never the log |
 | migrations 64, 66 and 133 | upstream's own run on the same rows |
 
-talia needs no event, receipt or effect that upstream deletes. The read tables are
-never built again from events, here or there.
+With that one lookup, talia needs no event, receipt or effect that upstream deletes.
+The read tables are never built again from events, here or there.
+
+Other calls repeated with their key after a day get upstream's odd answers:
+`delegate_task`, a stop, `t3_thread_send` with another text, and a launch into a reused
+thread whose message has no id ("accepted without a durable run"). None sends twice.
 
 ## What is missing
 
@@ -91,7 +98,8 @@ never built again from events, here or there.
   hook, which a rolled back savepoint drops.
 - Project commands.
 - Upstream also deletes in one go when it rewrites the database (`offline`);
-  `server.reclaimDatabaseSpace` here only rewrites it.
+  that is left out: `server.reclaimDatabaseSpace` here only rewrites it, and the
+  passes delete the same rows.
 - Outbox reads that the kernel trait does not have: `get`, `listByCommandId`,
   `listUnsettledSteerEffectIds`, `firstSteers`,
   `hasUnsettledCheckpointCapture`, `awaitSettled`; and the claim options
