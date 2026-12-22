@@ -59,6 +59,14 @@ impl ProjectFolders for Projects {
             .filter(|row| row.deleted_at.is_none())
             .map(|row| row.workspace_root))
     }
+
+    async fn is_archived(&self, project_id: &ProjectId) -> Result<bool, Cause> {
+        let row = self
+            .row(project_id.as_str())
+            .await
+            .map_err(talia_kernel::cause)?;
+        Ok(row.is_some_and(|row| row.archived_at.is_some()))
+    }
 }
 
 /// The sidebar's projects.
@@ -148,13 +156,15 @@ fn register_managed(app: &mut Registry, projects: &Arc<Projects>) {
     app.unary("projects.createNew", move |request| {
         rpc::create_new(Arc::clone(&service), request)
     });
-    let workspace = Arc::new(Workspace {
-        managed: Arc::clone(&managed),
-        ports: Ports {
-            reads: app.wants(),
-            dispatcher: app.wants(),
-            tasks: app.wants(),
-        },
+    let ports = Ports {
+        reads: app.wants(),
+        dispatcher: app.wants(),
+        tasks: app.wants(),
+    };
+    let workspace = Arc::new(Workspace::new(Arc::clone(&managed), ports));
+    let service = Arc::clone(&workspace);
+    app.unary("threads.moveWorkspace", move |request| {
+        rpc::move_workspace(Arc::clone(&service), request)
     });
     app.unary("projects.createFromThread", move |request| {
         rpc::create_from_thread(Arc::clone(&workspace), request)
@@ -189,8 +199,11 @@ impl Feature for ProjectsFeature {
         app.provides::<dyn ProjectShells>(Arc::clone(&projects) as Arc<dyn ProjectShells>);
         app.provides::<Projects>(Arc::clone(&projects));
         register_managed(app, &projects);
-        app.slot::<EnvironmentCapabilities>()
-            .announce(&["projectOrganization", "threadProjectFromScratch"]);
+        app.slot::<EnvironmentCapabilities>().announce(&[
+            "projectOrganization",
+            "threadProjectFromScratch",
+            "threadWorkspaceMoves",
+        ]);
         let services = http::Services {
             auth: app.needs::<dyn SessionCheck>(),
             env: app.needs(),

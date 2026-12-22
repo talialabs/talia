@@ -1,0 +1,108 @@
+// Upstream's `PullRequestService` over the GitHub provider, for the recorders:
+// invented projects, and every request to GitHub answered by the recorder.
+
+import { Effect, Layer, layers, ManagedRuntime, Option } from "./harness.mjs";
+import { file, pkg } from "./lib.mjs";
+
+const PubSub = await pkg("effect/PubSub");
+const NodeCrypto = await pkg("@effect/platform-node/NodeCrypto");
+
+const server = "apps/server/src";
+const Service = await file(`${server}/pullRequest/PullRequestService.ts`);
+const Registry = await file(`${server}/pullRequest/PullRequestProviderRegistry.ts`);
+const ReadCache = await file(`${server}/pullRequest/PullRequestReadCache.ts`);
+const Viewed = await file(`${server}/persistence/PullRequestFilesViewed.ts`);
+const Settings = await file(`${server}/serverSettings.ts`);
+const Projects = await file(`${server}/project/ProjectService.ts`);
+const Identities = await file(`${server}/project/RepositoryIdentityResolver.ts`);
+const SourceControl = await file(`${server}/sourceControl/SourceControlProviderRegistry.ts`);
+const Contracts = await file("packages/contracts/src/settings.ts");
+const Provider = await file("packages/source-control-github/src/server/GitHubPullRequestProvider.ts");
+
+export const project = (id, repository) => ({
+  id,
+  title: id,
+  workspaceRoot: `/work/${id}`,
+  repositoryIdentity: {
+    canonicalKey: `github.com/${repository}`.toLowerCase(),
+    locator: { source: "git-remote", remoteName: "origin", remoteUrl: `https://github.com/${repository}.git` },
+    provider: "github",
+    owner: repository.split("/")[0],
+    name: repository.split("/")[1],
+    displayName: repository,
+  },
+  scripts: [],
+});
+/** The service over `answer`, noting each distinct exchange. */
+export const serve = (answer, projects) => {
+  const exchanges = [];
+  const { layer } = layers((request) => {
+    const reply = answer(request);
+    exchanges.push({ request, reply });
+    return reply;
+  });
+  const service = Layer.unwrap(
+    Effect.gen(function* () {
+      const provider = yield* Provider.make;
+      return Service.layer.pipe(
+        Layer.provide(Layer.succeed(Registry.PullRequestProviderRegistry, Registry.fromProviders([provider]))),
+      );
+    }),
+  );
+  const listed = (filter) =>
+    projects.filter((each) => filter?.projectIds === undefined || filter.projectIds.includes(each.id));
+  const runtime = ManagedRuntime.make(
+    service.pipe(
+      Layer.provide(
+        Layer.mock(Settings.ServerSettingsService)({
+          getSettings: Effect.succeed(Contracts.DEFAULT_SERVER_SETTINGS),
+          subscribeChanges: PubSub.unbounded().pipe(Effect.flatMap(PubSub.subscribe)),
+        }),
+      ),
+      Layer.provide(
+        Layer.mock(Projects.ProjectService)({
+          listShells: (filter) => Effect.succeed(listed(filter)),
+          getShell: (id) => Effect.succeed(Option.fromNullishOr(listed({ projectIds: [id] })[0])),
+          topologyRevision: Effect.succeed(0),
+        }),
+      ),
+      Layer.provide(Layer.mock(Identities.RepositoryIdentityResolver)({ resolve: () => Effect.succeed(null) })),
+      Layer.provide(
+        Layer.mock(SourceControl.SourceControlProviderRegistry)({
+          get: () => Effect.succeed({}),
+          resolveHandle: () => Effect.die("no remote is unrecognized"),
+        }),
+      ),
+      Layer.provide(Layer.mock(Viewed.PullRequestFilesViewedRepository)({})),
+      Layer.provide(
+        Layer.succeed(ReadCache.PullRequestReadCache, {
+          get: (_key, lookup) => lookup,
+          invalidate: () => Effect.void,
+        }),
+      ),
+      Layer.provide(NodeCrypto.layerSecureRandom),
+      Layer.provideMerge(layer),
+    ),
+  );
+  const call = (use) =>
+    runtime.runPromise(
+      Effect.gen(function* () {
+        const pullRequests = yield* Service.PullRequestService;
+        return yield* use(pullRequests).pipe(
+          Effect.match({
+            onSuccess: (ok) => ({ ok: ok === undefined ? null : ok }),
+            onFailure: (error) => ({ error: JSON.parse(JSON.stringify(error)) }),
+          }),
+        );
+      }),
+    );
+  return {
+    call,
+    /** Each distinct request once, with what it was answered. */
+    exchanges: () => [...new Map(exchanges.map((each) => [JSON.stringify(each.request), each])).values()],
+    dispose: () => runtime.dispose(),
+  };
+};
+
+export const graphql = (data) => ({ body: { data: { rateLimit: { cost: 1 }, ...data } } });
+export const named = (body) => /^\s*(?:query|mutation)\s+(\w+)/.exec(body?.query ?? "")?.[1] ?? null;

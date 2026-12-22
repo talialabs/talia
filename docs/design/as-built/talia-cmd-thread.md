@@ -4,7 +4,11 @@ The thread commands. `CmdThread` registers one handler for 22 types: `thread.cre
 `metadata.update`, `model-selection.set`, `runtime-mode.set`, `interaction-mode.set`, `archive`,
 `unarchive`, `settle`, `unsettle`, `snooze`, `unsnooze`, `auto-settle.set`, `pin`, `unpin`,
 `pin.reorder`, `active.reorder`, `mark-unread`, `tag.set`, `title.regeneration.complete`, `delete`
-and `created.record`.
+and `created.record`. Since the move of a thread also the server's own `thread.workspace.move`
+(`moves.rs`): only the thread changes (project, folder, the branch is forgotten) and its sessions
+end. No file and no branch is touched, so uncommitted work stays where it is. It is refused while
+a run or a request is open or a checkpoint is being saved, for a folder that is not there, and
+while the agent has background work.
 
 ## Proof
 
@@ -20,12 +24,11 @@ threads, thread groups turned on, and a run held `waiting` for its checkpoint wh
 
 ## Not built
 
-- `thread.auto-settle`, `provider.switch`, `thread.workspace.move`,
+- `thread.auto-settle`, `provider.switch`,
   `thread.tool-overrides.set`, groups, pull request and issue links, guest shares.
 - `metadata.update` with `linkedPullRequest` or `continuation`, and archiving a thread with a guest
   share, are refused as not available.
 - A model or provider change does not look for a rollback still pending.
-- Deleting does not collect render artifacts or keep attachments a fork still shows.
 
 ## Needs from others
 

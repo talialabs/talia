@@ -27,6 +27,7 @@ mod delegated;
 mod forks;
 mod installed;
 mod limits;
+mod restarts;
 mod scheduled;
 mod scratch;
 mod search;
@@ -155,6 +156,27 @@ impl Stored {
         let all = events.chain(effects).chain(refused).chain(log);
         all.filter(|line| !KNOWN_GAPS.iter().any(|gap| line.contains(gap)))
             .collect()
+    }
+
+    /// How many of the events were stored before the server itself went on
+    /// with a turn that a restart cut off.
+    fn before_the_continuation(home: &Home) -> usize {
+        let database = Connection::open_with_flags(
+            home.state_dir().join("statev2.sqlite"),
+            OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .expect("the database");
+        let count: i64 = database
+            .query_row(
+                "SELECT COUNT(*) FROM orchestration_events WHERE sequence < COALESCE(\
+                     (SELECT MIN(sequence) FROM orchestration_events \
+                      WHERE command_id LIKE 'command:restart-continuation:%'), \
+                     9223372036854775807)",
+                [],
+                |row| row.get(0),
+            )
+            .expect("the events");
+        usize::try_from(count).expect("a count")
     }
 
     /// The statuses a run went through.
@@ -1114,10 +1136,15 @@ async fn what_a_person_does_with_queued_messages() {
 }
 
 /// Ends the server while a command runs and a message waits, and looks at the
-/// thread in the next one.
+/// thread in the next one, which does not go on with the turn (see `restarts`).
 async fn restart_in_the_middle_of_a_turn(killed: bool) {
     let home = Home::new();
     use_fake_claude(&home);
+    let path = home.state_dir().join("settings.json");
+    let settings = std::fs::read_to_string(&path).expect("the settings");
+    let mut settings = talia_json::parse(&settings).expect("JSON");
+    settings["continueThreadsAfterServerUpdate"] = false.into();
+    std::fs::write(&path, talia_json::stringify(&settings)).expect("the settings");
     let server = Server::start(&home).await;
     let mut path = Steps {
         client: Client::connect(&server).await,
@@ -1159,8 +1186,11 @@ async fn restart_in_the_middle_of_a_turn(killed: bool) {
         "{trouble}"
     );
     assert_eq!(stored.run(&queued), ["queued"], "{trouble}");
+    // The new server goes on with the turn in a run of its own, which may be
+    // starting while this reads: what that run stores is not left over.
+    let left_over = Stored::before_the_continuation(&home);
     let mut last: std::collections::BTreeMap<&str, (&str, &str)> = Default::default();
-    for (kind, payload) in &stored.events {
+    for (kind, payload) in stored.events.iter().take(left_over) {
         if payload["runId"] == queued.as_str() {
             continue;
         }

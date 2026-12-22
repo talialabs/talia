@@ -25,6 +25,11 @@ First import, then start, then open the page:
 5. **The first click.** After an import the projects are there. Without one the page is empty
    and "Add project" comes first: `serve <folder>` makes no project by itself.
 
+**Keep it running.** talia stops with the terminal it was started in, so start it in tmux:
+`tmux new -s talia ~/.local/share/talia-app/talia serve`. Ctrl+B and then D leaves it running,
+`tmux attach -t talia` comes back to it. A stop is orderly, and turns that ran go on at the
+next start (the setting "Continue threads after restarts", on as in T3 Code).
+
 To go back, just use T3 Code: it has all it had, and there is nothing to undo.
 
 ## Opening it from elsewhere

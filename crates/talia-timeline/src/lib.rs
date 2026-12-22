@@ -24,10 +24,11 @@ pub mod wire;
 pub use detail::{detail, turn_item};
 pub use error::{Error, Result};
 pub use item::Item;
+pub use text::grapheme_prefix;
 pub use projection::{Projection, VisibleItem};
 pub use read::{
     DetachedPrompt, Snapshot, SnapshotOptions, snapshot, snapshot_window, thread_records,
 };
 pub use records::thread as thread_record;
 pub use response::{Response, WireOptions, bounded_snapshot, full_snapshot};
-pub use tool_output::compact_dynamic_output;
+pub use tool_output::{compact_dynamic_output, tool_attachment_id};

@@ -11,14 +11,16 @@ use talia_app::{ClientSession, Feature, Need, Registry, ServerOptions};
 use talia_contracts::ServerSettings;
 use talia_kernel::testing::{FakeReads, FakeSink};
 use talia_kernel::{
-    CommandIntake, DispatchError, DispatchOptions, Dispatched, Dispatcher, Env, EventSink,
-    KeyedLocks, Reads, RejectedCommand, SettingsReader, ThreadGuard,
+    CommandIntake, DispatchError, DispatchOptions, Dispatched, Dispatcher, EffectRequest,
+    EffectTable, Env, EventSink, KeyedLocks, PendingEffect, Reads, RejectedCommand, SettingsReader,
+    ThreadGuard,
 };
 use talia_model::{
     Command, Event, EventBody, EventDraft, EventId, StoredEvent, ThreadId, ThreadRecords, Timestamp,
 };
 use talia_prims::{ManualClock, SeededRandom, Uuids};
 use talia_web::IntakeFeature;
+use tokio_util::sync::CancellationToken;
 
 const AT: &str = "1970-01-01T00:00:00.000Z";
 const THREAD: &str = "thread:a";
@@ -212,6 +214,7 @@ fn settled(value: &Value, directory: &Path, given: &str) -> Value {
 /// The intake over one case's records and files.
 struct Prepared {
     intake: Need<dyn CommandIntake>,
+    effects: Need<EffectTable>,
     engine: Arc<Engine>,
     directory: PathBuf,
     _home: tempfile::TempDir,
@@ -265,8 +268,11 @@ impl Feature for Ports {
     }
 }
 
-/// Asks for the intake, as the engine does.
-struct Probe(OnceLock<Need<dyn CommandIntake>>);
+/// Asks for the intake and the effects, as the engine does.
+struct Probe(
+    OnceLock<Need<dyn CommandIntake>>,
+    OnceLock<Need<EffectTable>>,
+);
 
 impl Feature for Probe {
     fn name(&self) -> &'static str {
@@ -275,6 +281,7 @@ impl Feature for Probe {
 
     fn register(&self, app: &mut Registry) {
         let _ = self.0.set(app.needs::<dyn CommandIntake>());
+        let _ = self.1.set(app.needs::<EffectTable>());
     }
 }
 
@@ -311,10 +318,11 @@ async fn prepare(case: &Value, settings: Option<Arc<ServerSettings>>) -> Prepare
         state_dir,
         settings,
     };
-    let probe = Probe(OnceLock::new());
+    let probe = Probe(OnceLock::new(), OnceLock::new());
     talia_app::assemble(&[&ports, &IntakeFeature, &probe]).expect("the features fit");
     Prepared {
         intake: probe.0.into_inner().expect("registered"),
+        effects: probe.1.into_inner().expect("registered"),
         engine,
         directory,
         _home: home,
@@ -347,6 +355,7 @@ async fn run(case: &Value) -> Value {
         engine,
         directory,
         _home,
+        effects: _,
     } = prepare(case, None).await;
     let error = match dispatch(&intake, case).await {
         Ok(_) => Value::Null,
@@ -424,4 +433,71 @@ async fn a_turned_off_provider_is_refused_unless_the_command_was_handled() {
     let again = prepare(&case, Some(settings)).await;
     dispatch(&again.intake, &case).await.expect("replayed");
     assert_eq!(again.engine.dispatched.lock().expect("the list").len(), 1);
+}
+
+/// A file of the thread by its number, as an upload is stored.
+fn attachment(number: u8) -> String {
+    format!("thread-a-00000000-0000-4000-8000-0000000000{number:02}-txt")
+}
+
+async fn clean(prepared: &Prepared, ids: &[String], skip_referenced: Option<bool>) {
+    let cleanup = prepared.effects.get().get("attachment.cleanup");
+    let effect = PendingEffect {
+        id: "effect:c:attachment.cleanup".into(),
+        command_id: parsed(json!("c")),
+        thread_id: parsed(json!(THREAD)),
+        request: EffectRequest::AttachmentCleanup {
+            attachment_ids: ids.to_vec(),
+            skip_referenced,
+        },
+        available_at: None,
+    };
+    let cleanup = cleanup.expect("a handler");
+    let done = cleanup.execute(&effect, true, CancellationToken::new());
+    done.await.expect("cleaned up");
+}
+
+/// `ResourceCleanupService.cleanupAttachments`: the file and the text beside
+/// it, inside the folder only, and never what a link points to.
+#[tokio::test]
+async fn cleanup_removes_only_files_nothing_names_and_only_in_the_folder() {
+    let (kept, gone, linked, text_only) =
+        (attachment(1), attachment(2), attachment(3), attachment(4));
+    let name = |id: &str| format!("{id}.txt");
+    let case = json!({
+        "records": {"messages": [{"id": "message-1", "attachments": [{
+            "type": "file", "id": kept, "name": "a.txt", "mimeType": "text/plain", "sizeBytes": 1,
+        }]}]},
+        "files": {
+            (name(&kept)): "kept", (name(&gone)): "gone",
+            (format!("{gone}.txt.txt")): "its text",
+            (format!("{text_only}.txt.txt")): "text whose file went earlier",
+        },
+    });
+    let prepared = prepare(&case, None).await;
+    let directory = &prepared.directory;
+    let outside = directory.parent().expect("the home").join("outside.txt");
+    std::fs::write(&outside, "not an attachment").expect("a file");
+    std::os::unix::fs::symlink(&outside, directory.join(name(&linked))).expect("a link");
+    let here = |file: String| directory.join(file).symlink_metadata().is_ok();
+
+    let ids = [
+        kept.clone(),
+        gone.clone(),
+        linked.clone(),
+        text_only.clone(),
+        "../outside".to_owned(),
+        "../outside-txt".to_owned(),
+    ];
+    clean(&prepared, &ids, Some(true)).await;
+    assert!(here(name(&kept)), "a message still names it");
+    assert!(!here(name(&gone)) && !here(format!("{gone}.txt.txt")));
+    assert!(!here(name(&linked)), "the link goes");
+    assert!(outside.exists(), "what it points to stays");
+    assert!(!here(format!("{text_only}.txt.txt")));
+
+    // A deleted thread's own files go whatever its records still say.
+    clean(&prepared, &ids, None).await;
+    assert!(!here(name(&kept)));
+    assert!(outside.exists());
 }

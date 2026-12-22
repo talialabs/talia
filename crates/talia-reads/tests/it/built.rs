@@ -104,6 +104,10 @@ async fn no_read_answers_not_built() -> Result<()> {
             reads.is_run_shown_by_live_fork(&thread, &run).await.err(),
         ),
         (
+            "thread_attachment_ids",
+            reads.thread_attachment_ids(&thread, false).await.err(),
+        ),
+        (
             "turn_item_tail",
             { reads.turn_item_tail(&thread, tail).await }.err(),
         ),

@@ -39,6 +39,8 @@ a matter of the launch (`talia-launch`), not of this command.
 
 - `provider-session.detach` is compared as a decision only; no test sends it through the server.
 - `t3_thread_transfer`, the agents' tool for forks and merge back, is `talia-mcp`'s.
+- `thread-content.purge` and `attachment.cleanup` have no handler. Whoever builds them must keep what a
+  live fork of the deleted thread still shows (`Reads::is_run_shown_by_live_fork`).
 - Native forks exist for Claude only; other agents have no adapter yet. The copy was never tried
   with the installed `claude`.
 

@@ -37,6 +37,15 @@ server asks about them.
   `upstream/make-managed.mjs` records upstream's names, files, icons, refusals
   and promotions; `tests/it/managed.rs` compares them.
 
+- `threads.moveWorkspace` (`src/workspace/moves.rs`, upstream's
+  `ThreadWorkspaceService.moveWorkspace`): a thread goes to another project, to
+  No project or to another folder on the machine, or its project follows a
+  folder that was renamed. It sends `thread.workspace.move`
+  (`talia-cmd-thread`), takes the scheduled tasks along, and touches no file of
+  the user's. The capability `threadWorkspaceMoves` is announced.
+  `upstream/make-move.mjs` records 32 requests with what upstream answers and
+  sends; `tests/it/moves.rs` compares them.
+
 ## What others have to do
 
 - **`talia-settings`:** implement `dyn ProjectSettings` (new port in

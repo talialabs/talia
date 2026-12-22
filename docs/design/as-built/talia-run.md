@@ -13,6 +13,8 @@ server is stopping" goes through a write that ends the run or finds that somebod
 end of a failed run cannot be stored, it is tried again, one second later and then up to every
 thirty, for as long as the server lives; an attempt that would repeat with the same data (a panic, a
 unique violation) leaves out the turn's snapshot, then everything else the agent sent.
+One caller that goes away does matter: when its run was stopped before the agent began the turn, the
+start is given up, so the agent never gets the prompt (`withdrawn` in `executor.rs`).
 `tests/it/ends.rs` makes every call into the rest of the server panic, fail or hang, at every place
 where it is made.
 

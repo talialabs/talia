@@ -6,13 +6,16 @@ mod background;
 mod html;
 mod secret;
 mod tasks;
+mod threads;
 
 use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
 use talia_app::{Feature, Registry};
-use talia_kernel::{DelegatedTasks, Reads, Sessions};
+use talia_kernel::{DelegatedTasks, Dispatcher, Reads, Sessions, SettingsReader};
+use talia_shell::ProjectShells;
 use tokio::sync::OnceCell;
+use tokio::sync::Semaphore;
 
 use self::access::Services;
 use self::tasks::{Task, TaskTool};
@@ -34,8 +37,15 @@ impl Feature for AgentToolsFeature {
             store: app.needs(),
             env: app.needs(),
             options: app.needs(),
+            reads: app.wants::<dyn Reads>(),
+            dispatcher: app.wants::<dyn Dispatcher>(),
+            settings: app.wants::<dyn SettingsReader>(),
+            projects: app.wants::<dyn ProjectShells>(),
             environment_id: OnceCell::new(),
+            history: Semaphore::new(access::HISTORY_READS),
         });
+
+        threads::register(app, &services);
 
         let tasks = app.wants::<dyn DelegatedTasks>();
         for (name, task) in [
