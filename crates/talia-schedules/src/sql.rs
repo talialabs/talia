@@ -119,6 +119,30 @@ macro_rules! recovered_thread {
 }
 pub(crate) use recovered_thread;
 
+/// Binds a task to the thread its delivery's first run made, when that run's
+/// binding was lost with the reply.
+pub(crate) fn bind_recovered(
+    conn: &Connection,
+    id: &str,
+    delivery_id: &str,
+) -> talia_store::Result<()> {
+    conn.run(
+        concat!(
+            "UPDATE scheduled_tasks SET thread_id = ",
+            recovered_thread!(),
+            " WHERE task_id = :id AND thread_id IS NULL
+                AND last_run_webhook_delivery_id = :delivery"
+        ),
+        named_params! {
+            ":id": id,
+            ":delivery": delivery_id,
+            ":scheduled_command": "",
+            ":manual_command": "",
+        },
+    )?;
+    Ok(())
+}
+
 /// Ends a run that could not record itself: the scheduler passes over a
 /// running row for good, and the dispatch may have gone out
 /// (`releaseStuckRun`).

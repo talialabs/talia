@@ -175,12 +175,16 @@ impl Schedules {
     ) -> Result<Option<(ScheduledTask, Delivery)>, TaskError> {
         let failed = |error: Failure| error.told(Some(task_id), "Could not run webhook delivery.");
         // A row that is running was sent already, and keeps what it was sent.
-        let current = match entry.state.as_str() {
-            "dispatching" => self.find(task_id).await?,
-            _ => None,
+        let found = match entry.state.as_str() {
+            "dispatching" => self.find(task_id).await,
+            _ => Ok(None),
         };
-        let snapshot: Option<ScheduledTask> = serde_json::from_str(&entry.task_json).ok();
-        let request = serde_json::from_str::<Held>(&entry.request_json).ok();
+        // A task that cannot be read is given up, as a payload that cannot.
+        let snapshot: Option<ScheduledTask> = talia_json::from_str(&entry.task_json)
+            .ok()
+            .filter(|_| found.is_ok());
+        let current = found.ok().flatten();
+        let request = talia_json::from_str::<Held>(&entry.request_json).ok();
         let mut bytes = [0_u8; 6];
         self.ports().random.fill(&mut bytes);
         let frame: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
@@ -304,6 +308,7 @@ impl Schedules {
         let Some((thread, started)) = recorded else {
             return Ok(false);
         };
+        self.notify();
         // A row that was not counted was recorded before: it only goes.
         let Some(started) = started else {
             let gone = delivery_id.to_owned();
@@ -315,7 +320,6 @@ impl Schedules {
                 .map_err(failed)?;
             return Ok(true);
         };
-        self.notify();
         if let Ok(thread) = ThreadId::new(thread) {
             self.watch_outcome(task_id, &started, &thread, &message);
         }

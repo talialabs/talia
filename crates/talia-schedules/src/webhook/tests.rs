@@ -141,3 +141,32 @@ fn a_token_is_32_bytes_and_only_itself_matches() {
     assert!(!verify::matches("", &token));
     assert_ne!(token, verify::new_token(&random));
 }
+
+#[test]
+fn a_value_far_longer_written_out_than_sent_is_cut() {
+    // Sent in 5 kB; written out, 2,000 lines of 1,000 spaces each.
+    let body = format!(
+        "{}{}{}",
+        "[".repeat(500),
+        vec!["1"; 2_000].join(","),
+        "]".repeat(500)
+    );
+    let request = Request {
+        method: "POST".to_owned(),
+        path: "/".to_owned(),
+        query: String::new(),
+        headers: vec![("content-type".to_owned(), "application/json".to_owned())],
+        body_text: body,
+    };
+    for raw in [false, true] {
+        let rendered = template::render("{{body.0}}{{body.0}}{{body.0}}", &request, "f", raw);
+        assert_eq!(rendered.cut, !raw, "raw {raw}");
+        assert!(rendered.missing.is_empty());
+    }
+    let prompt = template::render("{{body.0}}{{body.0}}{{body.0}}", &request, "f", false).prompt;
+    assert!(
+        prompt.len() > 3 * 120_000 && prompt.len() < 400_000,
+        "{}",
+        prompt.len()
+    );
+}

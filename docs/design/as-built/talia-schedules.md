@@ -24,6 +24,11 @@ For a review before a merge, everything that gives access:
 - `webhook/template.rs` (what of a request reaches the agent, and which headers are redacted) and `webhook/log.rs`.
 - `service.rs` `webhook_of` and `rows.rs` `webhook_credentials`: how the token and secret are kept.
 
+Limits upstream does not state: a prompt is rendered only until it is past refusing (a deeply nested value is
+thousands of times its request written out), a replay or coalescing key only to 16 MiB (past that the request
+has no key and runs), and a body has 300 s to arrive (Node's `requestTimeout`; other routes have no such limit yet).
+Not ported yet: upstream's tests of the rate limits, `queue_full`, two requests at once and a held restart.
+
 ## Proof
 
 `tests/upstream/regenerate.sh` writes all five files from upstream's own code; `cargo test` needs no Node.

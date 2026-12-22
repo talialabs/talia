@@ -478,6 +478,9 @@ impl Schedules {
         let ran = self
             .run_task(task.clone(), Trigger::Webhook, None, Some(&delivery))
             .await;
+        // A run that was skipped or failed to start has been counted, or was
+        // none; only one that broke off before its record is counted here.
+        let mut uncounted = false;
         let (failure, started) = match ran {
             Ok(ran) => match ran.skipped {
                 Some(why) => (Some(why), false),
@@ -485,6 +488,7 @@ impl Schedules {
                 None => (None, true),
             },
             Err(error) => {
+                uncounted = true;
                 tracing::warn!(task_id = %task.id.as_str(), %error, "a webhook dispatch failed");
                 let started = delivery.dispatched.load(Ordering::Relaxed);
                 let why = if started {
@@ -513,7 +517,7 @@ impl Schedules {
                          WHERE delivery_id = ? AND state = 'running'",
                         [&delivery_id],
                     )?;
-                    if counted > 0 {
+                    if uncounted && counted > 0 {
                         tx.run(
                             "UPDATE scheduled_tasks SET run_count = run_count + 1
                              WHERE task_id = ?1 AND created_at = ?2",

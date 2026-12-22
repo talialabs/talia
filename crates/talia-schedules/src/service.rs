@@ -34,6 +34,8 @@ use crate::timing::{next_run_at, require_future_once};
 use crate::webhook::limits::Limits;
 use crate::webhook::{log, verify};
 
+const NEEDS_SECRET: &str = "A webhook signature check needs a signing secret.";
+
 /// What the tasks need of the rest of the server.
 #[derive(Clone)]
 pub struct Ports {
@@ -420,10 +422,16 @@ impl Schedules {
             .read(move |conn| Ok::<_, Failure>(rows::get(conn, &owned)?))
             .await
             .map_err(|error| error.told(Some(id), "Could not load schedule task."))?;
+        // Refused before a `secretRef` is used up.
+        if input.require_existing.flatten() == Some(true) && row.is_none() {
+            return Err(TaskError::not_found(id));
+        }
         let existing = row.as_ref().map(rows::TaskRow::webhook_credentials);
-        let token = existing
-            .and_then(|(token, _)| token.map(str::to_owned))
-            .unwrap_or_else(|| verify::new_token(self.0.ports.random.as_ref()));
+        let new_token = || verify::new_token(self.0.ports.random.as_ref());
+        let (token, fresh_token) = match existing.and_then(|(token, _)| token) {
+            Some(token) => (token.to_owned(), Some(new_token())),
+            None => (new_token(), None),
+        };
         let stored = existing.and_then(|(_, secret)| secret.map(str::to_owned));
         let signature = schedule.signature.as_ref().and_then(Option::as_ref);
         let reference = signature.and_then(|signature| signature.secret_ref.as_ref()?.as_ref());
@@ -461,15 +469,17 @@ impl Schedules {
                 .map(|secret| secret.as_str().to_owned()),
         };
         let secret_changed = signature.is_none() || provided.is_some() || row.is_none();
+        let kept_secret = signature.is_some() && provided.is_none() && stored.is_some();
         let secret = signature.and_then(|_| provided.or(stored));
         if signature.is_some() && secret.is_none() {
-            let message = "A webhook signature check needs a signing secret.";
-            return Err(TaskError::of(id, message));
+            return Err(TaskError::of(id, NEEDS_SECRET));
         }
         Ok(Webhook {
             token: Some(token),
             secret,
             secret_changed,
+            fresh_token,
+            kept_secret,
         })
     }
 
@@ -591,7 +601,10 @@ impl Schedules {
             .write(move |tx| Ok::<_, Failure>(rows::delete_for_thread(tx, &id)?))
             .await
             .map_err(|error| error.told(None, "Could not delete thread's schedule tasks."))?;
-        if removed > 0 {
+        for task_id in &removed {
+            self.limits().forget(task_id);
+        }
+        if !removed.is_empty() {
             self.notify();
         }
         Ok(())
@@ -607,7 +620,7 @@ fn save_in(
     input: &ScheduledTaskUpsertInput,
     initial: Option<&ScheduledTask>,
     denial: Option<String>,
-    webhook: Webhook,
+    mut webhook: Webhook,
     now: DateTimeUtc,
     zone: &Zone,
 ) -> Result<ScheduledTask, Failure> {
@@ -615,6 +628,15 @@ fn save_in(
     let require_existing = input.require_existing.flatten() == Some(true);
     if require_existing && existing.is_none() {
         return Err(TaskError::not_found(id).into());
+    }
+    // Deleted since its token and secret were read: they went with it.
+    if existing.is_none()
+        && let Some(fresh) = webhook.fresh_token.take()
+    {
+        if webhook.kept_secret {
+            return Err(TaskError::of(id, NEEDS_SECRET).into());
+        }
+        webhook.token = Some(fresh);
     }
     // A concurrent pause, or the disabling of a task whose thread left, is
     // kept by an edit that does not mean to change it.

@@ -2044,7 +2044,7 @@ pub trait ScheduledTaskTools: Send + Sync {
 
 /// A request on a webhook URL, as it was received. SECURITY: the URL is open to
 /// anyone, and the token in it is all that says the sender may call it.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct HookRequest {
     pub hook_id: String,
     pub token: String,
@@ -2053,6 +2053,17 @@ pub struct HookRequest {
     /// Lower-case names, each once, without cookies.
     pub headers: Vec<(String, String)>,
     pub body: Vec<u8>,
+}
+
+/// Without the token, the headers, the query or the body, which may carry
+/// credentials.
+impl std::fmt::Debug for HookRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HookRequest")
+            .field("hook_id", &self.hook_id)
+            .field("method", &self.method)
+            .finish_non_exhaustive()
+    }
 }
 
 /// What the sender of a webhook is told.
