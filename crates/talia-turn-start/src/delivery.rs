@@ -444,6 +444,9 @@ impl SessionRuntime for DeliverySession {
     fn provider_session(&self) -> &ProviderSession {
         self.session.provider_session()
     }
+    fn shown_session(&self) -> ProviderSession {
+        self.session.shown_session()
+    }
     fn features(&self) -> SessionFeatures {
         let mut features = self.session.features();
         // Context turns the resume into a prompt, which needs no native resume.

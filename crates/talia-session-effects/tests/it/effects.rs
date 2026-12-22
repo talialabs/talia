@@ -35,22 +35,6 @@ async fn a_cancelled_stop_sends_no_command() {
     assert_eq!(played["took"], 300);
 }
 
-/// Upstream would send the agent the text behind the link. Until that is built
-/// the message starts a turn of its own, which tells the user.
-#[tokio::test]
-async fn a_message_with_a_context_link_is_not_steered() {
-    let recording = recording();
-    let mut scenarios = recording.scenarios.into_iter();
-    let mut scenario = scenarios.find(|s| s.name == "steer").expect("the scenario");
-    let text = "See [a.rs](t3-context://v1/mention/mention_1).";
-    scenario.records["messages"][0]["text"] = serde_json::json!(text);
-    let played = World::new(&recording.thread, scenario).play(None).await;
-    assert_eq!(played["calls"], serde_json::json!([]));
-    assert_eq!(played["commands"][0]["type"], "message.dispatch");
-    assert_eq!(played["commands"][0]["text"], text);
-    assert_eq!(played["failed"], serde_json::Value::Null);
-}
-
 #[test]
 fn registers_every_effect_it_handles() {
     let mut app = Registry::new();

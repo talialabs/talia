@@ -11,6 +11,7 @@ use axum::body::{Body, to_bytes};
 use axum::extract::Request;
 use axum::handler::Handler as _;
 use axum::http::{HeaderMap, header};
+use axum::middleware::from_fn;
 use axum::routing::{MethodRouter, any_service};
 use serde_json::{Value, json};
 use talia_app::{Feature, Registry, ServerOptions, assemble};
@@ -131,6 +132,8 @@ async fn server(recording: &Value) -> anyhow::Result<(TempDir, MethodRouter)> {
     for route in &app.http {
         router = router.route(&route.path, route.handler.clone());
     }
+    // What `talia-server` puts around every route.
+    let router = router.layer(from_fn(talia_web::around_routes));
     Ok((directory, any_service(router)))
 }
 

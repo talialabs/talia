@@ -42,31 +42,32 @@ async fn not_built(name: &str, change: Value, what: &str) {
 const RUN_1: &str = "run:thread:thread%3Amessage:ordinal:1";
 
 #[tokio::test]
-async fn a_message_does_not_join_the_running_turn() {
-    let what = "Sending a message into the running turn";
-    let start = json!({ "type": "start_immediately" });
-    let auto = json!({ "dispatchMode": start, "deliveryIntent": "auto" });
-    not_built("queue", auto, what).await;
-    let steer = json!({ "type": "steer_active", "targetRunId": RUN_1 });
-    not_built("queue", json!({ "dispatchMode": steer }), what).await;
-    let restart = json!({ "type": "restart_active", "targetRunId": RUN_1 });
-    not_built("queue", json!({ "dispatchMode": restart }), what).await;
-}
-
-#[tokio::test]
-async fn a_goal_does_not_stop_the_running_turn() {
-    let start = json!({ "type": "start_immediately" });
-    let goal = json!({ "dispatchMode": start, "deliveryIntent": "auto", "text": "/goal Ship" });
-    not_built("queue", goal, "Stopping the running turn to apply /goal").await;
-}
-
-#[tokio::test]
 async fn a_started_conversation_stays_on_its_provider() {
     let mut answer = with(
         "second",
         json!({ "modelSelection": { "instanceId": "codex", "model": "gpt-5.5" } }),
     );
     answer["providers"] = self::answer("first-other-provider")["providers"].clone();
+    let error = refusal(&answer, services(&answer)).await;
+    assert_eq!(
+        error["cause"],
+        "Continuing a thread on another provider is not available on this server yet"
+    );
+}
+
+/// The turn could stop for it, but the next one needs the conversation told
+/// again.
+#[tokio::test]
+async fn a_running_turn_does_not_restart_on_another_provider() {
+    let running = "run:thread:thread%3Amessage:ordinal:2";
+    let restart = json!({ "type": "restart_active", "targetRunId": running });
+    let other = json!({ "instanceId": "codex", "model": "gpt-5.5" });
+    let mut answer = with(
+        "restart",
+        json!({ "dispatchMode": restart, "modelSelection": other }),
+    );
+    let codex = self::answer("first-other-provider")["providers"]["codex"].clone();
+    answer["providers"]["codex"] = codex;
     let error = refusal(&answer, services(&answer)).await;
     assert_eq!(
         error["cause"],
@@ -99,10 +100,6 @@ async fn messages_of_other_features_are_refused() {
         (
             json!({ "usageLimitContinuationOfRunId": RUN_1 }),
             "Continuing an interrupted run by itself",
-        ),
-        (
-            json!({ "steerFollowUpOfRunId": RUN_1 }),
-            "Sending an unread message again",
         ),
         (json!({ "sourcePlanRef": plan }), "Implementing a plan"),
         (
