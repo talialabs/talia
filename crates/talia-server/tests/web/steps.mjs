@@ -41,6 +41,11 @@ const LOOKS = {
     openTerminal: (page) => page.getByRole("button", { name: "Toggle terminal drawer" }).click(),
     /** The panel beside the conversation lists the agents of this thread. */
     openLineage: (page) => page.getByRole("button", { name: /Previous agents/ }).click(),
+    /** What an agent's thread shows of whose it is. */
+    parentNamed: (pane) => pane.getByText("Subagent of"),
+    /** Closes the thread beside the conversation that is called `title`. */
+    closeThreadPane: (page) =>
+      page.getByTestId("side-thread-pane").getByRole("button", { name: "Close", exact: true }).click(),
     closeSideChat: (page) =>
       page.getByTestId("side-thread-pane").getByRole("button", { name: "Close side chat" }).click(),
     commitAndPush: (page) => page.getByRole("button", { name: "Commit & push", exact: true }).click(),
@@ -95,6 +100,9 @@ const LOOKS = {
       page.locator("button[data-layout-pane-tab]").filter({ has: page.locator("svg.lucide-square-terminal") }).click(),
     expandAbove: (page) => page.getByText("19 unmodified lines").first().click(),
     openLineage: (page) => page.getByRole("button", { name: /Previous agents/ }).click(),
+    parentNamed: (pane) => pane.getByText("Open parent"),
+    closeThreadPane: (page, title) =>
+      page.getByRole("region", { name: "Workspace panel" }).getByRole("button", { name: `Close ${title}` }).click(),
     /** The panel is a pane with tabs and goes with the last of them. */
     openThreads: (page) => page.getByRole("button", { name: "Toggle main sidebar" }).click(),
     closePanel: async (page) => {
@@ -1416,20 +1424,20 @@ async function claudeWorkflow(walk) {
   await pane.getByText("2 agents · 2 working").waitFor();
   await shoot("workflow-agents");
   await pane.getByRole("button", { name: /read the sources/ }).click();
-  await pane.getByText("Subagent of").waitFor();
+  await LOOKS[walk.look].parentNamed(pane).waitFor();
   // What its transcript file holds, which Claude does not send.
   await pane.getByText("The sources read well.").waitFor();
   await settle();
   await shoot("workflow-agent");
   // Closing the agent's tab leaves the workflow's, which has the Stop.
-  await pane.getByRole("button", { name: "Close", exact: true }).click();
+  await LOOKS[walk.look].closeThreadPane(page, "read the sources");
   await pane.getByText("Workflow started").waitFor();
   await pane.getByRole("button", { name: "Stop entire workflow" }).click();
   await said(page, "The review was stopped.").waitFor({ timeout: 30_000 });
   await pane.getByRole("button", { name: "Stop entire workflow" }).waitFor({ state: "hidden" });
   await settle();
   await shoot("workflow-stopped");
-  await pane.getByRole("button", { name: "Close", exact: true }).click();
+  await LOOKS[walk.look].closeThreadPane(page, "Workflow · parity-review");
   await pane.waitFor({ state: "hidden" });
 }
 
