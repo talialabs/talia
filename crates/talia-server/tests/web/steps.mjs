@@ -1693,11 +1693,19 @@ async function everySettingsPage(walk) {
   const check = async (name) => {
     const shown = LOOKS[walk.look].settingsShown(page);
     await shown.first().waitFor();
+    const spinners = shown.locator('[role="status"][aria-label="Loading"], [data-slot="skeleton"]').filter({ visible: true });
+    // The sockets can be quiet while a busy machine is still at an answer, so a
+    // page has a while to stop saying that it loads. What is left then, stays.
+    const loading = async () =>
+      (await spinners.count()) > 0 ||
+      (await shown.allInnerTexts()).join("\n").split("\n").some((line) => LOADING.test(line.trim()));
+    const since = Date.now();
+    while (Date.now() - since < 30_000 && (await loading())) await delay(500);
+    if (Date.now() - since > 500) detail(`${name}: was loading for ${Date.now() - since} ms after it was quiet`);
     const body = (await shown.allInnerTexts()).join("\n");
     for (const line of body.split("\n").map((line) => line.trim())) {
       if (LOADING.test(line) || BROKEN.test(line)) wrong.push(`${name}: ${line.slice(0, 200)}`);
     }
-    const spinners = shown.locator('[role="status"][aria-label="Loading"], [data-slot="skeleton"]').filter({ visible: true });
     const spinning = await spinners.count();
     if (spinning > 0) {
       wrong.push(`${name}: ${spinning} spinners or placeholders`);

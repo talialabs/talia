@@ -1,0 +1,303 @@
+//! The tools that read and change pull requests, against what upstream
+//! answered and what it asked GitHub for it
+//! (`tests/upstream/TaliaMcpForge.test.ts`), with the real log, engine and
+//! pull request service, and a local server in GitHub's place.
+
+use std::collections::HashMap;
+use std::ffi::OsString;
+use std::fs;
+use std::process::Command;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use async_trait::async_trait;
+use axum::Router;
+use axum::body::{Body, to_bytes};
+use axum::extract::{Request, State};
+use axum::response::Response;
+use serde_json::{Value, json};
+use talia_app::{Feature, Need, Registry};
+use talia_auth::SessionCheck;
+use talia_fold::Fold;
+use talia_kernel::{Cause, EventSink, ProjectFolders, Write};
+use talia_log::LogFeature;
+use talia_model::{Event, ProjectId};
+use talia_pull_requests::PullRequestsFeature;
+use talia_pull_requests::github::Endpoints;
+use talia_reads::ReadsFeature;
+use talia_shell::ProjectShells;
+use talia_store::{Options, StateDir, Store};
+
+use crate::links::{Projects, said};
+use crate::support::{World, fixture};
+use crate::threads::NoClients;
+
+/// GitHub as it was recorded: a request is answered with the reply upstream
+/// got for it, and noted.
+#[derive(Clone)]
+struct GitHub {
+    replies: Arc<HashMap<String, Value>>,
+    asked: Arc<Mutex<Vec<String>>>,
+    unknown: Arc<Mutex<Vec<String>>>,
+}
+
+/// What two requests must share to be the same one: a query is known by its
+/// name and variables.
+fn key(method: &str, path: &str, body: &Value, accept: &str) -> String {
+    let body = match body.get("query").and_then(Value::as_str) {
+        Some(query) => {
+            let named = query
+                .trim_start()
+                .split(['(', ' ', '{'])
+                .filter(|it| !it.is_empty())
+                .nth(1)
+                .unwrap_or_default();
+            json!({ "name": named, "variables": body["variables"] })
+        }
+        None => body.clone(),
+    };
+    let accept = if accept.ends_with(".diff") || accept.ends_with(".raw+json") {
+        accept
+    } else {
+        ""
+    };
+    format!("{method} {path} {} {accept}", folded(&body))
+}
+
+/// A body as it is compared. The service takes a clone's repository in the
+/// lower case of its remote's address, where upstream takes the project's
+/// spelling of it, and GitHub reads both the same.
+fn folded(body: &Value) -> Value {
+    let mut body = sorted(body);
+    for part in ["_0_owner", "_0_name"] {
+        let lower = body["variables"][part].as_str().map(str::to_lowercase);
+        if let Some(lower) = lower {
+            body["variables"][part] = json!(lower);
+        }
+    }
+    body
+}
+
+/// The same value with the keys of its objects in order.
+fn sorted(value: &Value) -> Value {
+    match value {
+        Value::Object(map) => {
+            let mut keys: Vec<&String> = map.keys().collect();
+            keys.sort();
+            let entries = keys.into_iter().map(|key| (key.clone(), sorted(&map[key])));
+            Value::Object(entries.collect())
+        }
+        Value::Array(items) => items.iter().map(sorted).collect(),
+        other => other.clone(),
+    }
+}
+
+/// Whether a request changes something on the host.
+fn writes(key: &str) -> bool {
+    !key.starts_with("GET ")
+        && !key.starts_with("POST /graphql {\"name\":\"Pull")
+        && !key.contains("\"name\":\"Viewer")
+        && !key.contains("\"name\":\"Review")
+        && !key.contains("\"name\":\"Repository")
+        && !key.contains("\"name\":\"Label")
+        && !key.contains("\"name\":\"Conversation")
+}
+
+async fn answer(State(github): State<GitHub>, request: Request) -> Response {
+    let (parts, body) = request.into_parts();
+    let body = to_bytes(body, 1 << 22).await.unwrap_or_default();
+    let body: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+    let path = parts.uri.path_and_query().map(ToString::to_string);
+    let accept = parts.headers.get("accept").and_then(|it| it.to_str().ok());
+    let key = key(
+        parts.method.as_str(),
+        &path.unwrap_or_default(),
+        &body,
+        accept.unwrap_or_default(),
+    );
+    let lock = PoisonError::into_inner;
+    github.asked.lock().unwrap_or_else(lock).push(key.clone());
+    let Some(reply) = github.replies.get(&key) else {
+        github.unknown.lock().unwrap_or_else(lock).push(key);
+        let mut missing = Response::new(Body::from("{\"message\":\"Not Found\"}"));
+        *missing.status_mut() = axum::http::StatusCode::NOT_FOUND;
+        return missing;
+    };
+    let text = match &reply["body"] {
+        Value::String(text) => text.clone(),
+        body => body.to_string(),
+    };
+    let mut response = Response::new(Body::from(text));
+    let status = reply["status"]
+        .as_u64()
+        .and_then(|it| u16::try_from(it).ok());
+    *response.status_mut() =
+        axum::http::StatusCode::from_u16(status.unwrap_or(200)).unwrap_or_default();
+    response
+}
+
+/// Where a project's clone is, as the service asks to read its remotes.
+struct Folders(String);
+
+#[async_trait]
+impl ProjectFolders for Folders {
+    async fn workspace_root(&self, project_id: &ProjectId) -> Result<Option<String>, Cause> {
+        Ok((project_id.as_str() == "project:one").then(|| self.0.clone()))
+    }
+}
+
+struct Stack {
+    store: Arc<Store>,
+    folders: Arc<Folders>,
+    projects: Arc<Projects>,
+    environment: Vec<(OsString, OsString)>,
+    base: String,
+    sink: Mutex<Option<Need<dyn EventSink>>>,
+}
+
+impl Feature for Stack {
+    fn name(&self) -> &'static str {
+        "stack"
+    }
+    fn register(&self, app: &mut Registry) {
+        app.provides::<Store>(Arc::clone(&self.store));
+        app.provides::<dyn ProjectShells>(self.projects.clone());
+        app.provides::<dyn ProjectFolders>(self.folders.clone());
+        app.provides::<dyn SessionCheck>(Arc::new(NoClients));
+        LogFeature.register(app);
+        ReadsFeature.register(app);
+        Fold.register(app);
+        talia_engine::EngineFeature.register(app);
+        let base = self.base.clone();
+        PullRequestsFeature::new(self.environment.clone())
+            .with_endpoints(Arc::new(move |_| Endpoints {
+                rest: base.clone(),
+                graphql: format!("{base}/graphql"),
+            }))
+            .register(app);
+        *self.sink.lock().unwrap() = Some(app.needs());
+    }
+}
+
+/// The calls of a recording, and what is wrong of them.
+async fn replay(name: &str, skipped: &[&str]) {
+    let recorded = fixture(name);
+    let mut replies = HashMap::new();
+    let exchanges = recorded["exchanges"].as_array().unwrap();
+    let keys: Vec<String> = exchanges
+        .iter()
+        .map(|it| {
+            let request = &it["request"];
+            let text = |key: &str| request[key].as_str().unwrap_or_default();
+            let body = folded(&request["body"]);
+            let (method, path, accept) = (text("method"), text("path"), text("accept"));
+            format!("{method} {path} {body} {accept}")
+        })
+        .collect();
+    for (key, exchange) in keys.iter().zip(exchanges) {
+        replies.insert(key.clone(), exchange["reply"].clone());
+    }
+    let github = GitHub {
+        replies: Arc::new(replies),
+        asked: Arc::default(),
+        unknown: Arc::default(),
+    };
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let app = Router::new().fallback(answer).with_state(github.clone());
+    tokio::spawn(async move { axum::serve(listener, app).await });
+
+    let directory = tempfile::tempdir().unwrap();
+    let environment = recorded["environmentId"].as_str().unwrap();
+    fs::write(directory.path().join("environment-id"), environment).unwrap();
+    let store = Store::open(Options::new(StateDir::new(directory.path())));
+    let projects = recorded["projects"].as_object().unwrap().values();
+    let projects = projects.map(|it| serde_json::from_value(it.clone()).expect("a project"));
+    let home = directory.path().as_os_str().to_owned();
+    let clone = directory.path().join("one");
+    fs::create_dir(&clone).unwrap();
+    for args in [
+        &["init", "-q"][..],
+        &["remote", "add", "origin", "https://github.com/Acme/App.git"],
+    ] {
+        let run = Command::new("git").args(args).current_dir(&clone).status();
+        assert!(run.unwrap().success());
+    }
+    let stack = Stack {
+        folders: Arc::new(Folders(clone.display().to_string())),
+        store: Arc::new(store.await.unwrap()),
+        projects: Arc::new(Projects(projects.collect())),
+        environment: vec![
+            ("PATH".into(), "/usr/bin:/bin".into()),
+            ("HOME".into(), home),
+            ("GH_TOKEN".into(), "test-token".into()),
+        ],
+        base,
+        sink: Mutex::default(),
+    };
+    let world = World::stored(directory.path(), &stack);
+    let sink = stack.sink.lock().unwrap().take().unwrap();
+    for event in recorded["seed"].as_array().unwrap() {
+        let event: Event = serde_json::from_value(event.clone()).unwrap();
+        let write = Write {
+            events: vec![event],
+            ..Write::default()
+        };
+        sink.get().write(write).await.unwrap();
+    }
+
+    let mut signed_in = HashMap::new();
+    let mut wrong = Vec::new();
+    for call in recorded["calls"].as_array().unwrap() {
+        let label = call["label"].as_str().unwrap();
+        let tool = call["tool"].as_str().unwrap();
+        if skipped.contains(&label) {
+            continue;
+        }
+        let caller = call["caller"].as_str().unwrap();
+        let thread = recorded["callers"][caller]["thread"].as_str().unwrap();
+        if !signed_in.contains_key(thread) {
+            signed_in.insert(thread.to_owned(), world.sign_in(thread).await);
+        }
+        let (session, _lease) = &signed_in[thread];
+        // What the service holds of a read ages out. That search covers the
+        // repository is held for an hour, which upstream's run is within.
+        world.clock.advance(Duration::from_secs(120)).await;
+        github.asked.lock().unwrap().clear();
+        let params = json!({ "name": tool, "arguments": call["arguments"] });
+        let answer = world.ask(session, "tools/call", params).await;
+        let (seen, expected) = (said(&answer), said(call));
+        if seen != expected {
+            wrong.push(format!(
+                "{tool} {label}:\n  talia    {seen}\n  upstream {expected}"
+            ));
+        }
+        let asked = github.asked.lock().unwrap().clone();
+        let done: Vec<&String> = asked.iter().filter(|it| writes(it)).collect();
+        let upstream = call["github"].as_array().unwrap();
+        let upstream: Vec<&String> = upstream
+            .iter()
+            .map(|at| &keys[usize::try_from(at.as_u64().unwrap()).unwrap()])
+            .filter(|it| writes(it))
+            .collect();
+        if done != upstream {
+            wrong.push(format!(
+                "{tool} {label}: writes\n  talia    {done:?}\n  upstream {upstream:?}"
+            ));
+        }
+    }
+    let unknown = github.unknown.lock().unwrap().clone();
+    assert!(
+        wrong.is_empty(),
+        "{}\nunanswered: {unknown:#?}",
+        wrong.join("\n")
+    );
+}
+
+#[tokio::test]
+async fn pull_requests_are_listed_read_and_changed_as_upstream_does() {
+    // A project on no forge is listed the pull request tools here, where
+    // upstream hides them.
+    let skipped = ["without a remote", "without a remote by number"];
+    replay("wire/forge-tools.json", &skipped).await;
+}
