@@ -359,7 +359,7 @@ async fn judge(ports: &Ports, candidate: &Candidate) -> Result<Verdict, Cause> {
             "a subagent thread's branch differs from this worktree's branch",
         ));
     }
-    if let Some(verdict) = held(ports, &ids).await? {
+    if let Some(verdict) = held(ports, &ids, &candidate.path, real).await? {
         return Ok(verdict);
     }
     let activity_at = shells
@@ -421,7 +421,14 @@ async fn judge_deleted(
     if is_pending {
         return Ok(wait_for("thread deletion is still pending"));
     }
-    if let Some(verdict) = held(ports, std::slice::from_ref(&thread.thread)).await? {
+    if let Some(verdict) = held(
+        ports,
+        std::slice::from_ref(&thread.thread),
+        &thread.path,
+        worktree,
+    )
+    .await?
+    {
         return Ok(verdict);
     }
     if let Some(verdict) = session_in(ports, worktree).await? {
@@ -439,7 +446,18 @@ async fn judge_deleted(
 }
 
 /// Terminals, scripts and a worktree that is still being made.
-async fn held(ports: &Ports, threads: &[ThreadId]) -> Result<Option<Verdict>, Cause> {
+async fn held(
+    ports: &Ports,
+    threads: &[ThreadId],
+    path: &str,
+    real: &Path,
+) -> Result<Option<Verdict>, Cause> {
+    // Of whatever thread, and also if its shell went elsewhere.
+    if let Some(terminals) = &ports.terminals
+        && terminals.is_open_in(&[path.into(), real.to_owned()]).await
+    {
+        return Ok(Some(wait_for("open terminal")));
+    }
     for thread in threads {
         if ports.holds.as_ref().is_some_and(|it| it.is_held(thread)) {
             return Ok(Some(wait_for("worktree is being prepared")));

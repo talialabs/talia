@@ -57,6 +57,7 @@ fn at_risk(loss: Loss) -> Stop {
         Loss::Unknown(error) => return git_failed(error),
         Loss::Folder(Keep::Repository) => "contains a nested Git repository",
         Loss::Folder(Keep::NotInspected) => "worktree could not be fully inspected",
+        Loss::Work(UnsavedWork::IndexLocked) => return failed("Git index is locked"),
         Loss::Work(UnsavedWork::HalfDone) => CHANGED,
         Loss::Work(UnsavedWork::Changes { files: 1, .. }) => "has uncommitted changes (1 file)",
         Loss::Work(UnsavedWork::Changes { files, .. }) => {

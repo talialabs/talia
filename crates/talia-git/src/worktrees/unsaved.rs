@@ -16,6 +16,9 @@ const TIMEOUT: Duration = Duration::from_secs(60);
 const STATUS_MAX_BYTES: usize = 64 * 1024;
 pub(super) const LIST_MAX_BYTES: usize = 64 * 1024 * 1024;
 
+/// A file system monitor that lags or fails would hide changes.
+pub(super) const NO_MONITOR: [&str; 2] = ["-c", "core.fsmonitor=false"];
+
 /// In a worktree's git folder while something is only half done there. It can
 /// hold work that is nowhere else, such as what `rebase --autostash` put away.
 const HALF_DONE: [&str; 7] = [
@@ -32,6 +35,8 @@ const HALF_DONE: [&str; 7] = [
 /// files do not count.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum UnsavedWork {
+    /// A git command writes the index, or was ended while it did.
+    IndexLocked,
     /// A merge, a rebase or the like is not finished.
     HalfDone,
     /// Changed, staged or new files, those in submodules too. A new folder
@@ -52,6 +57,12 @@ pub enum UnsavedWork {
 
 pub(super) async fn present(path: PathBuf) -> bool {
     tokio::fs::try_exists(path).await.unwrap_or(true)
+}
+
+/// A name that is no UTF-8 does not come out of git's output as it is on disk,
+/// so whether it is there cannot be looked up.
+fn is_misread(name: &str) -> bool {
+    name.contains('\u{FFFD}')
 }
 
 /// Whether anything is in the folder. One that cannot be read may hold something.
@@ -79,7 +90,7 @@ pub(super) async fn submodule_work(
         if present(folder.join(".git")).await {
             return Some(UnsavedWork::Submodule);
         }
-        if holds_something(&folder).await {
+        if is_misread(submodule) || holds_something(&folder).await {
             return Some(UnsavedWork::InSubmodule(submodule.to_owned()));
         }
     }
@@ -97,6 +108,7 @@ impl GitDriver {
             ("GIT_WORK_TREE".into(), worktree.into()),
         ]);
         let git = async |args: &[&str]| {
+            let args = NO_MONITOR.iter().chain(args);
             let exec = Exec::new(OPERATION, worktree, args)
                 .env(&env)
                 .stable()
@@ -106,6 +118,9 @@ impl GitDriver {
         };
         let admin = git(&["rev-parse", "--absolute-git-dir"]).await?;
         let admin = resolve_path(worktree, strip_newline(&admin));
+        if present(admin.join("index.lock")).await {
+            return Ok(Some(UnsavedWork::IndexLocked));
+        }
         for file in HALF_DONE {
             if present(admin.join(file)).await {
                 return Ok(Some(UnsavedWork::HalfDone));
@@ -115,12 +130,12 @@ impl GitDriver {
         let status = Exec::new(
             OPERATION,
             worktree,
-            [
+            NO_MONITOR.iter().chain(&[
                 "status",
                 "--porcelain",
                 "--untracked-files=normal",
                 "--ignore-submodules=none",
-            ],
+            ]),
         )
         .env(&env)
         .max_output(STATUS_MAX_BYTES)
@@ -155,7 +170,7 @@ impl GitDriver {
             };
             let unchecked = tag == 'S' || tag.is_ascii_lowercase();
             let found = async || tokio::fs::symlink_metadata(worktree.join(file)).await;
-            if unchecked && found().await.is_ok() {
+            if unchecked && (is_misread(file) || found().await.is_ok()) {
                 return Ok(Some(UnsavedWork::Unchecked(file.to_owned())));
             }
         }

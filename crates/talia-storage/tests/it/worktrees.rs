@@ -96,6 +96,9 @@ async fn threads_with_work_keep_theirs() -> Result<()> {
     }
     server.thread("terminal", 9, json!({})).await?;
     server.terminals.run("terminal", 0);
+    server.thread("idle", 9, json!({})).await?;
+    let inside = server.at("idle").join("src");
+    server.terminals.idle.lock().expect("lock").push(inside);
     server.thread("script", 9, json!({})).await?;
     server
         .sql(
@@ -124,6 +127,7 @@ async fn threads_with_work_keep_theirs() -> Result<()> {
     }
     assert_eq!(outcomes["once"], "removed: Inactive for 9 days");
     assert_eq!(outcomes["terminal"], "kept: Open terminal");
+    assert_eq!(outcomes["idle"], "kept: Open terminal");
     assert_eq!(outcomes["script"], "kept: Settle script is queued");
     assert!(server.is_there("terminal") && server.is_there("script"));
     Ok(())

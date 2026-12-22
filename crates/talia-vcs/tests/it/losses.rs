@@ -77,6 +77,46 @@ const LOSSES: &[(&str, &str, &str, &str)] = &[
         "a merge, rebase or bisect that is not finished",
         "repository or branch changed",
     ),
+    (
+        // Names that are no UTF-8, which git's output does not show as they are.
+        "f=$'caf\\xe9'; echo 1 > \"$f\"; git add .; git commit -q -m f; \
+         git update-index --skip-worktree \"$f\"; echo work > \"$f\"; \
+         test -z \"$(git status --porcelain)\"",
+        "a",
+        "a file whose changes git was told to ignore (caf\u{FFFD})",
+        "has files that git status does not check (caf\u{FFFD})",
+    ),
+    (
+        "f=$'caf\\xe9'; echo 1 > \"$f\"; git add .; git commit -q -m f; \
+         git update-index --assume-unchanged \"$f\"; echo work > \"$f\"; \
+         test -z \"$(git status --porcelain)\"",
+        "a",
+        "a file whose changes git was told to ignore (caf\u{FFFD})",
+        "has files that git status does not check (caf\u{FFFD})",
+    ),
+    (
+        "f=$'v\\xe9'; commit=$(git rev-parse HEAD); mkdir \"$f\"; \
+         git update-index --add --cacheinfo \"160000,$commit,$f\"; git commit -q -m link; \
+         echo work > \"$f/work\"; test -z \"$(git status --porcelain --ignore-submodules=none)\"",
+        "a",
+        "files in the folder of a submodule (v\u{FFFD})",
+        "submodule has local files",
+    ),
+    (
+        "touch \"$(git rev-parse --git-dir)/index.lock\"",
+        "a",
+        "a git command that is not finished (its `index.lock` is there)",
+        "Git index is locked",
+    ),
+    (
+        // A monitor that says of every change that there is none.
+        "printf '#!/bin/sh\\nprintf \"1\\\\0\"\\n' > ../monitor; chmod +x ../monitor; \
+         git config core.fsmonitor \"$PWD/../monitor\"; git update-index --fsmonitor; \
+         git status > /dev/null; echo work > a; test -z \"$(git status --porcelain)\"",
+        "a",
+        "changes that are not committed",
+        "has uncommitted changes (1 file)",
+    ),
 ];
 
 #[tokio::test]
@@ -97,11 +137,10 @@ async fn keep_a_worktree_from_the_user_and_from_the_cleanup() -> Result<()> {
         assert!(there(), "{work}");
 
         let outcome = server.cleanup.remove(due(&server, &path)).await;
-        assert_eq!(
-            outcome,
-            WorktreeRemoval::Kept((*reported).to_owned()),
-            "{work}"
-        );
+        let (WorktreeRemoval::Kept(reason) | WorktreeRemoval::Failed(reason)) = outcome else {
+            panic!("{work}: {outcome:?}");
+        };
+        assert_eq!(reason, *reported, "{work}");
         assert!(there(), "{work}");
     }
     Ok(())

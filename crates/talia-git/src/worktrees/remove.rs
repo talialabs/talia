@@ -14,7 +14,7 @@ use crate::driver::{GitDriver, resolve_path, strip_newline};
 use crate::error::{Error, GitCommandError, Result};
 use crate::naming::is_creation_lock_reason;
 use crate::process::Env;
-use crate::worktrees::unsaved::{UnsavedWork, submodule_work};
+use crate::worktrees::unsaved::{NO_MONITOR, UnsavedWork, submodule_work};
 use talia_prims::js::trim as js_trim;
 
 const REMOVE_TIMEOUT: Duration = Duration::from_secs(5 * 60);
@@ -374,12 +374,12 @@ impl GitDriver {
         let exec = Exec::new(
             OPERATION,
             worktree,
-            [
+            NO_MONITOR.iter().chain(&[
                 "status",
                 "--porcelain",
                 untracked,
                 "--ignore-submodules=none",
-            ],
+            ]),
         )
         .env(&env)
         .max_output(STATUS_MAX_BYTES)

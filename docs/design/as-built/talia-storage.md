@@ -23,11 +23,13 @@ user's rules. It deletes only this server's own things, and all rules are off un
 A worktree goes only if a rule that is on says so and all of this holds, twice:
 
 - it is really inside `<home>/worktrees`, links resolved; the import does not list it, nor is it below that server's home;
-- no project, task or other thread uses it; its threads are idle, no session, terminal, setup or queued message;
+- no project, task or other thread uses it; its threads are idle, no session, setup or queued message;
+- no terminal of any thread is open that was started in it, wherever its shell is now;
 - no program has its current folder in it (`/proc`; on a system without it everything stays);
 - it is a linked worktree on the thread's branch, not locked, with no merge, rebase, cherry-pick or revert going on;
 - nothing changed or new, no file hidden from `git status`, no submodule (nor files in the folder of one that is not
-  checked out), nested repository or mount; ignored files too if the user's rule keeps them. This is
+  checked out), nested repository or mount; ignored files too if the user's rule keeps them, except whole
+  `node_modules` folders. This is
   `what_would_be_lost` of `talia-vcs`, the same function that answers "Delete the worktree too?";
 - on a detached `HEAD` it stays. Commits of the branch are no reason, pushed or not: the branch is never deleted.
 

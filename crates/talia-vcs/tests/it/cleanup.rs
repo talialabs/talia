@@ -234,6 +234,65 @@ async fn ignored_files_keep_it_when_asked() -> Result<()> {
     Ok(())
 }
 
+/// Only a whole `node_modules` folder is no local file, as upstream.
+#[tokio::test]
+async fn so_do_files_in_and_named_node_modules() -> Result<()> {
+    let states = [
+        (
+            "mkdir node_modules; echo t > node_modules/t; echo '*.env' > .gitignore; git add .; \
+             git commit -q -m t; echo x > node_modules/x.env",
+            Some("node_modules/x.env"),
+        ),
+        (
+            "mkdir node_modules; echo t > node_modules/t; git add .; \
+             echo 'node_modules/*' > .gitignore; git add .; git commit -q -m t; \
+             echo x > node_modules/x",
+            Some("node_modules/x"),
+        ),
+        (
+            "mkdir -p packages/a/node_modules/b; echo t > packages/a/node_modules/b/t; \
+             echo .env > .gitignore; git add .; git commit -q -m t; \
+             echo x > packages/a/node_modules/b/.env",
+            Some("packages/a/node_modules/b/.env"),
+        ),
+        (
+            "echo node_modules > .gitignore; git commit -q -a -m t; echo x > node_modules",
+            Some("node_modules"),
+        ),
+        (
+            "echo node_modules > .gitignore; echo t > t; mkdir packages; echo t > packages/t; \
+             git add .; git commit -q -m t; mkdir node_modules packages/node_modules; \
+             echo x > node_modules/x; echo x > packages/node_modules/.env",
+            None,
+        ),
+    ];
+    for (work, file) in states {
+        let server = server().await?;
+        let path = own(&server, "wt");
+        server.sh(&format!(
+            "cd {path}; {work}; test -z \"$(git status --porcelain)\""
+        ))?;
+        let mut request = due(&server, &path);
+        request.keep_ignored_files = true;
+        let outcome = server.cleanup.remove(request).await;
+        match file {
+            Some(file) => {
+                assert_eq!(
+                    kept(outcome),
+                    format!("has ignored files ({file})"),
+                    "{work}"
+                );
+                assert!(is_there(&path), "{work}");
+            }
+            None => assert!(
+                matches!(outcome, WorktreeRemoval::Removed { .. }),
+                "{work}: {outcome:?}"
+            ),
+        }
+    }
+    Ok(())
+}
+
 #[tokio::test]
 async fn a_locked_worktree_stays() -> Result<()> {
     let server = server().await?;

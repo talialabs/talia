@@ -9,7 +9,7 @@ use crate::core::Exec;
 use crate::driver::{GitDriver, resolve_path, strip_newline};
 use crate::error::Result;
 use crate::process::Env;
-use crate::worktrees::unsaved::{LIST_MAX_BYTES, present};
+use crate::worktrees::unsaved::{LIST_MAX_BYTES, NO_MONITOR, present};
 
 const OPERATION: &str = "GitDriver.inspectWorktree";
 const TIMEOUT: Duration = Duration::from_secs(60);
@@ -73,32 +73,31 @@ impl GitDriver {
         Ok(WorktreeState::Clean { head })
     }
 
-    /// An ignored file or folder that is not from `node_modules`.
+    /// An ignored file or folder that is not itself a `node_modules` folder.
     pub async fn ignored_file(&self, worktree: &Path) -> Result<Option<String>> {
         let env = Env::from([
             ("GIT_DIR".into(), worktree.join(".git").into_os_string()),
             ("GIT_WORK_TREE".into(), worktree.into()),
         ]);
         let args = [
-            "status",
-            "--porcelain",
+            "ls-files",
             "-z",
-            "--ignored=traditional",
-            "--untracked-files=normal",
+            "--others",
+            "--ignored",
+            "--exclude-standard",
+            "--directory",
         ];
-        let exec = Exec::new(OPERATION, worktree, args)
+        let exec = Exec::new(OPERATION, worktree, NO_MONITOR.iter().chain(&args))
             .env(&env)
             .stable()
             .max_output(LIST_MAX_BYTES)
             .timeout(TIMEOUT);
         let all = self.stdout(exec).await?;
-        let ignored = all
-            .split('\0')
-            .filter_map(|entry| entry.strip_prefix("!! "));
-        let own = ignored
-            .map(|file| file.trim_end_matches('/'))
-            .find(|file| !file.split('/').any(|part| part == "node_modules"));
-        Ok(own.map(str::to_owned))
+        let is_dependencies =
+            |entry: &str| entry == "node_modules/" || entry.ends_with("/node_modules/");
+        let mut ignored = all.split('\0').filter(|entry| !entry.is_empty());
+        let own = ignored.find(|entry| !is_dependencies(entry));
+        Ok(own.map(|entry| entry.trim_end_matches('/').to_owned()))
     }
 
     /// Whether `reference` has the commit. False without such a ref.

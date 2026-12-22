@@ -24,11 +24,16 @@
 - below T3 Code's folder for worktrees, also without an import (`neighbours.rs`): `worktrees` in `~/.t3` and `$T3CODE_HOME`, and the current and earlier folders its settings name. If those settings are there and cannot be read, every worktree outside talia's own folder stays;
 - with changed or new files, or a submodule that is checked out. Ignored files do not count and go with it, as upstream;
 - with files in the folder of a submodule that was never checked out (git's status is silent about them), or such a folder that cannot be read;
+- with an `index.lock`: a git command writes there, or was ended while it did;
 - with a merge, rebase, cherry-pick or revert in progress: an autostash or the rest of a rebase is only in the worktree's git folder;
-- with files marked `assume-unchanged` or `skip-worktree` whose changes `git status` hides;
+- with files marked `assume-unchanged` or `skip-worktree` whose changes `git status` hides. A name that is no UTF-8 counts as changed, for a submodule's folder too: git's output does not show it as it is on disk;
 - with another repository or worktree anywhere in it, in ignored folders too, or a folder that cannot be looked into;
 - on a detached `HEAD` with commits that no branch, remote branch or tag has. Commits of a branch are no reason, pushed or not: the branch stays;
 - in which a program runs, whoever started it: agents of the other server, the user's shells, dev servers. It is found by its current folder in `/proc` (Linux only) and has ten seconds to end, since the deleted thread's own agent is just being stopped. Projects and threads are looked at once more after that.
+
+`/proc` hides the folder of some programs of the same user: those of a login session, and what runs under another group (`sg docker -c ...`), which agents start all the time. If every one of them kept a worktree, none would ever go. So such a program counts unless its closest parent that shows its folder works elsewhere, it is older than the worktree, or it is `systemd`, `gpg-agent` and the like (`SESSION_PROGRAMS`); it always counts if a command on the way to that parent names the worktree. Not noticed: a hidden program that a parent elsewhere started straight in the worktree, and programs of other users, such as root's or a container's.
+
+Also lost, as upstream: the last name of commits that only the worktree's `HEAD` reflog or its `refs/worktree/*` have, such as those before a `reset --hard`. git may delete them later.
 
 The thread is deleted all the same, and the worktree stays for the user to look at.
 

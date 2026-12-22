@@ -1328,6 +1328,13 @@ pub struct DriverList(pub Vec<Arc<dyn DriverFactory>>);
 pub trait TerminalActivity: Send + Sync {
     async fn has_active_subprocess(&self, thread_id: &ThreadId) -> bool;
 
+    /// Whether a terminal of any thread is open that was started in one of
+    /// these folders or inside one, wherever its shell is now (`hasTerminal`
+    /// of `storageCleanup.ts`). Real paths and names both count.
+    async fn is_open_in(&self, _folders: &[PathBuf]) -> bool {
+        false
+    }
+
     /// Closes what a settled thread has no further use for
     /// (`TerminalManager.closeOnSettle`); returns once they are closed.
     async fn close_on_settle(&self, _thread_id: &ThreadId) {}

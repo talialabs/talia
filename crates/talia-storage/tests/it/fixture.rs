@@ -110,16 +110,20 @@ impl ThreadShells for Shells {
 /// Threads whose terminals run something, each with how often it is asked
 /// before that starts.
 #[derive(Default)]
-pub struct Terminals(Mutex<HashMap<String, u32>>);
+pub struct Terminals {
+    threads: Mutex<HashMap<String, u32>>,
+    /// Where terminals are open that run nothing.
+    pub idle: Mutex<Vec<PathBuf>>,
+}
 
 impl Terminals {
     pub fn run(&self, thread: &str, after: u32) {
-        let mut threads = self.0.lock().expect("lock");
+        let mut threads = self.threads.lock().expect("lock");
         threads.insert(thread.to_owned(), after);
     }
 
     pub fn end(&self) {
-        self.0.lock().expect("lock").clear();
+        self.threads.lock().expect("lock").clear();
     }
 }
 
@@ -128,7 +132,7 @@ struct Terminal(Arc<Terminals>);
 #[async_trait]
 impl TerminalActivity for Terminal {
     async fn has_active_subprocess(&self, thread: &ThreadId) -> bool {
-        let mut threads = self.0.0.lock().expect("lock");
+        let mut threads = self.0.threads.lock().expect("lock");
         match threads.get_mut(thread.as_str()) {
             None => false,
             Some(0) => true,
@@ -137,6 +141,12 @@ impl TerminalActivity for Terminal {
                 false
             }
         }
+    }
+
+    async fn is_open_in(&self, folders: &[PathBuf]) -> bool {
+        let idle = self.0.idle.lock().expect("lock");
+        let is_in = |place: &PathBuf| folders.iter().any(|folder| place.starts_with(folder));
+        idle.iter().any(is_in)
     }
 }
 
