@@ -106,7 +106,7 @@ exec sleep 30
     await t.settle(2000);
     const stopped = await watchThread(t, stoppedId, "stopped thread");
     // Resume while the worktree is still missing: the thread goes on only after
-    // its folder is there, so the continuation waits in the queue, held.
+    // its folder is there, so the continuation waits in the queue.
     await t.dispatch("resume what was stopped", {
       type: "message.dispatch",
       commandId: t.id("resume"),
@@ -129,7 +129,7 @@ exec sleep 30
     await turnEnds(stopped, "completed", 1);
     await stopped.waitFor(eventOf("checkpoint.captured"), "the checkpoint of the run that was stopped");
     await t.settle();
-    await t.dispatch("release what waited", { type: "queue.resume", commandId: t.id("release"), threadId: stoppedId });
+    // The run that was tried again takes the hold off what waits behind it.
     await turnEnds(stopped, "completed", 2);
     await t.settle();
     await stopped.close();
