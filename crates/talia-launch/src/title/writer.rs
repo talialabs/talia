@@ -1,6 +1,7 @@
 //! Which model writes a text (`resolveProjectSettings`, then the fallback of
 //! `TextGeneration.ts`). Only drivers
-//! that somebody here can write with count.
+//! that somebody here can write with count, and the model APIs set up in
+//! settings.
 
 use serde_json::{Value, json};
 use talia_contracts::{ServerProviderAuthStatus, ServerProviderState, ServerSettings};
@@ -32,10 +33,14 @@ pub(crate) fn choose(
     writes: &dyn Fn(&str) -> bool,
 ) -> Result<Writer, TitleError> {
     let overrides = &settings["projectSettingsOverrides"][project];
-    let enabled =
-        |id: &str| talia_rules::resolve_project_provider_instance_enabled(typed, Some(project), id);
+    // A model API has its own switch, and no driver.
+    let api = |id: &str| settings["textGenerators"].get(id);
+    let enabled = |id: &str| match api(id) {
+        Some(api) => api["enabled"] != false,
+        None => talia_rules::resolve_project_provider_instance_enabled(typed, Some(project), id),
+    };
     let instances = &settings["providerInstances"];
-    let usable = |id: &str| writes(driver_of(instances, id)) && enabled(id);
+    let usable = |id: &str| (api(id).is_some() || writes(driver_of(instances, id))) && enabled(id);
     let is = |selection: &Value, test: &dyn Fn(&str) -> bool| {
         selection["instanceId"].as_str().is_some_and(test)
     };

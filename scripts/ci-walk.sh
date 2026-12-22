@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# The whole walk as GitHub runs it, half on each of two runners: its steps in four parts, the walk
-# in a window as narrow as a phone's and the walk of an imported home. The walks of a half go side by
-# side, and each line names the walk it is from.
+# The whole walk as GitHub runs it, a quarter on each of four runners: its steps in six parts, the walk
+# in a window as narrow as a phone's and the walk of an imported home. The two walks of a quarter go
+# side by side, and each line names the walk it is from.
 #
-#   scripts/ci-walk.sh <talia binary> <directory for pictures and logs> <half: 1 or 2>
+#   scripts/ci-walk.sh <talia binary> <directory for pictures and logs> <quarter: 1 to 4>
 set -uo pipefail
-usage() { echo "usage: scripts/ci-walk.sh <talia binary> <out directory> <1|2>" >&2; exit 2; }
+usage() { echo "usage: scripts/ci-walk.sh <talia binary> <out directory> <1|2|3|4>" >&2; exit 2; }
 [ $# = 3 ] || usage
-half=$3
-case $half in 1) parts="1 2" ;; 2) parts="3 4" ;; *) usage ;; esac
+quarter=$3
+case $quarter in 1) parts="1 2" ;; 2) parts="3 4" ;; 3) parts=5 ;; 4) parts=6 ;; *) usage ;; esac
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 binary=$1
 out=$2
@@ -50,16 +50,13 @@ imported() {
 
 declare -A walks=()
 for part in $parts; do
-  walk "part-$part" --shard "$part/4" &
+  walk "part-$part" --shard "$part/6" &
   walks[$!]="part $part"
 done
-if [ "$half" = 1 ]; then
-  walk small --size 390x844 &
-  walks[$!]="small window"
-else
-  imported &
-  walks[$!]="imported"
-fi
+case $quarter in
+  3) walk small --size 390x844 & walks[$!]="small window" ;;
+  4) imported & walks[$!]="imported" ;;
+esac
 
 failed=
 for pid in "${!walks[@]}"; do
@@ -69,4 +66,4 @@ if [ -n "$failed" ]; then
   echo "FAIL: walks${failed#,}"
   exit 1
 fi
-echo "PASS: every walk of this half"
+echo "PASS: every walk of this quarter"
