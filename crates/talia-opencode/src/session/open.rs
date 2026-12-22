@@ -240,6 +240,7 @@ pub(crate) async fn open(
         session_id: input.provider_session_id.clone(),
         opened: session,
         cwd,
+        policy: input.runtime_policy.clone(),
         client,
         external,
         server: Mutex::new(Some(server)),

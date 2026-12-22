@@ -7,6 +7,7 @@
 
 mod children;
 mod events;
+mod history;
 mod open;
 mod records;
 mod requests;
@@ -517,6 +518,7 @@ pub(crate) struct Shared {
     pub opened: ProviderSession,
     pub cwd: String,
     /// What the session was opened with.
+    pub policy: talia_provider::RuntimePolicy,
     pub client: Client,
     pub external: bool,
     /// The server, until the session is closed.

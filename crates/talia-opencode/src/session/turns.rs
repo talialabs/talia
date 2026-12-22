@@ -12,7 +12,7 @@ use talia_contracts::OrchestrationV2ProviderFailureClass as FailureClass;
 use talia_model::*;
 use talia_provider::{
     AdapterError, EnsureThread, ForkThread, InterruptTurn, RequestResponse, ResumeThread,
-    RollbackThread, SessionFeatures, SessionRuntime, StartTurn, SteerTurn, ThreadSnapshot,
+    RollbackTarget, RollbackThread, SessionFeatures, SessionRuntime, StartTurn, SteerTurn, ThreadSnapshot,
     TurnMessage,
 };
 use tokio::sync::watch;
@@ -1113,12 +1113,26 @@ impl SessionRuntime for Session {
         !state.busy.is_empty() || wakes.any(|wake| wake.offered)
     }
 
-    async fn rollback_thread(&self, _input: RollbackThread) -> Result<ThreadSnapshot, AdapterError> {
-        Err(self.unsupported("rollback"))
+    async fn rollback_thread(&self, input: RollbackThread) -> Result<ThreadSnapshot, AdapterError> {
+        let result = self.shared.roll_back(&input).await;
+        result.map_err(|error| AdapterError::RollbackThread {
+            driver: self.shared.driver().clone(),
+            thread: input.provider_thread.id.clone(),
+            checkpoint: Some(match &input.target {
+                RollbackTarget::ThreadStart { checkpoint }
+                | RollbackTarget::Turn { checkpoint, .. } => checkpoint.clone(),
+            }),
+            cause: cause(error),
+        })
     }
 
-    async fn fork_thread(&self, _input: ForkThread) -> Result<ProviderThread, AdapterError> {
-        Err(self.unsupported("fork"))
+    async fn fork_thread(&self, input: ForkThread) -> Result<ProviderThread, AdapterError> {
+        let result = self.shared.fork(&input).await;
+        result.map_err(|error| AdapterError::ForkThread {
+            driver: self.shared.driver().clone(),
+            thread: input.source.id.clone(),
+            cause: cause(error),
+        })
     }
 
     async fn close(&self) {
