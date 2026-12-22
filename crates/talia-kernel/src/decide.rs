@@ -46,6 +46,10 @@ pub struct Decide<'a> {
     /// Set by a handler around a nested `message.dispatch` that must leave a
     /// held queue held (`preserveQueueHold`).
     pub preserve_queue_hold: bool,
+    /// Set by a handler around a nested `queued-run.cancel` that settles the
+    /// thread: a cancelled wake takes its whole cohort of delegated results
+    /// along (`disposes: "cohort"`).
+    pub dispose_whole_cohort: bool,
     /// The live threads that an archive, unarchive or delete takes along,
     /// parents before their children. The engine found them and holds their
     /// locks. Empty for other commands.
@@ -70,6 +74,7 @@ impl<'a> Decide<'a> {
             mode_limit: None,
             can_remember_project_approval: false,
             preserve_queue_hold: false,
+            dispose_whole_cohort: false,
             cascade: Vec::new(),
             lock,
             overlay,

@@ -3,4 +3,5 @@
 mod failure;
 mod parity;
 mod prepared;
+mod title;
 mod world;

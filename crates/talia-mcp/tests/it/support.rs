@@ -1,0 +1,350 @@
+//! A server that has only this feature, with every tool of the catalogue.
+
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use async_trait::async_trait;
+use axum::body::Body;
+use axum::handler::Handler as _;
+use axum::http::{HeaderMap, Request, StatusCode};
+use axum::routing::MethodRouter;
+use serde_json::{Value, json};
+use talia_app::{App, Feature, Need, Registry, ServerOptions};
+use talia_contracts::{
+    ModelSelection, OrchestrationV2ProviderCapabilities as ProviderCapabilities, ProviderDriverKind,
+};
+use talia_kernel::testing::{CountingUuids, FakeReads, id};
+use talia_kernel::{Env, McpCredentials, McpLease, Reads, SettingsReader};
+use talia_mcp::{AgentToolsFeature, DEFINITIONS, McpFeature, ToolCall, ToolError, add_tool};
+use talia_model::{ProviderInstanceId, ServerSettings, Thread, ThreadId, ThreadRecords};
+use talia_prims::{ManualClock, SeededRandom};
+use talia_provider::{
+    AdapterCatalog, AdapterError, McpSession, McpSessions, OpenAdapterSession, OpenSession,
+    ProviderAdapter, SelectionTransition,
+};
+
+pub const CLAUDE: &str = "claudeAgent";
+pub const CODEX: &str = "codex";
+
+pub fn fixture(name: &str) -> Value {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let text = std::fs::read_to_string(path.join(name)).expect("the file is part of the tests");
+    serde_json::from_str(&text).expect("JSON")
+}
+
+fn thread(id: &str, subagent: bool) -> Thread {
+    const AT: &str = "1970-01-01T00:00:00.000Z";
+    let relationship = subagent.then_some("subagent");
+    let thread = json!({
+        "createdBy": "user", "creationSource": "web", "id": id, "projectId": "project:1",
+        "title": "A thread", "providerInstanceId": CLAUDE,
+        "modelSelection": { "instanceId": CLAUDE, "model": "claude-opus-5" },
+        "runtimeMode": "full-access", "interactionMode": "default", "branch": null,
+        "worktreePath": null, "activeProviderThreadId": null,
+        "lineage": {
+            "parentThreadId": null, "relationshipToParent": relationship, "rootThreadId": id,
+        },
+        "forkedFrom": null, "createdAt": AT, "updatedAt": AT, "archivedAt": null,
+        "settledOverride": null, "settledAt": null, "lastVisitedAt": null, "deletedAt": null,
+    });
+    serde_json::from_value(thread).expect("a thread")
+}
+
+/// Claude can wait for background work, Codex cannot.
+struct Adapter {
+    instance: ProviderInstanceId,
+    driver: ProviderDriverKind,
+}
+
+#[async_trait]
+impl ProviderAdapter for Adapter {
+    fn instance_id(&self) -> &ProviderInstanceId {
+        &self.instance
+    }
+    fn driver(&self) -> &ProviderDriverKind {
+        &self.driver
+    }
+    async fn capabilities(&self) -> Result<ProviderCapabilities, AdapterError> {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../talia-sessions/tests/upstream/capabilities.json");
+        let text = std::fs::read_to_string(path).expect("the file is part of the tests");
+        let mut value: Value = serde_json::from_str(&text).expect("JSON");
+        if self.instance.as_str() == CLAUDE {
+            value["tools"]["supportsBackgroundWait"] = json!(true);
+        }
+        Ok(serde_json::from_value(value).expect("capabilities"))
+    }
+    async fn plan_selection_transition(
+        &self,
+        _current: &ModelSelection,
+        _target: &ModelSelection,
+        _session: &ProviderCapabilities,
+    ) -> Result<SelectionTransition, AdapterError> {
+        unreachable!("nothing here changes a model")
+    }
+    async fn open_session(&self, _input: OpenSession) -> Result<OpenAdapterSession, AdapterError> {
+        unreachable!("nothing here opens a session")
+    }
+}
+
+struct Catalog;
+
+#[async_trait]
+impl AdapterCatalog for Catalog {
+    async fn get(&self, instance: &ProviderInstanceId) -> Option<Arc<dyn ProviderAdapter>> {
+        if !self.list().await.contains(instance) {
+            return None;
+        }
+        Some(Arc::new(Adapter {
+            instance: instance.clone(),
+            driver: id(instance.as_str()),
+        }))
+    }
+    async fn list(&self) -> Vec<ProviderInstanceId> {
+        vec![id(CLAUDE), id(CODEX)]
+    }
+}
+
+pub struct Settings(Mutex<Value>);
+
+impl SettingsReader for Settings {
+    fn current(&self) -> Arc<ServerSettings> {
+        let value = self.0.lock().unwrap().clone();
+        Arc::new(serde_json::from_value(value).expect("settings"))
+    }
+}
+
+/// What the crate needs of the others, and the tools the recorder faked.
+struct Surroundings {
+    clock: ManualClock,
+    settings: Arc<Settings>,
+    needs: Mutex<Option<Needs>>,
+    /// Without the fakes, for the crate's own tools.
+    bare: bool,
+    state_dir: PathBuf,
+}
+
+struct Needs {
+    credentials: Need<dyn McpCredentials>,
+    sessions: Need<McpSessions>,
+}
+
+const THREADS: [(&str, bool); 4] = [
+    ("thread-claude", false),
+    ("thread-claude-browser-device", false),
+    ("thread-codex", false),
+    ("thread-claude-subagent", true),
+];
+
+async fn send_to_user(call: ToolCall) -> Result<talia_mcp::ToolOutput, ToolError> {
+    let sent = &call.arguments["message"];
+    Ok(json!({
+        "sentMessage": sent, "message": "Shown to the user. Don't repeat it.",
+    })
+    .into())
+}
+
+async fn background_wait(call: ToolCall) -> Result<talia_mcp::ToolOutput, ToolError> {
+    let ids: Vec<String> =
+        serde_json::from_value(call.arguments["taskIds"].clone()).expect("the schema says so");
+    let (matched, unmatched): (Vec<_>, Vec<_>) =
+        ids.into_iter().partition(|id| id.starts_with("known-"));
+    if matched.is_empty() {
+        let recorded = &fixture("wire/tool-failures.json")["exchanges"][1];
+        let text = &recorded["response"]["body"]["result"]["content"][0]["text"];
+        let error: Value = serde_json::from_str(text.as_str().unwrap()).unwrap();
+        let message = error["message"].as_str().unwrap();
+        return Err(ToolError::orchestrator("task_not_found", message));
+    }
+    Ok(json!({ "matched": matched, "unmatched": unmatched }).into())
+}
+
+impl Feature for Surroundings {
+    fn name(&self) -> &'static str {
+        "surroundings"
+    }
+    fn register(&self, app: &mut Registry) {
+        app.provides::<Env>(Arc::new(Env {
+            clock: Arc::new(self.clock.clone()),
+            uuids: Arc::new(CountingUuids::default()),
+        }));
+        app.provides::<ServerOptions>(Arc::new(ServerOptions {
+            host: None,
+            port: 3773,
+            base_dir: "/nowhere".into(),
+            state_dir: self.state_dir.clone(),
+            cwd: "/nowhere".into(),
+            static_dir: None,
+            no_browser: true,
+            auto_bootstrap_project_from_cwd: false,
+        }));
+        let threads = THREADS.map(|(name, subagent)| {
+            (
+                id::<ThreadId>(name),
+                ThreadRecords::of(thread(name, subagent)),
+            )
+        });
+        let reads = FakeReads {
+            threads: threads.into(),
+        };
+        app.provides::<dyn Reads>(Arc::new(reads));
+        app.provides::<dyn AdapterCatalog>(Arc::new(Catalog));
+        app.provides::<dyn SettingsReader>(self.settings.clone());
+        *self.needs.lock().unwrap() = Some(Needs {
+            credentials: app.needs::<dyn McpCredentials>(),
+            sessions: app.needs::<McpSessions>(),
+        });
+        if self.bare {
+            return;
+        }
+        add_tool(app, "send_to_user", send_to_user);
+        add_tool(app, "t3_background_wait", background_wait);
+        for definition in DEFINITIONS.iter() {
+            let name = definition.name.as_str();
+            // Those of the endpoint itself.
+            if ![
+                "send_to_user",
+                "t3_background_wait",
+                "tool_search",
+                "tool_call",
+            ]
+            .contains(&name)
+            {
+                add_tool(app, name, |_: ToolCall| async {
+                    Err(ToolError::Internal("not faked".to_owned()))
+                });
+            }
+        }
+    }
+}
+
+pub struct World {
+    pub clock: ManualClock,
+    pub settings: Arc<Settings>,
+    pub credentials: Arc<dyn McpCredentials>,
+    pub sessions: Arc<McpSessions>,
+    app: App,
+    handler: MethodRouter,
+}
+
+pub struct Answer {
+    pub status: StatusCode,
+    pub headers: HeaderMap,
+    pub body: Body,
+}
+
+impl World {
+    pub fn new() -> Self {
+        Self::of(false, Path::new("/nowhere"), &[])
+    }
+
+    /// The server's own tools over these services, without fakes.
+    pub fn with_tools(state_dir: &Path, services: &dyn Feature) -> Self {
+        Self::of(true, state_dir, &[services, &AgentToolsFeature])
+    }
+
+    fn of(bare: bool, state_dir: &Path, more: &[&dyn Feature]) -> Self {
+        let around = Surroundings {
+            clock: ManualClock::at(0),
+            settings: Arc::new(Settings(Mutex::new(json!({})))),
+            needs: Mutex::default(),
+            bare,
+            state_dir: state_dir.to_owned(),
+        };
+        let feature = McpFeature {
+            random: Arc::new(SeededRandom::from_number(1)),
+            variables: |name| (name == "SET").then(|| "value".to_owned()),
+        };
+        let mut app = talia_app::assemble(&[&[&around as &dyn Feature, &feature], more].concat())
+            .expect("they fit");
+        let handler = app.http.remove(0).handler;
+        let needs = around.needs.lock().unwrap().take().unwrap();
+        Self {
+            clock: around.clock,
+            settings: around.settings,
+            credentials: Arc::clone(needs.credentials.get()),
+            sessions: Arc::clone(needs.sessions.get()),
+            app,
+            handler,
+        }
+    }
+
+    pub fn set(&self, settings: Value) {
+        *self.settings.0.lock().unwrap() = settings;
+    }
+
+    pub async fn stop(&self) {
+        for (_, hook) in &self.app.stop {
+            hook().await.expect("it stops");
+        }
+    }
+
+    /// Signs a thread's agent in.
+    pub async fn sign_in(&self, thread: &str) -> (Arc<McpSession>, McpLease) {
+        let instance = if thread == "thread-codex" || thread.starts_with("t-") {
+            CODEX
+        } else {
+            CLAUDE
+        };
+        let thread = id::<ThreadId>(thread);
+        let lease = self.credentials.prepare(&thread, &id(instance)).await;
+        (self.sessions.read(&thread).expect("a session"), lease)
+    }
+
+    pub async fn send(&self, request: Request<Body>) -> Answer {
+        let response = self.handler.clone().call(request, ()).await;
+        let (parts, body) = response.into_parts();
+        Answer {
+            status: parts.status,
+            headers: parts.headers,
+            body,
+        }
+    }
+
+    /// One request in an MCP session of its own.
+    pub async fn ask(&self, session: &McpSession, method: &str, params: Value) -> Value {
+        let post = |body: Value| {
+            Request::post("/mcp")
+                .header("authorization", session.authorization.reveal())
+                .header("content-type", "application/json")
+                .header("accept", "application/json, text/event-stream")
+                .body(Body::from(body.to_string()))
+                .unwrap()
+        };
+        let begin = self.send(post(json!({
+            "jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {
+                "protocolVersion": "2025-06-18", "capabilities": {},
+                "clientInfo": { "name": "talia", "version": "1" },
+            },
+        })));
+        let id = begin.await.headers["mcp-session-id"].clone();
+        let mut request = post(json!({
+            "jsonrpc": "2.0", "id": 1, "method": method, "params": params,
+        }));
+        request.headers_mut().insert("mcp-session-id", id);
+        let text = self.send(request).await.text().await;
+        serde_json::from_str(&text).unwrap_or(Value::String(text))
+    }
+
+    /// Whether the endpoint takes a credential.
+    pub async fn takes(&self, session: &McpSession) -> bool {
+        let request = Request::post("/mcp")
+            .header("authorization", session.authorization.reveal())
+            .body(Body::empty())
+            .unwrap();
+        self.send(request).await.status != StatusCode::UNAUTHORIZED
+    }
+}
+
+impl Answer {
+    pub async fn text(self) -> String {
+        let bytes = axum::body::to_bytes(self.body, usize::MAX).await.unwrap();
+        String::from_utf8(bytes.to_vec()).unwrap()
+    }
+}
+
+pub fn names(session: &McpSession) -> BTreeSet<String> {
+    let names = session.capabilities.iter();
+    names.map(|capability| format!("{capability:?}")).collect()
+}

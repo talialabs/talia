@@ -1,7 +1,16 @@
 #!/usr/bin/env bash
-# Decides the cases again with the pinned upstream and rewrites expected/.
-#   regenerate.sh [--only <name>]...
+# Writes expected/ from upstream's own code. With a file, only its cases are
+# written, and with `--only <name>` one of them: `regenerate.sh cases --only <name>`.
 set -euo pipefail
+
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-[ $# -gt 0 ] || rm -rf "$here/expected"
-exec "$here/../../../../tools/upstream-decide/run.sh" "$here/cases.mjs" "$here/expected" "$@"
+if [ $# -gt 0 ]; then
+  files=("$1")
+  shift
+else
+  files=(cases queued)
+  rm -rf "$here/expected"
+fi
+for file in "${files[@]}"; do
+  "$here/../../../../tools/upstream-decide/run.sh" "$here/$file.mjs" "$here/expected" "$@"
+done

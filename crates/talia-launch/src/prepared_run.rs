@@ -1,6 +1,6 @@
-//! `prepared-run.release` and `prepared-run.fail`
-//! (`Orchestrator.ts:14843-15115`): the two ends of a run that waits for its
-//! folder.
+//! `prepared-run.progress`, `prepared-run.release` and `prepared-run.fail`
+//! (`Orchestrator.ts:14843-15115`): what a run that waits for its folder shows,
+//! and its two ends.
 
 use std::sync::Arc;
 
@@ -136,6 +136,13 @@ impl CommandHandler for PreparedRuns {
             _ => None,
         };
         match client {
+            Some(ClientCommand::PreparedRunProgress(progress)) => {
+                let title = match json!(progress.phase) == "worktree" {
+                    true => "Preparing worktree",
+                    false => "Starting setup script",
+                };
+                show_progress(cx, command, &progress.run_id, title).await
+            }
             Some(ClientCommand::PreparedRunRelease(release)) => {
                 self.release(cx, command, &release.run_id).await
             }
@@ -254,6 +261,26 @@ impl PreparedRuns {
         }
         Ok(self.0.options.get().cwd.to_string_lossy().into_owned())
     }
+}
+
+async fn show_progress(
+    cx: &mut Decide<'_>,
+    command: &Command,
+    run_id: &RunId,
+    title: &str,
+) -> Result<(), DispatchError> {
+    let Waiting {
+        run,
+        root,
+        mut item,
+        ..
+    } = waiting(cx, command, run_id).await?;
+    item.title = Some(title.to_owned());
+    item.updated_at = cx.now();
+    let item = TurnItem::CommandExecution(item);
+    let shown = EventBody::TurnItemUpdated(Box::new(item));
+    emit(cx, command, &run, &root.id, [shown]);
+    Ok(())
 }
 
 async fn fail_run(

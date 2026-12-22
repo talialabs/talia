@@ -77,6 +77,8 @@ pub(crate) struct Subagents {
     frames: IndexMap<String, Vec<Frame>>,
     /// `context: fork` skills: task id to the call their lines name.
     pub forks: HashMap<String, String>,
+    /// Tasks Claude does not wait for (`backgroundedSubagentTaskIds`).
+    pub backgrounded: HashSet<String>,
     /// Their notifications, which come before their last lines.
     pub held_forks: IndexMap<String, Frame>,
 }
@@ -99,6 +101,15 @@ impl Subagents {
 
     pub fn task_of_tool_use(&self, tool_use_id: &str) -> Option<&str> {
         self.by_tool_use.get(tool_use_id).map(String::as_str)
+    }
+
+    /// Whether the call's subagent runs and Claude waits for it.
+    pub fn is_foreground_call(&self, tool_use_id: &str) -> bool {
+        self.by_task.iter().any(|(task, child)| {
+            child.runs()
+                && child.run_tool_use.as_deref() == Some(tool_use_id)
+                && !self.backgrounded.contains(task)
+        })
     }
 
     /// `resolveSubagentByToolUseId`.
@@ -888,6 +899,23 @@ impl ClaudeEvents {
             })
             .map(|(_, child)| child.child_thread.clone())
             .collect()
+    }
+
+    /// Subagents of the main agent that the turn started, by their call.
+    pub(crate) fn subagents_before_steer(
+        &self,
+        turn: &TurnState,
+    ) -> impl Iterator<Item = (String, Timestamp)> {
+        let process = self.process.as_ref();
+        turn.subagent_tasks.iter().filter_map(move |task| {
+            let child = self.subagents.by_task.get(task)?;
+            let call = child.run_tool_use.as_ref()?;
+            let started = child.task.started_at?;
+            let from_main_agent = child.task.parent_node_id == child.root_node;
+            let earlier = process.is_some_and(|live| live.earlier_subagents.contains(task));
+            (from_main_agent && !earlier && self.subagents.is_foreground_call(call))
+                .then(|| (call.clone(), started))
+        })
     }
 
     /// Upstream ends them in the last turn of their process. Only the last turn

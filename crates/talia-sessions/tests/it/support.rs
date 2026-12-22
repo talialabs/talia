@@ -723,6 +723,42 @@ pub fn terminal(provider_thread_id: &str, ordinal: i64) -> AdapterEvent {
     }
 }
 
+/// Numbers the credentials it gives and writes down what becomes of them.
+#[derive(Default)]
+pub struct Credentials {
+    given: Mutex<u32>,
+    pub log: Arc<Mutex<Vec<String>>>,
+}
+
+#[async_trait]
+impl McpCredentials for Credentials {
+    async fn prepare(&self, thread_id: &ThreadId, instance: &ProviderInstanceId) -> McpLease {
+        let number = {
+            let mut given = locked(&self.given);
+            *given += 1;
+            *given
+        };
+        locked(&self.log).push(format!("{number} for {thread_id} on {instance}"));
+        let log = Arc::clone(&self.log);
+        McpLease(Some(Box::new(move || {
+            locked(&log).push(format!("{number} revoked"));
+        })))
+    }
+    fn touch(&self, thread_id: &ThreadId) {
+        locked(&self.log).push(format!("touch {thread_id}"));
+    }
+    async fn revoke_thread(&self, thread_id: &ThreadId) {
+        locked(&self.log).push(format!("revoke {thread_id}"));
+    }
+}
+
+impl Credentials {
+    /// What happened since the last look.
+    pub fn take(&self) -> Vec<String> {
+        std::mem::take(&mut *locked(&self.log))
+    }
+}
+
 /// The manager with everything around it.
 pub struct World {
     pub clock: ManualClock,
@@ -730,6 +766,7 @@ pub struct World {
     pub commands: Arc<Commands>,
     pub session_events: Arc<SessionEvents>,
     pub adapter: Arc<Adapter>,
+    pub credentials: Arc<Credentials>,
     pub manager: SessionManager,
 }
 
@@ -776,6 +813,7 @@ impl World {
         let commands = Arc::new(Commands::default());
         let session_events = Arc::new(SessionEvents::default());
         let adapter = Adapter::new(clock.clone());
+        let credentials = Arc::new(Credentials::default());
         let env = Env {
             clock: Arc::new(clock.clone()),
             uuids: Arc::new(CountingUuids::default()),
@@ -788,6 +826,8 @@ impl World {
             dispatcher: Need::ready(Arc::clone(&commands) as _),
             settings: Want::absent(),
             session_events: Want::ready(Arc::clone(&session_events) as _),
+            mcp: Want::ready(Arc::clone(&credentials) as _),
+            command_output: Want::absent(),
         });
         Self {
             clock,
@@ -795,6 +835,7 @@ impl World {
             commands,
             session_events,
             adapter,
+            credentials,
             manager,
         }
     }

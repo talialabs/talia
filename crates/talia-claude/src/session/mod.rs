@@ -11,6 +11,7 @@ mod open;
 mod permissions;
 mod rollback;
 mod runtime;
+mod steer;
 
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
@@ -81,6 +82,8 @@ struct State {
     availability: Option<(Option<String>, Availability)>,
     /// Who waits for a person, in the order in which they asked.
     requests: IndexMap<RuntimeRequestId, (permissions::Card, permissions::Pending)>,
+    /// Calls that are being moved to the background for a steer.
+    moving: HashSet<String>,
 }
 
 struct Shared {
@@ -159,6 +162,7 @@ pub(crate) fn open(
             missing: HashSet::new(),
             availability: None,
             requests: IndexMap::new(),
+            moving: HashSet::new(),
         }),
         turns: tokio::sync::Mutex::new(()),
         changed: Arc::new(Notify::new()),
@@ -277,6 +281,7 @@ impl Shared {
                     }
                 });
             }
+            Action::SteerWaits { process } => self.move_calls_for_steer(process),
             Action::TurnSettled { process, .. } => {
                 let waits = self.lock().live.as_ref().is_some_and(|live| {
                     live.process == process && live.pending_selection.is_some()
@@ -301,7 +306,7 @@ impl Shared {
                 }
             }
             // What talia has no use for yet: MCP servers, the account's usage
-            // limits, and steers and notes to send again.
+            // limits.
             Action::McpConnected { .. }
             | Action::CheckMcpStartup { .. }
             | Action::UsageLimits(_)
@@ -347,7 +352,19 @@ impl Shared {
         Ok(gone.is_some())
     }
 
-    /// Reads a CLI's lines until it is gone.
+    /// Waits, ten seconds at most, for a CLI that was told to close. Its lines end
+    /// at once, but the process can still write its transcript, and what its
+    /// commands left running is only killed after it.
+    async fn gone(&self, query: &Query, closed: &CancellationToken) {
+        let clock = &self.adapter.host.env.clock;
+        let gone = async {
+            closed.cancelled().await;
+            query.wait_exit().await;
+        };
+        talia_prims::clock::timeout(&**clock, TEN_SECONDS, gone).await;
+    }
+
+    /// Reads a CLI's lines until they end.
     async fn pump(
         self: Arc<Self>,
         process: ProcessId,
