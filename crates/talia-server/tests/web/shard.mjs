@@ -27,6 +27,7 @@ const SECONDS = {
   "a page that loses its connection in a turn": 26,
   "publishing a project": 14,
   "a pull request from the git menu": 18,
+  "a merge request from the git menu": 14,
   "the pull requests page": 19,
   "a pull request as a thread": 43,
   "the parts of a pull request page": 16,
