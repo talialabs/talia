@@ -4,8 +4,8 @@ A desktop client for talia's server, in Rust on [Rune](https://github.com/anomal
 
 | Where | What |
 | --- | --- |
-| `crates/client` | pairing, the session file, the socket with acks and reconnecting, and the shell stream and one thread's stream folded into a `View`. Knows nothing of drawing. Runs on a thread of its own. `requests.rs` is approvals and questions, `output.rs` is what an open row shows |
-| `crates/app` | `app.rs` is the state and everything that changes it; `sidebar`, `thread` + `rows` + `printed`, `composer`, `approval`, `ask` and `pairing` draw it; `keys.rs` has the keys of the window; `look.rs` has colours and type; `scenes.rs` has made-up data |
+| `crates/client` | pairing, the session file, the socket with acks and reconnecting, and the shell stream and one thread's stream folded into a `View`. Knows nothing of drawing. Runs on a thread of its own. `requests.rs` is approvals and questions, `output.rs` is what an open row shows, `send.rs` what leaves the message field, `catalog.rs` what it can run with |
+| `crates/app` | `app.rs` is the state and everything that changes it; `sidebar`, `thread` + `rows` + `printed`, `composer` + `choose`, `approval`, `ask` and `pairing` draw it; `field.rs` is the message field's state; `keys.rs` has the keys of the window; `look.rs` has colours and type; `scenes.rs` has made-up data |
 | `crates/testing` | starts the real server with the fake claude under a temporary home |
 
 **How news arrives.** The client publishes immutable `Arc` views and wakes the window. `app::poll` takes them and says whether something drawn changed. Every row carries a version that moves only if its item did, `memo` skips the others, and only rows in sight are built. One timer (`TIME`) wakes the window when an age or a running second changes. Otherwise it draws nothing.
@@ -58,13 +58,14 @@ Also on Rune. Not usable as a dependency: its views are tied to its own HTTP cli
 - No details panel on the right, so the conversation column stands 134 to 148 points further right.
 - The sidebar has no buttons or search at its top, lists working and settled threads inline where the web folds them away, and lays its cards out differently.
 - No "Run failed" strip. Tool calls are not grouped.
+- The message field sends, steers, queues, takes pictures and chooses model, effort, access and branch. A picture has a name and no thumbnail; only pictures can be attached; the model list holds the thread's provider only; the lists stand inside the field's card.
 - Approvals, questions and the output of an open row are there, with these differences: what the web keeps under "More" stands in the row of buttons; struck-through text in output is not drawn; a changed file's diff opens in its row, the web opens its panel; the approval of a push hook, "Why am I being asked this?" and previews of a question's choices are not built; output cannot be dragged larger.
 
 ## Missing, in pieces for one worker each
 
 1. A new thread: project picker, branch or worktree, first message.
-2. Model, effort and access in the message field (`subscribeServerConfig`), kept per thread.
-3. Pictures and files: paste, drop, show; links to files open in the editor.
+2. The message field's rest: "Run failed · Retry", thumbnails, files that are not pictures, `@` and `/`, editing and reordering what is queued.
+3. Sent pictures shown in the conversation; links to files open in the editor.
 4. Changed files and diffs per turn, with Rune's `DiffView`.
 5. The sidebar's rest: search, settle, rename, archive, groups, keyboard.
 6. Several servers and TLS, the session in the Keychain, a list of paired machines.

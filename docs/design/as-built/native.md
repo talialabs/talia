@@ -11,6 +11,9 @@ What `native/` does with a thread. The layout of the workspace is in
 | Approvals | the card, its buttons, the keys, a message that declines | `client/src/requests.rs`, `app/src/approval.rs` |
 | Questions | one at a time above the message field, digits pick, free text | `client/src/requests.rs`, `app/src/ask.rs` |
 | "Paused at" | while a thread waits for an answer | `client/src/timeline.rs` |
+| Sending | the access mode first, pictures stored with `assets.persistChatAttachments`, then `message.dispatch` with the model | `client/src/send.rs` |
+| Steer, queue | Return steers, Ctrl or ⌘ with Return queues; a queued message is removed or sent now | `app/src/composer.rs`, `field.rs` |
+| Model, effort, access, branch | `server.getConfig`, `vcs.listRefs`, `vcs.switchRef` | `client/src/catalog.rs`, `app/src/choose.rs` |
 
 ## What surprised
 
@@ -22,6 +25,12 @@ What `native/` does with a thread. The layout of the workspace is in
 - The colours and carriage returns of output come from the server's own
   terminal screen, `crates/talia-thread-stream/src/command_output`, compiled
   into the client by path. A change there is a change of the app.
+
+- A queued message is not a turn item: the list comes from the runs that wait
+  and their messages.
+- Rune reads only text from the clipboard, so a pasted picture is read with
+  `arboard`. On a Mac, Command-V may go to the Edit menu before the field sees
+  it: nobody has tried.
 
 ## What is missing
 
