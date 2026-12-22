@@ -79,7 +79,6 @@ person's message does this, not an agent's or a schedule's.
 - `/compact` while the whole summary still waits for a new session is not
   refused ("Nothing to compact yet").
 - Prepared compactions are not used.
-- There are no launch slots for delegated tasks.
 - After a change of model the stored context usage has no window from the new
   model (`getModelContextWindow`).
 - Codex only: message references, receipts for steers carried into a restart,

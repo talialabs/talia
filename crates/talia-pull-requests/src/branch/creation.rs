@@ -150,7 +150,7 @@ pub(super) fn of_forgejo(
         reference: reference.map(str::to_owned),
         detail: detail.clone(),
         reason: match error {
-            ForgejoError::Missing => Some("missing-tool"),
+            ForgejoError::Missing | ForgejoError::WrongCli(_) => Some("missing-tool"),
             ForgejoError::SignedOut | ForgejoError::Unauthenticated(_) | ForgejoError::NoLogin => {
                 Some("unauthenticated")
             }

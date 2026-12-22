@@ -18,7 +18,8 @@ records and the row the client shows. Upstream: `v2/CheckpointService.ts`,
   end becomes the run's end here. Then it tells the parent of a delegated task,
   if `DelegationHooks` exists.
 - `Refreshes` (`refresh.rs`): after a capture, also one with nothing to do, asks
-  `dyn VcsStatusRefresh` (`talia-vcs`) for the folder's git status. In the
+  `dyn VcsStatusRefresh` (`talia-vcs`) for the folder's git status, and
+  `dyn ProjectFolders` for the repository of a project that had none. In the
   background, ended by the feature's stop hook.
 - `Diffs` (`diff.rs`): `orchestration.getTurnDiff` and
   `orchestration.getFullThreadDiff` (`checkpointing/CheckpointDiffQuery.ts`): the patch
@@ -85,8 +86,8 @@ with the scripted `claude`.
     opens in a folder that is gone.
   - Task folders and tracked repositories, with `rollbackUnrestored`.
 - Of what upstream refreshes after a capture (`RunFinalizationService`): the
-  file search's index, the pull request, the repository's identity after a first
-  remote was added, and the status of tracked repositories.
+  file search's index, the pull request, and the status of tracked
+  repositories.
 - Objects staged before a timeout are not reused by the next capture; `talia-git`
   has no such option. Costs time only.
 - The crate makes its own `GitDriver`, so the limit of concurrent git commands

@@ -11,6 +11,7 @@ mod cascade;
 mod dispatch;
 mod gate;
 mod locks;
+mod places;
 mod policy;
 mod reactors;
 mod rpc;
@@ -54,6 +55,7 @@ impl Feature for EngineFeature {
             queue: app.wants(),
             delegation: app.wants(),
             ceiling: app.wants(),
+            transcripts: app.wants(),
             tasks: Arc::clone(&tasks),
         }));
         let gate = Arc::new(Gate::default());
@@ -80,6 +82,7 @@ impl Feature for EngineFeature {
             env: app.needs(),
             outbox: app.needs(),
             effects: app.needs(),
+            launches: app.wants(),
             tasks: Arc::clone(&tasks),
         };
         let reactors = Reactors {
