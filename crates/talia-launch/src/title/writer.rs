@@ -165,16 +165,30 @@ impl Situation<'_> {
         let Some(selected) = self.provider(id) else {
             return Ok(None);
         };
+        if self.can_still_be_asked(selected, model) {
+            return Ok(None);
+        }
+        let found = self.instead(selection)?;
+        let is_same = { found.as_ref() }.is_none_or(|it| it.selection.instance_id.as_str() == id);
+        if !selected.enabled && is_same {
+            return Err(TitleError(NO_GENERATOR.to_owned()));
+        }
+        Ok(found)
+    }
+
+    fn can_still_be_asked(&self, selected: &ProviderSnapshot, model: &str) -> bool {
         // Only a failed check counts: before the first one nothing is installed.
         let has_failed = selected.status == ServerProviderState::Error
             && (!selected.installed || is_signed_out(selected));
-        let is_usable = selected.enabled
+        selected.enabled
             && can_write(selected, model)
             && !has_failed
-            && exhausted_usage_window(selected, self.now, model).is_none();
-        if is_usable {
-            return Ok(None);
-        }
+            && exhausted_usage_window(selected, self.now, model).is_none()
+    }
+
+    /// Another instance that can, or another model of the same one.
+    fn instead(&self, selection: &ModelSelection) -> Result<Option<Writer>, TitleError> {
+        let (id, model) = (selection.instance_id.as_str(), selection.model.as_str());
         let failed = |error: serde_json::Error| TitleError(error.to_string());
         let all = serde_json::to_value(self.settings).map_err(failed)?;
         let instances = &all["providerInstances"];
@@ -187,14 +201,7 @@ impl Situation<'_> {
         };
         // Another model of the same instance only when no other instance can.
         let found = find(&|other, _| other != id).or_else(|| find(&|_, other| other != model));
-        let found = found
-            .map(|found| Writer::new(instances, found))
-            .transpose()?;
-        let is_same = { found.as_ref() }.is_none_or(|it| it.selection.instance_id.as_str() == id);
-        if !selected.enabled && is_same {
-            return Err(TitleError(NO_GENERATOR.to_owned()));
-        }
-        Ok(found)
+        found.map(|found| Writer::new(instances, found)).transpose()
     }
 
     fn is_ready(&self, id: &str, model: &str) -> bool {
@@ -217,6 +224,109 @@ fn has_own_model(instance: &Value, model: &Value) -> bool {
         let slug = own.as_str().or_else(|| own["slug"].as_str());
         slug.is_some_and(|slug| Some(slug.trim()) == model.as_str())
     })
+}
+
+/// The drivers that can be held to reading a checkout while they write
+/// (`investigatesCheckout`).
+const INVESTIGATORS: [&str; 2] = ["claudeAgent", "codex"];
+const NONE_INVESTIGATES: &str = "Review guides need a coding agent that can read the checkout. None is ready. Pick Codex or Claude as the review guide model in Settings → Source control & issues.";
+
+/// Whether an instance writes with a key of the user's own instead of an agent.
+fn is_text_generator(settings: &Value, id: &str) -> bool {
+    settings["textGenerators"].get(id).is_some()
+}
+
+/// The model set for review guides of `project`, else the one that writes for
+/// source control (`resolveReviewGuideModelSelection`).
+pub(crate) fn guide_model(
+    typed: &ServerSettings,
+    settings: &Value,
+    providers: &[ProviderSnapshot],
+    project: &str,
+    writes: &dyn Fn(&str) -> bool,
+) -> Result<ModelSelection, TitleError> {
+    const KEY: &str = "reviewGuideModelSelection";
+    let enabled =
+        |id: &str| talia_rules::resolve_project_provider_instance_enabled(typed, Some(project), id);
+    let set = settings["projectSettingsOverrides"][project].get(KEY);
+    let set = set.filter(|set| set.is_null() || set["instanceId"].as_str().is_some_and(enabled));
+    let listed = |id: &str| {
+        providers.iter().any(|it| {
+            it.instance_id.as_str() == id
+                && it.enabled
+                && is_available(it)
+                && writes_texts(it)
+                && it.investigates_checkout != Some(Some(false))
+        })
+    };
+    let own = set.or_else(|| settings.get(KEY)).filter(|own| {
+        let id = own["instanceId"].as_str();
+        id.is_some_and(|id| !is_text_generator(settings, id) && enabled(id) && listed(id))
+    });
+    let writer = match own {
+        Some(own) => Writer::new(&settings["providerInstances"], own.clone()),
+        None => {
+            let key = Some("sourceControlWriterModelSelection");
+            choose(typed, settings, project, key, writes)
+        }
+    };
+    Ok(writer?.selection)
+}
+
+fn is_available(provider: &ProviderSnapshot) -> bool {
+    provider.availability.flatten() != Some(ServerProviderAvailability::Unavailable)
+}
+
+fn writes_texts(provider: &ProviderSnapshot) -> bool {
+    provider.supports_text_generation != Some(Some(false))
+}
+
+/// Who writes a guide when `selection` is what is set (`TextGeneration.ts`, for
+/// `generateReviewGuide`): another agent, or another model, for one that cannot
+/// or whose allowance is used up.
+pub(crate) fn guide_writer(
+    typed: &ServerSettings,
+    settings: &Value,
+    providers: &[ProviderSnapshot],
+    project: &str,
+    selection: &ModelSelection,
+    now: i64,
+) -> Result<Writer, TitleError> {
+    let instances = &settings["providerInstances"];
+    let rejected = selection.instance_id.as_str();
+    let investigates = |driver: &str| INVESTIGATORS.contains(&driver);
+    let situation = Situation {
+        settings: typed,
+        providers,
+        project: Some(project),
+        now,
+        writes: &investigates,
+    };
+    let selected = situation.provider(rejected);
+    // A guide reaches an agent that cannot read only through a fallback.
+    let cannot = is_text_generator(settings, rejected)
+        || (selected.is_some() && !investigates(driver_of(instances, rejected)));
+    let model = selection.model.as_str();
+    let unusable = cannot || selected.is_some_and(|it| !situation.can_still_be_asked(it, model));
+    let stand_in = match unusable {
+        true => situation.instead(selection)?,
+        false => None,
+    };
+    let same = { stand_in.as_ref() }.is_none_or(|it| it.selection.instance_id.as_str() == rejected);
+    if same && cannot {
+        return Err(TitleError(NONE_INVESTIGATES.to_owned()));
+    }
+    if same && selected.is_some_and(|it| !it.enabled) {
+        return Err(TitleError(NO_GENERATOR.to_owned()));
+    }
+    match stand_in {
+        Some(writer) => Ok(writer),
+        None => {
+            let selection =
+                serde_json::to_value(selection).map_err(|error| TitleError(error.to_string()))?;
+            Writer::new(instances, selection)
+        }
+    }
 }
 
 #[cfg(test)]
