@@ -4,6 +4,7 @@
 #![allow(clippy::unwrap_used)]
 
 mod accepting;
+mod calls;
 mod linking;
 mod strangers;
 mod support;

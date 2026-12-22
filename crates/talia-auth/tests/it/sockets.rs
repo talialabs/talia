@@ -98,6 +98,26 @@ async fn a_socket_that_opens_too_late_ends_at_once() {
     ends(&server.sessions.connected(&Server::session(&guest.id)).await).await;
 }
 
+/// What ends the open streams of a linked environment. Not being a socket, it
+/// does not show its client as connected.
+#[tokio::test]
+async fn the_end_of_a_session_can_be_waited_for() {
+    let server = Server::unscripted().await;
+    let (owner, guest) = (server.sign_in().await, server.sign_in().await);
+    let mut ended = std::pin::pin!(server.links.ended(&guest.id));
+    let still = tokio::select! {
+        () = &mut ended => false,
+        () = server.settled() => true,
+    };
+    assert!(still);
+    revoke(&server, &owner, &guest).await;
+    let limit = Duration::from_secs(10);
+    let waited = tokio::time::timeout(limit, ended).await;
+    waited.expect("a revoked session has ended");
+    let late = tokio::time::timeout(limit, server.links.ended(&guest.id)).await;
+    late.expect("it had ended before");
+}
+
 #[tokio::test]
 async fn a_closed_socket_leaves_no_watch_behind() {
     let server = Server::unscripted().await;

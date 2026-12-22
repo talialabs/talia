@@ -98,14 +98,9 @@ impl Auth {
             .map_err(rejected)
     }
 
-    /// Cancels `ended` when the session is revoked or expires. `changes` was
-    /// subscribed before the session was checked, so nothing is missed between.
-    async fn watch(
-        self,
-        id: String,
-        mut changes: UnboundedReceiver<Change>,
-        ended: &CancellationToken,
-    ) {
+    /// Completes when the session is revoked or expires. `changes` was
+    /// subscribed before this reads the session, so nothing is missed between.
+    pub(crate) async fn ended(self, id: String, mut changes: UnboundedReceiver<Change>) {
         loop {
             let session = id.clone();
             let row = match self
@@ -115,18 +110,18 @@ impl Auth {
                 Ok(row) => row,
                 Err(error) => {
                     tracing::error!(%error, "could not check a session with an open socket");
-                    break;
+                    return;
                 }
             };
             let Some(row) = row.filter(|row| row.revoked_at.is_none()) else {
-                break;
+                return;
             };
             let left = row.expires_at.millis() - self.core.now().millis();
             let Ok(left) = u64::try_from(left) else {
-                break;
+                return;
             };
             if left == 0 {
-                break;
+                return;
             }
             // Either way the row decides: its expiry may have moved.
             tokio::select! {
@@ -134,7 +129,6 @@ impl Auth {
                 () = self.core.env.clock.sleep(std::time::Duration::from_millis(left)) => {}
             }
         }
-        ended.cancel();
     }
 }
 
@@ -262,7 +256,7 @@ impl SessionCheck for Service {
             let (auth, id, ended, stop) = (auth.clone(), id.clone(), ended.clone(), stop.clone());
             async move {
                 tokio::select! {
-                    () = auth.watch(id, changes, &ended) => {}
+                    () = auth.ended(id, changes) => ended.cancel(),
                     () = stop.cancelled() => {}
                 }
             }
