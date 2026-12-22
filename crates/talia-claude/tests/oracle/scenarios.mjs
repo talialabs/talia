@@ -92,6 +92,22 @@ const tool = [
   result(20, "It said hi."),
 ];
 
+/** The CLI says that the command of the call runs, which has printed this. */
+const prints = (output, flags) => [
+  { output, task: "bk1" },
+  {
+    type: "system",
+    subtype: "task_started",
+    uuid: "00000000-0000-4000-8000-000000000501",
+    task_id: "bk1",
+    tool_use_id: "toolu_1",
+    description: "Say hi",
+    task_type: "local_bash",
+    ...flags,
+  },
+];
+const printing = (flags) => [...tool.slice(0, 2), ...prints("hi\nho\n", flags), ...tool.slice(2)];
+
 const sonnet = { model: "claude-sonnet-4-6" };
 const fullAccess = { runtimeMode: "full-access", interactionMode: "default" };
 const base = {
@@ -1156,5 +1172,17 @@ export const scenarios = [
     name: "back during a turn",
     steps: [{ turn: { text: "Hello", during: [{ after: working, rollback: { to: 0 } }] } }],
     play: [[[init, say(10, "Wait."), { sleep: 700 }, result(10, "Wait.")]]],
+  },
+  {
+    ...base,
+    name: "a running command shows what it prints",
+    environment: { TMPDIR: "../tmp" },
+    play: [[printing({ is_backgrounded: false })]],
+  },
+  {
+    ...base,
+    name: "the turn ends before the command that prints",
+    environment: { TMPDIR: "../tmp" },
+    play: [[[...tool.slice(0, 2), ...prints("hi\n", { is_backgrounded: false }), result(20, "Done.")]]],
   },
 ];

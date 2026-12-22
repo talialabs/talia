@@ -9,6 +9,11 @@ const model = (name, options) => ({
 const opus = model("claude-opus-5-5");
 const sonnet = model("claude-sonnet-5-5", [{ id: "effort", value: "high" }]);
 const codex = { instanceId: "codex", model: "gpt-5.5" };
+const home = { instanceId: "claude_home", model: "claude-opus-5-5" };
+const accounts = (over = {}) => ({
+  claudeAgent: { ...over },
+  claude_home: { driver: "claudeAgent", ...over },
+});
 const agents = (over = {}, more = {}) => ({ claudeAgent: over, ...more });
 
 const thread = [
@@ -30,6 +35,43 @@ const thread = [
     },
   },
   { advance: 1000 },
+];
+/** What an import leaves in a thread. */
+const imported = [
+  {
+    sql: "UPDATE orchestration_v2_projection_threads SET payload_json = json_set(payload_json, '$.historyOrigin', 'v1_import')",
+  },
+  {
+    events: [
+      {
+        type: "turn-item.updated",
+        threadId,
+        payload: {
+          id: "turn-item:imported",
+          threadId,
+          runId: null,
+          nodeId: null,
+          providerThreadId: null,
+          providerTurnId: null,
+          nativeItemRef: null,
+          parentItemId: null,
+          ordinal: 1,
+          status: "completed",
+          title: null,
+          startedAt: null,
+          completedAt: null,
+          updatedAt: "1970-01-01T00:00:00.000Z",
+          type: "user_message",
+          createdBy: "user",
+          creationSource: "web",
+          messageId: "message:imported",
+          inputIntent: "turn_start",
+          text: "Old question",
+          attachments: [],
+        },
+      },
+    ],
+  },
 ];
 const send = (n, over = {}) => ({
   dispatch: {
@@ -146,6 +188,62 @@ export default [
   },
   completes("other-provider", [queue(2, { modelSelection: codex })], {
     providers: agents({}, { codex: {} }),
+  }),
+  // Two accounts of one agent.
+  completes("account", [queue(2, { modelSelection: home })], { providers: accounts() }),
+  completes("account-shared-home", [queue(2, { modelSelection: home })], {
+    providers: accounts({ continuationKey: "claude:home:/shared" }),
+  }),
+  completes("account-shared-home-busy", [queue(2, { modelSelection: home }), queue(3)], {
+    providers: accounts({ continuationKey: "claude:home:/shared", backgroundWork: true }),
+  }),
+  completes("account-busy", [queue(2, { modelSelection: home })], {
+    providers: accounts({ backgroundWork: true }),
+  }),
+  completes("account-fresh", [queue(2, { modelSelection: home, freshContext: true })], {
+    providers: accounts(),
+  }),
+  completes("account-not-told", [queue(2, { modelSelection: home })], {
+    providers: accounts({ capabilities: { context: { canConsumeHandoffSummaries: false } } }),
+  }),
+  {
+    // The second message goes to the other account, and the third one back.
+    name: "account-back",
+    providers: accounts(),
+    prepare: [
+      ...thread,
+      ...running(1),
+      queue(2, { modelSelection: home }),
+      queue(3, { modelSelection: opus }),
+      says("turnCompleted"),
+      work,
+      wait,
+      says("turnRunning"),
+      says("assistantMessage", "Here now"),
+      says("turnCompleted"),
+      wait,
+    ],
+    watch: [work],
+    tables: ["orchestration_v2_effect_outbox"],
+  },
+  {
+    // An import's first message failed; the next one is told again.
+    name: "imported",
+    prepare: [...thread, ...imported, ...running(1), queue(2), wait],
+    watch: [failed({ class: "validation_error" })],
+    tables: ["orchestration_v2_effect_outbox"],
+  },
+  completes("imported-account", [queue(2, { modelSelection: home })], {
+    providers: accounts(),
+    prepare: [
+      ...thread,
+      ...imported,
+      ...running(1),
+      queue(2, { modelSelection: home }),
+      wait,
+      says("turnCompleted"),
+      wait,
+    ],
   }),
   {
     name: "second-of-fresh",

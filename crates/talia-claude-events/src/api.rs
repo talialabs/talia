@@ -55,6 +55,17 @@ pub enum Action {
         turn: ProviderTurnId,
         completed: bool,
     },
+    /// A command runs, and prints to a file of the CLI's. Show what it prints as
+    /// [`AdapterEvent::CommandOutput`] until its node is no longer running; the
+    /// last of it comes before that.
+    TailOutput {
+        process: ProcessId,
+        node: NodeId,
+        thread: ThreadId,
+        item: TurnItemId,
+        session_id: String,
+        task_id: String,
+    },
     /// A call started while a steer waits to be read. See
     /// [`crate::ClaudeEvents::calls_before_steer`].
     SteerWaits { process: ProcessId },

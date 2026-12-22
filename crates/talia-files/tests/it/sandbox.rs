@@ -13,8 +13,10 @@ use std::time::{Duration, UNIX_EPOCH};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use serde::Deserialize;
-use talia_app::{Need, ServerOptions};
+use talia_app::{Need, ServerOptions, Want};
 use talia_files::Files;
+use talia_kernel::SettingsReader;
+use talia_store::{Options, StateDir, Store};
 
 #[derive(Deserialize)]
 pub struct Entry {
@@ -123,8 +125,18 @@ impl Sandbox {
         self.root.to_str().expect("a UTF-8 temporary folder")
     }
 
+    /// The server's database, in the folder's state directory.
+    pub async fn store(&self) -> Store {
+        let state = StateDir::new(self.root.join("base/userdata"));
+        Store::open(Options::new(state)).await.expect("a database")
+    }
+
     /// The feature's service over this folder.
-    pub fn files(&self) -> Arc<Files> {
+    pub async fn files(&self) -> Arc<Files> {
+        self.files_with(self.store().await, Want::absent())
+    }
+
+    pub fn files_with(&self, store: Store, settings: Want<dyn SettingsReader>) -> Arc<Files> {
         let options = ServerOptions {
             host: None,
             port: 0,
@@ -138,6 +150,8 @@ impl Sandbox {
         Files::new(
             Need::ready(Arc::new(talia_kernel::testing::env())),
             Need::ready(Arc::new(options)),
+            Need::ready(Arc::new(store)),
+            settings,
             format!("{}/home", self.root_text()),
             format!("{}/project", self.root_text()),
         )

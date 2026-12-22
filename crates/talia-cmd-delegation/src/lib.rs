@@ -15,6 +15,7 @@ use talia_provider::AdapterCatalog;
 
 mod complete;
 mod disposal;
+mod followup;
 mod hooks;
 mod offer;
 mod plan;

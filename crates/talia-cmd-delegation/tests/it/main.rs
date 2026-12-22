@@ -7,6 +7,7 @@ mod agents;
 mod callers;
 mod compare;
 mod complete;
+mod followup;
 mod request;
 mod stop;
 mod tools;

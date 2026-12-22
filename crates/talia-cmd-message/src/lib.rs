@@ -10,8 +10,8 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use talia_app::{Feature, Registry, Want};
 use talia_kernel::{
-    CommandHandler, ContextHandoffs, Decide, DispatchError, OrchestrationRegistry, PolicyResolver,
-    QueueControl, Reads, Sessions, SettingsReader, WorkspaceHolds,
+    CommandHandler, ContextHandoffs, Decide, DelegationHooks, DispatchError, OrchestrationRegistry,
+    PolicyResolver, QueueControl, Reads, Sessions, SettingsReader, WorkspaceHolds,
 };
 use talia_model::{ClientCommand, Command};
 use talia_provider::AdapterCatalog;
@@ -48,6 +48,9 @@ pub struct Services {
     pub settings: Want<dyn SettingsReader>,
     /// Without it a thread stays on the provider instance it started with.
     pub handoffs: Want<dyn ContextHandoffs>,
+    /// Without it a delegated child takes no message after its result: its
+    /// parent would not hear of the answer.
+    pub delegation: Want<dyn DelegationHooks>,
 }
 
 /// The handler of `message.dispatch`.
@@ -103,6 +106,7 @@ impl Feature for CmdMessage {
             holds: app.wants::<dyn WorkspaceHolds>(),
             settings: app.wants::<dyn SettingsReader>(),
             handoffs: app.wants::<dyn ContextHandoffs>(),
+            delegation: app.wants::<dyn DelegationHooks>(),
         };
         QueuedMessages::register(services.clone(), app);
         app.command("message.dispatch", Arc::new(MessageDispatch::new(services)));

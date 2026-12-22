@@ -51,6 +51,10 @@ names the folder with the login, and nothing else of its owner is loaded.
 `tests/web/walk` goes through the real, unmodified web app in a headless browser,
 step by step, on talia, on upstream (`--upstream`) or with the installed `claude`
 (`--real-claude`), and ends in PASS or FAIL. Its head says what it takes and leaves.
+`--web <directory>` serves another build of the web app. The redesigned one has some
+controls elsewhere: `--look redesign` takes the second set in `LOOKS` (`steps.mjs`),
+and a step uses `LOOKS` when a control differs. `--dark` and `--size 390x844` change the
+window; a narrow one gets the steps marked `small`.
 Every step passes on upstream; a new one belongs in `steps.mjs` once it does. With
 the real agent, `real-claude.mjs` stands between server and CLI and kills the CLI if
 an MCP server, a plugin that does not ship with it, a hook, another model or another

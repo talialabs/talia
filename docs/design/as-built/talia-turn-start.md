@@ -31,6 +31,10 @@ Turns a stored run in status `starting` into a running turn. Upstream:
   trusted, a new one gets a summary of the whole thread, and the user sees
   "Recovered context". This is the part of `ContextHandoffService.ts` and
   `handoffBudget.ts` for one provider thread.
+  A handoff that a switch of the provider instance or an import left for the run
+  is rendered from `talia_rules::handoff`.
+- `rewound.rs`: takes that history again when a rewind happened since it was
+  planned.
 - `delivery.rs`: the session wrapper that puts all of this before the user's
   words. A handoff is stored as `pending` before the prompt goes out and as
   `inline` once the agent took it; after a start that failed in between, the
@@ -44,10 +48,9 @@ run in `recorded/`. `tests/it/world.rs` has the same fakes.
 ## What is refused with a plain error
 
 Each ends the run with an error item that says so, before the session opens
-where possible. The first two are the rest of T28.
+where possible. Both are the rest of T28.
 
-- History of another provider thread that waits for this run: a fork, a provider
-  switch, a side chat.
+- A native fork that waits for this run, and a side chat's history.
 - A lost native session of a forked thread, whose conversation starts in another
   thread. With attempts left it is loaded again first.
 

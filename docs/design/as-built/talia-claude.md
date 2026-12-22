@@ -22,6 +22,12 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
   of its own. `tests/oracle/skills.mjs` compares both with upstream on made-up
   homes. `talia-providers` should list the same skills for the web app; it does
   not call this yet (`"skills": []`).
+- `tail.rs` and `session/tails.rs` show what a command prints while it runs
+  (`tailClaudeTaskOutput`): the CLI writes it to a file in its folder for
+  temporary files and says which with `task_started`. A look every 250 ms, and a
+  last one before the call's result goes out. `tests/oracle/tail.mjs` compares the
+  looks. The CLI (2.1.353) sends `task_started` only once a command ran for about
+  three seconds, so a shorter one still shows nothing before its result.
 - What goes into a CLI: `settings` (instance, environment, Claude's settings
   files), `launch` (the user's arguments), `catalog` (models), `policy`
   (permission mode), `instructions` (system prompt), `prompt` (attachments, app
@@ -50,7 +56,7 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
   next turn, and a turn left behind and resumed by a new session. `--steer` sends
   a message and a title into a turn whose command runs, `--ask` allows one
   command and denies another, `--back` takes turns back, `--skill` names a
-  skill of the folder. All of it works with
+  skill of the folder, `--output` watches a slow command print. All of it works with
   2.1.353; it costs money, so it is not a test.
   It needs `CLAUDE_CONFIG_DIR` and uses only the login of it: `guard.rs` starts
   every `claude` with `--strict-mcp-config --setting-sources=project`, and a first
