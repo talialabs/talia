@@ -24,7 +24,7 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
 
-# At most three jobs at once: the organisation has twenty for everything.
+# At most six jobs at once: the organisation has twenty for everything.
 jobs:
   # talia and upstream's web app, once for every shard.
   build:
@@ -59,7 +59,7 @@ jobs:
     timeout-minutes: 180
     strategy:
       fail-fast: false
-      max-parallel: 3
+      max-parallel: 6
       matrix:
         shard: [1, 2, 3, 4, 5, 6]
     steps:

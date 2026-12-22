@@ -54,7 +54,7 @@ outgoing request.
 ## On GitHub
 
 More than a few scenarios run on GitHub (`.github/workflows/scenarios.yml`): six
-jobs, three at a time, each a sixth of the list, then one that sums up
+jobs at once, each a sixth of the list, then one that sums up
 (`summary.mjs`) into the run's summary page. It never runs by itself: dispatch it,
 or push to a branch `ci-scenarios/<name>`. A new run cancels the older one.
 
