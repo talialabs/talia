@@ -701,7 +701,15 @@ impl Read<'_> {
                 sql.push("AND provider_thread_id IN").each(threads)?;
             }
         }
-        sql.push(if filter.latest_provider_turn_only {
+        sql.push(if filter.latest_provider_turn_usage_only {
+            // The expression of the usage index, to the letter.
+            "AND json_extract(payload_json, '$.tokenUsage') IS NOT NULL
+            ORDER BY (CASE
+              WHEN lower(json_extract(payload_json, '$.tokenUsage.updatedAt')) = 'now' THEN NULL
+              ELSE julianday(json_extract(payload_json, '$.tokenUsage.updatedAt'))
+            END) DESC, provider_thread_id ASC, ordinal ASC
+            LIMIT 1"
+        } else if filter.latest_provider_turn_only {
             "ORDER BY ordinal DESC LIMIT 1"
         } else {
             "ORDER BY provider_thread_id ASC, ordinal ASC"
