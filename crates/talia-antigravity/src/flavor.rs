@@ -134,6 +134,10 @@ fn family<'a>(listed: &[&'a str], model: &str) -> Option<&'a str> {
 
 #[async_trait]
 impl Flavor for Antigravity {
+    fn background_tasks_end_with_process(&self) -> bool {
+        true
+    }
+
     fn driver(&self) -> &'static str {
         DRIVER
     }
@@ -433,7 +437,7 @@ impl Flavor for Antigravity {
 
     fn failure(&self, error: &AcpError) -> Option<String> {
         if self.requires_sign_in(error) {
-            self.catalog.signed_out();
+            self.catalog.lost_login();
             return Some(SIGN_IN.to_owned());
         }
         match error {

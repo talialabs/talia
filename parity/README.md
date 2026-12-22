@@ -152,6 +152,10 @@ A scenario with `tunnel: "<name>"` starts servers that have that public name
 already, with `fake-cloudflared/cloudflared.mjs` as their `cloudflared`. Nothing
 comes through it: the scenario sends the headers a tunnel would.
 
+Upstream's writer keeps one of two writes of a thing that wait for it together.
+A scenario where that happens says why in `uncounted`: the state at the end and
+the kinds of events are then compared, not their number (`lib/run/uncounted.mjs`).
+
 A scenario on another agent spreads `scenarios/shared/antigravity.mjs`: `agent` puts
 `fake-<agent>` on the `PATH`, `settings` are added to the server's first settings, and
 `model` is what its threads use. `fake-agy/agy.mjs` lists the words it knows; it writes to
