@@ -39,18 +39,15 @@ impl Held {
 }
 
 impl Drop for Held {
-    /// A look that still waits would keep the test from ending.
+    /// A look that still waits would keep a failed test from ending.
     fn drop(&mut self) {
-        let pipe = self.pipe.clone();
-        // Never creates the file, so that it ends once the folder is gone.
-        std::thread::spawn(move || {
-            while std::fs::OpenOptions::new()
-                .write(true)
-                .open(&pipe)
-                .and_then(|mut file| file.write_all(b"{}"))
-                .is_ok()
-            {}
-        });
+        // To open for both never waits, and lets the waiting look go on. Done
+        // here and now: once the folder is gone nothing can reach that look.
+        let pipe = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&self.pipe);
+        let _ = pipe.and_then(|mut file| file.write_all(b"{}"));
     }
 }
 
