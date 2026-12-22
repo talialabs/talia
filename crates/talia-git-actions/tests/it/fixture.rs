@@ -17,7 +17,11 @@ use talia_git_actions::GitActionsFeature;
 use talia_kernel::testing::CountingUuids;
 use talia_kernel::{Env, ModelQuestion, SettingsReader, SourceControlModel};
 use talia_prims::SystemClock;
+use talia_pull_requests::PullRequestsFeature;
+use talia_reads::ReadsFeature;
 use talia_store::{Options, Query, StateDir, Store};
+
+use crate::github::{self, GitHub};
 
 struct Settings(Mutex<Arc<ServerSettings>>);
 
@@ -93,6 +97,8 @@ pub struct Server {
     app: App,
     settings: Arc<Settings>,
     environment: HashMap<OsString, OsString>,
+    /// Serves while the server lives.
+    _github: GitHub,
 }
 
 impl Server {
@@ -102,15 +108,21 @@ impl Server {
 
     /// With `others` beside this crate's feature.
     pub async fn with(others: &[&dyn Feature]) -> Result<Self> {
-        Self::build(others, false).await
+        Self::build(others, false, false).await
     }
 
-    /// As the recordings have it, with the scripted model.
-    pub async fn scripted() -> Result<Self> {
-        Self::build(&[], true).await
+    /// As the recordings have it, with the scripted model, and `gh` signed in
+    /// to a GitHub of our own when the case has one.
+    pub async fn scripted(has_gh: bool) -> Result<Self> {
+        Self::build(&[], true, has_gh).await
     }
 
-    async fn build(others: &[&dyn Feature], model: bool) -> Result<Self> {
+    /// The same, signed in to a GitHub of our own, with `others` beside it.
+    pub async fn with_github(others: &[&dyn Feature]) -> Result<Self> {
+        Self::build(others, true, true).await
+    }
+
+    async fn build(others: &[&dyn Feature], model: bool, has_gh: bool) -> Result<Self> {
         let directory = tempfile::tempdir()?;
         let top = directory.path().canonicalize()?;
         let [root, base, home, project, scratch] =
@@ -138,8 +150,18 @@ impl Server {
         environment.insert("HOME".into(), home.into());
         environment.insert("GIT_CONFIG_GLOBAL".into(), config.into());
         environment.insert("TMPDIR".into(), scratch.into());
-        // As `record.sh`'s sandbox has it: no `gh` of the person running this.
-        environment.insert("PATH".into(), "/usr/bin:/bin".into());
+        // As `record.sh`'s sandbox has it: no `gh` of the person running this,
+        // and no `ssh` that leaves the machine.
+        let bin = top.join("bin");
+        std::fs::create_dir(&bin)?;
+        github::write_no_ssh(&bin)?;
+        if has_gh {
+            github::write_gh(&bin, &root)?;
+        }
+        let mut path = bin.into_os_string();
+        path.push(":/usr/bin:/bin");
+        environment.insert("PATH".into(), path);
+        let github = GitHub::serve(root.clone()).await?;
         let store = Store::open(Options::new(StateDir::new(&state))).await?;
         let defaults: ServerSettings = serde_json::from_value(json!({}))?;
         let settings = Arc::new(Settings(Mutex::new(Arc::new(defaults))));
@@ -159,7 +181,9 @@ impl Server {
             model: model.then(|| root.clone()),
         };
         let actions = GitActionsFeature::new(environment.clone());
-        let mut features: Vec<&dyn Feature> = vec![&around, &actions];
+        let requests =
+            PullRequestsFeature::new(environment.clone()).with_endpoints(github.endpoints());
+        let mut features: Vec<&dyn Feature> = vec![&around, &actions, &ReadsFeature, &requests];
         features.extend(others);
         let app = assemble(&features)?;
         let text = |path: std::path::PathBuf| path.to_string_lossy().into_owned();
@@ -171,6 +195,7 @@ impl Server {
             store,
             app,
             environment,
+            _github: github,
         })
     }
 
@@ -208,8 +233,20 @@ impl Server {
     }
 
     /// An idle thread, titled by its id.
-    pub async fn thread(&self, id: &str, project: &str, worktree: &str) -> Result<()> {
-        let payload = json!({ "title": id, "projectId": project, "worktreePath": worktree });
+    pub async fn thread(&self, id: &str, project: &str, worktree: Option<&str>) -> Result<()> {
+        let model = json!({ "instanceId": "claudeAgent", "model": "claude-haiku-4-5" });
+        let lineage = json!({
+            "parentThreadId": null, "relationshipToParent": null, "rootThreadId": id,
+        });
+        let at = "2026-01-01T00:00:00.000Z";
+        let payload = json!({
+            "createdBy": "user", "creationSource": "web", "id": id, "projectId": project,
+            "title": id, "providerInstanceId": "claudeAgent", "modelSelection": model,
+            "runtimeMode": "full-access", "interactionMode": "default", "branch": null,
+            "worktreePath": worktree, "activeProviderThreadId": null, "lineage": lineage,
+            "forkedFrom": null, "createdAt": at, "updatedAt": at, "archivedAt": null,
+            "settledOverride": null, "settledAt": null, "deletedAt": null,
+        });
         let [id, project] = [id, project].map(str::to_owned);
         let made = self.store.write(move |tx| {
             tx.run(

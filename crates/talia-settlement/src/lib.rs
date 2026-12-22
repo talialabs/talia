@@ -15,10 +15,10 @@ use std::sync::Arc;
 
 pub use candidate::{Candidate, QuietRun, candidates};
 pub use command::AutoSettle;
-pub use links::visible;
+pub use links::{Chain, resolve_chains, visible};
 pub use service::{Services, Settlement, closes_a_pull_request};
 pub use sweep::{Ports, Sweeper};
-use talia_app::{Feature, Phase, Registry};
+use talia_app::{EnvironmentCapabilities, Feature, Phase, Registry};
 use talia_kernel::{Dispatcher, Env, EventSink, OrchestrationRegistry, Reads, SettingsReader};
 
 pub struct SettlementFeature;
@@ -29,6 +29,8 @@ impl Feature for SettlementFeature {
     }
 
     fn register(&self, app: &mut Registry) {
+        app.slot::<EnvironmentCapabilities>()
+            .announce(&["threadAutoSettlement", "threadAutoSettlementScope"]);
         let settlement = Settlement::new(Services {
             store: app.needs::<talia_store::Store>(),
             env: app.needs::<Env>(),

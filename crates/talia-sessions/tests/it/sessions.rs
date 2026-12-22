@@ -9,7 +9,7 @@ use talia_kernel::testing::Call;
 use talia_kernel::*;
 use talia_prims::Clock;
 use talia_provider::*;
-use talia_sessions::{OwnTurns, SessionsFeature};
+use talia_sessions::SessionsFeature;
 use tokio_util::sync::CancellationToken;
 
 use crate::support::*;
@@ -34,7 +34,7 @@ async fn release_after_first_run(world: &World) -> bool {
         through_run_ordinal: 1,
     };
     let (manager, session) = (&world.manager, id(S));
-    let released = manager.release_unless_busy(&session, MANUAL, None, own);
+    let released = manager.release_unless_busy(&session, MANUAL, None, own, None);
     released.await.unwrap()
 }
 

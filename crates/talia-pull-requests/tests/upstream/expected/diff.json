@@ -1,0 +1,1074 @@
+[
+ {
+  "name": "the whole diff",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/pulls/7",
+     "body": null
+    },
+    "reply": {
+     "body": "diff --git a/src/a.rs b/src/a.rs\nindex 1111111..2222222 100644\n--- a/src/a.rs\n+++ b/src/a.rs\n@@ -1,2 +1,2 @@\n-old\n+new\n same\ndiff --git a/src/long.txt b/src/long.txt\nindex 1111111..2222222 100644\n--- a/src/long.txt\n+++ b/src/long.txt\n@@ -1 +1 @@\n-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n+ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé𝄞bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\r\ndiff --git a/docs/b c.md b/docs/b c.md\nindex 1111111..2222222 100644\n--- a/docs/b c.md\n+++ b/docs/b c.md\n@@ -1,2 +1,2 @@\n-old\n+new\n same\n"
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "patch": "diff --git a/src/a.rs b/src/a.rs\nindex 1111111..2222222 100644\n--- a/src/a.rs\n+++ b/src/a.rs\n@@ -1,2 +1,2 @@\n-old\n+new\n same\ndiff --git a/src/long.txt b/src/long.txt\nindex 1111111..2222222 100644\n--- a/src/long.txt\n+++ b/src/long.txt\n@@ -1 +1 @@\n-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n+ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé𝄞bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\r\ndiff --git a/docs/b c.md b/docs/b c.md\nindex 1111111..2222222 100644\n--- a/docs/b c.md\n+++ b/docs/b c.md\n@@ -1,2 +1,2 @@\n-old\n+new\n same\n",
+    "truncated": false,
+    "nextCursor": null
+   }
+  }
+ },
+ {
+  "name": "too many files for one diff",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/pulls/7",
+     "body": null
+    },
+    "reply": {
+     "status": 406,
+     "body": {
+      "message": "Sorry, the diff exceeded the maximum number of files (300)."
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/pulls/7/files?per_page=30&page=1",
+     "body": null
+    },
+    "reply": {
+     "body": [
+      {
+       "filename": "src/a.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1,2 +1,2 @@\n-old\n+new\n same"
+      },
+      {
+       "filename": "src/new.rs",
+       "status": "added",
+       "additions": 1,
+       "deletions": 0,
+       "patch": "@@ -1,2 +1,2 @@\n-old\n+new\n same"
+      },
+      {
+       "filename": "src/gone.rs",
+       "status": "removed",
+       "additions": 0,
+       "deletions": 1,
+       "patch": "@@ -1,2 +1,2 @@\n-old\n+new\n same"
+      },
+      {
+       "filename": "src/moved.rs",
+       "status": "renamed",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1,2 +1,2 @@\n-old\n+new\n same",
+       "previous_filename": "src/old.rs"
+      },
+      {
+       "filename": "src/only-moved.rs",
+       "status": "renamed",
+       "additions": 0,
+       "deletions": 0,
+       "previous_filename": "src/before.rs"
+      },
+      {
+       "filename": "src/huge.rs",
+       "status": "modified",
+       "additions": 5000,
+       "deletions": 12
+      },
+      {
+       "filename": "assets/logo.png",
+       "status": "added",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "filename": "big.bin",
+       "status": "modified",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "filename": "odd \"name\"\twith\\marks\u0001.txt",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1,2 +1,2 @@\n-old\n+new\n same\n"
+      },
+      {
+       "status": "modified"
+      }
+     ]
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "patch": "diff --git a/src/a.rs b/src/a.rs\n--- a/src/a.rs\n+++ b/src/a.rs\n@@ -1,2 +1,2 @@\n-old\n+new\n same\ndiff --git a/src/new.rs b/src/new.rs\nnew file mode 100644\n--- /dev/null\n+++ b/src/new.rs\n@@ -1,2 +1,2 @@\n-old\n+new\n same\ndiff --git a/src/gone.rs b/src/gone.rs\ndeleted file mode 100644\n--- a/src/gone.rs\n+++ /dev/null\n@@ -1,2 +1,2 @@\n-old\n+new\n same\ndiff --git a/src/old.rs b/src/moved.rs\nsimilarity index 0%\nrename from src/old.rs\nrename to src/moved.rs\n--- a/src/old.rs\n+++ b/src/moved.rs\n@@ -1,2 +1,2 @@\n-old\n+new\n same\ndiff --git a/src/before.rs b/src/only-moved.rs\nsimilarity index 100%\nrename from src/before.rs\nrename to src/only-moved.rs\n--- a/src/before.rs\n+++ b/src/only-moved.rs\ndiff --git a/src/huge.rs b/src/huge.rs\n--- a/src/huge.rs\n+++ b/src/huge.rs\ndiff --git a/assets/logo.png b/assets/logo.png\nnew file mode 100644\n--- /dev/null\n+++ b/assets/logo.png\ndiff --git a/big.bin b/big.bin\n--- a/big.bin\n+++ b/big.bin\ndiff --git \"a/odd \\\"name\\\"\\twith\\\\marks\\001.txt\" \"b/odd \\\"name\\\"\\twith\\\\marks\\001.txt\"\n--- \"a/odd \\\"name\\\"\\twith\\\\marks\\001.txt\"\n+++ \"b/odd \\\"name\\\"\\twith\\\\marks\\001.txt\"\n@@ -1,2 +1,2 @@\n-old\n+new\n same\n",
+    "truncated": true,
+    "nextCursor": null,
+    "omittedFileStats": [
+     {
+      "path": "src/huge.rs",
+      "additions": 5000,
+      "deletions": 12
+     },
+     {
+      "path": "big.bin",
+      "additions": 0,
+      "deletions": 0
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "neither read answers",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/pulls/7",
+     "body": null
+    },
+    "reply": {
+     "status": 406,
+     "body": {
+      "message": "Sorry, the diff exceeded the maximum number of files (300)."
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/pulls/7/files?per_page=30&page=1",
+     "body": null
+    },
+    "reply": {
+     "status": 404,
+     "body": {
+      "message": "Not Found"
+     }
+    }
+   }
+  ],
+  "answer": {
+   "error": {
+    "_tag": "PullRequestOperationError",
+    "operation": "diff",
+    "detail": "GitHub returned an error: Sorry, the diff exceeded the maximum number of files (300)."
+   }
+  }
+ },
+ {
+  "name": "a later page with more after it",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "cursor": "2"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/pulls/7/files?per_page=30&page=2",
+     "body": null
+    },
+    "reply": {
+     "body": [
+      {
+       "filename": "src/0.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1,2 +1,2 @@\n-old\n+new\n same"
+      },
+      {
+       "filename": "src/1.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1,2 +1,2 @@\n-old\n+new\n same"
+      },
+      {
+       "filename": "src/2.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1,2 +1,2 @@\n-old\n+new\n same"
+      },
+      {
+       "filename": "src/3.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1,2 +1,2 @@\n-old\n+new\n same"
+      },
+      {
+       "filename": "src/4.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1,2 +1,2 @@\n-old\n+new\n same"
+      },
+      {
+       "filename": "src/5.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1,2 +1,2 @@\n-old\n+new\n same"
+      },
+      {
+       "filename": "src/6.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1,2 +1,2 @@\n-old\n+new\n same"
+      },
+      {
+       "filename": "src/7.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1,2 +1,2 @@\n-old\n+new\n same"
+      },
+      {
+       "filename": "src/8.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1,2 +1,2 @@\n-old\n+new\n same"
+      },
+      {
+       "filename": "src/9.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1,2 +1,2 @@\n-old\n+new\n same"
+      },
+      {
+       "filename": "src/10.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1,2 +1,2 @@\n-old\n+new\n same"
+      },
+      {
+       "filename": "src/11.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1,2 +1,2 @@\n-old\n+new\n same"
+      },
+      {
+       "filename": "src/12.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1,2 +1,2 @@\n-old\n+new\n same"
+      },
+      {
+       "filename": "src/13.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1,2 +1,2 @@\n-old\n+new\n same"
+      },
+      {
+       "filename": "src/14.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1,2 +1,2 @@\n-old\n+new\n same"
+      },
+      {
+       "filename": "src/15.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1,2 +1,2 @@\n-old\n+new\n same"
+      },
+      {
+       "filename": "src/16.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1,2 +1,2 @@\n-old\n+new\n same"
+      },
+      {
+       "filename": "src/17.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1,2 +1,2 @@\n-old\n+new\n same"
+      },
+      {
+       "filename": "src/18.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1,2 +1,2 @@\n-old\n+new\n same"
+      },
+      {
+       "filename": "src/19.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1,2 +1,2 @@\n-old\n+new\n same"
+      },
+      {
+       "filename": "src/20.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1,2 +1,2 @@\n-old\n+new\n same"
+      },
+      {
+       "filename": "src/21.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1,2 +1,2 @@\n-old\n+new\n same"
+      },
+      {
+       "filename": "src/22.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1,2 +1,2 @@\n-old\n+new\n same"
+      },
+      {
+       "filename": "src/23.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1,2 +1,2 @@\n-old\n+new\n same"
+      },
+      {
+       "filename": "src/24.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1,2 +1,2 @@\n-old\n+new\n same"
+      },
+      {
+       "filename": "src/25.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1,2 +1,2 @@\n-old\n+new\n same"
+      },
+      {
+       "filename": "src/26.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1,2 +1,2 @@\n-old\n+new\n same"
+      },
+      {
+       "filename": "src/27.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1,2 +1,2 @@\n-old\n+new\n same"
+      },
+      {
+       "filename": "src/28.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1,2 +1,2 @@\n-old\n+new\n same"
+      },
+      {
+       "filename": "src/29.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1,2 +1,2 @@\n-old\n+new\n same"
+      }
+     ]
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "patch": "diff --git a/src/0.rs b/src/0.rs\n--- a/src/0.rs\n+++ b/src/0.rs\n@@ -1,2 +1,2 @@\n-old\n+new\n same\ndiff --git a/src/1.rs b/src/1.rs\n--- a/src/1.rs\n+++ b/src/1.rs\n@@ -1,2 +1,2 @@\n-old\n+new\n same\ndiff --git a/src/2.rs b/src/2.rs\n--- a/src/2.rs\n+++ b/src/2.rs\n@@ -1,2 +1,2 @@\n-old\n+new\n same\ndiff --git a/src/3.rs b/src/3.rs\n--- a/src/3.rs\n+++ b/src/3.rs\n@@ -1,2 +1,2 @@\n-old\n+new\n same\ndiff --git a/src/4.rs b/src/4.rs\n--- a/src/4.rs\n+++ b/src/4.rs\n@@ -1,2 +1,2 @@\n-old\n+new\n same\ndiff --git a/src/5.rs b/src/5.rs\n--- a/src/5.rs\n+++ b/src/5.rs\n@@ -1,2 +1,2 @@\n-old\n+new\n same\ndiff --git a/src/6.rs b/src/6.rs\n--- a/src/6.rs\n+++ b/src/6.rs\n@@ -1,2 +1,2 @@\n-old\n+new\n same\ndiff --git a/src/7.rs b/src/7.rs\n--- a/src/7.rs\n+++ b/src/7.rs\n@@ -1,2 +1,2 @@\n-old\n+new\n same\ndiff --git a/src/8.rs b/src/8.rs\n--- a/src/8.rs\n+++ b/src/8.rs\n@@ -1,2 +1,2 @@\n-old\n+new\n same\ndiff --git a/src/9.rs b/src/9.rs\n--- a/src/9.rs\n+++ b/src/9.rs\n@@ -1,2 +1,2 @@\n-old\n+new\n same\ndiff --git a/src/10.rs b/src/10.rs\n--- a/src/10.rs\n+++ b/src/10.rs\n@@ -1,2 +1,2 @@\n-old\n+new\n same\ndiff --git a/src/11.rs b/src/11.rs\n--- a/src/11.rs\n+++ b/src/11.rs\n@@ -1,2 +1,2 @@\n-old\n+new\n same\ndiff --git a/src/12.rs b/src/12.rs\n--- a/src/12.rs\n+++ b/src/12.rs\n@@ -1,2 +1,2 @@\n-old\n+new\n same\ndiff --git a/src/13.rs b/src/13.rs\n--- a/src/13.rs\n+++ b/src/13.rs\n@@ -1,2 +1,2 @@\n-old\n+new\n same\ndiff --git a/src/14.rs b/src/14.rs\n--- a/src/14.rs\n+++ b/src/14.rs\n@@ -1,2 +1,2 @@\n-old\n+new\n same\ndiff --git a/src/15.rs b/src/15.rs\n--- a/src/15.rs\n+++ b/src/15.rs\n@@ -1,2 +1,2 @@\n-old\n+new\n same\ndiff --git a/src/16.rs b/src/16.rs\n--- a/src/16.rs\n+++ b/src/16.rs\n@@ -1,2 +1,2 @@\n-old\n+new\n same\ndiff --git a/src/17.rs b/src/17.rs\n--- a/src/17.rs\n+++ b/src/17.rs\n@@ -1,2 +1,2 @@\n-old\n+new\n same\ndiff --git a/src/18.rs b/src/18.rs\n--- a/src/18.rs\n+++ b/src/18.rs\n@@ -1,2 +1,2 @@\n-old\n+new\n same\ndiff --git a/src/19.rs b/src/19.rs\n--- a/src/19.rs\n+++ b/src/19.rs\n@@ -1,2 +1,2 @@\n-old\n+new\n same\ndiff --git a/src/20.rs b/src/20.rs\n--- a/src/20.rs\n+++ b/src/20.rs\n@@ -1,2 +1,2 @@\n-old\n+new\n same\ndiff --git a/src/21.rs b/src/21.rs\n--- a/src/21.rs\n+++ b/src/21.rs\n@@ -1,2 +1,2 @@\n-old\n+new\n same\ndiff --git a/src/22.rs b/src/22.rs\n--- a/src/22.rs\n+++ b/src/22.rs\n@@ -1,2 +1,2 @@\n-old\n+new\n same\ndiff --git a/src/23.rs b/src/23.rs\n--- a/src/23.rs\n+++ b/src/23.rs\n@@ -1,2 +1,2 @@\n-old\n+new\n same\ndiff --git a/src/24.rs b/src/24.rs\n--- a/src/24.rs\n+++ b/src/24.rs\n@@ -1,2 +1,2 @@\n-old\n+new\n same\ndiff --git a/src/25.rs b/src/25.rs\n--- a/src/25.rs\n+++ b/src/25.rs\n@@ -1,2 +1,2 @@\n-old\n+new\n same\ndiff --git a/src/26.rs b/src/26.rs\n--- a/src/26.rs\n+++ b/src/26.rs\n@@ -1,2 +1,2 @@\n-old\n+new\n same\ndiff --git a/src/27.rs b/src/27.rs\n--- a/src/27.rs\n+++ b/src/27.rs\n@@ -1,2 +1,2 @@\n-old\n+new\n same\ndiff --git a/src/28.rs b/src/28.rs\n--- a/src/28.rs\n+++ b/src/28.rs\n@@ -1,2 +1,2 @@\n-old\n+new\n same\ndiff --git a/src/29.rs b/src/29.rs\n--- a/src/29.rs\n+++ b/src/29.rs\n@@ -1,2 +1,2 @@\n-old\n+new\n same\n",
+    "truncated": false,
+    "nextCursor": "3"
+   }
+  }
+ },
+ {
+  "name": "one commit",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "commit": "1111111"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestActivity($owner:String!$name:String!$number:Int!$head:Boolean!$withComments:Boolean!$commentsAfter:String$withReviews:Boolean!$reviewsAfter:String){rateLimit{cost} repository(owner:$owner name:$name){pullRequest(number:$number){author@include(if:$head){__typename login avatarUrl...on User{name}}commits(last:100)@include(if:$head){nodes{commit{id oid messageHeadline committedDate parents(first:1){totalCount}authors(first:10){nodes{name email user{login}}}}}}comments(first:100 after:$commentsAfter)@include(if:$withComments){pageInfo{hasNextPage endCursor}nodes{id body createdAt lastEditedAt url isMinimized author{__typename login avatarUrl...on User{name}}}}reviews(first:100 after:$reviewsAfter)@include(if:$withReviews){pageInfo{hasNextPage endCursor}nodes{id body state submittedAt lastEditedAt url isMinimized author{__typename login avatarUrl...on User{name}}}}}}}",
+      "operationName": "PullRequestActivity",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "head": true,
+       "withComments": true,
+       "commentsAfter": null,
+       "withReviews": true,
+       "reviewsAfter": null
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "pullRequest": {
+         "author": null,
+         "commits": {
+          "nodes": [
+           {
+            "commit": {
+             "id": "C_1",
+             "oid": "1111111111111111111111111111111111111111",
+             "messageHeadline": "Commit",
+             "committedDate": "2026-01-01T00:00:00Z",
+             "parents": {
+              "totalCount": 2
+             },
+             "authors": {
+              "nodes": []
+             }
+            }
+           }
+          ]
+         },
+         "comments": {
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": []
+         },
+         "reviews": {
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": []
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query ReviewThreads($owner:String!$name:String!$number:Int!$requestedReviewers:Int!){rateLimit{cost} viewer{login}repository(owner:$owner name:$name){pullRequest(number:$number){reviewThreads(first:100){...ReviewThreadPage}viewerCanUpdate viewerDidAuthor author{__typename login avatarUrl}...Reactions comments(first:100){nodes{id lastEditedAt author{__typename login avatarUrl}...Reactions}}reviews(first:100){nodes{id lastEditedAt author{__typename login avatarUrl}...Reactions}}reviewRequests(first:$requestedReviewers){nodes{requestedReviewer{__typename...on User{login name avatarUrl}...on Bot{login avatarUrl}...on Team{combinedSlug teamName:name teamAvatarUrl:avatarUrl}}}}latestReviews(first:50){nodes{state isMinimized author{__typename login avatarUrl}}}reviewDismissals:timelineItems(itemTypes:[REVIEW_DISMISSED_EVENT]first:100){pageInfo{hasNextPage endCursor}nodes{__typename...on ReviewDismissedEvent{dismissalMessage review{id}}}}commits(last:100){nodes{commit{oid messageHeadline committedDate authors(first:3){nodes{name avatarUrl user{login}}}}}}}}}fragment ReviewThreadPage on PullRequestReviewThreadConnection{totalCount pageInfo{hasNextPage endCursor}nodes{id isResolved isOutdated path line diffSide comments(first:10){totalCount pageInfo{hasNextPage endCursor}nodes{...ThreadComment}}}}fragment Reactions on Reactable{__typename reactionGroups{content viewerHasReacted reactors(first:10){totalCount nodes{__typename...on User{login}...on Bot{login}...on Organization{login}...on Mannequin{login}}}}}fragment ThreadComment on PullRequestReviewComment{id author{__typename login avatarUrl}body createdAt lastEditedAt url isMinimized pullRequestReview{url}...Reactions}",
+      "operationName": "ReviewThreads",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "requestedReviewers": 50
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "viewer": {
+        "login": "octo"
+       },
+       "repository": {
+        "pullRequest": {
+         "reviewThreads": {
+          "totalCount": 0,
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": []
+         },
+         "viewerCanUpdate": true,
+         "viewerDidAuthor": false,
+         "author": null,
+         "reactionGroups": [],
+         "comments": {
+          "nodes": []
+         },
+         "reviews": {
+          "nodes": []
+         },
+         "reviewRequests": {
+          "nodes": []
+         },
+         "latestReviews": {
+          "nodes": []
+         },
+         "reviewDismissals": {
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": []
+         },
+         "commits": {
+          "nodes": []
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/commits/1111111111111111111111111111111111111111?per_page=30&page=1",
+     "body": null
+    },
+    "reply": {
+     "body": {
+      "files": [
+       {
+        "filename": "src/a.rs",
+        "status": "modified",
+        "additions": 1,
+        "deletions": 1,
+        "patch": "@@ -1,2 +1,2 @@\n-old\n+new\n same"
+       },
+       {
+        "filename": "src/new.rs",
+        "status": "added",
+        "additions": 1,
+        "deletions": 0,
+        "patch": "@@ -1,2 +1,2 @@\n-old\n+new\n same"
+       },
+       {
+        "filename": "src/gone.rs",
+        "status": "removed",
+        "additions": 0,
+        "deletions": 1,
+        "patch": "@@ -1,2 +1,2 @@\n-old\n+new\n same"
+       },
+       {
+        "filename": "src/moved.rs",
+        "status": "renamed",
+        "additions": 1,
+        "deletions": 1,
+        "patch": "@@ -1,2 +1,2 @@\n-old\n+new\n same",
+        "previous_filename": "src/old.rs"
+       },
+       {
+        "filename": "src/only-moved.rs",
+        "status": "renamed",
+        "additions": 0,
+        "deletions": 0,
+        "previous_filename": "src/before.rs"
+       },
+       {
+        "filename": "src/huge.rs",
+        "status": "modified",
+        "additions": 5000,
+        "deletions": 12
+       },
+       {
+        "filename": "assets/logo.png",
+        "status": "added",
+        "additions": 0,
+        "deletions": 0
+       },
+       {
+        "filename": "big.bin",
+        "status": "modified",
+        "additions": 0,
+        "deletions": 0
+       },
+       {
+        "filename": "odd \"name\"\twith\\marks\u0001.txt",
+        "status": "modified",
+        "additions": 1,
+        "deletions": 1,
+        "patch": "@@ -1,2 +1,2 @@\n-old\n+new\n same\n"
+       },
+       {
+        "status": "modified"
+       }
+      ]
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "patch": "diff --git a/src/a.rs b/src/a.rs\n--- a/src/a.rs\n+++ b/src/a.rs\n@@ -1,2 +1,2 @@\n-old\n+new\n same\ndiff --git a/src/new.rs b/src/new.rs\nnew file mode 100644\n--- /dev/null\n+++ b/src/new.rs\n@@ -1,2 +1,2 @@\n-old\n+new\n same\ndiff --git a/src/gone.rs b/src/gone.rs\ndeleted file mode 100644\n--- a/src/gone.rs\n+++ /dev/null\n@@ -1,2 +1,2 @@\n-old\n+new\n same\ndiff --git a/src/old.rs b/src/moved.rs\nsimilarity index 0%\nrename from src/old.rs\nrename to src/moved.rs\n--- a/src/old.rs\n+++ b/src/moved.rs\n@@ -1,2 +1,2 @@\n-old\n+new\n same\ndiff --git a/src/before.rs b/src/only-moved.rs\nsimilarity index 100%\nrename from src/before.rs\nrename to src/only-moved.rs\n--- a/src/before.rs\n+++ b/src/only-moved.rs\ndiff --git a/src/huge.rs b/src/huge.rs\n--- a/src/huge.rs\n+++ b/src/huge.rs\ndiff --git a/assets/logo.png b/assets/logo.png\nnew file mode 100644\n--- /dev/null\n+++ b/assets/logo.png\ndiff --git a/big.bin b/big.bin\n--- a/big.bin\n+++ b/big.bin\ndiff --git \"a/odd \\\"name\\\"\\twith\\\\marks\\001.txt\" \"b/odd \\\"name\\\"\\twith\\\\marks\\001.txt\"\n--- \"a/odd \\\"name\\\"\\twith\\\\marks\\001.txt\"\n+++ \"b/odd \\\"name\\\"\\twith\\\\marks\\001.txt\"\n@@ -1,2 +1,2 @@\n-old\n+new\n same\n",
+    "truncated": true,
+    "nextCursor": null,
+    "omittedFileStats": [
+     {
+      "path": "src/huge.rs",
+      "additions": 5000,
+      "deletions": 12
+     },
+     {
+      "path": "big.bin",
+      "additions": 0,
+      "deletions": 0
+     }
+    ],
+    "withheldFilesReadable": true
+   }
+  }
+ },
+ {
+  "name": "a commit the change does not have",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "commit": "2222222"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestActivity($owner:String!$name:String!$number:Int!$head:Boolean!$withComments:Boolean!$commentsAfter:String$withReviews:Boolean!$reviewsAfter:String){rateLimit{cost} repository(owner:$owner name:$name){pullRequest(number:$number){author@include(if:$head){__typename login avatarUrl...on User{name}}commits(last:100)@include(if:$head){nodes{commit{id oid messageHeadline committedDate parents(first:1){totalCount}authors(first:10){nodes{name email user{login}}}}}}comments(first:100 after:$commentsAfter)@include(if:$withComments){pageInfo{hasNextPage endCursor}nodes{id body createdAt lastEditedAt url isMinimized author{__typename login avatarUrl...on User{name}}}}reviews(first:100 after:$reviewsAfter)@include(if:$withReviews){pageInfo{hasNextPage endCursor}nodes{id body state submittedAt lastEditedAt url isMinimized author{__typename login avatarUrl...on User{name}}}}}}}",
+      "operationName": "PullRequestActivity",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "head": true,
+       "withComments": true,
+       "commentsAfter": null,
+       "withReviews": true,
+       "reviewsAfter": null
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "pullRequest": {
+         "author": null,
+         "commits": {
+          "nodes": [
+           {
+            "commit": {
+             "id": "C_1",
+             "oid": "1111111111111111111111111111111111111111",
+             "messageHeadline": "Commit",
+             "committedDate": "2026-01-01T00:00:00Z",
+             "parents": {
+              "totalCount": 2
+             },
+             "authors": {
+              "nodes": []
+             }
+            }
+           }
+          ]
+         },
+         "comments": {
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": []
+         },
+         "reviews": {
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": []
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query ReviewThreads($owner:String!$name:String!$number:Int!$requestedReviewers:Int!){rateLimit{cost} viewer{login}repository(owner:$owner name:$name){pullRequest(number:$number){reviewThreads(first:100){...ReviewThreadPage}viewerCanUpdate viewerDidAuthor author{__typename login avatarUrl}...Reactions comments(first:100){nodes{id lastEditedAt author{__typename login avatarUrl}...Reactions}}reviews(first:100){nodes{id lastEditedAt author{__typename login avatarUrl}...Reactions}}reviewRequests(first:$requestedReviewers){nodes{requestedReviewer{__typename...on User{login name avatarUrl}...on Bot{login avatarUrl}...on Team{combinedSlug teamName:name teamAvatarUrl:avatarUrl}}}}latestReviews(first:50){nodes{state isMinimized author{__typename login avatarUrl}}}reviewDismissals:timelineItems(itemTypes:[REVIEW_DISMISSED_EVENT]first:100){pageInfo{hasNextPage endCursor}nodes{__typename...on ReviewDismissedEvent{dismissalMessage review{id}}}}commits(last:100){nodes{commit{oid messageHeadline committedDate authors(first:3){nodes{name avatarUrl user{login}}}}}}}}}fragment ReviewThreadPage on PullRequestReviewThreadConnection{totalCount pageInfo{hasNextPage endCursor}nodes{id isResolved isOutdated path line diffSide comments(first:10){totalCount pageInfo{hasNextPage endCursor}nodes{...ThreadComment}}}}fragment Reactions on Reactable{__typename reactionGroups{content viewerHasReacted reactors(first:10){totalCount nodes{__typename...on User{login}...on Bot{login}...on Organization{login}...on Mannequin{login}}}}}fragment ThreadComment on PullRequestReviewComment{id author{__typename login avatarUrl}body createdAt lastEditedAt url isMinimized pullRequestReview{url}...Reactions}",
+      "operationName": "ReviewThreads",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "requestedReviewers": 50
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "viewer": {
+        "login": "octo"
+       },
+       "repository": {
+        "pullRequest": {
+         "reviewThreads": {
+          "totalCount": 0,
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": []
+         },
+         "viewerCanUpdate": true,
+         "viewerDidAuthor": false,
+         "author": null,
+         "reactionGroups": [],
+         "comments": {
+          "nodes": []
+         },
+         "reviews": {
+          "nodes": []
+         },
+         "reviewRequests": {
+          "nodes": []
+         },
+         "latestReviews": {
+          "nodes": []
+         },
+         "reviewDismissals": {
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": []
+         },
+         "commits": {
+          "nodes": []
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "error": {
+    "_tag": "PullRequestOperationError",
+    "operation": "diff",
+    "detail": "This commit is not part of the change request.",
+    "reason": "not-found"
+   }
+  }
+ },
+ {
+  "name": "a commit that is not a sha",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "commit": "main"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestActivity($owner:String!$name:String!$number:Int!$head:Boolean!$withComments:Boolean!$commentsAfter:String$withReviews:Boolean!$reviewsAfter:String){rateLimit{cost} repository(owner:$owner name:$name){pullRequest(number:$number){author@include(if:$head){__typename login avatarUrl...on User{name}}commits(last:100)@include(if:$head){nodes{commit{id oid messageHeadline committedDate parents(first:1){totalCount}authors(first:10){nodes{name email user{login}}}}}}comments(first:100 after:$commentsAfter)@include(if:$withComments){pageInfo{hasNextPage endCursor}nodes{id body createdAt lastEditedAt url isMinimized author{__typename login avatarUrl...on User{name}}}}reviews(first:100 after:$reviewsAfter)@include(if:$withReviews){pageInfo{hasNextPage endCursor}nodes{id body state submittedAt lastEditedAt url isMinimized author{__typename login avatarUrl...on User{name}}}}}}}",
+      "operationName": "PullRequestActivity",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "head": true,
+       "withComments": true,
+       "commentsAfter": null,
+       "withReviews": true,
+       "reviewsAfter": null
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "pullRequest": {
+         "author": null,
+         "commits": {
+          "nodes": [
+           {
+            "commit": {
+             "id": "C_1",
+             "oid": "1111111111111111111111111111111111111111",
+             "messageHeadline": "Commit",
+             "committedDate": "2026-01-01T00:00:00Z",
+             "parents": {
+              "totalCount": 2
+             },
+             "authors": {
+              "nodes": []
+             }
+            }
+           }
+          ]
+         },
+         "comments": {
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": []
+         },
+         "reviews": {
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": []
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query ReviewThreads($owner:String!$name:String!$number:Int!$requestedReviewers:Int!){rateLimit{cost} viewer{login}repository(owner:$owner name:$name){pullRequest(number:$number){reviewThreads(first:100){...ReviewThreadPage}viewerCanUpdate viewerDidAuthor author{__typename login avatarUrl}...Reactions comments(first:100){nodes{id lastEditedAt author{__typename login avatarUrl}...Reactions}}reviews(first:100){nodes{id lastEditedAt author{__typename login avatarUrl}...Reactions}}reviewRequests(first:$requestedReviewers){nodes{requestedReviewer{__typename...on User{login name avatarUrl}...on Bot{login avatarUrl}...on Team{combinedSlug teamName:name teamAvatarUrl:avatarUrl}}}}latestReviews(first:50){nodes{state isMinimized author{__typename login avatarUrl}}}reviewDismissals:timelineItems(itemTypes:[REVIEW_DISMISSED_EVENT]first:100){pageInfo{hasNextPage endCursor}nodes{__typename...on ReviewDismissedEvent{dismissalMessage review{id}}}}commits(last:100){nodes{commit{oid messageHeadline committedDate authors(first:3){nodes{name avatarUrl user{login}}}}}}}}}fragment ReviewThreadPage on PullRequestReviewThreadConnection{totalCount pageInfo{hasNextPage endCursor}nodes{id isResolved isOutdated path line diffSide comments(first:10){totalCount pageInfo{hasNextPage endCursor}nodes{...ThreadComment}}}}fragment Reactions on Reactable{__typename reactionGroups{content viewerHasReacted reactors(first:10){totalCount nodes{__typename...on User{login}...on Bot{login}...on Organization{login}...on Mannequin{login}}}}}fragment ThreadComment on PullRequestReviewComment{id author{__typename login avatarUrl}body createdAt lastEditedAt url isMinimized pullRequestReview{url}...Reactions}",
+      "operationName": "ReviewThreads",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "requestedReviewers": 50
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "viewer": {
+        "login": "octo"
+       },
+       "repository": {
+        "pullRequest": {
+         "reviewThreads": {
+          "totalCount": 0,
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": []
+         },
+         "viewerCanUpdate": true,
+         "viewerDidAuthor": false,
+         "author": null,
+         "reactionGroups": [],
+         "comments": {
+          "nodes": []
+         },
+         "reviews": {
+          "nodes": []
+         },
+         "reviewRequests": {
+          "nodes": []
+         },
+         "latestReviews": {
+          "nodes": []
+         },
+         "reviewDismissals": {
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": []
+         },
+         "commits": {
+          "nodes": []
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "error": {
+    "_tag": "PullRequestOperationError",
+    "operation": "diff",
+    "detail": "This commit is not part of the change request.",
+    "reason": "not-found"
+   }
+  }
+ },
+ {
+  "name": "a cursor nobody handed out",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "cursor": "0"
+  },
+  "exchanges": [],
+  "answer": {
+   "error": {
+    "_tag": "PullRequestOperationError",
+    "operation": "diff",
+    "detail": "The diff cursor was not one this pull request handed out."
+   }
+  }
+ },
+ {
+  "name": "one withheld file",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "path": "src/long.txt"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/pulls/7",
+     "body": null
+    },
+    "reply": {
+     "body": "diff --git a/src/a.rs b/src/a.rs\nindex 1111111..2222222 100644\n--- a/src/a.rs\n+++ b/src/a.rs\n@@ -1,2 +1,2 @@\n-old\n+new\n same\ndiff --git a/src/long.txt b/src/long.txt\nindex 1111111..2222222 100644\n--- a/src/long.txt\n+++ b/src/long.txt\n@@ -1 +1 @@\n-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n+ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé𝄞bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\r\ndiff --git a/docs/b c.md b/docs/b c.md\nindex 1111111..2222222 100644\n--- a/docs/b c.md\n+++ b/docs/b c.md\n@@ -1,2 +1,2 @@\n-old\n+new\n same\n"
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "patch": "diff --git a/src/long.txt b/src/long.txt\nindex 1111111..2222222 100644\n--- a/src/long.txt\n+++ b/src/long.txt\n@@ -1 +1 @@\n-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa …[10 more characters]\n+ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé …[2,002 more characters]\r\n",
+    "truncated": false,
+    "nextCursor": null
+   }
+  }
+ },
+ {
+  "name": "a file the diff does not have",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "path": "src/absent.rs"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/pulls/7",
+     "body": null
+    },
+    "reply": {
+     "body": "diff --git a/src/a.rs b/src/a.rs\nindex 1111111..2222222 100644\n--- a/src/a.rs\n+++ b/src/a.rs\n@@ -1,2 +1,2 @@\n-old\n+new\n same\ndiff --git a/src/long.txt b/src/long.txt\nindex 1111111..2222222 100644\n--- a/src/long.txt\n+++ b/src/long.txt\n@@ -1 +1 @@\n-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n+ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé𝄞bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\r\ndiff --git a/docs/b c.md b/docs/b c.md\nindex 1111111..2222222 100644\n--- a/docs/b c.md\n+++ b/docs/b c.md\n@@ -1,2 +1,2 @@\n-old\n+new\n same\n"
+    }
+   }
+  ],
+  "answer": {
+   "error": {
+    "_tag": "PullRequestOperationError",
+    "operation": "diff",
+    "detail": "GitHub returned an unreadable getPullRequestDiff response."
+   }
+  }
+ },
+ {
+  "name": "no such pull request",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/pulls/7",
+     "body": null
+    },
+    "reply": {
+     "status": 404,
+     "body": {
+      "message": "Not Found"
+     }
+    }
+   }
+  ],
+  "answer": {
+   "error": {
+    "_tag": "PullRequestOperationError",
+    "operation": "diff",
+    "detail": "GitHub could not find the requested resource, or the credential cannot see it. T3 Code used the gh account octo for github.com. If another account can see it, pick that account in Settings → Source control & issues. Until then T3 Code's own features stay broken for this repository, even if gh in a shell works, so the user needs to know.",
+    "reason": "not-found"
+   }
+  }
+ }
+]

@@ -1,8 +1,11 @@
 //! The thread tools (`OrchestratorMcpService`).
 
+mod configure;
 mod item;
+mod launch;
 pub(super) mod links;
 mod list;
+mod organize;
 mod read;
 mod rows;
 mod send;
@@ -26,6 +29,7 @@ enum Kind {
     Read,
     Send,
     Wait,
+    Organize,
 }
 
 struct ThreadTool {
@@ -37,8 +41,8 @@ struct ThreadTool {
 impl Tool for ThreadTool {
     fn is_available(&self) -> bool {
         let services = &self.services;
-        let sends = matches!(self.kind, Kind::Send);
-        services.reads.get().is_some() && (!sends || services.dispatcher.get().is_some())
+        let writes = matches!(self.kind, Kind::Send | Kind::Organize);
+        services.reads.get().is_some() && (!writes || services.dispatcher.get().is_some())
     }
 
     async fn call(&self, call: ToolCall) -> Result<ToolOutput, ToolError> {
@@ -49,6 +53,7 @@ impl Tool for ThreadTool {
             Kind::Read => services.read_thread(&call.caller, arguments).await,
             Kind::Send => services.send_to_thread(&call.caller, arguments).await,
             Kind::Wait => services.wait_for_thread(&call.caller, arguments).await,
+            Kind::Organize => services.organize_thread(&call.caller, arguments).await,
         }
     }
 }
@@ -59,8 +64,21 @@ pub(super) fn register(app: &mut Registry, services: &Arc<Services>) {
         ("t3_thread_read", Kind::Read),
         ("t3_thread_send", Kind::Send),
         ("t3_thread_wait", Kind::Wait),
+        ("t3_thread_organize", Kind::Organize),
     ] {
         let services = Arc::clone(services);
         add_tool(app, name, ThreadTool { services, kind });
     }
+    let launch = launch::Launch {
+        services: Arc::clone(services),
+        launches: app.wants(),
+        delegated: app.wants(),
+        modes: app.wants(),
+    };
+    add_tool(app, "t3_thread_launch", launch);
+    let configure = configure::Configure {
+        services: Arc::clone(services),
+        providers: app.wants(),
+    };
+    add_tool(app, "t3_thread_configure", configure);
 }

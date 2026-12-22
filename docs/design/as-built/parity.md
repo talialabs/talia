@@ -39,6 +39,10 @@
   fake pauses between the phases of a turn and the scenarios wait for what a
   user would see; a scenario written without that care fails now and then
   against upstream itself.
+- Some events have two independent writers, and upstream itself stores them in
+  either order. A scenario names such an event type with its reason in `racing`,
+  and it is left out of the comparison (`12-slow-start`, `14-force-stop`:
+  `provider-session.updated` against what the queue writes).
 - When an approval is answered as soon as its runtime request is pending,
   upstream sometimes records no closing `turn-item.updated` for the card. The
   likely reason is that the answer is handled before the card is stored; we did

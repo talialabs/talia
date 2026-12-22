@@ -1,0 +1,5357 @@
+{
+  "format": 1,
+  "upstreamCommit": "e6cb4d2b65827c6501f672e31905e6acb7667c6a",
+  "environmentId": "environment-talia-mcp",
+  "callers": {
+    "full": {
+      "thread": "t-full",
+      "capabilities": [
+        "orchestration"
+      ]
+    },
+    "limited": {
+      "thread": "t-limited",
+      "capabilities": [
+        "orchestration"
+      ]
+    },
+    "plan": {
+      "thread": "t-plan",
+      "capabilities": [
+        "orchestration"
+      ]
+    },
+    "idle": {
+      "thread": "t-idle",
+      "capabilities": [
+        "orchestration"
+      ]
+    },
+    "bare": {
+      "thread": "t-full",
+      "capabilities": []
+    },
+    "gone": {
+      "thread": "t-none",
+      "capabilities": [
+        "orchestration"
+      ]
+    }
+  },
+  "repositories": {
+    "project:one": [
+      [
+        "init",
+        "-q",
+        "-b",
+        "trunk"
+      ],
+      [
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@t",
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        "one"
+      ],
+      [
+        "remote",
+        "add",
+        "origin",
+        "."
+      ],
+      [
+        "update-ref",
+        "refs/remotes/origin/trunk",
+        "HEAD"
+      ],
+      [
+        "update-ref",
+        "refs/remotes/origin/main",
+        "HEAD"
+      ],
+      [
+        "symbolic-ref",
+        "refs/remotes/origin/HEAD",
+        "refs/remotes/origin/trunk"
+      ]
+    ],
+    "project:two": [
+      [
+        "init",
+        "-q",
+        "-b",
+        "master"
+      ],
+      [
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@t",
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        "one"
+      ]
+    ],
+    "project:three": [],
+    "project:four": [
+      [
+        "init",
+        "-q",
+        "-b",
+        "work"
+      ],
+      [
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@t",
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        "one"
+      ],
+      [
+        "remote",
+        "add",
+        "fork",
+        "."
+      ],
+      [
+        "update-ref",
+        "refs/remotes/fork/master",
+        "HEAD"
+      ],
+      [
+        "symbolic-ref",
+        "refs/remotes/fork/HEAD",
+        "refs/remotes/fork/gone"
+      ]
+    ],
+    "project:five": [
+      [
+        "init",
+        "-q",
+        "-b",
+        "main"
+      ],
+      [
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@t",
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        "one"
+      ],
+      [
+        "remote",
+        "add",
+        "origin",
+        "."
+      ]
+    ]
+  },
+  "stored": [
+    {
+      "id": "task:new-thread",
+      "title": "Task task:new-thread",
+      "prompt": "Do task:new-thread.",
+      "enabled": true,
+      "schedule": {
+        "type": "interval",
+        "everyMs": 3600000
+      },
+      "projectId": "project:one",
+      "threadId": null,
+      "threadMode": "new_thread",
+      "sendMode": "queue",
+      "workspaceStrategy": {
+        "type": "worktree",
+        "baseRef": "kept",
+        "startFromOrigin": true
+      },
+      "modelSelection": {
+        "instanceId": "codex",
+        "model": "gpt-5.4"
+      },
+      "runtimeMode": "full-access",
+      "interactionMode": "default",
+      "createdBy": "user",
+      "creationSource": "web",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "nextRunAt": "2026-01-02T00:00:00.000Z",
+      "lastRunAt": null,
+      "lastRunStatus": "never",
+      "lastRunError": null,
+      "runCount": 0
+    },
+    {
+      "id": "task:bound",
+      "title": "Task task:bound",
+      "prompt": "Do task:bound.",
+      "enabled": true,
+      "schedule": {
+        "type": "interval",
+        "everyMs": 3600000
+      },
+      "projectId": "project:one",
+      "threadId": "t-full",
+      "threadMode": "continue",
+      "sendMode": "auto",
+      "workspaceStrategy": {
+        "type": "root"
+      },
+      "modelSelection": {
+        "instanceId": "codex",
+        "model": "gpt-5.4"
+      },
+      "runtimeMode": "full-access",
+      "interactionMode": "default",
+      "createdBy": "user",
+      "creationSource": "web",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "nextRunAt": "2026-01-02T00:00:00.000Z",
+      "lastRunAt": null,
+      "lastRunStatus": "never",
+      "lastRunError": null,
+      "runCount": 0
+    },
+    {
+      "id": "task:fresh",
+      "title": "Task task:fresh",
+      "prompt": "Do task:fresh.",
+      "enabled": true,
+      "schedule": {
+        "type": "interval",
+        "everyMs": 3600000
+      },
+      "projectId": "project:one",
+      "threadId": "t-full",
+      "threadMode": "fresh_session",
+      "sendMode": "auto",
+      "workspaceStrategy": {
+        "type": "root"
+      },
+      "modelSelection": {
+        "instanceId": "codex",
+        "model": "gpt-5.4"
+      },
+      "runtimeMode": "full-access",
+      "interactionMode": "default",
+      "createdBy": "user",
+      "creationSource": "web",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "nextRunAt": "2026-01-02T00:00:00.000Z",
+      "lastRunAt": null,
+      "lastRunStatus": "never",
+      "lastRunError": null,
+      "runCount": 0
+    },
+    {
+      "id": "task:old",
+      "title": "Task task:old",
+      "prompt": "Do task:old.",
+      "enabled": true,
+      "schedule": {
+        "type": "interval",
+        "everyMs": 3600000
+      },
+      "projectId": "project:one",
+      "threadId": "t-full",
+      "sendMode": "queue",
+      "workspaceStrategy": {
+        "type": "worktree",
+        "baseRef": "kept",
+        "startFromOrigin": true
+      },
+      "modelSelection": {
+        "instanceId": "codex",
+        "model": "gpt-5.4"
+      },
+      "runtimeMode": "full-access",
+      "interactionMode": "default",
+      "createdBy": "user",
+      "creationSource": "web",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "nextRunAt": "2026-01-02T00:00:00.000Z",
+      "lastRunAt": null,
+      "lastRunStatus": "succeeded",
+      "lastRunError": null,
+      "runCount": 3,
+      "lastRunQueued": true
+    },
+    {
+      "id": "task:elsewhere",
+      "title": "Task task:elsewhere",
+      "prompt": "Do task:elsewhere.",
+      "enabled": true,
+      "schedule": {
+        "type": "interval",
+        "everyMs": 3600000
+      },
+      "projectId": "project:two",
+      "threadId": null,
+      "threadMode": "new_thread",
+      "sendMode": "queue",
+      "workspaceStrategy": {
+        "type": "worktree",
+        "baseRef": "kept",
+        "startFromOrigin": true
+      },
+      "modelSelection": {
+        "instanceId": "codex",
+        "model": "gpt-5.4"
+      },
+      "runtimeMode": "full-access",
+      "interactionMode": "default",
+      "createdBy": "user",
+      "creationSource": "web",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "nextRunAt": "2026-01-02T00:00:00.000Z",
+      "lastRunAt": null,
+      "lastRunStatus": "never",
+      "lastRunError": null,
+      "runCount": 0
+    },
+    {
+      "id": "task:low",
+      "title": "Task task:low",
+      "prompt": "Do task:low.",
+      "enabled": true,
+      "schedule": {
+        "type": "interval",
+        "everyMs": 3600000
+      },
+      "projectId": "project:one",
+      "threadId": null,
+      "threadMode": "new_thread",
+      "sendMode": "queue",
+      "workspaceStrategy": {
+        "type": "worktree",
+        "baseRef": "kept",
+        "startFromOrigin": true
+      },
+      "modelSelection": {
+        "instanceId": "codex",
+        "model": "gpt-5.4"
+      },
+      "runtimeMode": "approval-required",
+      "interactionMode": "default",
+      "createdBy": "user",
+      "creationSource": "web",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "nextRunAt": "2026-01-02T00:00:00.000Z",
+      "lastRunAt": null,
+      "lastRunStatus": "never",
+      "lastRunError": null,
+      "runCount": 0
+    },
+    {
+      "id": "task:low-bound",
+      "title": "Task task:low-bound",
+      "prompt": "Do task:low-bound.",
+      "enabled": true,
+      "schedule": {
+        "type": "interval",
+        "everyMs": 3600000
+      },
+      "projectId": "project:one",
+      "threadId": "t-full",
+      "threadMode": "continue",
+      "sendMode": "queue",
+      "workspaceStrategy": {
+        "type": "worktree",
+        "baseRef": "kept",
+        "startFromOrigin": true
+      },
+      "modelSelection": {
+        "instanceId": "codex",
+        "model": "gpt-5.4"
+      },
+      "runtimeMode": "approval-required",
+      "interactionMode": "default",
+      "createdBy": "user",
+      "creationSource": "web",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "nextRunAt": "2026-01-02T00:00:00.000Z",
+      "lastRunAt": null,
+      "lastRunStatus": "never",
+      "lastRunError": null,
+      "runCount": 0
+    },
+    {
+      "id": "scheduled-task:command:mcp:namespace-talia:schedule-task:raised",
+      "title": "Task scheduled-task:command:mcp:namespace-talia:schedule-task:raised",
+      "prompt": "Do scheduled-task:command:mcp:namespace-talia:schedule-task:raised.",
+      "enabled": true,
+      "schedule": {
+        "type": "interval",
+        "everyMs": 3600000
+      },
+      "projectId": "project:one",
+      "threadId": null,
+      "threadMode": "new_thread",
+      "sendMode": "queue",
+      "workspaceStrategy": {
+        "type": "worktree",
+        "baseRef": "kept",
+        "startFromOrigin": true
+      },
+      "modelSelection": {
+        "instanceId": "codex",
+        "model": "gpt-5.4"
+      },
+      "runtimeMode": "full-access",
+      "interactionMode": "default",
+      "createdBy": "user",
+      "creationSource": "web",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "nextRunAt": "2026-01-02T00:00:00.000Z",
+      "lastRunAt": null,
+      "lastRunStatus": "never",
+      "lastRunError": null,
+      "runCount": 0
+    }
+  ],
+  "seed": [
+    {
+      "id": "seed:1",
+      "threadId": "t-full",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "thread.created",
+      "payload": {
+        "createdBy": "user",
+        "creationSource": "web",
+        "id": "t-full",
+        "projectId": "project:one",
+        "title": "Thread t-full",
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "runtimeMode": "full-access",
+        "interactionMode": "default",
+        "branch": null,
+        "worktreePath": null,
+        "activeProviderThreadId": null,
+        "lineage": {
+          "parentThreadId": null,
+          "relationshipToParent": null,
+          "rootThreadId": "t-full"
+        },
+        "forkedFrom": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": null,
+        "settledOverride": null,
+        "settledAt": null,
+        "lastVisitedAt": null,
+        "deletedAt": null
+      }
+    },
+    {
+      "id": "seed:2",
+      "threadId": "t-full",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "run.created",
+      "payload": {
+        "id": "run:t-full:1",
+        "threadId": "t-full",
+        "ordinal": 1,
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "providerThreadId": null,
+        "userMessageId": "message:t-full:1",
+        "rootNodeId": "node:t-full:1",
+        "activeAttemptId": "attempt:t-full:1",
+        "status": "running",
+        "requestedAt": "2026-01-01T00:01:00.000Z",
+        "startedAt": "2026-01-01T00:01:00.000Z",
+        "completedAt": null,
+        "checkpointId": null,
+        "contextHandoffId": null
+      }
+    },
+    {
+      "id": "seed:3",
+      "threadId": "t-limited",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "thread.created",
+      "payload": {
+        "createdBy": "user",
+        "creationSource": "web",
+        "id": "t-limited",
+        "projectId": "project:one",
+        "title": "Thread t-limited",
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "runtimeMode": "approval-required",
+        "interactionMode": "default",
+        "branch": null,
+        "worktreePath": null,
+        "activeProviderThreadId": null,
+        "lineage": {
+          "parentThreadId": null,
+          "relationshipToParent": null,
+          "rootThreadId": "t-limited"
+        },
+        "forkedFrom": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": null,
+        "settledOverride": null,
+        "settledAt": null,
+        "lastVisitedAt": null,
+        "deletedAt": null
+      }
+    },
+    {
+      "id": "seed:4",
+      "threadId": "t-limited",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "run.created",
+      "payload": {
+        "id": "run:t-limited:1",
+        "threadId": "t-limited",
+        "ordinal": 1,
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "providerThreadId": null,
+        "userMessageId": "message:t-limited:1",
+        "rootNodeId": "node:t-limited:1",
+        "activeAttemptId": "attempt:t-limited:1",
+        "status": "running",
+        "requestedAt": "2026-01-01T00:01:00.000Z",
+        "startedAt": "2026-01-01T00:01:00.000Z",
+        "completedAt": null,
+        "checkpointId": null,
+        "contextHandoffId": null
+      }
+    },
+    {
+      "id": "seed:5",
+      "threadId": "t-plan",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "thread.created",
+      "payload": {
+        "createdBy": "user",
+        "creationSource": "web",
+        "id": "t-plan",
+        "projectId": "project:one",
+        "title": "Thread t-plan",
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "runtimeMode": "full-access",
+        "interactionMode": "plan",
+        "branch": null,
+        "worktreePath": null,
+        "activeProviderThreadId": null,
+        "lineage": {
+          "parentThreadId": null,
+          "relationshipToParent": null,
+          "rootThreadId": "t-plan"
+        },
+        "forkedFrom": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": null,
+        "settledOverride": null,
+        "settledAt": null,
+        "lastVisitedAt": null,
+        "deletedAt": null
+      }
+    },
+    {
+      "id": "seed:6",
+      "threadId": "t-plan",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "run.created",
+      "payload": {
+        "id": "run:t-plan:1",
+        "threadId": "t-plan",
+        "ordinal": 1,
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "providerThreadId": null,
+        "userMessageId": "message:t-plan:1",
+        "rootNodeId": "node:t-plan:1",
+        "activeAttemptId": "attempt:t-plan:1",
+        "status": "running",
+        "requestedAt": "2026-01-01T00:01:00.000Z",
+        "startedAt": "2026-01-01T00:01:00.000Z",
+        "completedAt": null,
+        "checkpointId": null,
+        "contextHandoffId": null
+      }
+    },
+    {
+      "id": "seed:7",
+      "threadId": "t-idle",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "thread.created",
+      "payload": {
+        "createdBy": "user",
+        "creationSource": "web",
+        "id": "t-idle",
+        "projectId": "project:one",
+        "title": "Thread t-idle",
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "runtimeMode": "full-access",
+        "interactionMode": "default",
+        "branch": null,
+        "worktreePath": null,
+        "activeProviderThreadId": null,
+        "lineage": {
+          "parentThreadId": null,
+          "relationshipToParent": null,
+          "rootThreadId": "t-idle"
+        },
+        "forkedFrom": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": null,
+        "settledOverride": null,
+        "settledAt": null,
+        "lastVisitedAt": null,
+        "deletedAt": null
+      }
+    }
+  ],
+  "calls": [
+    {
+      "label": "a new task",
+      "caller": "full",
+      "tool": "schedule_task",
+      "arguments": {
+        "prompt": "  Check the build\nand report  ",
+        "schedule": {
+          "type": "interval",
+          "everyMs": 3600000
+        }
+      },
+      "port": [
+        {
+          "method": "upsert",
+          "input": {
+            "title": "Check the build",
+            "prompt": "Check the build\nand report",
+            "enabled": true,
+            "schedule": {
+              "type": "interval",
+              "everyMs": 3600000
+            },
+            "projectId": "project:one",
+            "threadId": "t-full",
+            "threadMode": "continue",
+            "workspaceStrategy": {
+              "type": "root"
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "createdBy": "agent",
+            "creationSource": "mcp"
+          },
+          "answer": {
+            "id": "scheduled-task:made",
+            "title": "Check the build",
+            "prompt": "Check the build\nand report",
+            "enabled": true,
+            "schedule": {
+              "type": "interval",
+              "everyMs": 3600000
+            },
+            "projectId": "project:one",
+            "threadId": "t-full",
+            "threadMode": "continue",
+            "sendMode": "queue",
+            "workspaceStrategy": {
+              "type": "root"
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "createdBy": "agent",
+            "creationSource": "mcp",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "nextRunAt": "2026-01-02T00:00:00.000Z",
+            "lastRunAt": null,
+            "lastRunStatus": "never",
+            "lastRunError": null,
+            "runCount": 0
+          }
+        }
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"scheduledTaskId\":\"scheduled-task:made\",\"title\":\"Check the build\",\"prompt\":\"Check the build\\nand report\",\"enabled\":true,\"projectId\":\"project:one\",\"boundThreadId\":\"t-full\",\"freshSession\":false,\"sendMode\":\"queue\",\"schedule\":{\"type\":\"interval\",\"everyMs\":3600000},\"nextRunAt\":\"2026-01-02T00:00:00.000Z\",\"lastRunStatus\":\"never\"}"
+          }
+        ],
+        "structuredContent": {
+          "scheduledTaskId": "scheduled-task:made",
+          "title": "Check the build",
+          "prompt": "Check the build\nand report",
+          "enabled": true,
+          "projectId": "project:one",
+          "boundThreadId": "t-full",
+          "freshSession": false,
+          "sendMode": "queue",
+          "schedule": {
+            "type": "interval",
+            "everyMs": 3600000
+          },
+          "nextRunAt": "2026-01-02T00:00:00.000Z",
+          "lastRunStatus": "never"
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "a new thread per run",
+      "caller": "full",
+      "tool": "schedule_task",
+      "arguments": {
+        "prompt": "Check.",
+        "schedule": {
+          "type": "fixed_time",
+          "timeOfDay": "09:00",
+          "weekdays": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        "bindToCurrentThread": false,
+        "title": "  Nightly  ",
+        "enabled": false,
+        "sendMode": "auto"
+      },
+      "port": [
+        {
+          "method": "upsert",
+          "input": {
+            "title": "Nightly",
+            "prompt": "Check.",
+            "enabled": false,
+            "schedule": {
+              "type": "fixed_time",
+              "timeOfDay": "09:00",
+              "weekdays": [
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            "projectId": "project:one",
+            "threadId": null,
+            "threadMode": "new_thread",
+            "workspaceStrategy": {
+              "type": "worktree",
+              "baseRef": "origin/trunk",
+              "startFromOrigin": true
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "sendMode": "auto",
+            "createdBy": "agent",
+            "creationSource": "mcp"
+          },
+          "answer": {
+            "id": "scheduled-task:made",
+            "title": "Nightly",
+            "prompt": "Check.",
+            "enabled": false,
+            "schedule": {
+              "type": "fixed_time",
+              "timeOfDay": "09:00",
+              "weekdays": [
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            "projectId": "project:one",
+            "threadId": null,
+            "threadMode": "new_thread",
+            "sendMode": "auto",
+            "workspaceStrategy": {
+              "type": "worktree",
+              "baseRef": "origin/trunk",
+              "startFromOrigin": true
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "createdBy": "agent",
+            "creationSource": "mcp",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "nextRunAt": "2026-01-02T00:00:00.000Z",
+            "lastRunAt": null,
+            "lastRunStatus": "never",
+            "lastRunError": null,
+            "runCount": 0
+          }
+        }
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"scheduledTaskId\":\"scheduled-task:made\",\"title\":\"Nightly\",\"prompt\":\"Check.\",\"enabled\":false,\"projectId\":\"project:one\",\"boundThreadId\":null,\"freshSession\":false,\"sendMode\":\"queue\",\"schedule\":{\"type\":\"fixed_time\",\"timeOfDay\":\"09:00\",\"weekdays\":[1,2,3,4,5]},\"nextRunAt\":\"2026-01-02T00:00:00.000Z\",\"lastRunStatus\":\"never\"}"
+          }
+        ],
+        "structuredContent": {
+          "scheduledTaskId": "scheduled-task:made",
+          "title": "Nightly",
+          "prompt": "Check.",
+          "enabled": false,
+          "projectId": "project:one",
+          "boundThreadId": null,
+          "freshSession": false,
+          "sendMode": "queue",
+          "schedule": {
+            "type": "fixed_time",
+            "timeOfDay": "09:00",
+            "weekdays": [
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          "nextRunAt": "2026-01-02T00:00:00.000Z",
+          "lastRunStatus": "never"
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "fresh sessions",
+      "caller": "full",
+      "tool": "schedule_task",
+      "arguments": {
+        "prompt": "Check the build.",
+        "schedule": {
+          "type": "interval",
+          "everyMs": 3600000
+        },
+        "freshSession": true
+      },
+      "port": [
+        {
+          "method": "upsert",
+          "input": {
+            "title": "Check the build.",
+            "prompt": "Check the build.",
+            "enabled": true,
+            "schedule": {
+              "type": "interval",
+              "everyMs": 3600000
+            },
+            "projectId": "project:one",
+            "threadId": "t-full",
+            "threadMode": "fresh_session",
+            "workspaceStrategy": {
+              "type": "root"
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "createdBy": "agent",
+            "creationSource": "mcp"
+          },
+          "answer": {
+            "id": "scheduled-task:made",
+            "title": "Check the build.",
+            "prompt": "Check the build.",
+            "enabled": true,
+            "schedule": {
+              "type": "interval",
+              "everyMs": 3600000
+            },
+            "projectId": "project:one",
+            "threadId": "t-full",
+            "threadMode": "fresh_session",
+            "sendMode": "queue",
+            "workspaceStrategy": {
+              "type": "root"
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "createdBy": "agent",
+            "creationSource": "mcp",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "nextRunAt": "2026-01-02T00:00:00.000Z",
+            "lastRunAt": null,
+            "lastRunStatus": "never",
+            "lastRunError": null,
+            "runCount": 0
+          }
+        }
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"scheduledTaskId\":\"scheduled-task:made\",\"title\":\"Check the build.\",\"prompt\":\"Check the build.\",\"enabled\":true,\"projectId\":\"project:one\",\"boundThreadId\":\"t-full\",\"freshSession\":true,\"sendMode\":\"queue\",\"schedule\":{\"type\":\"interval\",\"everyMs\":3600000},\"nextRunAt\":\"2026-01-02T00:00:00.000Z\",\"lastRunStatus\":\"never\"}"
+          }
+        ],
+        "structuredContent": {
+          "scheduledTaskId": "scheduled-task:made",
+          "title": "Check the build.",
+          "prompt": "Check the build.",
+          "enabled": true,
+          "projectId": "project:one",
+          "boundThreadId": "t-full",
+          "freshSession": true,
+          "sendMode": "queue",
+          "schedule": {
+            "type": "interval",
+            "everyMs": 3600000
+          },
+          "nextRunAt": "2026-01-02T00:00:00.000Z",
+          "lastRunStatus": "never"
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "once",
+      "caller": "full",
+      "tool": "schedule_task",
+      "arguments": {
+        "prompt": "Check.",
+        "schedule": {
+          "type": "once",
+          "runAt": "2027-01-01T00:00:00.000Z"
+        }
+      },
+      "port": [
+        {
+          "method": "upsert",
+          "input": {
+            "title": "Check.",
+            "prompt": "Check.",
+            "enabled": true,
+            "schedule": {
+              "type": "once",
+              "runAt": "2027-01-01T00:00:00.000Z"
+            },
+            "projectId": "project:one",
+            "threadId": "t-full",
+            "threadMode": "continue",
+            "workspaceStrategy": {
+              "type": "root"
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "createdBy": "agent",
+            "creationSource": "mcp"
+          },
+          "answer": {
+            "id": "scheduled-task:made",
+            "title": "Check.",
+            "prompt": "Check.",
+            "enabled": true,
+            "schedule": {
+              "type": "once",
+              "runAt": "2027-01-01T00:00:00.000Z"
+            },
+            "projectId": "project:one",
+            "threadId": "t-full",
+            "threadMode": "continue",
+            "sendMode": "queue",
+            "workspaceStrategy": {
+              "type": "root"
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "createdBy": "agent",
+            "creationSource": "mcp",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "nextRunAt": "2026-01-02T00:00:00.000Z",
+            "lastRunAt": null,
+            "lastRunStatus": "never",
+            "lastRunError": null,
+            "runCount": 0
+          }
+        }
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"scheduledTaskId\":\"scheduled-task:made\",\"title\":\"Check.\",\"prompt\":\"Check.\",\"enabled\":true,\"projectId\":\"project:one\",\"boundThreadId\":\"t-full\",\"freshSession\":false,\"sendMode\":\"queue\",\"schedule\":{\"type\":\"once\",\"runAt\":\"2027-01-01T00:00:00.000Z\"},\"nextRunAt\":\"2026-01-02T00:00:00.000Z\",\"lastRunStatus\":\"never\"}"
+          }
+        ],
+        "structuredContent": {
+          "scheduledTaskId": "scheduled-task:made",
+          "title": "Check.",
+          "prompt": "Check.",
+          "enabled": true,
+          "projectId": "project:one",
+          "boundThreadId": "t-full",
+          "freshSession": false,
+          "sendMode": "queue",
+          "schedule": {
+            "type": "once",
+            "runAt": "2027-01-01T00:00:00.000Z"
+          },
+          "nextRunAt": "2026-01-02T00:00:00.000Z",
+          "lastRunStatus": "never"
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "a long first line",
+      "caller": "full",
+      "tool": "schedule_task",
+      "arguments": {
+        "prompt": "word word word word word word word word word word word word word word word 🇩🇪👨‍👩‍👧 and much more besides\nsecond line",
+        "schedule": {
+          "type": "interval",
+          "everyMs": 3600000
+        }
+      },
+      "port": [
+        {
+          "method": "upsert",
+          "input": {
+            "title": "word word word word word word word word word word word word word word word 🇩🇪",
+            "prompt": "word word word word word word word word word word word word word word word 🇩🇪👨‍👩‍👧 and much more besides\nsecond line",
+            "enabled": true,
+            "schedule": {
+              "type": "interval",
+              "everyMs": 3600000
+            },
+            "projectId": "project:one",
+            "threadId": "t-full",
+            "threadMode": "continue",
+            "workspaceStrategy": {
+              "type": "root"
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "createdBy": "agent",
+            "creationSource": "mcp"
+          },
+          "answer": {
+            "id": "scheduled-task:made",
+            "title": "word word word word word word word word word word word word word word word 🇩🇪",
+            "prompt": "word word word word word word word word word word word word word word word 🇩🇪👨‍👩‍👧 and much more besides\nsecond line",
+            "enabled": true,
+            "schedule": {
+              "type": "interval",
+              "everyMs": 3600000
+            },
+            "projectId": "project:one",
+            "threadId": "t-full",
+            "threadMode": "continue",
+            "sendMode": "queue",
+            "workspaceStrategy": {
+              "type": "root"
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "createdBy": "agent",
+            "creationSource": "mcp",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "nextRunAt": "2026-01-02T00:00:00.000Z",
+            "lastRunAt": null,
+            "lastRunStatus": "never",
+            "lastRunError": null,
+            "runCount": 0
+          }
+        }
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"scheduledTaskId\":\"scheduled-task:made\",\"title\":\"word word word word word word word word word word word word word word word 🇩🇪\",\"prompt\":\"word word word word word word word word word word word word word word word 🇩🇪👨‍👩‍👧 and much more besides\\nsecond line\",\"enabled\":true,\"projectId\":\"project:one\",\"boundThreadId\":\"t-full\",\"freshSession\":false,\"sendMode\":\"queue\",\"schedule\":{\"type\":\"interval\",\"everyMs\":3600000},\"nextRunAt\":\"2026-01-02T00:00:00.000Z\",\"lastRunStatus\":\"never\"}"
+          }
+        ],
+        "structuredContent": {
+          "scheduledTaskId": "scheduled-task:made",
+          "title": "word word word word word word word word word word word word word word word 🇩🇪",
+          "prompt": "word word word word word word word word word word word word word word word 🇩🇪👨‍👩‍👧 and much more besides\nsecond line",
+          "enabled": true,
+          "projectId": "project:one",
+          "boundThreadId": "t-full",
+          "freshSession": false,
+          "sendMode": "queue",
+          "schedule": {
+            "type": "interval",
+            "everyMs": 3600000
+          },
+          "nextRunAt": "2026-01-02T00:00:00.000Z",
+          "lastRunStatus": "never"
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "a project without a remote",
+      "caller": "full",
+      "tool": "schedule_task",
+      "arguments": {
+        "prompt": "Check the build.",
+        "schedule": {
+          "type": "interval",
+          "everyMs": 3600000
+        },
+        "projectId": "project:two"
+      },
+      "port": [
+        {
+          "method": "upsert",
+          "input": {
+            "title": "Check the build.",
+            "prompt": "Check the build.",
+            "enabled": true,
+            "schedule": {
+              "type": "interval",
+              "everyMs": 3600000
+            },
+            "projectId": "project:two",
+            "threadId": null,
+            "threadMode": "new_thread",
+            "workspaceStrategy": {
+              "type": "worktree",
+              "baseRef": "master",
+              "startFromOrigin": true
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "createdBy": "agent",
+            "creationSource": "mcp"
+          },
+          "answer": {
+            "id": "scheduled-task:made",
+            "title": "Check the build.",
+            "prompt": "Check the build.",
+            "enabled": true,
+            "schedule": {
+              "type": "interval",
+              "everyMs": 3600000
+            },
+            "projectId": "project:two",
+            "threadId": null,
+            "threadMode": "new_thread",
+            "sendMode": "queue",
+            "workspaceStrategy": {
+              "type": "worktree",
+              "baseRef": "master",
+              "startFromOrigin": true
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "createdBy": "agent",
+            "creationSource": "mcp",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "nextRunAt": "2026-01-02T00:00:00.000Z",
+            "lastRunAt": null,
+            "lastRunStatus": "never",
+            "lastRunError": null,
+            "runCount": 0
+          }
+        }
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"scheduledTaskId\":\"scheduled-task:made\",\"title\":\"Check the build.\",\"prompt\":\"Check the build.\",\"enabled\":true,\"projectId\":\"project:two\",\"boundThreadId\":null,\"freshSession\":false,\"sendMode\":\"queue\",\"schedule\":{\"type\":\"interval\",\"everyMs\":3600000},\"nextRunAt\":\"2026-01-02T00:00:00.000Z\",\"lastRunStatus\":\"never\"}"
+          }
+        ],
+        "structuredContent": {
+          "scheduledTaskId": "scheduled-task:made",
+          "title": "Check the build.",
+          "prompt": "Check the build.",
+          "enabled": true,
+          "projectId": "project:two",
+          "boundThreadId": null,
+          "freshSession": false,
+          "sendMode": "queue",
+          "schedule": {
+            "type": "interval",
+            "everyMs": 3600000
+          },
+          "nextRunAt": "2026-01-02T00:00:00.000Z",
+          "lastRunStatus": "never"
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "a project that is no repository",
+      "caller": "full",
+      "tool": "schedule_task",
+      "arguments": {
+        "prompt": "Check the build.",
+        "schedule": {
+          "type": "interval",
+          "everyMs": 3600000
+        },
+        "projectId": "project:three"
+      },
+      "port": [
+        {
+          "method": "upsert",
+          "input": {
+            "title": "Check the build.",
+            "prompt": "Check the build.",
+            "enabled": true,
+            "schedule": {
+              "type": "interval",
+              "everyMs": 3600000
+            },
+            "projectId": "project:three",
+            "threadId": null,
+            "threadMode": "new_thread",
+            "workspaceStrategy": {
+              "type": "worktree",
+              "baseRef": "main",
+              "startFromOrigin": true
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "createdBy": "agent",
+            "creationSource": "mcp"
+          },
+          "answer": {
+            "id": "scheduled-task:made",
+            "title": "Check the build.",
+            "prompt": "Check the build.",
+            "enabled": true,
+            "schedule": {
+              "type": "interval",
+              "everyMs": 3600000
+            },
+            "projectId": "project:three",
+            "threadId": null,
+            "threadMode": "new_thread",
+            "sendMode": "queue",
+            "workspaceStrategy": {
+              "type": "worktree",
+              "baseRef": "main",
+              "startFromOrigin": true
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "createdBy": "agent",
+            "creationSource": "mcp",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "nextRunAt": "2026-01-02T00:00:00.000Z",
+            "lastRunAt": null,
+            "lastRunStatus": "never",
+            "lastRunError": null,
+            "runCount": 0
+          }
+        }
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"scheduledTaskId\":\"scheduled-task:made\",\"title\":\"Check the build.\",\"prompt\":\"Check the build.\",\"enabled\":true,\"projectId\":\"project:three\",\"boundThreadId\":null,\"freshSession\":false,\"sendMode\":\"queue\",\"schedule\":{\"type\":\"interval\",\"everyMs\":3600000},\"nextRunAt\":\"2026-01-02T00:00:00.000Z\",\"lastRunStatus\":\"never\"}"
+          }
+        ],
+        "structuredContent": {
+          "scheduledTaskId": "scheduled-task:made",
+          "title": "Check the build.",
+          "prompt": "Check the build.",
+          "enabled": true,
+          "projectId": "project:three",
+          "boundThreadId": null,
+          "freshSession": false,
+          "sendMode": "queue",
+          "schedule": {
+            "type": "interval",
+            "everyMs": 3600000
+          },
+          "nextRunAt": "2026-01-02T00:00:00.000Z",
+          "lastRunStatus": "never"
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "a remote by another name",
+      "caller": "full",
+      "tool": "schedule_task",
+      "arguments": {
+        "prompt": "Check the build.",
+        "schedule": {
+          "type": "interval",
+          "everyMs": 3600000
+        },
+        "projectId": "project:four"
+      },
+      "port": [
+        {
+          "method": "upsert",
+          "input": {
+            "title": "Check the build.",
+            "prompt": "Check the build.",
+            "enabled": true,
+            "schedule": {
+              "type": "interval",
+              "everyMs": 3600000
+            },
+            "projectId": "project:four",
+            "threadId": null,
+            "threadMode": "new_thread",
+            "workspaceStrategy": {
+              "type": "worktree",
+              "baseRef": "fork/master",
+              "startFromOrigin": true
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "createdBy": "agent",
+            "creationSource": "mcp"
+          },
+          "answer": {
+            "id": "scheduled-task:made",
+            "title": "Check the build.",
+            "prompt": "Check the build.",
+            "enabled": true,
+            "schedule": {
+              "type": "interval",
+              "everyMs": 3600000
+            },
+            "projectId": "project:four",
+            "threadId": null,
+            "threadMode": "new_thread",
+            "sendMode": "queue",
+            "workspaceStrategy": {
+              "type": "worktree",
+              "baseRef": "fork/master",
+              "startFromOrigin": true
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "createdBy": "agent",
+            "creationSource": "mcp",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "nextRunAt": "2026-01-02T00:00:00.000Z",
+            "lastRunAt": null,
+            "lastRunStatus": "never",
+            "lastRunError": null,
+            "runCount": 0
+          }
+        }
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"scheduledTaskId\":\"scheduled-task:made\",\"title\":\"Check the build.\",\"prompt\":\"Check the build.\",\"enabled\":true,\"projectId\":\"project:four\",\"boundThreadId\":null,\"freshSession\":false,\"sendMode\":\"queue\",\"schedule\":{\"type\":\"interval\",\"everyMs\":3600000},\"nextRunAt\":\"2026-01-02T00:00:00.000Z\",\"lastRunStatus\":\"never\"}"
+          }
+        ],
+        "structuredContent": {
+          "scheduledTaskId": "scheduled-task:made",
+          "title": "Check the build.",
+          "prompt": "Check the build.",
+          "enabled": true,
+          "projectId": "project:four",
+          "boundThreadId": null,
+          "freshSession": false,
+          "sendMode": "queue",
+          "schedule": {
+            "type": "interval",
+            "everyMs": 3600000
+          },
+          "nextRunAt": "2026-01-02T00:00:00.000Z",
+          "lastRunStatus": "never"
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "a remote without a usual branch",
+      "caller": "full",
+      "tool": "schedule_task",
+      "arguments": {
+        "prompt": "Check the build.",
+        "schedule": {
+          "type": "interval",
+          "everyMs": 3600000
+        },
+        "projectId": "project:five"
+      },
+      "port": [
+        {
+          "method": "upsert",
+          "input": {
+            "title": "Check the build.",
+            "prompt": "Check the build.",
+            "enabled": true,
+            "schedule": {
+              "type": "interval",
+              "everyMs": 3600000
+            },
+            "projectId": "project:five",
+            "threadId": null,
+            "threadMode": "new_thread",
+            "workspaceStrategy": {
+              "type": "worktree",
+              "baseRef": "main",
+              "startFromOrigin": true
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "createdBy": "agent",
+            "creationSource": "mcp"
+          },
+          "answer": {
+            "id": "scheduled-task:made",
+            "title": "Check the build.",
+            "prompt": "Check the build.",
+            "enabled": true,
+            "schedule": {
+              "type": "interval",
+              "everyMs": 3600000
+            },
+            "projectId": "project:five",
+            "threadId": null,
+            "threadMode": "new_thread",
+            "sendMode": "queue",
+            "workspaceStrategy": {
+              "type": "worktree",
+              "baseRef": "main",
+              "startFromOrigin": true
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "createdBy": "agent",
+            "creationSource": "mcp",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "nextRunAt": "2026-01-02T00:00:00.000Z",
+            "lastRunAt": null,
+            "lastRunStatus": "never",
+            "lastRunError": null,
+            "runCount": 0
+          }
+        }
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"scheduledTaskId\":\"scheduled-task:made\",\"title\":\"Check the build.\",\"prompt\":\"Check the build.\",\"enabled\":true,\"projectId\":\"project:five\",\"boundThreadId\":null,\"freshSession\":false,\"sendMode\":\"queue\",\"schedule\":{\"type\":\"interval\",\"everyMs\":3600000},\"nextRunAt\":\"2026-01-02T00:00:00.000Z\",\"lastRunStatus\":\"never\"}"
+          }
+        ],
+        "structuredContent": {
+          "scheduledTaskId": "scheduled-task:made",
+          "title": "Check the build.",
+          "prompt": "Check the build.",
+          "enabled": true,
+          "projectId": "project:five",
+          "boundThreadId": null,
+          "freshSession": false,
+          "sendMode": "queue",
+          "schedule": {
+            "type": "interval",
+            "everyMs": 3600000
+          },
+          "nextRunAt": "2026-01-02T00:00:00.000Z",
+          "lastRunStatus": "never"
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "a new thread in its own project",
+      "caller": "full",
+      "tool": "schedule_task",
+      "arguments": {
+        "prompt": "Check the build.",
+        "schedule": {
+          "type": "interval",
+          "everyMs": 3600000
+        },
+        "bindToCurrentThread": false
+      },
+      "port": [
+        {
+          "method": "upsert",
+          "input": {
+            "title": "Check the build.",
+            "prompt": "Check the build.",
+            "enabled": true,
+            "schedule": {
+              "type": "interval",
+              "everyMs": 3600000
+            },
+            "projectId": "project:one",
+            "threadId": null,
+            "threadMode": "new_thread",
+            "workspaceStrategy": {
+              "type": "worktree",
+              "baseRef": "origin/trunk",
+              "startFromOrigin": true
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "createdBy": "agent",
+            "creationSource": "mcp"
+          },
+          "answer": {
+            "id": "scheduled-task:made",
+            "title": "Check the build.",
+            "prompt": "Check the build.",
+            "enabled": true,
+            "schedule": {
+              "type": "interval",
+              "everyMs": 3600000
+            },
+            "projectId": "project:one",
+            "threadId": null,
+            "threadMode": "new_thread",
+            "sendMode": "queue",
+            "workspaceStrategy": {
+              "type": "worktree",
+              "baseRef": "origin/trunk",
+              "startFromOrigin": true
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "createdBy": "agent",
+            "creationSource": "mcp",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "nextRunAt": "2026-01-02T00:00:00.000Z",
+            "lastRunAt": null,
+            "lastRunStatus": "never",
+            "lastRunError": null,
+            "runCount": 0
+          }
+        }
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"scheduledTaskId\":\"scheduled-task:made\",\"title\":\"Check the build.\",\"prompt\":\"Check the build.\",\"enabled\":true,\"projectId\":\"project:one\",\"boundThreadId\":null,\"freshSession\":false,\"sendMode\":\"queue\",\"schedule\":{\"type\":\"interval\",\"everyMs\":3600000},\"nextRunAt\":\"2026-01-02T00:00:00.000Z\",\"lastRunStatus\":\"never\"}"
+          }
+        ],
+        "structuredContent": {
+          "scheduledTaskId": "scheduled-task:made",
+          "title": "Check the build.",
+          "prompt": "Check the build.",
+          "enabled": true,
+          "projectId": "project:one",
+          "boundThreadId": null,
+          "freshSession": false,
+          "sendMode": "queue",
+          "schedule": {
+            "type": "interval",
+            "everyMs": 3600000
+          },
+          "nextRunAt": "2026-01-02T00:00:00.000Z",
+          "lastRunStatus": "never"
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "bind to another project",
+      "caller": "full",
+      "tool": "schedule_task",
+      "arguments": {
+        "prompt": "Check the build.",
+        "schedule": {
+          "type": "interval",
+          "everyMs": 3600000
+        },
+        "projectId": "project:two",
+        "bindToCurrentThread": true
+      },
+      "port": [],
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"bindToCurrentThread binds to this thread, which belongs to a different project.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "no such project",
+      "caller": "full",
+      "tool": "schedule_task",
+      "arguments": {
+        "prompt": "Check the build.",
+        "schedule": {
+          "type": "interval",
+          "everyMs": 3600000
+        },
+        "projectId": "project:none"
+      },
+      "port": [],
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"Project project:none was not found.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "no schedule",
+      "caller": "full",
+      "tool": "schedule_task",
+      "arguments": {
+        "prompt": "Check."
+      },
+      "port": [],
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"A new scheduled task needs `prompt` and `schedule`.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "nothing at all",
+      "caller": "full",
+      "tool": "schedule_task",
+      "arguments": {},
+      "port": [],
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"A new scheduled task needs `prompt` and `schedule`.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "with a key",
+      "caller": "full",
+      "tool": "schedule_task",
+      "arguments": {
+        "prompt": "Check the build.",
+        "schedule": {
+          "type": "interval",
+          "everyMs": 3600000
+        },
+        "clientRequestId": " key/1 é "
+      },
+      "port": [
+        {
+          "method": "list",
+          "input": null
+        },
+        {
+          "method": "upsert",
+          "input": {
+            "title": "Check the build.",
+            "prompt": "Check the build.",
+            "enabled": true,
+            "schedule": {
+              "type": "interval",
+              "everyMs": 3600000
+            },
+            "projectId": "project:one",
+            "threadId": "t-full",
+            "threadMode": "continue",
+            "workspaceStrategy": {
+              "type": "root"
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "createdBy": "agent",
+            "creationSource": "mcp",
+            "commandId": "command:mcp:namespace-talia:schedule-task:key%2F1%20%C3%A9"
+          },
+          "answer": {
+            "id": "scheduled-task:command:mcp:namespace-talia:schedule-task:key%2F1%20%C3%A9",
+            "title": "Check the build.",
+            "prompt": "Check the build.",
+            "enabled": true,
+            "schedule": {
+              "type": "interval",
+              "everyMs": 3600000
+            },
+            "projectId": "project:one",
+            "threadId": "t-full",
+            "threadMode": "continue",
+            "sendMode": "queue",
+            "workspaceStrategy": {
+              "type": "root"
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "createdBy": "agent",
+            "creationSource": "mcp",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "nextRunAt": "2026-01-02T00:00:00.000Z",
+            "lastRunAt": null,
+            "lastRunStatus": "never",
+            "lastRunError": null,
+            "runCount": 0
+          }
+        }
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"scheduledTaskId\":\"scheduled-task:command:mcp:namespace-talia:schedule-task:key%2F1%20%C3%A9\",\"title\":\"Check the build.\",\"prompt\":\"Check the build.\",\"enabled\":true,\"projectId\":\"project:one\",\"boundThreadId\":\"t-full\",\"freshSession\":false,\"sendMode\":\"queue\",\"schedule\":{\"type\":\"interval\",\"everyMs\":3600000},\"nextRunAt\":\"2026-01-02T00:00:00.000Z\",\"lastRunStatus\":\"never\"}"
+          }
+        ],
+        "structuredContent": {
+          "scheduledTaskId": "scheduled-task:command:mcp:namespace-talia:schedule-task:key%2F1%20%C3%A9",
+          "title": "Check the build.",
+          "prompt": "Check the build.",
+          "enabled": true,
+          "projectId": "project:one",
+          "boundThreadId": "t-full",
+          "freshSession": false,
+          "sendMode": "queue",
+          "schedule": {
+            "type": "interval",
+            "everyMs": 3600000
+          },
+          "nextRunAt": "2026-01-02T00:00:00.000Z",
+          "lastRunStatus": "never"
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "a key of a task since raised",
+      "caller": "limited",
+      "tool": "schedule_task",
+      "arguments": {
+        "prompt": "Check the build.",
+        "schedule": {
+          "type": "interval",
+          "everyMs": 3600000
+        },
+        "clientRequestId": "raised"
+      },
+      "port": [
+        {
+          "method": "list",
+          "input": null
+        }
+      ],
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"runtime_mode_escalation_denied\",\"message\":\"Child runtime mode full-access is broader than parent mode approval-required.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "a limited caller",
+      "caller": "limited",
+      "tool": "schedule_task",
+      "arguments": {
+        "prompt": "Check the build.",
+        "schedule": {
+          "type": "interval",
+          "everyMs": 3600000
+        }
+      },
+      "port": [
+        {
+          "method": "upsert",
+          "input": {
+            "title": "Check the build.",
+            "prompt": "Check the build.",
+            "enabled": true,
+            "schedule": {
+              "type": "interval",
+              "everyMs": 3600000
+            },
+            "projectId": "project:one",
+            "threadId": "t-limited",
+            "threadMode": "continue",
+            "workspaceStrategy": {
+              "type": "root"
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "approval-required",
+            "interactionMode": "default",
+            "createdBy": "agent",
+            "creationSource": "mcp"
+          },
+          "answer": {
+            "id": "scheduled-task:made",
+            "title": "Check the build.",
+            "prompt": "Check the build.",
+            "enabled": true,
+            "schedule": {
+              "type": "interval",
+              "everyMs": 3600000
+            },
+            "projectId": "project:one",
+            "threadId": "t-limited",
+            "threadMode": "continue",
+            "sendMode": "queue",
+            "workspaceStrategy": {
+              "type": "root"
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "approval-required",
+            "interactionMode": "default",
+            "createdBy": "agent",
+            "creationSource": "mcp",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "nextRunAt": "2026-01-02T00:00:00.000Z",
+            "lastRunAt": null,
+            "lastRunStatus": "never",
+            "lastRunError": null,
+            "runCount": 0
+          }
+        }
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"scheduledTaskId\":\"scheduled-task:made\",\"title\":\"Check the build.\",\"prompt\":\"Check the build.\",\"enabled\":true,\"projectId\":\"project:one\",\"boundThreadId\":\"t-limited\",\"freshSession\":false,\"sendMode\":\"queue\",\"schedule\":{\"type\":\"interval\",\"everyMs\":3600000},\"nextRunAt\":\"2026-01-02T00:00:00.000Z\",\"lastRunStatus\":\"never\"}"
+          }
+        ],
+        "structuredContent": {
+          "scheduledTaskId": "scheduled-task:made",
+          "title": "Check the build.",
+          "prompt": "Check the build.",
+          "enabled": true,
+          "projectId": "project:one",
+          "boundThreadId": "t-limited",
+          "freshSession": false,
+          "sendMode": "queue",
+          "schedule": {
+            "type": "interval",
+            "everyMs": 3600000
+          },
+          "nextRunAt": "2026-01-02T00:00:00.000Z",
+          "lastRunStatus": "never"
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "a planning caller",
+      "caller": "plan",
+      "tool": "schedule_task",
+      "arguments": {
+        "prompt": "Check the build.",
+        "schedule": {
+          "type": "interval",
+          "everyMs": 3600000
+        }
+      },
+      "port": [
+        {
+          "method": "upsert",
+          "input": {
+            "title": "Check the build.",
+            "prompt": "Check the build.",
+            "enabled": true,
+            "schedule": {
+              "type": "interval",
+              "everyMs": 3600000
+            },
+            "projectId": "project:one",
+            "threadId": "t-plan",
+            "threadMode": "continue",
+            "workspaceStrategy": {
+              "type": "root"
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "plan",
+            "createdBy": "agent",
+            "creationSource": "mcp"
+          },
+          "answer": {
+            "id": "scheduled-task:made",
+            "title": "Check the build.",
+            "prompt": "Check the build.",
+            "enabled": true,
+            "schedule": {
+              "type": "interval",
+              "everyMs": 3600000
+            },
+            "projectId": "project:one",
+            "threadId": "t-plan",
+            "threadMode": "continue",
+            "sendMode": "queue",
+            "workspaceStrategy": {
+              "type": "root"
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "plan",
+            "createdBy": "agent",
+            "creationSource": "mcp",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "nextRunAt": "2026-01-02T00:00:00.000Z",
+            "lastRunAt": null,
+            "lastRunStatus": "never",
+            "lastRunError": null,
+            "runCount": 0
+          }
+        }
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"scheduledTaskId\":\"scheduled-task:made\",\"title\":\"Check the build.\",\"prompt\":\"Check the build.\",\"enabled\":true,\"projectId\":\"project:one\",\"boundThreadId\":\"t-plan\",\"freshSession\":false,\"sendMode\":\"queue\",\"schedule\":{\"type\":\"interval\",\"everyMs\":3600000},\"nextRunAt\":\"2026-01-02T00:00:00.000Z\",\"lastRunStatus\":\"never\"}"
+          }
+        ],
+        "structuredContent": {
+          "scheduledTaskId": "scheduled-task:made",
+          "title": "Check the build.",
+          "prompt": "Check the build.",
+          "enabled": true,
+          "projectId": "project:one",
+          "boundThreadId": "t-plan",
+          "freshSession": false,
+          "sendMode": "queue",
+          "schedule": {
+            "type": "interval",
+            "everyMs": 3600000
+          },
+          "nextRunAt": "2026-01-02T00:00:00.000Z",
+          "lastRunStatus": "never"
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "a caller whose run is over",
+      "caller": "idle",
+      "tool": "schedule_task",
+      "arguments": {
+        "prompt": "Check the build.",
+        "schedule": {
+          "type": "interval",
+          "everyMs": 3600000
+        }
+      },
+      "port": [],
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"parent_not_active\",\"message\":\"The calling provider no longer owns an active thread run.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "a caller that is gone",
+      "caller": "gone",
+      "tool": "schedule_task",
+      "arguments": {
+        "prompt": "Check the build.",
+        "schedule": {
+          "type": "interval",
+          "everyMs": 3600000
+        }
+      },
+      "port": [],
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"thread_not_found\",\"message\":\"The calling thread was not found.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "without the capability",
+      "caller": "bare",
+      "tool": "schedule_task",
+      "arguments": {
+        "prompt": "Check the build.",
+        "schedule": {
+          "type": "interval",
+          "everyMs": 3600000
+        }
+      },
+      "port": [],
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This MCP credential does not grant orchestration capabilities.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "without it and without a schedule",
+      "caller": "bare",
+      "tool": "schedule_task",
+      "arguments": {
+        "prompt": "Check."
+      },
+      "port": [],
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"A new scheduled task needs `prompt` and `schedule`.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "the save fails",
+      "caller": "full",
+      "tool": "schedule_task",
+      "arguments": {
+        "prompt": "Check the build.",
+        "schedule": {
+          "type": "interval",
+          "everyMs": 3600000
+        }
+      },
+      "failing": "upsert",
+      "port": [
+        {
+          "method": "upsert",
+          "input": {
+            "title": "Check the build.",
+            "prompt": "Check the build.",
+            "enabled": true,
+            "schedule": {
+              "type": "interval",
+              "everyMs": 3600000
+            },
+            "projectId": "project:one",
+            "threadId": "t-full",
+            "threadMode": "continue",
+            "workspaceStrategy": {
+              "type": "root"
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "createdBy": "agent",
+            "creationSource": "mcp"
+          },
+          "error": "the service said no"
+        }
+      ],
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"orchestration_error\",\"message\":\"Could not schedule task: the service said no\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "the list fails for a key",
+      "caller": "full",
+      "tool": "schedule_task",
+      "arguments": {
+        "prompt": "Check the build.",
+        "schedule": {
+          "type": "interval",
+          "everyMs": 3600000
+        },
+        "clientRequestId": "k"
+      },
+      "failing": "list",
+      "port": [
+        {
+          "method": "list",
+          "input": null,
+          "error": "the service said no"
+        }
+      ],
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"orchestration_error\",\"message\":\"Could not load scheduled task: the service said no\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "interval without a time",
+      "caller": "full",
+      "tool": "schedule_task",
+      "arguments": {
+        "prompt": "c",
+        "schedule": {
+          "type": "interval"
+        }
+      },
+      "port": [],
+      "error": {
+        "code": -32602,
+        "message": "Invalid parameters for tool 'schedule_task': Missing key\n  at [\"schedule\"][\"everyMs\"]"
+      }
+    },
+    {
+      "label": "interval too short",
+      "caller": "full",
+      "tool": "schedule_task",
+      "arguments": {
+        "prompt": "c",
+        "schedule": {
+          "type": "interval",
+          "everyMs": 1000
+        }
+      },
+      "port": [],
+      "error": {
+        "code": -32602,
+        "message": "Invalid parameters for tool 'schedule_task': Expected a value greater than or equal to 60000\n  at [\"schedule\"][\"everyMs\"]"
+      }
+    },
+    {
+      "label": "fixed time without a time",
+      "caller": "full",
+      "tool": "schedule_task",
+      "arguments": {
+        "prompt": "c",
+        "schedule": {
+          "type": "fixed_time"
+        }
+      },
+      "port": [],
+      "error": {
+        "code": -32602,
+        "message": "Invalid parameters for tool 'schedule_task': Missing key\n  at [\"schedule\"][\"timeOfDay\"]"
+      }
+    },
+    {
+      "label": "fixed time badly written",
+      "caller": "full",
+      "tool": "schedule_task",
+      "arguments": {
+        "prompt": "c",
+        "schedule": {
+          "type": "fixed_time",
+          "timeOfDay": "25:00"
+        }
+      },
+      "port": [],
+      "error": {
+        "code": -32602,
+        "message": "Invalid parameters for tool 'schedule_task': Expected a string matching the RegExp ^([01]?\\d|2[0-3]):([0-5]\\d)$\n  at [\"schedule\"][\"timeOfDay\"]"
+      }
+    },
+    {
+      "label": "no weekdays",
+      "caller": "full",
+      "tool": "schedule_task",
+      "arguments": {
+        "prompt": "c",
+        "schedule": {
+          "type": "fixed_time",
+          "timeOfDay": "09:00",
+          "weekdays": []
+        }
+      },
+      "port": [
+        {
+          "method": "upsert",
+          "input": {
+            "title": "c",
+            "prompt": "c",
+            "enabled": true,
+            "schedule": {
+              "type": "fixed_time",
+              "timeOfDay": "09:00",
+              "weekdays": []
+            },
+            "projectId": "project:one",
+            "threadId": "t-full",
+            "threadMode": "continue",
+            "workspaceStrategy": {
+              "type": "root"
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "createdBy": "agent",
+            "creationSource": "mcp"
+          },
+          "answer": {
+            "id": "scheduled-task:made",
+            "title": "c",
+            "prompt": "c",
+            "enabled": true,
+            "schedule": {
+              "type": "fixed_time",
+              "timeOfDay": "09:00",
+              "weekdays": []
+            },
+            "projectId": "project:one",
+            "threadId": "t-full",
+            "threadMode": "continue",
+            "sendMode": "queue",
+            "workspaceStrategy": {
+              "type": "root"
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "createdBy": "agent",
+            "creationSource": "mcp",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "nextRunAt": "2026-01-02T00:00:00.000Z",
+            "lastRunAt": null,
+            "lastRunStatus": "never",
+            "lastRunError": null,
+            "runCount": 0
+          }
+        }
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"scheduledTaskId\":\"scheduled-task:made\",\"title\":\"c\",\"prompt\":\"c\",\"enabled\":true,\"projectId\":\"project:one\",\"boundThreadId\":\"t-full\",\"freshSession\":false,\"sendMode\":\"queue\",\"schedule\":{\"type\":\"fixed_time\",\"timeOfDay\":\"09:00\",\"weekdays\":[]},\"nextRunAt\":\"2026-01-02T00:00:00.000Z\",\"lastRunStatus\":\"never\"}"
+          }
+        ],
+        "structuredContent": {
+          "scheduledTaskId": "scheduled-task:made",
+          "title": "c",
+          "prompt": "c",
+          "enabled": true,
+          "projectId": "project:one",
+          "boundThreadId": "t-full",
+          "freshSession": false,
+          "sendMode": "queue",
+          "schedule": {
+            "type": "fixed_time",
+            "timeOfDay": "09:00",
+            "weekdays": []
+          },
+          "nextRunAt": "2026-01-02T00:00:00.000Z",
+          "lastRunStatus": "never"
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "once without a time",
+      "caller": "full",
+      "tool": "schedule_task",
+      "arguments": {
+        "prompt": "c",
+        "schedule": {
+          "type": "once"
+        }
+      },
+      "port": [],
+      "error": {
+        "code": -32602,
+        "message": "Invalid parameters for tool 'schedule_task': Missing key\n  at [\"schedule\"][\"runAt\"]"
+      }
+    },
+    {
+      "label": "once at no time",
+      "caller": "full",
+      "tool": "schedule_task",
+      "arguments": {
+        "prompt": "c",
+        "schedule": {
+          "type": "once",
+          "runAt": "tomorrow"
+        }
+      },
+      "port": [],
+      "error": {
+        "code": -32602,
+        "message": "Invalid parameters for tool 'schedule_task': Expected an ISO date and time with an offset.\n  at [\"schedule\"][\"runAt\"]"
+      }
+    },
+    {
+      "label": "a schedule with more",
+      "caller": "full",
+      "tool": "schedule_task",
+      "arguments": {
+        "prompt": "c",
+        "schedule": {
+          "type": "interval",
+          "everyMs": 60000,
+          "timeOfDay": "09:00"
+        }
+      },
+      "port": [
+        {
+          "method": "upsert",
+          "input": {
+            "title": "c",
+            "prompt": "c",
+            "enabled": true,
+            "schedule": {
+              "type": "interval",
+              "everyMs": 60000
+            },
+            "projectId": "project:one",
+            "threadId": "t-full",
+            "threadMode": "continue",
+            "workspaceStrategy": {
+              "type": "root"
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "createdBy": "agent",
+            "creationSource": "mcp"
+          },
+          "answer": {
+            "id": "scheduled-task:made",
+            "title": "c",
+            "prompt": "c",
+            "enabled": true,
+            "schedule": {
+              "type": "interval",
+              "everyMs": 60000
+            },
+            "projectId": "project:one",
+            "threadId": "t-full",
+            "threadMode": "continue",
+            "sendMode": "queue",
+            "workspaceStrategy": {
+              "type": "root"
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "createdBy": "agent",
+            "creationSource": "mcp",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "nextRunAt": "2026-01-02T00:00:00.000Z",
+            "lastRunAt": null,
+            "lastRunStatus": "never",
+            "lastRunError": null,
+            "runCount": 0
+          }
+        }
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"scheduledTaskId\":\"scheduled-task:made\",\"title\":\"c\",\"prompt\":\"c\",\"enabled\":true,\"projectId\":\"project:one\",\"boundThreadId\":\"t-full\",\"freshSession\":false,\"sendMode\":\"queue\",\"schedule\":{\"type\":\"interval\",\"everyMs\":60000},\"nextRunAt\":\"2026-01-02T00:00:00.000Z\",\"lastRunStatus\":\"never\"}"
+          }
+        ],
+        "structuredContent": {
+          "scheduledTaskId": "scheduled-task:made",
+          "title": "c",
+          "prompt": "c",
+          "enabled": true,
+          "projectId": "project:one",
+          "boundThreadId": "t-full",
+          "freshSession": false,
+          "sendMode": "queue",
+          "schedule": {
+            "type": "interval",
+            "everyMs": 60000
+          },
+          "nextRunAt": "2026-01-02T00:00:00.000Z",
+          "lastRunStatus": "never"
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "a schedule as text",
+      "caller": "full",
+      "tool": "schedule_task",
+      "arguments": {
+        "prompt": "c",
+        "schedule": "{\"type\":\"interval\",\"everyMs\":3600000}"
+      },
+      "port": [
+        {
+          "method": "upsert",
+          "input": {
+            "title": "c",
+            "prompt": "c",
+            "enabled": true,
+            "schedule": {
+              "type": "interval",
+              "everyMs": 3600000
+            },
+            "projectId": "project:one",
+            "threadId": "t-full",
+            "threadMode": "continue",
+            "workspaceStrategy": {
+              "type": "root"
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "createdBy": "agent",
+            "creationSource": "mcp"
+          },
+          "answer": {
+            "id": "scheduled-task:made",
+            "title": "c",
+            "prompt": "c",
+            "enabled": true,
+            "schedule": {
+              "type": "interval",
+              "everyMs": 3600000
+            },
+            "projectId": "project:one",
+            "threadId": "t-full",
+            "threadMode": "continue",
+            "sendMode": "queue",
+            "workspaceStrategy": {
+              "type": "root"
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "createdBy": "agent",
+            "creationSource": "mcp",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "nextRunAt": "2026-01-02T00:00:00.000Z",
+            "lastRunAt": null,
+            "lastRunStatus": "never",
+            "lastRunError": null,
+            "runCount": 0
+          }
+        }
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"scheduledTaskId\":\"scheduled-task:made\",\"title\":\"c\",\"prompt\":\"c\",\"enabled\":true,\"projectId\":\"project:one\",\"boundThreadId\":\"t-full\",\"freshSession\":false,\"sendMode\":\"queue\",\"schedule\":{\"type\":\"interval\",\"everyMs\":3600000},\"nextRunAt\":\"2026-01-02T00:00:00.000Z\",\"lastRunStatus\":\"never\"}"
+          }
+        ],
+        "structuredContent": {
+          "scheduledTaskId": "scheduled-task:made",
+          "title": "c",
+          "prompt": "c",
+          "enabled": true,
+          "projectId": "project:one",
+          "boundThreadId": "t-full",
+          "freshSession": false,
+          "sendMode": "queue",
+          "schedule": {
+            "type": "interval",
+            "everyMs": 3600000
+          },
+          "nextRunAt": "2026-01-02T00:00:00.000Z",
+          "lastRunStatus": "never"
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "rename",
+      "caller": "full",
+      "tool": "schedule_task",
+      "arguments": {
+        "scheduledTaskId": "task:new-thread",
+        "title": "  Renamed  "
+      },
+      "port": [
+        {
+          "method": "list",
+          "input": null
+        },
+        {
+          "method": "upsert",
+          "input": {
+            "id": "task:new-thread",
+            "requireExisting": true,
+            "title": "Renamed",
+            "prompt": "Do task:new-thread.",
+            "enabled": true,
+            "schedule": {
+              "type": "interval",
+              "everyMs": 3600000
+            },
+            "projectId": "project:one",
+            "threadId": null,
+            "threadMode": "new_thread",
+            "workspaceStrategy": {
+              "type": "worktree",
+              "baseRef": "kept",
+              "startFromOrigin": true
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "createdBy": "user",
+            "creationSource": "web"
+          },
+          "answer": {
+            "id": "task:new-thread",
+            "title": "Renamed",
+            "prompt": "Do task:new-thread.",
+            "enabled": true,
+            "schedule": {
+              "type": "interval",
+              "everyMs": 3600000
+            },
+            "projectId": "project:one",
+            "threadId": null,
+            "threadMode": "new_thread",
+            "sendMode": "queue",
+            "workspaceStrategy": {
+              "type": "worktree",
+              "baseRef": "kept",
+              "startFromOrigin": true
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "createdBy": "user",
+            "creationSource": "web",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "nextRunAt": "2026-01-02T00:00:00.000Z",
+            "lastRunAt": null,
+            "lastRunStatus": "never",
+            "lastRunError": null,
+            "runCount": 0
+          }
+        }
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"scheduledTaskId\":\"task:new-thread\",\"title\":\"Renamed\",\"prompt\":\"Do task:new-thread.\",\"enabled\":true,\"projectId\":\"project:one\",\"boundThreadId\":null,\"freshSession\":false,\"sendMode\":\"queue\",\"schedule\":{\"type\":\"interval\",\"everyMs\":3600000},\"nextRunAt\":\"2026-01-02T00:00:00.000Z\",\"lastRunStatus\":\"never\"}"
+          }
+        ],
+        "structuredContent": {
+          "scheduledTaskId": "task:new-thread",
+          "title": "Renamed",
+          "prompt": "Do task:new-thread.",
+          "enabled": true,
+          "projectId": "project:one",
+          "boundThreadId": null,
+          "freshSession": false,
+          "sendMode": "queue",
+          "schedule": {
+            "type": "interval",
+            "everyMs": 3600000
+          },
+          "nextRunAt": "2026-01-02T00:00:00.000Z",
+          "lastRunStatus": "never"
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "pause",
+      "caller": "full",
+      "tool": "schedule_task",
+      "arguments": {
+        "scheduledTaskId": "task:bound",
+        "enabled": false
+      },
+      "port": [
+        {
+          "method": "list",
+          "input": null
+        },
+        {
+          "method": "upsert",
+          "input": {
+            "id": "task:bound",
+            "requireExisting": true,
+            "title": "Task task:bound",
+            "prompt": "Do task:bound.",
+            "enabled": false,
+            "schedule": {
+              "type": "interval",
+              "everyMs": 3600000
+            },
+            "projectId": "project:one",
+            "threadId": "t-full",
+            "threadMode": "continue",
+            "workspaceStrategy": {
+              "type": "root"
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "createdBy": "user",
+            "creationSource": "web"
+          },
+          "answer": {
+            "id": "task:bound",
+            "title": "Task task:bound",
+            "prompt": "Do task:bound.",
+            "enabled": false,
+            "schedule": {
+              "type": "interval",
+              "everyMs": 3600000
+            },
+            "projectId": "project:one",
+            "threadId": "t-full",
+            "threadMode": "continue",
+            "sendMode": "queue",
+            "workspaceStrategy": {
+              "type": "root"
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "createdBy": "user",
+            "creationSource": "web",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "nextRunAt": "2026-01-02T00:00:00.000Z",
+            "lastRunAt": null,
+            "lastRunStatus": "never",
+            "lastRunError": null,
+            "runCount": 0
+          }
+        }
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"scheduledTaskId\":\"task:bound\",\"title\":\"Task task:bound\",\"prompt\":\"Do task:bound.\",\"enabled\":false,\"projectId\":\"project:one\",\"boundThreadId\":\"t-full\",\"freshSession\":false,\"sendMode\":\"queue\",\"schedule\":{\"type\":\"interval\",\"everyMs\":3600000},\"nextRunAt\":\"2026-01-02T00:00:00.000Z\",\"lastRunStatus\":\"never\"}"
+          }
+        ],
+        "structuredContent": {
+          "scheduledTaskId": "task:bound",
+          "title": "Task task:bound",
+          "prompt": "Do task:bound.",
+          "enabled": false,
+          "projectId": "project:one",
+          "boundThreadId": "t-full",
+          "freshSession": false,
+          "sendMode": "queue",
+          "schedule": {
+            "type": "interval",
+            "everyMs": 3600000
+          },
+          "nextRunAt": "2026-01-02T00:00:00.000Z",
+          "lastRunStatus": "never"
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "another prompt and schedule",
+      "caller": "full",
+      "tool": "schedule_task",
+      "arguments": {
+        "scheduledTaskId": "task:fresh",
+        "prompt": "Other.",
+        "schedule": {
+          "type": "fixed_time",
+          "timeOfDay": "09:00",
+          "weekdays": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        "sendMode": "queue"
+      },
+      "port": [
+        {
+          "method": "list",
+          "input": null
+        },
+        {
+          "method": "upsert",
+          "input": {
+            "id": "task:fresh",
+            "requireExisting": true,
+            "title": "Task task:fresh",
+            "prompt": "Other.",
+            "enabled": true,
+            "schedule": {
+              "type": "fixed_time",
+              "timeOfDay": "09:00",
+              "weekdays": [
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            "projectId": "project:one",
+            "threadId": "t-full",
+            "threadMode": "fresh_session",
+            "workspaceStrategy": {
+              "type": "root"
+            },
+            "sendMode": "queue",
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "createdBy": "user",
+            "creationSource": "web"
+          },
+          "answer": {
+            "id": "task:fresh",
+            "title": "Task task:fresh",
+            "prompt": "Other.",
+            "enabled": true,
+            "schedule": {
+              "type": "fixed_time",
+              "timeOfDay": "09:00",
+              "weekdays": [
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            "projectId": "project:one",
+            "threadId": "t-full",
+            "threadMode": "fresh_session",
+            "sendMode": "queue",
+            "workspaceStrategy": {
+              "type": "root"
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "createdBy": "user",
+            "creationSource": "web",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "nextRunAt": "2026-01-02T00:00:00.000Z",
+            "lastRunAt": null,
+            "lastRunStatus": "never",
+            "lastRunError": null,
+            "runCount": 0
+          }
+        }
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"scheduledTaskId\":\"task:fresh\",\"title\":\"Task task:fresh\",\"prompt\":\"Other.\",\"enabled\":true,\"projectId\":\"project:one\",\"boundThreadId\":\"t-full\",\"freshSession\":true,\"sendMode\":\"queue\",\"schedule\":{\"type\":\"fixed_time\",\"timeOfDay\":\"09:00\",\"weekdays\":[1,2,3,4,5]},\"nextRunAt\":\"2026-01-02T00:00:00.000Z\",\"lastRunStatus\":\"never\"}"
+          }
+        ],
+        "structuredContent": {
+          "scheduledTaskId": "task:fresh",
+          "title": "Task task:fresh",
+          "prompt": "Other.",
+          "enabled": true,
+          "projectId": "project:one",
+          "boundThreadId": "t-full",
+          "freshSession": true,
+          "sendMode": "queue",
+          "schedule": {
+            "type": "fixed_time",
+            "timeOfDay": "09:00",
+            "weekdays": [
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          "nextRunAt": "2026-01-02T00:00:00.000Z",
+          "lastRunStatus": "never"
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "unbind",
+      "caller": "full",
+      "tool": "schedule_task",
+      "arguments": {
+        "scheduledTaskId": "task:bound",
+        "bindToCurrentThread": false
+      },
+      "port": [
+        {
+          "method": "list",
+          "input": null
+        },
+        {
+          "method": "upsert",
+          "input": {
+            "id": "task:bound",
+            "requireExisting": true,
+            "title": "Task task:bound",
+            "prompt": "Do task:bound.",
+            "enabled": true,
+            "schedule": {
+              "type": "interval",
+              "everyMs": 3600000
+            },
+            "projectId": "project:one",
+            "threadId": null,
+            "threadMode": "new_thread",
+            "workspaceStrategy": {
+              "type": "worktree",
+              "baseRef": "origin/trunk",
+              "startFromOrigin": true
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "createdBy": "user",
+            "creationSource": "web"
+          },
+          "answer": {
+            "id": "task:bound",
+            "title": "Task task:bound",
+            "prompt": "Do task:bound.",
+            "enabled": true,
+            "schedule": {
+              "type": "interval",
+              "everyMs": 3600000
+            },
+            "projectId": "project:one",
+            "threadId": null,
+            "threadMode": "new_thread",
+            "sendMode": "queue",
+            "workspaceStrategy": {
+              "type": "worktree",
+              "baseRef": "origin/trunk",
+              "startFromOrigin": true
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "createdBy": "user",
+            "creationSource": "web",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "nextRunAt": "2026-01-02T00:00:00.000Z",
+            "lastRunAt": null,
+            "lastRunStatus": "never",
+            "lastRunError": null,
+            "runCount": 0
+          }
+        }
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"scheduledTaskId\":\"task:bound\",\"title\":\"Task task:bound\",\"prompt\":\"Do task:bound.\",\"enabled\":true,\"projectId\":\"project:one\",\"boundThreadId\":null,\"freshSession\":false,\"sendMode\":\"queue\",\"schedule\":{\"type\":\"interval\",\"everyMs\":3600000},\"nextRunAt\":\"2026-01-02T00:00:00.000Z\",\"lastRunStatus\":\"never\"}"
+          }
+        ],
+        "structuredContent": {
+          "scheduledTaskId": "task:bound",
+          "title": "Task task:bound",
+          "prompt": "Do task:bound.",
+          "enabled": true,
+          "projectId": "project:one",
+          "boundThreadId": null,
+          "freshSession": false,
+          "sendMode": "queue",
+          "schedule": {
+            "type": "interval",
+            "everyMs": 3600000
+          },
+          "nextRunAt": "2026-01-02T00:00:00.000Z",
+          "lastRunStatus": "never"
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "unbind a fresh one",
+      "caller": "full",
+      "tool": "schedule_task",
+      "arguments": {
+        "scheduledTaskId": "task:fresh",
+        "bindToCurrentThread": false
+      },
+      "port": [
+        {
+          "method": "list",
+          "input": null
+        },
+        {
+          "method": "upsert",
+          "input": {
+            "id": "task:fresh",
+            "requireExisting": true,
+            "title": "Task task:fresh",
+            "prompt": "Do task:fresh.",
+            "enabled": true,
+            "schedule": {
+              "type": "interval",
+              "everyMs": 3600000
+            },
+            "projectId": "project:one",
+            "threadId": null,
+            "threadMode": "new_thread",
+            "workspaceStrategy": {
+              "type": "worktree",
+              "baseRef": "origin/trunk",
+              "startFromOrigin": true
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "createdBy": "user",
+            "creationSource": "web"
+          },
+          "answer": {
+            "id": "task:fresh",
+            "title": "Task task:fresh",
+            "prompt": "Do task:fresh.",
+            "enabled": true,
+            "schedule": {
+              "type": "interval",
+              "everyMs": 3600000
+            },
+            "projectId": "project:one",
+            "threadId": null,
+            "threadMode": "new_thread",
+            "sendMode": "queue",
+            "workspaceStrategy": {
+              "type": "worktree",
+              "baseRef": "origin/trunk",
+              "startFromOrigin": true
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "createdBy": "user",
+            "creationSource": "web",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "nextRunAt": "2026-01-02T00:00:00.000Z",
+            "lastRunAt": null,
+            "lastRunStatus": "never",
+            "lastRunError": null,
+            "runCount": 0
+          }
+        }
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"scheduledTaskId\":\"task:fresh\",\"title\":\"Task task:fresh\",\"prompt\":\"Do task:fresh.\",\"enabled\":true,\"projectId\":\"project:one\",\"boundThreadId\":null,\"freshSession\":false,\"sendMode\":\"queue\",\"schedule\":{\"type\":\"interval\",\"everyMs\":3600000},\"nextRunAt\":\"2026-01-02T00:00:00.000Z\",\"lastRunStatus\":\"never\"}"
+          }
+        ],
+        "structuredContent": {
+          "scheduledTaskId": "task:fresh",
+          "title": "Task task:fresh",
+          "prompt": "Do task:fresh.",
+          "enabled": true,
+          "projectId": "project:one",
+          "boundThreadId": null,
+          "freshSession": false,
+          "sendMode": "queue",
+          "schedule": {
+            "type": "interval",
+            "everyMs": 3600000
+          },
+          "nextRunAt": "2026-01-02T00:00:00.000Z",
+          "lastRunStatus": "never"
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "bind",
+      "caller": "full",
+      "tool": "schedule_task",
+      "arguments": {
+        "scheduledTaskId": "task:new-thread",
+        "bindToCurrentThread": true
+      },
+      "port": [
+        {
+          "method": "list",
+          "input": null
+        },
+        {
+          "method": "upsert",
+          "input": {
+            "id": "task:new-thread",
+            "requireExisting": true,
+            "title": "Task task:new-thread",
+            "prompt": "Do task:new-thread.",
+            "enabled": true,
+            "schedule": {
+              "type": "interval",
+              "everyMs": 3600000
+            },
+            "projectId": "project:one",
+            "threadId": "t-full",
+            "threadMode": "continue",
+            "workspaceStrategy": {
+              "type": "root"
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "createdBy": "user",
+            "creationSource": "web"
+          },
+          "answer": {
+            "id": "task:new-thread",
+            "title": "Task task:new-thread",
+            "prompt": "Do task:new-thread.",
+            "enabled": true,
+            "schedule": {
+              "type": "interval",
+              "everyMs": 3600000
+            },
+            "projectId": "project:one",
+            "threadId": "t-full",
+            "threadMode": "continue",
+            "sendMode": "queue",
+            "workspaceStrategy": {
+              "type": "root"
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "createdBy": "user",
+            "creationSource": "web",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "nextRunAt": "2026-01-02T00:00:00.000Z",
+            "lastRunAt": null,
+            "lastRunStatus": "never",
+            "lastRunError": null,
+            "runCount": 0
+          }
+        }
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"scheduledTaskId\":\"task:new-thread\",\"title\":\"Task task:new-thread\",\"prompt\":\"Do task:new-thread.\",\"enabled\":true,\"projectId\":\"project:one\",\"boundThreadId\":\"t-full\",\"freshSession\":false,\"sendMode\":\"queue\",\"schedule\":{\"type\":\"interval\",\"everyMs\":3600000},\"nextRunAt\":\"2026-01-02T00:00:00.000Z\",\"lastRunStatus\":\"never\"}"
+          }
+        ],
+        "structuredContent": {
+          "scheduledTaskId": "task:new-thread",
+          "title": "Task task:new-thread",
+          "prompt": "Do task:new-thread.",
+          "enabled": true,
+          "projectId": "project:one",
+          "boundThreadId": "t-full",
+          "freshSession": false,
+          "sendMode": "queue",
+          "schedule": {
+            "type": "interval",
+            "everyMs": 3600000
+          },
+          "nextRunAt": "2026-01-02T00:00:00.000Z",
+          "lastRunStatus": "never"
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "fresh on",
+      "caller": "full",
+      "tool": "schedule_task",
+      "arguments": {
+        "scheduledTaskId": "task:bound",
+        "freshSession": true
+      },
+      "port": [
+        {
+          "method": "list",
+          "input": null
+        },
+        {
+          "method": "upsert",
+          "input": {
+            "id": "task:bound",
+            "requireExisting": true,
+            "title": "Task task:bound",
+            "prompt": "Do task:bound.",
+            "enabled": true,
+            "schedule": {
+              "type": "interval",
+              "everyMs": 3600000
+            },
+            "projectId": "project:one",
+            "threadId": "t-full",
+            "threadMode": "fresh_session",
+            "workspaceStrategy": {
+              "type": "root"
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "createdBy": "user",
+            "creationSource": "web"
+          },
+          "answer": {
+            "id": "task:bound",
+            "title": "Task task:bound",
+            "prompt": "Do task:bound.",
+            "enabled": true,
+            "schedule": {
+              "type": "interval",
+              "everyMs": 3600000
+            },
+            "projectId": "project:one",
+            "threadId": "t-full",
+            "threadMode": "fresh_session",
+            "sendMode": "queue",
+            "workspaceStrategy": {
+              "type": "root"
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "createdBy": "user",
+            "creationSource": "web",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "nextRunAt": "2026-01-02T00:00:00.000Z",
+            "lastRunAt": null,
+            "lastRunStatus": "never",
+            "lastRunError": null,
+            "runCount": 0
+          }
+        }
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"scheduledTaskId\":\"task:bound\",\"title\":\"Task task:bound\",\"prompt\":\"Do task:bound.\",\"enabled\":true,\"projectId\":\"project:one\",\"boundThreadId\":\"t-full\",\"freshSession\":true,\"sendMode\":\"queue\",\"schedule\":{\"type\":\"interval\",\"everyMs\":3600000},\"nextRunAt\":\"2026-01-02T00:00:00.000Z\",\"lastRunStatus\":\"never\"}"
+          }
+        ],
+        "structuredContent": {
+          "scheduledTaskId": "task:bound",
+          "title": "Task task:bound",
+          "prompt": "Do task:bound.",
+          "enabled": true,
+          "projectId": "project:one",
+          "boundThreadId": "t-full",
+          "freshSession": true,
+          "sendMode": "queue",
+          "schedule": {
+            "type": "interval",
+            "everyMs": 3600000
+          },
+          "nextRunAt": "2026-01-02T00:00:00.000Z",
+          "lastRunStatus": "never"
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "fresh off",
+      "caller": "full",
+      "tool": "schedule_task",
+      "arguments": {
+        "scheduledTaskId": "task:fresh",
+        "freshSession": false
+      },
+      "port": [
+        {
+          "method": "list",
+          "input": null
+        },
+        {
+          "method": "upsert",
+          "input": {
+            "id": "task:fresh",
+            "requireExisting": true,
+            "title": "Task task:fresh",
+            "prompt": "Do task:fresh.",
+            "enabled": true,
+            "schedule": {
+              "type": "interval",
+              "everyMs": 3600000
+            },
+            "projectId": "project:one",
+            "threadId": "t-full",
+            "threadMode": "continue",
+            "workspaceStrategy": {
+              "type": "root"
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "createdBy": "user",
+            "creationSource": "web"
+          },
+          "answer": {
+            "id": "task:fresh",
+            "title": "Task task:fresh",
+            "prompt": "Do task:fresh.",
+            "enabled": true,
+            "schedule": {
+              "type": "interval",
+              "everyMs": 3600000
+            },
+            "projectId": "project:one",
+            "threadId": "t-full",
+            "threadMode": "continue",
+            "sendMode": "queue",
+            "workspaceStrategy": {
+              "type": "root"
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "createdBy": "user",
+            "creationSource": "web",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "nextRunAt": "2026-01-02T00:00:00.000Z",
+            "lastRunAt": null,
+            "lastRunStatus": "never",
+            "lastRunError": null,
+            "runCount": 0
+          }
+        }
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"scheduledTaskId\":\"task:fresh\",\"title\":\"Task task:fresh\",\"prompt\":\"Do task:fresh.\",\"enabled\":true,\"projectId\":\"project:one\",\"boundThreadId\":\"t-full\",\"freshSession\":false,\"sendMode\":\"queue\",\"schedule\":{\"type\":\"interval\",\"everyMs\":3600000},\"nextRunAt\":\"2026-01-02T00:00:00.000Z\",\"lastRunStatus\":\"never\"}"
+          }
+        ],
+        "structuredContent": {
+          "scheduledTaskId": "task:fresh",
+          "title": "Task task:fresh",
+          "prompt": "Do task:fresh.",
+          "enabled": true,
+          "projectId": "project:one",
+          "boundThreadId": "t-full",
+          "freshSession": false,
+          "sendMode": "queue",
+          "schedule": {
+            "type": "interval",
+            "everyMs": 3600000
+          },
+          "nextRunAt": "2026-01-02T00:00:00.000Z",
+          "lastRunStatus": "never"
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "fresh on a new-thread task",
+      "caller": "full",
+      "tool": "schedule_task",
+      "arguments": {
+        "scheduledTaskId": "task:new-thread",
+        "freshSession": true
+      },
+      "port": [
+        {
+          "method": "list",
+          "input": null
+        },
+        {
+          "method": "upsert",
+          "input": {
+            "id": "task:new-thread",
+            "requireExisting": true,
+            "title": "Task task:new-thread",
+            "prompt": "Do task:new-thread.",
+            "enabled": true,
+            "schedule": {
+              "type": "interval",
+              "everyMs": 3600000
+            },
+            "projectId": "project:one",
+            "threadId": null,
+            "threadMode": "fresh_session",
+            "workspaceStrategy": {
+              "type": "worktree",
+              "baseRef": "kept",
+              "startFromOrigin": true
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "createdBy": "user",
+            "creationSource": "web"
+          },
+          "answer": {
+            "id": "task:new-thread",
+            "title": "Task task:new-thread",
+            "prompt": "Do task:new-thread.",
+            "enabled": true,
+            "schedule": {
+              "type": "interval",
+              "everyMs": 3600000
+            },
+            "projectId": "project:one",
+            "threadId": null,
+            "threadMode": "fresh_session",
+            "sendMode": "queue",
+            "workspaceStrategy": {
+              "type": "worktree",
+              "baseRef": "kept",
+              "startFromOrigin": true
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "createdBy": "user",
+            "creationSource": "web",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "nextRunAt": "2026-01-02T00:00:00.000Z",
+            "lastRunAt": null,
+            "lastRunStatus": "never",
+            "lastRunError": null,
+            "runCount": 0
+          }
+        }
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"scheduledTaskId\":\"task:new-thread\",\"title\":\"Task task:new-thread\",\"prompt\":\"Do task:new-thread.\",\"enabled\":true,\"projectId\":\"project:one\",\"boundThreadId\":null,\"freshSession\":true,\"sendMode\":\"queue\",\"schedule\":{\"type\":\"interval\",\"everyMs\":3600000},\"nextRunAt\":\"2026-01-02T00:00:00.000Z\",\"lastRunStatus\":\"never\"}"
+          }
+        ],
+        "structuredContent": {
+          "scheduledTaskId": "task:new-thread",
+          "title": "Task task:new-thread",
+          "prompt": "Do task:new-thread.",
+          "enabled": true,
+          "projectId": "project:one",
+          "boundThreadId": null,
+          "freshSession": true,
+          "sendMode": "queue",
+          "schedule": {
+            "type": "interval",
+            "everyMs": 3600000
+          },
+          "nextRunAt": "2026-01-02T00:00:00.000Z",
+          "lastRunStatus": "never"
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "an old task bound again",
+      "caller": "full",
+      "tool": "schedule_task",
+      "arguments": {
+        "scheduledTaskId": "task:old",
+        "bindToCurrentThread": true
+      },
+      "port": [
+        {
+          "method": "list",
+          "input": null
+        },
+        {
+          "method": "upsert",
+          "input": {
+            "id": "task:old",
+            "requireExisting": true,
+            "title": "Task task:old",
+            "prompt": "Do task:old.",
+            "enabled": true,
+            "schedule": {
+              "type": "interval",
+              "everyMs": 3600000
+            },
+            "projectId": "project:one",
+            "threadId": "t-full",
+            "threadMode": "continue",
+            "workspaceStrategy": {
+              "type": "worktree",
+              "baseRef": "kept",
+              "startFromOrigin": true
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "createdBy": "user",
+            "creationSource": "web"
+          },
+          "answer": {
+            "id": "task:old",
+            "title": "Task task:old",
+            "prompt": "Do task:old.",
+            "enabled": true,
+            "schedule": {
+              "type": "interval",
+              "everyMs": 3600000
+            },
+            "projectId": "project:one",
+            "threadId": "t-full",
+            "threadMode": "continue",
+            "sendMode": "queue",
+            "workspaceStrategy": {
+              "type": "worktree",
+              "baseRef": "kept",
+              "startFromOrigin": true
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "createdBy": "user",
+            "creationSource": "web",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "nextRunAt": "2026-01-02T00:00:00.000Z",
+            "lastRunAt": null,
+            "lastRunStatus": "never",
+            "lastRunError": null,
+            "runCount": 0
+          }
+        }
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"scheduledTaskId\":\"task:old\",\"title\":\"Task task:old\",\"prompt\":\"Do task:old.\",\"enabled\":true,\"projectId\":\"project:one\",\"boundThreadId\":\"t-full\",\"freshSession\":false,\"sendMode\":\"queue\",\"schedule\":{\"type\":\"interval\",\"everyMs\":3600000},\"nextRunAt\":\"2026-01-02T00:00:00.000Z\",\"lastRunStatus\":\"never\"}"
+          }
+        ],
+        "structuredContent": {
+          "scheduledTaskId": "task:old",
+          "title": "Task task:old",
+          "prompt": "Do task:old.",
+          "enabled": true,
+          "projectId": "project:one",
+          "boundThreadId": "t-full",
+          "freshSession": false,
+          "sendMode": "queue",
+          "schedule": {
+            "type": "interval",
+            "everyMs": 3600000
+          },
+          "nextRunAt": "2026-01-02T00:00:00.000Z",
+          "lastRunStatus": "never"
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "unbind and fresh at once",
+      "caller": "full",
+      "tool": "schedule_task",
+      "arguments": {
+        "scheduledTaskId": "task:bound",
+        "bindToCurrentThread": false,
+        "freshSession": true
+      },
+      "port": [
+        {
+          "method": "list",
+          "input": null
+        }
+      ],
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"To move this task to a new thread with fresh sessions, first unbind it with bindToCurrentThread: false, then set freshSession: true in a second call.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "bind another project's task",
+      "caller": "full",
+      "tool": "schedule_task",
+      "arguments": {
+        "scheduledTaskId": "task:elsewhere",
+        "bindToCurrentThread": true
+      },
+      "port": [
+        {
+          "method": "list",
+          "input": null
+        }
+      ],
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"bindToCurrentThread binds to this thread, which belongs to a different project.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "change another project's task",
+      "caller": "full",
+      "tool": "schedule_task",
+      "arguments": {
+        "scheduledTaskId": "task:elsewhere",
+        "enabled": false
+      },
+      "port": [
+        {
+          "method": "list",
+          "input": null
+        },
+        {
+          "method": "upsert",
+          "input": {
+            "id": "task:elsewhere",
+            "requireExisting": true,
+            "title": "Task task:elsewhere",
+            "prompt": "Do task:elsewhere.",
+            "enabled": false,
+            "schedule": {
+              "type": "interval",
+              "everyMs": 3600000
+            },
+            "projectId": "project:two",
+            "threadId": null,
+            "threadMode": "new_thread",
+            "workspaceStrategy": {
+              "type": "worktree",
+              "baseRef": "kept",
+              "startFromOrigin": true
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "createdBy": "user",
+            "creationSource": "web"
+          },
+          "answer": {
+            "id": "task:elsewhere",
+            "title": "Task task:elsewhere",
+            "prompt": "Do task:elsewhere.",
+            "enabled": false,
+            "schedule": {
+              "type": "interval",
+              "everyMs": 3600000
+            },
+            "projectId": "project:two",
+            "threadId": null,
+            "threadMode": "new_thread",
+            "sendMode": "queue",
+            "workspaceStrategy": {
+              "type": "worktree",
+              "baseRef": "kept",
+              "startFromOrigin": true
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "createdBy": "user",
+            "creationSource": "web",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "nextRunAt": "2026-01-02T00:00:00.000Z",
+            "lastRunAt": null,
+            "lastRunStatus": "never",
+            "lastRunError": null,
+            "runCount": 0
+          }
+        }
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"scheduledTaskId\":\"task:elsewhere\",\"title\":\"Task task:elsewhere\",\"prompt\":\"Do task:elsewhere.\",\"enabled\":false,\"projectId\":\"project:two\",\"boundThreadId\":null,\"freshSession\":false,\"sendMode\":\"queue\",\"schedule\":{\"type\":\"interval\",\"everyMs\":3600000},\"nextRunAt\":\"2026-01-02T00:00:00.000Z\",\"lastRunStatus\":\"never\"}"
+          }
+        ],
+        "structuredContent": {
+          "scheduledTaskId": "task:elsewhere",
+          "title": "Task task:elsewhere",
+          "prompt": "Do task:elsewhere.",
+          "enabled": false,
+          "projectId": "project:two",
+          "boundThreadId": null,
+          "freshSession": false,
+          "sendMode": "queue",
+          "schedule": {
+            "type": "interval",
+            "everyMs": 3600000
+          },
+          "nextRunAt": "2026-01-02T00:00:00.000Z",
+          "lastRunStatus": "never"
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "no such task",
+      "caller": "full",
+      "tool": "schedule_task",
+      "arguments": {
+        "scheduledTaskId": "task:none",
+        "enabled": false
+      },
+      "port": [
+        {
+          "method": "list",
+          "input": null
+        }
+      ],
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"task_not_found\",\"message\":\"Scheduled task task:none was not found.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "a task above the caller",
+      "caller": "limited",
+      "tool": "schedule_task",
+      "arguments": {
+        "scheduledTaskId": "task:new-thread"
+      },
+      "port": [
+        {
+          "method": "list",
+          "input": null
+        }
+      ],
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"runtime_mode_escalation_denied\",\"message\":\"Child runtime mode full-access is broader than parent mode approval-required.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "a bound thread above the caller",
+      "caller": "limited",
+      "tool": "schedule_task",
+      "arguments": {
+        "scheduledTaskId": "task:low-bound"
+      },
+      "port": [
+        {
+          "method": "list",
+          "input": null
+        }
+      ],
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"runtime_mode_escalation_denied\",\"message\":\"Child runtime mode full-access is broader than parent mode approval-required.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "a task within its limits",
+      "caller": "limited",
+      "tool": "schedule_task",
+      "arguments": {
+        "scheduledTaskId": "task:low",
+        "enabled": false
+      },
+      "port": [
+        {
+          "method": "list",
+          "input": null
+        },
+        {
+          "method": "upsert",
+          "input": {
+            "id": "task:low",
+            "requireExisting": true,
+            "title": "Task task:low",
+            "prompt": "Do task:low.",
+            "enabled": false,
+            "schedule": {
+              "type": "interval",
+              "everyMs": 3600000
+            },
+            "projectId": "project:one",
+            "threadId": null,
+            "threadMode": "new_thread",
+            "workspaceStrategy": {
+              "type": "worktree",
+              "baseRef": "kept",
+              "startFromOrigin": true
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "approval-required",
+            "interactionMode": "default",
+            "createdBy": "user",
+            "creationSource": "web"
+          },
+          "answer": {
+            "id": "task:low",
+            "title": "Task task:low",
+            "prompt": "Do task:low.",
+            "enabled": false,
+            "schedule": {
+              "type": "interval",
+              "everyMs": 3600000
+            },
+            "projectId": "project:one",
+            "threadId": null,
+            "threadMode": "new_thread",
+            "sendMode": "queue",
+            "workspaceStrategy": {
+              "type": "worktree",
+              "baseRef": "kept",
+              "startFromOrigin": true
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "approval-required",
+            "interactionMode": "default",
+            "createdBy": "user",
+            "creationSource": "web",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "nextRunAt": "2026-01-02T00:00:00.000Z",
+            "lastRunAt": null,
+            "lastRunStatus": "never",
+            "lastRunError": null,
+            "runCount": 0
+          }
+        }
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"scheduledTaskId\":\"task:low\",\"title\":\"Task task:low\",\"prompt\":\"Do task:low.\",\"enabled\":false,\"projectId\":\"project:one\",\"boundThreadId\":null,\"freshSession\":false,\"sendMode\":\"queue\",\"schedule\":{\"type\":\"interval\",\"everyMs\":3600000},\"nextRunAt\":\"2026-01-02T00:00:00.000Z\",\"lastRunStatus\":\"never\"}"
+          }
+        ],
+        "structuredContent": {
+          "scheduledTaskId": "task:low",
+          "title": "Task task:low",
+          "prompt": "Do task:low.",
+          "enabled": false,
+          "projectId": "project:one",
+          "boundThreadId": null,
+          "freshSession": false,
+          "sendMode": "queue",
+          "schedule": {
+            "type": "interval",
+            "everyMs": 3600000
+          },
+          "nextRunAt": "2026-01-02T00:00:00.000Z",
+          "lastRunStatus": "never"
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "update without the capability",
+      "caller": "bare",
+      "tool": "schedule_task",
+      "arguments": {
+        "scheduledTaskId": "task:low"
+      },
+      "port": [],
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This credential cannot control threads.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "update after the run",
+      "caller": "idle",
+      "tool": "schedule_task",
+      "arguments": {
+        "scheduledTaskId": "task:low"
+      },
+      "port": [],
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"parent_not_active\",\"message\":\"The calling provider no longer owns an active thread run.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "the update fails",
+      "caller": "full",
+      "tool": "schedule_task",
+      "arguments": {
+        "scheduledTaskId": "task:low"
+      },
+      "failing": "upsert",
+      "port": [
+        {
+          "method": "list",
+          "input": null
+        },
+        {
+          "method": "upsert",
+          "input": {
+            "id": "task:low",
+            "requireExisting": true,
+            "title": "Task task:low",
+            "prompt": "Do task:low.",
+            "enabled": true,
+            "schedule": {
+              "type": "interval",
+              "everyMs": 3600000
+            },
+            "projectId": "project:one",
+            "threadId": null,
+            "threadMode": "new_thread",
+            "workspaceStrategy": {
+              "type": "worktree",
+              "baseRef": "kept",
+              "startFromOrigin": true
+            },
+            "modelSelection": {
+              "instanceId": "codex",
+              "model": "gpt-5.4"
+            },
+            "runtimeMode": "approval-required",
+            "interactionMode": "default",
+            "createdBy": "user",
+            "creationSource": "web"
+          },
+          "error": "the service said no"
+        }
+      ],
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"orchestration_error\",\"message\":\"Could not update scheduled task: the service said no\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "the update cannot read",
+      "caller": "full",
+      "tool": "schedule_task",
+      "arguments": {
+        "scheduledTaskId": "task:low"
+      },
+      "failing": "list",
+      "port": [
+        {
+          "method": "list",
+          "input": null,
+          "error": "the service said no"
+        }
+      ],
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"orchestration_error\",\"message\":\"Could not load scheduled task: the service said no\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "this project",
+      "caller": "full",
+      "tool": "list_scheduled_tasks",
+      "arguments": {},
+      "port": [
+        {
+          "method": "list",
+          "input": null
+        }
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"tasks\":[{\"scheduledTaskId\":\"task:new-thread\",\"title\":\"Task task:new-thread\",\"enabled\":true,\"projectId\":\"project:one\",\"boundThreadId\":null,\"freshSession\":false,\"sendMode\":\"queue\",\"schedule\":{\"type\":\"interval\",\"everyMs\":3600000},\"nextRunAt\":\"2026-01-02T00:00:00.000Z\",\"lastRunStatus\":\"never\"},{\"scheduledTaskId\":\"task:bound\",\"title\":\"Task task:bound\",\"enabled\":true,\"projectId\":\"project:one\",\"boundThreadId\":\"t-full\",\"freshSession\":false,\"sendMode\":\"auto\",\"schedule\":{\"type\":\"interval\",\"everyMs\":3600000},\"nextRunAt\":\"2026-01-02T00:00:00.000Z\",\"lastRunStatus\":\"never\"},{\"scheduledTaskId\":\"task:fresh\",\"title\":\"Task task:fresh\",\"enabled\":true,\"projectId\":\"project:one\",\"boundThreadId\":\"t-full\",\"freshSession\":true,\"sendMode\":\"queue\",\"schedule\":{\"type\":\"interval\",\"everyMs\":3600000},\"nextRunAt\":\"2026-01-02T00:00:00.000Z\",\"lastRunStatus\":\"never\"},{\"scheduledTaskId\":\"task:old\",\"title\":\"Task task:old\",\"enabled\":true,\"projectId\":\"project:one\",\"boundThreadId\":\"t-full\",\"freshSession\":false,\"sendMode\":\"queue\",\"schedule\":{\"type\":\"interval\",\"everyMs\":3600000},\"nextRunAt\":\"2026-01-02T00:00:00.000Z\",\"lastRunStatus\":\"running\",\"lastRunQueued\":true},{\"scheduledTaskId\":\"task:low\",\"title\":\"Task task:low\",\"enabled\":true,\"projectId\":\"project:one\",\"boundThreadId\":null,\"freshSession\":false,\"sendMode\":\"queue\",\"schedule\":{\"type\":\"interval\",\"everyMs\":3600000},\"nextRunAt\":\"2026-01-02T00:00:00.000Z\",\"lastRunStatus\":\"never\"},{\"scheduledTaskId\":\"task:low-bound\",\"title\":\"Task task:low-bound\",\"enabled\":true,\"projectId\":\"project:one\",\"boundThreadId\":\"t-full\",\"freshSession\":false,\"sendMode\":\"queue\",\"schedule\":{\"type\":\"interval\",\"everyMs\":3600000},\"nextRunAt\":\"2026-01-02T00:00:00.000Z\",\"lastRunStatus\":\"never\"},{\"scheduledTaskId\":\"scheduled-task:command:mcp:namespace-talia:schedule-task:raised\",\"title\":\"Task scheduled-task:command:mcp:namespace-talia:schedule-task:raised\",\"enabled\":true,\"projectId\":\"project:one\",\"boundThreadId\":null,\"freshSession\":false,\"sendMode\":\"queue\",\"schedule\":{\"type\":\"interval\",\"everyMs\":3600000},\"nextRunAt\":\"2026-01-02T00:00:00.000Z\",\"lastRunStatus\":\"never\"}]}"
+          }
+        ],
+        "structuredContent": {
+          "tasks": [
+            {
+              "scheduledTaskId": "task:new-thread",
+              "title": "Task task:new-thread",
+              "enabled": true,
+              "projectId": "project:one",
+              "boundThreadId": null,
+              "freshSession": false,
+              "sendMode": "queue",
+              "schedule": {
+                "type": "interval",
+                "everyMs": 3600000
+              },
+              "nextRunAt": "2026-01-02T00:00:00.000Z",
+              "lastRunStatus": "never"
+            },
+            {
+              "scheduledTaskId": "task:bound",
+              "title": "Task task:bound",
+              "enabled": true,
+              "projectId": "project:one",
+              "boundThreadId": "t-full",
+              "freshSession": false,
+              "sendMode": "auto",
+              "schedule": {
+                "type": "interval",
+                "everyMs": 3600000
+              },
+              "nextRunAt": "2026-01-02T00:00:00.000Z",
+              "lastRunStatus": "never"
+            },
+            {
+              "scheduledTaskId": "task:fresh",
+              "title": "Task task:fresh",
+              "enabled": true,
+              "projectId": "project:one",
+              "boundThreadId": "t-full",
+              "freshSession": true,
+              "sendMode": "queue",
+              "schedule": {
+                "type": "interval",
+                "everyMs": 3600000
+              },
+              "nextRunAt": "2026-01-02T00:00:00.000Z",
+              "lastRunStatus": "never"
+            },
+            {
+              "scheduledTaskId": "task:old",
+              "title": "Task task:old",
+              "enabled": true,
+              "projectId": "project:one",
+              "boundThreadId": "t-full",
+              "freshSession": false,
+              "sendMode": "queue",
+              "schedule": {
+                "type": "interval",
+                "everyMs": 3600000
+              },
+              "nextRunAt": "2026-01-02T00:00:00.000Z",
+              "lastRunStatus": "running",
+              "lastRunQueued": true
+            },
+            {
+              "scheduledTaskId": "task:low",
+              "title": "Task task:low",
+              "enabled": true,
+              "projectId": "project:one",
+              "boundThreadId": null,
+              "freshSession": false,
+              "sendMode": "queue",
+              "schedule": {
+                "type": "interval",
+                "everyMs": 3600000
+              },
+              "nextRunAt": "2026-01-02T00:00:00.000Z",
+              "lastRunStatus": "never"
+            },
+            {
+              "scheduledTaskId": "task:low-bound",
+              "title": "Task task:low-bound",
+              "enabled": true,
+              "projectId": "project:one",
+              "boundThreadId": "t-full",
+              "freshSession": false,
+              "sendMode": "queue",
+              "schedule": {
+                "type": "interval",
+                "everyMs": 3600000
+              },
+              "nextRunAt": "2026-01-02T00:00:00.000Z",
+              "lastRunStatus": "never"
+            },
+            {
+              "scheduledTaskId": "scheduled-task:command:mcp:namespace-talia:schedule-task:raised",
+              "title": "Task scheduled-task:command:mcp:namespace-talia:schedule-task:raised",
+              "enabled": true,
+              "projectId": "project:one",
+              "boundThreadId": null,
+              "freshSession": false,
+              "sendMode": "queue",
+              "schedule": {
+                "type": "interval",
+                "everyMs": 3600000
+              },
+              "nextRunAt": "2026-01-02T00:00:00.000Z",
+              "lastRunStatus": "never"
+            }
+          ]
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "another project",
+      "caller": "full",
+      "tool": "list_scheduled_tasks",
+      "arguments": {
+        "projectId": "project:two"
+      },
+      "port": [
+        {
+          "method": "list",
+          "input": null
+        }
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"tasks\":[{\"scheduledTaskId\":\"task:elsewhere\",\"title\":\"Task task:elsewhere\",\"enabled\":true,\"projectId\":\"project:two\",\"boundThreadId\":null,\"freshSession\":false,\"sendMode\":\"queue\",\"schedule\":{\"type\":\"interval\",\"everyMs\":3600000},\"nextRunAt\":\"2026-01-02T00:00:00.000Z\",\"lastRunStatus\":\"never\"}]}"
+          }
+        ],
+        "structuredContent": {
+          "tasks": [
+            {
+              "scheduledTaskId": "task:elsewhere",
+              "title": "Task task:elsewhere",
+              "enabled": true,
+              "projectId": "project:two",
+              "boundThreadId": null,
+              "freshSession": false,
+              "sendMode": "queue",
+              "schedule": {
+                "type": "interval",
+                "everyMs": 3600000
+              },
+              "nextRunAt": "2026-01-02T00:00:00.000Z",
+              "lastRunStatus": "never"
+            }
+          ]
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "one task",
+      "caller": "full",
+      "tool": "list_scheduled_tasks",
+      "arguments": {
+        "scheduledTaskId": "task:old"
+      },
+      "port": [
+        {
+          "method": "list",
+          "input": null
+        }
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"tasks\":[{\"scheduledTaskId\":\"task:old\",\"title\":\"Task task:old\",\"prompt\":\"Do task:old.\",\"enabled\":true,\"projectId\":\"project:one\",\"boundThreadId\":\"t-full\",\"freshSession\":false,\"sendMode\":\"queue\",\"schedule\":{\"type\":\"interval\",\"everyMs\":3600000},\"nextRunAt\":\"2026-01-02T00:00:00.000Z\",\"lastRunStatus\":\"running\",\"lastRunQueued\":true}]}"
+          }
+        ],
+        "structuredContent": {
+          "tasks": [
+            {
+              "scheduledTaskId": "task:old",
+              "title": "Task task:old",
+              "prompt": "Do task:old.",
+              "enabled": true,
+              "projectId": "project:one",
+              "boundThreadId": "t-full",
+              "freshSession": false,
+              "sendMode": "queue",
+              "schedule": {
+                "type": "interval",
+                "everyMs": 3600000
+              },
+              "nextRunAt": "2026-01-02T00:00:00.000Z",
+              "lastRunStatus": "running",
+              "lastRunQueued": true
+            }
+          ]
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "one of another project",
+      "caller": "full",
+      "tool": "list_scheduled_tasks",
+      "arguments": {
+        "scheduledTaskId": "task:elsewhere"
+      },
+      "port": [
+        {
+          "method": "list",
+          "input": null
+        }
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"tasks\":[]}"
+          }
+        ],
+        "structuredContent": {
+          "tasks": []
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "by a limited caller",
+      "caller": "limited",
+      "tool": "list_scheduled_tasks",
+      "arguments": {},
+      "port": [
+        {
+          "method": "list",
+          "input": null
+        }
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"tasks\":[{\"scheduledTaskId\":\"task:new-thread\",\"title\":\"Task task:new-thread\",\"enabled\":true,\"projectId\":\"project:one\",\"boundThreadId\":null,\"freshSession\":false,\"sendMode\":\"queue\",\"schedule\":{\"type\":\"interval\",\"everyMs\":3600000},\"nextRunAt\":\"2026-01-02T00:00:00.000Z\",\"lastRunStatus\":\"never\"},{\"scheduledTaskId\":\"task:bound\",\"title\":\"Task task:bound\",\"enabled\":true,\"projectId\":\"project:one\",\"boundThreadId\":\"t-full\",\"freshSession\":false,\"sendMode\":\"auto\",\"schedule\":{\"type\":\"interval\",\"everyMs\":3600000},\"nextRunAt\":\"2026-01-02T00:00:00.000Z\",\"lastRunStatus\":\"never\"},{\"scheduledTaskId\":\"task:fresh\",\"title\":\"Task task:fresh\",\"enabled\":true,\"projectId\":\"project:one\",\"boundThreadId\":\"t-full\",\"freshSession\":true,\"sendMode\":\"queue\",\"schedule\":{\"type\":\"interval\",\"everyMs\":3600000},\"nextRunAt\":\"2026-01-02T00:00:00.000Z\",\"lastRunStatus\":\"never\"},{\"scheduledTaskId\":\"task:old\",\"title\":\"Task task:old\",\"enabled\":true,\"projectId\":\"project:one\",\"boundThreadId\":\"t-full\",\"freshSession\":false,\"sendMode\":\"queue\",\"schedule\":{\"type\":\"interval\",\"everyMs\":3600000},\"nextRunAt\":\"2026-01-02T00:00:00.000Z\",\"lastRunStatus\":\"running\",\"lastRunQueued\":true},{\"scheduledTaskId\":\"task:low\",\"title\":\"Task task:low\",\"enabled\":true,\"projectId\":\"project:one\",\"boundThreadId\":null,\"freshSession\":false,\"sendMode\":\"queue\",\"schedule\":{\"type\":\"interval\",\"everyMs\":3600000},\"nextRunAt\":\"2026-01-02T00:00:00.000Z\",\"lastRunStatus\":\"never\"},{\"scheduledTaskId\":\"task:low-bound\",\"title\":\"Task task:low-bound\",\"enabled\":true,\"projectId\":\"project:one\",\"boundThreadId\":\"t-full\",\"freshSession\":false,\"sendMode\":\"queue\",\"schedule\":{\"type\":\"interval\",\"everyMs\":3600000},\"nextRunAt\":\"2026-01-02T00:00:00.000Z\",\"lastRunStatus\":\"never\"},{\"scheduledTaskId\":\"scheduled-task:command:mcp:namespace-talia:schedule-task:raised\",\"title\":\"Task scheduled-task:command:mcp:namespace-talia:schedule-task:raised\",\"enabled\":true,\"projectId\":\"project:one\",\"boundThreadId\":null,\"freshSession\":false,\"sendMode\":\"queue\",\"schedule\":{\"type\":\"interval\",\"everyMs\":3600000},\"nextRunAt\":\"2026-01-02T00:00:00.000Z\",\"lastRunStatus\":\"never\"}]}"
+          }
+        ],
+        "structuredContent": {
+          "tasks": [
+            {
+              "scheduledTaskId": "task:new-thread",
+              "title": "Task task:new-thread",
+              "enabled": true,
+              "projectId": "project:one",
+              "boundThreadId": null,
+              "freshSession": false,
+              "sendMode": "queue",
+              "schedule": {
+                "type": "interval",
+                "everyMs": 3600000
+              },
+              "nextRunAt": "2026-01-02T00:00:00.000Z",
+              "lastRunStatus": "never"
+            },
+            {
+              "scheduledTaskId": "task:bound",
+              "title": "Task task:bound",
+              "enabled": true,
+              "projectId": "project:one",
+              "boundThreadId": "t-full",
+              "freshSession": false,
+              "sendMode": "auto",
+              "schedule": {
+                "type": "interval",
+                "everyMs": 3600000
+              },
+              "nextRunAt": "2026-01-02T00:00:00.000Z",
+              "lastRunStatus": "never"
+            },
+            {
+              "scheduledTaskId": "task:fresh",
+              "title": "Task task:fresh",
+              "enabled": true,
+              "projectId": "project:one",
+              "boundThreadId": "t-full",
+              "freshSession": true,
+              "sendMode": "queue",
+              "schedule": {
+                "type": "interval",
+                "everyMs": 3600000
+              },
+              "nextRunAt": "2026-01-02T00:00:00.000Z",
+              "lastRunStatus": "never"
+            },
+            {
+              "scheduledTaskId": "task:old",
+              "title": "Task task:old",
+              "enabled": true,
+              "projectId": "project:one",
+              "boundThreadId": "t-full",
+              "freshSession": false,
+              "sendMode": "queue",
+              "schedule": {
+                "type": "interval",
+                "everyMs": 3600000
+              },
+              "nextRunAt": "2026-01-02T00:00:00.000Z",
+              "lastRunStatus": "running",
+              "lastRunQueued": true
+            },
+            {
+              "scheduledTaskId": "task:low",
+              "title": "Task task:low",
+              "enabled": true,
+              "projectId": "project:one",
+              "boundThreadId": null,
+              "freshSession": false,
+              "sendMode": "queue",
+              "schedule": {
+                "type": "interval",
+                "everyMs": 3600000
+              },
+              "nextRunAt": "2026-01-02T00:00:00.000Z",
+              "lastRunStatus": "never"
+            },
+            {
+              "scheduledTaskId": "task:low-bound",
+              "title": "Task task:low-bound",
+              "enabled": true,
+              "projectId": "project:one",
+              "boundThreadId": "t-full",
+              "freshSession": false,
+              "sendMode": "queue",
+              "schedule": {
+                "type": "interval",
+                "everyMs": 3600000
+              },
+              "nextRunAt": "2026-01-02T00:00:00.000Z",
+              "lastRunStatus": "never"
+            },
+            {
+              "scheduledTaskId": "scheduled-task:command:mcp:namespace-talia:schedule-task:raised",
+              "title": "Task scheduled-task:command:mcp:namespace-talia:schedule-task:raised",
+              "enabled": true,
+              "projectId": "project:one",
+              "boundThreadId": null,
+              "freshSession": false,
+              "sendMode": "queue",
+              "schedule": {
+                "type": "interval",
+                "everyMs": 3600000
+              },
+              "nextRunAt": "2026-01-02T00:00:00.000Z",
+              "lastRunStatus": "never"
+            }
+          ]
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "after the run",
+      "caller": "idle",
+      "tool": "list_scheduled_tasks",
+      "arguments": {
+        "scheduledTaskId": "task:low"
+      },
+      "port": [
+        {
+          "method": "list",
+          "input": null
+        }
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"tasks\":[{\"scheduledTaskId\":\"task:low\",\"title\":\"Task task:low\",\"prompt\":\"Do task:low.\",\"enabled\":true,\"projectId\":\"project:one\",\"boundThreadId\":null,\"freshSession\":false,\"sendMode\":\"queue\",\"schedule\":{\"type\":\"interval\",\"everyMs\":3600000},\"nextRunAt\":\"2026-01-02T00:00:00.000Z\",\"lastRunStatus\":\"never\"}]}"
+          }
+        ],
+        "structuredContent": {
+          "tasks": [
+            {
+              "scheduledTaskId": "task:low",
+              "title": "Task task:low",
+              "prompt": "Do task:low.",
+              "enabled": true,
+              "projectId": "project:one",
+              "boundThreadId": null,
+              "freshSession": false,
+              "sendMode": "queue",
+              "schedule": {
+                "type": "interval",
+                "everyMs": 3600000
+              },
+              "nextRunAt": "2026-01-02T00:00:00.000Z",
+              "lastRunStatus": "never"
+            }
+          ]
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "without the capability",
+      "caller": "bare",
+      "tool": "list_scheduled_tasks",
+      "arguments": {},
+      "port": [],
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This MCP credential does not grant orchestration capabilities.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "the list fails",
+      "caller": "full",
+      "tool": "list_scheduled_tasks",
+      "arguments": {},
+      "failing": "list",
+      "port": [
+        {
+          "method": "list",
+          "input": null,
+          "error": "the service said no"
+        }
+      ],
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"orchestration_error\",\"message\":\"Could not list scheduled tasks: the service said no\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "a task",
+      "caller": "full",
+      "tool": "delete_scheduled_task",
+      "arguments": {
+        "scheduledTaskId": "task:new-thread"
+      },
+      "port": [
+        {
+          "method": "list",
+          "input": null
+        },
+        {
+          "method": "delete",
+          "input": "task:new-thread",
+          "answer": null
+        }
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"scheduledTaskId\":\"task:new-thread\",\"deleted\":true}"
+          }
+        ],
+        "structuredContent": {
+          "scheduledTaskId": "task:new-thread",
+          "deleted": true
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "no such task",
+      "caller": "full",
+      "tool": "delete_scheduled_task",
+      "arguments": {
+        "scheduledTaskId": "task:none"
+      },
+      "port": [
+        {
+          "method": "list",
+          "input": null
+        }
+      ],
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"task_not_found\",\"message\":\"Scheduled task task:none was not found.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "above the caller",
+      "caller": "limited",
+      "tool": "delete_scheduled_task",
+      "arguments": {
+        "scheduledTaskId": "task:new-thread"
+      },
+      "port": [
+        {
+          "method": "list",
+          "input": null
+        }
+      ],
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"runtime_mode_escalation_denied\",\"message\":\"Child runtime mode full-access is broader than parent mode approval-required.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "within its limits",
+      "caller": "limited",
+      "tool": "delete_scheduled_task",
+      "arguments": {
+        "scheduledTaskId": "task:low"
+      },
+      "port": [
+        {
+          "method": "list",
+          "input": null
+        },
+        {
+          "method": "delete",
+          "input": "task:low",
+          "answer": null
+        }
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"scheduledTaskId\":\"task:low\",\"deleted\":true}"
+          }
+        ],
+        "structuredContent": {
+          "scheduledTaskId": "task:low",
+          "deleted": true
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "without the capability",
+      "caller": "bare",
+      "tool": "delete_scheduled_task",
+      "arguments": {
+        "scheduledTaskId": "task:low"
+      },
+      "port": [],
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This credential cannot control threads.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "after the run",
+      "caller": "idle",
+      "tool": "delete_scheduled_task",
+      "arguments": {
+        "scheduledTaskId": "task:low"
+      },
+      "port": [],
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"parent_not_active\",\"message\":\"The calling provider no longer owns an active thread run.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "the delete fails",
+      "caller": "full",
+      "tool": "delete_scheduled_task",
+      "arguments": {
+        "scheduledTaskId": "task:low"
+      },
+      "failing": "delete",
+      "port": [
+        {
+          "method": "list",
+          "input": null
+        },
+        {
+          "method": "delete",
+          "input": "task:low",
+          "error": "the service said no"
+        }
+      ],
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"orchestration_error\",\"message\":\"Could not delete scheduled task: the service said no\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "a run",
+      "caller": "full",
+      "tool": "run_scheduled_task_now",
+      "arguments": {
+        "taskId": "task:new-thread"
+      },
+      "port": [
+        {
+          "method": "list",
+          "input": null
+        },
+        {
+          "method": "runNow",
+          "input": "task:new-thread",
+          "answer": {
+            "task": {
+              "id": "task:new-thread",
+              "title": "Task task:new-thread",
+              "prompt": "Do task:new-thread.",
+              "enabled": true,
+              "schedule": {
+                "type": "interval",
+                "everyMs": 3600000
+              },
+              "projectId": "project:one",
+              "threadId": null,
+              "threadMode": "new_thread",
+              "sendMode": "queue",
+              "workspaceStrategy": {
+                "type": "worktree",
+                "baseRef": "kept",
+                "startFromOrigin": true
+              },
+              "modelSelection": {
+                "instanceId": "codex",
+                "model": "gpt-5.4"
+              },
+              "runtimeMode": "full-access",
+              "interactionMode": "default",
+              "createdBy": "user",
+              "creationSource": "web",
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-01-01T00:00:00.000Z",
+              "nextRunAt": "2026-01-02T00:00:00.000Z",
+              "lastRunAt": null,
+              "lastRunStatus": "succeeded",
+              "lastRunError": null,
+              "runCount": 1,
+              "lastRunInProgress": true
+            },
+            "threadId": "thread:made"
+          }
+        }
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"taskId\":\"task:new-thread\",\"threadId\":\"thread:made\",\"link\":\"<t3-thread://v2/environment-talia-mcp/thread:made>\",\"lastRunStatus\":\"running\",\"lastRunError\":null,\"runCount\":1,\"nextRunAt\":\"2026-01-02T00:00:00.000Z\"}"
+          }
+        ],
+        "structuredContent": {
+          "taskId": "task:new-thread",
+          "threadId": "thread:made",
+          "link": "<t3-thread://v2/environment-talia-mcp/thread:made>",
+          "lastRunStatus": "running",
+          "lastRunError": null,
+          "runCount": 1,
+          "nextRunAt": "2026-01-02T00:00:00.000Z"
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "queued",
+      "caller": "full",
+      "tool": "run_scheduled_task_now",
+      "arguments": {
+        "taskId": "task:bound"
+      },
+      "port": [
+        {
+          "method": "list",
+          "input": null
+        },
+        {
+          "method": "runNow",
+          "input": "task:bound",
+          "answer": {
+            "task": {
+              "id": "task:bound",
+              "title": "Task task:bound",
+              "prompt": "Do task:bound.",
+              "enabled": true,
+              "schedule": {
+                "type": "interval",
+                "everyMs": 3600000
+              },
+              "projectId": "project:one",
+              "threadId": null,
+              "threadMode": "new_thread",
+              "sendMode": "queue",
+              "workspaceStrategy": {
+                "type": "worktree",
+                "baseRef": "kept",
+                "startFromOrigin": true
+              },
+              "modelSelection": {
+                "instanceId": "codex",
+                "model": "gpt-5.4"
+              },
+              "runtimeMode": "full-access",
+              "interactionMode": "default",
+              "createdBy": "user",
+              "creationSource": "web",
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-01-01T00:00:00.000Z",
+              "nextRunAt": "2026-01-02T00:00:00.000Z",
+              "lastRunAt": null,
+              "lastRunStatus": "succeeded",
+              "lastRunError": null,
+              "runCount": 2,
+              "lastRunQueued": true
+            },
+            "threadId": "t-full"
+          }
+        }
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"taskId\":\"task:bound\",\"threadId\":\"t-full\",\"link\":\"<t3-thread://v2/environment-talia-mcp/t-full>\",\"lastRunStatus\":\"running\",\"lastRunQueued\":true,\"lastRunError\":null,\"runCount\":2,\"nextRunAt\":\"2026-01-02T00:00:00.000Z\"}"
+          }
+        ],
+        "structuredContent": {
+          "taskId": "task:bound",
+          "threadId": "t-full",
+          "link": "<t3-thread://v2/environment-talia-mcp/t-full>",
+          "lastRunStatus": "running",
+          "lastRunQueued": true,
+          "lastRunError": null,
+          "runCount": 2,
+          "nextRunAt": "2026-01-02T00:00:00.000Z"
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "not started",
+      "caller": "full",
+      "tool": "run_scheduled_task_now",
+      "arguments": {
+        "taskId": "task:low"
+      },
+      "port": [
+        {
+          "method": "list",
+          "input": null
+        },
+        {
+          "method": "runNow",
+          "input": "task:low",
+          "answer": {
+            "task": {
+              "id": "task:low",
+              "title": "Task task:low",
+              "prompt": "Do task:low.",
+              "enabled": true,
+              "schedule": {
+                "type": "interval",
+                "everyMs": 3600000
+              },
+              "projectId": "project:one",
+              "threadId": null,
+              "threadMode": "new_thread",
+              "sendMode": "queue",
+              "workspaceStrategy": {
+                "type": "worktree",
+                "baseRef": "kept",
+                "startFromOrigin": true
+              },
+              "modelSelection": {
+                "instanceId": "codex",
+                "model": "gpt-5.4"
+              },
+              "runtimeMode": "full-access",
+              "interactionMode": "default",
+              "createdBy": "user",
+              "creationSource": "web",
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-01-01T00:00:00.000Z",
+              "nextRunAt": "2026-01-02T00:00:00.000Z",
+              "lastRunAt": null,
+              "lastRunStatus": "failed",
+              "lastRunError": "no",
+              "runCount": 0
+            },
+            "threadId": null
+          }
+        }
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"taskId\":\"task:low\",\"threadId\":null,\"lastRunStatus\":\"failed\",\"lastRunError\":\"no\",\"runCount\":0,\"nextRunAt\":\"2026-01-02T00:00:00.000Z\"}"
+          }
+        ],
+        "structuredContent": {
+          "taskId": "task:low",
+          "threadId": null,
+          "lastRunStatus": "failed",
+          "lastRunError": "no",
+          "runCount": 0,
+          "nextRunAt": "2026-01-02T00:00:00.000Z"
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "no such task",
+      "caller": "full",
+      "tool": "run_scheduled_task_now",
+      "arguments": {
+        "taskId": "task:none"
+      },
+      "port": [
+        {
+          "method": "list",
+          "input": null
+        }
+      ],
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"The scheduled task was not found.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "a limited caller",
+      "caller": "limited",
+      "tool": "run_scheduled_task_now",
+      "arguments": {
+        "taskId": "task:low"
+      },
+      "port": [],
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"Changing projects or environment settings needs a live full-access/default calling thread or a full-access client.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "a planning caller",
+      "caller": "plan",
+      "tool": "run_scheduled_task_now",
+      "arguments": {
+        "taskId": "task:low"
+      },
+      "port": [],
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"Changing projects or environment settings needs a live full-access/default calling thread or a full-access client.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "after the run",
+      "caller": "idle",
+      "tool": "run_scheduled_task_now",
+      "arguments": {
+        "taskId": "task:low"
+      },
+      "port": [],
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"parent_not_active\",\"message\":\"The calling provider no longer owns an active thread run.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "without the capability",
+      "caller": "bare",
+      "tool": "run_scheduled_task_now",
+      "arguments": {
+        "taskId": "task:low"
+      },
+      "port": [],
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This credential cannot control threads.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "the list fails",
+      "caller": "full",
+      "tool": "run_scheduled_task_now",
+      "arguments": {
+        "taskId": "task:low"
+      },
+      "failing": "list",
+      "port": [
+        {
+          "method": "list",
+          "input": null,
+          "error": "the service said no"
+        }
+      ],
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"orchestration_error\",\"message\":\"The operation could not be completed.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "the run fails",
+      "caller": "full",
+      "tool": "run_scheduled_task_now",
+      "arguments": {
+        "taskId": "task:low"
+      },
+      "failing": "runNow",
+      "port": [
+        {
+          "method": "list",
+          "input": null
+        },
+        {
+          "method": "runNow",
+          "input": "task:low",
+          "error": "the service said no"
+        }
+      ],
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"orchestration_error\",\"message\":\"the service said no\"}"
+          }
+        ],
+        "isError": true
+      }
+    }
+  ]
+}

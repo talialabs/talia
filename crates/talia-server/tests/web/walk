@@ -11,6 +11,8 @@
 #   --dark             the dark theme
 #   --size <w>x<h>     the window; default 1360x860
 #   --only <word>      only the steps whose name has the word, and what they need
+#   --imported <home>  a home `crates/talia-import/tests/home/make` made: talia
+#                      imports it and the walk goes through what a user does first
 #   --binary <file>    a talia that is built already
 #   --package <folder> what scripts/package.sh made: its program with its own web app
 #   --out <directory>  where pictures and logs go; default target/walk/<which>

@@ -66,7 +66,14 @@ function answer(root, method, path, body) {
   const graphql = path === "/graphql";
   const asked = graphql ? `graphql ${body.operationName}` : `${method} ${path.split("?")[0]}`;
   const noted = graphql ? sorted(body.variables) : body === null ? null : sorted(body);
-  appendFileSync(join(root, "github-log"), `${graphql ? asked : `${method} ${path}`}${noted === null ? "" : ` ${JSON.stringify(noted)}`}\n`);
+  // A lookup of merged ones too, or of a linked pull request, is the server's
+  // own, made when it pleases.
+  const status =
+    (graphql && (body.variables._0_states?.includes("MERGED") || body.operationName.startsWith("PullRequestSummary"))) ||
+    path.includes("state=all");
+  if (!status) {
+    appendFileSync(join(root, "github-log"), `${graphql ? asked : `${method} ${path}`}${noted === null ? "" : ` ${JSON.stringify(noted)}`}\n`);
+  }
   const refused = state.refuse?.[asked];
   if (refused) return [refused.status, refused.body, refused.headers ?? {}];
   if (asked === "graphql PullRequestsByHead") {
@@ -104,6 +111,16 @@ function answer(root, method, path, body) {
   };
   writeFileSync(file, JSON.stringify({ ...state, pulls: [...pulls, made] }));
   return [201, rest(made), {}];
+}
+
+/**
+ * An `ssh` that goes nowhere. The server's background fetch does not take a
+ * repository's own `core.sshCommand`, and would reach the real host otherwise.
+ */
+export function writeNoSsh(bin) {
+  const ssh = join(bin, "ssh");
+  writeFileSync(ssh, `#!/bin/sh\necho "no ssh in this sandbox" >&2\nexit 255\n`);
+  chmodSync(ssh, 0o755);
 }
 
 /** `gh` in the sandbox, signed in unless $ROOT/signed-out exists. */

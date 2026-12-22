@@ -2,6 +2,174 @@
   "format": 1,
   "upstreamCommit": "e6cb4d2b65827c6501f672e31905e6acb7667c6a",
   "environmentId": "environment-talia-mcp",
+  "providers": [
+    {
+      "instanceId": "codex",
+      "driver": "codex",
+      "enabled": true,
+      "installed": true,
+      "version": null,
+      "status": "ready",
+      "auth": {
+        "status": "authenticated"
+      },
+      "checkedAt": "2026-01-01T00:00:00.000Z",
+      "models": [
+        {
+          "slug": "gpt-5.4",
+          "name": "GPT-5.4",
+          "isCustom": false,
+          "capabilities": {
+            "optionDescriptors": [
+              {
+                "type": "select",
+                "id": "reasoningEffort",
+                "label": "Reasoning",
+                "options": [
+                  {
+                    "id": "low",
+                    "label": "Low"
+                  },
+                  {
+                    "id": "high",
+                    "label": "High"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "slashCommands": [],
+      "skills": []
+    },
+    {
+      "instanceId": "opencode",
+      "driver": "opencode",
+      "displayName": "Open Code",
+      "enabled": true,
+      "installed": true,
+      "version": null,
+      "status": "error",
+      "message": "It did not answer.",
+      "auth": {
+        "status": "unauthenticated"
+      },
+      "checkedAt": "2026-01-01T00:00:00.000Z",
+      "supportedRuntimeModes": [
+        "approval-required",
+        "full-access"
+      ],
+      "models": [
+        {
+          "slug": "big-old",
+          "name": "Big Old",
+          "isCustom": false,
+          "isLegacy": true,
+          "capabilities": null
+        },
+        {
+          "slug": "big-0",
+          "name": "big-0",
+          "isCustom": false,
+          "capabilities": null
+        },
+        {
+          "slug": "big-1",
+          "name": "big-1",
+          "isCustom": false,
+          "capabilities": null
+        },
+        {
+          "slug": "big-2",
+          "name": "big-2",
+          "isCustom": false,
+          "capabilities": null
+        },
+        {
+          "slug": "big-3",
+          "name": "big-3",
+          "isCustom": false,
+          "capabilities": null
+        },
+        {
+          "slug": "big-4",
+          "name": "big-4",
+          "isCustom": false,
+          "capabilities": null
+        },
+        {
+          "slug": "big-5",
+          "name": "big-5",
+          "isCustom": false,
+          "capabilities": null
+        },
+        {
+          "slug": "big-6",
+          "name": "big-6",
+          "isCustom": false,
+          "capabilities": null
+        },
+        {
+          "slug": "big-7",
+          "name": "big-7",
+          "isCustom": false,
+          "capabilities": null
+        },
+        {
+          "slug": "big-8",
+          "name": "big-8",
+          "isCustom": false,
+          "capabilities": null
+        },
+        {
+          "slug": "big-9",
+          "name": "big-9",
+          "isCustom": false,
+          "capabilities": null
+        },
+        {
+          "slug": "big-10",
+          "name": "big-10",
+          "isCustom": false,
+          "capabilities": null
+        },
+        {
+          "slug": "mine",
+          "name": "My Model",
+          "isCustom": true,
+          "capabilities": {
+            "optionDescriptors": [
+              {
+                "type": "boolean",
+                "id": "fast",
+                "label": "Fast",
+                "currentValue": true
+              },
+              {
+                "type": "select",
+                "id": "effort",
+                "label": "Effort",
+                "options": [
+                  {
+                    "id": "low",
+                    "label": "Low"
+                  },
+                  {
+                    "id": "high",
+                    "label": "High",
+                    "isDefault": true
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "slashCommands": [],
+      "skills": []
+    }
+  ],
   "seed": [
     {
       "id": "seed:1",
@@ -4282,6 +4450,1321 @@
           }
         ],
         "isError": true
+      }
+    },
+    {
+      "tool": "t3_thread_launch",
+      "label": "plain",
+      "arguments": {
+        "title": "Fix it",
+        "message": "Look.",
+        "clientRequestId": "plain"
+      },
+      "launched": [
+        {
+          "commandId": "mcp:launch:ab05184566cc8f9cfe5d222b60404cc111f288e594fa050f7116d8edb25bf9d1",
+          "threadId": "mcp:launch:ab05184566cc8f9cfe5d222b60404cc111f288e594fa050f7116d8edb25bf9d1",
+          "projectId": "project:one",
+          "title": "Fix it",
+          "titleRenamed": true,
+          "modelSelection": {
+            "instanceId": "codex",
+            "model": "gpt-5.4"
+          },
+          "runtimeMode": "full-access",
+          "interactionMode": "default",
+          "workspaceStrategy": {
+            "type": "root"
+          },
+          "initialMessage": {
+            "messageId": "mcp:launch:ab05184566cc8f9cfe5d222b60404cc111f288e594fa050f7116d8edb25bf9d1",
+            "senderThreadId": "t-running",
+            "text": "Look.",
+            "attachments": []
+          },
+          "createdBy": "agent",
+          "creationSource": "mcp"
+        }
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"threadId\":\"mcp:launch:ab05184566cc8f9cfe5d222b60404cc111f288e594fa050f7116d8edb25bf9d1\",\"link\":\"[Fix it](t3-thread://v2/environment-talia-mcp/mcp:launch:ab05184566cc8f9cfe5d222b60404cc111f288e594fa050f7116d8edb25bf9d1)\",\"projectId\":\"project:one\",\"modelSelection\":{\"instanceId\":\"codex\",\"model\":\"gpt-5.4\"},\"runId\":\"run:launched\",\"status\":\"preparing\"}"
+          }
+        ],
+        "structuredContent": {
+          "threadId": "mcp:launch:ab05184566cc8f9cfe5d222b60404cc111f288e594fa050f7116d8edb25bf9d1",
+          "link": "[Fix it](t3-thread://v2/environment-talia-mcp/mcp:launch:ab05184566cc8f9cfe5d222b60404cc111f288e594fa050f7116d8edb25bf9d1)",
+          "projectId": "project:one",
+          "modelSelection": {
+            "instanceId": "codex",
+            "model": "gpt-5.4"
+          },
+          "runId": "run:launched",
+          "status": "preparing"
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_thread_launch",
+      "label": "idle, with a title over two lines",
+      "arguments": {
+        "title": " \n  Two words  \nand more",
+        "projectId": "project:two",
+        "interactionMode": "plan",
+        "runtimeMode": "approval-required",
+        "clientRequestId": "idle"
+      },
+      "launched": [
+        {
+          "commandId": "mcp:launch:2855015ed63326398f2285c1b7a9d93efc4f515bb49033343c9297719385f1a7",
+          "threadId": "mcp:launch:2855015ed63326398f2285c1b7a9d93efc4f515bb49033343c9297719385f1a7",
+          "projectId": "project:two",
+          "title": "Two words",
+          "titleRenamed": true,
+          "modelSelection": {
+            "instanceId": "codex",
+            "model": "gpt-5.4"
+          },
+          "runtimeMode": "approval-required",
+          "interactionMode": "plan",
+          "workspaceStrategy": {
+            "type": "root"
+          },
+          "createdBy": "agent",
+          "creationSource": "mcp"
+        }
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"threadId\":\"mcp:launch:2855015ed63326398f2285c1b7a9d93efc4f515bb49033343c9297719385f1a7\",\"link\":\"[Two words](t3-thread://v2/environment-talia-mcp/mcp:launch:2855015ed63326398f2285c1b7a9d93efc4f515bb49033343c9297719385f1a7)\",\"projectId\":\"project:two\",\"modelSelection\":{\"instanceId\":\"codex\",\"model\":\"gpt-5.4\"},\"runId\":null,\"status\":null}"
+          }
+        ],
+        "structuredContent": {
+          "threadId": "mcp:launch:2855015ed63326398f2285c1b7a9d93efc4f515bb49033343c9297719385f1a7",
+          "link": "[Two words](t3-thread://v2/environment-talia-mcp/mcp:launch:2855015ed63326398f2285c1b7a9d93efc4f515bb49033343c9297719385f1a7)",
+          "projectId": "project:two",
+          "modelSelection": {
+            "instanceId": "codex",
+            "model": "gpt-5.4"
+          },
+          "runId": null,
+          "status": null
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_thread_launch",
+      "label": "a generated title",
+      "arguments": {
+        "title": "Fix it",
+        "message": "Look.",
+        "generateTitle": true,
+        "clientRequestId": "gen"
+      },
+      "launched": [
+        {
+          "commandId": "mcp:launch:30ebf822c66ee9368e4596b5915c5d0f846b92a11096c351bb1a872136c3e7b6",
+          "threadId": "mcp:launch:30ebf822c66ee9368e4596b5915c5d0f846b92a11096c351bb1a872136c3e7b6",
+          "projectId": "project:one",
+          "title": "Fix it",
+          "generateTitle": true,
+          "modelSelection": {
+            "instanceId": "codex",
+            "model": "gpt-5.4"
+          },
+          "runtimeMode": "full-access",
+          "interactionMode": "default",
+          "workspaceStrategy": {
+            "type": "root"
+          },
+          "initialMessage": {
+            "messageId": "mcp:launch:30ebf822c66ee9368e4596b5915c5d0f846b92a11096c351bb1a872136c3e7b6",
+            "senderThreadId": "t-running",
+            "text": "Look.",
+            "attachments": []
+          },
+          "createdBy": "agent",
+          "creationSource": "mcp"
+        }
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"threadId\":\"mcp:launch:30ebf822c66ee9368e4596b5915c5d0f846b92a11096c351bb1a872136c3e7b6\",\"link\":\"[Fix it](t3-thread://v2/environment-talia-mcp/mcp:launch:30ebf822c66ee9368e4596b5915c5d0f846b92a11096c351bb1a872136c3e7b6)\",\"projectId\":\"project:one\",\"modelSelection\":{\"instanceId\":\"codex\",\"model\":\"gpt-5.4\"},\"runId\":\"run:launched\",\"status\":\"preparing\"}"
+          }
+        ],
+        "structuredContent": {
+          "threadId": "mcp:launch:30ebf822c66ee9368e4596b5915c5d0f846b92a11096c351bb1a872136c3e7b6",
+          "link": "[Fix it](t3-thread://v2/environment-talia-mcp/mcp:launch:30ebf822c66ee9368e4596b5915c5d0f846b92a11096c351bb1a872136c3e7b6)",
+          "projectId": "project:one",
+          "modelSelection": {
+            "instanceId": "codex",
+            "model": "gpt-5.4"
+          },
+          "runId": "run:launched",
+          "status": "preparing"
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_thread_launch",
+      "label": "a title to generate from nothing",
+      "arguments": {
+        "title": "Fix it",
+        "message": "  ",
+        "generateTitle": true
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"Title generation requires a message or attachments. No thread was created.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "tool": "t3_thread_launch",
+      "label": "a new worktree without a base",
+      "arguments": {
+        "title": "Fix it",
+        "message": "Go.",
+        "workspaceStrategy": {
+          "type": "worktree"
+        },
+        "clientRequestId": "wt"
+      },
+      "launched": [
+        {
+          "commandId": "mcp:launch:c90ae68385562a1d30150ef4c4258185da45f8f7af0a4d8c547257e77e7e20fe",
+          "threadId": "mcp:launch:c90ae68385562a1d30150ef4c4258185da45f8f7af0a4d8c547257e77e7e20fe",
+          "projectId": "project:one",
+          "title": "Fix it",
+          "titleRenamed": true,
+          "modelSelection": {
+            "instanceId": "codex",
+            "model": "gpt-5.4"
+          },
+          "runtimeMode": "full-access",
+          "interactionMode": "default",
+          "workspaceStrategy": {
+            "type": "worktree",
+            "baseRef": "origin/main",
+            "startFromOrigin": true
+          },
+          "initialMessage": {
+            "messageId": "mcp:launch:c90ae68385562a1d30150ef4c4258185da45f8f7af0a4d8c547257e77e7e20fe",
+            "senderThreadId": "t-running",
+            "text": "Go.",
+            "attachments": []
+          },
+          "createdBy": "agent",
+          "creationSource": "mcp"
+        }
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"threadId\":\"mcp:launch:c90ae68385562a1d30150ef4c4258185da45f8f7af0a4d8c547257e77e7e20fe\",\"link\":\"[Fix it](t3-thread://v2/environment-talia-mcp/mcp:launch:c90ae68385562a1d30150ef4c4258185da45f8f7af0a4d8c547257e77e7e20fe)\",\"projectId\":\"project:one\",\"modelSelection\":{\"instanceId\":\"codex\",\"model\":\"gpt-5.4\"},\"runId\":\"run:launched\",\"status\":\"preparing\"}"
+          }
+        ],
+        "structuredContent": {
+          "threadId": "mcp:launch:c90ae68385562a1d30150ef4c4258185da45f8f7af0a4d8c547257e77e7e20fe",
+          "link": "[Fix it](t3-thread://v2/environment-talia-mcp/mcp:launch:c90ae68385562a1d30150ef4c4258185da45f8f7af0a4d8c547257e77e7e20fe)",
+          "projectId": "project:one",
+          "modelSelection": {
+            "instanceId": "codex",
+            "model": "gpt-5.4"
+          },
+          "runId": "run:launched",
+          "status": "preparing"
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_thread_launch",
+      "label": "a new worktree from a base",
+      "arguments": {
+        "title": "Fix it",
+        "message": "Go.",
+        "workspaceStrategy": {
+          "type": "worktree",
+          "baseRef": "release",
+          "startFromOrigin": false
+        },
+        "clientRequestId": "wt-base"
+      },
+      "launched": [
+        {
+          "commandId": "mcp:launch:4d03bf27443b4b5ac93a8fe14c1d10927a751152b787fe44c51305baefcc8ed9",
+          "threadId": "mcp:launch:4d03bf27443b4b5ac93a8fe14c1d10927a751152b787fe44c51305baefcc8ed9",
+          "projectId": "project:one",
+          "title": "Fix it",
+          "titleRenamed": true,
+          "modelSelection": {
+            "instanceId": "codex",
+            "model": "gpt-5.4"
+          },
+          "runtimeMode": "full-access",
+          "interactionMode": "default",
+          "workspaceStrategy": {
+            "type": "worktree",
+            "baseRef": "release",
+            "startFromOrigin": false
+          },
+          "initialMessage": {
+            "messageId": "mcp:launch:4d03bf27443b4b5ac93a8fe14c1d10927a751152b787fe44c51305baefcc8ed9",
+            "senderThreadId": "t-running",
+            "text": "Go.",
+            "attachments": []
+          },
+          "createdBy": "agent",
+          "creationSource": "mcp"
+        }
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"threadId\":\"mcp:launch:4d03bf27443b4b5ac93a8fe14c1d10927a751152b787fe44c51305baefcc8ed9\",\"link\":\"[Fix it](t3-thread://v2/environment-talia-mcp/mcp:launch:4d03bf27443b4b5ac93a8fe14c1d10927a751152b787fe44c51305baefcc8ed9)\",\"projectId\":\"project:one\",\"modelSelection\":{\"instanceId\":\"codex\",\"model\":\"gpt-5.4\"},\"runId\":\"run:launched\",\"status\":\"preparing\"}"
+          }
+        ],
+        "structuredContent": {
+          "threadId": "mcp:launch:4d03bf27443b4b5ac93a8fe14c1d10927a751152b787fe44c51305baefcc8ed9",
+          "link": "[Fix it](t3-thread://v2/environment-talia-mcp/mcp:launch:4d03bf27443b4b5ac93a8fe14c1d10927a751152b787fe44c51305baefcc8ed9)",
+          "projectId": "project:one",
+          "modelSelection": {
+            "instanceId": "codex",
+            "model": "gpt-5.4"
+          },
+          "runId": "run:launched",
+          "status": "preparing"
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_thread_launch",
+      "label": "a worktree that is not the project's",
+      "arguments": {
+        "title": "Fix it",
+        "message": "Go.",
+        "workspaceStrategy": {
+          "type": "existing_worktree",
+          "worktreePath": "/elsewhere"
+        }
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"worktreePath must be one of the project's git worktrees. t3_worktree_list shows them.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "tool": "t3_thread_launch",
+      "label": "a picked model and effort",
+      "arguments": {
+        "title": "Fix it",
+        "message": "Go.",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4",
+          "options": {
+            "reasoningEffort": "high"
+          }
+        },
+        "clientRequestId": "model"
+      },
+      "launched": [
+        {
+          "commandId": "mcp:launch:f16fe1e5b1b2ac406abe086875c04d58ff8c5e5cca6345ed8a67e334ddc542f5",
+          "threadId": "mcp:launch:f16fe1e5b1b2ac406abe086875c04d58ff8c5e5cca6345ed8a67e334ddc542f5",
+          "projectId": "project:one",
+          "title": "Fix it",
+          "titleRenamed": true,
+          "modelSelection": {
+            "instanceId": "codex",
+            "model": "gpt-5.4",
+            "options": [
+              {
+                "id": "reasoningEffort",
+                "value": "high"
+              }
+            ]
+          },
+          "runtimeMode": "full-access",
+          "interactionMode": "default",
+          "workspaceStrategy": {
+            "type": "root"
+          },
+          "initialMessage": {
+            "messageId": "mcp:launch:f16fe1e5b1b2ac406abe086875c04d58ff8c5e5cca6345ed8a67e334ddc542f5",
+            "senderThreadId": "t-running",
+            "text": "Go.",
+            "attachments": []
+          },
+          "createdBy": "agent",
+          "creationSource": "mcp"
+        }
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"threadId\":\"mcp:launch:f16fe1e5b1b2ac406abe086875c04d58ff8c5e5cca6345ed8a67e334ddc542f5\",\"link\":\"[Fix it](t3-thread://v2/environment-talia-mcp/mcp:launch:f16fe1e5b1b2ac406abe086875c04d58ff8c5e5cca6345ed8a67e334ddc542f5)\",\"projectId\":\"project:one\",\"modelSelection\":{\"instanceId\":\"codex\",\"model\":\"gpt-5.4\",\"options\":[{\"id\":\"reasoningEffort\",\"value\":\"high\"}]},\"runId\":\"run:launched\",\"status\":\"preparing\"}"
+          }
+        ],
+        "structuredContent": {
+          "threadId": "mcp:launch:f16fe1e5b1b2ac406abe086875c04d58ff8c5e5cca6345ed8a67e334ddc542f5",
+          "link": "[Fix it](t3-thread://v2/environment-talia-mcp/mcp:launch:f16fe1e5b1b2ac406abe086875c04d58ff8c5e5cca6345ed8a67e334ddc542f5)",
+          "projectId": "project:one",
+          "modelSelection": {
+            "instanceId": "codex",
+            "model": "gpt-5.4",
+            "options": [
+              {
+                "id": "reasoningEffort",
+                "value": "high"
+              }
+            ]
+          },
+          "runId": "run:launched",
+          "status": "preparing"
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_thread_launch",
+      "label": "a model the provider lacks",
+      "arguments": {
+        "title": "Fix it",
+        "message": "Go.",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-9"
+        }
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"model_unavailable\",\"message\":\"Model gpt-9 is not advertised by provider codex. Advertised models: gpt-5.4.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "tool": "t3_thread_launch",
+      "label": "an option the model lacks",
+      "arguments": {
+        "title": "Fix it",
+        "message": "Go.",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4",
+          "options": {
+            "speed": "fast"
+          }
+        }
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"Model gpt-5.4 on provider codex rejected options: Unknown option speed; supported options: reasoningEffort.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "tool": "t3_thread_launch",
+      "label": "an attachment already stored",
+      "arguments": {
+        "title": "Fix it",
+        "message": "Go.",
+        "attachments": [
+          {
+            "type": "file",
+            "id": "t-done-0f8fad5b-d9cb-469f-a165-70867728950e",
+            "name": "a.txt",
+            "mimeType": "text/plain",
+            "sizeBytes": 1
+          }
+        ]
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"A new thread accepts only pending attachment uploads.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "tool": "t3_thread_launch",
+      "label": "scratch in a project",
+      "arguments": {
+        "title": "Fix it",
+        "message": "Go.",
+        "scratch": true,
+        "projectId": "project:two"
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"scratch:true picks its own project and folder; omit projectId and workspaceStrategy.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "tool": "t3_thread_launch",
+      "label": "a project that is not there",
+      "arguments": {
+        "title": "Fix it",
+        "message": "Go.",
+        "projectId": "project:none"
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"The project was not found.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "tool": "t3_thread_organize",
+      "label": "settle another thread",
+      "arguments": {
+        "action": "settle",
+        "threadId": "t-done"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"sequence\":14}"
+          }
+        ],
+        "structuredContent": {
+          "sequence": 14
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_thread_organize",
+      "label": "unsettle it",
+      "arguments": {
+        "action": "unsettle",
+        "threadId": "t-done"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"sequence\":15}"
+          }
+        ],
+        "structuredContent": {
+          "sequence": 15
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_thread_organize",
+      "label": "snooze",
+      "arguments": {
+        "action": "snooze",
+        "threadId": "t-done"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"sequence\":16}"
+          }
+        ],
+        "structuredContent": {
+          "sequence": 16
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_thread_organize",
+      "label": "snooze until a day",
+      "arguments": {
+        "action": "snooze",
+        "threadId": "t-failed",
+        "snoozedUntil": "2030-01-01T00:00:00.000Z"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"sequence\":17}"
+          }
+        ],
+        "structuredContent": {
+          "sequence": 17
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_thread_organize",
+      "label": "wake",
+      "arguments": {
+        "action": "unsnooze",
+        "threadId": "t-done"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"sequence\":18}"
+          }
+        ],
+        "structuredContent": {
+          "sequence": 18
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_thread_organize",
+      "label": "pin",
+      "arguments": {
+        "action": "pin",
+        "threadId": "t-done"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"sequence\":19}"
+          }
+        ],
+        "structuredContent": {
+          "sequence": 19
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_thread_organize",
+      "label": "pin above it",
+      "arguments": {
+        "action": "pin",
+        "threadId": "t-failed"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"sequence\":20}"
+          }
+        ],
+        "structuredContent": {
+          "sequence": 20
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_thread_organize",
+      "label": "unpin",
+      "arguments": {
+        "action": "unpin",
+        "threadId": "t-done"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"sequence\":21}"
+          }
+        ],
+        "structuredContent": {
+          "sequence": 21
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_thread_organize",
+      "label": "mark unread",
+      "arguments": {
+        "action": "mark_unread",
+        "threadId": "t-done"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"sequence\":22}"
+          }
+        ],
+        "structuredContent": {
+          "sequence": 22
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_thread_organize",
+      "label": "archive",
+      "arguments": {
+        "action": "archive",
+        "threadId": "t-done"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"sequence\":23}"
+          }
+        ],
+        "structuredContent": {
+          "sequence": 23
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_thread_organize",
+      "label": "unarchive",
+      "arguments": {
+        "action": "unarchive",
+        "threadId": "t-done"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"sequence\":24}"
+          }
+        ],
+        "structuredContent": {
+          "sequence": 24
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_thread_organize",
+      "label": "a thread that is not there",
+      "arguments": {
+        "action": "pin",
+        "threadId": "t-none"
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"thread_not_found\",\"message\":\"The thread was not found. Thread ids belong to one environment: for a thread on a linked one, find it with `t3_environment_links` and pass its `environmentId` to a tool that takes one.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "tool": "t3_thread_organize",
+      "label": "a provider's subagent",
+      "arguments": {
+        "action": "archive",
+        "threadId": "t-native"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"sequence\":25}"
+          }
+        ],
+        "structuredContent": {
+          "sequence": 25
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_thread_configure",
+      "label": "what the calling thread runs with",
+      "arguments": {},
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"threadId\":\"t-running\",\"modelSelection\":{\"instanceId\":\"codex\",\"model\":\"gpt-5.4\"},\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\"}"
+          }
+        ],
+        "structuredContent": {
+          "threadId": "t-running",
+          "modelSelection": {
+            "instanceId": "codex",
+            "model": "gpt-5.4"
+          },
+          "runtimeMode": "full-access",
+          "interactionMode": "default"
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_thread_configure",
+      "label": "another thread's",
+      "arguments": {
+        "threadId": "t-failed"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"threadId\":\"t-failed\",\"modelSelection\":{\"instanceId\":\"codex\",\"model\":\"gpt-5.4\"},\"runtimeMode\":\"approval-required\",\"interactionMode\":\"default\"}"
+          }
+        ],
+        "structuredContent": {
+          "threadId": "t-failed",
+          "modelSelection": {
+            "instanceId": "codex",
+            "model": "gpt-5.4"
+          },
+          "runtimeMode": "approval-required",
+          "interactionMode": "default"
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_thread_configure",
+      "label": "a new model and effort",
+      "arguments": {
+        "threadId": "t-failed",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.5",
+          "options": {
+            "reasoningEffort": "low"
+          }
+        }
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"sequence\":26}"
+          }
+        ],
+        "structuredContent": {
+          "sequence": 26
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_thread_configure",
+      "label": "what it runs with now",
+      "arguments": {
+        "threadId": "t-failed"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"threadId\":\"t-failed\",\"modelSelection\":{\"instanceId\":\"codex\",\"model\":\"gpt-5.5\",\"options\":[{\"id\":\"reasoningEffort\",\"value\":\"low\"}]},\"runtimeMode\":\"approval-required\",\"interactionMode\":\"default\"}"
+          }
+        ],
+        "structuredContent": {
+          "threadId": "t-failed",
+          "modelSelection": {
+            "instanceId": "codex",
+            "model": "gpt-5.5",
+            "options": [
+              {
+                "id": "reasoningEffort",
+                "value": "low"
+              }
+            ]
+          },
+          "runtimeMode": "approval-required",
+          "interactionMode": "default"
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_thread_configure",
+      "label": "a thread that is not there",
+      "arguments": {
+        "threadId": "t-none"
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"thread_not_found\",\"message\":\"The thread was not found. Thread ids belong to one environment: for a thread on a linked one, find it with `t3_environment_links` and pass its `environmentId` to a tool that takes one.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "tool": "t3_thread_organize",
+      "label": "settle the calling thread",
+      "arguments": {
+        "action": "settle"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"settlesWhenTurnEnds\":true}"
+          }
+        ],
+        "structuredContent": {
+          "settlesWhenTurnEnds": true
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "orchestrator_capabilities",
+      "label": "what may be delegated to",
+      "arguments": {},
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"parentThreadId\":\"t-running\",\"inheritedProviderInstanceId\":\"codex\",\"inheritedModel\":\"gpt-5.4\",\"inheritedOptions\":[],\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\",\"providers\":[{\"providerInstanceId\":\"codex\",\"driverKind\":\"codex\",\"displayName\":null,\"models\":[{\"id\":\"gpt-5.4\",\"options\":[{\"id\":\"reasoningEffort\",\"values\":[\"low\",\"high\"]}]}],\"canRunChildTask\":true,\"canRunCrossProviderChildTask\":true,\"constraints\":[]},{\"providerInstanceId\":\"opencode\",\"driverKind\":\"opencode\",\"displayName\":\"Open Code\",\"models\":[{\"id\":\"big-0\"},{\"id\":\"big-1\"},{\"id\":\"big-2\"},{\"id\":\"big-3\"},{\"id\":\"big-4\"},{\"id\":\"big-5\"},{\"id\":\"big-6\"},{\"id\":\"big-7\"},{\"id\":\"mine\",\"label\":\"My Model\",\"options\":[{\"id\":\"fast\",\"values\":[false,true],\"default\":true},{\"id\":\"effort\",\"values\":[\"low\",\"high\"],\"default\":\"high\"}]}],\"omittedModels\":4,\"runtimeModes\":[\"approval-required\",\"full-access\"],\"canRunChildTask\":false,\"canRunCrossProviderChildTask\":false,\"constraints\":[\"No V2 provider adapter is registered.\",\"Provider instance is disabled.\"]}],\"features\":{\"appOwnedSubagents\":true,\"asyncPolling\":true,\"cancellation\":true,\"batchThreadCreation\":true,\"threadManagement\":true,\"incrementalThreadRead\":true,\"scheduledTasks\":true,\"maxBatchThreads\":20}}"
+          }
+        ],
+        "structuredContent": {
+          "parentThreadId": "t-running",
+          "inheritedProviderInstanceId": "codex",
+          "inheritedModel": "gpt-5.4",
+          "inheritedOptions": [],
+          "runtimeMode": "full-access",
+          "interactionMode": "default",
+          "providers": [
+            {
+              "providerInstanceId": "codex",
+              "driverKind": "codex",
+              "displayName": null,
+              "models": [
+                {
+                  "id": "gpt-5.4",
+                  "options": [
+                    {
+                      "id": "reasoningEffort",
+                      "values": [
+                        "low",
+                        "high"
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "canRunChildTask": true,
+              "canRunCrossProviderChildTask": true,
+              "constraints": []
+            },
+            {
+              "providerInstanceId": "opencode",
+              "driverKind": "opencode",
+              "displayName": "Open Code",
+              "models": [
+                {
+                  "id": "big-0"
+                },
+                {
+                  "id": "big-1"
+                },
+                {
+                  "id": "big-2"
+                },
+                {
+                  "id": "big-3"
+                },
+                {
+                  "id": "big-4"
+                },
+                {
+                  "id": "big-5"
+                },
+                {
+                  "id": "big-6"
+                },
+                {
+                  "id": "big-7"
+                },
+                {
+                  "id": "mine",
+                  "label": "My Model",
+                  "options": [
+                    {
+                      "id": "fast",
+                      "values": [
+                        false,
+                        true
+                      ],
+                      "default": true
+                    },
+                    {
+                      "id": "effort",
+                      "values": [
+                        "low",
+                        "high"
+                      ],
+                      "default": "high"
+                    }
+                  ]
+                }
+              ],
+              "omittedModels": 4,
+              "runtimeModes": [
+                "approval-required",
+                "full-access"
+              ],
+              "canRunChildTask": false,
+              "canRunCrossProviderChildTask": false,
+              "constraints": [
+                "No V2 provider adapter is registered.",
+                "Provider instance is disabled."
+              ]
+            }
+          ],
+          "features": {
+            "appOwnedSubagents": true,
+            "asyncPolling": true,
+            "cancellation": true,
+            "batchThreadCreation": true,
+            "threadManagement": true,
+            "incrementalThreadRead": true,
+            "scheduledTasks": true,
+            "maxBatchThreads": 20
+          }
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "orchestrator_capabilities",
+      "label": "a search for models",
+      "arguments": {
+        "search": "BIG 1"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"parentThreadId\":\"t-running\",\"inheritedProviderInstanceId\":\"codex\",\"inheritedModel\":\"gpt-5.4\",\"inheritedOptions\":[],\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\",\"providers\":[{\"providerInstanceId\":\"codex\",\"driverKind\":\"codex\",\"displayName\":null,\"models\":[],\"canRunChildTask\":true,\"canRunCrossProviderChildTask\":true,\"constraints\":[]},{\"providerInstanceId\":\"opencode\",\"driverKind\":\"opencode\",\"displayName\":\"Open Code\",\"models\":[{\"id\":\"big-1\"},{\"id\":\"big-10\"}],\"runtimeModes\":[\"approval-required\",\"full-access\"],\"canRunChildTask\":false,\"canRunCrossProviderChildTask\":false,\"constraints\":[\"No V2 provider adapter is registered.\",\"Provider instance is disabled.\"]}],\"features\":{\"appOwnedSubagents\":true,\"asyncPolling\":true,\"cancellation\":true,\"batchThreadCreation\":true,\"threadManagement\":true,\"incrementalThreadRead\":true,\"scheduledTasks\":true,\"maxBatchThreads\":20}}"
+          }
+        ],
+        "structuredContent": {
+          "parentThreadId": "t-running",
+          "inheritedProviderInstanceId": "codex",
+          "inheritedModel": "gpt-5.4",
+          "inheritedOptions": [],
+          "runtimeMode": "full-access",
+          "interactionMode": "default",
+          "providers": [
+            {
+              "providerInstanceId": "codex",
+              "driverKind": "codex",
+              "displayName": null,
+              "models": [],
+              "canRunChildTask": true,
+              "canRunCrossProviderChildTask": true,
+              "constraints": []
+            },
+            {
+              "providerInstanceId": "opencode",
+              "driverKind": "opencode",
+              "displayName": "Open Code",
+              "models": [
+                {
+                  "id": "big-1"
+                },
+                {
+                  "id": "big-10"
+                }
+              ],
+              "runtimeModes": [
+                "approval-required",
+                "full-access"
+              ],
+              "canRunChildTask": false,
+              "canRunCrossProviderChildTask": false,
+              "constraints": [
+                "No V2 provider adapter is registered.",
+                "Provider instance is disabled."
+              ]
+            }
+          ],
+          "features": {
+            "appOwnedSubagents": true,
+            "asyncPolling": true,
+            "cancellation": true,
+            "batchThreadCreation": true,
+            "threadManagement": true,
+            "incrementalThreadRead": true,
+            "scheduledTasks": true,
+            "maxBatchThreads": 20
+          }
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "orchestrator_capabilities",
+      "label": "a search that names a provider",
+      "arguments": {
+        "search": "opencode"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"parentThreadId\":\"t-running\",\"inheritedProviderInstanceId\":\"codex\",\"inheritedModel\":\"gpt-5.4\",\"inheritedOptions\":[],\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\",\"providers\":[{\"providerInstanceId\":\"codex\",\"driverKind\":\"codex\",\"displayName\":null,\"models\":[],\"canRunChildTask\":true,\"canRunCrossProviderChildTask\":true,\"constraints\":[]},{\"providerInstanceId\":\"opencode\",\"driverKind\":\"opencode\",\"displayName\":\"Open Code\",\"models\":[{\"id\":\"big-0\"},{\"id\":\"big-1\"},{\"id\":\"big-2\"},{\"id\":\"big-3\"},{\"id\":\"big-4\"},{\"id\":\"big-5\"},{\"id\":\"big-6\"},{\"id\":\"big-7\"},{\"id\":\"mine\",\"label\":\"My Model\",\"options\":[{\"id\":\"fast\",\"values\":[false,true],\"default\":true},{\"id\":\"effort\",\"values\":[\"low\",\"high\"],\"default\":\"high\"}]}],\"omittedModels\":4,\"runtimeModes\":[\"approval-required\",\"full-access\"],\"canRunChildTask\":false,\"canRunCrossProviderChildTask\":false,\"constraints\":[\"No V2 provider adapter is registered.\",\"Provider instance is disabled.\"]}],\"features\":{\"appOwnedSubagents\":true,\"asyncPolling\":true,\"cancellation\":true,\"batchThreadCreation\":true,\"threadManagement\":true,\"incrementalThreadRead\":true,\"scheduledTasks\":true,\"maxBatchThreads\":20}}"
+          }
+        ],
+        "structuredContent": {
+          "parentThreadId": "t-running",
+          "inheritedProviderInstanceId": "codex",
+          "inheritedModel": "gpt-5.4",
+          "inheritedOptions": [],
+          "runtimeMode": "full-access",
+          "interactionMode": "default",
+          "providers": [
+            {
+              "providerInstanceId": "codex",
+              "driverKind": "codex",
+              "displayName": null,
+              "models": [],
+              "canRunChildTask": true,
+              "canRunCrossProviderChildTask": true,
+              "constraints": []
+            },
+            {
+              "providerInstanceId": "opencode",
+              "driverKind": "opencode",
+              "displayName": "Open Code",
+              "models": [
+                {
+                  "id": "big-0"
+                },
+                {
+                  "id": "big-1"
+                },
+                {
+                  "id": "big-2"
+                },
+                {
+                  "id": "big-3"
+                },
+                {
+                  "id": "big-4"
+                },
+                {
+                  "id": "big-5"
+                },
+                {
+                  "id": "big-6"
+                },
+                {
+                  "id": "big-7"
+                },
+                {
+                  "id": "mine",
+                  "label": "My Model",
+                  "options": [
+                    {
+                      "id": "fast",
+                      "values": [
+                        false,
+                        true
+                      ],
+                      "default": true
+                    },
+                    {
+                      "id": "effort",
+                      "values": [
+                        "low",
+                        "high"
+                      ],
+                      "default": "high"
+                    }
+                  ]
+                }
+              ],
+              "omittedModels": 4,
+              "runtimeModes": [
+                "approval-required",
+                "full-access"
+              ],
+              "canRunChildTask": false,
+              "canRunCrossProviderChildTask": false,
+              "constraints": [
+                "No V2 provider adapter is registered.",
+                "Provider instance is disabled."
+              ]
+            }
+          ],
+          "features": {
+            "appOwnedSubagents": true,
+            "asyncPolling": true,
+            "cancellation": true,
+            "batchThreadCreation": true,
+            "threadManagement": true,
+            "incrementalThreadRead": true,
+            "scheduledTasks": true,
+            "maxBatchThreads": 20
+          }
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "orchestrator_capabilities",
+      "label": "a search that finds nothing",
+      "arguments": {
+        "search": "codex zzz"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"parentThreadId\":\"t-running\",\"inheritedProviderInstanceId\":\"codex\",\"inheritedModel\":\"gpt-5.4\",\"inheritedOptions\":[],\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\",\"providers\":[{\"providerInstanceId\":\"codex\",\"driverKind\":\"codex\",\"displayName\":null,\"models\":[],\"canRunChildTask\":true,\"canRunCrossProviderChildTask\":true,\"constraints\":[]},{\"providerInstanceId\":\"opencode\",\"driverKind\":\"opencode\",\"displayName\":\"Open Code\",\"models\":[],\"runtimeModes\":[\"approval-required\",\"full-access\"],\"canRunChildTask\":false,\"canRunCrossProviderChildTask\":false,\"constraints\":[\"No V2 provider adapter is registered.\",\"Provider instance is disabled.\"]}],\"features\":{\"appOwnedSubagents\":true,\"asyncPolling\":true,\"cancellation\":true,\"batchThreadCreation\":true,\"threadManagement\":true,\"incrementalThreadRead\":true,\"scheduledTasks\":true,\"maxBatchThreads\":20}}"
+          }
+        ],
+        "structuredContent": {
+          "parentThreadId": "t-running",
+          "inheritedProviderInstanceId": "codex",
+          "inheritedModel": "gpt-5.4",
+          "inheritedOptions": [],
+          "runtimeMode": "full-access",
+          "interactionMode": "default",
+          "providers": [
+            {
+              "providerInstanceId": "codex",
+              "driverKind": "codex",
+              "displayName": null,
+              "models": [],
+              "canRunChildTask": true,
+              "canRunCrossProviderChildTask": true,
+              "constraints": []
+            },
+            {
+              "providerInstanceId": "opencode",
+              "driverKind": "opencode",
+              "displayName": "Open Code",
+              "models": [],
+              "runtimeModes": [
+                "approval-required",
+                "full-access"
+              ],
+              "canRunChildTask": false,
+              "canRunCrossProviderChildTask": false,
+              "constraints": [
+                "No V2 provider adapter is registered.",
+                "Provider instance is disabled."
+              ]
+            }
+          ],
+          "features": {
+            "appOwnedSubagents": true,
+            "asyncPolling": true,
+            "cancellation": true,
+            "batchThreadCreation": true,
+            "threadManagement": true,
+            "incrementalThreadRead": true,
+            "scheduledTasks": true,
+            "maxBatchThreads": 20
+          }
+        },
+        "isError": false
       }
     }
   ]

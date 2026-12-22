@@ -63,6 +63,11 @@ prevent.
 
 How to run talia for use: `docs/running.md`; `scripts/package.sh` builds the folder and
 `scripts/acceptance` takes both walks, scripted and real, on exactly the files in it.
+Between them it walks an imported home (`--imported`): upstream's server and the
+scripted agent make it once per pin (`talia-import`, `tests/home/make`), the
+package's `talia import` copies it, and the walk opens an old thread, goes on in it,
+takes that back, starts a thread in a worktree and restarts. Both walks close and
+open the lid on a page in the middle of a turn.
 
 The real agent stands behind a guard (`real-claude.mjs`), which stops it when anything of
 the user's setup turns up. It lets through the server's own MCP server and one request

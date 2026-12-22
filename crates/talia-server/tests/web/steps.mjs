@@ -1,9 +1,12 @@
 // What a person does in the web app, step by step.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { connect, createServer } from "node:net";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+
+import { serveGitHub, writeGh } from "../../../talia-git-actions/tests/upstream/github.mjs";
 
 /** What the guard of the real `claude` lets through (`real-claude.mjs`). */
 export const REAL = {
@@ -32,6 +35,16 @@ const LOOKS = {
     openTerminal: (page) => page.getByRole("button", { name: "Toggle terminal drawer" }).click(),
     /** The panel beside the conversation lists the agents of this thread. */
     openLineage: (page) => page.getByRole("button", { name: /Previous agents/ }).click(),
+    closeSideChat: (page) =>
+      page.getByTestId("side-thread-pane").getByRole("button", { name: "Close side chat" }).click(),
+    commitAndPush: (page) => page.getByRole("button", { name: "Commit & push", exact: true }).click(),
+    committed: (page) => page.getByText(/^Committed [0-9a-f]{7}$/).waitFor(),
+    pushed: (page) => page.getByText(/^Pushed [0-9a-f]{7} to /).waitFor(),
+    /** Commits what is changed, pushes it and opens a pull request for it. */
+    propose: async (page) => {
+      await page.getByRole("button", { name: "Commit, push & PR", exact: true }).click();
+      await page.getByText("Created PR", { exact: true }).waitFor();
+    },
   },
   redesign: {
     openLineage: (page) => page.getByRole("button", { name: /Previous agents/ }).click(),
@@ -55,6 +68,22 @@ const LOOKS = {
       await page.getByRole("button", { name: "New tab" }).last().click();
       await page.getByRole("listitem").getByRole("button", { name: /^Terminal/ }).click();
     },
+    /** A side chat is a tab too; the button beside the tabs would delete it. */
+    closeSideChat: (page) => LOOKS.redesign.closePanel(page),
+    /** In the menu; no notice says that it worked, git does. */
+    commitAndPush: async (page) => {
+      await page.getByRole("button", { name: "Git action options" }).click();
+      await page.getByRole("menuitem", { name: "Commit & push", exact: true }).click();
+    },
+    committed: async () => {},
+    pushed: async () => {},
+    /** It has no one control for all three: the menu has two. */
+    propose: async (page) => {
+      await LOOKS.redesign.commitAndPush(page);
+      await page.getByRole("button", { name: "Git action options" }).click();
+      // Enabled once the push is through.
+      await page.getByRole("menuitem", { name: /^Create PR/ }).click();
+    },
   },
 };
 
@@ -76,9 +105,13 @@ async function send(page, text) {
   await page.getByRole("button", { name: "Submit message" }).click();
 }
 
-/** The rows of the timeline as text, without times of day. */
+/**
+ * The rows of the timeline as text, without times of day. A panel beside it that
+ * is just closing still has the rows of its own thread.
+ */
 async function conversation(page) {
-  const rows = await page.locator("[data-timeline-row-id]").allInnerTexts();
+  const main = page.getByRole("region", { name: "Conversation" }).first();
+  const rows = await main.locator("[data-timeline-row-id]").allInnerTexts();
   const lines = rows.flatMap((row) => row.split("\n")).map((line) => line.trim());
   return lines.filter((line) => line && !/^\d+:\d\d [AP]M$/.test(line));
 }
@@ -612,7 +645,8 @@ async function commit(walk) {
   await dialog.getByRole("textbox").fill("Committed by the walk");
   await shoot("commit-dialog");
   await dialog.getByRole("button", { name: "Commit", exact: true }).click();
-  await page.getByText(/^Committed [0-9a-f]{7}$/).waitFor();
+  await LOOKS[walk.look].committed(page);
+  await waitUntil(() => git("status", "--porcelain") === "", "the commit");
   await shoot("committed");
   assert.equal(git("log", "-1", "--format=%s"), "Committed by the walk\n", "the commit");
   assert.equal(git("status", "--porcelain"), "", "nothing is left");
@@ -626,9 +660,13 @@ async function commit(walk) {
   // The end of a turn has the app look at the checkout again.
   await send(page, "Changed");
   await said(page, "Changed").waitFor();
-  await page.getByRole("button", { name: "Commit & push", exact: true }).click();
+  await LOOKS[walk.look].commitAndPush(page);
   await page.getByRole("button", { name: "Commit & push to main" }).click();
-  await page.getByText(/^Pushed [0-9a-f]{7} to /).waitFor();
+  await LOOKS[walk.look].pushed(page);
+  await waitUntil(
+    () => git("status", "--porcelain") === "" && git("rev-parse", "origin/main") === git("rev-parse", "HEAD"),
+    "the push",
+  );
   await shoot("committed-with-a-written-message");
   assert.equal(git("log", "-1", "--format=%B").trim(), "Parity subject\n\nParity body", "the written message");
   assert.equal(git("rev-parse", "origin/main"), git("rev-parse", "HEAD"), "pushed");
@@ -835,7 +873,7 @@ async function sideChat(walk) {
   await ask("PARITY RECALL", "In .claude I recall PLUM.");
   await ask("The password is FIG", HELLO);
   await shoot("side-chat");
-  await pane.getByRole("button", { name: "Close side chat" }).click();
+  await LOOKS[walk.look].closeSideChat(page);
   await pane.waitFor({ state: "detached" });
   await send(page, "PARITY RECALL");
   await said(page, "In .claude I recall PLUM.").waitFor({ timeout: 30_000 });
@@ -977,6 +1015,231 @@ async function smallWindow(walk) {
  * real agent takes it too, or only that one. `small`: the same for a window as
  * narrow as a phone's, where the list of threads is not beside the conversation.
  */
+/**
+ * A connection to the server that can be cut off as a laptop's is when its lid
+ * closes: nothing arrives, nothing says so, and on waking the old sockets are
+ * dead.
+ */
+async function lineTo(port) {
+  const sockets = new Set();
+  let asleep = false;
+  const server = createServer((page) => {
+    if (asleep) return page.destroy();
+    const talia = connect(port, "127.0.0.1");
+    for (const [one, other] of [[page, talia], [talia, page]]) {
+      sockets.add(one);
+      one.on("error", () => {});
+      one.on("close", () => {
+        sockets.delete(one);
+        other.destroy();
+      });
+      one.pipe(other);
+    }
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  return {
+    origin: `http://127.0.0.1:${server.address().port}`,
+    sleep() {
+      asleep = true;
+      for (const socket of sockets) socket.pause();
+    },
+    wake() {
+      for (const socket of sockets) socket.destroy();
+      asleep = false;
+    },
+    close() {
+      for (const socket of sockets) socket.destroy();
+      server.close();
+    },
+  };
+}
+
+/**
+ * The lid is closed while the agent works: the turn goes on without the page,
+ * which shows what happened once it is back, without being loaded again.
+ */
+async function lidClosed(walk) {
+  const { page, sandbox, settle, shoot, origin } = walk;
+  await newThread(walk);
+  await send(page, "Hello before the lid closes");
+  await said(page, HELLO).waitFor();
+  await page.waitForURL((url) => !url.pathname.startsWith("/draft/"));
+  const line = await lineTo(walk.port);
+  const away = await walk.open(await page.context().cookies(), line.origin);
+  try {
+    await away.goto(page.url().replace(origin, line.origin));
+    await said(away, HELLO).waitFor();
+    await send(away, "PARITY WAIT PARITY WRITE a file while the lid is closed");
+    await away.getByRole("button", { name: "Stop generation" }).waitFor();
+    await said(page, "while the lid is closed").waitFor();
+    line.sleep();
+    await away.context().setOffline(true);
+    writeFileSync(`${sandbox.env.PARITY_CLAUDE_LOG}.go`, "");
+    await said(page, "Wrote parity.txt.").waitFor();
+    await settle();
+    assert.equal(await said(away, "Wrote parity.txt.").count(), 0, "the page is cut off");
+    await shoot("lid-closed", away);
+    line.wake();
+    await away.context().setOffline(false);
+    await said(away, "Wrote parity.txt.").waitFor({ timeout: 60_000 });
+    await away.getByRole("button", { name: "Stop generation" }).waitFor({ state: "hidden" });
+    await settle();
+    await shoot("lid-open", away);
+    assert.deepEqual(await conversation(away), await conversation(page), "both pages show the same");
+    // And it can go on from there.
+    await send(away, "Are you there after the lid?");
+    await said(away, "Are you there after the lid?").waitFor();
+    await said(page, "Are you there after the lid?").waitFor();
+    await away.getByRole("button", { name: "Stop generation" }).waitFor({ state: "hidden" });
+    await settle();
+    await remember(walk, "lid");
+  } finally {
+    await away.context().close();
+    line.close();
+  }
+}
+
+// ---- an imported home ---------------------------------------------------------
+
+/** A home that was used may go straight to its threads. */
+async function enter({ page, origin, token, settle, shoot }) {
+  await page.goto(`${origin}/pair#token=${token}`);
+  const start = page.getByRole("button", { name: "Start", exact: true });
+  const search = page.getByRole("combobox", { name: "Search threads" });
+  await start.or(search).first().waitFor();
+  await settle();
+  if (await start.isVisible()) await start.click();
+  await search.waitFor();
+  await settle();
+  await shoot("imported");
+}
+
+/** The long thread is found by its first words and read to its end. */
+async function oldThread(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  await page.getByRole("combobox", { name: "Search threads" }).fill("password is heron");
+  const found = page.getByRole("listbox", { name: "Thread search results" }).getByRole("option");
+  await found.first().waitFor();
+  await found.first().click();
+  await said(page, "The password is heron").waitFor();
+  await settle();
+  await shoot("old-thread-start");
+  await composer(page).click();
+  await page.keyboard.press("End");
+  await said(page, sandbox.last).waitFor();
+  await settle();
+  await shoot("old-thread");
+  walk.old = page.url();
+}
+
+/** The agent goes on with the session it had before the import. */
+async function answerOld(walk) {
+  const { page, settle, shoot } = walk;
+  await send(page, "PARITY RECALL what I told you");
+  await said(page, /I recall heron\./).waitFor();
+  await page.getByRole("button", { name: "Stop generation" }).waitFor({ state: "hidden" });
+  await settle();
+  await shoot("old-thread-answered");
+}
+
+/** That message is taken back again, the files kept. */
+async function undoOld(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  await page.getByRole("button", { name: "Edit from here" }).last().click();
+  const dialog = page.getByRole("alertdialog", { name: "Edit from here?" });
+  await dialog.waitFor();
+  await dialog.getByRole("button", { name: "Revert and keep changes" }).click();
+  await dialog.waitFor({ state: "hidden" });
+  await said(page, /I recall heron\./).waitFor({ state: "hidden" });
+  await said(page, sandbox.last).waitFor();
+  await settle();
+  assert.match(await composer(page).innerText(), /PARITY RECALL/, "the prompt is back in the composer");
+  await composer(page).fill("");
+  await shoot("old-thread-undone");
+  // As it is for a page that was not up the thread: what is compared later.
+  await page.reload();
+  await said(page, sandbox.last).waitFor();
+  await settle();
+  assert.equal(await said(page, "PARITY RECALL").count(), 0, "it is gone for a page loaded again");
+  await remember(walk, "old");
+}
+
+/** A change is committed, pushed and proposed from the git menu, and the thread shows the pull request. */
+async function pullRequest(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  const git = (...args) => execFileSync("git", args, { cwd: sandbox.project, env: sandbox.env, encoding: "utf8" });
+  // The thread's row in the sidebar and its card both lead to the pull request.
+  const linked = async () => {
+    const row = page.getByRole("link", { name: /^PR #10,/ });
+    await row.waitFor();
+    assert.equal(await row.getAttribute("href"), "https://github.com/acme/walk/pull/10", "the link of the row");
+    await page.getByRole("button", { name: "Pull request #10" }).waitFor();
+  };
+  // A GitHub of our own: a bare repository behind a stand-in for `ssh`, and
+  // `gh`, which leads the server to an API on a socket.
+  const github = join(sandbox.dir, "github");
+  mkdirSync(github);
+  const bare = join(github, "walk.git");
+  git("init", "-q", "--bare", bare);
+  const socket = join(github, "api.sock");
+  writeGh(sandbox.bin, github, socket);
+  // On the PATH rather than in `core.sshCommand`: the server's background fetch
+  // does not take the repository's own, and must not leave the machine either.
+  const ssh = `#!/bin/sh\nfor last; do :; done\nexec \${last%% *} '${bare}'\n`;
+  writeFileSync(join(sandbox.bin, "ssh"), ssh, { mode: 0o755 });
+  // A step before may have given the project a remote of its own.
+  if (git("remote").includes("origin")) git("remote", "remove", "origin");
+  git("remote", "add", "origin", "git@github.com:acme/walk.git");
+  git("push", "-q", "origin", "HEAD:main");
+  git("remote", "set-head", "origin", "main");
+  git("switch", "-q", "-c", "walk-pull-request");
+  const close = await serveGitHub(socket, github);
+  try {
+    writeFileSync(join(sandbox.project, "proposed.txt"), "proposed\n");
+    // Upstream asks `gh` for its socket once, as it starts.
+    await walk.restart();
+    await page.reload();
+    await composer(page).waitFor();
+    await newThread(walk);
+    await send(page, "A change to propose");
+    await said(page, HELLO).waitFor();
+    await settle();
+    // The card shows the git actions only once asked to.
+    const actions = page.getByRole("button", { name: "Git action options" });
+    if (!(await actions.isVisible())) {
+      await page.getByRole("button", { name: /^Changes / }).click({ button: "right" });
+      await page.getByRole("menuitemcheckbox", { name: "Git actions" }).click();
+      await page.keyboard.press("Escape");
+    }
+    await LOOKS[walk.look].propose(page);
+    await linked();
+    await shoot("pull-request-linked");
+    const { pulls } = JSON.parse(readFileSync(join(github, "github.json"), "utf8"));
+    assert.deepEqual(
+      pulls.map(({ repo, head, base, title }) => ({ repo, head, base, title })),
+      [{ repo: "acme/walk", head: "walk-pull-request", base: "main", title: "Parity title" }],
+      "the pull request at GitHub",
+    );
+    assert.equal(git("rev-parse", "origin/walk-pull-request"), git("rev-parse", "HEAD"), "pushed");
+    await page.reload();
+    await composer(page).waitFor();
+    await linked();
+    await shoot("pull-request-after-reload");
+  } finally {
+    close();
+  }
+}
+
+const IMPORTED = [
+  { name: "sign in to the imported home", run: enter },
+  { name: "an old long thread", run: oldThread, needs: ["sign in to the imported home"] },
+  { name: "a message in the old thread", run: answerOld, needs: ["an old long thread"] },
+  { name: "that message taken back", run: undoOld, needs: ["a message in the old thread"] },
+  { name: "a new thread in a worktree of the imported home", run: worktree, needs: ["an old long thread"] },
+  { name: "a page that loses its connection in a turn", run: lidClosed, needs: ["an old long thread"] },
+  { name: "these threads after a restart", run: restartAgain, needs: ["an old long thread"] },
+];
+
 const STEPS = [
   { name: "sign in", run: signIn, real: true, small: true },
   { name: "add a project", run: addProject, needs: ["sign in"], real: true, small: true },
@@ -1006,19 +1269,22 @@ const STEPS = [
   { name: "a fork", run: fork, needs: ["add a project"] },
   { name: "a side chat", run: sideChat, needs: ["add a project"] },
   { name: "a message found by its words", run: find, needs: ["add a project"] },
+  { name: "a page that loses its connection in a turn", run: lidClosed, needs: ["add a project"] },
   { name: "these threads after a restart", run: restartAgain, needs: ["add a project"] },
+  { name: "a pull request from the git menu", run: pullRequest, needs: ["add a project"] },
 ];
 
 /** The steps to take: all, or those whose name has one of the words and what they need. */
-export function stepsFor({ real, small, only }) {
-  const possible = STEPS.filter((step) => (real ? step.real : step.real !== "only")).filter((step) =>
-    small ? step.small : step.small !== "only",
-  );
+export function stepsFor({ real, small, only, imported }) {
+  const all = imported ? IMPORTED : STEPS;
+  const possible = all
+    .filter((step) => imported || (real ? step.real : step.real !== "only"))
+    .filter((step) => imported || (small ? step.small : step.small !== "only"));
   if (!only) return possible;
   const wanted = new Set();
   const want = (step) => {
     wanted.add(step);
-    for (const name of step.needs ?? []) want(STEPS.find((other) => other.name === name));
+    for (const name of step.needs ?? []) want(all.find((other) => other.name === name));
   };
   possible.filter((step) => only.some((word) => step.name.includes(word))).forEach(want);
   return possible.filter((step) => wanted.has(step));
