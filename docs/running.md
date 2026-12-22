@@ -96,6 +96,8 @@ in what both work with:
 - Project folders and worktrees are the same ones, and neither app knows what the other's
   agents do there. **While T3 Code works in a project, give new talia threads in it a new
   worktree**, not the project's own folder and not a worktree that T3 Code uses.
+  Go on with an imported thread in one of the two apps, not in both, and do not switch the
+  branch of a folder that T3 Code works in: talia warns only of its own agents there.
 - "Revert files too" is refused in worktrees that came with the import and in all others below
   `~/.t3`, also for new talia threads there: "File restore requires an isolated worktree". It
   would put the whole worktree back to how it was, and with it remove what an agent of T3 Code
