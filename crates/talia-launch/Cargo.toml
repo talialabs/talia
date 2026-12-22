@@ -12,7 +12,6 @@ workspace = true
 
 [dependencies]
 async-trait.workspace = true
-regex.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 talia-app = { path = "../talia-app" }
@@ -22,6 +21,7 @@ talia-kernel = { path = "../talia-kernel" }
 talia-model = { path = "../talia-model" }
 talia-prims = { path = "../talia-prims" }
 talia-rules = { path = "../talia-rules" }
+talia-web = { path = "../talia-web" }
 thiserror.workspace = true
 tokio.workspace = true
 tokio-util = { workspace = true, features = ["rt"] }
