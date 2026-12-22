@@ -313,6 +313,32 @@ pub(crate) async fn is_task_folder(store: &Store, path: &str) -> talia_store::Re
     Ok(found.is_some_and(|Found(found)| found))
 }
 
+/// Whether a thread that had a place at `root` or below came in through a link,
+/// deleted ones too.
+pub(crate) async fn is_linked_in(store: &Store, root: &str) -> talia_store::Result<bool> {
+    struct Found(bool);
+    impl FromRow for Found {
+        fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
+            row.get(0).map(Self)
+        }
+    }
+    let root = root.to_owned();
+    let found: Option<Found> = store
+        .read(move |conn| {
+            conn.first(
+                "SELECT EXISTS (SELECT 1 FROM orchestration_v2_projection_threads
+                 WHERE json_valid(payload_json)
+                   AND json_extract(payload_json, '$.linkOrigin') IS NOT NULL
+                   AND (json_extract(payload_json, '$.worktreePath') = ?1
+                     OR substr(json_extract(payload_json, '$.worktreePath'), 1, length(?1) + 1)
+                       = ?1 || '/'))",
+                [root],
+            )
+        })
+        .await?;
+    Ok(found.is_none_or(|Found(found)| found))
+}
+
 /// The worktree of every thread, deleted ones too.
 pub(crate) async fn worktrees_ever(store: &Store) -> talia_store::Result<Vec<String>> {
     struct Bound(String);

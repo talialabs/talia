@@ -291,7 +291,7 @@ async fn all_that_earlier_undos_set_aside_is_taken_up_the_newest_first() -> Resu
         leave_aside(&server, "zzzz", id.as_str(), old)?;
         match missing {
             MissingWorktree::Leftover => leave_files(&server)?,
-            MissingWorktree::Gone => {}
+            MissingWorktree::Gone | MissingWorktree::OfTask { .. } => {}
             MissingWorktree::SetAside => {
                 server.sh(&format!("git -C repo worktree add -q ../{TREE} one"))?;
             }

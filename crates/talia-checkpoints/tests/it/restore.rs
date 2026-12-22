@@ -502,7 +502,8 @@ async fn a_restore_that_is_done_is_not_done_again_for_the_same_request() {
     restore("command:other").await.unwrap();
     place.sh("repo", "test $(cat a.txt) = since");
     // In a folder that was made anew the files are not back.
-    let forgotten = checkpoints.forget_restore("command:other", &scope, &place.repo());
+    let repo = place.repo();
+    let forgotten = checkpoints.forget_restore("command:other", &scope, &repo);
     forgotten.await.unwrap();
     restore("command:other").await.unwrap();
     place.sh("repo", "test $(cat a.txt) = one");

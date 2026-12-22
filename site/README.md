@@ -13,8 +13,8 @@ node site/check.mjs out   # pictures at eight sizes, and checks: errors, sideway
 
 The last two need `PLAYWRIGHT` (the path of a `playwright-core`) and `CHROME` (the path of a Chromium).
 
-The live count comes from `/status.json`, which the worker answers; `src/status.js` shows it in the cut. `example-status.json` is what it looks like, and `check.mjs` serves it (`node site/check.mjs out status` tries it late, failed, old, finished and odd).
+The live count comes from `/status.json`, which the worker answers (`example-status.json` is what it looks like). `src/status.js` puts it on the page: the percentage and the guesses in the cut, as many marks awake on the wall as there are calls answered, what is counted, and the download buttons as soon as `downloads` has entries. An entry may say `"kind": "app"` or `"server"`, and `"signed": true`; only links to this repository's releases are shown. `node site/check.mjs out status` tries it late, failed, old, finished, odd and with downloads.
 
-When the numbers in the main README change, change `numbers.json` (the wall and its text) and the table in `src/index.html`, with their dates.
+Without the script the page shows the numbers it was drawn with, and their date: `numbers.json` for the wall, the table in `src/index.html` for the speed. The table is not live. When it is measured again, change it, its date and its heading.
 
 The font is Archivo, under the SIL Open Font License (`src/archivo-LICENSE.txt`).

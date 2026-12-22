@@ -19,6 +19,8 @@ const COMMAND: &str = "action-command";
 pub struct Form {
     pub name: rune::TextEdit,
     pub command: rune::TextEdit,
+    /// What a press of Save found missing.
+    pub missing: Option<&'static str>,
 }
 
 impl Main {
@@ -50,12 +52,19 @@ impl Main {
 
     /// Saves what the form says as a new action and puts the form away.
     pub fn save_action(&mut self) {
-        let Some(form) = &self.action_form else {
+        let Some(form) = &mut self.action_form else {
             return;
         };
         let name = form.name.text.trim().to_owned();
         let command = form.command.text.trim().to_owned();
-        if name.is_empty() || command.is_empty() {
+        form.missing = if name.is_empty() {
+            Some("Name is required.")
+        } else if command.is_empty() {
+            Some("Command is required.")
+        } else {
+            None
+        };
+        if form.missing.is_some() {
             return;
         }
         let Some(thread) = self.thread_row() else {
@@ -236,6 +245,11 @@ fn form(look: &Look, typed: &Form) -> El {
             "cargo test",
             |form| &mut form.command,
         ))
+        .children(typed.missing.map(|words| {
+            row()
+                .role("alert")
+                .child(text(words).font(TINY).color(look.failed))
+        }))
         .child(
             row()
                 .gap(8.0)
