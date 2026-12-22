@@ -1,9 +1,12 @@
 //! What the app asks about the machine the server runs on.
 
 mod agent_mcp;
+mod keep_awake;
 mod load;
+mod pressure;
 mod processes;
 mod resources;
+mod stalls;
 mod storage;
 mod traces;
 mod unbuilt;
@@ -13,8 +16,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use serde_json::json;
-use talia_app::{EnvironmentCapabilities, Feature, Registry, RpcError, RpcRequest, ServerOptions};
-use talia_kernel::{Env, HostMachine, SettingsReader};
+use talia_app::{
+    ConfigParts, EnvironmentCapabilities, Feature, Phase, Registry, RpcError, RpcRequest,
+    ServerOptions,
+};
+use talia_kernel::{Env, EventSink, HostMachine, SettingsReader};
 use talia_store::Store;
 
 /// The environment and home of the server's process, handed in so that tests
@@ -61,6 +67,33 @@ fn lost(error: tokio::task::JoinError) -> RpcError {
     RpcError::Die(error.to_string())
 }
 
+impl HostFeature {
+    /// The machine does not sleep while agents work.
+    fn keep_awake(&self, app: &mut Registry) {
+        let Some(inhibitor) = keep_awake::Inhibitor::here() else {
+            return;
+        };
+        let (settings, env) = (app.needs::<dyn SettingsReader>(), app.needs::<Env>());
+        let (store, sink) = (app.needs::<Store>(), app.wants::<dyn EventSink>());
+        let path = self.0.env.get(OsStr::new("PATH")).cloned();
+        app.on_start(Phase::Background, move |stop| {
+            // Without events there is no work to stay awake for.
+            if let Some(sink) = sink.get() {
+                let keeper = keep_awake::Keeper {
+                    inhibitor: inhibitor.clone(),
+                    settings: Arc::clone(settings.get()),
+                    store: Store::clone(store.get()),
+                    sink: Arc::clone(sink),
+                    env: Env::clone(env.get()),
+                    path: path.clone(),
+                };
+                tokio::spawn(keeper.run(stop));
+            }
+            std::future::ready(Ok(()))
+        });
+    }
+}
+
 impl Feature for HostFeature {
     fn name(&self) -> &'static str {
         "host"
@@ -95,10 +128,19 @@ impl Feature for HostFeature {
 
         let options = app.needs::<ServerOptions>();
         let resources = Arc::new(resources::Resources::new());
+        let monitor = pressure::monitor(
+            self.0.var(pressure::ROOT),
+            app.needs::<Env>(),
+            options.clone(),
+        );
+        app.slot::<ConfigParts>()
+            .0
+            .push(Arc::new(pressure::Events(monitor.clone())));
         let load = load::Load {
             resources: Arc::clone(&resources),
             options: options.clone(),
             env: app.needs::<Env>(),
+            monitor,
         };
         app.provides::<dyn HostMachine>(Arc::new(load));
         let server = options.clone();
@@ -128,7 +170,7 @@ impl Feature for HostFeature {
         });
 
         app.slot::<EnvironmentCapabilities>()
-            .announce(&["databaseStorage"]);
+            .announce(&["databaseStorage", "hostPressure"]);
         let storage = storage::DatabaseStorage::new(app.needs::<Store>(), options.clone());
         app.stream("server.getDatabaseStorage", storage.clone());
         app.unary("server.reclaimDatabaseSpace", move |_: RpcRequest| {
@@ -136,5 +178,7 @@ impl Feature for HostFeature {
             async move { storage.reclaim().await }
         });
         unbuilt::register(app);
+        self.keep_awake(app);
+        stalls::register(app);
     }
 }
