@@ -26,21 +26,37 @@ Everything is shared by links; `auth.json`, `auth.lock`, the caches of models,
 `log`, `memories`, `tmp` and databases are not (`CODEX_SQLITE_HOME` names the
 shared ones). `Layout::prepare` is the only code that writes in a Codex home. It
 runs before the first check and before the first session of an instance, off the
-async threads, and after a failure again at the next try. All it writes:
+async threads, and after a failure again at the next try. It looks for everything
+that can be in the way first, so a home that is refused is as it was. All it
+writes:
 
 - the two homes and eleven folders of the shared one, when they are missing;
 - in the account's home a link for each of these folders and for each other
   entry of the shared home. A link that leads elsewhere is replaced;
+- there too a link for `.sqlite-maintenance.lock`, even before the shared home has
+  one: Codex opens it with `create`, which makes the file through the link
+  (`codex-rs/state/src/runtime/reclamation.rs`, 0.160 to 0.180, read, not run);
 - in the account's home it takes away links (never files) named like a cache of
   models, `auth.lock` or a database.
 
+The log keeps where a link led that was taken away or replaced.
+
 It differs from upstream where upstream removes something real or could:
 
-- Codex may have made `mcp-oauth-locks`, `thread-writer-locks` or
-  `.sqlite-maintenance.lock` in the account's home before the links were there.
-  Upstream deletes and links them (the second only when it holds no lock). talia
-  leaves them and logs a warning, so such an account does not share these locks
-  until T3 Code or the user has removed them.
+- When something shared leads into the account's home (the two homes were set the
+  wrong way round once), the links back would lose what the user had linked.
+  Refused; upstream makes a loop of links.
+- Upstream writes until it meets what is in the way; talia writes nothing then.
+- Codex may have made locks in the account's home before the links were there.
+  Upstream deletes and links them (`thread-writer-locks` only when it holds no
+  lock). talia never deletes them. With `thread-writer-locks` of its own the
+  account is refused, as two accounts could write one thread. With
+  `mcp-oauth-locks` or `.sqlite-maintenance.lock` it runs, its status is a warning
+  that names them and says what to do, and every check looks again.
+  Codex keeps the last one beside the databases, not in `CODEX_HOME`, so with
+  `CODEX_SQLITE_HOME` set it is the shared one anyway and the warning is only
+  about a `codex` that runs in that home without the variable. The web app does
+  not offer the models of an account with a warning unless it is signed in.
 - Two names of one folder are refused; upstream compares only the names.
 - A home of a disabled instance is not touched.
 
@@ -52,7 +68,9 @@ with signing in.
 Codex lets one app-server write to a thread, for as long as it is loaded there
 (`thread-writer-locks`, which the homes share). So the first account lets go of a
 thread before the second resumes it: `session/unload.rs`. Threads that are idle
-for long are unloaded the same way. Archiving the threads of finished tasks in
+for long are unloaded the same way. When Codex refuses `thread/unsubscribe` and
+then says `notSubscribed`, the handoff waits for the ten seconds of the session
+manager, as upstream's does. Archiving the threads of finished tasks in
 Codex (`archive`) is missing; they are only unloaded.
 
 `talia-terminal` gives a terminal of such an account the same two variables.
@@ -66,8 +84,9 @@ Codex (`archive`) is missing; they are only unloaded.
   that Codex sends these lines.
 - `src/home_tests.rs`: homes, arguments and errors, compared with what upstream's
   functions make of the same files (`tests/oracle/home.mjs`), and that nothing
-  real is ever gone. `parity/run 30-codex-account`: a thread goes from one
-  account to the other (the scripted codex keeps the writer locks). Its order of
+  real is ever gone. `tests/it`: `codex` played over pipes, for a thread that goes
+  to another account and back, and for the status. `parity/run
+  30-codex-account`: the same way there and back with both servers (the scripted codex keeps the writer locks). Its order of
   events varies by chance in two places, which the scenario names.
 - `src/oracle_tests.rs`: what approvals say, answers, permissions, the default
   effort. `tests/oracle/regenerate.sh` records them from upstream's functions.

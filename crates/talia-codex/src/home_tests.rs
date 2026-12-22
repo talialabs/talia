@@ -69,7 +69,9 @@ fn an_accounts_home_is_what_upstream_makes_of_it() {
         for _again in 0..2 {
             let error = layout.prepare().err().map(|error| error.to_string());
             if REFUSED.contains(&name) {
-                assert!(error.unwrap().contains(&path("own/thread-writer-locks")));
+                let own = path("own/thread-writer-locks");
+                let words = format!("thread locks of its own in '{own}'");
+                assert!(error.unwrap().contains(&words), "{name}");
             } else {
                 assert_eq!(json!(error), case["error"], "{name}");
                 if error.is_none() {
