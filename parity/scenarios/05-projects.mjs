@@ -20,6 +20,8 @@ export default {
       projectId,
       title: "Renamed project",
     });
+    // Told after the answer: on a busy machine the stream could be closed before it.
+    await shell.waitFor((item) => JSON.stringify(item).includes("Renamed project"), "the new name");
     await t.mutateProject("the same folder again", {
       type: "project.create",
       commandId: t.id("create-again"),

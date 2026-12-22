@@ -1,0 +1,298 @@
+//! A thread as rows: what a turn did is folded away once the turn is over, as in upstream's
+//! `MessagesTimeline.logic.ts`.
+
+use std::collections::HashSet;
+use std::sync::Arc;
+
+use crate::thread::{Item, Kind, Older, RunStatus, RunTimes, ThreadView};
+use crate::time::{Millis, duration};
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Row {
+    /// Older turns can be loaded, are under way, or failed to load.
+    Older(Older),
+    Item(Arc<Item>),
+    /// The work of a turn that is over.
+    Fold {
+        key: String,
+        label: String,
+        open: bool,
+    },
+    /// A turn runs; since when.
+    Working(Option<Millis>),
+}
+
+impl Row {
+    /// The same for the same row in every list.
+    #[must_use]
+    pub fn key(&self) -> &str {
+        match self {
+            Self::Older(_) => "older",
+            Self::Item(item) => &item.id,
+            Self::Fold { key, .. } => key,
+            Self::Working(_) => "working",
+        }
+    }
+}
+
+/// `open` holds the keys of the folds the user has opened.
+#[must_use]
+#[expect(clippy::implicit_hasher, reason = "the app has one set")]
+pub fn rows(thread: &ThreadView, open: &HashSet<String>) -> Vec<Row> {
+    let mut rows = Vec::with_capacity(thread.items.len() + 2);
+    if thread.older != Older::None {
+        rows.push(Row::Older(thread.older));
+    }
+    let latest = thread
+        .runs
+        .iter()
+        .rfind(|run| run.status != RunStatus::Held);
+    // A segment is what follows one message of the user within one turn.
+    let mut items = &thread.items[..];
+    while let Some(first) = items.first() {
+        if matches!(first.kind, Kind::User { .. }) {
+            rows.push(Row::Item(Arc::clone(first)));
+            items = &items[1..];
+            continue;
+        }
+        let end = items
+            .iter()
+            .position(|item| item.run != first.run || matches!(item.kind, Kind::User { .. }));
+        let (segment, rest) = items.split_at(end.unwrap_or(items.len()));
+        items = rest;
+        let run = first.run.as_ref();
+        let run = run.and_then(|id| thread.runs.iter().rfind(|run| run.id == *id));
+        // The next segment of the same turn, if a word in between began it.
+        let goes_on = |item: &Item| item.run == first.run && first.run.is_some();
+        let continued = rows.iter().rev().any(|row| match row {
+            Row::Item(item) => goes_on(item) && !matches!(item.kind, Kind::User { .. }),
+            _ => false,
+        });
+        segment_rows(&mut rows, segment, run, latest, continued, open);
+    }
+    if let Some(run) = latest.filter(|run| run.status == RunStatus::Running) {
+        rows.push(Row::Working(run.started));
+    }
+    rows
+}
+
+fn segment_rows(
+    rows: &mut Vec<Row>,
+    segment: &[Arc<Item>],
+    run: Option<&RunTimes>,
+    latest: Option<&RunTimes>,
+    continued: bool,
+    open: &HashSet<String>,
+) {
+    let all = |rows: &mut Vec<Row>| rows.extend(segment.iter().cloned().map(Row::Item));
+    let is_latest = run.is_some() && run.map(|run| &run.id) == latest.map(|run| &run.id);
+    let is_over = run.is_none_or(|run| match run.status {
+        RunStatus::Completed => true,
+        // A stopped turn stays open until there is a newer one.
+        RunStatus::Interrupted | RunStatus::Failed => !is_latest,
+        _ => false,
+    });
+    let streams = segment.iter().any(|item| {
+        matches!(
+            item.kind,
+            Kind::Assistant {
+                streaming: true,
+                ..
+            }
+        )
+    });
+    if !is_over || streams {
+        return all(rows);
+    }
+    // The last thing said is the answer. What failed stays in sight.
+    let answer = segment
+        .iter()
+        .rposition(|item| matches!(item.kind, Kind::Assistant { .. }));
+    let hides = |index: usize| {
+        let work = !matches!(segment[index].kind, Kind::Error(_) | Kind::Plan { .. });
+        work && answer.is_none_or(|answer| index < answer)
+    };
+    if !(0..segment.len()).any(hides) {
+        return all(rows);
+    }
+    let key = format!("fold:{}", segment[0].id);
+    let is_open = open.contains(&key);
+    let label = fold_label(segment, run, continued);
+    rows.push(Row::Fold {
+        key,
+        label,
+        open: is_open,
+    });
+    for (index, item) in segment.iter().enumerate() {
+        if is_open || !hides(index) {
+            rows.push(Row::Item(Arc::clone(item)));
+        }
+    }
+}
+
+fn fold_label(segment: &[Arc<Item>], run: Option<&RunTimes>, continued: bool) -> String {
+    let from_items = || {
+        let start = segment.iter().filter_map(|item| item.started).min()?;
+        let end = segment.iter().filter_map(|item| item.completed).max()?;
+        Some(end - start)
+    };
+    let from_run = |run: &RunTimes| Some(run.completed? - run.started?);
+    let took = match run {
+        Some(run) if !continued => from_run(run).or_else(from_items),
+        _ => from_items(),
+    };
+    let stopped = run.is_some_and(|run| run.status == RunStatus::Interrupted);
+    let (verb, alone) = match (stopped, continued) {
+        (true, _) => ("You stopped after", "You stopped this response"),
+        (_, true) => ("Continued for", "Continued"),
+        _ => ("Worked for", "Worked"),
+    };
+    took.map_or_else(
+        || alone.to_owned(),
+        |took| format!("{verb} {}", duration(took)),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::thread::{Status, Tool, ToolKind};
+
+    fn item(id: &str, run: &str, kind: Kind) -> Arc<Item> {
+        Arc::new(Item {
+            id: id.into(),
+            run: Some(run.into()),
+            status: Status::Done,
+            started: Some(1_000),
+            completed: Some(3_000),
+            kind,
+        })
+    }
+
+    fn user(id: &str, run: &str) -> Arc<Item> {
+        let kind = Kind::User {
+            text: id.into(),
+            attachments: 0,
+        };
+        item(id, run, kind)
+    }
+
+    fn answer(id: &str, run: &str) -> Arc<Item> {
+        let kind = Kind::Assistant {
+            text: id.into(),
+            streaming: false,
+        };
+        item(id, run, kind)
+    }
+
+    fn tool(id: &str, run: &str) -> Arc<Item> {
+        let kind = Kind::Tool(Tool {
+            kind: ToolKind::Command,
+            title: "Ran command".into(),
+            subject: "ls".into(),
+            output: String::new(),
+            lines: None,
+            exit_code: Some(0),
+        });
+        item(id, run, kind)
+    }
+
+    fn thread(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> ThreadView {
+        ThreadView {
+            id: "t".into(),
+            items: items.into(),
+            runs: runs
+                .iter()
+                .map(|(id, status)| RunTimes {
+                    id: (*id).into(),
+                    status: *status,
+                    started: Some(0),
+                    completed: (*status != RunStatus::Running).then_some(1_600),
+                })
+                .collect(),
+            older: Older::None,
+            loaded: true,
+            problem: None,
+        }
+    }
+
+    fn shown(thread: &ThreadView, open: &[&str]) -> Vec<String> {
+        let open = open.iter().map(|key| (*key).to_owned()).collect();
+        rows(thread, &open)
+            .iter()
+            .map(|row| match row {
+                Row::Fold { label, .. } => label.clone(),
+                row => row.key().to_owned(),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_finished_turn_folds_all_but_its_answer() {
+        let items = vec![
+            user("ask", "a"),
+            answer("first words", "a"),
+            tool("tool", "a"),
+            answer("answer", "a"),
+            user("next", "b"),
+            answer("only an answer", "b"),
+        ];
+        let mut thread = thread(
+            items,
+            &[("a", RunStatus::Completed), ("b", RunStatus::Completed)],
+        );
+        assert_eq!(
+            shown(&thread, &[]),
+            ["ask", "Worked for 1.6s", "answer", "next", "only an answer"]
+        );
+        let open = shown(&thread, &["fold:first words"]);
+        assert_eq!(
+            open[1..5],
+            ["Worked for 1.6s", "first words", "tool", "answer"]
+        );
+
+        // A turn that still runs shows everything it does.
+        thread = self::thread(thread.items[..4].to_vec(), &[("a", RunStatus::Running)]);
+        assert_eq!(
+            shown(&thread, &[]),
+            ["ask", "first words", "tool", "answer", "working"]
+        );
+    }
+
+    #[test]
+    fn a_stopped_turn_folds_when_the_next_one_starts() {
+        let items = vec![user("ask", "a"), tool("tool", "a")];
+        let stopped = ("a", RunStatus::Interrupted);
+        let alone = thread(items.clone(), &[stopped]);
+        assert_eq!(shown(&alone, &[]), ["ask", "tool"]);
+        let next = thread(items, &[stopped, ("b", RunStatus::Running)]);
+        assert_eq!(
+            shown(&next, &[]),
+            ["ask", "You stopped after 1.6s", "working"]
+        );
+    }
+
+    #[test]
+    fn work_after_a_word_in_between_folds_by_itself() {
+        let items = vec![
+            user("ask", "a"),
+            tool("tool", "a"),
+            answer("so far", "a"),
+            user("also", "a"),
+            tool("more", "a"),
+            answer("answer", "a"),
+        ];
+        let thread = thread(items, &[("a", RunStatus::Completed)]);
+        assert_eq!(
+            shown(&thread, &[]),
+            [
+                "ask",
+                "Worked for 1.6s",
+                "so far",
+                "also",
+                "Continued for 2s",
+                "answer"
+            ]
+        );
+    }
+}

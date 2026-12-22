@@ -6,6 +6,7 @@ import { eventOf, openThread, sendMessage, turnEnds, watchThread } from "./share
 export default {
   title: "pair, one tool call, Stop, restart, read again",
   priority: 1,
+  racing: { "provider-session.updated": "written by the session's own writer beside the events of the turn that is stopped" },
   async run(t) {
     await t.signIn({ recorded: true });
     await t.connect();
