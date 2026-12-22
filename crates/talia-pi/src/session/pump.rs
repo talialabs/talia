@@ -310,6 +310,7 @@ impl Shared {
             "t3.settle_probe" => self.settle_probe(state, event).await,
             _ => {}
         }
+        self.time_wake_holds(state);
     }
 
     async fn agent_start(self: &Arc<Self>, state: &mut State, event: &Value) {
@@ -863,6 +864,19 @@ impl Shared {
         }
         let disposition = text(&event["data"], "disposition");
         let kind = prompt.as_ref().map(|it| it.kind);
+        // A wake runs without the turn's input, and an extension can answer a
+        // prompt itself.
+        if succeeded
+            && ours
+            && disposition != Some("handled")
+            && let Some(turn) = state.turn_mut()
+        {
+            turn.has_model_prompt = true;
+            let steer = prompt.as_ref().and_then(|it| it.steer.as_ref());
+            if let Some(steer) = turn.steers.iter().find(|it| Some(&it.message_id) == steer) {
+                turn.last_steer = Some(steer.clone());
+            }
+        }
         if succeeded
             && ours
             && disposition == Some("handled")
@@ -978,7 +992,7 @@ impl Shared {
     }
 
     /// Pi is gone.
-    async fn failed(&self, generation: u64, error: RpcError) {
+    async fn failed(self: &Arc<Self>, generation: u64, error: RpcError) {
         // A start or a switch of session that fails may replace this Pi.
         drop(self.lifecycle.lock().await);
         let mut activating = self.activating.subscribe();
@@ -991,12 +1005,14 @@ impl Shared {
         let idle = state.turn().is_none()
             && state.wake.is_none()
             && state.open_tools.is_empty()
+            && state.subagents.idle()
             && state.prompts.is_empty()
             && !state.compacting
             && state.awaiting.is_empty();
         state.closed = true;
         state.barrier = None;
         state.open_tools.clear();
+        state.subagents = Default::default();
         self.drop_wake(&mut state);
         let interrupted = state.turn().is_some_and(|turn| turn.interrupted);
         if let Some(turn) = state.turn_mut() {
