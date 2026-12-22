@@ -184,6 +184,12 @@ pub trait SettingsReader: Send + Sync {
     fn changes(&self) -> BoxStream<'static, ()> {
         Box::pin(futures_util::stream::pending())
     }
+    /// The settings as each change made them, for a switch that must be seen
+    /// though the next change has already turned it back. The default never
+    /// tells.
+    fn values(&self) -> BoxStream<'static, Arc<ServerSettings>> {
+        Box::pin(futures_util::stream::pending())
+    }
 }
 
 /// `remoteSshDeviceHosts` over the `deviceHosts` a client saves: an SSH host

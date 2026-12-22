@@ -4227,6 +4227,7 @@ dependencies = [
  "futures-util",
  "hyper",
  "hyper-util",
+ "nix 0.32.0",
  "regex",
  "rustix",
  "serde",
@@ -4300,6 +4301,7 @@ dependencies = [
  "talia-speech",
  "talia-storage",
  "talia-store",
+ "talia-tailscale",
  "talia-telemetry",
  "talia-terminal",
  "talia-themes",
@@ -4592,6 +4594,32 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+ "url",
+]
+
+[[package]]
+name = "talia-tailscale"
+version = "0.0.0"
+dependencies = [
+ "futures-util",
+ "http-body-util",
+ "hyper",
+ "hyper-rustls",
+ "hyper-util",
+ "regex",
+ "rustix",
+ "rustls",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-json",
+ "talia-prims",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "tracing-subscriber",
  "url",
 ]
 
