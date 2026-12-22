@@ -9,22 +9,33 @@ use talia_app::ServerOptions;
 use talia_store::StateDir;
 use tracing::Level;
 
-pub const DEFAULT_PORT: u16 = 3773;
+/// Not upstream's 3773: a talia beside an installed T3 Code would take the port
+/// that app starts on, and its clients would reach the wrong server.
+pub const DEFAULT_PORT: u16 = 4773;
+
+/// The data directory below the home, unless `--base-dir` names another.
+const DEFAULT_BASE_DIR: &str = ".talia";
+
+/// The folder with the web app beside the program, as `scripts/package.sh`
+/// lays it out.
+const WEB_FOLDER: &str = "web";
 
 /// Gives every client that shows this secret a session with all rights. For
 /// tests of the server before and without real sign-in; loopback only.
 pub const TEST_SESSION: &str = "TALIA_TEST_SESSION";
 
 pub const USAGE: &str = "\
-Usage: talia [start|serve] --base-dir <dir> [options] [cwd]
+Usage: talia [start|serve] [options] [cwd]
 
   start  (default) opens a browser; `serve` does not, and creates no project
 
-  --base-dir <dir>   data directory; state is stored under userdata
-  --port <port>      port to listen on (T3CODE_PORT). Default: 3773 or, when it
+  --base-dir <dir>   data directory; state is stored under userdata. Default:
+                     ~/.talia. T3CODE_HOME is not read and ~/.t3 not used
+  --port <port>      port to listen on (T3CODE_PORT). Default: 4773 or, when it
                      is taken, a free one; 0 always takes a free one
   --host <host>      address to listen on (T3CODE_HOST). Default: 127.0.0.1
-  --static-dir <dir> the built web app; without it only the API is served
+  --static-dir <dir> the built web app. Default: the folder `web` beside the
+                     program; without either only the API is served
   --no-browser       do not open a browser (T3CODE_NO_BROWSER)
   --auto-bootstrap-project-from-cwd
                      create a project for cwd when missing. On by default
@@ -70,6 +81,8 @@ pub struct Surroundings<'a> {
     pub env: &'a dyn Fn(&str) -> Option<String>,
     pub home: Option<PathBuf>,
     pub cwd: PathBuf,
+    /// The program's own file, links resolved.
+    pub program: Option<PathBuf>,
 }
 
 /// Options of upstream that would change what the server does and are not
@@ -260,20 +273,22 @@ pub fn parse(
         )));
     }
     // Upstream falls back to T3CODE_HOME and ~/.t3. A shell of an agent that
-    // T3 Code runs has the first set to the home of that live server, so while
-    // talia is unfinished the folder has to be named.
-    let base_dir = flags
-        .get("base-dir")
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .ok_or_else(|| {
-            UsageError(
-                "--base-dir is needed: talia is not ready to work on your existing data, so it \
-                 does not choose ~/.t3 by itself"
-                    .to_owned(),
-            )
-        })?;
-    let base_dir = path(base_dir)?;
+    // T3 Code runs has the first set to the home of that live server, and talia
+    // is not ready to work on the data of either.
+    let named = flags.get("base-dir").map(str::trim);
+    let base_dir = match (named.filter(|value| !value.is_empty()), &around.home) {
+        (Some(named), _) => path(named)?,
+        (None, Some(home)) if home.is_absolute() => home.join(DEFAULT_BASE_DIR),
+        (None, _) => {
+            return Err(UsageError(
+                "--base-dir is needed: there is no home directory to keep data in".to_owned(),
+            ));
+        }
+    };
+    let beside_program = || {
+        let folder = around.program.as_deref()?.parent()?.join(WEB_FOLDER);
+        folder.join("index.html").is_file().then_some(folder)
+    };
 
     let headless = flags.command.as_deref() == Some("serve");
     let switch = |option: &str, variable: &str, default: bool| match given(option, variable) {
@@ -305,7 +320,10 @@ pub fn parse(
                 Some(cwd) => path(cwd)?,
                 None => around.cwd.clone(),
             },
-            static_dir: flags.get("static-dir").map(path).transpose()?,
+            static_dir: match flags.get("static-dir") {
+                Some(named) => Some(path(named)?),
+                None => beside_program(),
+            },
             no_browser,
             auto_bootstrap_project_from_cwd,
         },
@@ -352,6 +370,7 @@ mod tests {
             },
             home: Some("/home/u".into()),
             cwd: "/work".into(),
+            program: None,
         };
         match parse(arguments.split_whitespace().map(OsString::from), &around) {
             Ok(Command::Run(options)) => Ok(*options),
@@ -372,6 +391,47 @@ mod tests {
         assert!(!options.server.no_browser);
         assert_eq!(read("--base-dir t", &env).unwrap().port, Port::Fixed(4000));
         assert_eq!(read("--base-dir t", &[]).unwrap().port, Port::Automatic);
+    }
+
+    #[test]
+    fn data_goes_below_the_home_and_never_to_a_live_server() {
+        // What an agent's shell says of the server it runs in.
+        let live = [("T3CODE_HOME", "/home/u/.t3")];
+        let options = read("", &live).unwrap();
+        assert_eq!(options.server.base_dir, Path::new("/home/u/.talia"));
+        let around = Surroundings {
+            env: &|_| None,
+            home: None,
+            cwd: "/work".into(),
+            program: None,
+        };
+        let error = parse([], &around).unwrap_err().to_string();
+        assert!(error.starts_with("--base-dir is needed"), "{error}");
+    }
+
+    #[test]
+    fn the_web_app_is_found_beside_the_program() {
+        let folder = tempfile::tempdir().unwrap();
+        let read = |arguments: &[&str]| {
+            let around = Surroundings {
+                env: &|_| None,
+                home: Some("/home/u".into()),
+                cwd: "/work".into(),
+                program: Some(folder.path().join("talia")),
+            };
+            match parse(arguments.iter().map(OsString::from), &around) {
+                Ok(Command::Run(options)) => options.server.static_dir,
+                other => panic!("{other:?}"),
+            }
+        };
+        assert_eq!(read(&[]), None);
+        let web = folder.path().join("web");
+        std::fs::create_dir(&web).unwrap();
+        assert_eq!(read(&[]), None);
+        std::fs::write(web.join("index.html"), "").unwrap();
+        assert_eq!(read(&[]), Some(web));
+        let named = read(&["--static-dir", "other"]);
+        assert_eq!(named, Some("/work/other".into()));
     }
 
     #[test]
@@ -396,13 +456,6 @@ mod tests {
 
     #[test]
     fn refusals() {
-        // The home of the live server an agent's shell points at.
-        let home = [("T3CODE_HOME", "/home/u/.t3")];
-        assert!(
-            read("", &home)
-                .unwrap_err()
-                .starts_with("--base-dir is needed")
-        );
         let error = |arguments: &str| read(arguments, &[]).unwrap_err();
         assert_eq!(error("--port"), "--port needs a value");
         assert_eq!(error("--base-dir t --port x"), "--port: x is not a port");
