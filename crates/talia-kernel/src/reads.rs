@@ -166,6 +166,25 @@ pub trait Reads: Send + Sync {
         Err(ReadError::NotBuilt("threads_with_unread_steers"))
     }
 
+    /// Child threads of delegated tasks whose result their parent does not have
+    /// though the run is over, oldest first
+    /// (`getRecoveryThreadIds("subagent-results")`).
+    async fn threads_with_unsent_results(&self) -> Result<Vec<ThreadId>, ReadError> {
+        Err(ReadError::NotBuilt("threads_with_unsent_results"))
+    }
+
+    /// Threads with a wake for delegated tasks that is out, oldest first
+    /// (`getRecoveryThreadIds("delegated-completions")`).
+    async fn threads_with_open_wakes(&self) -> Result<Vec<ThreadId>, ReadError> {
+        Err(ReadError::NotBuilt("threads_with_open_wakes"))
+    }
+
+    /// Whether a task of this child has no result yet, or its wake is not
+    /// settled (`hasPendingDelegatedCompletion`).
+    async fn owes_delegated_result(&self, _child_id: &ThreadId) -> Result<bool, ReadError> {
+        Err(ReadError::NotBuilt("owes_delegated_result"))
+    }
+
     /// One stored effect (`EffectOutbox.get`).
     async fn stored_effect(&self, _effect_id: &str) -> Result<Option<StoredEffect>, ReadError> {
         Err(ReadError::NotBuilt("stored_effect"))

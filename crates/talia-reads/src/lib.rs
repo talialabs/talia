@@ -175,6 +175,20 @@ impl Reads for SqlReads {
         self.read(recovery::threads_with_unread_steers).await
     }
 
+    async fn threads_with_unsent_results(&self) -> Result<Vec<ThreadId>, ReadError> {
+        self.read(recovery::threads_with_unsent_results).await
+    }
+
+    async fn threads_with_open_wakes(&self) -> Result<Vec<ThreadId>, ReadError> {
+        self.read(recovery::threads_with_open_wakes).await
+    }
+
+    async fn owes_delegated_result(&self, child_id: &ThreadId) -> Result<bool, ReadError> {
+        let child_id = child_id.clone();
+        self.read(move |conn| control::owes_delegated_result(conn, &child_id))
+            .await
+    }
+
     async fn stored_effect(&self, effect_id: &str) -> Result<Option<StoredEffect>, ReadError> {
         let effect_id = effect_id.to_owned();
         self.read(move |conn| control::stored_effect(conn, &effect_id))
