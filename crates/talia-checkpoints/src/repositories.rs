@@ -520,7 +520,15 @@ impl Checkpoints {
         last: u64,
         first_change: Option<u64>,
     ) -> talia_git::Result<()> {
-        let refs = self.ordinals(scope).await?;
+        let refs = match self.ordinals(scope).await {
+            Ok(refs) => refs,
+            Err(error) if error.is_cancelled() => return Err(error),
+            // The folder can be gone. What is not listed is not deleted either.
+            Err(error) => {
+                tracing::warn!(cwd = %scope.cwd, %error, "the snapshots of a repository cannot be read");
+                return Ok(());
+            }
+        };
         let snapshots =
             { refs.iter() }.filter(|(ordinal, name)| *ordinal >= last && !name.ends_with("-start"));
         match snapshots.min_by_key(|(ordinal, _)| *ordinal) {

@@ -14,7 +14,7 @@ use talia_model::*;
 
 use crate::repositories::Whereabouts;
 use crate::request::is_linked;
-use crate::restore::RestoreError;
+use crate::restore::{RestoreError, RestoreFailure};
 use crate::rollback::RollbackError;
 use crate::service::Checkpoints;
 
@@ -176,9 +176,11 @@ impl Folders {
     ) -> Result<Option<Unrestored>, RestoreError> {
         for (scope, first_change) in &self.later {
             let kept = checkpoints.keep_state(scope, self.ordinal, *first_change);
-            if let Err(error) = kept.await {
-                tracing::warn!(cwd = %scope.cwd, %error, "how a repository was before these turns is not kept");
-            }
+            kept.await.map_err(|error| RestoreError {
+                scope_id: scope.id.clone(),
+                checkpoint_id: derive::checkpoint(&scope.id, &self.ordinal.to_string()),
+                source: RestoreFailure::NotSaved(Box::new(error)),
+            })?;
         }
         let mut left = Vec::new();
         match &self.own {

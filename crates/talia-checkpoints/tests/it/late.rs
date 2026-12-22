@@ -266,6 +266,15 @@ async fn an_undo_keeps_the_snapshot_of_what_was_there_before_the_runs() {
     let of_run = [("2", "mine"), ("3", "3")].map(|(a, b)| (a.to_owned(), b.to_owned()));
     assert_eq!(thread.snapshots("late"), of_run);
 
+    // Without it nothing is undone.
+    let lock = "lock=.git/$(git for-each-ref --format='%(refname)' refs/t3 | head -1)
+        echo ${lock%/*}/1.lock > ../lock; touch $(cat ../lock)";
+    thread.place.sh("late", lock);
+    thread.undo(1, 3).await.unwrap_err();
+    assert_eq!(thread.file("repo/a.txt").lines().last(), Some("2"));
+    assert_eq!(thread.snapshots("late"), of_run);
+    thread.place.sh("late", "rm $(cat ../lock)");
+
     assert_eq!(thread.rewind(1, 3).await, ["late"]);
     assert_eq!(thread.file("late/file.txt"), "3\n");
     let mine = |ordinal: &str| [(ordinal.to_owned(), "mine".to_owned())];
