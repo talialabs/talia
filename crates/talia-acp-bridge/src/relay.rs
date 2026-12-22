@@ -289,6 +289,7 @@ where
             dispatch.line(String::from_utf8_lossy(&line).into_owned());
             // What is over is let go of.
             while dispatch.running.try_join_next().is_some() {}
+            dispatch.sessionless.retain(|_, task| !task.is_finished());
         }
         while dispatch.running.join_next().await.is_some() {}
     };
