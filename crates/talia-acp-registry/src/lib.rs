@@ -19,6 +19,7 @@ pub mod live;
 pub mod packages;
 pub mod refusal;
 pub mod rpc;
+pub mod sessions;
 pub mod settings;
 pub mod snapshot;
 pub mod spawner;

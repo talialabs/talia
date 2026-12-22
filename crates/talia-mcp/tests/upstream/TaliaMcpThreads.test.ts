@@ -62,6 +62,9 @@ import {
 } from "./TaliaMcpLinkedCalls.ts";
 import { environmentId, toolHandlerServices } from "./TaliaMcpServices.ts";
 import * as Workflows from "../workflows/Workflows.ts";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as ServerConfig from "../config.ts";
+import * as EnvironmentTheme from "../environmentTheme.ts";
 
 const instanceId = ProviderInstanceId.make("codex");
 const driver = ProviderDriverKind.make("codex");
@@ -1084,7 +1087,19 @@ const record = (
   seeded: ReadonlyArray<OrchestrationV2DomainEvent> = seed,
 ) =>
     Effect.gen(function* () {
-      const real = yield* Layer.build(services(settings));
+      const base = services(settings);
+      // The theme tools get upstream's own service, over a folder of its own.
+      const config = ServerConfig.layerTest(process.cwd(), { prefix: "talia-themes-" }).pipe(
+        Layer.provide(NodeServices.layer),
+      );
+      const themes = EnvironmentTheme.layer.pipe(
+        Layer.provideMerge(config),
+        Layer.provide(base),
+        Layer.provide(NodeServices.layer),
+      );
+      const real = yield* Layer.build(
+        file.startsWith("wire/theme-") ? Layer.mergeAll(base, themes) : base,
+      );
       const mocked = yield* Layer.build(toolHandlerServices);
       // The real services win over the mocks of the same kind.
       const context = Context.merge(mocked, real);
@@ -1197,6 +1212,9 @@ const record = (
       writeJson(file, {
         ...header(),
         environmentId,
+        ...(file.startsWith("wire/theme-")
+          ? { themesDir: Context.get(context, ServerConfig.ServerConfig).environmentThemesDir }
+          : {}),
         ...(caller.thread === undefined || caller.thread.threadId === "t-running"
           ? {}
           : { caller: caller.thread.threadId }),
@@ -1504,3 +1522,48 @@ for (const [name, level, linked, asked] of workflowCallers) {
     120_000,
   );
 }
+
+const themeSet = (label: string, args: Record<string, unknown>) =>
+  ({ tool: "t3_theme_set", label, arguments: args }) as const;
+const themeRead = (label: string, args: Record<string, unknown>) =>
+  ({ tool: "t3_theme_read", label, arguments: args }) as const;
+const deep = {
+  name: " Deep sea ",
+  appearance: "dark",
+  canvas: "#001122",
+  accent: "#36f",
+  css: ".x{color:red}",
+};
+const rows = {
+  top: ["title:wrap", "spacer", "time"],
+  middle: [],
+  bottom: ["projectIcon", "projectName", "environment:compact", "branch", "terminals"],
+  hidden: ["pullRequest", "issues", "agents", "subagents"],
+  keep: ["middle", "bottom"],
+};
+const themeCalls = [
+  themeRead("nothing published", {}),
+  themeSet("nothing to do", {}),
+  themeSet("a theme without an id", { theme: deep, appearance: "dark" }),
+  themeSet("a layout that lacks items", { sidebarRowLayout: { top: ["title"] } }),
+  themeSet("publish", { themeId: "deep-sea", theme: deep }),
+  themeRead("with its file", { themeId: "deep-sea" }),
+  themeSet("css that loads files", {
+    themeId: "deep-sea",
+    theme: { ...deep, css: "@import 'a.css';" },
+  }),
+  themeSet("no colors", { themeId: "bare", theme: { name: "Bare", appearance: "light" } }),
+  themeSet("a built-in name", { themeId: "ocean", theme: deep }),
+  themeSet("an unknown theme", { themeId: "nope" }),
+  themeSet("a built-in and a mode", { themeId: "ocean", appearance: "light" }),
+  themeRead("on the built-in", {}),
+  themeSet("the stock theme", { themeId: "t3-code" }),
+  themeSet("a mode", { appearance: "system" }),
+  themeSet("rows", { sidebarRowLayout: rows }),
+  themeRead("after them", {}),
+  themeSet("the stock rows", { sidebarRowLayout: {} }),
+  themeRead("the rows written out", {}),
+  themeRead("a theme that is not published", { themeId: "nope" }),
+];
+
+it.live("talia: themes", () => record("wire/theme-tools.json", {}, scope, themeCalls), 120_000);

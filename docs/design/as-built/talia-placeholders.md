@@ -14,9 +14,7 @@ not listed stay open and silent through `talia-app`.
 | Method | Built by | True with several Claude accounts, MCP servers, worktrees, a home? |
 | --- | --- | --- |
 | `agentSessions.import` | no task | Refuses, truly. No account's history is imported; T3 Code's threads come with `talia import`. |
-| `preview.reportProfiles` | no task | True: accepted and dropped. |
 | `server.getTraceDiagnostics` | no task | Says that no trace files are written. |
-| `server.searchAcpRegistry` | no task | Says that the registry is not built. |
 
 The trace diagnostics answer is registered by `talia-host`, the
 rest here. This crate also still registers `orchestration.subscribeShell`,

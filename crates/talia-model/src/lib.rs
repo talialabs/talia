@@ -12,7 +12,10 @@ mod event;
 mod projection;
 mod records;
 
-pub use command::{Command, InternalCommand, LinkRequestWake, RemoteOutcome, SubagentStopped};
+pub use command::{
+    Command, InternalCommand, LinkRequestWake, RemoteOutcome, SubagentStopped, WatchReading,
+    WatchWake,
+};
 pub use event::{Event, EventBody, EventDraft, StoredEvent};
 pub use projection::{RecordField, ThreadRecords};
 pub use records::*;

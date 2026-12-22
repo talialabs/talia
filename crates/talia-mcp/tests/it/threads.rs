@@ -310,6 +310,7 @@ impl Feature for Stack {
         }));
         CmdDelegation.register(app);
         talia_cmd_control::CmdControl.register(app);
+        talia_themes::ThemesFeature.register(app);
         talia_search::SearchFeature.register(app);
         // Who reads the members of a thread group.
         app.provides::<dyn SessionCheck>(Arc::new(NoClients));
@@ -478,6 +479,13 @@ async fn replay(name: &str, settings: Value) -> Replay {
                     &launch_id(&namespace, key),
                     &launch_id("namespace-talia", key),
                 ),
+                None => text,
+            };
+            let text = match recorded["themesDir"].as_str() {
+                Some(upstream) => {
+                    let themes = directory.path().join("themes");
+                    text.replace(themes.to_str().unwrap(), upstream)
+                }
                 None => text,
             };
             let encoded = talia_prims::js::encode_uri_component(&namespace).unwrap();
@@ -699,4 +707,9 @@ fn said(answer: &Value) -> Value {
         *sequence = json!("a sequence");
     }
     json!({ "isError": answer["result"]["isError"], "text": text })
+}
+
+#[tokio::test]
+async fn the_theme_tools_answer_as_upstreams_do() {
+    replay("wire/theme-tools.json", json!({})).await;
 }
