@@ -254,12 +254,15 @@ try:
     talia("service", "restart")
     said = talia("service", "install", "--base-dir", data, "--port", str(PORT + 1))
     check("install again changes the port", f"Changed port: {PORT + 1} (was {PORT})." in said.stdout, said)
-    named = re.search("Sign in a browser: +(.*)", said.stdout)[1]
-    said = run(["/bin/sh", "-c", named], env={"HOME": home, "PATH": os.environ["PATH"]}, cwd=top)
-    check("the command it names prints a link", f"Pairing URL: http://127.0.0.1:{PORT + 1}/pair#token=" in said.stdout, said)
+    # With the sign-in that everybody has: the test session is for loopback only.
+    with open(f"{data}/service.env", "w") as file:
+        file.write(environment.replace(f"TALIA_TEST_SESSION={SECRET}\n", ""))
     said = talia("service", "install", "--base-dir", data, "--port", str(PORT + 1), "--lan")
     print(said.stdout, flush=True)
     check("--lan says who can reach it", said.returncode == 0 and "Warning: talia serves your local networks" in said.stdout, said)
+    named = re.search("Sign in a browser: +(.*)", said.stdout)[1]
+    said = run(["/bin/sh", "-c", named], env={"HOME": home, "PATH": os.environ["PATH"]}, cwd=top)
+    check("the command it names prints a link", re.search(f"Pairing URL: http://[0-9.]+:{PORT + 1}/pair#token=", said.stdout), said)
 
     with open(f"{units}/{UNIT}") as file:
         check("no secret in the unit", SECRET not in file.read())
