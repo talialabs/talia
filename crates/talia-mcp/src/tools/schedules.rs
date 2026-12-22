@@ -21,9 +21,10 @@ use unicode_segmentation::UnicodeSegmentation;
 
 use super::access::{Calling, Services, id_argument, text, unavailable};
 use super::output;
+use super::routed::{Check, FULL_ACCESS, add_routed};
 use super::threads::links;
 use crate::caller::Caller;
-use crate::tool::{Tool, ToolCall, ToolError, ToolOutput, add_tool};
+use crate::tool::{Tool, ToolCall, ToolError, ToolOutput};
 
 /// The longest title made from a prompt, in UTF-16 units.
 const TITLE_LIMIT: usize = 80;
@@ -58,7 +59,12 @@ pub(super) fn register(app: &mut Registry, services: &Arc<Services>) {
             git: Arc::clone(&git),
             which,
         };
-        add_tool(app, name, tool);
+        let check = match which {
+            Which::List => Check::Reads,
+            Which::Save | Which::Delete => Check::Writes,
+            Which::RunNow => Check::Environment,
+        };
+        add_routed(app, services, name, check, tool);
     }
 }
 
@@ -87,29 +93,20 @@ fn runtime_rank(mode: &str) -> u8 {
     }
 }
 
+fn foreign_bind(calling: &Calling) -> ToolError {
+    invalid(match &calling.shell {
+        None => "bindToCurrentThread needs an agent running inside a T3 thread.",
+        Some(_) => {
+            "bindToCurrentThread binds to this thread, which belongs to a different project."
+        }
+    })
+}
+
 fn mode_of<T: serde::Serialize>(mode: &T) -> String {
     match serde_json::to_value(mode) {
         Ok(Value::String(name)) => name,
         _ => String::new(),
     }
-}
-
-/// `assertNotLinked`: work a linked environment started below full access
-/// may not do `what`.
-fn not_linked(calling: &Calling, what: &str) -> Result<(), ToolError> {
-    let Some(origin) = calling.shell.get("linkOrigin").filter(|it| it.is_object()) else {
-        return Ok(());
-    };
-    if text(origin, "access") == Some("full-access") || origin["adopted"] == true {
-        return Ok(());
-    }
-    let label = text(origin, "label").unwrap_or_default();
-    Err(refused(
-        "capability_denied",
-        format!(
-            "This work was started from {label} through a linked environment, so it cannot {what}. A link paired with full access is not limited this way."
-        ),
-    ))
 }
 
 /// The service's own check of the capability, which says it in other words
@@ -263,6 +260,25 @@ fn summary(task: &Value, may_run: bool) -> Value {
 impl ScheduleTool {
     fn tasks(&self) -> Result<&Arc<dyn ScheduledTaskTools>, ToolError> {
         self.tasks.get().ok_or_else(|| unavailable("no schedules"))
+    }
+
+    /// What a caller without a thread schedules with
+    /// (`projectDefaultModelSelection`).
+    fn default_selection(&self, project: &str) -> Result<Value, ToolError> {
+        let settings = self.services.settings.get();
+        let settings = settings.map(|settings| settings.current());
+        let found = settings.and_then(|settings| {
+            let own = settings.project_settings_overrides.get(project);
+            own.and_then(|own| own.default_model_selection.clone())
+                .unwrap_or_else(|| settings.default_model_selection.clone())
+        });
+        let found = found.ok_or_else(|| {
+            let message = format!(
+                "Project {project} has no default model, so this caller cannot pick one for it."
+            );
+            refused("invalid_request", message)
+        })?;
+        Ok(json!(found))
     }
 
     /// `orchestratingCaller`.
@@ -437,7 +453,7 @@ impl ScheduleTool {
         args: &Map<String, Value>,
     ) -> Result<Value, ToolError> {
         let calling = self.services.acting_caller(caller).await?;
-        not_linked(&calling, "schedule tasks in this environment")?;
+        calling.not_linked("schedule tasks in this environment")?;
         let prompt = id_argument(args, "prompt");
         let (Some(prompt), Some(schedule)) = (prompt, args.get("schedule")) else {
             return Err(invalid(
@@ -445,17 +461,18 @@ impl ScheduleTool {
             ));
         };
         may_orchestrate(caller)?;
-        let shell = &calling.shell;
-        let own_project = text(shell, "projectId").unwrap_or_default();
-        let project = id_argument(args, "projectId").unwrap_or(own_project);
+        let own_project = calling.own("projectId");
+        let project = calling.project(id_argument(args, "projectId"))?;
         self.project_folder(project).await?;
         let asked = args.get("bindToCurrentThread").and_then(Value::as_bool);
-        let bind = asked.unwrap_or(project == own_project);
-        if bind && project != own_project {
-            return Err(invalid(
-                "bindToCurrentThread binds to this thread, which belongs to a different project.",
-            ));
+        let bind = asked.unwrap_or(Some(project) == own_project);
+        if bind && Some(project) != own_project {
+            return Err(foreign_bind(&calling));
         }
+        let selection = match &calling.shell {
+            Some(shell) => shell["modelSelection"].clone(),
+            None => self.default_selection(project)?,
+        };
         let title = id_argument(args, "title").and_then(first_line);
         let title = match title {
             Some(title) => title.to_owned(),
@@ -476,10 +493,10 @@ impl ScheduleTool {
             "enabled": args.get("enabled").and_then(Value::as_bool).unwrap_or(true),
             "schedule": schedule,
             "projectId": project,
-            "threadId": if bind { shell["id"].clone() } else { Value::Null },
+            "threadId": if bind { json!(calling.own("id")) } else { Value::Null },
             "threadMode": mode,
             "workspaceStrategy": self.workspace(bind, project).await?,
-            "modelSelection": shell["modelSelection"],
+            "modelSelection": selection,
             "runtimeMode": mode_of(&calling.runtime_mode),
             "interactionMode": mode_of(&calling.interaction_mode),
             "createdBy": "agent",
@@ -490,7 +507,7 @@ impl ScheduleTool {
         }
         if let Some(key) = id_argument(args, "clientRequestId") {
             let part = |text: &str| js::encode_uri_component(text).map_err(unavailable);
-            let namespace = part(&caller.grant.credential_id)?;
+            let namespace = part(caller.namespace())?;
             let command = format!("command:mcp:{namespace}:schedule-task:{}", part(key)?);
             let replayed = format!("scheduled-task:{command}");
             input["commandId"] = command.into();
@@ -516,16 +533,13 @@ impl ScheduleTool {
         args: &Map<String, Value>,
     ) -> Result<Value, ToolError> {
         let calling = self.orchestrating(caller).await?;
-        not_linked(&calling, "change this environment's scheduled tasks")?;
+        calling.not_linked("change this environment's scheduled tasks")?;
         let existing = self.load(&calling, id).await?;
-        let shell = &calling.shell;
         let project = text(&existing, "projectId").unwrap_or_default();
         let bind = args.get("bindToCurrentThread").and_then(Value::as_bool);
         let fresh = args.get("freshSession").and_then(Value::as_bool);
-        if bind == Some(true) && Some(project) != text(shell, "projectId") {
-            return Err(invalid(
-                "bindToCurrentThread binds to this thread, which belongs to a different project.",
-            ));
+        if bind == Some(true) && Some(project) != calling.own("projectId") {
+            return Err(foreign_bind(&calling));
         }
         let was_bound = !existing["threadId"].is_null();
         if bind == Some(false) && fresh == Some(true) && was_bound {
@@ -535,7 +549,7 @@ impl ScheduleTool {
         }
         let thread = match bind {
             None => existing["threadId"].clone(),
-            Some(true) => shell["id"].clone(),
+            Some(true) => json!(calling.own("id")),
             Some(false) => Value::Null,
         };
         let workspace = if thread.is_null() != was_bound {
@@ -588,15 +602,13 @@ impl ScheduleTool {
     ) -> Result<Value, ToolError> {
         may_orchestrate(caller)?;
         let calling = self.services.load_caller(caller).await?;
-        let project = id_argument(args, "projectId")
-            .or_else(|| text(&calling.shell, "projectId"))
-            .unwrap_or_default();
+        let project = id_argument(args, "projectId").or_else(|| calling.own("projectId"));
         let only = id_argument(args, "scheduledTaskId");
         let tasks = self.tasks()?.list_tasks().await;
         let tasks = tasks.map_err(|message| could_not("list scheduled tasks", &message))?;
         let tasks: Vec<Value> = tasks
             .iter()
-            .filter(|task| task["projectId"] == project)
+            .filter(|task| project.is_none_or(|project| task["projectId"] == project))
             .filter(|task| only.is_none_or(|id| task["id"] == id))
             .map(|task| {
                 let mut summary = summary(task, false);
@@ -617,7 +629,7 @@ impl ScheduleTool {
         args: &Map<String, Value>,
     ) -> Result<Value, ToolError> {
         let calling = self.orchestrating(caller).await?;
-        not_linked(&calling, "change this environment's scheduled tasks")?;
+        calling.not_linked("change this environment's scheduled tasks")?;
         let id = id_argument(args, "scheduledTaskId").unwrap_or_default();
         self.load(&calling, id).await?;
         let deleted = self.tasks()?.delete_task(id).await;
@@ -632,15 +644,8 @@ impl ScheduleTool {
     ) -> Result<Value, ToolError> {
         const WHAT: &str = "change projects or environment settings";
         let calling = self.orchestrating(caller).await?;
-        not_linked(&calling, WHAT)?;
-        let full = mode_of(&calling.runtime_mode) == "full-access"
-            && mode_of(&calling.interaction_mode) == "default";
-        if !full {
-            return Err(refused(
-                "capability_denied",
-                "Changing projects or environment settings needs a live full-access/default calling thread or a full-access client.",
-            ));
-        }
+        calling.not_linked(WHAT)?;
+        calling.full_access(FULL_ACCESS, WHAT)?;
         let id = id_argument(args, "taskId").unwrap_or_default();
         let tasks = self.tasks()?;
         let listed = tasks.list_tasks().await.map_err(unavailable)?;
@@ -681,7 +686,6 @@ impl Tool for ScheduleTool {
             *schedule = decoded_schedule(schedule)?;
         }
         let args = &args;
-        self.services.only_here(args).await?;
         let (name, result) = match self.which {
             Which::Save => ("schedule_task", self.save(caller, args).await),
             Which::List => ("list_scheduled_tasks", self.list(caller, args).await),

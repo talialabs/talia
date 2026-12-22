@@ -37,6 +37,8 @@ pub(crate) struct ServerFields {
     pub sender_thread_id: Option<talia_model::ThreadId>,
     /// The tool switches the new thread starts with.
     pub tool_overrides: Option<serde_json::Value>,
+    /// What a launch for a linked environment stores.
+    pub link: talia_kernel::LinkedLaunch,
     /// Whether the title is one somebody chose, which no model replaces.
     pub title_renamed: bool,
 }

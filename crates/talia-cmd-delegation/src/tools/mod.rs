@@ -6,7 +6,7 @@ use async_trait::async_trait;
 use serde_json::{Map, Value};
 use talia_kernel::{
     AgentCaller, AgentToolFailure, Cause, CreatedThread, CreatedThreadTarget, DelegatedTasks,
-    DispatchError, DispatchOptions, Dispatched, RecordFilter,
+    DelegatedWork, DispatchError, DispatchOptions, Dispatched, RecordFilter,
 };
 use talia_model::*;
 use talia_prims::ids;
@@ -98,14 +98,14 @@ impl DelegatedTasks for Delegation {
         thread_id: &ThreadId,
         run: &Run,
         anchor: Option<&Run>,
-    ) -> Result<Option<Run>, Cause> {
+    ) -> Result<DelegatedWork, Cause> {
         let result = self.work_result_of(thread_id, run, anchor).await;
         result.map_err(talia_kernel::cause)
     }
 
     async fn capabilities(
         &self,
-        caller: &Thread,
+        caller: Option<&Thread>,
         runtime_mode: RuntimeMode,
         interaction_mode: ProviderInteractionMode,
         arguments: Map<String, Value>,
@@ -116,7 +116,7 @@ impl DelegatedTasks for Delegation {
 
     async fn launch_selection(
         &self,
-        caller: &Thread,
+        caller: Option<&Thread>,
         caller_runtime_mode: RuntimeMode,
         requested: ModelSelection,
     ) -> Result<ModelSelection, AgentToolFailure> {

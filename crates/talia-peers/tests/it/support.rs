@@ -150,6 +150,9 @@ impl Feature for Surroundings {
             )
         });
         app.http(Method::GET, "/.well-known/t3/environment", handler);
+        // What `talia-mcp` keeps, and says so.
+        app.slot::<EnvironmentCapabilities>()
+            .announce(&["mcpModeLimitHeader", "linkFence"]);
     }
 }
 

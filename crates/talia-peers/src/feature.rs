@@ -166,13 +166,11 @@ impl Feature for PeersFeature {
                 Ok(())
             }
         });
-        // `/mcp` gives a link nothing yet, so its limits hold and its work
-        // cannot leave the link.
+        // `mcpModeLimitHeader` and `linkFence`, without which no upstream server
+        // links here, are announced by `talia-mcp`, which keeps them.
         app.slot::<EnvironmentCapabilities>().announce(&[
             "peerLinks",
             "peerLinkPairingCodes",
-            "mcpModeLimitHeader",
-            "linkFence",
             "linkClientPairing",
             "linkPairingForLink",
         ]);

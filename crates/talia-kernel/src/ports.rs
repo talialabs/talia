@@ -1013,6 +1013,16 @@ pub struct AgentToolFailure {
     pub message: String,
 }
 
+/// How far the work that followed from a run is (`delegatedWorkResult`).
+#[derive(Clone, Debug, Default)]
+pub struct DelegatedWork {
+    /// The run whose reply answers once all of it has settled, and `None`
+    /// while some is open.
+    pub result: Option<Run>,
+    /// The runs that belong to it.
+    pub runs: Vec<Run>,
+}
+
 /// The tasks an agent hands to others (`delegateTask`, `taskStatus` and
 /// `cancelTask` of `OrchestratorMcpService.ts`). Always `wants`: without it
 /// agents are not offered these tools. `talia-mcp` calls it.
@@ -1023,8 +1033,7 @@ pub struct AgentToolFailure {
 /// any order. A call is dropped when the agent gives up on it.
 #[async_trait]
 pub trait DelegatedTasks: Send + Sync {
-    /// The run whose reply answers for `run` once all the work it led to has
-    /// settled, and `None` while some is open (`delegatedWorkResult`).
+    /// The work `run` led to and the run whose reply answers for it.
     /// `anchor` is set for a wait that named a run: later messages then start
     /// work of their own.
     async fn work_result(
@@ -1032,7 +1041,7 @@ pub trait DelegatedTasks: Send + Sync {
         _thread_id: &ThreadId,
         _run: &Run,
         _anchor: Option<&Run>,
-    ) -> Result<Option<Run>, Cause> {
+    ) -> Result<DelegatedWork, Cause> {
         Err(crate::cause("delegated work cannot be followed here"))
     }
 
@@ -1057,9 +1066,10 @@ pub trait DelegatedTasks: Send + Sync {
 
     /// `orchestrator_capabilities`: the agents and models the thread
     /// `caller` may delegate to, under the modes it holds its own threads to.
+    /// A linked environment has no thread here.
     async fn capabilities(
         &self,
-        caller: &Thread,
+        caller: Option<&Thread>,
         runtime_mode: RuntimeMode,
         interaction_mode: ProviderInteractionMode,
         arguments: serde_json::Map<String, serde_json::Value>,
@@ -1090,7 +1100,7 @@ pub trait DelegatedTasks: Send + Sync {
     /// picked.
     async fn launch_selection(
         &self,
-        caller: &Thread,
+        caller: Option<&Thread>,
         caller_runtime_mode: RuntimeMode,
         requested: ModelSelection,
     ) -> Result<ModelSelection, AgentToolFailure> {
@@ -1100,6 +1110,94 @@ pub trait DelegatedTasks: Send + Sync {
             message: "The operation could not be completed.".to_owned(),
         })
     }
+}
+
+/// A call of one of the server's own tools that is to run in a linked
+/// environment (`PeerForwarding`).
+#[derive(Clone, Debug)]
+pub struct LinkedCall {
+    pub environment_id: String,
+    pub tool: String,
+    /// As the agent gave them, without `environmentId`.
+    pub arguments: serde_json::Map<String, serde_json::Value>,
+    /// The caller's own modes. The environment there allows no more than these,
+    /// and no more than the link.
+    pub runtime_mode: RuntimeMode,
+    pub interaction_mode: ProviderInteractionMode,
+    /// The thread here that calls: an `OrchestrationV2LinkedSender`.
+    pub sender: Option<serde_json::Value>,
+    /// What keeps the `clientRequestId`s of two callers apart there.
+    pub request_namespace: String,
+}
+
+/// A link of this environment to another.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LinkedEnvironment {
+    pub label: String,
+    /// The most that work there may do.
+    pub access: talia_contracts::AuthMcpClientAccess,
+}
+
+/// The other environments of the user that this one is linked to. Always
+/// `wants`: without it agents reach only this one. `talia-peers`.
+#[async_trait]
+pub trait LinkedEnvironments: Send + Sync {
+    /// Runs a tool there. Who may call was checked; what the call may do there
+    /// is checked there.
+    async fn call(&self, call: LinkedCall) -> Result<serde_json::Value, AgentToolFailure>;
+
+    /// The rows of `t3_environment_links`.
+    async fn list(&self) -> Result<Vec<serde_json::Value>, AgentToolFailure>;
+
+    /// The link to an environment, if there is one.
+    async fn find(&self, environment_id: &str) -> Option<LinkedEnvironment>;
+
+    /// Forgets a link. The answer has upstream's fields.
+    async fn unlink(&self, environment_id: &str) -> Result<serde_json::Value, AgentToolFailure>;
+
+    /// `t3_environment_link`: asks the user to link a machine, in a card of the
+    /// calling thread.
+    async fn ask_for_link(
+        &self,
+        caller: &AgentCaller,
+        arguments: serde_json::Map<String, serde_json::Value>,
+    ) -> Result<serde_json::Value, AgentToolFailure>;
+}
+
+/// The tasks agents here gave to threads in linked environments
+/// (`RemoteDelegation`). Always `wants`: without it no task leaves.
+/// `talia-peers`.
+#[async_trait]
+pub trait RemoteTasks: Send + Sync {
+    /// `delegate_task` with a `target.environmentId` that is not this one:
+    /// launches the thread there and records the task here.
+    async fn delegate(
+        &self,
+        caller: &AgentCaller,
+        arguments: &serde_json::Map<String, serde_json::Value>,
+    ) -> Result<NodeId, AgentToolFailure>;
+
+    /// A message to the thread of a finished task is a new task. Answers what
+    /// the send answered, with the task's id if it made one.
+    async fn follow_up(
+        &self,
+        thread_id: &ThreadId,
+        environment_id: &str,
+        arguments: &serde_json::Map<String, serde_json::Value>,
+        sent: serde_json::Value,
+    ) -> Result<serde_json::Value, AgentToolFailure>;
+
+    /// `task_cancel` of such a task.
+    async fn cancel(
+        &self,
+        caller: &AgentCaller,
+        task: &Subagent,
+        reason: Option<&str>,
+        client_request_id: Option<&str>,
+    ) -> Result<serde_json::Value, AgentToolFailure>;
+
+    /// The status of its run there. `None` if nobody there answers.
+    async fn run_status(&self, caller: &AgentCaller, task: &Subagent) -> Option<String>;
 }
 
 /// Ends the hold when dropped.
@@ -1572,10 +1670,25 @@ pub trait ServerLaunches: Send + Sync {
 #[derive(Debug, Clone)]
 pub struct AgentLaunch {
     pub input: talia_contracts::OrchestrationV2ThreadLaunchInput,
-    /// The thread whose agent asks.
-    pub sender_thread_id: ThreadId,
+    /// The thread whose agent asks. `None` when a linked environment does.
+    pub sender_thread_id: Option<ThreadId>,
     /// The caller's tool switches, which the new thread starts with.
     pub tool_overrides: Option<serde_json::Value>,
+    pub link: LinkedLaunch,
+}
+
+/// What a launch for a linked environment stores with the thread. The values
+/// are upstream's JSON.
+#[derive(Debug, Clone, Default)]
+pub struct LinkedLaunch {
+    /// The link the thread belongs to (`OrchestrationV2LinkOrigin`). Also set
+    /// for what the agent of such a thread launches.
+    pub origin: Option<serde_json::Value>,
+    /// The thread there that delegated it (`OrchestrationV2DelegatedFrom`).
+    pub delegated_from: Option<serde_json::Value>,
+    /// The thread there that wrote the first message
+    /// (`OrchestrationV2LinkedSender`).
+    pub sender: Option<serde_json::Value>,
 }
 
 /// Why an agent's launch made no thread.

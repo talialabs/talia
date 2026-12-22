@@ -7,6 +7,7 @@ mod capabilities;
 mod html;
 mod pending;
 mod pull_requests;
+mod routed;
 mod schedules;
 mod secret;
 mod tasks;
@@ -17,12 +18,16 @@ use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
 use talia_app::{Feature, Registry};
-use talia_kernel::{DelegatedTasks, Dispatcher, Reads, Sessions, SettingsReader, ThreadWorktrees};
+use talia_kernel::{
+    DelegatedTasks, Dispatcher, LinkedEnvironments, Reads, Sessions, SettingsReader,
+    ThreadWorktrees,
+};
 use talia_shell::ProjectShells;
 use tokio::sync::OnceCell;
 use tokio::sync::Semaphore;
 
 use self::access::Services;
+use self::routed::{Check, add_routed};
 use self::tasks::{Task, TaskTool};
 use self::worktrees::{Worktree, WorktreeTool};
 use crate::catalogue::DEFINITIONS;
@@ -47,6 +52,7 @@ impl Feature for AgentToolsFeature {
             dispatcher: app.wants::<dyn Dispatcher>(),
             settings: app.wants::<dyn SettingsReader>(),
             projects: app.wants::<dyn ProjectShells>(),
+            linked: app.wants::<dyn LinkedEnvironments>(),
             environment_id: OnceCell::new(),
             history: Semaphore::new(access::HISTORY_READS),
         });
@@ -55,6 +61,7 @@ impl Feature for AgentToolsFeature {
         schedules::register(app, &services);
         pull_requests::register(app, &services);
         pending::register(app, &services);
+        routed::register(app, &services);
 
         let tasks = app.wants::<dyn DelegatedTasks>();
         for (name, task) in [
@@ -74,11 +81,18 @@ impl Feature for AgentToolsFeature {
             services: Arc::clone(&services),
             delegated: tasks.clone(),
         };
-        add_tool(app, "orchestrator_capabilities", capabilities);
+        add_routed(
+            app,
+            &services,
+            "orchestrator_capabilities",
+            Check::Reads,
+            capabilities,
+        );
         let worktrees = app.wants::<dyn ThreadWorktrees>();
         for (name, tool) in [
             ("t3_worktree_handoff", Worktree::Handoff),
             ("t3_worktree_status", Worktree::Status),
+            // The others are about the worktree of the agent's own thread.
             ("t3_worktree_list", Worktree::List),
         ] {
             let tool = WorktreeTool {
@@ -86,7 +100,11 @@ impl Feature for AgentToolsFeature {
                 worktrees: worktrees.clone(),
                 tool,
             };
-            add_tool(app, name, tool);
+            if tool.tool == Worktree::List {
+                add_routed(app, &services, name, Check::Reads, tool);
+            } else {
+                add_tool(app, name, tool);
+            }
         }
 
         let background_wait = background::BackgroundWait {

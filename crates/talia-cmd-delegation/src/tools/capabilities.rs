@@ -164,7 +164,7 @@ fn favorite(provider: &Provider, model: &Model, settings: Option<&ServerSettings
 impl Delegation {
     pub(super) async fn capabilities_of(
         &self,
-        caller: &Thread,
+        caller: Option<&Thread>,
         runtime_mode: RuntimeMode,
         interaction_mode: ProviderInteractionMode,
         arguments: Map<String, Value>,
@@ -177,12 +177,13 @@ impl Delegation {
         let capable: HashSet<ProviderInstanceId> = adapters.list().await.into_iter().collect();
         let enabled = |instance: &ProviderInstanceId| {
             settings.is_none_or(|settings| {
-                let project = Some(caller.project_id.as_str());
-                rules::resolve_project_provider_instance_enabled(
-                    settings,
-                    project,
-                    instance.as_str(),
-                )
+                caller.is_none_or(|caller| {
+                    rules::resolve_project_provider_instance_enabled(
+                        settings,
+                        Some(caller.project_id.as_str()),
+                        instance.as_str(),
+                    )
+                })
             })
         };
         let mut providers = snapshots.current();
@@ -210,19 +211,19 @@ impl Delegation {
             .split_whitespace()
             .map(str::to_owned)
             .collect();
-        let inherited = &caller.model_selection;
+        let inherited = caller.map(|caller| &caller.model_selection);
         let described = providers
             .iter()
-            .find(|it| it.instance_id == inherited.instance_id)
+            .find(|it| inherited.is_some_and(|own| own.instance_id == it.instance_id))
             .and_then(|it| {
-                it.models
-                    .iter()
-                    .find(|model| model.slug.as_str() == inherited.model.as_str())
+                it.models.iter().find(|model| {
+                    inherited.is_some_and(|own| own.model.as_str() == model.slug.as_str())
+                })
             })
             .and_then(provider::options);
         let inherited_options: Vec<_> = inherited
-            .options
-            .iter()
+            .and_then(|inherited| inherited.options.as_ref())
+            .into_iter()
             .flat_map(|options| &options.0)
             .filter(|picked| {
                 described.is_none_or(|known| {
@@ -247,8 +248,10 @@ impl Delegation {
                     provider::constraints(&checked, capable.contains(&found.instance_id));
                 let pinned = |model: &Model| {
                     model.is_custom
-                        || (inherited.instance_id == found.instance_id
-                            && inherited.model.as_str() == model.slug.as_str())
+                        || inherited.is_some_and(|inherited| {
+                            inherited.instance_id == found.instance_id
+                                && inherited.model.as_str() == model.slug.as_str()
+                        })
                         || favorite(found, model, settings)
                 };
                 let shown = visible(found, settings);
@@ -292,9 +295,9 @@ impl Delegation {
             .collect();
 
         Ok(json!({
-            "parentThreadId": caller.id,
-            "inheritedProviderInstanceId": inherited.instance_id,
-            "inheritedModel": inherited.model,
+            "parentThreadId": caller.map(|caller| &caller.id),
+            "inheritedProviderInstanceId": inherited.map(|inherited| &inherited.instance_id),
+            "inheritedModel": inherited.map(|inherited| &inherited.model),
             "inheritedOptions": inherited_options,
             "runtimeMode": runtime_mode,
             "interactionMode": interaction_mode,
