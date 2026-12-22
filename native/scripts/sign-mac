@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Signs talia.app with a Developer ID, has Apple notarize it and packs it again:
+#
+#   native/scripts/sign-mac <talia.app> <identity> [keychain profile]
+#
+# Run it by hand, in a terminal on the Mac that holds the key: the key stays in its keychain, and
+# nothing of it goes to GitHub or into this repository.
+#
+#   identity          as `security find-identity -v -p codesigning` names it:
+#                     "Developer ID Application: <name> (<team>)", or its hash
+#   keychain profile  for notarytool, default `talia`. Made once with
+#                     `xcrun notarytool store-credentials talia --apple-id <id> --team-id <team>`
+#
+# `<talia.app>` is the one in the unpacked download (talia-mac-app-arm64/talia.app): the folder
+# around it, with its README and licences, is packed again into signed/talia-mac-app-arm64.zip
+# beside that folder. Any other talia.app is packed alone, into signed/talia.zip.
+#
+# The hardened runtime without any entitlement: the app is one program of compiled Rust that draws
+# with Metal and talks over the network. It loads no library of its own, compiles no code while it
+# runs, and asks for no camera, microphone or other program.
+set -euo pipefail
+[ $# = 2 ] || [ $# = 3 ] || { sed -n 2,21p "$0" >&2; exit 2; }
+[ "$(uname)" = Darwin ] || { echo "sign-mac: this needs a Mac" >&2; exit 2; }
+identity=$2
+profile=${3:-talia}
+[ -f "$1/Contents/Info.plist" ] || { echo "sign-mac: $1 is not an app" >&2; exit 2; }
+app=$(cd "$1" && pwd)
+folder=$(dirname "$app")
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+codesign --force --options runtime --timestamp --sign "$identity" "$app"
+codesign --verify --strict --verbose=2 "$app"
+codesign --display --verbose=2 "$app" 2>&1 | grep -E '^(Authority|TeamIdentifier|Timestamp|CodeDirectory)'
+
+ditto -c -k --keepParent "$app" "$work/notarize.zip"
+echo "sign-mac: waiting for Apple's notary service (some minutes)"
+xcrun notarytool submit "$work/notarize.zip" --keychain-profile "$profile" --wait | tee "$work/notary.log"
+# Not the exit code alone: a refused submission ends well in some versions of notarytool.
+if ! grep -q 'status: Accepted' "$work/notary.log"; then
+  id=$(sed -n 's/^ *id: //p' "$work/notary.log" | head -1)
+  echo "sign-mac: not accepted. Why: xcrun notarytool log $id --keychain-profile $profile" >&2
+  exit 1
+fi
+xcrun stapler staple "$app"
+xcrun stapler validate "$app"
+# What Gatekeeper says on the Mac of whoever downloads it.
+spctl -a -vv -t exec "$app"
+
+mkdir -p "$folder/../signed"
+if [ -f "$folder/README.md" ] && [ -f "$folder/VERSION" ]; then
+  zip=$(cd "$folder/../signed" && pwd)/talia-mac-app-arm64.zip
+  rm -f "$zip"
+  ditto -c -k --keepParent "$folder" "$zip"
+else
+  zip=$(cd "$folder/../signed" && pwd)/talia.zip
+  rm -f "$zip"
+  ditto -c -k --keepParent "$app" "$zip"
+fi
+shasum -a 256 "$zip"
+echo "sign-mac: done: $zip"
+if [ -f "$folder/VERSION" ]; then
+  version=$(sed -n 's/^release //p' "$folder/VERSION")
+  cat <<NEXT
+To publish it with version $version: attach this file to a draft release v$version
+(https://github.com/talialabs/talia/releases/new: tag v$version, "Save draft"), then run the
+Release workflow with publish=true for the same commit. It takes this file in place of its own.
+NEXT
+fi

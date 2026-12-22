@@ -3,19 +3,21 @@
 #
 #   assemble server <platform> <version> <source checkout> <package folder> <upstream licence> <out>
 #   assemble mac-app <platform> <version> <source checkout> <talia.app> <upstream licence> <out>
+#   assemble linux-app <platform> <version> <source checkout> <talia-native> <upstream licence> <out>
 #
 # <package folder> is what scripts/package.sh made. The result is <out>/talia-<platform>.tar.gz or,
-# for the app, .zip (which keeps what a Mac needs of a bundle); what is in it is also left in
+# for the Mac app, .zip (which keeps what a Mac needs of a bundle); what is in it is also left in
 # <out>/staging for the checks. The source checkout gives talia's licence and the crates.
 set -euo pipefail
 tools=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-[ $# = 7 ] || { sed -n 2,11p "$0" >&2; exit 2; }
+[ $# = 7 ] || { sed -n 2,12p "$0" >&2; exit 2; }
 kind=$1 platform=$2 version=$3 source=$4 built=$5 upstream=$6 out=$7
 case $platform in
   linux-x64) target=x86_64-unknown-linux-gnu; readme=linux; arch=x64 ;;
   linux-arm64) target=aarch64-unknown-linux-gnu; readme=linux; arch=arm64 ;;
   macos-arm64) target=aarch64-apple-darwin; readme=macos; arch=arm64 ;;
   mac-app-arm64) target=aarch64-apple-darwin; readme=mac-app; arch=arm64 ;;
+  desktop-linux-x64) target=x86_64-unknown-linux-gnu; readme=linux-app; arch=x64 ;;
   *) echo "assemble: unknown platform $platform" >&2; exit 2 ;;
 esac
 grep -q 'Copyright (c)' "$upstream" || { echo "assemble: no copyright line in $upstream" >&2; exit 1; }
@@ -34,10 +36,32 @@ case $kind in
   mac-app)
     mkdir "$folder"
     cp -R "$built" "$folder/talia.app"
+    printf 'talia %s\nrelease %s\n' "$commit" "$version" >"$folder/VERSION"
     "$tools/third-party" "$folder/THIRD-PARTY.txt" --workspace "$source/native" --package talia-native --target "$target" \
       --note "Rune's notices and the licences of its fonts and grammars are in talia.app/Contents/Resources."
     ;;
-  *) echo "assemble: server or mac-app, not $kind" >&2; exit 2 ;;
+  linux-app)
+    mkdir "$folder"
+    cp "$built" "$folder/talia-desktop"
+    cp "$source/assets/icon.svg" "$folder/talia-desktop.svg"
+    cp "$tools/talia-desktop.desktop" "$folder/"
+    printf 'talia %s\nrelease %s\n' "$commit" "$version" >"$folder/VERSION"
+    # Rune's licence and notices and those of the fonts it brings, as native/scripts/mac-app has them.
+    rune=$(cd "$source/native" && cargo metadata --format-version 1 --locked |
+      python3 -c 'import json, os, sys
+for package in json.load(sys.stdin)["packages"]:
+    if package["name"] in ("rune-ui-kit-core", "rune-kit-core"):
+        print(os.path.dirname(os.path.dirname(os.path.dirname(package["manifest_path"]))))')
+    cp "$rune/LICENSE" "$folder/LICENSE-rune"
+    cp "$rune/THIRD_PARTY_NOTICES.md" "$folder/"
+    (cd "$rune/crates" && find rune*/assets rune-highlights/vendor -type f \
+      \( -iname '*licen*' -o -iname '*ofl*' -o -iname '*notice*' -o -iname '*copying*' \) |
+      sort | while read -r file; do printf '\n==== %s ====\n\n' "$file"; cat "$file"; done) \
+      >"$folder/LICENSES-fonts-and-grammars.txt"
+    "$tools/third-party" "$folder/THIRD-PARTY.txt" --workspace "$source/native" --package talia-native --target "$target" \
+      --note "Rune's notices and the licences of its fonts and grammars are in LICENSE-rune, THIRD_PARTY_NOTICES.md and LICENSES-fonts-and-grammars.txt."
+    ;;
+  *) echo "assemble: server, mac-app or linux-app, not $kind" >&2; exit 2 ;;
 esac
 cp "$source/LICENSE" "$folder/LICENSE"
 cp "$upstream" "$folder/LICENSE-upstream"

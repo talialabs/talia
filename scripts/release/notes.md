@@ -17,4 +17,8 @@ talia is a server written in Rust for the web app of T3 Code (pingdotgg/t3code, 
 **Downloads** (each has a README; checksums are in SHA256SUMS)
 - Linux x64 and arm64: the server. glibc 2.35 or newer.
 - macOS, Apple silicon: the server. Less tried than on Linux, and unsigned.
-- Mac app, Apple silicon, macOS 13 or newer: a window onto a talia server. Early and unsigned.
+- Mac app (Apple silicon, macOS 13 or newer) and Linux desktop app (x64): a window onto a talia server. Early.
+- @MAC_APP@
+
+**Check a download:** `sha256sum -c SHA256SUMS --ignore-missing`, and for where it was built
+`gh attestation verify <file> --repo talialabs/talia` (not for a Mac app signed by Apple).
