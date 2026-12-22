@@ -410,3 +410,19 @@ async fn decides_as_upstream_does() {
         wrong.join("\n")
     );
 }
+
+#[tokio::test]
+async fn no_provider_is_switched_while_the_thread_rewinds() {
+    use std::error::Error as _;
+    // The switch upstream allows of a finished thread, once it rewinds.
+    let answer = include_str!("../expected/switch-finished.json");
+    let mut answer: Value = serde_json::from_str(answer).unwrap();
+    let thread = &mut answer["before"]["threads"]["thread:example"]["thread"];
+    thread["rollbackRequestId"] = json!("command:rewind");
+    let decided = decide("switch-finished", &answer, false).await;
+    let refusal = decided.result.unwrap_err();
+    assert_eq!(
+        refusal.source().unwrap().to_string(),
+        "Wait for the thread to finish rewinding before changing providers."
+    );
+}
