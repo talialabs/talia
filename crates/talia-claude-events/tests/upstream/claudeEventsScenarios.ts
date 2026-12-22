@@ -9,6 +9,7 @@
 //   { interrupt: true }                 the user stops the turn
 //   { steer: text, requeuedIfUnread? }  a message into the running turn
 //   { permission: {toolName, toolInput, toolUseID} }  Claude asks canUseTool
+//   { stop: [job] }                     the Stop hook lists the scheduled jobs
 //   { exit: null | text }               stdout ends, or the run fails
 export interface Scenario {
   readonly name: string;
@@ -170,6 +171,8 @@ const inSession = (session: string, step: { message: Record<string, unknown> }) 
   message: { ...step.message, session_id: session },
 });
 const wait = (advance: number) => ({ advance });
+/** When the recorder's clock starts. */
+const START = Date.UTC(2026, 0, 2, 3, 4, 5);
 const begin = (prompt = "Do it", index = 0) => [
   { turn: prompt },
   wait(5),
@@ -251,6 +254,15 @@ const agentInBackground = (task: string, tool: string) => [
 ];
 const origin = (more: Record<string, unknown> = {}) => ({ origin: { kind: "task-notification", ...more } });
 const nothing = () => result({ num_turns: 0, result: "", ...origin() });
+
+// A wakeup Claude schedules `seconds` after the recording starts.
+const wakeup = (tool: string, seconds: number, more: Record<string, unknown> = {}) => [
+  uses(`msg_${tool}`, tool, "ScheduleWakeup", { delaySeconds: seconds, reason: "Look again", prompt: "Look again", ...more }),
+  toolResult(tool, "Next wakeup scheduled.", {
+    tool_use_result: { scheduledFor: seconds === 0 ? 0 : START + seconds * 1000, clampedDelaySeconds: seconds },
+  }),
+];
+const job = (id: string, schedule: string) => ({ id, schedule, recurring: true, prompt: "Check the build" });
 
 // A workflow Claude runs in its own session.
 const workflowStarted = (task: string, tool: string) => [
@@ -1350,6 +1362,77 @@ export const scenarios = (tape: (name: string) => Scenario): ReadonlyArray<Scena
       { wake: true },
       says("msg_3", "The review was stopped."),
       result(origin()),
+    ],
+  },
+  {
+    name: "wakeup_scheduled",
+    steps: [
+      ...begin("Look again later"),
+      ...wakeup("toolu_s", 600),
+      says("msg_2", "I will look again."),
+      result(),
+      wait(600_000),
+      init(),
+      { wake: true },
+      says("msg_3", "Looking now."),
+      result(),
+    ],
+  },
+  {
+    name: "wakeup_taken_back",
+    steps: [
+      ...begin("Look again later"),
+      ...wakeup("toolu_s", 600),
+      result(),
+      ...begin("Do not", 1),
+      ...wakeup("toolu_t", 0, { stop: true }),
+      result(),
+      ...begin("After all", 2),
+      ...wakeup("toolu_u", 900),
+      result({ subtype: "error_during_execution", is_error: true, errors: ["It broke."] }),
+      ...begin("Once more", 3),
+      wait(100),
+      { interrupt: true },
+      wait(10),
+    ],
+  },
+  {
+    // A turn that starts near the wakeup's time is the wakeup's, not a
+    // Monitor's line.
+    name: "wakeup_beside_a_monitor",
+    steps: [
+      ...begin("Watch and look again"),
+      uses("msg_m", "toolu_m", "Monitor", { command: "tail -f log", description: "log lines" }),
+      shellStarted("m1", "toolu_m", { description: "log lines" }),
+      roster(shell("m1", "log lines")),
+      toolResult("toolu_m", "Monitor started (task m1)"),
+      ...wakeup("toolu_s", 600),
+      result(),
+      wait(500_000),
+      init(),
+      { wake: true },
+      says("msg_2", "Looking."),
+      result(),
+    ],
+  },
+  {
+    name: "scheduled_jobs",
+    steps: [
+      ...begin("Check every five minutes"),
+      uses("msg_c", "toolu_c", "CronCreate", { cron: "*/5 * * * *", prompt: "Check the build" }),
+      toolResult("toolu_c", "Scheduled recurring job c1."),
+      says("msg_2", "It is scheduled."),
+      { stop: [job("c1", "*/5 * * * *")] },
+      result(),
+      wait(300_000),
+      init(),
+      { wake: true },
+      says("msg_3", "The build passes."),
+      { stop: [job("c1", "*/5 * * * *")] },
+      result(),
+      ...begin("Stop checking", 1),
+      { stop: [] },
+      result(),
     ],
   },
 ];

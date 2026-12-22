@@ -1,0 +1,680 @@
+{
+ "desktop": {
+  "available": [
+   "cursor",
+   "trae",
+   "kiro",
+   "vscode",
+   "vscode-insiders",
+   "vscodium",
+   "zed",
+   "antigravity",
+   "idea",
+   "webstorm",
+   "file-manager",
+   "devin"
+  ],
+  "reveal": "files",
+  "launches": [
+   {
+    "started": {
+     "command": "code",
+     "args": [
+      "--new-window",
+      "{root}/project"
+     ],
+     "env": {
+      "DISPLAY": ":0"
+     }
+    }
+   },
+   {
+    "started": {
+     "command": "code",
+     "args": [
+      "{root}/project/a.ts"
+     ],
+     "env": {
+      "DISPLAY": ":0"
+     }
+    }
+   },
+   {
+    "started": {
+     "command": "code",
+     "args": [
+      "--goto",
+      "{root}/project/a.ts:10"
+     ],
+     "env": {
+      "DISPLAY": ":0"
+     }
+    }
+   },
+   {
+    "started": {
+     "command": "code",
+     "args": [
+      "--goto",
+      "{root}/project/a.ts:10:3"
+     ],
+     "env": {
+      "DISPLAY": ":0"
+     }
+    }
+   },
+   {
+    "started": {
+     "command": "code",
+     "args": [
+      "{root}/project/a.ts"
+     ],
+     "env": {
+      "DISPLAY": ":0"
+     }
+    }
+   },
+   {
+    "started": {
+     "command": "code",
+     "args": [
+      "--goto",
+      "{root}/project/a.ts:5"
+     ],
+     "env": {
+      "DISPLAY": ":0"
+     }
+    }
+   },
+   {
+    "started": {
+     "command": "code",
+     "args": [
+      "--goto",
+      "{root}/project/a.ts:5:1"
+     ],
+     "env": {
+      "DISPLAY": ":0"
+     }
+    }
+   },
+   {
+    "started": {
+     "command": "code",
+     "args": [
+      "--goto",
+      "{root}/project/b:7.txt:2:4"
+     ],
+     "env": {
+      "DISPLAY": ":0"
+     }
+    }
+   },
+   {
+    "started": {
+     "command": "code",
+     "args": [
+      "--new-window",
+      "{root}/project/build:2026"
+     ],
+     "env": {
+      "DISPLAY": ":0"
+     }
+    }
+   },
+   {
+    "started": {
+     "command": "code",
+     "args": [
+      "{root}/project/c:3"
+     ],
+     "env": {
+      "DISPLAY": ":0"
+     }
+    }
+   },
+   {
+    "started": {
+     "command": "code",
+     "args": [
+      "--goto",
+      "{root}/home/notes.md:4"
+     ],
+     "env": {
+      "DISPLAY": ":0"
+     }
+    }
+   },
+   {
+    "started": {
+     "command": "code",
+     "args": [
+      "a.ts"
+     ],
+     "env": {
+      "DISPLAY": ":0"
+     }
+    }
+   },
+   {
+    "started": {
+     "command": "cursor",
+     "args": [
+      "--classic",
+      "--goto",
+      "{root}/project/a.ts:2:2"
+     ],
+     "env": {
+      "DISPLAY": ":0"
+     }
+    }
+   },
+   {
+    "started": {
+     "command": "cursor",
+     "args": [
+      "--classic",
+      "--new-window",
+      "{root}/project"
+     ],
+     "env": {
+      "DISPLAY": ":0"
+     }
+    }
+   },
+   {
+    "started": {
+     "command": "{root}/bin/kiro",
+     "args": [
+      "ide",
+      "--goto",
+      "{root}/project/a.ts:2"
+     ],
+     "env": {
+      "DISPLAY": ":0"
+     }
+    }
+   },
+   {
+    "started": {
+     "command": "zeditor",
+     "args": [
+      "{root}/project/a.ts:3"
+     ],
+     "env": {
+      "DISPLAY": ":0"
+     }
+    }
+   },
+   {
+    "started": {
+     "command": "zeditor",
+     "args": [
+      "{root}/project/c:3"
+     ],
+     "env": {
+      "DISPLAY": ":0"
+     }
+    }
+   },
+   {
+    "started": {
+     "command": "zeditor",
+     "args": [
+      "{root}/project/a.ts:1:2"
+     ],
+     "env": {
+      "DISPLAY": ":0"
+     }
+    }
+   },
+   {
+    "started": {
+     "command": "idea",
+     "args": [
+      "{root}/project"
+     ],
+     "env": {
+      "DISPLAY": ":0"
+     }
+    }
+   },
+   {
+    "started": {
+     "command": "idea",
+     "args": [
+      "{root}/project",
+      "--line",
+      "8",
+      "--column",
+      "4",
+      "{root}/project/a.ts"
+     ],
+     "env": {
+      "DISPLAY": ":0"
+     }
+    }
+   },
+   {
+    "started": {
+     "command": "idea",
+     "args": [
+      "--line",
+      "8",
+      "--column",
+      "0",
+      "{root}/project/a.ts"
+     ],
+     "env": {
+      "DISPLAY": ":0"
+     }
+    }
+   },
+   {
+    "started": {
+     "command": "idea",
+     "args": [
+      "{root}/project/a.ts"
+     ],
+     "env": {
+      "DISPLAY": ":0"
+     }
+    }
+   },
+   {
+    "started": {
+     "command": "idea",
+     "args": [
+      "{root}/home",
+      "--line",
+      "9",
+      "{root}/project/a.ts"
+     ],
+     "env": {
+      "DISPLAY": ":0"
+     }
+    }
+   },
+   {
+    "started": {
+     "command": "agy-ide",
+     "args": [
+      "--new-window",
+      "{root}/project"
+     ],
+     "env": {
+      "DISPLAY": ":0"
+     }
+    }
+   },
+   {
+    "started": {
+     "command": "devin-desktop",
+     "args": [
+      "--goto",
+      "{root}/project/a.ts:1"
+     ],
+     "env": {
+      "DISPLAY": ":0"
+     }
+    }
+   },
+   {
+    "started": {
+     "command": "xdg-open",
+     "args": [
+      "{root}/project"
+     ],
+     "env": {
+      "DISPLAY": ":0"
+     }
+    }
+   },
+   {
+    "started": {
+     "command": "xdg-open",
+     "args": [
+      "{root}/project/a.ts"
+     ],
+     "env": {
+      "DISPLAY": ":0"
+     }
+    }
+   },
+   {
+    "started": {
+     "command": "xdg-open",
+     "args": [
+      "{root}/project/gone.ts"
+     ],
+     "env": {
+      "DISPLAY": ":0"
+     }
+    }
+   },
+   {
+    "started": {
+     "command": "xdg-open",
+     "args": [
+      "{root}/project/a.ts"
+     ],
+     "env": {
+      "DISPLAY": ":0"
+     }
+    }
+   },
+   {
+    "started": null,
+    "gdbus": "call --session --dest org.freedesktop.FileManager1 --object-path /org/freedesktop/FileManager1 --method org.freedesktop.FileManager1.ShowItems [\"file://{root}/project/a.ts\"] \n"
+   },
+   {
+    "started": null,
+    "gdbus": "call --session --dest org.freedesktop.FileManager1 --object-path /org/freedesktop/FileManager1 --method org.freedesktop.FileManager1.ShowItems [\"file://{root}/project/sp%20ace.rs\"] \n"
+   },
+   {
+    "started": null,
+    "error": {
+     "_tag": "ExternalLauncherRevealTargetMissingError",
+     "editor": "file-manager",
+     "target": "{root}/project/gone.ts"
+    },
+    "message": "No file or folder exists at {root}/project/gone.ts"
+   },
+   {
+    "started": null,
+    "error": {
+     "_tag": "ExternalLauncherCommandNotFoundError",
+     "editor": "goland",
+     "command": "goland"
+    },
+    "message": "Editor command not found: goland"
+   },
+   {
+    "started": null,
+    "error": {
+     "_tag": "ExternalLauncherCommandNotFoundError",
+     "editor": "aqua",
+     "command": "aqua"
+    },
+    "message": "Editor command not found: aqua"
+   },
+   {
+    "started": null,
+    "error": {
+     "_tag": "ExternalLauncherEditorSpawnError",
+     "command": "trae",
+     "args": [
+      "--new-window",
+      "{root}/project"
+     ],
+     "cause": {
+      "name": "PlatformError",
+      "message": "NotFound: ChildProcess.spawn (trae --new-window {root}/project)",
+      "cause": {
+       "name": "Error",
+       "message": "spawn trae ENOENT"
+      }
+     },
+     "editor": "trae",
+     "target": "{root}/project"
+    },
+    "message": "Failed to launch '{root}/project' in trae with 'trae --new-window {root}/project'"
+   },
+   {
+    "started": null,
+    "gdbus": "call --session --dest org.freedesktop.FileManager1 --object-path /org/freedesktop/FileManager1 --method org.freedesktop.FileManager1.ShowItems [\"file://{root}/project/we%22ird%20%23%3F%25%5Bx%5D%7By%7D%3C%3E%7C%5E%60;%C3%A9&=+$,:@!%7E'().txt\"] \n"
+   }
+  ]
+ },
+ "a service beside a desktop session": {
+  "available": [
+   "vscode",
+   "file-manager"
+  ],
+  "reveal": "files",
+  "launches": [
+   {
+    "started": {
+     "command": "code",
+     "args": [
+      "--new-window",
+      "{root}/project"
+     ],
+     "env": {
+      "DISPLAY": ":1",
+      "WAYLAND_DISPLAY": "",
+      "XAUTHORITY": "/run/a b"
+     }
+    }
+   },
+   {
+    "started": {
+     "command": "xdg-open",
+     "args": [
+      "{root}/project"
+     ],
+     "env": {
+      "DISPLAY": ":1",
+      "WAYLAND_DISPLAY": "",
+      "XAUTHORITY": "/run/a b"
+     }
+    }
+   },
+   {
+    "started": {
+     "command": "xdg-open",
+     "args": [
+      "{root}/project"
+     ],
+     "env": {
+      "DISPLAY": ":1",
+      "WAYLAND_DISPLAY": "",
+      "XAUTHORITY": "/run/a b"
+     }
+    }
+   }
+  ]
+ },
+ "a server without a screen": {
+  "available": [
+   "vscode",
+   "zed"
+  ],
+  "reveal": null,
+  "launches": [
+   {
+    "started": {
+     "command": "{root}/home/.local/bin/code",
+     "args": [
+      "--new-window",
+      "{root}/project"
+     ],
+     "env": {}
+    }
+   },
+   {
+    "started": {
+     "command": "{root}/home/.local/bin/zed",
+     "args": [
+      "{root}/project"
+     ],
+     "env": {}
+    }
+   },
+   {
+    "started": null,
+    "error": {
+     "_tag": "ExternalLauncherUnsupportedEditorError",
+     "editor": "file-manager"
+    },
+    "message": "Unsupported editor: file-manager"
+   },
+   {
+    "started": null,
+    "error": {
+     "_tag": "ExternalLauncherCommandNotFoundError",
+     "editor": "cursor",
+     "command": "cursor"
+    },
+    "message": "Editor command not found: cursor"
+   }
+  ]
+ },
+ "names that are something else": {
+  "available": [
+   "cursor",
+   "idea",
+   "goland",
+   "webstorm"
+  ],
+  "reveal": "files",
+  "launches": [
+   {
+    "started": {
+     "command": "{root}/home/.local/bin/cursor",
+     "args": [
+      "--classic",
+      "--new-window",
+      "{root}/project"
+     ],
+     "env": {
+      "WAYLAND_DISPLAY": "wayland-1"
+     }
+    }
+   },
+   {
+    "started": null,
+    "error": {
+     "_tag": "ExternalLauncherCommandNotFoundError",
+     "editor": "zed",
+     "command": "zed"
+    },
+    "message": "Editor command not found: zed"
+   },
+   {
+    "started": {
+     "command": "{root}/home/.local/share/JetBrains/Toolbox/scripts/idea1",
+     "args": [
+      "{root}/project"
+     ],
+     "env": {
+      "WAYLAND_DISPLAY": "wayland-1"
+     }
+    }
+   },
+   {
+    "started": {
+     "command": "webstorm.sh",
+     "args": [
+      "--line",
+      "2",
+      "{root}/project/a.ts"
+     ],
+     "env": {
+      "WAYLAND_DISPLAY": "wayland-1"
+     }
+    }
+   },
+   {
+    "started": {
+     "command": "{root}/home/.local/share/JetBrains/Toolbox/scripts/goland",
+     "args": [
+      "{root}/project"
+     ],
+     "env": {
+      "WAYLAND_DISPLAY": "wayland-1"
+     }
+    }
+   },
+   {
+    "started": null,
+    "error": {
+     "_tag": "ExternalLauncherUnsupportedEditorError",
+     "editor": "file-manager"
+    },
+    "message": "Unsupported editor: file-manager"
+   }
+  ]
+ },
+ "a mac": {
+  "available": [
+   "trae",
+   "vscode",
+   "zed",
+   "idea",
+   "pycharm",
+   "file-manager"
+  ],
+  "reveal": "finder",
+  "launches": [
+   {
+    "started": {
+     "command": "{root}/home/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code",
+     "args": [
+      "--new-window",
+      "{root}/project"
+     ],
+     "env": {}
+    }
+   },
+   {
+    "started": {
+     "command": "{root}/home/Applications/IntelliJ IDEA 2024.1.app/Contents/MacOS/idea",
+     "args": [
+      "--line",
+      "4",
+      "{root}/project/a.ts"
+     ],
+     "env": {}
+    }
+   },
+   {
+    "started": {
+     "command": "{root}/home/Applications/Zed.app/Contents/MacOS/cli",
+     "args": [
+      "{root}/project"
+     ],
+     "env": {}
+    }
+   },
+   {
+    "started": {
+     "command": "{root}/home/Applications/Trae.app/Contents/Resources/app/bin/code",
+     "args": [
+      "--new-window",
+      "{root}/project"
+     ],
+     "env": {}
+    }
+   },
+   {
+    "started": {
+     "command": "{root}/home/Library/Application Support/JetBrains/Toolbox/scripts/pycharm",
+     "args": [
+      "{root}/project"
+     ],
+     "env": {}
+    }
+   },
+   {
+    "started": {
+     "command": "open",
+     "args": [
+      "{root}/project"
+     ],
+     "env": {}
+    }
+   },
+   {
+    "started": {
+     "command": "open",
+     "args": [
+      "-R",
+      "{root}/project/a.ts"
+     ],
+     "env": {}
+    }
+   }
+  ]
+ }
+}
