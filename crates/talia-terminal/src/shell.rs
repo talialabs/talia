@@ -170,6 +170,25 @@ pub struct EnvironmentInput<'a> {
     pub server_version: &'a str,
 }
 
+/// Adds folders after what `PATH` has (`mergePathEntries`), so they shadow
+/// nothing of the user's.
+pub(crate) fn append_path(env: &mut Environment, folders: &[PathBuf]) {
+    if folders.is_empty() {
+        return;
+    }
+    let key = OsString::from("PATH");
+    let current = env.get(&key).cloned().unwrap_or_default();
+    let mut entries: Vec<PathBuf> = Vec::new();
+    for entry in std::env::split_paths(&current).chain(folders.iter().cloned()) {
+        if !entry.as_os_str().is_empty() && !entries.contains(&entry) {
+            entries.push(entry);
+        }
+    }
+    if let Ok(joined) = std::env::join_paths(entries) {
+        env.insert(key, joined);
+    }
+}
+
 /// Programs spawned without a shell would take `~/x` for a relative path.
 pub(crate) fn expand_home(name: &str, value: &str, home: &Path) -> OsString {
     if matches!(name, "CODEX_HOME" | "CLAUDE_CONFIG_DIR" | "GROK_HOME") {

@@ -56,7 +56,14 @@ pub fn snapshot(host: &Host, instance: &Instance, now: i64) -> Value {
             .unwrap_or(instance.driver());
         out["enabled"] = true.into();
         out["status"] = "error".into();
-        out["message"] = format!("{name} is not available on this server yet.").into();
+        out["message"] = if instance.driver() == "cursor" {
+            // Upstream carries its program (`@cursor/sdk`) with it, so it is
+            // never "not found": talia has no driver for it.
+            out["installed"] = true.into();
+            format!("{name} does not run in talia yet.").into()
+        } else {
+            format!("{name} is not available on this server yet.").into()
+        };
     }
     if let Some(name) = instance.display_name() {
         out["displayName"] = name.into();
@@ -147,6 +154,27 @@ mod tests {
         let cursor = listed("cursor");
         assert_eq!(cursor["enabled"], false);
         assert_eq!(cursor["status"], "disabled");
+    }
+
+    #[test]
+    fn a_grok_build_account_that_was_added_says_that_it_does_not_run() {
+        let host = Host::current("/nowhere".into());
+        // As the web app's "Add provider" writes it.
+        let settings = serde_json::from_value(json!({"providerInstances": {
+            "cursor_work": {"driver": "cursor", "enabled": true, "displayName": "Work"},
+        }}))
+        .expect("settings with an added account");
+        let instances = config::instances(&settings);
+        let added = instances
+            .iter()
+            .find(|one| one.id.as_str() == "cursor_work");
+        let listed = snapshot(&host, added.expect("the added account"), 0);
+        assert_eq!(listed["status"], "error");
+        assert_eq!(listed["message"], "Grok Build does not run in talia yet.");
+        // Without this the settings page reads "Not found".
+        assert_eq!(listed["installed"], true);
+        assert_eq!(listed["displayName"], "Work");
+        assert_eq!(listed.get("setup"), None);
     }
 
     #[test]

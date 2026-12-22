@@ -983,3 +983,52 @@ async fn a_turn_that_starts_during_an_idle_release_keeps_the_session() {
     assert!(world.is_live(S).await);
     assert_eq!(world.agent(0).closes(), 0);
 }
+
+/// While a provider's program is replaced, its idle process ends and nothing
+/// opens it again.
+#[tokio::test]
+async fn a_held_instance_loses_its_idle_process_and_opens_none() {
+    let world = World::new();
+    world.open("thread:1", S).await;
+    let instances = [id("codex")];
+    let held = world.manager.hold_instances(&instances);
+    world.manager.release_idle(&instances).await;
+    assert!(world.agent(0).closed.load(Ordering::Relaxed));
+    assert!(!world.is_live(S).await);
+
+    let mut opening_it = std::pin::pin!(world.manager.open(opening("thread:1", S)));
+    assert!(opening_it.as_mut().now_or_never().is_none());
+    world.settle().await;
+    assert!(opening_it.as_mut().now_or_never().is_none());
+    assert_eq!(world.agents(), 1);
+    drop(held);
+    assert!(opening_it.await.is_ok());
+    assert_eq!(world.agents(), 2);
+}
+
+#[tokio::test]
+async fn an_instance_whose_turn_runs_keeps_its_process() {
+    let world = World::new();
+    let session = world.open("thread:1", S).await;
+    session.start_turn(turn("thread:1", P1, 1)).await.unwrap();
+    world.manager.release_idle(&[id("codex")]).await;
+    assert!(world.is_live(S).await);
+    assert_eq!(world.agent(0).closes(), 0);
+}
+
+/// One that was opening when the hold came would outlive the update unseen.
+#[tokio::test]
+async fn a_session_that_is_opening_counts_as_work() {
+    let world = World::new();
+    let gate = CancellationToken::new();
+    world.behave(|behaviour| behaviour.open_gate = Some(gate.clone()));
+    let instances = [id("codex")];
+    let mut opening_it = std::pin::pin!(world.manager.open(opening("thread:1", S)));
+    assert!(opening_it.as_mut().now_or_never().is_none());
+    world.settle().await;
+    let _held = world.manager.hold_instances(&instances);
+    assert!(world.manager.at_work(&instances).await);
+    gate.cancel();
+    assert!(opening_it.await.is_ok());
+    assert!(!world.manager.at_work(&instances).await);
+}

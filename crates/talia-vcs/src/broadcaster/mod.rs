@@ -11,6 +11,7 @@ mod head;
 mod poll;
 mod state;
 mod stream;
+mod sync;
 
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
@@ -21,7 +22,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use talia_contracts_rpc::{VcsRefreshStatusResult, VcsStatusRemoteResult};
 use talia_prims::Clock;
-use tokio::sync::watch;
+use tokio::sync::{mpsc, watch};
 
 use crate::error::Result;
 use crate::leases::Leases;
@@ -29,8 +30,9 @@ use crate::locks::Locks;
 use crate::watch::Folders;
 use crate::workflow::{AutoPull, Workflow};
 
-pub(crate) use state::{Branch, LocalStatus};
+pub(crate) use state::{Branch, BranchChange, LocalStatus};
 use state::{CachedLocal, CachedRemote, Folder, LocalRefresh, State, StatusParts};
+pub(crate) use sync::follow_branches;
 
 /// What the settings say about reading in the background.
 #[async_trait]
@@ -57,6 +59,8 @@ pub(crate) struct Inner {
     leases: Arc<Leases>,
     folders: Folders,
     state: Mutex<State>,
+    /// Until somebody takes it to follow the branches.
+    branch_changes: Mutex<Option<mpsc::UnboundedReceiver<BranchChange>>>,
     /// Around local reads and what they change.
     local_locks: Locks,
     /// Around remote reads that are kept. Without it a slow poll could undo a
@@ -636,17 +640,25 @@ impl Broadcaster {
         policy: Arc<dyn Policy>,
         leases: Arc<Leases>,
     ) -> Self {
+        let (changes, branch_changes) = mpsc::unbounded_channel();
         Self(Arc::new(Inner {
             workflow,
             clock,
             policy,
             leases,
             folders: Folders::default(),
-            state: Mutex::default(),
+            state: Mutex::new(State::followed_by(changes)),
+            branch_changes: Mutex::new(Some(branch_changes)),
             local_locks: Locks::default(),
             remote_locks: Locks::default(),
             refreshes: Mutex::default(),
         }))
+    }
+
+    /// The branch changes of all folders, for the one who records them on the
+    /// threads. `None` once taken.
+    pub(crate) fn branch_changes(&self) -> Option<mpsc::UnboundedReceiver<BranchChange>> {
+        or_poisoned(self.0.branch_changes.lock()).take()
     }
 
     /// Reads everything again (`refreshStatus`), or with `local_only` nothing
