@@ -7,6 +7,7 @@ mod credentials;
 mod errors;
 mod limits;
 mod pulls;
+pub(crate) mod rows;
 mod summary;
 mod transport;
 

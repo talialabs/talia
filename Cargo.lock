@@ -3013,6 +3013,7 @@ dependencies = [
  "talia-kernel",
  "talia-model",
  "talia-prims",
+ "talia-shell",
  "talia-vcs",
  "tempfile",
  "thiserror 2.0.21",

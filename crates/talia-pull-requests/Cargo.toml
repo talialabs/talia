@@ -32,6 +32,7 @@ talia-model = { path = "../talia-model" }
 talia-git = { path = "../talia-git" }
 talia-kernel = { path = "../talia-kernel" }
 talia-prims = { path = "../talia-prims" }
+talia-shell = { path = "../talia-shell" }
 talia-vcs = { path = "../talia-vcs" }
 thiserror.workspace = true
 tokio.workspace = true
