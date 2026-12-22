@@ -4269,6 +4269,71 @@ export default workflow(
   rmSync(file);
 }
 
+/** A run that asks: the question is answered on the page, after a restart, and the run goes on. */
+async function workflowQuestion(walk) {
+  const { page, origin, sandbox, shoot } = walk;
+  const ran = join(sandbox.dir, "workflow-asked");
+  rmSync(ran, { force: true });
+  const file = join(sandbox.base, "workflows", "release.ts");
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(
+    file,
+    `import { appendFileSync } from "node:fs";
+
+const { workflow, step, ask, stop, title, webhook } = T3;
+
+export default workflow(
+  "release",
+  { version: 1, payload: T3.WebhookRequest, triggers: [webhook("go")] },
+  Effect.fn(function* (request) {
+    yield* title(\`Release \${request.body}\`);
+    const notes = yield* step("notes", { returns: Schema.String }, Effect.sync(() => {
+      appendFileSync(${JSON.stringify(ran)}, "x");
+      return "3 fixes";
+    }));
+    const answer = yield* ask("ship", { title: \`Ship \${request.body}? \${notes}\`, choices: ["Ship", "Hold"] });
+    if (Option.isNone(answer) || answer.value.choice !== "Ship") return yield* stop("held back");
+    return { shipped: request.body };
+  }),
+);
+`,
+  );
+  await leaveWorkflows(walk);
+  await switchWorkflows(walk);
+  let token;
+  await waitUntil(() => {
+    const database = new DatabaseSync(join(sandbox.base, "userdata", "statev2.sqlite"), { readOnly: true });
+    try {
+      token = database.prepare("select token from workflow_hooks where hook_id = 'wf-release.go'").get()?.token;
+    } finally {
+      database.close();
+    }
+    return token !== undefined;
+  }, "the workflow's hook");
+  const answer = await fetch(`${origin}/api/hooks/wf-release.go/${token}`, { method: "POST", body: "tonight" });
+  assert.equal(answer.status, 202, "the webhook delivery");
+
+  await openWorkflows(walk);
+  const question = () => page.getByText("Ship tonight? 3 fixes").first();
+  await question().waitFor();
+  await walk.restart();
+  await page.reload();
+  await question().waitFor();
+  await question().click();
+  await shoot("run-asks");
+  await page.getByRole("button", { name: /^(1 )?Ship$/ }).click();
+  // The list goes on to the next question, and there is none.
+  await page.getByRole("button", { name: "All runs" }).click();
+  await page.getByText("Release tonight", { exact: true }).first().click();
+  await page.getByText("Done", { exact: true }).first().waitFor();
+  await shoot("run-answered");
+  assert.equal(readFileSync(ran, "utf8"), "x", "the step before the question ran once");
+
+  await leaveWorkflows(walk);
+  await switchWorkflows(walk);
+  rmSync(file);
+}
+
 const IMPORTED = [
   { name: "sign in to the imported home", run: enter },
   { name: "an old long thread", run: oldThread, needs: ["sign in to the imported home"] },
@@ -4517,9 +4582,8 @@ async function mcpGatewaySwitch({ page, origin, settle }) {
   await settle();
 }
 
-/** Adds the fake server on the Tools page and returns the sign-in dialog, which
- * starts by itself for a server just added. */
-async function addMcpServer({ page, origin, shoot }, name, url) {
+/** Adds a server by its URL on the Tools page. */
+async function fillMcpServer({ page, origin }, name, url) {
   await page.goto(`${origin}/settings/tools`);
   await page.getByRole("button", { name: "Add server" }).first().click();
   const dialog = page.getByRole("dialog");
@@ -4527,6 +4591,13 @@ async function addMcpServer({ page, origin, shoot }, name, url) {
   await dialog.getByRole("button", { name: "URL", exact: true }).click();
   await dialog.getByRole("textbox", { name: "URL", exact: true }).fill(url);
   await dialog.getByRole("button", { name: "Add server" }).click();
+}
+
+/** Adds the fake server on the Tools page and returns the sign-in dialog, which
+ * starts by itself for a server just added. */
+async function addMcpServer(walk, name, url) {
+  const { page, shoot } = walk;
+  await fillMcpServer(walk, name, url);
   const signIn = page.getByRole("dialog", { name: `Sign in to ${name}` });
   await signIn.getByRole("button", { name: "Open sign-in page" }).waitFor().catch(async (error) => {
     await shoot("mcp-sign-in-missing");
@@ -4629,6 +4700,40 @@ async function mcpThreadSignIn(walk) {
 
     await removeMcpServer(walk, name);
     await mcpGatewaySwitch(walk);
+    await page.goto(origin);
+  } finally {
+    fake.close();
+  }
+}
+
+/** With the gateway off the server stays the agent's, and so does its sign-in:
+ * "Needs attention" hands the pasted address to the agent. */
+async function mcpAgentSignIn(walk) {
+  const { page, origin, settle, shoot } = walk;
+  const fake = await oauthMcpServer();
+  const name = "needs-auth-agent";
+  try {
+    await fillMcpServer(walk, name, `${fake.base}/mcp`);
+    await page.getByRole("button", { name: `Edit ${name}` }).waitFor();
+
+    await page.goto(origin);
+    await newThread(walk);
+    await send(page, "PARITY LOG");
+    await said(page, "Read the log.").waitFor({ timeout: 30_000 });
+    await settle();
+
+    await page.goto(`${origin}/settings/tools`);
+    // The server's own row has a button too, which the gateway's absence disables.
+    const button = page.locator("#mcp-failures").getByRole("button", { name: `Sign in to ${name}` });
+    await button.click();
+    const signIn = page.getByRole("dialog", { name: `Sign in to ${name}` });
+    await approveMcpSignIn(walk, signIn, fake);
+    await page.getByText("needs a sign-in").waitFor({ state: "hidden" });
+    await button.waitFor({ state: "hidden" });
+    await settle();
+    await shoot("mcp-agent-signed-in");
+
+    await removeMcpServer(walk, name);
     await page.goto(origin);
   } finally {
     fake.close();
@@ -5246,6 +5351,7 @@ const STEPS = [
   { name: "a thread moved to another machine", run: moveThread, needs: ["add a project"] },
   { name: "a workflow file", run: workflows, needs: ["add a project"] },
   { name: "a workflow run", run: workflowRuns, needs: ["add a project"] },
+  { name: "a workflow's question", run: workflowQuestion, needs: ["add a project"] },
   { name: "a task started by a webhook", run: webhookTask, needs: ["add a project"] },
   { name: "the issues page", run: issuesPage, needs: ["a tool, a stop and an answer"] },
   { name: "the issues of GitLab", run: gitlabIssues, needs: ["add a project"] },
@@ -5255,6 +5361,7 @@ const STEPS = [
   { name: "an MCP app in a thread", run: mcpApp, needs: ["add a project"] },
   { name: "an MCP server signed in to", run: mcpSignIn, needs: ["add a project"] },
   { name: "an MCP server signed in to for a thread", run: mcpThreadSignIn, needs: ["add a project"] },
+  { name: "an MCP server signed in to by the agent", run: mcpAgentSignIn, needs: ["add a project"] },
   // The last agents: a new thread keeps the agent of the one before it, and prefers Codex once it is there.
   { name: "a thread on Antigravity", run: antigravity, needs: ["add a project"] },
   { name: "another login for Antigravity", run: antigravityLogin, needs: ["a thread on Antigravity"] },
