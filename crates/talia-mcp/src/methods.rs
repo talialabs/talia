@@ -7,7 +7,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
-use crate::arguments;
 use crate::caller::Caller;
 use crate::catalogue::{DEFINITIONS, Definition};
 use crate::exposure::{Loaded, Mode, TOOL_CALL, TOOL_SEARCH};
@@ -336,12 +335,10 @@ impl Methods<'_> {
         let Some(definition) = self.callable().find(|definition| definition.name == name) else {
             return Err(Refused::Unknown(format!("Tool '{name}' not found")));
         };
-        let arguments =
-            arguments::check(&definition.input_schema, arguments).map_err(|problem| {
-                Refused::InvalidArguments(format!(
-                    "Invalid parameters for tool '{name}': {problem}"
-                ))
-            })?;
+        let refused = |problem| {
+            Refused::InvalidArguments(format!("Invalid parameters for tool '{name}': {problem}"))
+        };
+        let arguments = definition.check(arguments).map_err(refused)?;
         let result = match self.tools.0.get(name) {
             Some(tool) => {
                 let caller = Arc::clone(self.caller);
@@ -355,7 +352,7 @@ impl Methods<'_> {
                 text,
                 json!({ "kind": "failure", "tag": tag }),
             )),
-            Err(ToolError::InvalidArguments(message)) => Err(Refused::InvalidArguments(message)),
+            Err(ToolError::InvalidArguments(problem)) => Err(refused(problem)),
             Err(ToolError::Internal(error)) => {
                 tracing::error!(tool = name, error, "an MCP tool failed");
                 let about = json!({ "kind": "internal" });

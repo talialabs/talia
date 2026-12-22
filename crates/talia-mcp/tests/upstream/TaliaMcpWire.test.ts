@@ -15,6 +15,8 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import { EnvironmentId, ProjectId, ProviderInstanceId, RunId, ThreadId } from "@t3tools/contracts";
+import * as Option from "effect/Option";
+import * as TestClock from "effect/testing/TestClock";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Context from "effect/Context";
@@ -449,6 +451,113 @@ const layerServer = McpHttpServer.layer.pipe(
   Layer.provide(layerOutsideClients),
   Layer.provide(toolHandlerServices),
 );
+
+// --- arguments -----------------------------------------------------------------------------
+
+type JsonSchema = Record<string, any>;
+
+/** The simplest value an advertised schema seems to allow. */
+const sampleOf = (schema: JsonSchema): unknown => {
+  const options = schema.anyOf ?? schema.oneOf;
+  if (options !== undefined) return sampleOf(options[0]);
+  if (schema.enum !== undefined) return schema.enum[0];
+  switch (schema.type) {
+    case "string":
+      return "x".repeat(Math.max(1, schema.minLength ?? 1));
+    case "integer":
+    case "number":
+      return schema.minimum ?? (schema.exclusiveMinimum ?? 0) + 1;
+    case "boolean":
+      return true;
+    case "null":
+      return null;
+    case "array":
+      return Array.from({ length: Math.max(1, schema.minItems ?? 1) }, () =>
+        sampleOf(schema.items ?? {}),
+      );
+    case "object":
+      return requiredOf(schema);
+    default:
+      return "x";
+  }
+};
+
+const requiredOf = (schema: JsonSchema): Record<string, unknown> =>
+  Object.fromEntries(
+    ((schema.required ?? []) as ReadonlyArray<string>).map((name) => [
+      name,
+      sampleOf(schema.properties[name]),
+    ]),
+  );
+
+/** Values that an advertised schema refuses, or that its decoder may refuse in silence. */
+const wrongFor = (schema: JsonSchema, depth: number): ReadonlyArray<unknown> => {
+  const options = schema.anyOf ?? schema.oneOf;
+  if (options !== undefined) {
+    return [
+      {},
+      7,
+      true,
+      ...(options as ReadonlyArray<JsonSchema>).flatMap((option) => wrongFor(option, depth)),
+    ];
+  }
+  if (schema.enum !== undefined) return [null, 7, "nobody"];
+  const number = [
+    null,
+    "x",
+    1.5,
+    -1,
+    0,
+    ...(schema.minimum === undefined ? [] : [schema.minimum - 1]),
+    ...(schema.maximum === undefined ? [] : [schema.maximum + 1]),
+  ];
+  switch (schema.type) {
+    case "string":
+      return [
+        null,
+        7,
+        "",
+        " x ",
+        ...(schema.maxLength === undefined || schema.maxLength > 5000
+          ? []
+          : ["x".repeat(schema.maxLength + 1)]),
+      ];
+    case "integer":
+    case "number":
+      return number;
+    case "boolean":
+      return [null, "x"];
+    case "array": {
+      const items = schema.items ?? {};
+      return [
+        null,
+        "x",
+        [],
+        ...(schema.maxItems === undefined || schema.maxItems > 100
+          ? []
+          : [Array.from({ length: schema.maxItems + 1 }, () => sampleOf(items))]),
+        ...wrongFor(items, depth).map((item) => [sampleOf(items), item]),
+      ];
+    }
+    case "object": {
+      const base = requiredOf(schema);
+      return [
+        null,
+        "x",
+        {},
+        { ...base, nobody: 1 },
+        ...(depth === 0
+          ? []
+          : Object.entries((schema.properties ?? {}) as Record<string, JsonSchema>).flatMap(
+              ([name, property]) =>
+                wrongFor(property, depth - 1).map((value) => ({ ...base, [name]: value })),
+            )),
+      ];
+    }
+    default:
+      return [];
+  }
+};
 
 it.effect("talia: the MCP wire", () =>
   Effect.scoped(
@@ -1157,17 +1266,77 @@ it.effect("talia: the MCP wire", () =>
       );
       const reordered = new Set(inOrder);
       const placed = registered.map((entry) => (reordered.has(entry) ? inOrder.shift()! : entry));
+      // 9. Arguments a decoder refuses, and in what words. `null`: the call got past it.
+      const lines: Array<string> = [];
+      for (const { tool } of registered) {
+        if (!(listings["thread-claude"] ?? []).includes(tool.name)) continue;
+        const schema = tool.inputSchema as JsonSchema;
+        const base = requiredOf(schema);
+        const seen = new Set<string>();
+        for (const wrong of [
+          {},
+          ...Object.entries((schema.properties ?? {}) as Record<string, JsonSchema>).flatMap(
+            ([name, property]) =>
+              wrongFor(property, 2).map((value): object => ({ ...base, [name]: value })),
+          ),
+        ]) {
+          const text = JSON.stringify(wrong);
+          if (seen.has(text)) continue;
+          seen.add(text);
+          const answer = yield* send({
+            label: tool.name,
+            token: claudeToken,
+            headers: corner,
+            body: rpc("tools/call", { name: tool.name, arguments: wrong }),
+          }).pipe(Effect.timeoutOption("2 seconds"), TestClock.withLive);
+          const error = Option.getOrUndefined(answer)?.body?.error;
+          const prefix = `Invalid parameters for tool '${tool.name}': `;
+          const message = String(error?.message ?? "").startsWith(prefix)
+            ? error.message.slice(prefix.length)
+            : null;
+          lines.push(JSON.stringify([tool.name, wrong, message]));
+        }
+      }
+      take();
+      // What a decoder asks for and the advertised schema leaves out.
+      const unadvertised = new Map<string, { nonBlank: Set<string>; notNull: Set<string> }>();
+      for (const line of lines) {
+        const [name, wrong, message] = JSON.parse(line) as [string, object, string | null];
+        const hints = unadvertised.get(name) ?? { nonBlank: new Set(), notNull: new Set() };
+        unadvertised.set(name, hints);
+        for (const [, path] of (message ?? "").matchAll(/Expected a non-blank string\n {2}at (.*)/gu)) {
+          hints.nonBlank.add(path!.replaceAll(/\[\d+\]/gu, "[]"));
+        }
+        const required = (registered.find(({ tool }) => tool.name === name)!.tool
+          .inputSchema as JsonSchema).required;
+        for (const [key, value] of Object.entries(wrong)) {
+          const at = `["${key}"]`;
+          const refused = new RegExp(`^Expected .*\\n {2}at ${RegExp.escape(at)}$`, "mu");
+          if (value === null && !required?.includes(key) && refused.test(message ?? "")) {
+            hints.notNull.add(at);
+          }
+        }
+      }
+      const hintsOf = (name: string) => {
+        const hints = unadvertised.get(name);
+        return (["nonBlank", "notNull"] as const)
+          .filter((key) => (hints?.[key].size ?? 0) > 0)
+          .map((key) => `"${key}":${JSON.stringify([...hints![key]])},`)
+          .join("");
+      };
       writeText(
         "tools.json",
         `[\n${placed
           .map(
             ({ listedTo, tool }) =>
-              `{"listedTo":${JSON.stringify(listedTo)},"tool":${orderedKeys(tool)}}`,
+              `{"listedTo":${JSON.stringify(listedTo)},${hintsOf(tool.name)}"tool":${orderedKeys(tool)}}`,
           )
           .join(",\n")}\n]\n`,
       );
+      writeText("arguments.json", `[\n${lines.join(",\n")}\n]\n`);
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+  600_000,
 );
 
 /**

@@ -16,7 +16,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 121,
+          "id": 2714,
           "method": "subscriptions/listen",
           "params": {
             "notifications": {
@@ -48,7 +48,7 @@
               "method": "notifications/subscriptions/acknowledged",
               "params": {
                 "_meta": {
-                  "io.modelcontextprotocol/subscriptionId": 121
+                  "io.modelcontextprotocol/subscriptionId": 2714
                 },
                 "notifications": {
                   "toolsListChanged": true
@@ -73,7 +73,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 122,
+          "id": 2715,
           "method": "subscriptions/listen",
           "params": {
             "notifications": {
@@ -107,7 +107,7 @@
               "method": "notifications/subscriptions/acknowledged",
               "params": {
                 "_meta": {
-                  "io.modelcontextprotocol/subscriptionId": 122
+                  "io.modelcontextprotocol/subscriptionId": 2715
                 },
                 "notifications": {
                   "toolsListChanged": true
@@ -132,7 +132,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 123,
+          "id": 2716,
           "method": "subscriptions/listen",
           "params": {
             "notifications": {},
@@ -162,7 +162,7 @@
               "method": "notifications/subscriptions/acknowledged",
               "params": {
                 "_meta": {
-                  "io.modelcontextprotocol/subscriptionId": 123
+                  "io.modelcontextprotocol/subscriptionId": 2716
                 },
                 "notifications": {}
               }
@@ -185,7 +185,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 124,
+          "id": 2717,
           "method": "subscriptions/listen",
           "params": {
             "notifications": {
@@ -219,7 +219,7 @@
               "method": "notifications/subscriptions/acknowledged",
               "params": {
                 "_meta": {
-                  "io.modelcontextprotocol/subscriptionId": 124
+                  "io.modelcontextprotocol/subscriptionId": 2717
                 },
                 "notifications": {}
               }
@@ -242,7 +242,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 125,
+          "id": 2718,
           "method": "subscriptions/listen",
           "params": {
             "_meta": {
@@ -268,7 +268,7 @@
             "id": null,
             "data": {
               "jsonrpc": "2.0",
-              "id": 125,
+              "id": 2718,
               "error": {
                 "code": -32602,
                 "message": "Invalid method parameters"
@@ -292,7 +292,7 @@
         },
         "body": {
           "jsonrpc": "2.0",
-          "id": 126,
+          "id": 2719,
           "method": "subscriptions/listen",
           "params": {
             "notifications": {
@@ -321,7 +321,7 @@
             "id": null,
             "data": {
               "jsonrpc": "2.0",
-              "id": 126,
+              "id": 2719,
               "error": {
                 "code": -32602,
                 "message": "Invalid method parameters"
