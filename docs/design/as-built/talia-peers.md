@@ -9,6 +9,7 @@ machines that hand work both ways have two links.
 - **Making links** (`links/`): `peerLinks.list`, `names`, `link`, `unlink`,
   `pairClient`, `pairLink`. The table is upstream's `peer_environment_links`; the
   token is `secrets/peer-link-<32 hex>.bin`, mode 600.
+  `PeerLinks::outside_a_server` is the same for `talia environment link|list|unlink`.
 - **Letting one in** (`accept/`): `POST /oauth/mcp/register`, `decision`, `token`,
   `revoke` and `POST /api/peer-link/client-pairing`. The key of client ids is
   `secrets/mcp-oauth-signing-key.bin`, as upstream's.

@@ -26,6 +26,9 @@ Upstream's `apps/server/src/cli/`. `talia-server` gives it the clock, the data f
   check cannot be made. talia installs
   no service, so doctor stops none. talia prunes no old events yet (`talia-log.md`), so the repair
   only rewrites the file. In a terminal it asks about each repair; upstream shows one list to pick from.
+- `environment name`, `link`, `list`, `unlink` (`links.rs`): the links are `talia-peers`', run on
+  the database itself as upstream's commands do: beside a running server, else holding the data's
+  owner lock. The id and name they sign in with are `talia_web::environment_beside`'s.
 - `browser open`: `/api/preview/open` of the server, else this machine's `xdg-open` or `open`.
   The opener gets a process group of its own, not a session of its own (that takes `setsid`, and
   so `unsafe` or a helper): a browser it starts survives Ctrl+C and a closed terminal, but not

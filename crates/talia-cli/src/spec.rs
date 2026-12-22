@@ -14,6 +14,8 @@ pub(crate) enum Kind {
     Duration,
     /// A calendar day, `2026-02-28`.
     Day,
+    /// What a link's agents may do: `AuthMcpClientAccess`.
+    Access,
     Switch,
 }
 
@@ -22,6 +24,7 @@ impl Kind {
         match self {
             Self::Text | Self::Duration | Self::Day => " string",
             Self::Count | Self::Positive => " integer",
+            Self::Access => " choice",
             Self::Switch => "",
         }
     }
@@ -106,6 +109,14 @@ const GLOBAL_FLAGS: &[(&str, &str)] = &[
         "--log-level <all|trace|debug|info|warn|warning|error|fatal|none>",
         "Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)",
     ),
+];
+
+const ACCESS: &[&str] = &[
+    "read-only",
+    "approval-required",
+    "auto-accept-edits",
+    "auto",
+    "full-access",
 ];
 
 const LEVELS: &[&str] = &[
@@ -239,6 +250,10 @@ fn check(flag: &Flag, value: String) -> Result<String, String> {
     };
     match flag.kind {
         Kind::Text => Ok(value),
+        Kind::Access => match ACCESS.contains(&value.as_str()) {
+            true => Ok(value),
+            false => wrong(&format!("Expected: \"{}\"", ACCESS.join("\" | \""))),
+        },
         Kind::Day => {
             let shaped = value.len() == 10
                 && value.bytes().enumerate().all(|(at, byte)| match at {

@@ -11,6 +11,7 @@ use axum::http::StatusCode;
 use axum::routing::get;
 use talia_app::{Phase, ServerOptions};
 use talia_cli::{Local, LocalError};
+use talia_store::Store;
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
@@ -20,16 +21,24 @@ use crate::front::{self, Stage};
 use crate::options::create_folders;
 use crate::run::{Assembled, Owner, assemble, open_store, system_env};
 
-pub(crate) async fn open(options: ServerOptions) -> Result<Local, LocalError> {
-    let failed = |error: &dyn std::fmt::Display| LocalError::Failed(error.to_string());
+fn failed(error: &dyn std::fmt::Display) -> LocalError {
+    LocalError::Failed(error.to_string())
+}
+
+/// The database alone, for a command that changes rows and needs no API.
+pub(crate) async fn data(options: ServerOptions) -> Result<Store, LocalError> {
     create_folders(&options).map_err(|error| failed(&error))?;
     let (stage, _) = watch::channel(Stage::Opening(None));
-    let store = open_store(options.clone(), Arc::new(stage), Owner::Command)
+    open_store(options, Arc::new(stage), Owner::Command)
         .await
         .map_err(|error| match error {
             talia_store::Error::ServerAlreadyRunning(_) => LocalError::Running(error.to_string()),
             _ => failed(&error),
-        })?;
+        })
+}
+
+pub(crate) async fn open(options: ServerOptions) -> Result<Local, LocalError> {
+    let store = data(options.clone()).await?;
     let core = Core {
         options: Arc::new(options),
         store: store.clone(),

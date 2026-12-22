@@ -23,7 +23,8 @@ use talia_prims::{Clock, Random, timeout};
 use talia_settings::SecretFiles;
 use talia_store::Store;
 
-pub(crate) use failure::{Failure, Reason};
+pub use failure::Failure;
+pub(crate) use failure::Reason;
 pub(crate) use pairing::For;
 use rows::Stored;
 
@@ -133,6 +134,26 @@ struct Found {
 impl PeerLinks {
     pub(crate) fn new(inner: Inner) -> Self {
         Self(Arc::new(inner))
+    }
+
+    /// The links for a program of this environment's user that is not its
+    /// server: upstream's `environment` commands change the data themselves.
+    pub fn outside_a_server(
+        store: Arc<Store>,
+        env: Arc<Env>,
+        environment: Arc<dyn Environment>,
+        state_dir: &std::path::Path,
+        random: Arc<dyn Random>,
+    ) -> Self {
+        let state_dir = state_dir.to_owned();
+        Self::new(Inner {
+            store: Need::ready(store),
+            env: Need::ready(env),
+            environment: Need::ready(environment),
+            secrets: Box::new(move || SecretFiles::new(&state_dir)),
+            random,
+            transport: Transport::new(|name| std::env::var(name).ok()),
+        })
     }
 
     pub(crate) fn transport(&self) -> &Transport {
@@ -341,7 +362,7 @@ impl PeerLinks {
 
     /// Links, or links again. `keep` leaves a link that has not expired as it
     /// is, with the code unspent; the flag says that it did.
-    pub(crate) async fn link(
+    pub async fn link(
         &self,
         input: &PeerLinkCreateInput,
         keep: bool,
@@ -519,7 +540,7 @@ impl PeerLinks {
         }
     }
 
-    pub(crate) async fn list(&self) -> Result<Vec<PeerLinkSummary>, Failure> {
+    pub async fn list(&self) -> Result<Vec<PeerLinkSummary>, Failure> {
         let links = self.read(rows::all).await?;
         let now = self.now();
         Ok(join_all(
@@ -551,7 +572,7 @@ impl PeerLinks {
     }
 
     /// Forgets the link here first, then asks the other one to end it.
-    pub(crate) async fn unlink(
+    pub async fn unlink(
         &self,
         environment: &EnvironmentId,
     ) -> Result<PeerLinkRemoveResult, Failure> {

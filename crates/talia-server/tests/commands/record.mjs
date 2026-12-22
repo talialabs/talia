@@ -17,8 +17,9 @@ const upstream = process.env.TALIA_UPSTREAM;
 if (!talia || !fakeClaude || !upstream) throw new Error("usage: see the top of this file");
 
 // Records one list of commands. With `serve`, a talia serves the data they are
-// run on; without, upstream's command works on the data itself.
-async function record(steps, into, serve, usage = false) {
+// run on; without, upstream's command works on the data itself. With `peer`, a
+// second talia runs too, for this environment to link.
+async function record(steps, into, serve, { usage = false, peer = false } = {}) {
   const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "talia-commands-")));
   const home = path.join(top, "home");
   const base = path.join(top, "base");
@@ -47,6 +48,8 @@ async function record(steps, into, serve, usage = false) {
         },
       },
       textGenerationModelSelection: { instanceId: "claudeAgent", model: "claude-haiku-4-5" },
+      // What a link calls this environment.
+      ...(peer ? { environmentName: "Home box" } : {}),
     }),
   );
 
@@ -72,11 +75,23 @@ async function record(steps, into, serve, usage = false) {
       .replace(/127\.0\.0\.1:\d+/g, "<address>");
 
   const server = serve ? await start(env, base, project) : undefined;
+  const other = peer ? await linkable(env, top) : undefined;
   try {
     const saved = {};
     const results = [];
-    const fill = (arg) => (arg.startsWith("$") ? saved[arg.slice(1)] : arg);
+    const fill = (arg) => arg.replace(/\$(\w+)/g, (whole, name) => saved[name] ?? whole);
     for (const step of steps) {
+      // The other environment: a code from it, or the end of it.
+      if (step.pair) {
+        const printed = other.pair();
+        saved.peer = printed.match(/^Pairing with .* \((\S+)\)\.$/m)[1];
+        saved[step.pair] = printed.match(/^Token: (\S+)/m)[1];
+        continue;
+      }
+      if (step.stopPeer) {
+        await other.stop();
+        continue;
+      }
       // A change no command makes. Without a server, nothing can make it.
       if (step.prepare) {
         prepare(step.prepare, path.join(base, "userdata"));
@@ -106,7 +121,7 @@ async function record(steps, into, serve, usage = false) {
       const ran = spawnSync(
         process.execPath,
         [path.join(upstream, "apps/server/src/bin.ts"), ...args, "--base-dir", base],
-        { env, cwd: project, input: step.stdin ?? "", encoding: "utf8", timeout: 60_000 },
+        { env, cwd: project, input: fill(step.stdin ?? ""), encoding: "utf8", timeout: 60_000 },
       );
       for (const [name, from] of Object.entries(step.save ?? {})) {
         saved[name] =
@@ -114,7 +129,9 @@ async function record(steps, into, serve, usage = false) {
             ? ran.stderr.match(/^Thread (\S+)/m)?.[1]
             : from === "added"
               ? ran.stdout.match(/^Added project (\S+)/m)?.[1]
-              : JSON.parse(ran.stdout)[from];
+              : from === "linked"
+                ? ran.stdout.match(/\(([0-9a-f-]{36})\)/)?.[1]
+                : JSON.parse(ran.stdout)[from];
         if (!saved[name]) {
           throw new Error(`${args.join(" ")}: no ${from}\n${ran.stdout}${ran.stderr}`);
         }
@@ -146,9 +163,30 @@ async function record(steps, into, serve, usage = false) {
     }
     fs.writeFileSync(path.join(here, into), `${JSON.stringify(results, null, 1)}\n`);
   } finally {
+    await other?.stop();
     await server?.stop();
     fs.rmSync(top, { recursive: true, force: true });
   }
+}
+
+// A second talia, on data of its own, that pairs.
+async function linkable(env, top) {
+  const base = path.join(top, "peer");
+  const project = path.join(top, "peer-project");
+  fs.mkdirSync(path.join(base, "userdata"), { recursive: true });
+  fs.mkdirSync(project);
+  const settings = { environmentName: "Peer box" };
+  fs.writeFileSync(path.join(base, "userdata", "settings.json"), JSON.stringify(settings));
+  const server = await start(env, base, project);
+  let stopped;
+  return {
+    stop: () => (stopped ??= server.stop()),
+    pair: () => {
+      const ran = spawnSync(talia, ["pair", "--base-dir", base], { env, encoding: "utf8" });
+      if (ran.status !== 0) throw new Error(`pair: ${ran.stderr}`);
+      return ran.stdout;
+    },
+  };
 }
 
 // Upstream logs beside what it says, and prints an error with where it was
@@ -340,7 +378,7 @@ if (!only || only === "project") {
 }
 if (!only || only === "trace") await record(read("trace.json"), "trace.expected.json", false);
 if (!only || only === "usage") {
-  await record(read("usage.json"), "usage.expected.json", true, true);
+  await record(read("usage.json"), "usage.expected.json", true, { usage: true });
 }
 if (!only || only === "doctor") {
   await record(read("doctor.json"), "doctor.expected.json", false);
@@ -348,4 +386,8 @@ if (!only || only === "doctor") {
 if (!only || only === "theme") await record(read("theme.json"), "theme.expected.json", false);
 if (!only || only === "environment") {
   await record(read("environment.json"), "environment.expected.json", false);
+}
+if (!only || only === "links") {
+  await record(read("links.json"), "links.expected.json", true, { peer: true });
+  await record(read("links.json"), "links-offline.expected.json", false, { peer: true });
 }

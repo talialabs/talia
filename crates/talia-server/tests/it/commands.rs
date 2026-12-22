@@ -291,15 +291,86 @@ fn json_file(name: &str) -> Vec<Value> {
     serde_json::from_str(&text).expect("a list")
 }
 
+/// A second talia, on data of its own, for the first to link.
+struct Peer {
+    home: Home,
+    /// `None` once it was stopped.
+    server: Option<Server>,
+}
+
+impl Peer {
+    async fn start() -> Self {
+        let home = Home::new();
+        name(&home, "Peer box");
+        let (server, _) = start(&home, "0").await;
+        let server = Some(server);
+        Self { home, server }
+    }
+
+    /// The address and the code of a fresh `talia pair`.
+    async fn pair(&self) -> (String, String) {
+        let ran = talia(&self.home, &["pair"]).await;
+        assert_eq!(ran.code, 0, "{}", ran.stderr);
+        let line = |start: &str| {
+            let found = ran.stdout.lines().find_map(|line| line.strip_prefix(start));
+            found.expect("a line of `pair`")
+        };
+        let address = line("Pairing with ")
+            .rsplit_once('(')
+            .expect("an address")
+            .1;
+        (
+            address.trim_end_matches(").").to_owned(),
+            line("Token: ").to_owned(),
+        )
+    }
+}
+
+/// Gives the environment of `home` a name, beside what its settings say.
+fn name(home: &Home, name: &str) {
+    std::fs::create_dir_all(home.state_dir()).expect("a folder");
+    let path = home.state_dir().join("settings.json");
+    let kept = std::fs::read_to_string(&path).unwrap_or_else(|_| "{}".to_owned());
+    let mut settings: Value = serde_json::from_str(&kept).expect("JSON");
+    settings["environmentName"] = name.into();
+    std::fs::write(path, settings.to_string()).expect("the settings");
+}
+
 /// Runs the steps of `scenario` and compares each with the recording.
 async fn compare(home: &Home, server: Option<&(Server, String)>, scenario: &str, expected: &str) {
+    compare_with(home, server, None, scenario, expected).await;
+}
+
+async fn compare_with(
+    home: &Home,
+    server: Option<&(Server, String)>,
+    mut peer: Option<&mut Peer>,
+    scenario: &str,
+    expected: &str,
+) {
     let expected = json_file(expected);
     let mut expected = expected.iter();
     let mut saved: HashMap<String, String> = HashMap::new();
     for step in &json_file(scenario) {
-        let fill = |arg: &str| match arg.strip_prefix('$') {
-            Some(name) => String::clone(&saved[name]),
-            None => arg.to_owned(),
+        // The other environment: a code from it, or the end of it.
+        if let Some(code) = step.get("pair") {
+            let other = peer.as_deref().expect("a second talia");
+            let (address, token) = other.pair().await;
+            saved.insert("peer".to_owned(), address);
+            saved.insert(code.as_str().expect("a name").to_owned(), token);
+            continue;
+        }
+        if step.get("stopPeer").is_some() {
+            let other = peer.as_deref_mut().expect("a second talia");
+            other.server.take().expect("it runs").stop().await;
+            continue;
+        }
+        let fill = |arg: &str| {
+            let word = regex::Regex::new(r"\$(\w+)").expect("a pattern");
+            word.replace_all(arg, |found: &regex::Captures<'_>| {
+                saved.get(&found[1]).cloned().unwrap_or(found[0].to_owned())
+            })
+            .into_owned()
         };
         if let Some(what) = step.get("prepare") {
             prepare(home, what.as_str().expect("a name"));
@@ -356,8 +427,8 @@ async fn compare(home: &Home, server: Option<&(Server, String)>, scenario: &str,
             home.base_dir().display().to_string(),
         ]);
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
-        let stdin = step["stdin"].as_str().unwrap_or_default();
-        let ran = run(command(home, &home.project(), &args), stdin).await;
+        let stdin = fill(step["stdin"].as_str().unwrap_or_default());
+        let ran = run(command(home, &home.project(), &args), &stdin).await;
         let told = format!(
             "{}\n--- stdout\n{}--- stderr\n{}--- server\n{}",
             step["args"],
@@ -386,6 +457,10 @@ async fn compare(home: &Home, server: Option<&(Server, String)>, scenario: &str,
             let value = match from.as_str() {
                 Some("stderr-thread") => after(&ran.stderr, "Thread "),
                 Some("added") => after(&ran.stdout, "Added project "),
+                Some("linked") => ran
+                    .stdout
+                    .split_once('(')
+                    .and_then(|(_, rest)| Some(rest.split_once(')')?.0.to_owned())),
                 Some(field) => serde_json::from_str::<Value>(&ran.stdout)
                     .ok()
                     .and_then(|printed| Some(printed.get(field)?.as_str()?.to_owned())),
@@ -573,6 +648,81 @@ async fn environment_name_prints_and_writes_what_upstreams_does() {
     let home = Home::new();
     folders(&home);
     compare(&home, None, "environment.json", "environment.expected.json").await;
+}
+
+/// The token files of the links of `home`, with their permissions.
+fn link_tokens(home: &Home) -> Vec<u32> {
+    let secrets = home.state_dir().join("secrets");
+    let entries = std::fs::read_dir(secrets).expect("the secrets");
+    entries
+        .map(|entry| entry.expect("an entry"))
+        .filter(|entry| {
+            let name = entry.file_name();
+            name.to_string_lossy().starts_with("peer-link-")
+        })
+        .map(|entry| entry.metadata().expect("a file").permissions().mode() & 0o777)
+        .collect()
+}
+
+#[tokio::test]
+async fn link_commands_beside_a_server_print_what_upstreams_do() {
+    let home = Home::new();
+    folders(&home);
+    use_fake_claude(&home);
+    name(&home, "Home box");
+    let running = started(&home).await;
+    let mut peer = Peer::start().await;
+    compare_with(
+        &home,
+        Some(&running),
+        Some(&mut peer),
+        "links.json",
+        "links.expected.json",
+    )
+    .await;
+    assert_eq!(link_tokens(&home), Vec::<u32>::new());
+
+    // A link to itself is told by the id of the data.
+    let ran = talia(&home, &["pair"]).await;
+    let token = ran
+        .stdout
+        .lines()
+        .find_map(|line| line.strip_prefix("Token: "));
+    let token = token.expect("a code");
+    let own = running.0.origin.clone();
+    let args = ["environment", "link", &own, "--pairing-code", token];
+    let itself = talia(&home, &args).await;
+    assert_eq!(
+        itself.stderr,
+        "\nERROR\n  That address is this environment.\n"
+    );
+    running.0.stop().await;
+}
+
+#[tokio::test]
+async fn link_commands_without_a_server_print_what_upstreams_do() {
+    let home = Home::new();
+    folders(&home);
+    name(&home, "Home box");
+    let mut peer = Peer::start().await;
+    compare_with(
+        &home,
+        None,
+        Some(&mut peer),
+        "links.json",
+        "links-offline.expected.json",
+    )
+    .await;
+
+    // The token is a file only its owner reads.
+    let mut peer = Peer::start().await;
+    let (address, code) = peer.pair().await;
+    let args = ["environment", "link", &address, "--pairing-code", &code];
+    let linked = talia(&home, &args).await;
+    assert_eq!(linked.code, 0, "{}", linked.stderr);
+    assert!(!linked.stdout.contains(&code));
+    assert_eq!(link_tokens(&home), vec![0o600]);
+    peer.server.take().expect("it runs").stop().await;
 }
 
 #[tokio::test]
