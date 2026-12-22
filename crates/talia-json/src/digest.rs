@@ -1,5 +1,7 @@
 use serde_json::Value;
 
+use crate::utf16::utf16_units;
+
 fn canonical(value: &Value, out: &mut String) {
     match value {
         Value::Array(items) => {
@@ -14,7 +16,7 @@ fn canonical(value: &Value, out: &mut String) {
         }
         Value::Object(fields) => {
             let mut fields: Vec<_> = fields.iter().collect();
-            fields.sort_by(|(left, _), (right, _)| left.encode_utf16().cmp(right.encode_utf16()));
+            fields.sort_by(|(left, _), (right, _)| utf16_units(left).cmp(utf16_units(right)));
             out.push('{');
             for (index, (key, item)) in fields.into_iter().enumerate() {
                 if index > 0 {
