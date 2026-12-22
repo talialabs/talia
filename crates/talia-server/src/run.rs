@@ -139,6 +139,11 @@ pub async fn run(options: Options, shutdown: impl Future<Output = ()>) -> Result
     let service = front::service(stages).into_make_service_with_connect_info::<SocketAddr>();
     let http = tokio::spawn(async move { axum::serve(listener.socket, service).await });
     tracing::info!("listening on {origin}");
+    if server.static_dir.is_none() {
+        tracing::info!(
+            "there is no web app beside talia and no --static-dir: serving only the API"
+        );
+    }
 
     // Migrations are not interrupted: each is a transaction, but the next
     // start would only have to begin again.
