@@ -47,7 +47,7 @@ a:hover { text-decoration-color: var(--pink); }
    The cut goes up by one for every two to the right, and here it goes on to the edges of the page. */
 .geo {
   --head: 64px;
-  --h1: clamp(27px, 8.2vw, 54px);
+  --h1: clamp(27px, min(8.2vw, 5.1svh), 54px);
   --u: min(1.62vw, (100svh - var(--head) - 215px - 3.1 * var(--h1)) / 71);
   --mx: calc(100vw - 63 * var(--u));
   --my: var(--head);
@@ -55,7 +55,7 @@ a:hover { text-decoration-color: var(--pink); }
   --b: calc(var(--my) + 52.62 * var(--u) + var(--mx) / 2); /* the lower one */
   --g: calc(var(--open) * 4.82 * var(--u)); /* how far each side has moved, measured straight up and down */
 }
-@media (min-aspect-ratio: 1/1) {
+@media (min-aspect-ratio: 4/5) {
   .geo {
     --u: min(1.42svh, .94vw);
     --mx: calc(100vw - 62.8 * var(--u));
@@ -64,7 +64,7 @@ a:hover { text-decoration-color: var(--pink); }
 }
 .stage { position: relative; }
 .scene { position: relative; height: 100svh; min-height: 540px; overflow: clip; }
-@media (min-aspect-ratio: 1/1) { .scene { min-height: 380px; } }
+@media (min-aspect-ratio: 4/5) { .scene { min-height: 380px; } }
 .slash {
   position: absolute; inset: 0; background: var(--pink);
   clip-path: polygon(0 calc(var(--a) - var(--g)), 100vw calc(var(--a) - 50vw - var(--g)), 100vw calc(var(--b) - 50vw + var(--g)), 0 calc(var(--b) + var(--g)));
@@ -81,15 +81,15 @@ a:hover { text-decoration-color: var(--pink); }
 .top a { padding: 8px 0; }
 .name { display: block; height: 34px; fill: var(--ink); overflow: visible; }
 
-.words { position: absolute; left: var(--side); right: var(--side); top: calc(var(--my) + 67 * var(--u)); display: grid; gap: 14px; }
+.words { position: absolute; left: var(--side); right: var(--side); top: max(var(--my) + 67 * var(--u), var(--b) + 4.82 * var(--u) - var(--side) / 2 + 12px); display: grid; gap: 14px; }
 .words h1 { font-size: var(--h1); }
 .words .state { font-weight: 700; }
 .words p { max-width: 27em; text-wrap: pretty; }
 .go { display: inline-block; background: var(--ink); color: var(--paper); font-weight: 700; text-decoration: none; padding: 12px 20px 12px 26px; clip-path: polygon(14px 0, 100% 0, calc(100% - 14px) 100%, 0 100%); }
 .go:hover { background: var(--pink); color: #0d0d14; }
 .go:focus-visible { outline: none; background: var(--pink); color: #0d0d14; }
-@media (max-aspect-ratio: 1/1) { .words { transform: translate(calc(var(--off) * .4), calc(var(--off) * .8)); } }
-@media (min-aspect-ratio: 1/1) {
+@media (max-aspect-ratio: 4/5) { .words { transform: translate(calc(var(--off) * .4), calc(var(--off) * .8)); } }
+@media (min-aspect-ratio: 4/5) {
   .top { --head: 88px; }
   .name { height: 44px; }
   .words { top: max(17svh, 86px); right: auto; width: calc(var(--mx) - var(--side) - .5 * var(--u)); gap: 1.6svh; font-size: clamp(15px, 1.5 * var(--u), 26px); }
@@ -175,5 +175,6 @@ footer ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 6
 @media (prefers-reduced-motion: no-preference) {
   .geo { transition: --open .75s cubic-bezier(.2, 1.3, .4, 1); }
   .lid { transition: --lid .13s ease-in-out; }
+  .wall svg > g { transition-delay: inherit; }
   .wall .p, .wall .q, .wall .d { transition: transform .35s cubic-bezier(.2, 1.4, .4, 1); transition-delay: inherit; }
 }

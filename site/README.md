@@ -8,7 +8,7 @@ One page. The page is the mark: its one cut runs across the whole screen, and sc
 ```sh
 node site/build.mjs       # writes public/, needs only Node
 node site/pictures.mjs    # card.png and the icons, needs a browser; only when they change
-node site/check.mjs out   # pictures at seven sizes, and checks: errors, sideways scrolling, layout shift
+node site/check.mjs out   # pictures at eight sizes, and checks: errors, sideways scrolling, layout shift
 ```
 
 The last two need `PLAYWRIGHT` (the path of a `playwright-core`) and `CHROME` (the path of a Chromium).

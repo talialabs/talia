@@ -24,7 +24,7 @@ const server = createServer((request, response) => {
 const url = `http://127.0.0.1:${server.address().port}`;
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME });
-const sizes = [[360, 740], [390, 844], [768, 1024], [844, 390], [1024, 768], [1440, 900], [2200, 1240]];
+const sizes = [[360, 740], [390, 844], [600, 800], [768, 1024], [844, 390], [1024, 768], [1440, 900], [2200, 1240]];
 let bad = 0;
 const complain = (text) => { bad++; console.log("BAD", text); };
 for (const [width, height] of sizes) for (const colorScheme of ["light", "dark"]) for (const reducedMotion of ["no-preference", "reduce"]) {
@@ -40,7 +40,10 @@ for (const [width, height] of sizes) for (const colorScheme of ["light", "dark"]
   if (width > 800) { await page.mouse.move(width * .2, height * .55); await page.waitForTimeout(150); }
   const shot = (part) => page.screenshot({ path: join(out, `${name}-${part}.png`) });
   await shot("1-top");
+  const measure = () => page.evaluate(() => ({ wide: document.documentElement.scrollWidth - document.documentElement.clientWidth, shift: window.shift }));
+  let found;
   if (reducedMotion === "reduce") {
+    found = await measure(); // the picture of the whole page changes the size of the window
     await page.screenshot({ path: join(out, `${name}-all.png`), fullPage: true });
   } else {
     const room = await page.evaluate(() => document.getElementById("cut").offsetHeight - innerHeight);
@@ -55,7 +58,7 @@ for (const [width, height] of sizes) for (const colorScheme of ["light", "dark"]
       await shot(part);
     }
   }
-  const { wide, shift } = await page.evaluate(() => ({ wide: document.documentElement.scrollWidth - document.documentElement.clientWidth, shift: window.shift }));
+  const { wide, shift } = found ?? await measure();
   if (wide > 0) complain(`${name}: scrolls sideways by ${wide}px`);
   if (shift > 0.001) complain(`${name}: layout shift ${shift}`);
   if (reducedMotion !== "reduce") { await page.goto(`${url}/nothing`); await page.waitForTimeout(300); await shot("8-404"); }
