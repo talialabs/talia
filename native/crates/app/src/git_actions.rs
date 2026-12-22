@@ -14,6 +14,119 @@ use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 /// The key of the commit's message.
 pub const MESSAGE: &str = "commit-message";
 
+/// The row of the environment, which opens the list of editors where the server has any.
+pub fn environment(main: &Main, line: El) -> El {
+    let folder = main.thread_row().is_some_and(|row| !row.cwd.is_empty());
+    if !folder || main.editors().is_empty() {
+        return line;
+    }
+    line.key("environment")
+        .role("button")
+        .focusable(true)
+        .expanded(main.commits.editors_open)
+        .label(format!("Run on: {}", main.environment))
+        .radius(7.0)
+        .on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.commits.editors_open = !main.commits.editors_open;
+            }
+        })
+}
+
+/// "Open in …" and all the editors, under the environment's row.
+pub fn editors(look: &Look, main: &Main) -> Option<El> {
+    if !main.commits.editors_open {
+        return None;
+    }
+    let line = |key: String, words: String, chosen: bool, editor: Option<&'static str>| {
+        row()
+            .key(key)
+            .role("menuitem")
+            .focusable(true)
+            .label(words.clone())
+            .h(28.0)
+            .px(8.0)
+            .gap(8.0)
+            .radius(7.0)
+            .items_center()
+            .hover_fill(look.hover)
+            .child(icon(&icons::CODE, 14.0).color(look.muted))
+            .child(text(words).font(TINY_MEDIUM).color(look.text).grow(1.0))
+            .children(chosen.then(|| {
+                let keys = if cfg!(target_os = "macos") {
+                    "⌘O"
+                } else {
+                    "Ctrl+O"
+                };
+                text(keys).font(TINY).color(look.faint)
+            }))
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.open_folder(editor);
+                }
+            })
+    };
+    let preferred = main.preferred_editor();
+    let first = preferred.map(|(_, name)| {
+        let words = if name == "Files" || name == "Finder" || name == "File Explorer" {
+            "Open in editor".to_owned()
+        } else {
+            format!("Open in {name}")
+        };
+        line("open-preferred".to_owned(), words, true, None)
+    });
+    let all = main
+        .editors()
+        .into_iter()
+        .map(|(id, name)| line(format!("open-in:{id}"), name.to_owned(), false, Some(id)));
+    Some(
+        col()
+            .key("editors")
+            .role("menu")
+            .label("Open in…")
+            .max_h(232.0)
+            .scroll(ScrollSpec {
+                stick_bottom: false,
+            })
+            .px(8.0)
+            .py(6.0)
+            .border_sides([1.0, 0.0, 1.0, 0.0], look.line)
+            .children(first)
+            .child(
+                row()
+                    .h(24.0)
+                    .px(8.0)
+                    .items_center()
+                    .child(text("Open in…").font(TINY).color(look.muted)),
+            )
+            .children(all)
+            .on_key(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
+                let Some(main) = app.main_mut().filter(|_| event.key == Key::Escape) else {
+                    return false;
+                };
+                main.commits.editors_open = false;
+                true
+            }),
+    )
+}
+
+/// The web app's `editor.openFavorite`, `mod+o`.
+pub fn key(app: &mut App, event: &KeyEvent) -> bool {
+    let mods = event.mods;
+    let typed = matches!(&event.key, Key::Text(typed) if typed.eq_ignore_ascii_case("o"));
+    if !typed || !(mods.cmd || mods.ctrl) || mods.alt || mods.shift {
+        return false;
+    }
+    let Some(main) = app.main_mut() else {
+        return false;
+    };
+    if main.preferred_editor().is_none() {
+        return false;
+    }
+    main.open_folder(None);
+    true
+}
+
 /// The repository of the open thread's folder, once the server has said that it is one.
 fn repository(main: &Main) -> Option<&Status> {
     main.git().filter(|status| status.is_repo)
@@ -569,6 +682,7 @@ fn file_list(look: &Look, main: &Main, status: Option<&Status>) -> El {
     if status.files.is_empty() {
         return quiet("No changed files.");
     }
+    let opens = main.preferred_editor().is_some() && status.root.is_some();
     let lines = status.files.iter().map(|file| {
         let excluded = main.file_excluded(&file.path);
         let (directory, name) = file.path.rsplit_once('/').unwrap_or(("", &file.path));
@@ -590,13 +704,13 @@ fn file_list(look: &Look, main: &Main, status: Option<&Status>) -> El {
                     .color(color)
             })
         };
-        row()
-            .key(format!("file:{}", file.path))
-            .h(32.0)
-            .px(8.0)
+        let named = row()
+            .key("open")
+            .label(format!("Open {}", file.path))
+            .grow(1.0)
+            .min_w(0.0)
             .gap(10.0)
             .items_center()
-            .child(include)
             .child(icon(&icons::DIFF, 14.0).color(look.waiting))
             .child(
                 text(name.to_owned())
@@ -610,7 +724,28 @@ fn file_list(look: &Look, main: &Main, status: Option<&Status>) -> El {
                     .color(look.faint)
                     .grow(1.0)
                     .truncate(),
-            )
+            );
+        let named = if opens {
+            let path = file.path.clone();
+            named
+                .role("button")
+                .focusable(true)
+                .on_press(move |app: &mut App| {
+                    if let Some(main) = app.main_mut() {
+                        main.open_changed_file(&path);
+                    }
+                })
+        } else {
+            named
+        };
+        row()
+            .key(format!("file:{}", file.path))
+            .h(32.0)
+            .px(8.0)
+            .gap(10.0)
+            .items_center()
+            .child(include)
+            .child(named)
             .children(count("+", file.insertions, look.muted))
             .children(count("−", file.deletions, look.muted))
     });

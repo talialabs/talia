@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use rune::TextEdit;
 use serde_json::{Value, json};
+use talia_native_client::commits::editors::{self, open_payload};
 use talia_native_client::commits::{
     Confirmation, Items, Progress, Run, Stacked, Status, Term, confirmation, failure_words,
     feature_branch_unavailable, needs_confirmation, refusal_words,
@@ -39,6 +40,10 @@ pub struct State {
     retained: String,
     /// The files left out of the next commit.
     excluded: HashSet<String>,
+    /// The list of the editors is shown.
+    pub editors_open: bool,
+    /// The editor used last, by id.
+    last_editor: Option<String>,
 }
 
 struct Checkout {
@@ -126,6 +131,7 @@ impl Main {
             self.unfollow(old.number);
         }
         self.commits.menu = false;
+        self.commits.editors_open = false;
         self.commits.dialog = None;
         self.commits.question = None;
         self.commits.excluded.clear();
@@ -503,6 +509,50 @@ impl Main {
                 Err(refusal) => {
                     main.notice = Some(format!("{failed}. {}", refusal_words(&refusal)));
                 }
+            }
+        });
+    }
+
+    /// The editors that the server has, by id and name.
+    #[must_use]
+    pub fn editors(&self) -> Vec<(&'static str, &'static str)> {
+        editors::editors(self.settings.config().value())
+    }
+
+    /// The one that "Open in …" takes.
+    #[must_use]
+    pub fn preferred_editor(&self) -> Option<(&'static str, &'static str)> {
+        editors::preferred(&self.editors(), self.commits.last_editor.as_deref())
+    }
+
+    /// Opens the open thread's folder, in the preferred editor when none is named.
+    pub fn open_folder(&mut self, editor: Option<&'static str>) {
+        self.commits.editors_open = false;
+        let folder = self.thread_row().map(|row| row.cwd.clone());
+        if let Some(folder) = folder.filter(|folder| !folder.is_empty()) {
+            self.open_path(&folder, editor, "Unable to open");
+        }
+    }
+
+    /// Opens a changed file of the checkout.
+    pub fn open_changed_file(&mut self, path: &str) {
+        let Some(root) = self.git().and_then(|status| status.root.as_deref()) else {
+            self.notice = Some("Editor opening is unavailable.".to_owned());
+            return;
+        };
+        let path = editors::join(root, path);
+        self.open_path(&path, None, "Unable to open file");
+    }
+
+    fn open_path(&mut self, path: &str, editor: Option<&'static str>, failed: &'static str) {
+        let Some(editor) = editor.or_else(|| Some(self.preferred_editor()?.0)) else {
+            return;
+        };
+        self.commits.last_editor = Some(editor.to_owned());
+        let call = Call::change(editors::OPEN, open_payload(path, editor));
+        self.call(call, move |main, answer| {
+            if let Err(refusal) = answer {
+                main.notice = Some(format!("{failed}. {}", refusal_words(&refusal)));
             }
         });
     }

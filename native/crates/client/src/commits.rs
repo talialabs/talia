@@ -8,11 +8,12 @@ use serde_json::{Map, Value, json};
 
 use crate::rpc::Refusal;
 
+pub mod editors;
 mod offers;
 mod progress;
 
 pub use offers::{
-    Item, Items, Quick, QuickKind, confirmation, feature_branch_unavailable, needs_confirmation,
+    Confirmation, Item, Items, confirmation, feature_branch_unavailable, needs_confirmation,
 };
 pub use progress::{Done, Progress, elapsed, failure_words};
 

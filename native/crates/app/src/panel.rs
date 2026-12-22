@@ -79,7 +79,11 @@ fn card(look: &Look, main: &Main, now: Millis) -> El {
                 .radius(10.0)
                 .fill(look.raised)
                 .box_shadow(soft(1.0, 2.0, 0.06))
-                .child(line(look, &icons::CLOUD, &main.environment))
+                .child(git_actions::environment(
+                    main,
+                    line(look, &icons::CLOUD, &main.environment),
+                ))
+                .children(git_actions::editors(look, main))
                 .child(line(look, &icons::FOLDER, checkout))
                 .children(
                     branch

@@ -1,27 +1,7 @@
-//! What the button, the menu and the question about the default branch offer
-//! (`resolveQuickAction`, `buildMenuItems`, `buildSyncMenuItems` and
-//! `resolveDefaultBranchActionDialogCopy`).
+//! What the menu and the question about the default branch offer (`buildMenuItems`,
+//! `buildSyncMenuItems` and `resolveDefaultBranchActionDialogCopy`).
 
 use super::{Stacked, Status, Term};
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum QuickKind {
-    Run(Stacked),
-    Pull,
-    /// "Publish repository".
-    Publish,
-    /// Nothing to do; [`Quick::why`] says why.
-    Hint,
-}
-
-/// The one button.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Quick {
-    pub label: String,
-    pub kind: QuickKind,
-    /// Why it cannot be pressed.
-    pub why: Option<String>,
-}
 
 /// One row of the menu.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -56,105 +36,6 @@ const NO_ORIGIN: &str = "Add an \"origin\" remote before pushing.";
 const DIVERGED: &str = "Branch has diverged from upstream. Rebase/merge first.";
 const UP_TO_DATE: &str = "Branch is up to date. No action needed.";
 const BUSY: &str = "Git action in progress.";
-
-impl Quick {
-    fn run(label: impl Into<String>, action: Stacked) -> Self {
-        Self {
-            label: label.into(),
-            kind: QuickKind::Run(action),
-            why: None,
-        }
-    }
-
-    fn hint(label: impl Into<String>, why: impl Into<String>) -> Self {
-        Self {
-            label: label.into(),
-            kind: QuickKind::Hint,
-            why: Some(why.into()),
-        }
-    }
-
-    fn publish() -> Self {
-        Self {
-            label: "Publish repository".to_owned(),
-            kind: QuickKind::Publish,
-            why: None,
-        }
-    }
-
-    /// `busy`: an action of this checkout is running.
-    #[must_use]
-    pub fn of(status: Option<&Status>, busy: bool) -> Self {
-        if busy {
-            return Self::hint("Commit", BUSY);
-        }
-        let Some(status) = status else {
-            return Self::hint("Commit", "Git status is unavailable.");
-        };
-        let term = status.term();
-        let remote = status.has_primary_remote;
-        let on_default = status.is_default_ref;
-        let ahead = status.ahead > 0;
-        let behind = status.behind > 0;
-        let past_default = status.ahead_of_default.unwrap_or(status.ahead) > 0;
-        if status.ref_name.is_none() {
-            let why = format!(
-                "Create and checkout a ref before pushing or opening a {}.",
-                term.long()
-            );
-            return Self::hint("Commit", why);
-        }
-        if status.has_changes {
-            return if behind || !remote {
-                Self::run("Commit", Stacked::Commit)
-            } else if status.open_request || on_default {
-                Self::run("Commit & push", Stacked::CommitPush)
-            } else {
-                let label = format!("Commit, push & {}", term.short());
-                Self::run(label, Stacked::CommitPushPr)
-            };
-        }
-        let push = || {
-            if status.open_request || on_default {
-                Self::run("Push", Stacked::Push)
-            } else {
-                Self::run(format!("Push & create {}", term.short()), Stacked::CreatePr)
-            }
-        };
-        if !status.has_upstream {
-            return if !remote {
-                Self::publish()
-            } else if ahead {
-                push()
-            } else if status.open_request {
-                Self::hint("Commit", UP_TO_DATE)
-            } else {
-                Self::hint("Push", "No local commits to push.")
-            };
-        }
-        if ahead && behind {
-            return Self::hint("Sync ref", DIVERGED);
-        }
-        if behind {
-            return Self {
-                label: "Pull".to_owned(),
-                kind: QuickKind::Pull,
-                why: None,
-            };
-        }
-        if ahead {
-            return if remote { push() } else { Self::publish() };
-        }
-        if !status.open_request && past_default && !on_default {
-            return if remote {
-                Self::run(format!("Create {}", term.short()), Stacked::CreatePr)
-            } else {
-                Self::publish()
-            };
-        }
-        Self::hint("Commit", UP_TO_DATE)
-    }
-}
 
 impl Items {
     #[must_use]
@@ -347,4 +228,96 @@ pub fn feature_branch_unavailable(
     Some(format!(
         "{why} Create a branch yourself or continue on {branch}."
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::*;
+
+    fn status(bits: u64, past_default: i64, provider: &str) -> Status {
+        let on = |at: u32| bits & (1 << at) != 0;
+        Status {
+            is_repo: true,
+            ref_name: (!on(1)).then(|| "topic".to_owned()),
+            is_default_ref: on(2),
+            has_primary_remote: on(3),
+            has_changes: on(0),
+            has_upstream: on(4),
+            ahead: if on(5) { 2 } else { 0 },
+            behind: u64::from(on(6)),
+            ahead_of_default: u64::try_from(past_default).ok(),
+            open_request: on(7),
+            provider: Some(provider.to_owned()),
+            ..Status::default()
+        }
+    }
+
+    fn action(wire: &Value) -> Stacked {
+        let all = [
+            Stacked::Commit,
+            Stacked::Push,
+            Stacked::CreatePr,
+            Stacked::CommitPush,
+            Stacked::CommitPushPr,
+        ];
+        let found = all.into_iter().find(|one| wire == one.wire());
+        found.expect("an action")
+    }
+
+    fn term(provider: &Value) -> Term {
+        status(0, -1, provider.as_str().expect("a provider")).term()
+    }
+
+    #[test]
+    fn upstreams_own_code_says_the_same() {
+        let recorded: Value =
+            serde_json::from_str(include_str!("../../tests/upstream/expected/commits.json"))
+                .expect("recorded answers");
+        let list = |name: &str| recorded[name].as_array().expect("a list").clone();
+        let words = list("words");
+        let cases = list("cases");
+        assert!(cases.len() > 1000);
+        for case in cases {
+            let bits = case[0].as_u64().expect("bits");
+            let past = case[1].as_i64().expect("a count");
+            let status = status(bits, past, case[2].as_str().expect("a provider"));
+            let items = Items::of(Some(&status), bits & (1 << 8) != 0);
+            let rows = [
+                items.commit,
+                items.commit_push,
+                items.push,
+                items.pull,
+                items.create,
+                items.sync,
+            ];
+            for (at, row) in rows.iter().enumerate() {
+                let ours = row
+                    .as_ref()
+                    .map_or(Value::Null, |row| json!([row.label, row.why]));
+                let index = case[3 + at].as_i64().expect("an index");
+                let theirs = usize::try_from(index).map_or(Value::Null, |at| words[at].clone());
+                assert_eq!(ours, theirs, "row {at} of {case}");
+            }
+        }
+        for one in list("titles") {
+            assert_eq!(action(&one[0]).title(term(&one[1])), one[2], "{one}");
+        }
+        for one in list("questions") {
+            let commits = one[2].as_bool().expect("a yes or no");
+            let ours = confirmation(action(&one[0]), "main", commits, term(&one[1]));
+            let ours = json!([ours.title, ours.description, ours.go_on]);
+            assert_eq!(ours, json!([one[3], one[4], one[5]]), "{one}");
+        }
+        for one in list("branches") {
+            let changes = one[1].as_bool().expect("a yes or no");
+            let ours = feature_branch_unavailable(action(&one[0]), "main", changes);
+            assert_eq!(json!(ours), one[2], "{one}");
+        }
+        for one in list("asks") {
+            assert_eq!(needs_confirmation(action(&one[0]), true), one[1], "{one}");
+            assert!(!needs_confirmation(action(&one[0]), false));
+        }
+    }
 }

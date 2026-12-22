@@ -1,11 +1,16 @@
 //! Commit, push, pull requests and opening things in an editor.
 
-use rune::Runtime;
+use std::path::Path;
+
+use rune::{Env, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::{App, Server};
-use talia_native_client::{Action, Event, News, Refusal};
+use talia_native::{SIZE, host_with};
+use talia_native_client::{Action, Event, News, Refusal, Store};
+use talia_native_testing::Home;
 
-use crate::{scene, settle};
+use crate::server::{now, until};
+use crate::{FRAME, enter, scene, settle};
 
 fn actions(runtime: &Runtime<App>) -> &[Action] {
     match &runtime.state.main().expect("the main screen").server {
@@ -195,4 +200,105 @@ fn a_commit_and_push_can_go_to_a_branch_of_its_own() {
     let (_, payload) = started(&runtime);
     assert_eq!(payload["action"], "commit_push");
     assert_eq!(payload["featureBranch"], true);
+}
+
+/// Runs git in `folder` with the temporary home and returns what it prints.
+fn git(home: &Path, folder: &Path, args: &[&str]) -> String {
+    let output = std::process::Command::new("git")
+        .args(args)
+        .current_dir(folder)
+        .env("HOME", home)
+        .output()
+        .expect("git");
+    assert!(output.status.success(), "git {args:?}");
+    String::from_utf8_lossy(&output.stdout).trim().to_owned()
+}
+
+fn type_in(runtime: &mut Runtime<App>, key: &str, words: &str) {
+    runtime.click(key);
+    for letter in words.chars() {
+        runtime.key(rune::KeyEvent::from(rune::Key::Text(letter.to_string())));
+    }
+}
+
+#[test]
+fn a_commit_and_a_push_against_the_real_server() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let user = home.path().join("home");
+    let folder = home.path().join("project");
+    let remote = home.path().join("remote.git");
+    std::fs::create_dir_all(&folder).expect("the project's folder");
+    std::fs::create_dir_all(&user).expect("the home");
+    let identity = "[user]\n\tname = Keeper\n\temail = keeper@example.invalid\n";
+    std::fs::write(user.join(".gitconfig"), identity).expect("who commits");
+    let run = |folder: &Path, args: &[&str]| git(&user, folder, args);
+    run(&folder, &["init", "--quiet", "--initial-branch=main"]);
+    std::fs::write(folder.join("lamp.txt"), "off\n").expect("a file");
+    run(&folder, &["add", "-A"]);
+    run(&folder, &["commit", "--quiet", "--message=start"]);
+    let bare = remote.to_str().expect("a path");
+    run(home.path(), &["init", "--quiet", "--bare", bare]);
+    run(&folder, &["remote", "add", "origin", bare]);
+    run(
+        &folder,
+        &["push", "--quiet", "--set-upstream", "origin", "main"],
+    );
+    std::fs::write(folder.join("lamp.txt"), "on\n").expect("a change");
+
+    let (server, link) = tokio.block_on(async {
+        let server = talia_native_testing::Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&user);
+    let host = host_with(store, now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the status of the checkout", |runtime| {
+        let main = runtime.state.main();
+        main.and_then(|main| main.git())
+            .is_some_and(|status| status.has_changes && status.files.len() == 1)
+            && runtime.find("git-options").is_some()
+    });
+
+    runtime.click("git-options");
+    runtime.frame(FRAME);
+    runtime.click("git-commit");
+    runtime.frame(FRAME);
+    type_in(&mut runtime, "commit-message", "Light the lamp");
+    runtime.click("commit-submit");
+    until(&mut runtime, "the commit", |runtime| {
+        let main = runtime.state.main().expect("the main screen");
+        assert_eq!(main.notice, None);
+        main.git_success()
+            .is_some_and(|success| success.title.starts_with("Committed "))
+    });
+    assert_eq!(
+        run(&folder, &["log", "-1", "--format=%s"]),
+        "Light the lamp"
+    );
+
+    until(&mut runtime, "a commit to push", |runtime| {
+        let main = runtime.state.main();
+        main.and_then(|main| main.git())
+            .is_some_and(|status| status.ahead == 1 && !status.has_changes)
+    });
+    runtime.click("git-push-button");
+    runtime.frame(FRAME);
+    runtime.click("question-continue");
+    until(&mut runtime, "the push", |runtime| {
+        let main = runtime.state.main().expect("the main screen");
+        assert_eq!(main.notice, None);
+        !main.git_busy() && main.git().is_some_and(|status| status.ahead == 0)
+    });
+    let pushed = run(&remote, &["log", "-1", "--format=%s", "main"]);
+    assert_eq!(pushed, "Light the lamp");
+    drop(runtime);
+    tokio.block_on(server.kill());
 }
