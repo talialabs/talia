@@ -1,0 +1,957 @@
+//! One tab of the server's browser: the page, what it reports to its session,
+//! and what can be done to it.
+
+use std::collections::{HashMap, VecDeque};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use serde_json::{Value, json};
+use talia_prims::{Clock, UuidSource, timeout};
+use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
+
+use super::control::Control;
+use super::profiles;
+use super::text;
+use super::viewer::{Output, Viewer};
+use crate::cdp::{BROWSER, CdpError, Event};
+use crate::chrome;
+use crate::chrome::launch::Running;
+use crate::model::{ColorScheme, NavStatus, Snapshot, Viewport};
+use crate::sessions::{Sessions, Status};
+
+/// A fill viewport nobody has measured (`UNATTACHED_FILL_VIEWPORT`).
+pub const UNATTACHED_SIZE: (u32, u32) = (1280, 800);
+/// Physical pixels per CSS pixel (`RENDER_SCALE`).
+const RENDER_SCALE: f64 = 2.0;
+/// How many console and network entries a tab keeps.
+const ENTRY_LIMIT: usize = 100;
+/// How long a page may take to say its title.
+const TITLE_TIMEOUT: Duration = Duration::from_secs(2);
+const TITLE_WORLD: &str = "talia-preview-title";
+const TITLE_BINDING: &str = "__taliaPreviewTitleChanged";
+/// Upstream's `titleChange.raw.js`.
+const TITLE_CHANGE: &str = include_str!("../../data/title_change.js");
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Dialog {
+    pub id: String,
+    pub kind: String,
+    pub message: String,
+    pub default_value: String,
+}
+
+#[derive(Clone, Debug)]
+pub struct ConsoleEntry {
+    pub level: String,
+    pub text: String,
+    pub at: i64,
+}
+
+#[derive(Clone, Debug)]
+pub struct NetworkEntry {
+    pub url: String,
+    pub method: String,
+    pub status: Option<i64>,
+    pub failed: bool,
+    pub error_text: Option<String>,
+    pub at: i64,
+}
+
+#[derive(Default)]
+struct State {
+    setting: Viewport,
+    color_scheme: ColorScheme,
+    zoom: f64,
+    /// What a fill viewport takes: the newest size a viewer asked for.
+    fill: Option<(u32, u32)>,
+    main_frame: String,
+    url: String,
+    loading: bool,
+    /// The title a watch waits to change from, and the context it runs in.
+    title_watch: Option<(i64, String)>,
+    /// The request of the navigation under way, and where it goes.
+    navigation: Option<(String, String)>,
+    generation: u64,
+    load_error: Option<NavStatus>,
+    last_report: Option<Status>,
+    dialog: Option<Dialog>,
+    viewers: Vec<Arc<Viewer>>,
+    console: VecDeque<ConsoleEntry>,
+    network: VecDeque<NetworkEntry>,
+    /// Method and address of requests under way.
+    requests: HashMap<String, (String, String)>,
+}
+
+/// A browser context of its own, disposed with the last of its pages.
+pub struct Context {
+    id: String,
+    pages: AtomicUsize,
+}
+
+impl Context {
+    #[must_use]
+    pub fn new(id: &str) -> Arc<Self> {
+        Arc::new(Self {
+            id: id.to_owned(),
+            pages: AtomicUsize::new(1),
+        })
+    }
+}
+
+/// What a tab is made of, from the browser it lives in.
+pub struct Place {
+    pub browser: Arc<Running>,
+    pub context: Option<Arc<Context>>,
+    /// A page that is there already: a pop-up.
+    pub target: Option<String>,
+}
+
+pub struct Tab {
+    pub thread_id: String,
+    pub tab_id: String,
+    pub profile_id: Option<String>,
+    pub(crate) browser: Arc<Running>,
+    context: Option<Arc<Context>>,
+    pub(crate) target: String,
+    /// The tab's own DevTools session.
+    pub(crate) session: String,
+    pub(crate) control: Control,
+    sessions: Arc<Sessions>,
+    pub(crate) clock: Arc<dyn Clock>,
+    pub(crate) uuids: Arc<dyn UuidSource>,
+    state: Mutex<State>,
+    /// Cancelled when the tab closes.
+    pub(crate) gone: CancellationToken,
+}
+
+fn push_bounded<T>(queue: &mut VecDeque<T>, entry: T) {
+    if queue.len() == ENTRY_LIMIT {
+        queue.pop_front();
+    }
+    queue.push_back(entry);
+}
+
+/// The number upstream gives a network error (`parseNetError`).
+#[must_use]
+pub fn net_error(error_text: &str) -> (i64, String) {
+    let description = error_text
+        .find("ERR_")
+        .map(|at| {
+            let rest = &error_text[at..];
+            let end = rest
+                .find(|c: char| !(c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_'))
+                .unwrap_or(rest.len());
+            &rest[..end]
+        })
+        .unwrap_or(error_text);
+    let code = match description {
+        "ERR_TIMED_OUT" => -7,
+        "ERR_CONNECTION_CLOSED" => -100,
+        "ERR_CONNECTION_RESET" => -101,
+        "ERR_CONNECTION_REFUSED" => -102,
+        "ERR_NAME_NOT_RESOLVED" => -105,
+        "ERR_INTERNET_DISCONNECTED" => -106,
+        "ERR_ADDRESS_UNREACHABLE" => -109,
+        "ERR_CERT_AUTHORITY_INVALID" => -202,
+        "ERR_EMPTY_RESPONSE" => -324,
+        _ => -2,
+    };
+    (code, description.to_owned())
+}
+
+fn shown_url(url: &str) -> String {
+    text::cut(&text::without_data_payload(url), 2048).to_owned()
+}
+
+/// A console argument as the console writes it.
+fn argument_text(argument: &Value) -> String {
+    match argument.get("value") {
+        Some(Value::String(text)) => text.clone(),
+        Some(value) => value.to_string(),
+        None => argument["description"]
+            .as_str()
+            .or_else(|| argument["unserializableValue"].as_str())
+            .or_else(|| argument["type"].as_str())
+            .unwrap_or_default()
+            .to_owned(),
+    }
+}
+
+impl Tab {
+    fn lock(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// A call to the tab's page.
+    pub(crate) async fn call(&self, method: &str, params: Value) -> Result<Value, CdpError> {
+        self.browser
+            .connection
+            .send(&self.session, method, params)
+            .await
+    }
+
+    /// Makes the page for a session and starts loading its address.
+    pub(crate) async fn create(
+        place: Place,
+        snapshot: &Snapshot,
+        sessions: Arc<Sessions>,
+        clock: Arc<dyn Clock>,
+        uuids: Arc<dyn UuidSource>,
+    ) -> Result<Arc<Self>, CdpError> {
+        let connection = &place.browser.connection;
+        let popup = place.target.is_some();
+        let target = if let Some(target) = place.target {
+            target
+        } else {
+            let mut target = json!({ "url": "about:blank", "newWindow": true });
+            if let Some(context) = &place.context {
+                target["browserContextId"] = context.id.as_str().into();
+            }
+            connection
+                .send(BROWSER, "Target.createTarget", target)
+                .await?["targetId"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned()
+        };
+        let session = connection
+            .send(
+                BROWSER,
+                "Target.attachToTarget",
+                json!({ "targetId": target, "flatten": true }),
+            )
+            .await?["sessionId"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
+        let events = connection.events(&session);
+        let tab = Arc::new(Self {
+            thread_id: snapshot.thread_id.clone(),
+            tab_id: snapshot.tab_id.clone(),
+            profile_id: snapshot.profile_id.clone(),
+            browser: place.browser,
+            context: place.context,
+            target,
+            session,
+            control: Control::new(snapshot.automation_owner.clone()),
+            sessions,
+            clock,
+            uuids,
+            state: Mutex::new(State {
+                setting: snapshot.viewport.clone(),
+                zoom: 1.0,
+                ..State::default()
+            }),
+            gone: CancellationToken::new(),
+        });
+        if let Err(error) = tab.set_up(snapshot).await {
+            tab.close().await;
+            return Err(error);
+        }
+        tokio::spawn(Arc::clone(&tab).follow(events));
+        if popup {
+            // It loads on its own, and may have done so before it was heard.
+            tab.catch_up().await;
+        } else if let NavStatus::Loading { url, .. } = &snapshot.nav_status {
+            let (tab, url) = (Arc::clone(&tab), url.clone());
+            tokio::spawn(async move {
+                if let Err(error) = tab.navigate(&url).await {
+                    tracing::debug!(%error, "a preview tab could not be sent to its address");
+                }
+            });
+        }
+        Ok(tab)
+    }
+
+    async fn catch_up(self: &Arc<Self>) {
+        let ready = json!({ "expression": "document.readyState", "returnByValue": true });
+        let loaded = self
+            .call("Runtime.evaluate", ready)
+            .await
+            .is_ok_and(|answer| answer["result"]["value"] == "complete");
+        if loaded {
+            self.report_loaded().await;
+        }
+    }
+
+    pub(crate) fn color_scheme(&self) -> ColorScheme {
+        self.lock().color_scheme
+    }
+
+    /// The tab's context, for one more page in it.
+    pub(crate) fn context(&self) -> Option<Arc<Context>> {
+        self.context.as_ref().map(|context| {
+            context.pages.fetch_add(1, Ordering::SeqCst);
+            Arc::clone(context)
+        })
+    }
+
+    async fn set_up(&self, snapshot: &Snapshot) -> Result<(), CdpError> {
+        for domain in [
+            "Page.enable",
+            "Network.enable",
+            "Runtime.enable",
+            "Log.enable",
+        ] {
+            self.call(domain, json!({})).await?;
+        }
+        let tree = self.call("Page.getFrameTree", json!({})).await?;
+        let frame = &tree["frameTree"]["frame"];
+        {
+            let mut state = self.lock();
+            state.main_frame = frame["id"].as_str().unwrap_or_default().to_owned();
+            if let Some(url) = frame["url"].as_str()
+                && url != "about:blank"
+            {
+                url.clone_into(&mut state.url);
+            }
+        }
+        // Keys reach a tab that is not the frontmost one.
+        self.call(
+            "Emulation.setFocusEmulationEnabled",
+            json!({ "enabled": true }),
+        )
+        .await?;
+        let grant = self.browser.connection.send(
+            BROWSER,
+            "Browser.grantPermissions",
+            profiles::permissions(self.context.as_ref().map(|context| context.id.as_str())),
+        );
+        if let Err(error) = grant.await {
+            tracing::warn!(%error, "the preview's permissions were not granted");
+        }
+        if let Some(identity) = chrome::identity(&self.browser.product, &self.browser.user_agent) {
+            self.call("Emulation.setUserAgentOverride", identity)
+                .await?;
+        }
+        self.apply_viewport().await?;
+        self.apply_rendering(snapshot.color_scheme, snapshot.zoom_factor)
+            .await
+    }
+
+    /// The size pages lay out in: the viewport over the zoom.
+    pub(crate) fn layout_size(&self) -> (u32, u32) {
+        let state = self.lock();
+        let (width, height) = state
+            .setting
+            .size()
+            .or(state.fill)
+            .unwrap_or(UNATTACHED_SIZE);
+        let zoom = state.zoom;
+        let scaled = |side: u32| {
+            // Both are small and positive.
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let side = (f64::from(side) / zoom).round() as u32;
+            side.max(1)
+        };
+        (scaled(width), scaled(height))
+    }
+
+    pub(crate) fn device_scale(&self) -> f64 {
+        RENDER_SCALE * self.lock().zoom
+    }
+
+    async fn apply_viewport(&self) -> Result<(), CdpError> {
+        let (width, height) = self.layout_size();
+        self.call(
+            "Emulation.setDeviceMetricsOverride",
+            json!({
+                "width": width,
+                "height": height,
+                "deviceScaleFactor": self.device_scale(),
+                "mobile": false,
+                "screenWidth": width,
+                "screenHeight": height,
+            }),
+        )
+        .await?;
+        self.broadcast(&self.viewport_message());
+        Ok(())
+    }
+
+    pub(crate) fn viewport_message(&self) -> Value {
+        let (width, height) = self.layout_size();
+        json!({ "type": "viewport", "width": width, "height": height })
+    }
+
+    /// The viewport of the session, or the size a viewer asked for when it
+    /// fills the panel.
+    pub(crate) async fn set_viewport(&self, setting: Viewport) -> Result<(), CdpError> {
+        self.lock().setting = setting;
+        self.apply_viewport().await
+    }
+
+    /// A viewer's panel has this size.
+    pub(crate) async fn set_fill_size(&self, width: u32, height: u32) -> Result<(), CdpError> {
+        {
+            let mut state = self.lock();
+            let changed = state.fill != Some((width, height));
+            state.fill = Some((width, height));
+            if !changed || state.setting != Viewport::Fill {
+                return Ok(());
+            }
+        }
+        self.apply_viewport().await
+    }
+
+    pub(crate) async fn apply_rendering(
+        &self,
+        color_scheme: Option<ColorScheme>,
+        zoom: Option<f64>,
+    ) -> Result<(), CdpError> {
+        let color_scheme = color_scheme.unwrap_or_default();
+        let zoom = zoom.unwrap_or(1.0);
+        let (scheme_changed, zoom_changed) = {
+            let mut state = self.lock();
+            let changed = (state.color_scheme != color_scheme, state.zoom != zoom);
+            state.color_scheme = color_scheme;
+            state.zoom = zoom;
+            changed
+        };
+        if scheme_changed {
+            let value = match color_scheme {
+                ColorScheme::System => "",
+                ColorScheme::Light => "light",
+                ColorScheme::Dark => "dark",
+            };
+            self.call(
+                "Emulation.setEmulatedMedia",
+                json!({ "features": [{ "name": "prefers-color-scheme", "value": value }] }),
+            )
+            .await?;
+        }
+        if zoom_changed {
+            self.apply_viewport().await?;
+        }
+        Ok(())
+    }
+
+    pub(crate) async fn navigate(&self, url: &str) -> Result<(), CdpError> {
+        self.call("Page.navigate", json!({ "url": url }))
+            .await
+            .map(drop)
+    }
+
+    /// Back or forward one step, if there is one.
+    pub(crate) async fn history(&self, delta: i64) -> Result<(), CdpError> {
+        let history = self.call("Page.getNavigationHistory", json!({})).await?;
+        let current = history["currentIndex"].as_i64().unwrap_or(0);
+        if delta < 0 && !can_go_back(&history) {
+            return Ok(());
+        }
+        let entry = usize::try_from(current + delta.signum())
+            .ok()
+            .and_then(|at| history["entries"].get(at))
+            .and_then(|entry| entry["id"].as_i64());
+        match entry {
+            Some(entry) => self
+                .call("Page.navigateToHistoryEntry", json!({ "entryId": entry }))
+                .await
+                .map(drop),
+            None => Ok(()),
+        }
+    }
+
+    pub(crate) async fn reload(&self, ignore_cache: bool) -> Result<(), CdpError> {
+        self.call("Page.reload", json!({ "ignoreCache": ignore_cache }))
+            .await
+            .map(drop)
+    }
+
+    pub(crate) async fn stop_loading(self: &Arc<Self>) -> Result<(), CdpError> {
+        self.call("Page.stopLoading", json!({})).await?;
+        {
+            let mut state = self.lock();
+            if !state.loading {
+                return Ok(());
+            }
+            state.loading = false;
+            state.navigation = None;
+        }
+        self.settle().await;
+        Ok(())
+    }
+
+    /// The page's title, or none while it cannot be asked.
+    pub(crate) async fn page_title(&self) -> String {
+        if self.lock().dialog.is_some() {
+            return String::new();
+        }
+        let ask = self.call(
+            "Runtime.evaluate",
+            json!({ "expression": "document.title", "returnByValue": true }),
+        );
+        match timeout(&*self.clock, TITLE_TIMEOUT, ask).await {
+            Some(Ok(answer)) => answer["result"]["value"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned(),
+            _ => String::new(),
+        }
+    }
+
+    /// Tells the session, unless it was told the same before.
+    async fn report(&self, nav_status: NavStatus) {
+        let generation = self.lock().generation;
+        let history = self.call("Page.getNavigationHistory", json!({})).await.ok();
+        let status = {
+            let mut state = self.lock();
+            if matches!(nav_status, NavStatus::Success { .. }) && state.generation != generation {
+                return;
+            }
+            let (back, forward) = history.as_ref().map_or((false, false), |history| {
+                let current = history["currentIndex"].as_i64().unwrap_or(0);
+                let count = history["entries"].as_array().map_or(0, Vec::len);
+                let count = i64::try_from(count).unwrap_or(0);
+                (can_go_back(history), current < count - 1)
+            });
+            let status = Status {
+                nav_status,
+                can_go_back: back,
+                can_go_forward: forward,
+            };
+            if state.last_report.as_ref() == Some(&status) {
+                return;
+            }
+            state.last_report = Some(status.clone());
+            status
+        };
+        // A closed session has nothing to be told.
+        let _ = self
+            .sessions
+            .report_status(&self.thread_id, &self.tab_id, status, true);
+    }
+
+    async fn report_loaded(self: &Arc<Self>) {
+        let (url, generation) = {
+            let state = self.lock();
+            (state.url.clone(), state.generation)
+        };
+        // Chromium's error page loads after the failure and must not clear it.
+        if url.is_empty() || url == "about:blank" || url.starts_with("chrome-error://") {
+            return;
+        }
+        let title = self.page_title().await;
+        {
+            let state = self.lock();
+            if state.generation != generation
+                || state.load_error.is_some()
+                || state.loading
+                || state.url != url
+            {
+                return;
+            }
+        }
+        let title = text::title(&title).to_owned();
+        self.report(NavStatus::Success {
+            url: shown_url(&url),
+            title: title.clone(),
+        })
+        .await;
+        // Not waited for: the events of the page are read meanwhile.
+        let tab = Arc::clone(self);
+        tokio::spawn(async move { tab.watch_title(&title).await });
+    }
+
+    /// A title change fires no page event, so one watch in each document, in a
+    /// world the page cannot reach, reports the next one.
+    async fn watch_title(&self, title: &str) {
+        if self.lock().dialog.is_some() {
+            return;
+        }
+        let Ok(tree) = self.call("Page.getFrameTree", json!({})).await else {
+            return;
+        };
+        let world = json!({
+            "frameId": tree["frameTree"]["frame"]["id"],
+            "worldName": TITLE_WORLD,
+        });
+        let Ok(world) = self.call("Page.createIsolatedWorld", world).await else {
+            return;
+        };
+        let Some(context) = world["executionContextId"].as_i64() else {
+            return;
+        };
+        let binding = json!({ "name": TITLE_BINDING, "executionContextName": TITLE_WORLD });
+        if self.call("Runtime.addBinding", binding).await.is_err() {
+            return;
+        }
+        let watch = (context, title.to_owned());
+        {
+            let mut state = self.lock();
+            if state.title_watch.as_ref() == Some(&watch) {
+                return;
+            }
+            state.title_watch = Some(watch.clone());
+        }
+        let expression = TITLE_CHANGE
+            .replace("__limit__", &text::TITLE_MOST.to_string())
+            .replace("__binding__", TITLE_BINDING)
+            .replace("__reported__", &Value::from(title).to_string());
+        let watching = self
+            .call(
+                "Runtime.evaluate",
+                json!({ "contextId": context, "expression": expression }),
+            )
+            .await;
+        if watching.map_or(true, |answer| answer.get("exceptionDetails").is_some()) {
+            let mut state = self.lock();
+            if state.title_watch.as_ref() == Some(&watch) {
+                state.title_watch = None;
+            }
+        }
+    }
+
+    /// After a navigation that ended without a page.
+    async fn settle(self: &Arc<Self>) {
+        let url = self.lock().url.clone();
+        if url.is_empty() || url == "about:blank" {
+            self.report(NavStatus::Idle).await;
+        } else {
+            self.report_loaded().await;
+        }
+    }
+
+    /// The page renamed itself, says the watch in its document `context`.
+    async fn title_changed(self: &Arc<Self>, context: i64) {
+        let settled = {
+            let mut state = self.lock();
+            if state.title_watch.as_ref().map(|watch| watch.0) != Some(context) {
+                return;
+            }
+            state.title_watch = None;
+            state.load_error.is_none()
+        };
+        if settled {
+            self.report_loaded().await;
+        }
+    }
+
+    async fn follow(self: Arc<Self>, mut events: mpsc::UnboundedReceiver<Event>) {
+        loop {
+            let event = tokio::select! {
+                event = events.recv() => event,
+                () = self.gone.cancelled() => return,
+            };
+            let Some(event) = event else { return };
+            self.receive(&event.method, &event.params).await;
+        }
+    }
+
+    async fn receive(self: &Arc<Self>, method: &str, params: &Value) {
+        let now = self.clock.now_millis();
+        match method {
+            "Runtime.bindingCalled" => {
+                if params["name"] == TITLE_BINDING
+                    && let Some(context) = params["executionContextId"].as_i64()
+                {
+                    self.title_changed(context).await;
+                }
+            }
+            "Page.frameNavigated" => {
+                let frame = &params["frame"];
+                if frame["parentId"].is_string() {
+                    return;
+                }
+                let loading = {
+                    let mut state = self.lock();
+                    state.main_frame = frame["id"].as_str().unwrap_or_default().to_owned();
+                    let mut url = frame["url"].as_str().unwrap_or_default().to_owned();
+                    url.push_str(frame["urlFragment"].as_str().unwrap_or_default());
+                    state.url = url;
+                    state.loading
+                };
+                if !loading {
+                    self.report_loaded().await;
+                }
+            }
+            "Page.navigatedWithinDocument" => {
+                let loading = {
+                    let mut state = self.lock();
+                    if params["frameId"].as_str() != Some(state.main_frame.as_str()) {
+                        return;
+                    }
+                    state.url = params["url"].as_str().unwrap_or_default().to_owned();
+                    state.loading
+                };
+                if !loading {
+                    self.report_loaded().await;
+                }
+            }
+            "Page.loadEventFired" => {
+                self.lock().loading = false;
+                self.report_loaded().await;
+            }
+            "Network.requestWillBeSent" => self.request_sent(params).await,
+            "Network.responseReceived" => {
+                let mut state = self.lock();
+                let request = params["requestId"].as_str().unwrap_or_default();
+                let method = state
+                    .requests
+                    .remove(request)
+                    .map_or_else(|| "GET".to_owned(), |(method, _)| method);
+                let entry = NetworkEntry {
+                    url: text::without_data_payload(
+                        params["response"]["url"].as_str().unwrap_or_default(),
+                    ),
+                    method,
+                    status: params["response"]["status"].as_i64(),
+                    failed: false,
+                    error_text: None,
+                    at: now,
+                };
+                push_bounded(&mut state.network, entry);
+            }
+            "Network.loadingFailed" => self.request_failed(params).await,
+            "Network.loadingFinished" => {
+                let request = params["requestId"].as_str().unwrap_or_default();
+                self.lock().requests.remove(request);
+            }
+            "Page.javascriptDialogOpening" => {
+                let dialog = Dialog {
+                    id: self.uuids.v4(),
+                    kind: params["type"].as_str().unwrap_or_default().to_owned(),
+                    message: params["message"].as_str().unwrap_or_default().to_owned(),
+                    default_value: params["defaultPrompt"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .to_owned(),
+                };
+                self.lock().dialog = Some(dialog);
+                self.broadcast_control();
+            }
+            "Page.javascriptDialogClosed" => {
+                if self.lock().dialog.take().is_some() {
+                    self.broadcast_control();
+                }
+            }
+            "Runtime.consoleAPICalled" => {
+                let words: Vec<String> = params["args"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(argument_text)
+                    .collect();
+                let level = match params["type"].as_str().unwrap_or_default() {
+                    "warning" => "warn",
+                    level => level,
+                };
+                let entry = ConsoleEntry {
+                    level: level.to_owned(),
+                    text: text::cut(&words.join(" "), 2_000).to_owned(),
+                    at: now,
+                };
+                push_bounded(&mut self.lock().console, entry);
+            }
+            "Log.entryAdded" => {
+                let logged = &params["entry"];
+                let entry = ConsoleEntry {
+                    level: logged["level"].as_str().unwrap_or_default().to_owned(),
+                    text: text::cut(logged["text"].as_str().unwrap_or_default(), 2_000).to_owned(),
+                    at: now,
+                };
+                push_bounded(&mut self.lock().console, entry);
+            }
+            _ => {}
+        }
+    }
+
+    async fn request_sent(&self, params: &Value) {
+        let request = params["requestId"].as_str().unwrap_or_default();
+        let url = format!(
+            "{}{}",
+            params["request"]["url"].as_str().unwrap_or_default(),
+            params["request"]["urlFragment"]
+                .as_str()
+                .unwrap_or_default(),
+        );
+        let method = params["request"]["method"].as_str().unwrap_or("GET");
+        let main = {
+            let mut state = self.lock();
+            if state.requests.len() < 10 * ENTRY_LIMIT {
+                state
+                    .requests
+                    .insert(request.to_owned(), (method.to_owned(), url.clone()));
+            }
+            let main = params["type"] == "Document"
+                && params["frameId"].as_str() == Some(state.main_frame.as_str())
+                && params["loaderId"].as_str() == Some(request);
+            if main {
+                state.generation += 1;
+                state.navigation = Some((request.to_owned(), url.clone()));
+                state.loading = true;
+                state.load_error = None;
+            }
+            main
+        };
+        if main {
+            self.report(NavStatus::Loading {
+                url: shown_url(&url),
+                title: String::new(),
+            })
+            .await;
+        }
+    }
+
+    async fn request_failed(self: &Arc<Self>, params: &Value) {
+        let request = params["requestId"].as_str().unwrap_or_default();
+        let error_text = params["errorText"].as_str().unwrap_or_default();
+        let outcome = {
+            let mut state = self.lock();
+            let (method, url) = state.requests.remove(request).unwrap_or_default();
+            let entry = NetworkEntry {
+                url: text::without_data_payload(&url),
+                method,
+                status: None,
+                failed: true,
+                error_text: Some(error_text.to_owned()),
+                at: self.clock.now_millis(),
+            };
+            push_bounded(&mut state.network, entry);
+            let navigation = state.navigation.as_ref();
+            if navigation.is_none_or(|(id, _)| id != request) {
+                return;
+            }
+            let url = state
+                .navigation
+                .take()
+                .map(|(_, url)| url)
+                .unwrap_or_default();
+            state.loading = false;
+            // An aborted navigation is a download or a stop, not a failure.
+            if error_text.contains("ERR_ABORTED") {
+                None
+            } else {
+                let (code, description) = net_error(error_text);
+                let failed = NavStatus::LoadFailed {
+                    url: shown_url(&url),
+                    title: String::new(),
+                    code,
+                    description,
+                    download: None,
+                };
+                state.load_error = Some(failed.clone());
+                Some(failed)
+            }
+        };
+        match outcome {
+            Some(failed) => self.report(failed).await,
+            None => self.settle().await,
+        }
+    }
+
+    pub(crate) fn dialog(&self) -> Option<Dialog> {
+        self.lock().dialog.clone()
+    }
+
+    /// Answers the dialog that is showing.
+    pub(crate) async fn answer_dialog(
+        &self,
+        accept: bool,
+        prompt: Option<&str>,
+    ) -> Result<(), CdpError> {
+        let mut params = json!({ "accept": accept });
+        if let Some(prompt) = prompt {
+            params["promptText"] = prompt.into();
+        }
+        self.call("Page.handleJavaScriptDialog", params).await?;
+        self.lock().dialog = None;
+        self.broadcast_control();
+        Ok(())
+    }
+
+    pub(crate) fn add_viewer(&self, viewer: Arc<Viewer>) {
+        self.lock().viewers.push(viewer);
+    }
+
+    pub(crate) fn remove_viewer(&self, id: &str) {
+        self.lock().viewers.retain(|viewer| viewer.id != id);
+    }
+
+    pub(crate) fn viewers(&self) -> Vec<Arc<Viewer>> {
+        self.lock().viewers.clone()
+    }
+
+    pub(crate) fn broadcast(&self, message: &Value) {
+        for viewer in self.viewers() {
+            viewer.push(Output::Message(message.clone()));
+        }
+    }
+
+    pub(crate) fn control_message(&self, viewer: &Viewer) -> Value {
+        let holder = self.control.viewer();
+        let controller = match holder {
+            Some(id) if id == viewer.id => "you",
+            Some(_) => "another-viewer",
+            None if self.control.agent_id().is_some() => "agent",
+            None => "unclaimed",
+        };
+        let dialog = self.dialog().map(|dialog| {
+            json!({
+                "dialogId": dialog.id,
+                "type": dialog.kind,
+                "message": text::cut(&dialog.message, 4_000),
+                "defaultValue": text::cut(&dialog.default_value, 4_000),
+            })
+        });
+        json!({
+            "type": "control",
+            "canOperate": viewer.can_operate,
+            "controller": controller,
+            "generation": self.control.generation(),
+            "dialog": dialog,
+        })
+    }
+
+    pub(crate) fn broadcast_control(&self) {
+        for viewer in self.viewers() {
+            viewer.push(Output::Message(self.control_message(&viewer)));
+        }
+    }
+
+    /// Ends the page and tells its viewers.
+    pub(crate) async fn close(&self) {
+        self.control.close();
+        self.gone.cancel();
+        for viewer in self.viewers() {
+            viewer.push(Output::Gone);
+        }
+        let connection = &self.browser.connection;
+        connection.forget(&self.session);
+        let closing = connection.send(
+            BROWSER,
+            "Target.closeTarget",
+            json!({ "targetId": self.target }),
+        );
+        let _ = closing.await;
+        if let Some(context) = &self.context
+            && context.pages.fetch_sub(1, Ordering::SeqCst) == 1
+        {
+            let disposing = connection.send(
+                BROWSER,
+                "Target.disposeBrowserContext",
+                json!({ "browserContextId": context.id }),
+            );
+            let _ = disposing.await;
+        }
+    }
+
+    #[expect(dead_code, reason = "the agents' snapshot reads it")]
+    pub(crate) fn console_entries(&self) -> Vec<ConsoleEntry> {
+        self.lock().console.iter().cloned().collect()
+    }
+
+    #[expect(dead_code, reason = "the agents' snapshot reads it")]
+    pub(crate) fn network_entries(&self) -> Vec<NetworkEntry> {
+        self.lock().network.iter().cloned().collect()
+    }
+}
+
+/// A tab starts on `about:blank`; going back there would show a blank page
+/// under the old address.
+fn can_go_back(history: &Value) -> bool {
+    let current = history["currentIndex"].as_i64().unwrap_or(0);
+    current > 0 && !(current == 1 && history["entries"][0]["url"] == "about:blank")
+}

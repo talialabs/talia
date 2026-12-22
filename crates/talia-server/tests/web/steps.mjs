@@ -1,7 +1,7 @@
 // What a person does in the web app, step by step.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer as createHttpServer } from "node:http";
 import { connect, createServer } from "node:net";
 import { basename, dirname, join } from "node:path";
@@ -48,6 +48,16 @@ const LOOKS = {
       await page.getByRole("option", { name: "New worktree" }).click();
     },
     openTerminal: (page) => page.getByRole("button", { name: "Toggle terminal drawer" }).click(),
+    /** The panel beside the conversation offers a browser. */
+    openBrowser: async (page) => {
+      await page.getByRole("button", { name: "Toggle right panel" }).click();
+      await page.getByRole("button", { name: /^Browser/ }).click();
+    },
+    /** From the launcher of an empty panel. */
+    openDevices: async (page) => {
+      await page.getByRole("button", { name: "Toggle right panel" }).click();
+      await page.getByRole("group", { name: "Open a surface" }).getByRole("button", { name: /^Device/ }).click();
+    },
     /** The panel beside the conversation lists the agents of this thread. */
     openLineage: (page) => page.getByRole("button", { name: /Previous agents/ }).click(),
     /** What an agent's thread shows of whose it is. */
@@ -86,6 +96,10 @@ const LOOKS = {
     showTerminal: async () => {},
     /** The rows of a process in the diagnostics page's lists. */
     processRows: (page, pid) => page.getByRole("row").filter({ has: page.getByRole("cell", { name: pid, exact: true }) }),
+    /** The palette's field. */
+    commandSearch: (page) => page.getByPlaceholder("Search commands, projects, and threads"),
+    /** The page of workflows is left by going elsewhere. */
+    closeWorkflows: async () => {},
     /** An account in the settings of the providers. */
     chooseProvider: (page, name) => page.getByRole("button", { name: `Select ${name}`, exact: true }).click(),
     /** Where a sign-in that runs shows its link and its fields. */
@@ -97,6 +111,13 @@ const LOOKS = {
     signedIn: (page) => accountRow(page).getByText(/^Signed in/).waitFor({ timeout: 30_000 }),
   },
   redesign: {
+    commandSearch: (page) => page.getByPlaceholder("Search threads, projects, and commands…"),
+    /** It is a tab, which stays in front of the thread until it is closed. */
+    closeWorkflows: async (page) => {
+      const close = page.getByRole("button", { name: "Close Workflows" });
+      await close.or(composer(page)).first().waitFor();
+      if (await close.isVisible()) await close.click();
+    },
     chooseProvider: (page, name) => page.getByRole("button", { name: `Configure ${name}`, exact: true }).click(),
     signInPart: (page) => page.getByRole("dialog", { name: /^(Sign in to|Connect) / }),
     /** In a dialog, which stays open when a sign-in fails. */
@@ -154,6 +175,14 @@ const LOOKS = {
     openTerminal: async (page) => {
       await page.getByRole("button", { name: "New tab" }).last().click();
       await page.getByRole("listitem").getByRole("button", { name: /^Terminal/ }).click();
+    },
+    openBrowser: async (page) => {
+      await page.getByRole("button", { name: "New tab" }).last().click();
+      await page.getByRole("listitem").getByRole("button", { name: /^Browser/ }).click();
+    },
+    openDevices: async (page) => {
+      await page.getByRole("button", { name: "New tab" }).last().click();
+      await page.getByRole("listitem").getByRole("button", { name: /^Device/ }).click();
     },
     /** A side chat is a tab too; the button beside the tabs would delete it. */
     closeSideChat: (page) => LOOKS.redesign.closePanel(page),
@@ -1234,9 +1263,12 @@ async function claudeLogin(walk) {
   mkdirSync(dirname(noDisplay), { recursive: true });
   writeFileSync(noDisplay, "");
   await page.goto(`${origin}/settings/providers`);
-  await page.getByRole("button", { name: "Select Claude", exact: true }).click();
-  const setup = page.locator('[data-slot="settings-row"]').filter({ has: page.getByText("Account", { exact: true }) });
+  const look = LOOKS[walk.look];
+  await look.chooseProvider(page, "Claude");
+  const setup = accountRow(page);
+  const signIn = look.signInPart(page);
   const button = (name) => setup.getByRole("button", { name, exact: true });
+  const inSignIn = (name) => signIn.getByRole("button", { name, exact: true });
   const signedInAs = async (email) => {
     await setup.getByText("Signed in as").waitFor({ timeout: 30_000 });
     // The list of providers follows a moment later, and another address is hidden again.
@@ -1246,24 +1278,26 @@ async function claudeLogin(walk) {
   };
   await signedInAs("parity@localhost");
 
-  await button("Change account").click();
-  await page.getByText("Finish signing in in your browser.").waitFor();
-  await button("Cancel sign-in").click();
+  await look.startSignIn(page, "Change account");
+  // The redesigned app says so in its dialog and in the row behind it.
+  await page.getByText("Finish signing in in your browser.").first().waitFor();
+  await inSignIn("Cancel sign-in").click();
+  // Its dialog closes with the sign-in; upstream's app has none.
+  await page.getByRole("dialog", { name: /^Sign in to / }).waitFor({ state: "hidden" });
   await button("Change account").waitFor();
 
-  await page.getByRole("combobox", { name: "Sign-in method" }).click();
-  await page.getByRole("option", { name: "Anthropic Console" }).click();
-  await button("Change account").click();
+  await look.startSignIn(page, "Change account", "Anthropic Console");
   await page.getByLabel("Paste the code").fill("two words");
-  await button("Continue").click();
+  await inSignIn("Continue").click();
   await page.getByText("Paste the code that claude.ai shows, then try again.").waitFor();
   await shoot("claude-login-code");
   await page.getByLabel("Paste the code").fill("bad-ada");
-  await button("Continue").click();
+  await inSignIn("Continue").click();
   await page.getByText("Claude Code could not finish sign-in. Start sign-in again.").waitFor();
-  await button("Change account").click();
+  await look.startSignIn(page, "Change account");
   await page.getByLabel("Paste the code").fill("good-ada");
-  await button("Continue").click();
+  await inSignIn("Continue").click();
+  await look.signedIn(page);
   await signedInAs("ada@localhost");
   await shoot("claude-login-changed");
 
@@ -1275,11 +1309,12 @@ async function claudeLogin(walk) {
   await shoot("claude-login-signed-out");
 
   rmSync(noDisplay);
-  await button("Sign in").click();
-  await button("Open browser").waitFor();
+  await look.startSignIn(page, "Sign in");
+  await inSignIn("Open browser").waitFor();
   assert.equal(await page.getByLabel("Paste the code").count(), 0, "the browser comes back by itself");
   await shoot("claude-login-browser");
   writeFileSync(`${sandbox.claudeLog}.go`, "");
+  await look.signedIn(page);
   await signedInAs("browser@localhost");
   await page.goto(origin);
   await settle();
@@ -1488,8 +1523,26 @@ async function claudeSubagent(walk) {
   await pane.getByText("There is one file, a README.").waitFor();
   await settle();
   await shoot("subagent");
-  await pane.getByRole("button", { name: "Close", exact: true }).click();
+  await LOOKS[walk.look].closeThreadPane(page, "Look around");
   await pane.waitFor({ state: "hidden" });
+}
+
+/** Claude schedules a wakeup: the thread waits for it, and what Claude then says arrives while it is open. */
+async function claudeWakeup(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  await newThread(walk);
+  await send(page, "PARITY WAKEUP please");
+  await said(page, "I will look again.").waitFor({ timeout: 30_000 });
+  // What the thread waits for.
+  await page.getByText("Scheduled wakeup").first().waitFor();
+  await settle();
+  await shoot("wakeup-waiting");
+  // The CLI fires it when the walk says, not a minute later.
+  writeFileSync(`${sandbox.claudeLog}.go`, "");
+  await said(page, "Looking again.").waitFor({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Stop generation" }).waitFor({ state: "hidden" });
+  await settle();
+  await shoot("wakeup-fired");
 }
 
 /** A workflow Claude runs itself: its card, its agents and the person's Stop. */
@@ -1833,6 +1886,20 @@ async function webhookTask(walk) {
   await page.goto(origin);
 }
 
+/** Voice settings with no engine here: the page says so and offers no model, and no error. */
+async function voiceSettings(walk) {
+  const { page, origin, settle, shoot } = walk;
+  await page.goto(`${origin}/settings/voice`);
+  await settle();
+  await page.getByRole("combobox", { name: "Transcribe with", exact: true }).click();
+  // Off comes first; this machine is the only environment.
+  await page.getByRole("option").nth(1).click();
+  await page.getByText("can’t transcribe audio locally. Choose another destination.").waitFor();
+  assert.equal(await page.getByText("697 MB").count(), 0, "no model is offered that nothing can run");
+  await settle();
+  await shoot("voice-settings");
+}
+
 const SETTINGS = [
   "general", "appearance", "keybindings", "chat", "threads", "diffs", "projects", "providers",
   "tools", "secrets", "source-control", "worktrees", "storage", "scheduled-tasks", "browser",
@@ -1849,7 +1916,7 @@ const UNANSWERED = {
   "workspace.taskFolder": "no task folders, which is right for a plain project",
   "provider.install.subscribe": "nothing is installed from here: idle",
   "server.getTraceDiagnostics": "its error field says that no trace files are written",
-  subscribeDeviceState: "device tools are not built; the page calls their version unknown",
+  "preview.reportProfiles": "the names of a client's browser profiles, which only agents' tools read",
 };
 
 /** A text of loading, and one of an error nobody can do anything with. */
@@ -1879,6 +1946,8 @@ async function everySettingsPage(walk) {
   const before = logged().length;
   // With Codex, whether or not the step of Codex came before.
   addCodex(sandbox);
+  // Signed in with its key, also after the step of another login left a ChatGPT account.
+  rmSync(join(sandbox.home, ".codex", "auth.json"), { force: true });
   await addAccount(walk);
 
   const wrong = [];
@@ -2487,8 +2556,11 @@ async function gitlabIssues(walk) {
     const posted = "POST projects/acme%2Fgroup%2Fapp/issues/7/notes";
     await waitUntil(() => glabRuns(log).includes(posted), "the comment reaches GitLab");
     await settle();
+    // The page may read again the GitHub issue that the step before left open,
+    // which this repository no longer has.
     const failed = walk.calls.list
       .slice(before)
+      .filter(({ method, payload }) => method !== "issues.detail" || payload.tracker !== "github")
       .filter(({ method, status }) => method.startsWith("issues.") && (status === "FAILS" || status === "missing"))
       .map(({ method, status, detail }) => `${status} ${method} ${detail}`);
     assert.deepEqual(failed, [], "every call of the page is answered");
@@ -2555,6 +2627,8 @@ async function issueTrackers(walk) {
     await page.getByRole("button", { name: "Comment", exact: true }).last().click();
     await waitUntil(() => fake.asked.includes("T3CommentCreate"), "the comment reaches Linear");
     await settle();
+    // An open issue is read again and again, also after the key is gone.
+    await LOOKS[walk.look].closePanel(page);
     await page.goto(`${origin}/settings/source-control`);
     await details.click();
     await disconnect.click();
@@ -2851,6 +2925,35 @@ async function moveThread(walk) {
   assert.equal(arrived.length, 1, "a worktree over there");
   assert.equal(readFileSync(join(arrived[0], "parity.txt"), "utf8"), "parity\n", "with the uncommitted file");
 
+  // An agent of another thread here reads that machine through the link, may not change it,
+  // and asks to have its own thread moved there.
+  const { environmentId } = await (await fetch(`${other.origin}/.well-known/t3/environment`)).json();
+  await page.goto(origin);
+  await settle(2_000, 8_000);
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.getByRole("option", { name: /^New thread in\.\.\./ }).click();
+  await page.getByRole("option", { name: /shared/ }).first().click();
+  await composer(page).waitFor();
+  const call = (tool, input) => send(page, `PARITY CALL ${tool} ${JSON.stringify(input)}`);
+  await call("t3_environment_read", { environmentId });
+  await said(page, '"label":"second machine"').waitFor();
+  await call("t3_environment_preferences_update", { environmentId, enableProviderUpdateChecks: false });
+  await said(page, "it cannot change projects or environment settings").waitFor();
+  await call("t3_thread_handoff", { continuationPrompt: "Carry on over there." });
+  const card = page.getByRole("region", { name: "Move this thread" });
+  // It named no machine, so the person picks one.
+  await card.getByRole("combobox", { name: "Machine to continue on" }).click();
+  await page.getByRole("option", { name: "second machine" }).click();
+  await card.getByRole("button", { name: "Move", exact: true }).and(page.locator(":enabled")).waitFor();
+  await settle(800, 5_000);
+  await shoot("move-asked-by-agent");
+  await card.getByRole("button", { name: "Move", exact: true }).click();
+  await page.getByText(/^On second machine via /).waitFor({ timeout: 60_000 });
+  await shown("Carry on over there.");
+  await settle(1_000, 5_000);
+  await shoot("moved-by-agent");
+  assert.equal(worktrees(theirs).length, 2, "a second worktree over there");
+
   // The app may open on the thread that left, which has no message box. Only then is a new
   // thread asked for: with one open, the button asks for its project first.
   await page.goto(origin);
@@ -2876,10 +2979,10 @@ async function switchWorkflows(walk) {
   await closeSettings(walk);
 }
 
-async function openWorkflows({ page }) {
+async function openWorkflows({ page, look }) {
   await page.keyboard.press("ControlOrMeta+k");
   // With a thread open there are more commands than the list draws at once.
-  await page.getByPlaceholder("Search commands, projects, and threads").fill("workflows");
+  await LOOKS[look].commandSearch(page).fill("workflows");
   await page.getByRole("option", { name: "Open workflows" }).click();
 }
 
@@ -2887,6 +2990,7 @@ async function openWorkflows({ page }) {
 async function leaveWorkflows({ page, origin, look, settle }) {
   // A reload on that page keeps the sidebar put away.
   await page.goto(origin);
+  await LOOKS[look].closeWorkflows(page);
   await composer(page).waitFor();
   await settle(1_000);
   // A sidebar put away is still there, off to the side of the window.
@@ -3421,6 +3525,62 @@ eval "exec $last"
   git(sandbox.dir, "config", "--global", "--unset", "core.sshCommand");
 }
 
+/** A local page that says to its server what is done to it. */
+const PREVIEWED = `<!doctype html><title>a page to preview</title>
+<body style="margin:0;height:100vh;background:#cde;font:32px sans-serif"
+  onclick="fetch('/clicked'); this.textContent = 'clicked'">press me</body>
+<script>addEventListener("keydown", (event) => fetch("/key?" + event.key))</script>`;
+
+/**
+ * A page of a local server in the panel beside the conversation: the server's
+ * own browser draws it, and what is done in the panel happens on the page.
+ */
+async function preview(walk) {
+  const { page, sandbox, shoot } = walk;
+  // The server looks for its browser in its home, at the version it pins
+  // (`talia-preview/src/chrome`).
+  const system = process.arch === "arm64" ? "linux-arm64" : "linux64";
+  const installed = join(sandbox.base, "tools", "chrome-headless-shell", system, "159.0.8154.112");
+  mkdirSync(installed, { recursive: true });
+  const link = join(installed, "chrome-headless-shell");
+  if (!existsSync(link)) symlinkSync(walk.headlessShell, link);
+
+  const heard = [];
+  const site = createHttpServer((request, response) => {
+    heard.push(request.url);
+    response.writeHead(200, { "content-type": "text/html" });
+    response.end(PREVIEWED);
+  });
+  await new Promise((resolve) => site.listen(0, "127.0.0.1", resolve));
+  try {
+    await newThread(walk);
+    await send(page, "A thread with a page beside it");
+    await said(page, HELLO).waitFor();
+    await LOOKS[walk.look].openBrowser(page);
+    const address = page.getByRole("textbox", { name: "Search or enter URL" });
+    await address.fill(`127.0.0.1:${site.address().port}`);
+    await address.press("Enter");
+    // The keys go to a hidden field; the pictures and the clicks are beside it.
+    const frame = page.getByLabel("Browser page").locator("..").locator("canvas");
+    await frame.waitFor();
+    await waitUntil(() => heard.includes("/"), "the server's browser asks for the page", 30_000);
+    // A click in the panel before the first picture goes nowhere.
+    await waitUntil(async () => {
+      await frame.click({ position: { x: 40, y: 40 } });
+      await delay(400);
+      return heard.includes("/clicked");
+    }, "the page hears the click", 30_000);
+    await page.keyboard.press("k");
+    await waitUntil(() => heard.includes("/key?k"), "the page hears the key");
+    await delay(500);
+    await shoot("preview");
+    await LOOKS[walk.look].closePanel(page);
+  } finally {
+    site.closeAllConnections();
+    site.close();
+  }
+}
+
 /** The server's machine has an editor, a script that writes down how it was started. */
 async function openInEditor(walk) {
   const { page, origin, sandbox, settle, shoot } = walk;
@@ -3444,6 +3604,33 @@ async function openInEditor(walk) {
   } finally {
     rmSync(editor, { force: true });
   }
+}
+
+/**
+ * The panel for phones and simulators on a machine that has no tool for either:
+ * it opens its setup and says what is missing, and nothing is installed.
+ */
+async function devices(walk) {
+  const { page, settle, shoot } = walk;
+  await newThread(walk);
+  await send(page, "A thread for the device panel");
+  await said(page, HELLO).waitFor();
+  await LOOKS[walk.look].openDevices(page);
+  const setup = page.getByRole("dialog", { name: "Set up devices" });
+  const hub = setup.getByRole("switch", { name: "Enable device hub" });
+  await hub.click();
+  await setup.getByText("iOS Simulators need macOS with Xcode.").waitFor();
+  await setup.getByText(/Android SDK (was not found|Platform-Tools are missing)/).waitFor();
+  await setup.getByRole("button", { name: "Check again" }).click();
+  await settle();
+  await shoot("devices-nothing-installed");
+  // Off again: the later steps and the settings pages expect it so.
+  await hub.click();
+  await setup.getByText("iOS Simulators need macOS with Xcode.").waitFor({ state: "hidden" });
+  await setup.getByRole("button", { name: "Cancel" }).click();
+  await setup.waitFor({ state: "hidden" });
+  const calls = walk.calls.lines().filter((line) => /device/i.test(line) && /^(FAILS|missing)/.test(line));
+  assert.deepEqual(calls, [], "every device call is answered");
 }
 
 /**
@@ -3476,6 +3663,8 @@ const STEPS = [
   { name: "a thread deleted with its worktree", run: deleteWithWorktree, needs: ["add a project"] },
   { name: "worktrees that a rule cleans up", run: storageCleanup, needs: ["add a project"] },
   { name: "a terminal", run: terminal, needs: ["add a project"] },
+  { name: "a page in the preview panel", run: preview, needs: ["add a project"] },
+  { name: "the panel for phones and simulators", run: devices, needs: ["add a project"] },
   { name: "a review of the changes", run: review, needs: ["add a project"] },
   { name: "a commit from the git menu", run: commit, needs: ["add a project"] },
   { name: "a task handed to another thread", run: delegate, needs: ["add a project"] },
@@ -3487,6 +3676,7 @@ const STEPS = [
   { name: "a suggested next message", run: suggestion, needs: ["add a project"] },
   { name: "a subagent Claude started", run: claudeSubagent, needs: ["add a project"] },
   { name: "a workflow Claude runs", run: claudeWorkflow, needs: ["add a project"] },
+  { name: "a wakeup Claude scheduled", run: claudeWakeup, needs: ["add a project"] },
   { name: "a message found by its words", run: find, needs: ["add a project"] },
   { name: "a server in a terminal, and the diagnostics page", run: diagnostics, needs: ["add a project"], ours: true },
   { name: "a page that loses its connection in a turn", run: lidClosed, needs: ["add a project"] },
@@ -3517,6 +3707,7 @@ const STEPS = [
   { name: "a repository cloned as a project", run: cloneProject, needs: ["add a project"] },
   // Late: a new thread after it would be one of the registry's agent.
   { name: "agents of the ACP Registry", run: registryAgents, needs: ["add a project"], ours: true },
+  { name: "the voice settings", run: voiceSettings, needs: ["add a project"] },
   // Last: it adds accounts and MCP servers that the other steps do not expect.
   { name: "every settings page", run: everySettingsPage, needs: ["add a project"], ours: true },
 ];

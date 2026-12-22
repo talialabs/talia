@@ -2873,6 +2873,40 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-devices"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "axum",
+ "base64",
+ "futures-util",
+ "http-body-util",
+ "hyper",
+ "hyper-rustls",
+ "hyper-util",
+ "regex",
+ "rustix",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2",
+ "talia-app",
+ "talia-contracts",
+ "talia-contracts-rpc",
+ "talia-git",
+ "talia-json",
+ "talia-kernel",
+ "talia-prims",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "url",
+]
+
+[[package]]
 name = "talia-editors"
 version = "0.0.0"
 dependencies = [
@@ -3359,6 +3393,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-preview"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "axum",
+ "base64",
+ "command-fds",
+ "futures-util",
+ "regex",
+ "rustix",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-auth",
+ "talia-contracts",
+ "talia-json",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-tungstenite",
+ "tokio-util",
+ "tracing",
+ "url",
+]
+
+[[package]]
 name = "talia-prims"
 version = "0.1.0"
 dependencies = [
@@ -3720,6 +3784,7 @@ dependencies = [
  "talia-config",
  "talia-contracts",
  "talia-contracts-rpc",
+ "talia-devices",
  "talia-editors",
  "talia-engine",
  "talia-files",
@@ -3737,6 +3802,7 @@ dependencies = [
  "talia-memory",
  "talia-peers",
  "talia-placeholders",
+ "talia-preview",
  "talia-prims",
  "talia-projects",
  "talia-providers",
@@ -3754,6 +3820,7 @@ dependencies = [
  "talia-settlement",
  "talia-shell",
  "talia-sign-ins",
+ "talia-speech",
  "talia-storage",
  "talia-store",
  "talia-telemetry",
@@ -3908,19 +3975,29 @@ name = "talia-sign-ins"
 version = "0.0.0"
 dependencies = [
  "async-trait",
+ "base64",
  "futures-util",
+ "http-body-util",
+ "hyper",
+ "hyper-rustls",
+ "hyper-util",
  "notify",
  "regex",
+ "ring",
+ "rustls",
  "serde",
  "serde_json",
+ "sha2",
  "talia-acp",
  "talia-antigravity",
  "talia-app",
+ "talia-auth",
  "talia-claude",
  "talia-claude-cli",
  "talia-codex",
  "talia-codex-client",
  "talia-contracts",
+ "talia-json",
  "talia-kernel",
  "talia-model",
  "talia-prims",
@@ -3930,6 +4007,41 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tokio-util",
+ "tracing",
+ "url",
+]
+
+[[package]]
+name = "talia-speech"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "axum",
+ "base64",
+ "futures-util",
+ "http-body-util",
+ "hyper",
+ "hyper-rustls",
+ "hyper-util",
+ "icu_normalizer",
+ "regex",
+ "rustls",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-auth",
+ "talia-contracts",
+ "talia-json",
+ "talia-kernel",
+ "talia-prims",
+ "talia-settings",
+ "tempfile",
+ "tokio",
+ "tokio-tungstenite",
+ "tokio-util",
+ "tower-service",
+ "tracing",
  "url",
 ]
 

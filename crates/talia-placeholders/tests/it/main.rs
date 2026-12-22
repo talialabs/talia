@@ -48,7 +48,6 @@ fn allowed(method: &str, mut theirs: Value) -> Value {
     match method {
         // The recording turns update checks off, to stay offline.
         "server.getSettings" => theirs["enableProviderUpdateChecks"] = json!(true),
-        "preview.list" => theirs["serverEpoch"] = json!("00000000-0000-0000-0000-000000000000"),
         // On purpose: true, so that the app does not ask to star upstream.
         "sourceControl.starred" => theirs = json!(true),
         // The recorder's own session; sign-in replaces the whole answer.
