@@ -8,6 +8,7 @@ use talia_model::*;
 use talia_prims::uuid;
 use talia_provider::{AdapterError, AdapterEvent, RequestResponse};
 
+use super::background::Waker;
 use super::{Shared, State};
 use crate::error::{AcpError, METHOD_NOT_FOUND};
 use crate::flavor::{Boundary, BoundaryState, Form};
@@ -247,20 +248,24 @@ impl Shared {
             let report = shared
                 .rewritten(|rewrite| rewrite.read(path, served))
                 .flatten();
-            if let Some(report) = report {
-                shared.receive(&runtime, &report);
+            if let Some(later) = report.and_then(|report| shared.receive(&runtime, &report)) {
+                tokio::spawn(later);
             }
             runtime.respond(id, answer);
         });
     }
 
-    fn permission(&self, runtime: &Arc<Runtime>, id: Value, sent: &Object) {
+    fn permission(self: &Arc<Self>, runtime: &Arc<Runtime>, id: Value, sent: &Object) {
         let flavor = &self.adapter.flavor;
-        self.update(|state, out, now| {
+        let waits = self.update(|state, out, now| {
             let session = text_of(sent, "sessionId").unwrap_or("").to_owned();
             if !state.takes_requests(Some(&session)) {
+                let request = (&id, "session/request_permission", sent);
+                if state.keep_waiting(flavor, Some(&session), runtime, request) {
+                    return true;
+                }
                 runtime.respond(id, Ok(outcome(None)));
-                return;
+                return false;
             }
             let empty = Object::new();
             let call = object(sent.get("toolCall")).unwrap_or(&empty);
@@ -280,7 +285,7 @@ impl Shared {
                     reply: Reply::Form(form),
                 };
                 state.ask(asked, |turn| self.request_id(turn, &native), out, now);
-                return;
+                return false;
             }
             let disposition = flavor.permission(
                 &state.policy,
@@ -294,11 +299,11 @@ impl Shared {
                     let option = option_of(&options, "accept");
                     let option = option.or_else(|| option_of(&options, "acceptForSession"));
                     runtime.respond(id, Ok(outcome(option)));
-                    return;
+                    return false;
                 }
                 Disposition::Deny => {
                     runtime.respond(id, Ok(outcome(option_of(&options, "decline"))));
-                    return;
+                    return false;
                 }
                 Disposition::Ask => {}
             }
@@ -330,10 +335,14 @@ impl Shared {
                 },
             };
             state.ask(asked, |turn| self.request_id(turn, &native), out, now);
+            false
         });
+        if waits {
+            self.offer(Waker::Provider);
+        }
     }
 
-    fn elicitation(&self, runtime: &Arc<Runtime>, id: Value, params: &Object) {
+    fn elicitation(self: &Arc<Self>, runtime: &Arc<Runtime>, id: Value, params: &Object) {
         let flavor = &self.adapter.flavor;
         let schema = params
             .get("requestedSchema")
@@ -346,11 +355,16 @@ impl Shared {
             runtime.respond(id, Ok(json!({"action": "decline"})));
             return;
         };
-        self.update(|state, out, now| {
+        let waits = self.update(|state, out, now| {
             // A request that names no session is one of the open session.
-            if !state.takes_requests(text_of(params, "sessionId")) {
+            let session = text_of(params, "sessionId");
+            if !state.takes_requests(session) {
+                let request = (&id, "elicitation/create", params);
+                if state.keep_waiting(flavor, session, runtime, request) {
+                    return true;
+                }
                 runtime.respond(id, Ok(json!({"action": "cancel"})));
-                return;
+                return false;
             }
             state.boundary_request(out, now);
             let ordinal = state.elicitations;
@@ -371,7 +385,11 @@ impl Shared {
                 reply: Reply::Form(form),
             };
             state.ask(asked, |turn| self.request_id(turn, &native), out, now);
+            false
         });
+        if waits {
+            self.offer(Waker::Provider);
+        }
     }
 
     /// `respondToRuntimeRequest`. The caller writes the answered records.
@@ -382,7 +400,7 @@ impl Shared {
             request: id.clone(),
             cause: Some(Arc::new(self.adapter.protocol(detail))),
         };
-        self.update(|state, _, _| {
+        self.update(|state, _, now| {
             let Some(request) = state.requests.get(id) else {
                 return Err(failed(format!("No pending ACP runtime request {id}")));
             };
@@ -425,6 +443,7 @@ impl Shared {
             };
             request.answer(answer);
             state.requests.shift_remove(id);
+            state.resumed(&self.adapter.flavor, now.epoch_millis());
             Ok(())
         })
     }
