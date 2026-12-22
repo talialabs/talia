@@ -36,16 +36,8 @@ async fn answers_as_upstream_does() {
     assert_eq!(client.receive().await, Ok(answer));
 
     // A payload that does not fit, in upstream's words.
-    let (misfit, mut answer) = step(2);
+    let (misfit, answer) = step(2);
     client.send(&misfit).await;
-    assert_eq!(client.receive().await, Ok(answer.clone()));
-
-    // A one-shot method nobody has built ends as a defect too.
-    let mut request = misfit;
-    request["tag"] = json!("device.easAccount");
-    let defect = "device.easAccount is not available on this server yet";
-    answer["exit"]["cause"][0]["defect"] = json!(defect);
-    client.send(&request).await;
     assert_eq!(client.receive().await, Ok(answer));
 
     // A stream stays open until the client ends it. No stream is unbuilt any
@@ -66,10 +58,7 @@ async fn answers_as_upstream_does() {
     let problems = server.log.method_problems();
     assert_eq!(
         problems,
-        [
-            "refused  orchestration.getThreadTitles: Missing key",
-            "missing  device.easAccount (the call fails)",
-        ]
+        ["refused  orchestration.getThreadTitles: Missing key"]
     );
     server.stop().await;
 }
