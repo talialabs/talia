@@ -92,6 +92,7 @@ impl Shared {
             args: &args,
             env: &environment,
             cwd: Some(Path::new(&self.cwd)),
+            marker: self.instance.host.env.uuids.v4(),
         };
         let clock = Arc::clone(&self.instance.host.env.clock);
         let (connection, mut events) = Connection::spawn(&command, clock).map_err(Failed::Rpc)?;
@@ -293,6 +294,9 @@ impl Shared {
             }
             if thread.turn.is_some() {
                 return Err(self.protocol("Cannot roll back while a Pi turn is active"));
+            }
+            if state.wake.is_some() {
+                return Err(self.protocol("Cannot roll back while native Pi work awaits a turn"));
             }
             if state.closed
                 || state.stop_requested

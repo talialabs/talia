@@ -119,7 +119,7 @@ impl Accepted {
             sink: Need::ready(Arc::new(self.sink.clone()) as _),
             dispatcher: Need::ready(self.commands.clone() as _),
             delegation: Want::absent(),
-            refreshes: Refreshes::new(Want::absent()),
+            refreshes: Refreshes::new(Want::absent(), Want::absent()),
         };
         RollbackEffect::new(services, self.rollback.clone(), self.checkpoints.clone())
             .execute(&self.effect, will_retry, self.cancel.clone())
