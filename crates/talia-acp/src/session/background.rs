@@ -950,11 +950,9 @@ impl Shared {
                     if background.generation != generation || background.asked.is_none() {
                         return;
                     }
+                    // Only the request is over: what the agent said and asked
+                    // stays for the next one (`clearOwner`).
                     background.asked = None;
-                    background.wake.clear();
-                    for waiting in std::mem::take(&mut background.waiting) {
-                        answer_nothing(&waiting);
-                    }
                 });
             }),
         });

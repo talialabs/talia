@@ -1458,8 +1458,12 @@ impl SessionRuntime for AcpSession {
         })
     }
 
-    async fn has_background_work(&self, _thread: Option<&ProviderThread>) -> bool {
-        self.shared.adapter.flavor.works_after_prompt() && self.shared.lock().has_background_work()
+    async fn has_background_work(&self, thread: Option<&ProviderThread>) -> bool {
+        // Of one thread, upstream counts only the transcripts it is still
+        // reading, and talia reads none.
+        thread.is_none()
+            && self.shared.adapter.flavor.works_after_prompt()
+            && self.shared.lock().has_background_work()
     }
 
     async fn close(&self) {
