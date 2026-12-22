@@ -354,6 +354,13 @@ fn the_diff_of_a_real_checkout_and_of_a_turn() {
         lines(runtime, 0) == Some((1, 1))
     });
 
+    // The list beside the diff opens a file and reads its patch.
+    press(&mut runtime, "Show file tree");
+    press(&mut runtime, "signal.txt");
+    until(&mut runtime, "the picked file's patch", |runtime| {
+        lines(runtime, 1) == Some((2, 0))
+    });
+
     press(&mut runtime, "Diff scope: Branch changes");
     press(&mut runtime, "Working tree");
     until(&mut runtime, "what is not committed", |runtime| {
@@ -482,4 +489,45 @@ fn the_panel_is_dragged_wider_and_narrower() {
     let widest = width(&runtime);
     drag(&mut runtime, -100.0);
     assert!(widest > before && (width(&runtime) - widest).abs() < 1.0);
+}
+
+#[test]
+fn the_list_beside_the_diff_opens_files_and_folders() {
+    let mut runtime = scene("panel");
+    assert!(runtime.find("diff-tree").is_none());
+    press(&mut runtime, "Show file tree");
+
+    press(&mut runtime, "notes.txt");
+    assert!(says(&runtime, "Collapse notes.txt"));
+    assert_eq!(asked(&runtime, PREVIEW)["file"]["path"], "notes.txt");
+    assert_eq!(
+        main_of(&runtime).changes.picked.as_deref(),
+        Some("notes.txt")
+    );
+    // Picking an open file leaves it open.
+    press(&mut runtime, "notes.txt");
+    assert!(says(&runtime, "Collapse notes.txt"));
+
+    press(&mut runtime, "src");
+    assert!(!says(&runtime, "src/signal.rs"));
+    press(&mut runtime, "Expand all folders");
+    assert!(says(&runtime, "src/signal.rs"));
+    press(&mut runtime, "Collapse all folders");
+    assert!(!says(&runtime, "src/signal.rs"));
+
+    let width = |runtime: &Runtime<App>| {
+        let elements = runtime.elements();
+        let tree = elements.iter().find(|one| one.path.ends_with("/diff-tree"));
+        tree.expect("the list").rect[2]
+    };
+    let before = width(&runtime);
+    let (x, y) = runtime.find("diff-tree-resize").expect("its bar");
+    runtime.pointer_down(x, y);
+    runtime.pointer_move(x - 30.0, y);
+    runtime.pointer_up(x - 30.0, y);
+    settle(&mut runtime);
+    assert!((width(&runtime) - before - 30.0).abs() < 1.0);
+
+    press(&mut runtime, "Hide file tree");
+    assert!(runtime.find("diff-tree").is_none());
 }

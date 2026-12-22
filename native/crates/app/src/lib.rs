@@ -24,6 +24,7 @@ pub mod composer;
 mod diff_panel;
 pub mod diff_scenes;
 mod diff_stat;
+mod diff_tree;
 pub mod failed;
 pub mod field;
 pub mod icons;

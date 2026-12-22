@@ -54,6 +54,9 @@ icons! {
     DONE r#"<path fill="currentColor" stroke="none" fill-rule="evenodd" d="M8 1a7 7 0 1 1 0 14A7 7 0 1 1 8 1zM11.2 5.3L7.1 9.6 4.8 7.4 3.65 8.6l3.5 3.35 5.25-5.5z"/>"#
     FAILED r#"<path fill="currentColor" stroke="none" fill-rule="evenodd" d="M8 1a7 7 0 1 1 0 14A7 7 0 1 1 8 1zM7.1 4h1.8v5H7.1zM7.1 10.2h1.8V12H7.1z"/>"#
     CLAUDE r#"<path d="M8 1.75v12.5M1.75 8h12.5M3.6 3.6l8.8 8.8M12.4 3.6l-8.8 8.8" stroke-width="1.5"/>"#
+    FOLDER_TREE r#"<path d="M3 2.5v8.75a1 1 0 0 0 1 1h3M3 6h4M9.5 4h3.5v4H9.5zM9.5 10.25h3.5v3.5H9.5z"/>"#
+    CHEVRONS_OUT r#"<path d="M5 6l3-3 3 3M5 10l3 3 3-3"/>"#
+    CHEVRONS_IN r#"<path d="M5 3l3 3 3-3M5 13l3-3 3 3"/>"#
     FOLDER r#"<path d="M2.25 4.5a1.25 1.25 0 0 1 1.25-1.25h3l1.5 1.75h4.5a1.25 1.25 0 0 1 1.25 1.25v5.25a1.25 1.25 0 0 1-1.25 1.25h-9a1.25 1.25 0 0 1-1.25-1.25z"/>"#
     GAUGE r#"<path d="M3 11.75a5.75 5.75 0 1 1 10 0M8 8.75l2.5-2.5"/>"#
     FILTER r#"<path d="M2.25 4.5h11.5M4.5 8h7M6.75 11.5h2.5"/>"#

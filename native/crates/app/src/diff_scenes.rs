@@ -144,3 +144,12 @@ pub fn more(app: &mut App) {
         main.open_diff_menu(Menu::More);
     }
 }
+
+/// With the list of the files beside the diff.
+pub fn tree(app: &mut App) {
+    opened(app);
+    if let Some(main) = app.main_mut() {
+        main.changes.tree = true;
+        main.changes.picked = Some("README.md".to_owned());
+    }
+}

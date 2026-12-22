@@ -2,6 +2,8 @@
 //! What the turns of a thread changed comes from its checkpoints: upstream's
 //! `deriveThreadCheckpointSummaries` and `changedFileTotals`.
 
+pub mod tree;
+
 use std::cmp::Ordering;
 
 use serde::Deserialize;

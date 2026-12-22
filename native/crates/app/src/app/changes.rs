@@ -1,10 +1,12 @@
 //! What the Diff tab shows: which changes of the checkout or of a turn, the list of their files, and
 //! the patches of the ones that are open.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
+use rune::Tx;
 use rune_kit::diff::{DiffMode, DiffState, FileDiff, FileStatus};
 use talia_native_client::Call;
+use talia_native_client::changes::tree;
 use talia_native_client::changes::{self, Against, Changed, Preview, Turn};
 use talia_native_client::time::Millis;
 
@@ -130,6 +132,14 @@ pub struct State {
     /// Changes of white space alone are shown.
     pub spaces: bool,
     pub menu: Option<Menu>,
+    /// The list of the files stands beside the diff.
+    pub tree: bool,
+    /// The width the user has dragged that list to.
+    pub tree_width: Option<f32>,
+    /// The folders of the list that are closed, by their paths.
+    closed: HashSet<String>,
+    /// The file that was last picked in the list.
+    pub picked: Option<String>,
     shown: Option<Shown>,
     numbers: u64,
     /// What the view draws the files from.
@@ -237,6 +247,50 @@ impl Main {
             self.changes.diff.set_collapsed(index, !open);
         }
         self.ask_patches();
+    }
+
+    /// The lines of the list beside the diff.
+    #[must_use]
+    pub fn diff_tree(&self) -> Vec<tree::Line> {
+        tree::lines(&paths(self.diff_files()), &self.changes.closed)
+    }
+
+    /// Opens or closes a folder of the list.
+    pub fn toggle_folder(&mut self, path: &str) {
+        if !self.changes.closed.remove(path) {
+            self.changes.closed.insert(path.to_owned());
+        }
+    }
+
+    /// Whether some folder of the list is closed: then all can be opened, else all closed.
+    #[must_use]
+    pub fn some_folder_closed(&self) -> bool {
+        let folders = tree::folders(&paths(self.diff_files()));
+        { folders.iter() }.any(|folder| self.changes.closed.contains(folder))
+    }
+
+    pub fn toggle_all_folders(&mut self) {
+        let open = self.some_folder_closed();
+        for folder in tree::folders(&paths(self.diff_files())) {
+            if open {
+                self.changes.closed.remove(&folder);
+            } else {
+                self.changes.closed.insert(folder);
+            }
+        }
+    }
+
+    /// A file picked in the list is opened and brought to the top of the diff.
+    pub fn pick_file(&mut self, index: usize, tx: &mut Tx) {
+        let Some(file) = self.diff_files().get(index) else {
+            return;
+        };
+        let open = file.open;
+        self.changes.picked = Some(file.entry.path.clone());
+        if !open {
+            self.toggle_file(index);
+        }
+        self.changes.diff.scroll_to_file(index, tx);
     }
 
     pub fn toggle_split(&mut self) {
@@ -473,6 +527,10 @@ impl Main {
             });
         }
     }
+}
+
+fn paths(files: &[File]) -> Vec<&str> {
+    files.iter().map(|file| file.entry.path.as_str()).collect()
 }
 
 fn mode(split: bool) -> DiffMode {

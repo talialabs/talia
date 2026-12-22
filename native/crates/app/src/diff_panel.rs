@@ -10,6 +10,7 @@ use talia_native_client::time;
 use crate::app::changes::{File, Menu, Phase, Scope};
 use crate::app::{App, Main};
 use crate::diff_stat::grouped;
+use crate::diff_tree;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 
@@ -116,6 +117,21 @@ fn header(look: &Look, main: &Main) -> El {
                 main.open_diff_menu(Menu::More);
             }
         });
+    let tree = (!main.diff_files().is_empty()).then(|| {
+        let open = main.changes.tree;
+        let words = if open {
+            "Hide file tree"
+        } else {
+            "Show file tree"
+        };
+        sign(look, "diff-tree-toggle", words, &icons::FOLDER_TREE, open)
+            .a11y_selected(open)
+            .on_press(|app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.changes.tree = !main.changes.tree;
+                }
+            })
+    });
     row()
         .h(40.0)
         .px(12.0)
@@ -125,6 +141,7 @@ fn header(look: &Look, main: &Main) -> El {
         .child(scope)
         .children(base)
         .child(el().grow(1.0))
+        .children(tree)
         .child(split)
         .child(more)
 }
@@ -216,7 +233,12 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
             .wrap(),
         )
     });
-    let narrow = wide < NAMES_ONLY;
+    let beside = if main.changes.tree {
+        diff_tree::width(main, wide)
+    } else {
+        0.0
+    };
+    let narrow = wide - beside < NAMES_ONLY;
     let list = DiffView::new(state, state_mut)
         // The arrows move over the lines, and ⌘C copies the selected ones.
         .focusable(true)
@@ -232,13 +254,24 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
             note(look, file)
         })
         .build(app, &look.kit);
+    let diff = col()
+        .key("diff-files")
+        .grow(1.0)
+        .min_w(0.0)
+        .min_h(0.0)
+        .on_secondary_press(selection_menu)
+        .child(list);
+    let tree = main
+        .changes
+        .tree
+        .then(|| diff_tree::view(app, main, dark, wide));
     col().grow(1.0).min_h(0.0).children(cut).child(
-        col()
-            .key("diff-files")
+        row()
+            .key("diff-body")
             .grow(1.0)
             .min_h(0.0)
-            .on_secondary_press(selection_menu)
-            .child(list),
+            .child(diff)
+            .children(tree.into_iter().flatten()),
     )
 }
 
