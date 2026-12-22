@@ -52,15 +52,45 @@ it. The scripted agent is `parity/fake-opencode`; scenarios 50 to 58.
 ## Missing
 
 - OpenCode 2 (another protocol): refused with a sentence that says so.
-- Background compaction: talia has no scheduler for it (nothing reads a
-  compaction threshold), so there is nothing to plug into. A fork does not
-  look for the copy such a compaction would have left.
+- Background compaction (Labs, `backgroundCompactionEnabled`): upstream's
+  OpenCode adapter does it, talia's does not yet, so with the switch on a
+  thread compacts as before. See below.
 - Go usage limits were never tried against opencode.ai itself. A redirect is
   not followed. The usage of a Console workspace is OpenCode 2's.
 - The provider list's interval checks everything (`talia-providers`), so it
   sends the key every time, also of an account without Go. Upstream reads the
   limits of a ready OpenCode then only where it has windows or the last read
   failed.
+
+## Background compaction, what is left
+
+Nothing of it is written here. The server's side and the calls a session
+answers are commit `eca1f76c3` on `feat/compaction`: `SessionRuntime`'s
+`prepares_compaction`, `compaction_threshold`, `prepare_compaction`,
+`apply_prepared_compaction` and `discard_prepared_compaction`
+(`talia-provider`). Joined with team/agents `d1799e3a0` it conflicts only in
+`talia-sessions/src/idle.rs`: keep both, `pending = works || serves ||
+compacting`. Upstream is `provider-opencode/src/server/adapter.ts`.
+
+- The switch, read live: `dyn SettingsReader` in `feature.rs`, passed on in
+  `Host`. `OpenSession::background_compaction` is set for Codex only.
+- A running root turn reports `tokenUsage` after each step
+  (`reportRunningUsage`). Without it no copy is ever started: talia reports
+  usage only when a turn ends.
+- `compaction_threshold`: `openCodeAutoCompactThreshold`, from `GET /config`
+  and the model's limits (`CatalogModel` keeps only the window now).
+- `prepare_compaction`: fork before the message after the last completed
+  reply, check the copy, `summarize` with `auto: false` (20 minutes). A dropped
+  or failed call aborts only its own summary and deletes only an unchanged copy.
+- `apply_prepared_compaction`: only while the source is idle and unchanged;
+  what came after the cut goes into the copy as one synthetic `noReply` message
+  with `t3CompactedFrom`; refused when it would not fit. Then the thread moves
+  to the copy, and back when the copy is discarded.
+- Closing the session stops preparations and deletes unused copies.
+- Rewind and fork to a turn before the switch: follow `t3CompactedFrom` to the
+  old session (`findBoundarySession`; `session/history.rs`).
+- `parity/fake-opencode` has `fork` and a `summarize` that writes no summary;
+  a scenario needs one that does, and `noReply`.
 
 ## What surprised
 
