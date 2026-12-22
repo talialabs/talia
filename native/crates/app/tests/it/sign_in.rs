@@ -463,6 +463,23 @@ esac
     std::fs::write(&settings, changed.to_string()).expect("the settings");
 }
 
+/// Whether the control of this key stands on the screen as one that cannot be pressed.
+fn disabled(runtime: &Runtime<App>, key: &str) -> Option<bool> {
+    let found =
+        { runtime.elements().into_iter() }.find(|element| element.key.as_deref() == Some(key));
+    found.map(|element| element.disabled)
+}
+
+/// Presses a control once the screen shows that it can be pressed: the state can be ahead of
+/// the last frame, and a press on the old one is lost.
+fn press(runtime: &mut Runtime<App>, key: &str) {
+    until(runtime, key, |runtime| {
+        disabled(runtime, key) == Some(false)
+    });
+    runtime.click(key);
+    runtime.frame(FRAME);
+}
+
 #[test]
 fn a_real_server_signs_claude_in() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
@@ -495,16 +512,17 @@ fn a_real_server_signs_claude_in() {
         runtime.find("provider-claudeAgent").is_some()
     });
     runtime.click("provider-claudeAgent");
-    let ready = |runtime: &Runtime<App>| {
-        let main = runtime.state.main();
-        main.is_some_and(|main| main.auth("claudeAgent").is_some())
-    };
-    until(&mut runtime, "the account's state", ready);
-    runtime.click("account-sign-in");
-    until(&mut runtime, "the dialog", |runtime| {
-        runtime.find("sign-in-start").is_some()
+    // The ways to sign in come with a later state. Claude has three, so nothing starts before
+    // one is asked for.
+    until(&mut runtime, "the ways to sign in", |runtime| {
+        let auth = runtime
+            .state
+            .main()
+            .and_then(|main| main.auth("claudeAgent"));
+        auth.is_some_and(|auth| auth.methods.is_some())
     });
-    runtime.click("sign-in-start");
+    press(&mut runtime, "account-sign-in");
+    press(&mut runtime, "sign-in-start");
     until(&mut runtime, "the link and the field", |runtime| {
         runtime.find("sign-in-code").is_some()
     });
