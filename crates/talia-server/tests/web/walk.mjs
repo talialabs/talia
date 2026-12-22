@@ -20,6 +20,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
+import { antigravity } from "../../../../parity/scenarios/shared/antigravity.mjs";
 import { createRoot, createSandbox, removeRoot } from "../../../../parity/lib/run/sandbox.mjs";
 import { freePort, killEverything, startServer } from "../../../../parity/lib/run/server.mjs";
 import { Calls } from "./calls.mjs";
@@ -210,7 +211,7 @@ const failed = [];
 let shoot;
 let sandbox;
 try {
-  sandbox = made ? importedSandbox(root) : createSandbox(root, "web");
+  sandbox = made ? importedSandbox(root) : createSandbox(root, "web", antigravity);
   if (real) forgetClaude = useRealClaude(sandbox);
   const port = await freePort();
   server = await startServer({ command, upstream, sandbox, port });

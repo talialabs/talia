@@ -1,0 +1,281 @@
+//! JSON-RPC over an agent's standard streams, one message per line.
+//!
+//! One task reads. It hands requests and notifications of the agent to the
+//! [`Peer`] and resolves answers itself, so whatever the agent said before an
+//! answer has been handled when the answer is seen.
+
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use serde_json::{Value, json};
+use talia_claude_cli::transport::{Connection, ProcessControl};
+use talia_claude_cli::{Command, Spawner};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::sync::{mpsc, oneshot};
+use tokio_util::sync::CancellationToken;
+
+use crate::error::{AcpError, INTERNAL_ERROR};
+
+/// Who hears the agent. Both are called from the reading task, in the order in
+/// which the agent wrote; neither may wait.
+pub trait Peer: Send + Sync {
+    fn notification(&self, method: &str, params: Value);
+    /// The answer goes to [`Wire::respond`], now or later.
+    fn request(&self, id: Value, method: &str, params: Value);
+    /// The agent is gone. No more calls follow.
+    fn closed(&self, error: &AcpError);
+}
+
+type Waiting = HashMap<i64, oneshot::Sender<Result<Value, AcpError>>>;
+
+struct Pending {
+    waiting: Waiting,
+    /// Why no request can be sent any more.
+    closed: Option<AcpError>,
+}
+
+/// The running agent.
+#[derive(Clone)]
+pub struct Wire {
+    inner: Arc<Inner>,
+}
+
+struct Inner {
+    out: Mutex<Option<mpsc::UnboundedSender<Value>>>,
+    pending: Mutex<Pending>,
+    next: AtomicI64,
+    control: Arc<dyn ProcessControl>,
+    gone: CancellationToken,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Starts an agent.
+pub fn start(
+    spawner: &dyn Spawner,
+    command: &Command,
+    peer: impl FnOnce(Wire) -> Arc<dyn Peer>,
+) -> Result<Wire, AcpError> {
+    let connection = spawner
+        .spawn(command, None)
+        .map_err(|error| AcpError::Spawn {
+            command: command.program.clone(),
+            detail: error.to_string(),
+        })?;
+    let Connection {
+        mut stdin,
+        stdout,
+        control,
+    } = connection;
+    let (out, mut lines) = mpsc::unbounded_channel::<Value>();
+    tokio::spawn(async move {
+        while let Some(message) = lines.recv().await {
+            let mut line = talia_json::stringify(&message);
+            line.push('\n');
+            if stdin.write_all(line.as_bytes()).await.is_err() || stdin.flush().await.is_err() {
+                break;
+            }
+        }
+    });
+    let wire = Wire {
+        inner: Arc::new(Inner {
+            out: Mutex::new(Some(out)),
+            pending: Mutex::new(Pending {
+                waiting: HashMap::new(),
+                closed: None,
+            }),
+            next: AtomicI64::new(1),
+            control,
+            gone: CancellationToken::new(),
+        }),
+    };
+    let peer = peer(wire.clone());
+    let reading = wire.clone();
+    tokio::spawn(async move {
+        let mut lines = BufReader::new(stdout);
+        let mut line = Vec::new();
+        loop {
+            line.clear();
+            match lines.read_until(b'\n', &mut line).await {
+                Ok(0) | Err(_) => break,
+                Ok(_) => {}
+            }
+            if line.iter().all(u8::is_ascii_whitespace) {
+                continue;
+            }
+            match talia_json::from_slice::<Value>(&line) {
+                Ok(message) => reading.receive(&*peer, message),
+                // Agents print other things too.
+                Err(error) => tracing::debug!(%error, "an ACP agent wrote a line that is no JSON"),
+            }
+        }
+        let error = reading.ended().await;
+        reading.fail(&error);
+        peer.closed(&error);
+        reading.inner.gone.cancel();
+    });
+    Ok(wire)
+}
+
+impl Wire {
+    fn receive(&self, peer: &dyn Peer, message: Value) {
+        let Value::Object(mut message) = message else {
+            return;
+        };
+        let id = message.shift_remove("id").filter(|id| !id.is_null());
+        let method = message.shift_remove("method");
+        let params = message.shift_remove("params").unwrap_or_else(|| json!({}));
+        match (method, id) {
+            (Some(Value::String(method)), Some(id)) => peer.request(id, &method, params),
+            (Some(Value::String(method)), None) => peer.notification(&method, params),
+            (_, Some(id)) => {
+                let Some(id) = id.as_i64().or_else(|| id.as_str()?.parse().ok()) else {
+                    return;
+                };
+                let Some(answer) = lock(&self.inner.pending).waiting.remove(&id) else {
+                    return;
+                };
+                let result = match message
+                    .shift_remove("error")
+                    .filter(|error| !error.is_null())
+                {
+                    Some(error) => Err(AcpError::Request {
+                        code: error["code"].as_i64().unwrap_or(INTERNAL_ERROR),
+                        message: error["message"]
+                            .as_str()
+                            .unwrap_or("Internal error")
+                            .to_owned(),
+                        data: error.get("data").cloned(),
+                    }),
+                    None => Ok(message.shift_remove("result").unwrap_or(Value::Null)),
+                };
+                let _ = answer.send(result);
+            }
+            _ => {}
+        }
+    }
+
+    /// Why the agent's output ended.
+    async fn ended(&self) -> AcpError {
+        // Its output can end before it does; then it is of no more use.
+        self.inner.control.terminate();
+        let status = self.inner.control.wait().await;
+        let stderr = self.inner.control.stderr_tail().await;
+        let how = match (status.code, status.signal) {
+            (Some(code), _) => format!(" with code {code}"),
+            (None, Some(signal)) => format!(" after signal {signal}"),
+            (None, None) => String::new(),
+        };
+        let stderr = stderr.trim();
+        let stderr = if stderr.is_empty() {
+            String::new()
+        } else {
+            format!(": {stderr}")
+        };
+        AcpError::Exited { how, stderr }
+    }
+
+    fn fail(&self, error: &AcpError) {
+        let waiting = {
+            let mut pending = lock(&self.inner.pending);
+            pending.closed = Some(error.clone());
+            std::mem::take(&mut pending.waiting)
+        };
+        for (_, answer) in waiting {
+            let _ = answer.send(Err(error.clone()));
+        }
+        lock(&self.inner.out).take();
+    }
+
+    fn send(&self, message: Value) {
+        if let Some(out) = &*lock(&self.inner.out) {
+            let _ = out.send(message);
+        }
+    }
+
+    /// Asks the agent. The request is written before this returns; the future
+    /// is only the answer.
+    pub fn request(
+        &self,
+        method: &str,
+        params: Value,
+    ) -> impl Future<Output = Result<Value, AcpError>> + Send + use<> {
+        self.numbered(method, params).1
+    }
+
+    /// Whether the agent still has to answer this request.
+    pub fn waits_for(&self, id: i64) -> bool {
+        lock(&self.inner.pending).waiting.contains_key(&id)
+    }
+
+    /// A request, and its number.
+    pub fn numbered(
+        &self,
+        method: &str,
+        params: Value,
+    ) -> (
+        i64,
+        impl Future<Output = Result<Value, AcpError>> + Send + use<>,
+    ) {
+        let id = self.inner.next.fetch_add(1, Ordering::Relaxed);
+        let (sender, answer) = oneshot::channel();
+        let closed = {
+            let mut pending = lock(&self.inner.pending);
+            if pending.closed.is_none() {
+                pending.waiting.insert(id, sender);
+            }
+            pending.closed.clone()
+        };
+        if closed.is_none() {
+            self.send(json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}));
+        }
+        let answer = async move {
+            match closed {
+                Some(error) => Err(error),
+                None => answer.await.unwrap_or(Err(AcpError::Ended)),
+            }
+        };
+        (id, answer)
+    }
+
+    pub fn notify(&self, method: &str, params: Value) {
+        self.send(json!({"jsonrpc": "2.0", "method": method, "params": params}));
+    }
+
+    /// Answers a request of the agent.
+    pub fn respond(&self, id: Value, answer: Result<Value, AcpError>) {
+        self.send(match answer {
+            Ok(result) => json!({"jsonrpc": "2.0", "id": id, "result": result}),
+            Err(error) => {
+                let code = error.code().unwrap_or(INTERNAL_ERROR);
+                let mut body = json!({"code": code, "message": error.to_string()});
+                if let AcpError::Request {
+                    data: Some(data), ..
+                } = error
+                {
+                    body["data"] = data;
+                }
+                json!({"jsonrpc": "2.0", "id": id, "error": body})
+            }
+        });
+    }
+
+    /// Closes the agent's input and ends it with everything it started.
+    pub fn kill(&self) {
+        lock(&self.inner.out).take();
+        self.inner.control.kill();
+    }
+
+    #[must_use]
+    pub fn is_closed(&self) -> bool {
+        lock(&self.inner.pending).closed.is_some()
+    }
+
+    /// Waits until the agent is gone and the [`Peer`] has heard of it.
+    pub async fn gone(&self) {
+        self.inner.gone.cancelled().await;
+    }
+}
