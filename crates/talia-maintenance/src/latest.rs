@@ -19,7 +19,7 @@ use talia_prims::Clock;
 use tokio::io::AsyncReadExt as _;
 use tokio::process::Command;
 
-use crate::install::{Install, Source};
+use crate::install::{ANTIGRAVITY, Install, Source};
 
 const FOUND_FOR: i64 = 60 * 60 * 1000;
 const MISSING_FOR: i64 = 60 * 1000;
@@ -211,15 +211,20 @@ fn three_numbers(text: &str) -> bool {
     text.split('.').count() == 3 && text.split('.').all(number)
 }
 
-/// The server's own download of an agent, and its vendor's channel.
+/// The server's own download of an agent, and its vendor's channel. `driver`
+/// says whose.
 #[async_trait]
 pub trait Downloads: Send + Sync {
     /// The release that is installed and the one an install would bring.
-    async fn releases(&self) -> (Option<String>, Option<String>);
+    async fn releases(&self, driver: &str) -> (Option<String>, Option<String>);
     /// The newest release the channel names.
-    async fn channel_release(&self) -> Option<String>;
+    async fn channel_release(&self, driver: &str) -> Option<String>;
     /// Installs the newest release, telling each step.
-    async fn install(&self, told: &(dyn Fn(String) + Send + Sync)) -> Result<(), String>;
+    async fn install(
+        &self,
+        driver: &str,
+        told: &(dyn Fn(String) + Send + Sync),
+    ) -> Result<(), String>;
 }
 
 #[derive(Default)]
@@ -312,7 +317,7 @@ impl Latest {
         match &install.source {
             Source::Registry | Source::Unasked => None,
             Source::Antigravity => match self.downloads.get() {
-                Some(downloads) => downloads.channel_release().await,
+                Some(downloads) => downloads.channel_release(ANTIGRAVITY).await,
                 None => None,
             },
             Source::Fx { url } => {

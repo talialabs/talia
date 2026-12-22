@@ -83,20 +83,21 @@ pub fn advisory(
         Some(Action::Download {
             installed: Some(installed),
             newest,
-        }) => Some((installed, newest)),
+            versions,
+        }) => Some((installed, newest, *versions)),
         _ => None,
     };
     let current = download
-        .map(|(installed, _)| installed.as_str())
+        .map(|(installed, _, _)| installed.as_str())
         .or(current);
     let latest = match download {
-        Some((_, newest)) => newest.as_deref(),
+        Some((_, newest, _)) => newest.as_deref(),
         None => latest,
     };
-    let behind = current.zip(latest).map(|(current, latest)| match download {
-        Some(_) => current != latest,
-        None => semver::compare(current, latest).is_lt(),
-    });
+    let versions = download.is_none_or(|(_, _, versions)| versions);
+    let behind = current
+        .zip(latest)
+        .map(|(current, latest)| install::behind(current, latest, versions));
     let status = match behind {
         Some(true) => "behind_latest",
         Some(false) => "current",
@@ -150,10 +151,12 @@ impl Maintenance {
     /// The program's installation, when talia knows how to update it.
     pub async fn resolve(&self, program: &Program) -> Option<Install> {
         let mut install = install::resolve(program, &latest::simple).await?;
-        if let Action::Download { installed, newest } = &mut install.action
+        if let Action::Download {
+            installed, newest, ..
+        } = &mut install.action
             && let Some(downloads) = self.latest.downloads()
         {
-            (*installed, *newest) = downloads.releases().await;
+            (*installed, *newest) = downloads.releases(&program.driver).await;
         }
         Some(install)
     }
@@ -161,8 +164,13 @@ impl Maintenance {
     /// The advisory of a checked snapshot. With `look` off (update checks are
     /// off, or the instance is) nothing is asked about newer releases.
     pub async fn advise(&self, program: &Program, look: bool, checked_at: &str) -> Value {
-        let install = self.resolve(program).await;
         let current = program.version.as_deref();
+        // Nothing is said of the server's own Codex with update checks off
+        // (`withVersionAdvisory`).
+        if program.downloaded && program.driver == install::CODEX && !look {
+            return advisory(None, current, None, checked_at);
+        }
+        let install = self.resolve(program).await;
         let latest = match &install {
             Some(install) if look && current.is_some() => self.latest.of(install, false).await,
             _ => None,

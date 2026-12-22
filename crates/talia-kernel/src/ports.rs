@@ -1714,16 +1714,21 @@ pub struct RunningProgram {
 }
 
 /// The server's own download of an agent's program, for its one-click update
-/// (`AntigravityDriver.ts`). `talia-install`.
+/// (`AntigravityDriver.ts`, `CodexManagedProvider.ts`). `talia-install`.
+/// `driver` says whose: `antigravity` or `codex`.
 #[async_trait]
 pub trait AgentDownloads: Send + Sync {
     /// The release that is installed and the one an install would bring, the
     /// vendor asked at most hourly and not at all with update checks off.
-    async fn releases(&self) -> (Option<String>, Option<String>);
+    async fn releases(&self, driver: &str) -> (Option<String>, Option<String>);
     /// The newest release the vendor's channel names, asked now.
-    async fn channel_release(&self) -> Option<String>;
+    async fn channel_release(&self, driver: &str) -> Option<String>;
     /// Installs the newest release, telling each step.
-    async fn install(&self, told: &(dyn Fn(String) + Send + Sync)) -> Result<(), String>;
+    async fn install(
+        &self,
+        driver: &str,
+        told: &(dyn Fn(String) + Send + Sync),
+    ) -> Result<(), String>;
 }
 
 /// One instance as the provider list shows it (`ManagedProvider` of

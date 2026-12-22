@@ -11,10 +11,10 @@ use talia_claude_cli::executable::find_on_path;
 use talia_claude_cli::options::Env;
 
 pub const CLAUDE: &str = "claudeAgent";
-const CODEX: &str = "codex";
+pub(crate) const CODEX: &str = "codex";
 const OPENCODE: &str = "opencode";
 const FX: &str = "fx";
-const ANTIGRAVITY: &str = "antigravity";
+pub(crate) const ANTIGRAVITY: &str = "antigravity";
 /// Every Homebrew installation shares one lock.
 const HOMEBREW_LOCK: &str = "homebrew";
 const CLAUDE_RELEASES: &str = "https://downloads.claude.ai/claude-code-releases";
@@ -87,6 +87,9 @@ pub enum Action {
         installed: Option<String>,
         /// The release an install would bring.
         newest: Option<String>,
+        /// The two are compared as versions, as Codex's are. Antigravity's are
+        /// not: any other release than the installed one is newer.
+        versions: bool,
     },
     /// Somebody else updates it: where it is, and the command to copy.
     Manual {
@@ -463,6 +466,30 @@ fn launcher(path: &str) -> bool {
     matches!(&*name, "volta-shim" | "mise" | "aqua-proxy") || script
 }
 
+/// The server's own download, whose releases `Maintenance::resolve` asks for.
+fn download(program: &Program, versions: bool) -> Install {
+    let action = Action::Download {
+        installed: None,
+        newest: None,
+        versions,
+    };
+    Install {
+        package: None,
+        action,
+        source: Source::Unasked,
+        env: program.env.clone(),
+    }
+}
+
+/// Whether `installed` is behind the release an install would bring.
+pub(crate) fn behind(installed: &str, newest: &str, versions: bool) -> bool {
+    if versions {
+        crate::semver::compare(installed, newest).is_lt()
+    } else {
+        installed != newest
+    }
+}
+
 /// `antigravityManagedMaintenanceCapabilities` and
 /// `resolveAntigravityPathMaintenance`: the server's download is replaced by
 /// the server, an `agy` that Google's installer put there updates itself, and
@@ -477,11 +504,7 @@ fn antigravity(program: &Program) -> Option<Install> {
         })
     };
     if program.downloaded {
-        let action = Action::Download {
-            installed: None,
-            newest: None,
-        };
-        return install(action, Source::Unasked);
+        return Some(download(program, false));
     }
     let manual = |path: &str| Action::Manual {
         path: Some(path.to_owned()),
@@ -552,6 +575,9 @@ pub(crate) async fn resolve(program: &Program, probe: Probe<'_>) -> Option<Insta
     match program.driver.as_str() {
         FX => return fx(program, probe).await,
         ANTIGRAVITY => return antigravity(program),
+        // The one the server installed; one of the person's own comes the
+        // usual way.
+        CODEX if program.downloaded => return Some(download(program, true)),
         _ => {}
     }
     let package = package(&program.driver, program.version.as_deref())?;

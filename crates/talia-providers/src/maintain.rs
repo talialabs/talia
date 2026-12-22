@@ -18,31 +18,36 @@ use crate::rpc::Source;
 
 pub const UPDATE: &str = "server.updateProvider";
 const ANTIGRAVITY: &str = "antigravity";
+const CODEX: &str = "codex";
 /// The drivers whose programs talia knows how to update.
-const UPDATABLE: [&str; 5] = [CLAUDE, "codex", "opencode", "fx", ANTIGRAVITY];
+const UPDATABLE: [&str; 5] = [CLAUDE, CODEX, "opencode", "fx", ANTIGRAVITY];
 
 /// The server's downloads as `talia-maintenance` asks for them.
 pub(crate) struct Downloaded(pub Want<dyn AgentDownloads>);
 
 #[async_trait]
 impl Downloads for Downloaded {
-    async fn releases(&self) -> (Option<String>, Option<String>) {
+    async fn releases(&self, driver: &str) -> (Option<String>, Option<String>) {
         match self.0.get() {
-            Some(downloads) => downloads.releases().await,
+            Some(downloads) => downloads.releases(driver).await,
             None => (None, None),
         }
     }
 
-    async fn channel_release(&self) -> Option<String> {
+    async fn channel_release(&self, driver: &str) -> Option<String> {
         match self.0.get() {
-            Some(downloads) => downloads.channel_release().await,
+            Some(downloads) => downloads.channel_release(driver).await,
             None => None,
         }
     }
 
-    async fn install(&self, told: &(dyn Fn(String) + Send + Sync)) -> Result<(), String> {
+    async fn install(
+        &self,
+        driver: &str,
+        told: &(dyn Fn(String) + Send + Sync),
+    ) -> Result<(), String> {
         match self.0.get() {
-            Some(downloads) => downloads.install(told).await,
+            Some(downloads) => downloads.install(driver, told).await,
             None => Err("This provider does not support one-click updates.".to_owned()),
         }
     }
@@ -60,9 +65,13 @@ pub(crate) fn program(
         return None;
     }
     // Antigravity with a program named in the settings is updated by hand, as
-    // upstream; which `agy` runs otherwise only its driver knows.
+    // upstream; which `agy` runs otherwise only its driver knows. So it is with
+    // the Codex of an account whose login the server keeps: only the server's
+    // own download is updated, never one of the person's.
+    let setup_mode = instance.config("setupMode").and_then(Value::as_str);
     let running = match instance.driver() {
         ANTIGRAVITY => Some(running?),
+        CODEX if setup_mode == Some("managed") => Some(running.filter(|it| it.downloaded)?),
         _ => None,
     };
     let variables: Vec<Variable> = serde_json::to_value(&instance.entry.environment)

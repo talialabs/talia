@@ -16,6 +16,7 @@ use tokio::io::{AsyncRead, AsyncReadExt as _};
 use tokio::process::Command;
 use tokio::sync::mpsc;
 
+use crate::install::behind;
 use crate::{
     Action, Install, Maintenance, Program, Source, Update, latest, machine_lock, runs, semver,
     update_to,
@@ -368,16 +369,19 @@ impl Runner {
         self.verify(run, output).await;
     }
 
-    /// Antigravity's download lands beside the release that open sessions hold,
+    /// The server's download lands beside the release that open sessions hold,
     /// so nothing stops for it (`managedUpdate`).
     async fn download(&self, run: &Run) {
         let snapshot = self.instances.check(&run.instance).await;
         let works = snapshot.is_some_and(|it| it["installed"] == true && it["status"] != "error");
         let found = self.install(&run.instance).await;
         if let Some((_, install)) = &found
-            && let Action::Download { installed, newest } = &install.action
-            && newest.is_some()
-            && newest == installed
+            && let Action::Download {
+                installed: Some(installed),
+                newest: Some(newest),
+                versions,
+            } = &install.action
+            && !behind(installed, newest, *versions)
             && works
         {
             return self.state(run, "succeeded", "Already up to date.", None);
@@ -387,7 +391,7 @@ impl Runner {
             return self.state(run, "failed", UNSUPPORTED, None);
         };
         let told = |step: String| self.state(run, "running", &step, None);
-        if let Err(why) = downloads.install(&told).await {
+        if let Err(why) = downloads.install(&run.driver, &told).await {
             return self.state(run, "failed", &why, None);
         }
         self.verify(run, None).await;
@@ -405,8 +409,10 @@ impl Runner {
         let behind_its_download = after.as_ref().is_some_and(|(_, install)| {
             matches!(
                 &install.action,
-                Action::Download { installed, newest: Some(newest) }
-                    if installed.as_ref() != Some(newest)
+                Action::Download { installed, newest: Some(newest), versions }
+                    if installed
+                        .as_ref()
+                        .is_none_or(|installed| behind(installed, newest, *versions))
             )
         });
         let broken = snapshot.as_ref().is_none_or(|snapshot| {

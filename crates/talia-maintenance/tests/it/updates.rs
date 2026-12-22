@@ -700,21 +700,32 @@ struct Installs(PathBuf);
 
 #[async_trait]
 impl Downloads for Installs {
-    async fn releases(&self) -> (Option<String>, Option<String>) {
+    async fn releases(&self, driver: &str) -> (Option<String>, Option<String>) {
         let updated = self.0.join("updated").exists();
         let installed = if updated { "2.0.0" } else { "1.0.0" };
-        (Some(installed.to_owned()), Some("2.0.0".to_owned()))
+        // The offer of a Codex whose pin is older than what is installed.
+        let newest = if self.0.join("behind-the-install").exists() {
+            "0.9.0"
+        } else {
+            "2.0.0"
+        };
+        assert!(driver == "antigravity" || driver == "codex", "{driver}");
+        (Some(installed.to_owned()), Some(newest.to_owned()))
     }
 
-    async fn channel_release(&self) -> Option<String> {
+    async fn channel_release(&self, _: &str) -> Option<String> {
         None
     }
 
-    async fn install(&self, told: &(dyn Fn(String) + Send + Sync)) -> Result<(), String> {
+    async fn install(
+        &self,
+        driver: &str,
+        told: &(dyn Fn(String) + Send + Sync),
+    ) -> Result<(), String> {
         if self.0.join("broken").exists() {
             return Err("The download did not match.".to_owned());
         }
-        told("Downloading the Antigravity runtime.".to_owned());
+        told(format!("Downloading {driver}."));
         std::fs::write(self.0.join("updated"), "").unwrap();
         Ok(())
     }
@@ -741,11 +752,63 @@ async fn the_server_s_own_download_is_replaced_while_sessions_go_on() {
     let states = update_from(&machine, Arc::new(Installs(root.clone()))).await;
     let said: Vec<&str> = states.iter().map(|(_, message)| &**message).collect();
     assert!(said.contains(&"Installing the latest version"));
-    assert!(said.contains(&"Downloading the Antigravity runtime."));
+    assert!(said.contains(&"Downloading antigravity."));
     assert_eq!(last(&states), ("succeeded", "Provider updated."));
     // Nothing is held or ended: the new release lands beside the old one.
     assert!(machine.asked.lock().unwrap().is_empty());
     let states = update_from(&machine, Arc::new(Installs(root.clone()))).await;
+    assert_eq!(last(&states), ("succeeded", "Already up to date."));
+}
+
+/// The Codex the server installed goes the same way (`CodexManagedProvider.ts`),
+/// with releases compared as versions.
+#[tokio::test]
+async fn the_server_s_own_codex_is_replaced_the_same_way() {
+    let (_folder, root) = folder();
+    folders(&root);
+    let machine = Arc::new(Machine {
+        root: root.clone(),
+        driver: "codex",
+        bin: "bin",
+        before: "1.0.0",
+        download: true,
+        working: true,
+        ..Machine::default()
+    });
+    let downloads = || Arc::new(Installs(root.clone()));
+    let program = machine.program("codex").unwrap();
+    let maintenance = maintenance();
+    maintenance.downloads_from(downloads());
+    let offered = maintenance.advise(&program, true, AT).await;
+    assert_eq!(offered["status"], "behind_latest");
+    assert_eq!(offered["currentVersion"], "1.0.0");
+    assert_eq!(offered["latestVersion"], "2.0.0");
+    assert_eq!(offered["canUpdate"], true);
+    assert_eq!(offered["updateCommand"], Value::Null);
+    assert_eq!(
+        offered["message"],
+        "Install the update now or review provider settings."
+    );
+    // With update checks off nothing is said of it, and nothing offered.
+    let unasked = maintenance.advise(&program, false, AT).await;
+    assert_eq!(unasked["status"], "unknown");
+    assert_eq!(unasked["latestVersion"], Value::Null);
+    assert_eq!(unasked["canUpdate"], false);
+
+    let states = update_from(&machine, downloads()).await;
+    let said: Vec<&str> = states.iter().map(|(_, message)| &**message).collect();
+    assert!(said.contains(&"Downloading codex."), "{said:?}");
+    assert_eq!(last(&states), ("succeeded", "Provider updated."));
+    assert!(machine.asked.lock().unwrap().is_empty());
+
+    // What an install would bring is older: that is no update.
+    std::fs::write(root.join("behind-the-install"), "").unwrap();
+    let current = maintenance
+        .advise(&machine.program("codex").unwrap(), true, AT)
+        .await;
+    assert_eq!(current["status"], "current");
+    assert_eq!(current["message"], Value::Null);
+    let states = update_from(&machine, downloads()).await;
     assert_eq!(last(&states), ("succeeded", "Already up to date."));
 }
 
