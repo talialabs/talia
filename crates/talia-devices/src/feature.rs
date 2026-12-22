@@ -28,6 +28,7 @@ use talia_model::{EventBody, StoredEvent};
 use tokio::sync::OnceCell;
 use tokio_util::sync::CancellationToken;
 
+use crate::configured::ConfiguredHosts;
 use crate::env::{HostEnv, Os};
 use crate::error::DeviceError;
 use crate::host::{DeviceHost, OpenContext};
@@ -37,7 +38,7 @@ use crate::proxy::{HubProxy, ROUTE_PREFIX};
 use crate::service::{Deps, DeviceService, Launchers, LocalInstaller};
 use crate::settings::{Flags, Settings};
 use crate::shim::{self, ShimLaunchers};
-use crate::ssh::hosts::SshHosts;
+use crate::simlock::{RENEW_INTERVAL, SimlockContext};
 use crate::ssh::{SshContext, assigned_here};
 use crate::toolchain;
 use crate::tools::{self, DeviceTools};
@@ -102,10 +103,6 @@ impl Needs {
             state_dir: options.state_dir.clone(),
         })
     }
-
-    fn ssh_hosts(&self) -> Vec<SshDeviceHostConfig> {
-        self.settings.get().current().device_hosts.clone()
-    }
 }
 
 /// The service, made at its first use: features get their services only after
@@ -114,7 +111,7 @@ impl Needs {
 pub(crate) struct Devices {
     needs: Arc<Needs>,
     service: Arc<OnceCell<Arc<DeviceService>>>,
-    ssh: Arc<OnceCell<Arc<SshHosts>>>,
+    ssh: Arc<OnceCell<Arc<ConfiguredHosts>>>,
 }
 
 impl Devices {
@@ -123,7 +120,7 @@ impl Devices {
         self.parts().await.0
     }
 
-    async fn parts(&self) -> (&Arc<DeviceService>, &Arc<SshHosts>) {
+    async fn parts(&self) -> (&Arc<DeviceService>, &Arc<ConfiguredHosts>) {
         let service = self.local().await;
         let ssh = self
             .ssh
@@ -131,17 +128,30 @@ impl Devices {
                 let needs = &self.needs;
                 let env = needs.host_env();
                 let state_dir = needs.options.get().state_dir.clone();
-                let ssh = Arc::new(SshHosts::new(
+                let ssh = Arc::new(ConfiguredHosts::new(
                     SshContext {
                         env: env.clone(),
                         state_dir,
                         ports: needs.ports.clone(),
                         http: Http::default(),
-                        launchers: Some(needs.launchers(env)),
+                        launchers: Some(needs.launchers(env.clone())),
+                    },
+                    SimlockContext {
+                        env,
+                        state_dir: needs.options.get().state_dir.clone(),
+                        base_dir: needs.options.get().base_dir.clone(),
+                        http: needs.accounts.clone(),
+                        uuids: needs.env.get().uuids.clone(),
+                        settings: {
+                            let reader = needs.settings.get().clone();
+                            Arc::new(move || reader.current())
+                        },
+                        renew_every: RENEW_INTERVAL,
                     },
                     Arc::new(assigned_here),
                 ));
-                ssh.reconcile(service, needs.ssh_hosts()).await;
+                ssh.reconcile(service, &needs.settings.get().current())
+                    .await;
                 ssh
             })
             .await;
@@ -528,7 +538,8 @@ impl Feature for DeviceFeature {
                         if let Some(service) = devices.service.get() {
                             service.sync_settings().await;
                             let (service, ssh) = devices.parts().await;
-                            ssh.reconcile(service, devices.needs.ssh_hosts()).await;
+                            ssh.reconcile(service, &devices.needs.settings.get().current())
+                                .await;
                         }
                     }
                 }));
