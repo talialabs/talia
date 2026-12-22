@@ -232,8 +232,7 @@ impl Shared {
             state.restart = true;
             state.report_phase(Some("launch"), out, now);
         });
-        let shown =
-            Undo::new(|| self.update(|state, out, now| state.report_phase(None, out, now)));
+        let shown = Undo::new(|| self.update(|state, out, now| state.report_phase(None, out, now)));
         self.launch().await?;
         // As upstream: a new process begins with a session of its own, and the
         // thread's is reopened in it. One that never had it is not kept.

@@ -320,8 +320,7 @@ impl Shared {
         if native.is_some() {
             self.update(|state, out, now| state.report_phase(Some("resume"), out, now));
         }
-        let shown =
-            Undo::new(|| self.update(|state, out, now| state.report_phase(None, out, now)));
+        let shown = Undo::new(|| self.update(|state, out, now| state.report_phase(None, out, now)));
         let opened = runtime.open(native, meta).await;
         {
             let mut state = self.lock();

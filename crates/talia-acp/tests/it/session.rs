@@ -5,7 +5,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use talia_acp::testing::{Agent, Plain, Reply, Session, open_input, settle, soon, usual};
+use talia_acp::testing::{
+    Agent, Plain, Reply, Session, open_input, settle, soon, stored_thread, usual,
+};
 use talia_model::*;
 use talia_provider::{
     AdapterEvent, EnsureThread, ResumeThread, SessionRuntime, SteerTurn, TerminalStatus,
@@ -504,4 +506,38 @@ async fn an_exited_agent_whose_output_stays_open_fails_the_prompt() {
     session.clock.advance(Duration::from_secs(2)).await;
     let status = session.terminal().await;
     assert!(matches!(status, TerminalStatus::Failed(_)), "{status:?}");
+}
+
+/// Reading a thread reopens its session without setting it up. Given up half
+/// way, the session is not the open one.
+#[tokio::test]
+async fn a_reading_that_is_given_up_leaves_no_session_behind() {
+    let usual = usual();
+    let others = AtomicUsize::new(0);
+    let agent = Agent::new(move |method, params| match method {
+        "session/resume"
+            if params["sessionId"] == "other" && others.fetch_add(1, Ordering::SeqCst) == 0 =>
+        {
+            Reply::Later
+        }
+        _ => usual(method, params),
+    });
+    let input = open_input("full-access", Some("old"));
+    let mut session = Session::open(&agent, Plain::default(), input)
+        .await
+        .unwrap();
+    session.thread = stored_thread("other");
+    let runtime = Arc::clone(&session.runtime);
+    let thread = session.thread.clone();
+    let reading = tokio::spawn(async move { runtime.read_thread_snapshot(&thread).await.is_ok() });
+    agent.heard("session/resume").await;
+    agent.heard("session/resume").await;
+    reading.abort();
+    assert!(reading.await.is_err());
+
+    let turn = session.next_turn("go");
+    let prompt = session.start(turn).await;
+    assert_eq!(prompt.params()["sessionId"], "other");
+    // Once when the session was opened, then both times "other" was asked for.
+    assert_eq!(agent.count("session/resume"), 3);
 }
