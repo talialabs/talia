@@ -1,5 +1,6 @@
 //! Forgejo and Gitea (`ForgejoCli`): asked with `fj`'s stored account where it
-//! has one for the server, else through the `gt` command line.
+//! has one for the server, else through the `gt` command line. The issue
+//! tracker of these servers asks them through here too.
 
 use std::collections::HashMap;
 use std::ffi::OsString;
@@ -21,15 +22,21 @@ const MAX_BYTES: usize = 16 * 1024 * 1024;
 /// How long a token `fj` was seen to hold is not checked again.
 const CHECKED_MS: i64 = 30_000;
 
-/// Why `gt` could not be asked or what the server answered it.
+/// Why a server could not be asked or what it answered.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-pub(crate) enum ForgejoError {
+pub enum ForgejoError {
     #[error("Install Forgejo CLI (`fj` 0.6 or later) or Gitea CLI (`gt` 2.0 or later) and retry.")]
     Missing,
     #[error(
         "Forgejo denied access. Check this server's `gt auth status` credentials and permissions."
     )]
     SignedOut,
+    /// No usable credential, said in other words.
+    #[error("{0}")]
+    Unauthenticated(String),
+    /// A `gt` that is another program.
+    #[error("{0}")]
+    WrongCli(String),
     #[error("{0}")]
     Forbidden(String),
     #[error("Forgejo repository or pull request was not found.")]
@@ -67,19 +74,21 @@ pub(crate) enum Account {
 
 /// A repository as an account reaches it.
 #[derive(Clone, Debug)]
-pub(crate) struct Target {
+pub struct Target {
     /// Where the instance is served, with no slash at the end.
-    pub base_url: String,
-    pub account: Account,
-    /// `repos/owner/name`, percent-encoded.
+    pub(crate) base_url: String,
+    pub(crate) account: Account,
+    /// `repos/owner/name`, percent-encoded; empty for an account of the host.
     pub repository: String,
 }
 
 /// An API's answer.
-pub(crate) struct Reply {
+pub struct Reply {
     pub body: String,
     /// What the `link` header says of a further page; `None` without one.
     pub next: Option<bool>,
+    /// The `x-total-count` header.
+    pub total: Option<u64>,
 }
 
 impl Reply {
@@ -100,7 +109,8 @@ pub(crate) struct Ran {
     stderr: String,
 }
 
-pub(crate) struct ForgejoCli {
+/// Asks Forgejo and Gitea servers with the accounts of `fj` and `gt`.
+pub struct ForgejoCli {
     env: HashMap<String, String>,
     clock: Arc<dyn Clock>,
     http: Transport,
@@ -109,7 +119,8 @@ pub(crate) struct ForgejoCli {
 }
 
 impl ForgejoCli {
-    pub(crate) fn new(env: HashMap<String, String>, clock: Arc<dyn Clock>) -> Self {
+    #[must_use]
+    pub fn new(env: HashMap<String, String>, clock: Arc<dyn Clock>) -> Self {
         Self {
             env,
             clock,
@@ -173,15 +184,16 @@ impl ForgejoCli {
         if ran.status != Some(0) {
             // Another program of that name, such as Graphite's, rejects `version` too.
             let version = self.run("gt", cwd, &["version"], None).await?;
-            return Err(ForgejoError::failed(match version.status {
-                Some(0) => {
-                    "`gt auth status` failed. Run it on the T3 Code server to see what gt reports."
-                }
-                _ => {
+            return Err(match version.status {
+                Some(0) => ForgejoError::failed(
+                    "`gt auth status` failed. Run it on the T3 Code server to see what gt reports.",
+                ),
+                _ => ForgejoError::WrongCli(
                     "The `gt` on this server's PATH is not the Gitea CLI. Install Forgejo CLI (`fj` \
                      0.6 or later) or Gitea CLI (`gt` 2.0 or later) and retry."
-                }
-            }));
+                        .to_owned(),
+                ),
+            });
         }
         let accounts: Value = serde_json::from_slice(&ran.stdout).unwrap_or_default();
         let accounts = accounts.as_array().cloned().unwrap_or_default();
@@ -215,8 +227,8 @@ impl ForgejoCli {
         host: &str,
     ) -> Result<String, ForgejoError> {
         let none = || {
-            ForgejoError::failed(
-                "fj has no credentials for this server. Authenticate again with fj.",
+            ForgejoError::Unauthenticated(
+                "fj has no credentials for this server. Authenticate again with fj.".to_owned(),
             )
         };
         let keys = forgejo_fj::read_keys(&self.env).await?;
@@ -269,8 +281,9 @@ impl ForgejoCli {
             [only] => Some((*only).to_owned()),
             _ => {
                 if self.has_fj(cwd).await? {
-                    return Err(ForgejoError::failed(
-                        "Multiple fj logins match this repository. Specify its full server URL.",
+                    return Err(ForgejoError::Unauthenticated(
+                        "Multiple fj logins match this repository. Specify its full server URL."
+                            .to_owned(),
                     ));
                 }
                 None
@@ -280,6 +293,7 @@ impl ForgejoCli {
             return Ok((None, keys));
         };
         // `fj` keeps no scheme: only a remote that is plain HTTP makes it that.
+        let plain_http = plain_http || self.remotes_are_plain_http(cwd, host).await;
         let scheme = if plain_http { "http" } else { "https" };
         let base_url = format!("{scheme}://{server}");
         match self.fj_token(cwd, &base_url, &server).await {
@@ -287,7 +301,10 @@ impl ForgejoCli {
             Err(ForgejoError::Missing) => return Ok((None, keys)),
             Err(error) => return Err(error),
         }
-        let repository = repository_path(name)?;
+        let repository = match name {
+            "" => String::new(),
+            name => repository_path(name)?,
+        };
         let target = Target {
             base_url,
             account: Account::Fj { host: server },
@@ -296,14 +313,32 @@ impl ForgejoCli {
         Ok((Some(target), keys))
     }
 
+    /// Whether the checkout's HTTP remotes on `host` are all plain HTTP.
+    async fn remotes_are_plain_http(&self, cwd: &str, host: &str) -> bool {
+        let Ok(ran) = self.run("git", cwd, &["remote", "-v"], None).await else {
+            return false;
+        };
+        let remotes = String::from_utf8_lossy(&ran.stdout);
+        let mut schemes = remotes.lines().filter_map(|line| {
+            let url = Url::parse(line.split_whitespace().nth(1)?).ok()?;
+            let named = url.host_str()?;
+            let named = match url.port() {
+                Some(port) => format!("{named}:{port}"),
+                None => named.to_owned(),
+            };
+            let http = matches!(url.scheme(), "http" | "https");
+            (http && named.eq_ignore_ascii_case(host)).then(|| url.scheme() == "http")
+        });
+        schemes.next().is_some_and(|first| first) && schemes.all(|plain| plain)
+    }
+
     /// The account and address for the repository `name` on `host`
-    /// (`resolveRepository`).
-    pub(crate) async fn target(
-        &self,
-        cwd: &str,
-        host: &str,
-        name: &str,
-    ) -> Result<Target, ForgejoError> {
+    /// (`resolveRepository`); a `name` of "" asks for any account of the host.
+    ///
+    /// # Errors
+    ///
+    /// When neither `fj` nor `gt` has an account for it.
+    pub async fn target(&self, cwd: &str, host: &str, name: &str) -> Result<Target, ForgejoError> {
         self.target_over(cwd, host, name, false).await
     }
 
@@ -339,7 +374,7 @@ impl ForgejoCli {
                 _ => url.host_str()?.to_owned(),
             };
             let path = url.path().trim_matches('/').to_owned();
-            let below = path.is_empty() || name.starts_with(&format!("{path}/"));
+            let below = path.is_empty() || name.is_empty() || name.starts_with(&format!("{path}/"));
             (authority.eq_ignore_ascii_case(host) && below).then_some(path)
         };
         let on = |ported: bool| -> Vec<(String, &Login)> {
@@ -366,21 +401,26 @@ impl ForgejoCli {
                 .ok_or(ForgejoError::NoLogin)?,
             _ => return Err(ForgejoError::NoLogin),
         };
-        let relative = match path.is_empty() {
-            true => name,
-            false => &name[path.len() + 1..],
+        let repository = match (name, path.is_empty()) {
+            ("", _) => String::new(),
+            (name, true) => repository_path(name)?,
+            (name, false) => repository_path(&name[path.len() + 1..])?,
         };
         Ok(Target {
             base_url: login.url.clone(),
             account: Account::Gt {
                 user: login.user.clone(),
             },
-            repository: repository_path(relative)?,
+            repository,
         })
     }
 
     /// Asks the API at `path`, below `/api/v1/` (`ForgejoCli.api`).
-    pub(crate) async fn api(
+    ///
+    /// # Errors
+    ///
+    /// When the server could not be asked or refused.
+    pub async fn api(
         &self,
         cwd: &str,
         target: &Target,
@@ -447,13 +487,16 @@ impl ForgejoCli {
                 "Forgejo API response exceeded the output size limit.",
             ));
         }
-        let next = ran.stderr.lines().find_map(|line| {
-            let (name, value) = line.split_once(':')?;
-            name.eq_ignore_ascii_case("link").then(|| next_of(value))
-        });
+        let header = |wanted: &str| {
+            ran.stderr.lines().find_map(|line| {
+                let (name, value) = line.split_once(':')?;
+                name.eq_ignore_ascii_case(wanted).then(|| value.trim())
+            })
+        };
         Ok(Reply {
+            next: header("link").map(next_of),
+            total: header("x-total-count").and_then(|total| total.parse().ok()),
             body: String::from_utf8_lossy(&ran.stdout).into_owned(),
-            next,
         })
     }
 }
@@ -578,8 +621,17 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let cli = signed_in(home.path(), &host);
         let cwd = home.path().to_string_lossy().into_owned();
-        let target = cli.target_over(&cwd, &host, "acme/app", true).await;
-        let target = target.unwrap();
+        // Only the checkout's own remote makes `fj`'s server plain HTTP.
+        let secure = cli.target(&cwd, &host, "acme/app").await.unwrap();
+        assert_eq!(secure.base_url, format!("https://{host}"));
+        let remote = format!("http://{host}/acme/app.git");
+        for args in [&["init", "-q"][..], &["remote", "add", "origin", &remote]] {
+            let ran = cli.run("git", &cwd, args, None).await.unwrap();
+            assert_eq!(ran.status, Some(0));
+        }
+        let account = cli.target(&cwd, &host, "").await.unwrap();
+        assert_eq!(account.repository, "");
+        let target = cli.target(&cwd, &host, "acme/app").await.unwrap();
         assert_eq!(target.base_url, format!("http://{host}"));
         let ask = |path: &'static str| cli.api(&cwd, &target, "GET", path, None);
 
@@ -613,9 +665,12 @@ mod tests {
         assert!(seen.iter().all(|one| one.ends_with(&held)), "{seen:#?}");
         assert!(seen.contains(&format!("GET /api/v1/repos/acme/app {held}")));
         assert!(!seen.iter().any(|one| one.contains("/login")), "{seen:#?}");
-        // `fj` renews an expired token; it is asked once for all of these.
+        // `fj` renews an expired token; it is asked once per server address.
         let calls = std::fs::read_to_string(home.path().join("fj-calls")).unwrap();
-        assert_eq!(calls, format!("--host http://{host} whoami\n"));
+        assert_eq!(
+            calls,
+            format!("--host https://{host} whoami\n--host http://{host} whoami\n")
+        );
     }
 
     #[tokio::test]

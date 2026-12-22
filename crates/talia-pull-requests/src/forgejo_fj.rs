@@ -66,7 +66,7 @@ impl Keys {
 }
 
 fn invalid_storage() -> ForgejoError {
-    ForgejoError::Failed(
+    ForgejoError::Unauthenticated(
         "fj authentication storage is invalid. Authenticate again with fj.".to_owned(),
     )
 }
@@ -118,7 +118,7 @@ pub(crate) async fn read_keys(env: &HashMap<String, String>) -> Result<Keys, For
             Ok(raw) => return parsed(&raw).ok_or_else(invalid_storage),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(_) => {
-                return Err(ForgejoError::Failed(
+                return Err(ForgejoError::Unauthenticated(
                     "Could not read fj authentication storage.".to_owned(),
                 ));
             }
@@ -212,17 +212,18 @@ pub(crate) async fn request(
             format!("Forgejo API request failed (HTTP {status}): {text}")
         };
         return Err(match status {
-            401 => ForgejoError::SignedOut,
+            401 => ForgejoError::Unauthenticated(detail),
             403 => ForgejoError::Forbidden(detail),
             404 => ForgejoError::NotFound,
             429 => ForgejoError::RateLimited,
             _ => ForgejoError::Failed(detail),
         });
     }
-    let link = answer.headers.get(LINK).and_then(|link| link.to_str().ok());
+    let header = |name: &str| answer.headers.get(name)?.to_str().ok();
     Ok(Reply {
+        next: header(LINK.as_str()).map(next_of),
+        total: header("x-total-count").and_then(|total| total.parse().ok()),
         body: text,
-        next: link.map(next_of),
     })
 }
 

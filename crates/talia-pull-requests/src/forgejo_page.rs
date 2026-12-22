@@ -295,16 +295,20 @@ fn row(pull: &Value) -> Option<ListRow> {
 
 fn requirement(error: &ForgejoError) -> Option<&'static str> {
     match error {
-        ForgejoError::Missing => Some(MISSING),
-        ForgejoError::SignedOut | ForgejoError::NoLogin => Some(UNAUTHENTICATED),
+        ForgejoError::Missing | ForgejoError::WrongCli(_) => Some(MISSING),
+        ForgejoError::SignedOut | ForgejoError::Unauthenticated(_) | ForgejoError::NoLogin => {
+            Some(UNAUTHENTICATED)
+        }
         _ => None,
     }
 }
 
 fn reason(error: &ForgejoError) -> Option<&'static str> {
     match error {
-        ForgejoError::Missing => Some("missing-tool"),
-        ForgejoError::SignedOut | ForgejoError::NoLogin => Some("unauthenticated"),
+        ForgejoError::Missing | ForgejoError::WrongCli(_) => Some("missing-tool"),
+        ForgejoError::SignedOut | ForgejoError::Unauthenticated(_) | ForgejoError::NoLogin => {
+            Some("unauthenticated")
+        }
         ForgejoError::RateLimited => Some("rate-limited"),
         ForgejoError::NotFound => Some("not-found"),
         _ => None,
@@ -314,7 +318,7 @@ fn reason(error: &ForgejoError) -> Option<&'static str> {
 /// Upstream's `PullRequestError` for a failed `operation`.
 fn unavailable(error: &ForgejoError, operation: &str) -> Value {
     if let Some(requirement) = requirement(error) {
-        let missing = *error == ForgejoError::Missing;
+        let missing = matches!(error, ForgejoError::Missing | ForgejoError::WrongCli(_));
         return json!({
             "_tag": "PullRequestUnavailableError",
             "reason": if missing { "cli-missing" } else { "cli-unauthenticated" },
@@ -398,7 +402,11 @@ async fn narrowing(forge: &Forge<'_>, asked: &Asked<'_>) -> Result<Option<u64>, 
     };
     let labels = match forge.labels().await {
         Ok(labels) => labels,
-        Err(error @ (ForgejoError::SignedOut | ForgejoError::NoLogin)) => return Err(error),
+        Err(
+            error @ (ForgejoError::SignedOut
+            | ForgejoError::Unauthenticated(_)
+            | ForgejoError::NoLogin),
+        ) => return Err(error),
         Err(_) => return Ok(None),
     };
     let wanted = talia_prims::js::trim(single).to_lowercase();

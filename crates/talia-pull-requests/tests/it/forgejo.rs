@@ -258,7 +258,8 @@ async fn a_server_that_cannot_be_asked_is_said_so() -> anyhow::Result<()> {
     });
     for (script, wanted) in [
         (Some(signed_out), "cli-unauthenticated"),
-        (Some(other), "The `gt` on this server's PATH is not"),
+        // Upstream files another program of that name under a missing one.
+        (Some(other), "cli-missing"),
         (None, "cli-missing"),
     ] {
         let fake = Fake::start().await?;
