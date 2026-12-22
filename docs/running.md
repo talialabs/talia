@@ -114,8 +114,11 @@ The other commands, each after `~/.local/share/talia-app/talia`:
 
 **For your phone or a second computer:** `~/.local/share/talia-app/talia up` asks whether devices on your
 local network and tailnet may connect, sets the service up for it (and installs it if there is none), and
-leaves its other options as they are. `up --lan` and `up --no-lan` do it without the question. Then `pair`
-gives the code for the device. `status` shows what is set, with `--json` for scripts.
+leaves its other options as they are. `up --lan` and `up --no-lan` do it without the question. Like
+`install` it writes the unit file anew, and says before the restart which lines of yours go. If another
+version was installed since, the restart takes that too: `up` says so first, and with `--yes` it does not
+restart for a version alone. Then `pair` gives the code for the device. `status` shows who can reach talia,
+also one that you started by hand, with `--json` for scripts.
 
 **Back to tmux:** `service uninstall`, then the command that it prints, in tmux as in step 2 of the
 first start.

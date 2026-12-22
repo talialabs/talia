@@ -163,17 +163,17 @@ pub async fn run(command: Command, around: &Around) -> Result<String, Refused> {
     }
     let manager = match (Manager::reach(around).await, &command) {
         (Ok(manager), _) => manager,
-        (Err(why), Command::Up(up)) => return Ok(up::up_without(up, around, &why)),
-        (Err(_), Command::Overview { base_dir, json }) => {
-            return Ok(up::status_without(base_dir, *json));
+        (Err(why), Command::Up(up)) => return up::up_without(up, around, &why.why),
+        (Err(why), Command::Overview { base_dir, json }) => {
+            return up::status_without(base_dir, *json, around, &why);
         }
-        (Err(why), _) => return Err(why),
+        (Err(why), _) => return Err(why.why),
     };
     let service = Service { around, manager };
     match command {
         Command::Up(up) => service.up(&up).await,
-        Command::Overview { base_dir, json } => service.overview(&base_dir, json),
-        Command::Install(options) => service.install(&options).await,
+        Command::Overview { base_dir, json } => service.overview(&base_dir, json).await,
+        Command::Install(options) => service.install(&options, true).await,
         Command::Status => service.status().await,
         Command::Restart => service.restart().await,
         Command::Stop => service.stop().await,
@@ -260,11 +260,15 @@ impl Service<'_> {
         }
     }
 
-    fn other_folder(&self, before: &Install, now: &Install) -> Refused {
+    /// `words` is the command that was meant for `before`'s folder, maybe.
+    fn other_folder(&self, before: &Install, now: &Install, words: &str) -> Refused {
+        let folder = self.around.folder_words(before);
         Refused(format!(
-            "The service already runs with the data in {}, and there is one service for each \
-             user. To use {} instead, run `{}` first; the data stays.",
+            "The service has its data in {}. To change that one: `{}`. There is one service for \
+             each user: only to give up that one and use {} instead, run `{}` first; the data \
+             stays.",
             before.base_dir.display(),
+            self.command(&format!("{words}{folder}")),
             now.base_dir.display(),
             self.command("service uninstall")
         ))
@@ -396,7 +400,71 @@ impl Service<'_> {
         write().map_err(|error| Refused(format!("Could not write {}: {error}", path.display())))
     }
 
-    async fn install(&self, options: &Install) -> Result<String, Refused> {
+    /// What a new unit file does to lines that this version did not write, or
+    /// that somebody took out. None: nothing.
+    fn rewritten(&self, before: &Install, old: &str) -> Option<String> {
+        let written = unit::render(&self.program(), before).ok()?;
+        let says = |line: &&str| !line.is_empty() && !line.starts_with(['#', ';', '[']);
+        let lines = |text: &str, other: &str| {
+            let there: Vec<&str> = other.lines().map(str::trim).collect();
+            let own = text.lines().map(str::trim).filter(says);
+            let own: Vec<&str> = own.filter(|line| !there.contains(line)).collect();
+            own.join(", ")
+        };
+        let (gone, back) = (lines(old, &written), lines(&written, old));
+        if gone.is_empty() && back.is_empty() {
+            return None;
+        }
+        let part = |what: &str, lines: String| match lines.as_str() {
+            "" => String::new(),
+            lines => format!(" {what}: {lines}."),
+        };
+        Some(format!(
+            "Note: the unit file is written anew.{}{} Lines of your own belong into `systemctl \
+             --user edit {UNIT}`: those are kept.",
+            part("Lines that go", gone),
+            part("Lines that come", back)
+        ))
+    }
+
+    /// The version that the service's server runs, if that can be seen.
+    fn version_that_runs(&self, state: &State) -> Option<String> {
+        let program = state.pid.and_then(server::program_of)?;
+        Some(one_line(&(self.around.version_of)(&program)))
+    }
+
+    /// Writes the unit and makes systemd take it. When that fails, everything
+    /// is as before: a unit that says something else than what runs would be
+    /// believed later.
+    async fn take_up(&self, unit: &str, old: Option<&str>) -> Result<(), Refused> {
+        self.write_unit(unit)?;
+        let taken = match self.manager.reload().await {
+            Ok(()) => self.manager.enable().await,
+            failed => failed,
+        };
+        let Err(why) = taken else {
+            return Ok(());
+        };
+        let back = match old {
+            Some(old) => self.write_unit(old),
+            None => std::fs::remove_file(self.manager.unit()).map_err(|error| {
+                Refused(format!(
+                    "Could not remove {}: {error}",
+                    self.manager.unit().display()
+                ))
+            }),
+        };
+        let _ = self.manager.reload().await;
+        Err(Refused(match back {
+            Ok(()) => format!("{why}\nNothing was changed or restarted. Try again."),
+            Err(error) => {
+                format!("{why}\nNothing was restarted, but the unit file is changed: {error}")
+            }
+        }))
+    }
+
+    /// `tells`: says first what becomes of lines of the unit file.
+    async fn install(&self, options: &Install, tells: bool) -> Result<String, Refused> {
         self.check_files(options)?;
         let unit = unit::render(&self.program(), options)?;
         if !self.manager.lingers().await? {
@@ -411,21 +479,27 @@ impl Service<'_> {
         if let Some(before) = &before
             && before.base_dir != options.base_dir
         {
-            return Err(self.other_folder(before, options));
+            return Err(self.other_folder(before, options, "service install"));
         }
         let state = self.manager.state().await?;
         let ours = before.as_ref().filter(|_| state.is_up());
         self.check_free(options, &state, ours)?;
 
         let old = std::fs::read_to_string(self.manager.unit()).unwrap_or_default();
-        self.write_unit(&unit)?;
-        self.manager.reload().await?;
-        self.manager.enable().await?;
+        if tells
+            && let Some(before) = &before
+            && let Some(note) = self.rewritten(before, &old)
+        {
+            (self.around.progress)(&note);
+        }
+        let ran = self.version_that_runs(&state);
+        self.take_up(&unit, before.as_ref().map(|_| old.as_str()))
+            .await?;
         let started = self.start(options, &state).await?;
 
         let mut said = match started {
             Started::Failed(why) if let Some(before) = ours => {
-                return Err(self.put_back(before, &old, &why).await?);
+                return Err(self.put_back(before, &old, &why, ran).await?);
             }
             Started::Failed(why) => {
                 // Not left to try four times more while somebody reads why.
@@ -449,13 +523,6 @@ impl Service<'_> {
         }
         if let Some(before) = &before {
             said.push_str(&self.changes(before, options));
-            if unit::render(&self.program(), before).is_ok_and(|written| written != old) {
-                said.push_str(&format!(
-                    "Note: the unit file had other lines than this version writes, and they were \
-                     replaced. Lines of your own belong into `systemctl --user edit {UNIT}`: \
-                     those are kept.\n"
-                ));
-            }
         }
         said.push_str(&format!(
             "\nSign in a browser:   {}\nHow it is:           {}\nAfter an update:     {}\n",
@@ -477,6 +544,7 @@ impl Service<'_> {
         before: &Install,
         old: &str,
         why: &[String],
+        ran: Option<String>,
     ) -> Result<Refused, Refused> {
         self.manager.stop().await?;
         self.write_unit(old)?;
@@ -487,9 +555,19 @@ impl Service<'_> {
             Started::Slow => self.slow(),
             Started::Failed(_) => {
                 self.manager.stop().await?;
+                let other = ran.zip(self.installed_version());
+                let version = other
+                    .filter(|(ran, installed)| ran != installed)
+                    .map_or_else(String::new, |(ran, installed)| {
+                        format!(
+                            " It is probably the version, not the options: {ran} ran before, and this was \
+                             the first start of {installed}. To go back, run the command that \
+                             `scripts/install` printed."
+                        )
+                    });
                 format!(
                     "The options from before are back, but with those it does not start either, \
-                     and it was stopped. When that is repaired: `{}`.",
+                     and it was stopped.{version} When that is repaired: `{}`.",
                     self.command("service restart")
                 )
             }
@@ -505,7 +583,8 @@ impl Service<'_> {
             .map(|program| one_line(&(self.around.version_of)(&program)))
             .or_else(|| self.installed_version())
             .unwrap_or_default();
-        let address = (self.around.address)(&options.host, running.port, options.lan);
+        let address =
+            (self.around.address)(running.host(), running.port, running.private_network_only);
         let mut facts = format!("  Address:  {address}\n");
         if address != running.origin {
             facts.push_str(&format!("  Here:     {}\n", running.origin));
@@ -736,13 +815,8 @@ impl Service<'_> {
         let Some(options) = self.installed()? else {
             let mut said = format!("{}\n", self.not_installed());
             let base_dir = self.around.home.join(".talia");
-            if let Some(running) = server::record(&base_dir)
-                && server::has_owner(&base_dir)?
-            {
-                said.push_str(&format!(
-                    "One that was started by hand runs: process {}, {}, since {}.\n",
-                    running.pid, running.origin, running.started_at
-                ));
+            if let Some(running) = server::running(&base_dir)? {
+                said.push_str(&running.by_hand());
             }
             return Ok(said);
         };

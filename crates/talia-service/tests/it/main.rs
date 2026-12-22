@@ -13,7 +13,7 @@ use std::net::TcpListener;
 use talia_service::{Command, Install};
 use talia_store::{OwnerLock, StateDir};
 
-use crate::machine::Machine;
+use crate::machine::{Machine, told};
 
 #[tokio::test]
 async fn install_writes_enables_and_starts() {
@@ -115,10 +115,48 @@ async fn options_that_do_not_work_leave_the_ones_before() {
 
     // The line of somebody else is lost, but not silently.
     std::fs::remove_file(machine.bin().join("bad")).unwrap();
-    let said = machine.run(debug.clone()).await.unwrap();
-    assert!(said.contains("systemctl --user edit talia"), "{said}");
-    let said = machine.run(debug).await.unwrap();
-    assert!(!said.contains("systemctl --user edit"), "{said}");
+    let changed = unit
+        .replace("# mine", "MemoryMax=16G")
+        .replace("KillMode=mixed\n", "");
+    machine.write_unit(&changed);
+    told();
+    machine.run(debug.clone()).await.unwrap();
+    let said = told();
+    let note = "Lines that go: MemoryMax=16G. Lines that come: KillMode=mixed. Lines of your own";
+    let at = said.find(note).unwrap_or_else(|| panic!("{said}"));
+    assert!(at < said.find("Restarting talia").unwrap(), "{said}");
+    machine.run(debug).await.unwrap();
+    assert!(!told().contains("systemctl --user edit"));
+}
+
+/// Otherwise the file says what no server does, and the next look believes it.
+#[tokio::test]
+async fn a_unit_that_systemd_does_not_take_is_put_back() {
+    let machine = Machine::new();
+    for step in ["daemon-reload", "enable"] {
+        let failing = format!("fail-{step}");
+        machine.set(&failing, "");
+        let refused = machine.run(machine.install()).await.unwrap_err();
+        assert!(refused.to_string().contains("too busy"), "{refused}");
+        assert!(
+            refused.to_string().contains("Nothing was changed"),
+            "{refused}"
+        );
+        assert_eq!(machine.unit(), None, "{step}");
+        std::fs::remove_file(machine.bin().join(&failing)).unwrap();
+    }
+    machine.run(machine.install()).await.unwrap();
+    let unit = machine.unit();
+    for step in ["daemon-reload", "enable"] {
+        machine.set(&format!("fail-{step}"), "");
+        let other = Command::Install(Install {
+            log_level: Some("debug".to_owned()),
+            ..options(&machine)
+        });
+        machine.run(other).await.unwrap_err();
+        assert_eq!(machine.unit(), unit, "{step}");
+        std::fs::remove_file(machine.bin().join(format!("fail-{step}"))).unwrap();
+    }
 }
 
 #[tokio::test]
@@ -261,7 +299,9 @@ async fn installing_again_changes_the_options_and_says_so() {
     };
     let refused = machine.run(Command::Install(elsewhere)).await.unwrap_err();
     assert!(
-        refused.to_string().contains("service uninstall"),
+        refused
+            .to_string()
+            .contains("talia service install`. There is one service"),
         "{refused}"
     );
 }
