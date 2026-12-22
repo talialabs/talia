@@ -19,7 +19,7 @@ use talia_cmd_delegation::CmdDelegation;
 use talia_contracts::OrchestrationProjectShell;
 use talia_fold::Fold;
 use talia_kernel::{
-    AgentLaunch, AgentLaunchError, Cause, EventSink, PolicyResolver, ProviderSnapshot,
+    AgentLaunch, AgentLaunchError, Cause, Dispatcher, EventSink, PolicyResolver, ProviderSnapshot,
     ProviderSnapshots, ScratchFolders, ServerLaunch, ServerLaunches, WorkflowFilter,
     WorkflowRefusal, WorkflowRuns, WorktreeRestore, Write, cause,
 };
@@ -309,6 +309,9 @@ struct Stack {
     links: Arc<Links>,
     workspaces: Arc<Workspaces>,
     sink: Mutex<Option<Need<dyn EventSink>>>,
+    dispatcher: Mutex<Option<Need<dyn Dispatcher>>>,
+    /// The server also signs MCP servers in.
+    signing: bool,
 }
 
 impl Feature for Stack {
@@ -347,6 +350,10 @@ impl Feature for Stack {
         // Who stops a workflow for an agent.
         talia_claude::ClaudeFeature.register(app);
         *self.sink.lock().unwrap() = Some(app.needs());
+        *self.dispatcher.lock().unwrap() = Some(app.needs());
+        if self.signing {
+            talia_mcp::McpSignInFeature::default().register(app);
+        }
     }
 }
 
@@ -369,6 +376,46 @@ pub struct Stage {
 }
 
 pub async fn stage(name: &str, settings: Value) -> Stage {
+    staged(name, settings, false).await
+}
+
+/// [`stage`] on a server that signs MCP servers in too.
+pub async fn signing_stage(name: &str, settings: Value) -> Stage {
+    staged(name, settings, true).await
+}
+
+impl Stage {
+    pub fn dispatcher(&self) -> Arc<dyn Dispatcher> {
+        let dispatcher = self.stack.dispatcher.lock().unwrap();
+        Arc::clone(dispatcher.as_ref().unwrap().get())
+    }
+
+    /// As the engine records it.
+    pub async fn record(&self, event: Value) {
+        let write = Write {
+            events: vec![serde_json::from_value(event).unwrap()],
+            ..Write::default()
+        };
+        self.sink.get().write(write).await.unwrap();
+    }
+
+    /// The cards of a thread that ask for a sign-in.
+    pub async fn sign_in_cards(&self, thread: &str) -> Vec<Value> {
+        let thread = thread.to_owned();
+        let read = self.stack.store.read(move |conn| {
+            let sql = "SELECT payload_json FROM orchestration_v2_projection_turn_items \
+                 WHERE thread_id = ?1 AND payload_json LIKE '%\"mcpSignIn\"%'";
+            let mut statement = conn.prepare(sql)?;
+            let rows = statement.query_map([thread], |row| row.get::<_, String>(0))?;
+            Ok::<_, talia_store::Error>(rows.collect::<Result<Vec<_>, _>>()?)
+        });
+        let cards = read.await.unwrap();
+        let cards = cards.iter().map(|card| serde_json::from_str(card).unwrap());
+        cards.collect()
+    }
+}
+
+async fn staged(name: &str, settings: Value, signing: bool) -> Stage {
     let recorded = fixture(name);
     let directory = tempfile::tempdir().unwrap();
     let environment = recorded["environmentId"].as_str().unwrap();
@@ -390,9 +437,19 @@ pub async fn stage(name: &str, settings: Value) -> Stage {
         workspaces: Arc::default(),
         store: Arc::new(store.await.unwrap()),
         sink: Mutex::default(),
+        dispatcher: Mutex::default(),
+        signing,
     };
     let world = World::stored(directory.path(), &stack);
     world.set(settings);
+    // The instances the recorder had more adapters for than Codex's.
+    let adapters = recorded["adapters"].clone();
+    let adapters: Option<Vec<String>> = serde_json::from_value(adapters).unwrap();
+    world
+        .adapters
+        .lock()
+        .unwrap()
+        .extend(adapters.into_iter().flatten());
     // The seeded threads are of the start of 2026; what the calls make is later.
     let february = Duration::from_millis(1_769_904_000_000);
     world.clock.advance(february).await;

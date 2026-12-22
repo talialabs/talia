@@ -129,11 +129,12 @@ impl Feature for HostFeature {
 
         app.slot::<EnvironmentCapabilities>()
             .announce(&["databaseStorage"]);
-        let storage = storage::DatabaseStorage {
-            store: app.needs::<Store>(),
-            options,
-        };
-        app.stream("server.getDatabaseStorage", storage);
+        let storage = storage::DatabaseStorage::new(app.needs::<Store>(), options.clone());
+        app.stream("server.getDatabaseStorage", storage.clone());
+        app.unary("server.reclaimDatabaseSpace", move |_: RpcRequest| {
+            let storage = storage.clone();
+            async move { storage.reclaim().await }
+        });
         unbuilt::register(app);
     }
 }

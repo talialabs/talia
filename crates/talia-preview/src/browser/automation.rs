@@ -11,6 +11,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 use talia_prims::timeout;
 
+use super::act;
 use super::tab::{Navigated, Tab, net_error};
 use super::{ServerBrowser, control::Interrupted, text};
 use crate::address;
@@ -76,6 +77,13 @@ struct DialogInput {
     accept: bool,
     prompt_text: Option<String>,
     auth_challenge_id: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SnapshotInput {
+    full_screenshot: Option<bool>,
+    pixels_required: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -570,7 +578,12 @@ impl ServerBrowser {
     }
 
     /// The operations that act on the page, one at a time.
-    async fn act(&self, tab: &Arc<Tab>, request: &Request) -> Result<Value, HostError> {
+    async fn act(
+        &self,
+        tab: &Arc<Tab>,
+        request: &Request,
+        deadline: Duration,
+    ) -> Result<Value, HostError> {
         match request.operation {
             Operation::Navigate => {
                 let input: NavigateInput = read(&request.input)?;
@@ -581,7 +594,8 @@ impl ServerBrowser {
                     _ => Some("load"),
                 };
                 let limit = input.timeout_ms.unwrap_or(request.timeout_ms);
-                self.go(tab, &url, stage, limit).await?;
+                tab.recorded("navigate", self.go(tab, &url, stage, limit))
+                    .await?;
                 Ok(self.status(Some(tab), &request.agent_session_id).await)
             }
             Operation::Resize => {
@@ -616,6 +630,14 @@ impl ServerBrowser {
                     .map_err(HostError::execution)?;
                 Ok(json!({ "tabId": tab.tab_id, "colorScheme": input.color_scheme }))
             }
+            Operation::Snapshot => {
+                let input: SnapshotInput = read(&request.input)?;
+                tab.snapshot(
+                    input.full_screenshot == Some(true),
+                    input.pixels_required != Some(false),
+                )
+                .await
+            }
             Operation::Evaluate => {
                 let input: EvaluateInput = read(&request.input)?;
                 tab.evaluate(
@@ -624,6 +646,26 @@ impl ServerBrowser {
                     request.timeout_ms,
                 )
                 .await
+            }
+            Operation::WaitFor => {
+                let input: act::Input = read(&request.input)?;
+                tab.wait_until(&input).await
+            }
+            Operation::Click
+            | Operation::Hover
+            | Operation::Select
+            | Operation::Drag
+            | Operation::Upload
+            | Operation::Type
+            | Operation::Press
+            | Operation::Scroll => {
+                let mut input: act::Input = read(&request.input)?;
+                // Clicking and typing stop when their caller stops waiting.
+                if matches!(request.operation, Operation::Click | Operation::Type) {
+                    let left = deadline.saturating_sub(self.clock.monotonic());
+                    input.timeout_ms = u64::try_from(left.as_millis()).ok().map(|ms| ms.max(1));
+                }
+                tab.action(request.operation.name(), &input).await
             }
             other => Err(HostError::execution(format!(
                 "The preview cannot {} yet.",
@@ -691,8 +733,20 @@ impl ServerBrowser {
                     if tab.dialog().is_some() {
                         return Err(pending_dialog());
                     }
-                    self.act(&tab, request).await
+                    self.act(&tab, request, deadline).await
                 };
+                // Reading a tab somebody else holds waits for nothing and
+                // takes nothing.
+                let reads = matches!(request.operation, Operation::Snapshot | Operation::WaitFor);
+                if reads && !tab.control.agent_can_act(agent) {
+                    if tab.dialog().is_some() {
+                        return Err(HostError::interrupted(
+                            "dialogPending",
+                            "A browser dialog is pending. Read preview_status.",
+                        ));
+                    }
+                    return self.act(&tab, request, deadline).await;
+                }
                 tab.control
                     .agent(agent, acting)
                     .await

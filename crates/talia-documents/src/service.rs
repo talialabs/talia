@@ -113,9 +113,6 @@ impl DocumentText {
         if exists(&sidecar).await {
             return Some(sidecar);
         }
-        if !format.supported() {
-            return None;
-        }
         let running = Running {
             service: self,
             path,

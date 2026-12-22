@@ -13,7 +13,7 @@ use talia_timeline::claude_tool_name;
 use super::runtime::ClaudeSession;
 use super::{Shared, native_id};
 use crate::adapter::{driver, protocol};
-use crate::apps::{self, Source};
+use crate::apps::{self, Source, Stored};
 
 /// A slow read delays only this session's stream, and only this long.
 const CAPTURE: Duration = Duration::from_secs(20);
@@ -44,6 +44,8 @@ impl Shared {
             let (dir, uuid) = (host.attachments_dir.clone(), host.env.uuids.v4());
             let (server, uri) = (server.to_owned(), uri.to_owned());
             let tool = tool["name"].as_str().unwrap_or_default().to_owned();
+            // Writing goes on when the time runs out, and then nobody takes
+            // the document.
             let stored = tokio::task::spawn_blocking(move || {
                 let source = Source {
                     thread: &thread,
@@ -52,9 +54,11 @@ impl Shared {
                     uri: &uri,
                 };
                 let contents = read["contents"].as_array()?;
-                apps::snapshot(&dir, &uuid, &source, contents)
+                let reference = apps::snapshot(&dir, &uuid, &source, contents)?;
+                Some(Stored::new(&dir, reference))
             });
-            Ok::<_, talia_claude_cli::Error>(stored.await.ok().flatten())
+            let stored = stored.await.ok().flatten();
+            Ok::<_, talia_claude_cli::Error>(stored.and_then(Stored::take))
         };
         match talia_prims::clock::timeout(&*host.env.clock, CAPTURE, capture).await {
             Some(Ok(Some(reference))) => {

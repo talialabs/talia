@@ -1306,6 +1306,9 @@ const record = (
         ...header(),
         environmentId,
         ...(file.startsWith("wire/attachment-") ? { uploads } : {}),
+        ...(adapters === undefined
+          ? {}
+          : { adapters: adapters.map((one) => one.instanceId).filter((one) => one !== instanceId) }),
         ...(file.startsWith("wire/theme-")
           ? { themesDir: Context.get(context, ServerConfig.ServerConfig).environmentThemesDir }
           : {}),
