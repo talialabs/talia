@@ -131,6 +131,11 @@ pub enum Action {
     Unfollow {
         number: u64,
     },
+    /// Gets a file of the server's by the path it gave for it. Answered by an [`Event::Fetched`].
+    Fetch {
+        number: u64,
+        path: String,
+    },
 }
 
 /// What happened once, as opposed to what is.
@@ -159,6 +164,11 @@ pub enum Event {
     },
     /// Of an [`Action::Follow`].
     Streamed { number: u64, news: News },
+    /// The answer to an [`Action::Fetch`].
+    Fetched {
+        number: u64,
+        bytes: Result<Vec<u8>, String>,
+    },
 }
 
 /// All there is to draw.
@@ -214,7 +224,7 @@ impl Client {
         let (outbox, events) = mpsc::unbounded_channel();
         let worker = Worker {
             session,
-            wake: Box::new(wake),
+            wake: Arc::new(wake),
             inbox,
             publisher,
             events: outbox,
@@ -335,7 +345,7 @@ enum Origin {
 
 struct Worker {
     session: Session,
-    wake: Box<dyn Fn() + Send + Sync>,
+    wake: Arc<dyn Fn() + Send + Sync>,
     inbox: mpsc::UnboundedReceiver<Action>,
     publisher: watch::Sender<View>,
     events: mpsc::UnboundedSender<Event>,
@@ -460,6 +470,7 @@ impl Worker {
                     }
                     Action::CloseRun => self.drop_run(),
                     Action::Call { number, .. } => self.call_offline(number),
+                    Action::Fetch { number, path } => self.get(number, path),
                     Action::Follow { number, follow } => self.follow_later(number, follow),
                     Action::Unfollow { number } => {
                         self.unfollow(number);
@@ -503,6 +514,7 @@ impl Worker {
                     | Action::RetryNow => {}
                     Action::CloseRun => self.drop_run(),
                     Action::Call { number, .. } => self.call_offline(number),
+                    Action::Fetch { number, path } => self.get(number, path),
                     Action::Follow { number, follow } => self.follow_later(number, follow),
                     Action::Unfollow { number } => {
                         self.unfollow(number);
@@ -713,6 +725,19 @@ impl Worker {
         // Nobody listens when the app is closing.
         let _ = self.events.send(event);
         (self.wake)();
+    }
+
+    /// Gets a file beside the socket, which it does not need.
+    fn get(&self, number: u64, path: String) {
+        let origin = self.session.origin.clone();
+        let (events, wake) = (self.events.clone(), Arc::clone(&self.wake));
+        tokio::spawn(async move {
+            let bytes = http::file(&origin, &path).await;
+            let bytes = bytes.map_err(|error| error.to_string());
+            // Nobody listens when the app is closing.
+            let _ = events.send(Event::Fetched { number, bytes });
+            wake();
+        });
     }
 
     fn publish(&self, change: impl FnOnce(&mut View)) {
