@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use talia_acp::error::{AcpError, INVALID_PARAMS};
 use talia_acp::js::Object;
 use talia_acp::runtime::{Launch, Listener, Runtime, model_option, offers};
+use talia_acp::wire::Later;
 use talia_claude_cli::{Spawner, process_env};
 use talia_kernel::{TextGenerator, TextQuestion};
 use talia_prims::{Clock, clock};
@@ -38,10 +39,8 @@ pub struct Writer {
 struct Messages(Mutex<IndexMap<String, String>>);
 
 impl Listener for Messages {
-    fn update(&self, _runtime: &Arc<Runtime>, params: Object) {
-        let Some(update) = params.get("update") else {
-            return;
-        };
+    fn update(&self, _runtime: &Arc<Runtime>, params: Object) -> Option<Later> {
+        let update = params.get("update")?;
         let mut messages = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let id = update["messageId"].as_str().unwrap_or_default().to_owned();
         let said = |block: &Value| {
@@ -61,6 +60,7 @@ impl Listener for Messages {
             }
             _ => {}
         }
+        None
     }
 
     fn request(&self, runtime: &Arc<Runtime>, id: Value, method: &str, _params: Object) {
