@@ -21,8 +21,9 @@ GitLab there are a checkout's merge requests and pages that only read.
   watched, HTTPS then SSH, and cancel.
 - Also here: `sourceControl.lookupRepository` and `cloneRepository`, discovery, the pull request
   of a branch for thread status and settling, checking one out as a thread, link commands.
-- `sourceControl.publishRepository` (`publish.rs`: the repository is made at GitHub, added as a
-  remote and pushed to, HTTPS tried after a refused SSH key), `publishHost`, `star` and `starred`
+- `sourceControl.publishRepository` (`publish.rs`: the repository is made at GitHub or GitLab,
+  added as a remote and pushed to, HTTPS tried after a refused SSH key; for another forge it says
+  that this is not built), `publishHost`, `star` and `starred`
   (`account.rs`). `pingdotgg/t3code` always counts as starred, so the app never asks talia's
   users to star upstream.
 - Signing in to a GitHub App with a code (`github/app.rs`, `sign_in.rs`), on when
@@ -31,9 +32,10 @@ GitLab there are a checkout's merge requests and pages that only read.
   an owner rule, above the environment and `gh`. What the app may not reach is asked again with
   the user's own credential. `appAccess` says which repositories the installations cover.
 - On a GitLab remote, over `glab` (`gitlab.rs`): the git menu opens a merge request and finds
-  the open one, a branch's status names it, and a merge request is opened as a thread (its head
-  is `refs/merge-requests/<n>/head`). `GITLAB_TOKEN` is withheld when the checkout or the call
-  names another host.
+  the open one (or opens a draft by its title), a branch's status names it, and a merge request
+  is opened as a thread (its head is `refs/merge-requests/<n>/head`), a gitlab.com one from a
+  checkout on another forge too. `GITLAB_TOKEN` is withheld when the checkout, the call or a
+  pasted URL names another host or port.
 - The pull request pages of a GitLab project (`gitlab_page.rs`), to read only: the list, a
   merge request, its conversation and its changes. Held against `record.sh gitlab`.
 - One open page costs GitHub what upstream's does, request for request (counted in the walk on
@@ -56,7 +58,7 @@ it asked GitHub and answered; `cargo test` replays that against a fake GitHub. T
 - Nothing read is kept across a restart (summaries, stacks).
 - Answers are not kept per credential, and a change of the login Settings choose does not drop
   them: after an account switch the old answers stand until their time is up.
-- A routed call verifies the account and then does not pin its credential for the call.
+- A read routed to a second account can be answered from what was read under the first.
 - `reportState` forgets the summary and tells settling of a merge; there is no
   `PullRequestSyncReactor` to refresh the links of threads from it.
 - A push from the git menu sends no `turn-pushed` refresh (a turn's end does send one).
@@ -65,7 +67,9 @@ it asked GitHub and answered; `cargo test` replays that against a fake GitHub. T
 - GitLab pages act on nothing (no comment, review, merge, label or reviewer), show no
   pipeline jobs, review threads or reactions, list one page of each project without line
   counts, and read neither a file GitLab withholds nor instances too old for `/diffs`.
-  Nothing on GitLab makes a draft. Forgejo, Bitbucket and Azure DevOps have nothing.
+  Forgejo, Bitbucket and Azure DevOps have nothing.
+- `publishHost` names no host, so GitLab's publish goes to `glab`'s default one and a client
+  that names another is refused.
 - A read that reuses an `etag` under the app's sign-in is not asked again with the user's own
   credential when refused.
 

@@ -1950,6 +1950,9 @@ pub struct BranchPullRequest {
     /// The checked-out commit is what that pull request merged into the default
     /// branch, so nothing of it is left to ship.
     pub shipped: bool,
+    /// The forge could not be asked: the two above are at best what was seen
+    /// last, and nothing may be removed on their word.
+    pub failed: bool,
 }
 
 /// Where a project's icon is, as a signed asset URL names it.
