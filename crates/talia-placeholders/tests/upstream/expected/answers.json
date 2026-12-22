@@ -181,17 +181,6 @@
     }
    }
   },
-  "preview.reportProfiles": {
-   "payload": {
-    "profiles": [],
-    "defaultProfileId": "default",
-    "recordingFrameRate": 30
-   },
-   "exit": {
-    "_tag": "Success",
-    "value": null
-   }
-  },
   "orchestration.getArchivedShellSnapshot": {
    "payload": {},
    "exit": {
@@ -229,17 +218,6 @@
    "exit": {
     "_tag": "Success",
     "value": {}
-   }
-  },
-  "sourceControl.starred": {
-   "payload": {
-    "provider": "github",
-    "host": "github.com",
-    "repository": "owner/name"
-   },
-   "exit": {
-    "_tag": "Success",
-    "value": false
    }
   }
  },

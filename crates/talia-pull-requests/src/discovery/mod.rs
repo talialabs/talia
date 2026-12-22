@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use talia_prims::Clock;
 
 use self::probe::{Auth, Cli, Probed, Ran, Runner, TIMEOUT, describe, option};
-use crate::github::{Context, GitHub, GitHubError, HostSettings, RestRequest};
+use crate::github::{APP_NAME, Context, GitHub, GitHubError, HostSettings, RestRequest};
 
 /// The hosting providers, in upstream's order.
 pub struct Discovery {
@@ -33,6 +33,8 @@ struct Item {
     executable: Option<&'static str>,
     probed: Probed,
     auth: Auth,
+    /// This server can sign in to the host with a code.
+    app_sign_in: bool,
 }
 
 impl Item {
@@ -49,6 +51,9 @@ impl Item {
         if let Some(executable) = self.executable {
             item["executable"] = json!(executable);
         }
+        if self.app_sign_in {
+            item["appSignIn"] = json!(true);
+        }
         item
     }
 
@@ -61,6 +66,7 @@ impl Item {
             executable: Some(cli.executable),
             probed,
             auth,
+            app_sign_in: false,
         }
     }
 }
@@ -293,6 +299,7 @@ impl Discovery {
             executable: Some(cli.executable),
             probed,
             auth,
+            app_sign_in: false,
         }
     }
 
@@ -365,9 +372,15 @@ impl Discovery {
             .await
     }
 
-    /// The `gh` sign-in, unless a token saved in Settings or in the environment
-    /// stands before it.
     async fn github_item(&self) -> Item {
+        let mut item = self.github_auth().await;
+        item.app_sign_in = self.github.app_enabled();
+        item
+    }
+
+    /// The `gh` sign-in, unless a token saved in Settings, the app's sign-in or
+    /// a token in the environment stands before it.
+    async fn github_auth(&self) -> Item {
         const HOST: &str = "github.com";
         let tool = cli("gh", &["--version"], GITHUB_HINT);
         let (settings, providers) = self.settings.github();
@@ -399,10 +412,16 @@ impl Discovery {
                 .variable(name)
                 .is_some_and(|value| !value.trim().is_empty())
         });
-        let source = match (saved, variable) {
-            (true, _) => "the token saved in Settings",
-            (false, Some(variable)) => variable,
-            (false, None) => return item,
+        let signed_in = self.github.app_enabled()
+            && !saved
+            && settings["signIns"][HOST]
+                .as_str()
+                .is_some_and(|session| !session.trim().is_empty());
+        let source = match (saved, signed_in, variable) {
+            (true, ..) => "the token saved in Settings".to_owned(),
+            (false, true, _) => format!("the {APP_NAME} sign-in"),
+            (false, false, Some(variable)) => variable.to_owned(),
+            (false, false, None) => return item,
         };
         if !enabled {
             return item;
@@ -418,12 +437,14 @@ impl Discovery {
         let auth = match (login, viewer) {
             (Some(login), _) => Auth::new("authenticated").account(login).detail(if saved {
                 "Using the token saved in Settings; it overrides GH_TOKEN and the gh login.".to_owned()
+            } else if signed_in {
+                format!("Signed in with {APP_NAME}.")
             } else {
                 format!("Using {source} from the server environment; it overrides the account chosen in Settings.")
             }),
             (None, Err(error)) if !matches!(error, GitHubError::Authentication { .. }) => {
-                let checked = if saved {
-                    source.to_owned()
+                let checked = if saved || signed_in {
+                    source.clone()
                 } else {
                     format!("the token in {source}")
                 };
@@ -431,6 +452,8 @@ impl Discovery {
             }
             _ => Auth::new("unauthenticated").detail(if saved {
                 "GitHub refused the token saved in Settings. Replace or remove it in Settings → Source control & issues.".to_owned()
+            } else if signed_in {
+                format!("GitHub refused the {APP_NAME} sign-in. Sign in again in Settings → Source control & issues.")
             } else {
                 format!("GitHub refused the token in {source}. Replace it, or unset it to use `gh auth login`.")
             }),
@@ -512,6 +535,7 @@ impl Discovery {
                 detail: None,
             },
             auth,
+            app_sign_in: false,
         };
         if !self.runner.found(tool.executable) {
             return item(false, Auth::new("unknown").detail(TANSTACK_HINT));
@@ -571,6 +595,7 @@ impl Discovery {
                 detail: None,
             },
             auth: auth.host("bitbucket.org"),
+            app_sign_in: false,
         }
     }
 }

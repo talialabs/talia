@@ -127,7 +127,10 @@ impl Instance {
     }
 }
 
-fn environment(host: &Env, variables: Vec<Variable>, home: &Path) -> Env {
+/// The environment an instance's agent gets: the server's with what the
+/// instance sets (`mergeProviderInstanceEnvironment`).
+#[must_use]
+pub fn environment(host: &Env, variables: Vec<Variable>, home: &Path) -> Env {
     let mut env = host.clone();
     for Variable { name, value } in variables {
         match value {

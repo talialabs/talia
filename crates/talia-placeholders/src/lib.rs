@@ -16,7 +16,6 @@ const TRACES: &str = "/api/observability/v1/traces";
 fn values() -> Vec<(&'static str, Value)> {
     let mut values = vec![
         ("server.refreshProviders", json!({ "providers": [] })),
-        ("preview.reportProfiles", Value::Null),
         (
             "orchestration.getArchivedShellSnapshot",
             json!({ "schemaVersion": 2, "snapshotSequence": 0, "projects": [], "threads": [] }),
@@ -26,8 +25,6 @@ fn values() -> Vec<(&'static str, Value)> {
             json!({ "snapshotSequence": 0, "threads": [], "counts": [] }),
         ),
         ("orchestration.getThreadTitles", json!({})),
-        // "Star us" is upstream's own wish, and the button behind it is not built.
-        ("sourceControl.starred", json!(true)),
     ];
     // The contract decodes its own defaults, so this is always there (tested).
     if let Ok(settings) = talia_config::default_settings() {

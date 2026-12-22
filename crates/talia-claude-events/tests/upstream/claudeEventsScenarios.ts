@@ -306,6 +306,10 @@ const replies = (uuid: string, id: string, content: ReadonlyArray<unknown>, stop
 const gets = (uuid: string, tool: string, content: string, more: Record<string, unknown> = {}) =>
   writes(uuid, "user", { content: [{ type: "tool_result", tool_use_id: tool, content, ...more }] });
 const call = (id: string, name: string, input: unknown) => ({ type: "tool_use", id, name, input });
+// What Claude keeps beside a subagent's transcript, and a reply in it.
+const launched = (agent: string, toolUseId: string) => ({ file: `projects/-workspace/${SESSION}/subagents/agent-${agent}.meta.json`, text: JSON.stringify({ agentType: "Explore", toolUseId }) });
+const answered = (uuid: string, parentUuid: string, model: string) =>
+  writes(uuid, "assistant", { id: `m-${uuid}`, model, content: [{ type: "text", text: "Seen." }], stop_reason: "end_turn" }, { parentUuid });
 const said = (value: string) => ({ type: "text", text: value });
 const transcript = (agent: string, ...lines: ReadonlyArray<string>) => ({ file: `${RUN}/agent-${agent}.jsonl`, text: lines.join("") });
 const done = { ...running, lastProgressAt: 1_700_000_005_000, resultPreview: "a.ts is fine" };
@@ -1574,6 +1578,36 @@ export const scenarios = (tape: (name: string) => Scenario): ReadonlyArray<Scena
       ),
       ended("f1", { summary: "/review" }),
       says("msg_2", "It is fine."),
+      result(),
+    ],
+  },
+  // A SendMessage to a subagent of an earlier session: only the files Claude
+  // keeps say which call started it, and which model answered.
+  {
+    name: "resumed_subagent",
+    files: true,
+    steps: [
+      ...begin("Carry on"),
+      { file: `projects/-workspace/${SESSION}.jsonl`, text: writes("s-1", "user", { content: "Carry on" }) },
+      launched("a1", "toolu_launch"),
+      own("a1", writes("r-1", "user", { content: "Look at the files" }), answered("r-2", "r-1", "claude-haiku-4-5")),
+      uses("msg_1", "toolu_send", "SendMessage", { to: "a1", message: "And the tests" }),
+      agentStarted("a1", "toolu_send", { prompt: "And the tests" }),
+      toolResult("toolu_send", [{ type: "text", text: "Sent." }]),
+      // Without files it is taken for a new one.
+      uses("msg_2", "toolu_other", "SendMessage", { to: "a2", message: "Hello" }),
+      agentStarted("a2", "toolu_other", { prompt: "Hello" }),
+      toolResult("toolu_other", [{ type: "text", text: "Sent." }]),
+      // No line of this one names a model: its transcript does.
+      uses("msg_3", "toolu_c", "Agent", { description: "Look around", prompt: "Look at the files", subagent_type: "Explore" }),
+      agentStarted("a3", "toolu_c", { is_backgrounded: false }),
+      launched("a3", "toolu_c"),
+      own("a3", writes("t-1", "user", { content: "Look at the files" }), answered("t-2", "t-1", "claude-opus-4-6")),
+      ended("a3"),
+      toolResult("toolu_c", [{ type: "text", text: "Seen." }]),
+      ended("a1"),
+      ended("a2"),
+      says("msg_4", "All answered."),
       result(),
     ],
   },

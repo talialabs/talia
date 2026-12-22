@@ -6,57 +6,9 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-use crate::tools::broker::HostError;
-
 pub const DEFAULT: &str = "default";
 /// Kept in memory and gone with its tab.
 pub const INCOGNITO: &str = "incognito";
-
-/// The profiles there are (`BUILT_IN_BROWSER_PROFILES`): id and name.
-const BUILT_IN: [(&str, &str); 2] = [(DEFAULT, "Default"), (INCOGNITO, "Incognito")];
-
-/// The profiles as an agent is told of them.
-#[must_use]
-pub fn listed() -> Value {
-    BUILT_IN
-        .iter()
-        .map(|(id, name)| {
-            let mut profile = json!({ "id": id, "name": name });
-            if *id == INCOGNITO {
-                profile["incognito"] = true.into();
-            }
-            profile
-        })
-        .collect()
-}
-
-/// The profile an agent asked for by id or name.
-pub(crate) fn resolve(asked: Option<&str>) -> Result<Option<String>, HostError> {
-    let Some(asked) = asked else { return Ok(None) };
-    let wanted = asked.to_lowercase();
-    let found = BUILT_IN.iter().find(|(id, _)| *id == asked).or_else(|| {
-        BUILT_IN
-            .iter()
-            .find(|(_, name)| name.to_lowercase() == wanted)
-    });
-    match found {
-        Some((id, _)) => Ok(Some((*id).to_owned())),
-        None => {
-            let choices: Vec<String> = BUILT_IN
-                .iter()
-                .map(|(id, name)| format!("{name} (id {id})"))
-                .collect();
-            Err(HostError {
-                tag: "PreviewAutomationUnknownProfileError".to_owned(),
-                message: format!(
-                    "No browser profile is named \"{asked}\". Use one of: {}.",
-                    choices.join(", ")
-                ),
-                detail: None,
-            })
-        }
-    }
-}
 
 /// `encodeURIComponent`, with `.` and `..` spelled out, so that no id leaves
 /// the directory of profiles or names it.

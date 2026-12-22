@@ -16,15 +16,12 @@ mkdirSync(expected, { recursive: true });
 const calls = {
   "server.refreshProviders": { omitProviders: true },
   "server.getSettings": {},
-  "preview.reportProfiles": { profiles: [], defaultProfileId: "default", recordingFrameRate: 30 },
   "orchestration.getArchivedShellSnapshot": {},
   "orchestration.getOlderSettledThreads": {
     before: { settledAt: "2026-01-02T03:04:05.000Z" },
     limit: 0,
   },
   "orchestration.getThreadTitles": { threadIds: ["thread:none"] },
-  // The recorder's home has no sign-in.
-  "sourceControl.starred": { provider: "github", host: "github.com", repository: "owner/name" },
 };
 
 const streams = {
