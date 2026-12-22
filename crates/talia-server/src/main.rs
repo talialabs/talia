@@ -82,12 +82,15 @@ fn run_import(import: talia_import::Import) -> ExitCode {
 
 async fn serve(options: Options) -> ExitCode {
     let interrupted = Arc::new(AtomicBool::new(false));
-    let (mut terminate, mut interrupt) = match (
+    // A closed terminal or a lost SSH connection hangs up: that stops the
+    // server as orderly as asking it to.
+    let (mut terminate, mut interrupt, mut hangup) = match (
         signal(SignalKind::terminate()),
         signal(SignalKind::interrupt()),
+        signal(SignalKind::hangup()),
     ) {
-        (Ok(terminate), Ok(interrupt)) => (terminate, interrupt),
-        (Err(error), _) | (_, Err(error)) => {
+        (Ok(terminate), Ok(interrupt), Ok(hangup)) => (terminate, interrupt, hangup),
+        (Err(error), _, _) | (_, Err(error), _) | (_, _, Err(error)) => {
             eprintln!("Could not start: {error}");
             return ExitCode::from(1);
         }
@@ -98,6 +101,7 @@ async fn serve(options: Options) -> ExitCode {
         async move {
             tokio::select! {
                 _ = terminate.recv() => {}
+                _ = hangup.recv() => {}
                 _ = interrupt.recv() => interrupted.store(true, Ordering::Relaxed),
             }
             let _ = stop.send(());

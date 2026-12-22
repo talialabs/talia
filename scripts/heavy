@@ -43,6 +43,18 @@ def acquire():
             told = why
         time.sleep(1)
 
+def keep_cache_server(env):
+    """The compile cache's server outlives the command that starts it, so its temporary folder must
+    too: started from a build whose TMPDIR is removed later, it fails every compile after that."""
+    sccache = os.path.expanduser("~/.cargo/bin/sccache")
+    folder = os.path.expanduser("~/.cache/sccache-tmp")
+    try:
+        os.makedirs(folder, exist_ok=True)
+        subprocess.run([sccache, "--start-server"], env=dict(env, TMPDIR=folder), timeout=20,
+                       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.TimeoutExpired):
+        pass  # there is none here, or it runs already: the build goes on either way
+
 def main():
     if len(sys.argv) < 2:
         sys.exit(__doc__)
@@ -54,6 +66,7 @@ def main():
     waited = time.time() - asked
     started = time.time()
     env = dict(os.environ, TALIA_HEAVY="1")
+    keep_cache_server(env)
     prefix = ["nice", "-n", "10"]
     try:
         child = subprocess.Popen(prefix + sys.argv[1:], start_new_session=True, env=env)

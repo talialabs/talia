@@ -24,6 +24,7 @@ talia-app = { path = "../talia-app" }
 talia-auth = { path = "../talia-auth" }
 talia-contracts = { path = "../talia-contracts" }
 talia-contracts-rpc = { path = "../talia-contracts-rpc" }
+talia-git = { path = "../talia-git" }
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
 talia-model = { path = "../talia-model" }
@@ -34,14 +35,17 @@ talia-settings = { path = "../talia-settings" }
 talia-shell = { path = "../talia-shell" }
 talia-store = { path = "../talia-store" }
 talia-timeline = { path = "../talia-timeline" }
+talia-web = { path = "../talia-web" }
 thiserror.workspace = true
 tokio.workspace = true
 unicode-normalization.workspace = true
+unicode-segmentation.workspace = true
 tokio-util.workspace = true
 tracing.workspace = true
 url.workspace = true
 
 [dev-dependencies]
+talia-cmd-delegation = { path = "../talia-cmd-delegation" }
 talia-cmd-message = { path = "../talia-cmd-message" }
 talia-engine = { path = "../talia-engine" }
 talia-fold = { path = "../talia-fold" }

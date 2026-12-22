@@ -13,10 +13,11 @@ use talia_contracts_rpc::{
 };
 use talia_git::{
     CommitOptions, GitDriver, GitProgress, LocalStatusOptions, OutputStream, Pushed, PushedStatus,
-    RemoteStatusDetails, RemoteStatusOptions, Stage, StatusDetails, resolve_auto_feature_branch_name,
-    sanitize_feature_branch_name,
+    RemoteStatusDetails, RemoteStatusOptions, Stage, StatusDetails,
+    resolve_auto_feature_branch_name, sanitize_feature_branch_name,
 };
-use talia_kernel::{PullRequestCreation, Reads, SourceControlModel};
+use talia_kernel::{DispatchOptions, Dispatcher, PullRequestCreation, Reads, SourceControlModel};
+use talia_model::ClientCommand;
 use talia_vcs::GitActionHost;
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio_util::sync::CancellationToken;
@@ -41,6 +42,7 @@ pub(crate) struct StackedActions {
     pub model: Want<dyn SourceControlModel>,
     pub creation: Want<dyn PullRequestCreation>,
     pub reads: Want<dyn Reads>,
+    pub dispatcher: Want<dyn Dispatcher>,
 }
 
 #[async_trait]
@@ -61,6 +63,8 @@ impl Streaming for StackedActions {
             model: self.model.get().cloned(),
             creation: self.creation.get().cloned(),
             reads: self.reads.get().cloned(),
+            dispatcher: self.dispatcher.get().cloned(),
+            link: services.new_id(),
             workspaces: services.workspaces.clone(),
             teller: Teller {
                 events,
@@ -144,6 +148,9 @@ struct Action {
     model: Option<Arc<dyn SourceControlModel>>,
     creation: Option<Arc<dyn PullRequestCreation>>,
     reads: Option<Arc<dyn Reads>>,
+    dispatcher: Option<Arc<dyn Dispatcher>>,
+    /// For the command that links a new pull request to its thread.
+    link: String,
     workspaces: Workspaces,
     teller: Teller,
     cwd: PathBuf,
@@ -205,8 +212,10 @@ impl Action {
         let mut reached = Reached::default();
         match self.steps(&mut reached).await {
             Ok(result) => {
+                let pr = result["pr"].clone();
                 self.teller
                     .tell(json!({ "kind": "action_finished", "result": result }));
+                self.link(&pr).await;
                 Ok(())
             }
             Err(Failed {
@@ -270,6 +279,29 @@ impl Action {
             Ok(target) => Ok(target.is_some_and(|target| target.via_push_remote)),
             Err(error) if error.is_cancelled() => Err(error.into()),
             Err(_) => Ok(false),
+        }
+    }
+
+    /// The pull request a thread's action opened, or found open, is shown on
+    /// the thread (`linkCreatedPullRequest`). The action has succeeded already,
+    /// so a link that cannot be made is dropped.
+    async fn link(&self, pr: &Value) {
+        let (Some(dispatcher), Some(thread)) = (&self.dispatcher, id(&self.input.thread_id)) else {
+            return;
+        };
+        let Some(command) = link_command(&self.link, &thread, pr) else {
+            return;
+        };
+        let command = match serde_json::from_value::<ClientCommand>(command) {
+            Ok(command) => command,
+            Err(error) => {
+                tracing::warn!(%error, "could not link a pull request to its thread");
+                return;
+            }
+        };
+        let dispatched = dispatcher.dispatch(command.into(), DispatchOptions::default());
+        if let Err(error) = dispatched.await {
+            tracing::warn!(%error, "could not link a pull request to its thread");
         }
     }
 
@@ -479,11 +511,7 @@ impl Action {
 
     /// The open pull request of a branch that was just pushed, where one can be
     /// looked for. A failure to is not the push's.
-    async fn open_request_of(
-        &self,
-        forge: &Forge,
-        status: &RemoteStatusDetails,
-    ) -> Option<String> {
+    async fn open_request_of(&self, forge: &Forge, status: &RemoteStatusDetails) -> Option<String> {
         let requests = self.changes().pull_requests(forge)?;
         let branch = status.branch.as_deref()?;
         let upstream = status.upstream_ref.as_deref();
@@ -503,9 +531,8 @@ impl Action {
     ) -> Result<Value, Failed> {
         let short = |sha: &str| sha.get(..7).unwrap_or(sha).to_owned();
         let sent = pushed.filter(|pushed| pushed.status == PushedStatus::Pushed);
-        let request = pr.filter(|pr| {
-            matches!(pr["status"].as_str(), Some("created" | "opened_existing"))
-        });
+        let request =
+            pr.filter(|pr| matches!(pr["status"].as_str(), Some("created" | "opened_existing")));
         let term = forge.terms().short;
         let (title, subject) = match (request, sent, &committed.made) {
             (Some(request), _, _) => {
@@ -855,4 +882,28 @@ fn push_step(pushed: &Pushed) -> Value {
         step["setUpstream"] = set.into();
     }
     step
+}
+
+/// `createdPullRequestKey` for an address on GitHub.
+fn link_command(id: &str, thread: &str, pr: &Value) -> Option<Value> {
+    if !matches!(pr["status"].as_str(), Some("created" | "opened_existing")) {
+        return None;
+    }
+    let (number, address) = (pr["number"].as_i64()?, pr["url"].as_str()?);
+    let (_, rest) = address.split_once("://")?;
+    let mut parts = rest.split('/');
+    let authority = parts.next()?;
+    let host = authority.split(':').next()?.to_ascii_lowercase();
+    let (owner, name) = (parts.next()?, parts.next()?);
+    let repository = format!("{owner}/{name}").to_ascii_lowercase();
+    Some(json!({
+        "type": "thread.pull-request.link",
+        "commandId": format!("server:pr-created-link:{id}"),
+        "threadId": thread,
+        "host": host,
+        "repository": repository,
+        "number": number,
+        "url": address,
+        "source": "created",
+    }))
 }

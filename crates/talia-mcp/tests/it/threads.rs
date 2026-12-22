@@ -9,12 +9,17 @@ use std::time::Duration;
 use async_trait::async_trait;
 use futures_util::stream::BoxStream;
 use serde_json::{Value, json};
+use sha2::{Digest as _, Sha256};
 use talia_app::{Feature, Need, Registry};
+use talia_cmd_delegation::CmdDelegation;
 use talia_contracts::OrchestrationProjectShell;
 use talia_fold::Fold;
-use talia_kernel::{Cause, EventSink, PolicyResolver, Write};
+use talia_kernel::{
+    AgentLaunch, AgentLaunchError, Cause, EventSink, PolicyResolver, ProviderSnapshot,
+    ProviderSnapshots, ServerLaunch, ServerLaunches, Write,
+};
 use talia_log::LogFeature;
-use talia_model::{Event, ModelSelection, Thread};
+use talia_model::{Event, ModelSelection, ProviderInstanceId, Thread, ThreadId};
 use talia_provider::RuntimePolicy;
 use talia_reads::ReadsFeature;
 use talia_shell::{ProjectChange, ProjectShells};
@@ -67,8 +72,87 @@ impl PolicyResolver for Folders {
     }
 }
 
+/// What the recorded provider list says.
+struct Providers(Vec<ProviderSnapshot>);
+
+#[async_trait]
+impl ProviderSnapshots for Providers {
+    fn current(&self) -> Vec<ProviderSnapshot> {
+        self.0.clone()
+    }
+
+    async fn refresh(&self, _instance: &ProviderInstanceId) -> Vec<ProviderSnapshot> {
+        self.0.clone()
+    }
+}
+
+/// Keeps what a launch was asked for, as upstream's recorder does, and answers
+/// as its launch service did.
+#[derive(Default)]
+struct Launches(Mutex<Vec<Value>>);
+
+#[async_trait]
+impl ServerLaunches for Launches {
+    async fn launch_for_server(&self, _launch: ServerLaunch) -> Result<ThreadId, String> {
+        Err("no server launches".to_owned())
+    }
+
+    async fn launch_for_agent(&self, launch: AgentLaunch) -> Result<Value, AgentLaunchError> {
+        let generated = launch.input.generate_title.flatten() == Some(true);
+        let mut input = json!(launch.input);
+        // What the launch crate adds for an agent.
+        if !generated {
+            input["titleRenamed"] = json!(true);
+        }
+        input["createdBy"] = json!("agent");
+        if !input["initialMessage"].is_null() {
+            input["initialMessage"]["senderThreadId"] = json!(launch.sender_thread_id);
+        }
+        let message = &input["initialMessage"]["messageId"];
+        let runs = match message.is_null() {
+            true => json!([]),
+            false => {
+                json!([{ "id": "run:launched", "userMessageId": message, "status": "preparing" }])
+            }
+        };
+        let result = json!({
+            "threadId": input["threadId"],
+            "projection": {
+                "thread": {
+                    "id": input["threadId"],
+                    "title": input["title"],
+                    "projectId": input["projectId"],
+                    "modelSelection": input["modelSelection"],
+                },
+                "runs": runs,
+            },
+            "resumed": false,
+        });
+        self.0.lock().unwrap().push(input);
+        Ok(result)
+    }
+
+    async fn registered_worktree(&self, _root: &str, path: &str) -> Option<String> {
+        (path == "/work").then(|| path.to_owned())
+    }
+
+    async fn default_worktree_base(&self, _root: &str) -> Option<String> {
+        Some("origin/main".to_owned())
+    }
+}
+
+/// The id a launch with a request id gets.
+fn launch_id(namespace: &str, key: &str) -> String {
+    let pair = talia_json::stringify(&json!([namespace, key]));
+    let digest = Sha256::digest(pair.as_bytes());
+    let hex: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+    format!("mcp:launch:{hex}")
+}
+
 struct Stack {
     store: Arc<Store>,
+    providers: Arc<Providers>,
+    launches: Arc<Launches>,
     sink: Mutex<Option<Need<dyn EventSink>>>,
 }
 
@@ -85,18 +169,24 @@ impl Feature for Stack {
         Fold.register(app);
         talia_engine::EngineFeature.register(app);
         talia_cmd_message::CmdMessage.register(app);
+        app.provides::<dyn ProviderSnapshots>(Arc::clone(&self.providers) as _);
+        app.provides::<dyn ServerLaunches>(Arc::clone(&self.launches) as _);
+        CmdDelegation.register(app);
         *self.sink.lock().unwrap() = Some(app.needs());
     }
 }
 
 #[tokio::test]
-async fn lists_reads_sends_and_waits_are_upstreams() {
+async fn lists_reads_sends_waits_and_launches_are_upstreams() {
     let recorded = fixture("wire/thread-tools.json");
     let directory = tempfile::tempdir().unwrap();
     let environment = recorded["environmentId"].as_str().unwrap();
     fs::write(directory.path().join("environment-id"), environment).unwrap();
     let store = Store::open(Options::new(StateDir::new(directory.path())));
+    let providers = serde_json::from_value(recorded["providers"].clone()).unwrap();
     let stack = Stack {
+        providers: Arc::new(Providers(providers)),
+        launches: Arc::default(),
         store: Arc::new(store.await.unwrap()),
         sink: Mutex::default(),
     };
@@ -134,8 +224,32 @@ async fn lists_reads_sends_and_waits_are_upstreams() {
         };
         let answer = tokio::join!(asked, time).0;
         // The caller's part of the ids is its own on each side.
-        let seen = talia_json::stringify(&said(&answer)).replace(&namespace, "namespace-talia");
+        let key = call["arguments"]["clientRequestId"].as_str();
+        let ours = |text: String| {
+            let text = match key {
+                Some(key) => text.replace(
+                    &launch_id(&namespace, key),
+                    &launch_id("namespace-talia", key),
+                ),
+                None => text,
+            };
+            text.replace(&namespace, "namespace-talia")
+        };
+        let seen = ours(talia_json::stringify(&said(&answer)));
         let seen: Value = serde_json::from_str(&seen).unwrap();
+        let launched: Vec<Value> = stack.launches.0.lock().unwrap().drain(..).collect();
+        let launched: Value =
+            serde_json::from_str(&ours(talia_json::stringify(&json!(launched)))).unwrap();
+        let asked_of_upstream = match &call["launched"] {
+            Value::Null => json!([]),
+            launched => launched.clone(),
+        };
+        if launched != asked_of_upstream {
+            wrong.push(format!(
+                "{} launches:\n  talia    {launched}\n  upstream {asked_of_upstream}",
+                call["label"]
+            ));
+        }
         let expected = said(call);
         if seen != expected {
             wrong.push(format!(

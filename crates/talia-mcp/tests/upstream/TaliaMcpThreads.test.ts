@@ -31,6 +31,9 @@ import * as Schema from "effect/Schema";
 import { HttpBody, HttpClient, HttpRouter } from "effect/http";
 
 import { HistoryReads } from "../diagnostics/HistoryReads.ts";
+import * as ThreadLaunch from "../orchestration-v2/ThreadLaunchService.ts";
+import { ProviderRegistry } from "../provider/ProviderRegistry.ts";
+import { GitVcsDriver } from "../vcs/GitVcsDriver.ts";
 import { PeerLinks } from "../peer/PeerLinks.ts";
 import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
 import { CodexProviderCapabilities } from "../orchestration-v2/Adapters/CodexAdapterSupport.ts";
@@ -242,6 +245,13 @@ const wait = (label: string, args: Record<string, unknown>) =>
 const list = (label: string, args: Record<string, unknown>) =>
   ({ tool: "t3_thread_list", label, arguments: args }) as const;
 
+const launch = (label: string, args: Record<string, unknown>) =>
+  ({ tool: "t3_thread_launch", label, arguments: { title: "Fix it", ...args } }) as const;
+const pick = (model: string, options?: Record<string, unknown>) => ({
+  modelSelection: { instanceId: "codex", model, ...(options === undefined ? {} : { options }) },
+});
+const inWorktree = { type: "worktree" };
+
 const calls = [
   list("the caller's project", {}),
   list("everywhere", { allProjects: true, limit: 50 }),
@@ -304,9 +314,124 @@ const calls = [
   send("to an archived thread", { threadId: "t-archived", message: "Hi.", clientRequestId: "five" }),
   send("to a provider's subagent", { threadId: "t-native", message: "Hi.", clientRequestId: "six" }),
   send("to a thread that is not there", { threadId: "t-none", message: "Hi." }),
+  launch("plain", { message: "Look.", clientRequestId: "plain" }),
+  launch("idle, with a title over two lines", {
+    title: " \n  Two words  \nand more",
+    projectId: "project:two",
+    interactionMode: "plan",
+    runtimeMode: "approval-required",
+    clientRequestId: "idle",
+  }),
+  launch("a generated title", { message: "Look.", generateTitle: true, clientRequestId: "gen" }),
+  launch("a title to generate from nothing", { message: "  ", generateTitle: true }),
+  launch("a new worktree without a base", {
+    message: "Go.",
+    workspaceStrategy: inWorktree,
+    clientRequestId: "wt",
+  }),
+  launch("a new worktree from a base", {
+    message: "Go.",
+    workspaceStrategy: { type: "worktree", baseRef: "release", startFromOrigin: false },
+    clientRequestId: "wt-base",
+  }),
+  launch("a worktree that is not the project's", {
+    message: "Go.",
+    workspaceStrategy: { type: "existing_worktree", worktreePath: "/elsewhere" },
+  }),
+  launch("a picked model and effort", {
+    message: "Go.",
+    ...pick("gpt-5.4", { reasoningEffort: "high" }),
+    clientRequestId: "model",
+  }),
+  launch("a model the provider lacks", { message: "Go.", ...pick("gpt-9") }),
+  launch("an option the model lacks", { message: "Go.", ...pick("gpt-5.4", { speed: "fast" }) }),
+  launch("an attachment already stored", {
+    message: "Go.",
+    attachments: [
+      {
+        type: "file",
+        id: "t-done-0f8fad5b-d9cb-469f-a165-70867728950e",
+        name: "a.txt",
+        mimeType: "text/plain",
+        sizeBytes: 1,
+      },
+    ],
+  }),
+  launch("scratch in a project", { message: "Go.", scratch: true, projectId: "project:two" }),
+  launch("a project that is not there", { message: "Go.", projectId: "project:none" }),
 ];
 
+// The launches upstream's handler asked its service for.
+const launches: Array<unknown> = [];
+const launchService = Layer.mock(ThreadLaunch.ThreadLaunchService)({
+  checkWorktreeBase: () => Effect.void,
+  launch: (input) => {
+    launches.push(input);
+    return Effect.succeed({
+      threadId: input.threadId,
+      projection: {
+        thread: {
+          id: input.threadId,
+          title: input.title,
+          projectId: input.projectId,
+          modelSelection: input.modelSelection,
+        },
+        runs:
+          input.initialMessage === undefined
+            ? []
+            : [{ id: "run:launched", userMessageId: input.initialMessage.messageId, status: "preparing" }],
+        messages: [],
+      },
+      resumed: false,
+    } as never);
+  },
+});
+const effort = {
+  type: "select",
+  id: "reasoningEffort",
+  label: "Reasoning",
+  options: [
+    { id: "low", label: "Low" },
+    { id: "high", label: "High" },
+  ],
+};
+const providers = [
+  {
+    instanceId: "codex",
+    driver: "codex",
+    enabled: true,
+    installed: true,
+    version: null,
+    status: "ready",
+    auth: { status: "authenticated" },
+    checkedAt: "2026-01-01T00:00:00.000Z",
+    models: [
+      {
+        slug: "gpt-5.4",
+        name: "GPT-5.4",
+        isCustom: false,
+        capabilities: { optionDescriptors: [effort] },
+      },
+    ],
+    slashCommands: [],
+    skills: [],
+  },
+];
+const launchLayers = Layer.mergeAll(
+  launchService,
+  Layer.mock(ProviderRegistry)({
+    getProviders: Effect.succeed(providers as never),
+    refreshWorkspaceSnapshot: () => Effect.succeed(providers as never),
+  }),
+  Layer.mock(GitVcsDriver)({
+    resolvePrimaryRemoteName: () => Effect.succeed("origin"),
+    resolveDefaultBranchName: () => Effect.succeed("main"),
+    listWorktreePaths: () => Effect.succeed(["/work"]),
+  }),
+);
+
 const projects = Layer.mock(ProjectService)({
+  workspaceScanDirectory: (cwd) => Effect.succeed(cwd),
   getById: (id) =>
     Effect.succeed(
       id === "project:one" || id === "project:two"
@@ -341,6 +466,7 @@ const services = () => {
     layerProjection,
     layerThreads,
     projects,
+    launchLayers,
     Layer.succeed(HistoryReads, null),
     // No environment is linked.
     Layer.mock(PeerLinks)({ get: () => Effect.succeed(Option.none()) }),
@@ -406,8 +532,10 @@ it.live(
         );
         const parsed = parseBody(answer.headers["content-type"], yield* answer.text);
         const body = parsed.value as { readonly result?: unknown; readonly error?: unknown };
+        const asked = launches.splice(0).map((one) => JSON.parse(JSON.stringify(one)));
         recorded.push({
           ...given,
+          ...(asked.length === 0 ? {} : { launched: asked }),
           ...(body.error === undefined ? { result: body.result } : { error: body.error }),
         });
       }
@@ -415,6 +543,7 @@ it.live(
       writeJson("wire/thread-tools.json", {
         ...header(),
         environmentId,
+        providers,
         seed: seed.map((one) => encode(one)),
         calls: recorded,
       });

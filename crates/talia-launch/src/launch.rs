@@ -170,15 +170,18 @@ impl Launcher {
             .map_err(Underlying::Port)
     }
 
-    /// The branch checked out in `folder`.
-    pub(crate) async fn current_branch(&self, folder: &str) -> Option<String> {
-        let git = self.0.git.get_or_init(|| {
+    pub(crate) fn git(&self) -> &GitDriver {
+        self.0.git.get_or_init(|| {
             let services = &self.0.services;
             let mut settings = GitSettings::new(std::env::vars_os().collect());
             settings.ceiling = Some(services.options.get().base_dir.clone());
             GitDriver::new(settings, Arc::clone(&services.env.get().uuids))
-        });
-        git.current_branch(folder.as_ref()).await.unwrap_or(None)
+        })
+    }
+
+    /// The branch checked out in `folder`.
+    pub(crate) async fn current_branch(&self, folder: &str) -> Option<String> {
+        self.git().current_branch(folder.as_ref()).await.unwrap_or(None)
     }
 
     pub(crate) async fn dispatch(&self, command: Value) -> Result<Dispatched, Underlying> {
@@ -357,8 +360,12 @@ impl Launcher {
                 fields.insert("titleSeed".into(), json!(input.title));
             }
             if let Some(server) = &server {
-                let task_id = server.scheduled_task_id.clone();
-                fields.insert("scheduledTaskId".into(), task_id.into());
+                if let Some(task_id) = &server.scheduled_task_id {
+                    fields.insert("scheduledTaskId".into(), task_id.as_str().into());
+                }
+                if let Some(sender) = &server.sender_thread_id {
+                    fields.insert("senderThreadId".into(), json!(sender));
+                }
             }
             fields
         });
@@ -386,8 +393,11 @@ impl Launcher {
                 "creationSource": creation_source,
             });
             // A task's title is one its owner chose.
-            if server.is_some() {
+            if server.as_ref().is_some_and(|server| server.title_renamed) {
                 command["titleRenamed"] = json!(true);
+            }
+            if let Some(overrides) = server.as_ref().and_then(|it| it.tool_overrides.as_ref()) {
+                command["toolOverrides"] = overrides.clone();
             }
             if let Some(group) = input.group.clone().flatten() {
                 command["group"] = json!(group);
@@ -484,7 +494,7 @@ impl Launcher {
                 strategy,
                 asked_by: server
                     .filter(|server| server.created_by == Actor::Agent)
-                    .map(|_| thread_id.clone()),
+                    .map(|server| server.sender_thread_id.unwrap_or_else(|| thread_id.clone())),
                 message: None,
                 is_reused: false,
                 project_check_started_at,

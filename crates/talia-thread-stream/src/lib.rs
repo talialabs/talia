@@ -16,7 +16,7 @@ mod turn_item;
 use std::sync::Arc;
 
 use serde::Serialize;
-use talia_app::{ConfigParts, Feature, FixedConfig, Registry};
+use talia_app::{ConfigParts, EnvironmentCapabilities, Feature, FixedConfig, Registry};
 use talia_kernel::{CommandOutput, EventSink};
 use talia_model::{Event, ThreadId};
 use talia_store::Store;
@@ -78,6 +78,8 @@ impl Feature for ThreadStreamFeature {
     }
 
     fn register(&self, app: &mut Registry) {
+        app.slot::<EnvironmentCapabilities>()
+            .announce(&["commandOutputStreaming"]);
         let handler = ThreadStream {
             store: app.needs::<Store>(),
             sink: app.needs::<dyn EventSink>(),
