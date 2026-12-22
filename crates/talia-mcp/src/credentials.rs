@@ -75,6 +75,11 @@ fn endpoint(options: &ServerOptions) -> String {
 }
 
 impl Credentials {
+    /// Where the answers of the tools are kept for the adapters.
+    pub(crate) fn sessions(&self) -> &McpSessions {
+        &self.0.sessions
+    }
+
     pub fn new(deps: Deps, sessions: Arc<McpSessions>) -> Self {
         Self(Arc::new(Inner {
             deps,

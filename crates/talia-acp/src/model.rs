@@ -610,7 +610,7 @@ fn unwrap_proxy(identity: McpIdentity, raw: Option<&Object>) -> McpIdentity {
     }
 }
 
-fn own_known(tool: &str) -> Option<&'static str> {
+pub(crate) fn own_known(tool: &str) -> Option<&'static str> {
     own_tool(tool).filter(|known| *known == tool)
 }
 

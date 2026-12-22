@@ -128,17 +128,40 @@ pub fn tool_attachment_id(tool_name: Option<&str>, output: Option<&Value>) -> Op
         }
     }
     if resolves_to(name, "preview_recording_stop") {
-        let mut budget = Budget {
-            bytes: MAX_PARSED_BYTES,
-            nodes: MAX_ENVELOPE_NODES,
-            exceeded: false,
-        };
-        let result = read_result(output, &mut budget, 0);
-        if !result.failed && !budget.exceeded {
-            return bounded_id(result.data.as_ref()?.get("id")).map(str::to_owned);
-        }
+        return recording_id(output);
     }
     None
+}
+
+/// `previewRecordingIdFromToolItem`
+fn recording_id(output: &Value) -> Option<String> {
+    let mut budget = Budget {
+        bytes: MAX_PARSED_BYTES,
+        nodes: MAX_ENVELOPE_NODES,
+        exceeded: false,
+    };
+    let result = read_result(output, &mut budget, 0);
+    if result.failed || budget.exceeded {
+        return None;
+    }
+    bounded_id(result.data.as_ref()?.get("id")).map(str::to_owned)
+}
+
+/// The compact form of what one of this server's own tools answered
+/// (`compactT3McpToolOutput`); `tool` is its own name.
+pub fn compact_own_output(value: &Value, tool: &str) -> Option<Value> {
+    let mut compact = compact_dynamic_output(value, Some(tool));
+    let failed = compact
+        .as_ref()
+        .is_some_and(|compact| compact.get("isError").is_some());
+    if tool == "preview_recording_stop"
+        && !failed
+        && let Some(id) = recording_id(value)
+        && let Some(fields) = compact.get_or_insert_with(|| json!({})).as_object_mut()
+    {
+        fields.insert("id".to_owned(), json!(id));
+    }
+    compact
 }
 
 /// The app a tool call shows (`mcpAppFromToolItem`): its reference, when the

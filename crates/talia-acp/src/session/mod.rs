@@ -10,6 +10,7 @@ mod carried;
 mod emit;
 mod history;
 mod open;
+mod recovery;
 mod requests;
 mod selection;
 mod subagents;
@@ -71,6 +72,7 @@ impl AcpAdapter {
     #[must_use]
     pub fn new(id: ProviderInstanceId, flavor: SharedFlavor, host: Host) -> Arc<Self> {
         let driver = ProviderDriverKind::try_from(flavor.driver().to_owned());
+        host.mcp.recovers_tool_result_images(&id);
         Arc::new(Self {
             id,
             driver: driver.expect("a driver has a name"),

@@ -9,6 +9,7 @@ mod held;
 mod outcome;
 mod protocol;
 mod questions;
+mod recovery;
 mod resolve;
 mod session;
 mod session_files;

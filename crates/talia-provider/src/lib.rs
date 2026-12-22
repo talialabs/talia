@@ -14,6 +14,7 @@ mod input;
 mod mcp;
 mod session;
 mod sign_in;
+mod tool_results;
 
 pub use apps::{AppContextNotes, McpApps};
 pub use continuation::{ContinuationDelivery, ContinuationRequest, Continuations};
@@ -32,3 +33,4 @@ pub use session::{
     ProviderAdapter, SessionFeatures, SessionRuntime, UnmatchedTasks,
 };
 pub use sign_in::{McpSignIn, McpSignInError, oauth_callback_url, pasted_url};
+pub use tool_results::ToolAnswer;

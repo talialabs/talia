@@ -2,17 +2,19 @@
 //! records made of it.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use indexmap::IndexMap;
 use serde_json::{Value, json};
 use talia_contracts::OrchestrationV2TurnItemStatus as ItemStatus;
 use talia_model::*;
 use talia_provider::failure::{FailurePlace, retry_item};
-use talia_provider::{AdapterEvent, StartTurn};
+use talia_provider::{AdapterEvent, McpSessions, StartTurn};
 use tokio_util::sync::CancellationToken;
 
 use super::background::Held;
 use super::emit::Emit;
+use super::recovery::{Recovery, Shown};
 use super::subagents::Subagent;
 use super::text::Texts;
 use crate::flavor::CancelCheck;
@@ -109,6 +111,8 @@ pub(crate) struct Turn {
     pub broken: bool,
     /// The model that did the work, by the agent's record.
     pub executed_model: Option<String>,
+    /// The answers of the server's own tools the turn's calls take.
+    recovery: Recovery,
 }
 
 #[derive(Clone)]
@@ -183,8 +187,10 @@ impl Turn {
         session: String,
         started: Timestamp,
         boundary: Option<Box<dyn SteerBoundary>>,
+        mcp: Arc<McpSessions>,
     ) -> Self {
         Self {
+            recovery: Recovery::new(mcp, input.thread_id.clone()),
             native: native_turn(&session, input.provider_turn_ordinal),
             input,
             id,
@@ -320,7 +326,26 @@ impl Turn {
         let fields = if call.id.starts_with("acp-compaction:") {
             self.compaction_fields(emit, &call, status, usage)
         } else if let Some(identity) = mcp_identity(&call) {
-            item::mcp_fields(&call, &identity)
+            let replaced = self.recovery.output(
+                &identity,
+                &Shown {
+                    call: &call,
+                    previous: previous.as_ref(),
+                    status,
+                    from_agent: forced.is_none(),
+                },
+            );
+            let mut fields = item::mcp_fields(&call, &identity);
+            if let Some(replaced) = replaced {
+                if replaced.keep
+                    && let Some(kept) = self.tools.get_mut(&call.id)
+                {
+                    let output = replaced.output.clone();
+                    kept.data.insert("rawOutput".to_owned(), output);
+                }
+                fields.insert("output".to_owned(), replaced.output);
+            }
+            fields
         } else {
             let cwd = self.input.runtime_policy.cwd.clone().unwrap_or_default();
             item::fields(&call, status, |path| {

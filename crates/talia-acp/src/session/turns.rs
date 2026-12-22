@@ -178,6 +178,11 @@ impl State {
             }
             Ending::Failed => {}
         }
+        shared
+            .adapter
+            .host
+            .mcp
+            .clear_tool_results(&turn.input.thread_id);
         turn.settle_steers(&mut emit, ending == Ending::Completed);
         turn.close_texts(&mut emit);
         // Of an agent that told nothing of it itself.
@@ -668,7 +673,15 @@ impl Shared {
             let names = state.names.clone();
             let id = names.turn(&native_turn(&native, input.provider_turn_ordinal));
             let boundary = self.adapter.flavor.steer_boundary();
-            let mut turn = Turn::new(input.clone(), id.clone(), native.clone(), now, boundary);
+            let mcp = Arc::clone(&self.adapter.host.mcp);
+            let mut turn = Turn::new(
+                input.clone(),
+                id.clone(),
+                native.clone(),
+                now,
+                boundary,
+                mcp,
+            );
             turn.subagents_outlive = self.adapter.flavor.subagents_outlive_turns();
             turn.cancel_check = self.adapter.flavor.cancel_check();
             turn.outgoing = prompt

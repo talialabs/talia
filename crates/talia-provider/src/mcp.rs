@@ -13,6 +13,7 @@ use talia_model::{ProjectId, ProviderInstanceId, ThreadId};
 use tokio::sync::watch;
 
 use crate::input::Secret;
+use crate::tool_results::Kept;
 
 /// The name every adapter registers the server under.
 pub const MCP_SERVER: &str = "t3-code";
@@ -100,6 +101,8 @@ pub struct McpSessions {
     failures: watch::Sender<Vec<StartupFailure>>,
     /// The servers reached through the gateway that wait for a sign-in.
     waiting: Mutex<HashSet<(ThreadId, String)>>,
+    /// What the server's own tools answered (`tool_results.rs`).
+    kept: Kept,
 }
 
 impl McpSessions {
@@ -114,7 +117,15 @@ impl McpSessions {
     pub fn set(&self, session: McpSession) {
         let thread_id = session.thread_id.clone();
         self.waiting().retain(|(thread, _)| *thread != thread_id);
-        self.sessions().insert(thread_id, Arc::new(session));
+        let credential = session.credential_id.clone();
+        let before = self.sessions().insert(thread_id.clone(), Arc::new(session));
+        if before.is_none_or(|before| before.credential_id != credential) {
+            self.kept.forget(&thread_id);
+        }
+    }
+
+    pub(crate) fn kept(&self) -> &Kept {
+        &self.kept
     }
 
     fn waiting(&self) -> MutexGuard<'_, HashSet<(ThreadId, String)>> {
@@ -144,6 +155,7 @@ impl McpSessions {
         let current = sessions.get(thread_id);
         if current.is_some_and(|session| session.credential_id == credential_id) {
             sessions.remove(thread_id);
+            self.kept.forget(thread_id);
         }
     }
 
