@@ -1701,7 +1701,7 @@ async function smallWindow(walk) {
   await shoot("small-settings");
 }
 
-/** Voice settings with nothing installed: the models that could be, and no error. */
+/** Voice settings with nothing installed: the model to download, and no error. */
 async function voiceSettings(walk) {
   const { page, origin, settle, shoot } = walk;
   await page.goto(`${origin}/settings/voice`);
@@ -1709,10 +1709,9 @@ async function voiceSettings(walk) {
   await page.getByRole("combobox", { name: "Transcribe with", exact: true }).click();
   // Off comes first; this machine is the only environment.
   await page.getByRole("option").nth(1).click();
-  const models = page.getByRole("region", { name: "Transcription models" });
-  await models.getByText("Parakeet Unified English 0.6B").first().waitFor();
+  await page.getByText("Parakeet Unified English 0.6B · 697 MB · Not downloaded").waitFor();
   await settle();
-  await shoot("voice-models");
+  await shoot("voice-settings");
 }
 
 const SETTINGS = [

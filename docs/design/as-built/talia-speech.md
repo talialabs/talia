@@ -9,6 +9,8 @@ Dictation and reading aloud (`apps/server/src/speech`): the `voice` HTTP routes 
 - The settings routes (acceleration, unload timeout, select, remove) and the cloud keys, which are
   written through `talia_settings::SettingsPatcher` into the secret files.
 - `/ws/voice`: every start is refused as upstream refuses one that failed.
+- Dictation through OpenAI, xAI, OpenRouter or ElevenLabs with the user's key (`cloud/`), with the
+  user's spellings and without filler words (`text.rs`), and their catalogs for reading aloud.
 - `tests/upstream/record.sh` records what upstream's server answers (with no network and a fake
   provider) into `expected.json`; `tests/it/replay.rs` sends the same requests here.
 
@@ -16,7 +18,8 @@ Dictation and reading aloud (`apps/server/src/speech`): the `voice` HTTP routes 
 
 - No speech engine: nothing transcribes or speaks on this machine. `speech_unavailable` answers
   download, link and prepare.
-- Cloud dictation and reading aloud: the routes answer `unavailable` once a key is saved.
+- Reading aloud through a provider: the stream route answers `unavailable`.
+- A key that names a secret in a vault is not read (`unreadable-key`).
 - `POST /api/voice/synthesis/math`, the OpenRouter sign-in, the local model store's downloads.
 
 ## What surprised
