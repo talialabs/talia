@@ -231,6 +231,9 @@ in what both work with:
   it is empty or has nothing but `node_modules`. With any file in it the folder is never deleted, also
   when "Keep worktrees with local changes" is set to "Edited tracked files", where T3 Code deletes it
   with its files.
+- If talia is killed while a rule removes a worktree, the next cleanup puts the files back that had
+  moved, or deletes the rest if all had. If you moved the folder meanwhile, it touches nothing, and
+  "Last run" says where the files are.
 - "Create PR" in the git menu asks nothing: it pushes the branch and creates the pull request.
 - Claude's sessions and Codex's conversations: the first message in an imported thread goes on
   in a copy, so both apps can continue the same thread, each its own way.

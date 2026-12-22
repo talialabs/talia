@@ -147,7 +147,6 @@ async fn a_whole_removal_leaves_no_note() -> Result<()> {
 #[tokio::test]
 async fn a_killed_removal_is_finished_or_taken_back() -> Result<()> {
     const PARTLY: &str = "mkdir $aside; mv wt/a wt/.gitignore wt/d $aside";
-    const WHOLE: &str = "mv wt $aside";
     let states = [
         ("true", None, "test -e wt/a; test -d $git"),
         ("mkdir $aside", None, "test -e wt/a; test ! -e $aside"),
@@ -164,7 +163,12 @@ async fn a_killed_removal_is_finished_or_taken_back() -> Result<()> {
         ),
         // All but for the folder itself.
         (
-            "mv wt $aside; mkdir other; true",
+            "mkdir $aside; mv wt/a wt/.gitignore wt/d wt/.git $aside",
+            Some((Finishing::Kept, PUT_BACK)),
+            "test -e wt/a; test ! -e $aside; test -z \"$(git -C wt status -s)\"",
+        ),
+        (
+            "mv wt $aside",
             Some((Finishing::Removed, FINISHED)),
             "test ! -e wt; test ! -e $aside; test ! -e $git",
         ),
