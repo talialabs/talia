@@ -2,6 +2,7 @@
 #![allow(clippy::unwrap_used)]
 
 mod arguments;
+mod background;
 mod credentials;
 mod html;
 mod listings;

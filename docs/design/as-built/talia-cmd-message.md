@@ -62,8 +62,8 @@ the named one, through `QueueControl`. `queued-run.start` refuses a disabled age
 
 ## Refused, "… is not available on this server yet"
 
-- The first run of a forked thread, and a run after a merge back (rest of T28).
-- Notifications the server makes itself (those of an agent that goes on by itself are taken), delegated results, continuation after a restart or a usage limit, plans,
+- Notifications the server makes itself (taken are: those of an agent that goes on by itself, delegated
+  results, continuation after a restart), continuation after a usage limit, plans,
   `outputSchema`, guest messages, compaction before the cache expires.
 - A message to a delegated thread that already gave its result (upstream makes it a new task).
 - Resuming a run while the thread waits for a rewind or a worktree.

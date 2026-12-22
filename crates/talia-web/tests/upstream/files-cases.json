@@ -1,0 +1,1809 @@
+{
+ "tree": [
+  {
+   "path": "proj/index.html",
+   "mtime": 1700000000,
+   "text": "<!doctype html><link rel=stylesheet href=style.css><img src=img/pixel.png>\n"
+  },
+  {
+   "path": "proj/style.css",
+   "mtime": 1700000000,
+   "text": "body { color: red }\n"
+  },
+  {
+   "path": "proj/app.js",
+   "mtime": 1700000000,
+   "text": "console.log(1)\n"
+  },
+  {
+   "path": "proj/img/pixel.png",
+   "mtime": 1700000000,
+   "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAYAAAC56t6BAAAADklEQVR4nGNgGAWjAAUAAAMkAAE1XnK0AAAAAElFTkSuQmCC"
+  },
+  {
+   "path": "proj/shot.png",
+   "mtime": 1700000000,
+   "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAYAAAC56t6BAAAADklEQVR4nGNgGAWjAAUAAAMkAAE1XnK0AAAAAElFTkSuQmCC"
+  },
+  {
+   "path": "proj/SHOUT.PNG",
+   "mtime": 1700000000,
+   "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAYAAAC56t6BAAAADklEQVR4nGNgGAWjAAUAAAMkAAE1XnK0AAAAAElFTkSuQmCC"
+  },
+  {
+   "path": "proj/a picture (1).png",
+   "mtime": 1700000000,
+   "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAYAAAC56t6BAAAADklEQVR4nGNgGAWjAAUAAAMkAAE1XnK0AAAAAElFTkSuQmCC"
+  },
+  {
+   "path": "proj/docs/report.pdf",
+   "mtime": 1700000000,
+   "text": "%PDF-1.4 not really\n"
+  },
+  {
+   "path": "proj/notes.txt",
+   "mtime": 1700000000,
+   "text": "contents of notes.txt\n"
+  },
+  {
+   "path": "proj/clip.mp4",
+   "mtime": 1700000000,
+   "text": "contents of clip.mp4\n"
+  },
+  {
+   "path": "proj/song.mp3",
+   "mtime": 1700000000,
+   "text": "contents of song.mp3\n"
+  },
+  {
+   "path": "proj/drawing.svg",
+   "mtime": 1700000000,
+   "text": "<svg xmlns='http://www.w3.org/2000/svg'/>\n"
+  },
+  {
+   "path": "proj/data.zip",
+   "mtime": 1700000000,
+   "text": "PK\u0005\u0006"
+  },
+  {
+   "path": "proj/font.woff2",
+   "mtime": 1700000000,
+   "text": "contents of font.woff2\n"
+  },
+  {
+   "path": "proj/sheet.docx",
+   "mtime": 1700000000,
+   "text": "contents of sheet.docx\n"
+  },
+  {
+   "path": "proj/empty.png",
+   "mtime": 1700000000,
+   "text": ""
+  },
+  {
+   "path": "proj/long.mp4",
+   "mtime": 1700000000,
+   "text": "0123456789"
+  },
+  {
+   "path": "proj/.env",
+   "mtime": 1700000000,
+   "text": "SECRET=1\n"
+  },
+  {
+   "path": "proj/.hidden/page.html",
+   "mtime": 1700000000,
+   "text": "<p>hidden</p>\n"
+  },
+  {
+   "path": "proj/.hidden/inner.css",
+   "mtime": 1700000000,
+   "text": "contents of inner.css\n"
+  },
+  {
+   "path": "proj/.hidden/.deeper.css",
+   "mtime": 1700000000,
+   "text": "contents of .deeper.css\n"
+  },
+  {
+   "path": "proj/sub/page.htm",
+   "mtime": 1700000000,
+   "text": "<p>sub</p>\n"
+  },
+  {
+   "path": "proj/sub/style.css",
+   "mtime": 1700000000,
+   "text": "p {}\n"
+  },
+  {
+   "path": "proj/sub/.secret.css",
+   "mtime": 1700000000,
+   "text": "contents of .secret.css\n"
+  },
+  {
+   "path": "proj/linked/page.html",
+   "mtime": 1700000000,
+   "text": "<p>linked</p>\n"
+  },
+  {
+   "path": "outside/pic.png",
+   "mtime": 1700000000,
+   "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAYAAAC56t6BAAAADklEQVR4nGNgGAWjAAUAAAMkAAE1XnK0AAAAAElFTkSuQmCC"
+  },
+  {
+   "path": "outside/secret.txt",
+   "mtime": 1700000000,
+   "text": "contents of secret.txt\n"
+  },
+  {
+   "path": "outside/x.css",
+   "mtime": 1700000000,
+   "text": "contents of x.css\n"
+  },
+  {
+   "path": "outside/page.html",
+   "mtime": 1700000000,
+   "text": "<p>outside</p>\n"
+  },
+  {
+   "path": "proj/outside-link.png",
+   "link": "../outside/pic.png"
+  },
+  {
+   "path": "proj/inside-link.png",
+   "link": "img/pixel.png"
+  },
+  {
+   "path": "proj/text-link.png",
+   "link": "notes.txt"
+  },
+  {
+   "path": "proj/png-link.txt",
+   "link": "img/pixel.png"
+  },
+  {
+   "path": "proj/page-link.html",
+   "link": "sub/page.htm"
+  },
+  {
+   "path": "proj/dirlink",
+   "link": "../outside"
+  },
+  {
+   "path": "proj/linked/escape.css",
+   "link": "../../outside/x.css"
+  },
+  {
+   "path": "proj/linked/up.css",
+   "link": "../style.css"
+  },
+  {
+   "path": "proj/loop.png",
+   "link": "loop.png"
+  },
+  {
+   "path": "proj/dangling.png",
+   "link": "nowhere.png"
+  },
+  {
+   "path": "proj/pipe.png",
+   "fifo": true
+  },
+  {
+   "path": "proj/folder.png",
+   "dir": true
+  },
+  {
+   "path": "tree/only-here.png",
+   "mtime": 1700000000,
+   "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAYAAAC56t6BAAAADklEQVR4nGNgGAWjAAUAAAMkAAE1XnK0AAAAAElFTkSuQmCC"
+  },
+  {
+   "path": "home/pic.png",
+   "mtime": 1700000000,
+   "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAYAAAC56t6BAAAADklEQVR4nGNgGAWjAAUAAAMkAAE1XnK0AAAAAElFTkSuQmCC"
+  },
+  {
+   "path": "base/userdata/secrets/some.bin",
+   "mtime": 1700000000,
+   "text": "key material\n"
+  },
+  {
+   "path": "base/userdata/secrets/pic.png",
+   "mtime": 1700000000,
+   "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAYAAAC56t6BAAAADklEQVR4nGNgGAWjAAUAAAMkAAE1XnK0AAAAAElFTkSuQmCC"
+  },
+  {
+   "path": "base/userdata/copy.sqlite.png",
+   "mtime": 1700000000,
+   "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAYAAAC56t6BAAAADklEQVR4nGNgGAWjAAUAAAMkAAE1XnK0AAAAAElFTkSuQmCC"
+  },
+  {
+   "path": "base/userdata/old.sqlite-wal",
+   "mtime": 1700000000,
+   "text": "pages\n"
+  },
+  {
+   "path": "base/userdata/logs/plain.sqlite.png",
+   "mtime": 1700000000,
+   "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAYAAAC56t6BAAAADklEQVR4nGNgGAWjAAUAAAMkAAE1XnK0AAAAAElFTkSuQmCC"
+  },
+  {
+   "path": "base/userdata/plain.png",
+   "mtime": 1700000000,
+   "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAYAAAC56t6BAAAADklEQVR4nGNgGAWjAAUAAAMkAAE1XnK0AAAAAElFTkSuQmCC"
+  },
+  {
+   "path": "proj/key.png",
+   "link": "../base/userdata/secrets/pic.png"
+  },
+  {
+   "path": "proj/key.bin.png",
+   "link": "../base/userdata/secrets/some.bin"
+  },
+  {
+   "path": "proj/db.png",
+   "link": "../base/userdata/old.sqlite-wal"
+  }
+ ],
+ "cases": [
+  {
+   "name": "image",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "<root>/proj/shot.png"
+   },
+   "gets": [
+    {},
+    {
+     "method": "HEAD"
+    },
+    {
+     "headers": {
+      "range": "bytes=0-3"
+     }
+    },
+    {
+     "headers": {
+      "range": "bytes=-4"
+     }
+    },
+    {
+     "headers": {
+      "range": "bytes=4-"
+     }
+    },
+    {
+     "headers": {
+      "range": "bytes=500-"
+     }
+    },
+    {
+     "headers": {
+      "range": "lines=1-2"
+     }
+    },
+    {
+     "headers": {
+      "range": "bytes=3-1"
+     }
+    },
+    {
+     "headers": {
+      "range": "bytes=0-3",
+      "if-range": "x"
+     }
+    },
+    {
+     "headers": {
+      "if-none-match": "W/\"44-18bcfe56800\""
+     }
+    },
+    {
+     "headers": {
+      "if-none-match": "*"
+     }
+    },
+    {
+     "to": "other.png"
+    },
+    {
+     "to": "SHOT.PNG"
+    },
+    {
+     "to": "shot.png/"
+    },
+    {
+     "to": "%73hot.png"
+    },
+    {
+     "to": "shot.png",
+     "query": "?download=1"
+    },
+    {
+     "token": "tampered"
+    }
+   ]
+  },
+  {
+   "name": "upper case",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "<root>/proj/SHOUT.PNG"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "odd name",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "<root>/proj/a picture (1).png"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "video",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "<root>/proj/long.mp4"
+   },
+   "gets": [
+    {},
+    {
+     "method": "HEAD"
+    },
+    {
+     "headers": {
+      "range": "bytes=0-3"
+     }
+    },
+    {
+     "headers": {
+      "range": "bytes=-4"
+     }
+    },
+    {
+     "headers": {
+      "range": "bytes=4-"
+     }
+    },
+    {
+     "headers": {
+      "range": "bytes=500-"
+     }
+    },
+    {
+     "headers": {
+      "range": "lines=1-2"
+     }
+    },
+    {
+     "headers": {
+      "range": "bytes=3-1"
+     }
+    }
+   ]
+  },
+  {
+   "name": "audio",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "<root>/proj/song.mp3"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "svg",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "<root>/proj/drawing.svg"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "html as media",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "<root>/proj/index.html"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "pdf",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "<root>/proj/docs/report.pdf"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "zip",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "<root>/proj/data.zip"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "font",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "<root>/proj/font.woff2"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "document",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "<root>/proj/sheet.docx"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "empty",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "<root>/proj/empty.png"
+   },
+   "gets": [
+    {},
+    {
+     "headers": {
+      "range": "bytes=0-"
+     }
+    }
+   ]
+  },
+  {
+   "name": "text",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "<root>/proj/notes.txt"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "text download",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "<root>/proj/notes.txt",
+    "disposition": "attachment"
+   },
+   "gets": [
+    {},
+    {
+     "headers": {
+      "range": "bytes=0-3"
+     }
+    }
+   ]
+  },
+  {
+   "name": "page download",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "<root>/proj/index.html",
+    "disposition": "attachment"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "outside the project",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "<root>/outside/pic.png"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "outside text download",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "<root>/outside/secret.txt",
+    "disposition": "attachment"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "unknown thread, absolute",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "nobody",
+    "path": "<root>/proj/shot.png"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "link out",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "<root>/proj/outside-link.png"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "link to text",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "<root>/proj/text-link.png"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "link to image",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "<root>/proj/png-link.txt"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "missing",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "<root>/proj/missing.png"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "dangling",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "<root>/proj/dangling.png"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "loop",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "<root>/proj/loop.png"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "through a file",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "<root>/proj/notes.txt/x.png"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "folder",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "<root>/proj/folder.png"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "pipe",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "<root>/proj/pipe.png"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "device",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "/dev/null",
+    "disposition": "attachment"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "standard input",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "/dev/fd/0",
+    "disposition": "attachment"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "long name",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "<root>/proj/nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.png"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "secret",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "<root>/base/userdata/secrets/some.bin",
+    "disposition": "attachment"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "secret image",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "<root>/base/userdata/secrets/pic.png"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "secret by dots",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "<root>/proj/../base/userdata/secrets/pic.png"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "secret by link",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "<root>/proj/key.png"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "key by link",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "<root>/proj/key.bin.png",
+    "disposition": "attachment"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "database copy",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "<root>/base/userdata/copy.sqlite.png"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "database log",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "<root>/base/userdata/old.sqlite-wal",
+    "disposition": "attachment"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "database by link",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "<root>/proj/db.png",
+    "disposition": "attachment"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "beside the database",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "<root>/base/userdata/plain.png"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "below the state folder",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "<root>/base/userdata/logs/plain.sqlite.png"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "relative",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "shot.png"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "relative up",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "../outside/pic.png"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "relative secret",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "../base/userdata/secrets/pic.png"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "relative in worktree",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "tree",
+    "path": "only-here.png"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "relative not in worktree",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "tree",
+    "path": "shot.png"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "spaces",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "  shot.png  "
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "home",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "~/pic.png"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "unknown thread",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "nobody",
+    "path": "shot.png"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "network outside",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "//<root>/outside/pic.png"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "network inside",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "//<root>/proj/shot.png"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "relative link out",
+   "resource": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "outside-link.png"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "page",
+   "resource": {
+    "_tag": "workspace-file",
+    "threadId": "root",
+    "path": "index.html"
+   },
+   "gets": [
+    {},
+    {
+     "method": "HEAD"
+    },
+    {
+     "headers": {
+      "range": "bytes=0-3"
+     }
+    },
+    {
+     "headers": {
+      "if-none-match": "*"
+     }
+    },
+    {
+     "query": "?t3-fullscreen=1"
+    },
+    {
+     "to": "style.css"
+    },
+    {
+     "to": "app.js"
+    },
+    {
+     "to": "img/pixel.png"
+    },
+    {
+     "to": "shot.png"
+    },
+    {
+     "to": "notes.txt"
+    },
+    {
+     "to": "missing.css"
+    },
+    {
+     "to": ".env"
+    },
+    {
+     "to": "%2eenv"
+    },
+    {
+     "to": ".hidden/inner.css"
+    },
+    {
+     "to": "sub/.secret.css"
+    },
+    {
+     "to": "sub/style.css"
+    },
+    {
+     "to": "sub/page.htm"
+    },
+    {
+     "to": "../style.css"
+    },
+    {
+     "to": "%2e%2e/outside/x.css"
+    },
+    {
+     "to": "..%2foutside%2fx.css"
+    },
+    {
+     "to": "img%2f..%2f..%2foutside%2fpage.html"
+    },
+    {
+     "to": "%2fetc%2fpasswd.css"
+    },
+    {
+     "to": "dirlink/x.css"
+    },
+    {
+     "to": "linked/escape.css"
+    },
+    {
+     "to": "linked/up.css"
+    },
+    {
+     "to": "outside-link.png"
+    },
+    {
+     "to": "text-link.png"
+    },
+    {
+     "to": "key.png"
+    },
+    {
+     "to": "db.png"
+    },
+    {
+     "to": "img"
+    },
+    {
+     "to": "%zz.css"
+    },
+    {
+     "to": "a%00.css"
+    },
+    {
+     "to": "page-link.html"
+    },
+    {
+     "to": "img/pixel.png",
+     "headers": {
+      "range": "bytes=0-3"
+     }
+    },
+    {
+     "to": "img/pixel.png",
+     "headers": {
+      "range": "bytes=500-"
+     }
+    },
+    {
+     "to": "img/pixel.png",
+     "headers": {
+      "range": "bytes=0-3",
+      "if-none-match": "\"x\""
+     }
+    },
+    {
+     "to": "style.css",
+     "headers": {
+      "if-none-match": "*"
+     }
+    },
+    {
+     "token": "tampered"
+    }
+   ]
+  },
+  {
+   "name": "sub page",
+   "resource": {
+    "_tag": "workspace-file",
+    "threadId": "root",
+    "path": "sub/page.htm"
+   },
+   "gets": [
+    {},
+    {
+     "to": "style.css"
+    },
+    {
+     "to": "page.htm"
+    },
+    {
+     "to": "../index.html"
+    },
+    {
+     "to": "%2e%2e%2findex.html"
+    }
+   ]
+  },
+  {
+   "name": "hidden page",
+   "resource": {
+    "_tag": "workspace-file",
+    "threadId": "root",
+    "path": ".hidden/page.html"
+   },
+   "gets": [
+    {},
+    {
+     "to": "inner.css"
+    },
+    {
+     "to": ".deeper.css"
+    }
+   ]
+  },
+  {
+   "name": "linked page",
+   "resource": {
+    "_tag": "workspace-file",
+    "threadId": "root",
+    "path": "linked/page.html"
+   },
+   "gets": [
+    {},
+    {
+     "to": "escape.css"
+    },
+    {
+     "to": "up.css"
+    },
+    {
+     "to": "..%2fstyle.css"
+    }
+   ]
+  },
+  {
+   "name": "page that is a link",
+   "resource": {
+    "_tag": "workspace-file",
+    "threadId": "root",
+    "path": "page-link.html"
+   },
+   "gets": [
+    {},
+    {
+     "to": "style.css"
+    }
+   ]
+  },
+  {
+   "name": "page by absolute path",
+   "resource": {
+    "_tag": "workspace-file",
+    "threadId": "root",
+    "path": "<root>/proj/index.html"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "page outside by absolute path",
+   "resource": {
+    "_tag": "workspace-file",
+    "threadId": "root",
+    "path": "<root>/outside/page.html"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "page in a folder link",
+   "resource": {
+    "_tag": "workspace-file",
+    "threadId": "root",
+    "path": "dirlink/page.html"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "exact image",
+   "resource": {
+    "_tag": "workspace-file",
+    "threadId": "root",
+    "path": "shot.png"
+   },
+   "gets": [
+    {},
+    {
+     "headers": {
+      "range": "bytes=0-3"
+     }
+    },
+    {
+     "headers": {
+      "if-none-match": "*"
+     }
+    },
+    {
+     "to": "other.png"
+    },
+    {
+     "to": "style.css"
+    },
+    {
+     "method": "HEAD"
+    }
+   ]
+  },
+  {
+   "name": "exact pdf",
+   "resource": {
+    "_tag": "workspace-file",
+    "threadId": "root",
+    "path": "docs/report.pdf"
+   },
+   "gets": [
+    {},
+    {
+     "to": "report.pdf"
+    },
+    {
+     "to": "docs/report.pdf"
+    }
+   ]
+  },
+  {
+   "name": "exact zip",
+   "resource": {
+    "_tag": "workspace-file",
+    "threadId": "root",
+    "path": "data.zip"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "exact svg",
+   "resource": {
+    "_tag": "workspace-file",
+    "threadId": "root",
+    "path": "drawing.svg"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "workspace text",
+   "resource": {
+    "_tag": "workspace-file",
+    "threadId": "root",
+    "path": "notes.txt"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "workspace video",
+   "resource": {
+    "_tag": "workspace-file",
+    "threadId": "root",
+    "path": "clip.mp4"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "workspace up",
+   "resource": {
+    "_tag": "workspace-file",
+    "threadId": "root",
+    "path": "../outside/pic.png"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "workspace root",
+   "resource": {
+    "_tag": "workspace-file",
+    "threadId": "root",
+    "path": "."
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "workspace link out",
+   "resource": {
+    "_tag": "workspace-file",
+    "threadId": "root",
+    "path": "outside-link.png"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "workspace link inside",
+   "resource": {
+    "_tag": "workspace-file",
+    "threadId": "root",
+    "path": "inside-link.png"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "workspace link to text",
+   "resource": {
+    "_tag": "workspace-file",
+    "threadId": "root",
+    "path": "text-link.png"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "workspace secret link",
+   "resource": {
+    "_tag": "workspace-file",
+    "threadId": "root",
+    "path": "key.png"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "workspace database link",
+   "resource": {
+    "_tag": "workspace-file",
+    "threadId": "root",
+    "path": "db.png"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "workspace missing",
+   "resource": {
+    "_tag": "workspace-file",
+    "threadId": "root",
+    "path": "missing.png"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "workspace unknown thread",
+   "resource": {
+    "_tag": "workspace-file",
+    "threadId": "nobody",
+    "path": "shot.png"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "workspace in worktree",
+   "resource": {
+    "_tag": "workspace-file",
+    "threadId": "tree",
+    "path": "only-here.png"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "draft page",
+   "resource": {
+    "_tag": "draft-workspace-file",
+    "cwd": "<root>/proj",
+    "path": "index.html"
+   },
+   "gets": [
+    {},
+    {
+     "to": "style.css"
+    }
+   ]
+  },
+  {
+   "name": "draft image",
+   "resource": {
+    "_tag": "draft-workspace-file",
+    "cwd": "<root>/proj",
+    "path": "shot.png"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "draft video",
+   "resource": {
+    "_tag": "draft-workspace-file",
+    "cwd": "<root>/proj",
+    "path": "long.mp4"
+   },
+   "gets": [
+    {},
+    {
+     "headers": {
+      "range": "bytes=2-5"
+     }
+    }
+   ]
+  },
+  {
+   "name": "draft audio",
+   "resource": {
+    "_tag": "draft-workspace-file",
+    "cwd": "<root>/proj",
+    "path": "song.mp3"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "draft text",
+   "resource": {
+    "_tag": "draft-workspace-file",
+    "cwd": "<root>/proj",
+    "path": "notes.txt"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "draft download",
+   "resource": {
+    "_tag": "draft-workspace-file",
+    "cwd": "<root>/proj",
+    "path": "notes.txt",
+    "disposition": "attachment"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "draft home",
+   "resource": {
+    "_tag": "draft-workspace-file",
+    "cwd": "<root>/proj",
+    "path": "~/pic.png"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "draft absolute",
+   "resource": {
+    "_tag": "draft-workspace-file",
+    "cwd": "<root>/proj",
+    "path": "<root>/outside/pic.png"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "draft secret",
+   "resource": {
+    "_tag": "draft-workspace-file",
+    "cwd": "<root>/proj",
+    "path": "<root>/base/userdata/secrets/pic.png"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "draft of the state folder",
+   "resource": {
+    "_tag": "draft-workspace-file",
+    "cwd": "<root>/base/userdata",
+    "path": "secrets/pic.png"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "draft of the state folder, database",
+   "resource": {
+    "_tag": "draft-workspace-file",
+    "cwd": "<root>/base/userdata",
+    "path": "copy.sqlite.png"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "draft up",
+   "resource": {
+    "_tag": "draft-workspace-file",
+    "cwd": "<root>/proj",
+    "path": "../outside/pic.png"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "draft network",
+   "resource": {
+    "_tag": "draft-workspace-file",
+    "cwd": "<root>/proj",
+    "path": "//<root>/outside/pic.png"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "draft no folder",
+   "resource": {
+    "_tag": "draft-workspace-file",
+    "cwd": "<root>/absent",
+    "path": "shot.png"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "draft file as folder",
+   "resource": {
+    "_tag": "draft-workspace-file",
+    "cwd": "<root>/proj/shot.png",
+    "path": "shot.png"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "host media",
+   "resource": {
+    "_tag": "github-media",
+    "cwd": "<root>/proj",
+    "url": "https://example.com/x.png"
+   },
+   "gets": [
+    {}
+   ]
+  },
+  {
+   "name": "app icon",
+   "resource": {
+    "_tag": "native-app-icon",
+    "app": {
+     "_tag": "app-id",
+     "appId": "com.example.app"
+    }
+   },
+   "gets": [
+    {}
+   ]
+  }
+ ],
+ "steps": [
+  {
+   "url": {
+    "_tag": "workspace-file",
+    "threadId": "root",
+    "path": "index.html"
+   },
+   "as": "page"
+  },
+  {
+   "url": {
+    "_tag": "workspace-file",
+    "threadId": "root",
+    "path": "index.html"
+   },
+   "as": "again"
+  },
+  {
+   "get": "page",
+   "to": "style.css"
+  },
+  {
+   "url": {
+    "_tag": "workspace-file",
+    "threadId": "root",
+    "path": "index.html"
+   },
+   "as": "loaded"
+  },
+  {
+   "write": "proj/notes.txt",
+   "text": "another\n"
+  },
+  {
+   "url": {
+    "_tag": "workspace-file",
+    "threadId": "root",
+    "path": "index.html"
+   },
+   "as": "unrelated"
+  },
+  {
+   "write": "proj/style.css",
+   "text": "body { color: blue }\n"
+  },
+  {
+   "url": {
+    "_tag": "workspace-file",
+    "threadId": "root",
+    "path": "index.html"
+   },
+   "as": "edited"
+  },
+  {
+   "get": "page",
+   "to": "style.css"
+  },
+  {
+   "get": "page",
+   "to": "later.css"
+  },
+  {
+   "url": {
+    "_tag": "workspace-file",
+    "threadId": "root",
+    "path": "index.html"
+   },
+   "as": "asked"
+  },
+  {
+   "write": "proj/later.css",
+   "text": "p {}\n"
+  },
+  {
+   "url": {
+    "_tag": "workspace-file",
+    "threadId": "root",
+    "path": "index.html"
+   },
+   "as": "made"
+  },
+  {
+   "write": "proj/index.html",
+   "text": "<p>new</p>\n"
+  },
+  {
+   "url": {
+    "_tag": "workspace-file",
+    "threadId": "root",
+    "path": "index.html"
+   },
+   "as": "rewritten"
+  },
+  {
+   "get": "rewritten"
+  },
+  {
+   "url": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "<root>/proj/shot.png"
+   },
+   "as": "media"
+  },
+  {
+   "write": "proj/shot.png",
+   "text": "grown in place\n"
+  },
+  {
+   "get": "media"
+  },
+  {
+   "url": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "<root>/proj/shot.png"
+   },
+   "as": "grown"
+  },
+  {
+   "replace": "proj/shot.png",
+   "text": "another file\n"
+  },
+  {
+   "get": "media"
+  },
+  {
+   "get": "grown"
+  },
+  {
+   "url": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "<root>/outside/pic.png"
+   },
+   "as": "swapped"
+  },
+  {
+   "relink": "outside/pic.png",
+   "to": "../base/userdata/secrets/pic.png"
+  },
+  {
+   "get": "swapped"
+  },
+  {
+   "url": {
+    "_tag": "media-file",
+    "threadId": "root",
+    "path": "<root>/proj/SHOUT.PNG"
+   },
+   "as": "gone"
+  },
+  {
+   "remove": "proj/SHOUT.PNG"
+  },
+  {
+   "get": "gone"
+  },
+  {
+   "url": {
+    "_tag": "workspace-file",
+    "threadId": "root",
+    "path": "docs/report.pdf"
+   },
+   "as": "exact"
+  },
+  {
+   "replace": "proj/docs/report.pdf",
+   "text": "%PDF-1.4 newer\n"
+  },
+  {
+   "get": "exact"
+  },
+  {
+   "relink": "proj/docs/report.pdf",
+   "to": "../notes.txt"
+  },
+  {
+   "get": "exact"
+  },
+  {
+   "relink": "proj/docs/report.pdf",
+   "to": "../../base/userdata/secrets/pic.png"
+  },
+  {
+   "get": "exact"
+  },
+  {
+   "relink": "proj/docs/report.pdf",
+   "to": "../../outside/x.css"
+  },
+  {
+   "get": "exact"
+  },
+  {
+   "url": {
+    "_tag": "workspace-file",
+    "threadId": "root",
+    "path": "font.woff2"
+   },
+   "as": "font"
+  },
+  {
+   "relink": "proj/font.woff2",
+   "to": "../../outside/pic.png"
+  },
+  {
+   "get": "font"
+  },
+  {
+   "url": {
+    "_tag": "workspace-file",
+    "threadId": "root",
+    "path": "sub/page.htm"
+   },
+   "as": "sub"
+  },
+  {
+   "remove": "proj/sub"
+  },
+  {
+   "relink": "proj/sub",
+   "to": "../outside"
+  },
+  {
+   "get": "sub"
+  },
+  {
+   "get": "sub",
+   "to": "x.css"
+  }
+ ]
+}

@@ -122,6 +122,15 @@ impl Play {
     }
 }
 
+/// The events of a Stop that this scenario stores.
+pub fn stop_of(name: &str) -> Vec<Value> {
+    let scenarios = RECORDED["scenarios"].as_array().unwrap();
+    let scenario = scenarios.iter().find(|it| it["name"] == name).unwrap();
+    let steps = scenario["steps"].as_array().unwrap();
+    let stop = steps.iter().find_map(|step| step["store"].as_array());
+    stop.unwrap().clone()
+}
+
 async fn compare(name: &str) {
     let mut play = Play::begin(name, Arc::new(|_, _| None)).await;
     play.steps().await;

@@ -8,6 +8,7 @@ After a stop, a crash or a restart no thread looks as if it still ran, and each 
 | `lib.rs` | `Recovery`: `recover`, `prepare_for_shutdown`, `reconcile`; the feature |
 | `reconcile.rs` | what a thread's records become: runs, turns, requests, tools, sessions |
 | `continuation.rs` | which cut-off run would be carried on, and which prompt is sent again |
+| `carry_on.rs` | goes on with it |
 | `work.rs` | the background work that was lost, for the run that has to tell the agent |
 
 ## Its place in the server
@@ -17,6 +18,21 @@ reverse, so the workers and the readers of turns are done when it begins. Its ho
 carry on, shuts the sessions down, then ends the work. (`talia-sessions` shuts down again afterwards; that
 does nothing.) The branch `feat/connect-talia-recovery` has the line, and tests that kill or stop the real
 server while a command runs and a message waits.
+
+## Goes on with a cut-off run
+
+`carry_on.rs` handles `provider-runtime.continue` (`continueRestartedRun`) with a message of the server's own,
+which starts the next run. The setting is `continueThreadsAfterServerUpdate`, on by default, also per project.
+It says nothing when the user has stopped, archived, settled or snoozed the thread, sent something since, or
+has a question to answer. After three starts of the server that each ended in its stop, the turn stays cut
+off. The message has an id made from the run's, so doing it twice changes nothing. A run that failed before
+its agent took the prompt is tried again after one and three minutes (`talia-cmd-queue`, `ended.rs`).
+Afterwards the parent of a delegated task hears of a run that did not go on.
+
+Not upstream's: a turn of an imported thread is left alone while the other server may still run it
+(`ImportedWork`): until the thread has an agent session of its own here.
+
+The rules about such runs are in `talia-rules::restart`. `work.rs` still has its own copy of two of them.
 
 ## Works
 
@@ -31,8 +47,9 @@ server while a command runs and a message waits.
 
 ## Not built
 
-- Carrying a cut-off run on. `provider-runtime.continue` is stored as upstream stores it, and nobody
-  handles it.
+- `cause: "provider_exit"`: upstream also goes on when only the agent's process ended
+  (`ProviderSessionManager.ts:1688`). The handler knows the cause, nothing stores it.
+- `outputSchema` is not taken over into the run that goes on.
 - The usage-limit check of delegated tasks at the start.
 - `Summary::retired_effects` leaves out threads where only effects were cancelled. It is for the log.
 - `prepare_for_shutdown` looks at the threads of `threads_to_recover`, more than upstream's query for it

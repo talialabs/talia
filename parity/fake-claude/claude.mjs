@@ -8,6 +8,7 @@
 //   PARITY WRITE   write parity.txt in the working directory; with `PARITY
 //                  HOLD` as well, then wait to be interrupted
 //   PARITY PLAN    write a two-step to-do list
+//   PARITY LOG     run a command that prints a long log
 //   PARITY DELEGATE <task>  hand the task to a child thread with the server's
 //                  own `delegate_task`; PARITY BRANCH <task> gives the child a
 //                  worktree of its own
@@ -102,14 +103,25 @@ function nextId(prefix) {
 }
 
 const usage = { input_tokens: 2, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 8 };
-const envelope = (frame) => send({ uuid: randomUUID(), ...frame, session_id: session });
+const envelope = (frame) => send({ ...frame, session_id: session, uuid: frame.uuid ?? randomUUID() });
 
 const transcripts = join(
   process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude"),
   "projects",
   process.cwd().replaceAll(/[^a-zA-Z0-9]/g, "-"),
 );
-let lastLine = null;
+const transcript = join(transcripts, `${session}.jsonl`);
+const readTranscript = () => {
+  const lines = existsSync(transcript) ? readFileSync(transcript, "utf8").split("\n").filter(Boolean) : [];
+  return lines.map((line) => JSON.parse(line));
+};
+// A fork begins as a copy of the session it resumes, which stays as it is.
+if (args.includes("--fork-session")) {
+  const source = join(transcripts, `${flag("--resume")}.jsonl`);
+  if (existsSync(source)) copyFileSync(source, transcript);
+}
+// A resumed conversation goes on after its last line, or after the one named.
+let lastLine = flag("--resume-session-at") ?? readTranscript().findLast(({ message }) => message)?.uuid ?? null;
 function remember(type, message) {
   mkdirSync(transcripts, { recursive: true });
   const line = {
@@ -122,20 +134,20 @@ function remember(type, message) {
     uuid: (lastLine = randomUUID()),
     timestamp: new Date().toISOString(),
   };
-  appendFileSync(join(transcripts, `${session}.jsonl`), `${JSON.stringify(line)}\n`);
-  return line.uuid;
+  appendFileSync(transcript, `${JSON.stringify(line)}\n`);
 }
 const system = (subtype, fields) => envelope({ type: "system", subtype, ...fields });
 const stream = (event) => envelope({ type: "stream_event", event, parent_tool_use_id: null });
 const assistant = (id, content) => {
   const message = { model, id, type: "message", role: "assistant", content, stop_reason: null, stop_sequence: null, usage };
-  const uuid = remember("assistant", message);
-  envelope({ type: "assistant", message, parent_tool_use_id: null, uuid });
+  remember("assistant", message);
+  // A server names a point of the conversation by this id.
+  envelope({ type: "assistant", message, parent_tool_use_id: null, uuid: lastLine });
 };
 const toolResult = (toolUseId, content, isError) => {
   const message = { role: "user", content: [{ type: "tool_result", tool_use_id: toolUseId, content, is_error: isError }] };
-  const uuid = remember("user", message);
-  envelope({ type: "user", message, parent_tool_use_id: null, uuid });
+  remember("user", message);
+  envelope({ type: "user", message, parent_tool_use_id: null });
 };
 
 /** One assistant message with one block, streamed and then whole. */
@@ -232,24 +244,9 @@ async function callServer(name, input) {
   return !failed;
 }
 
-// A fork begins as a copy of the session it resumes, which stays as it is.
-if (args.includes("--fork-session")) {
-  const source = join(transcripts, `${flag("--resume")}.jsonl`);
-  if (existsSync(source)) copyFileSync(source, join(transcripts, `${session}.jsonl`));
-}
-
-function transcript() {
-  const file = join(transcripts, `${session}.jsonl`);
-  const lines = existsSync(file) ? readFileSync(file, "utf8").split("\n").filter(Boolean) : [];
-  return lines.map((line) => JSON.parse(line));
-}
-
-// A resumed session goes on after its last message, or after the one it is told.
-if (flag("--resume")) lastLine = flag("--resume-session-at") ?? transcript().findLast(({ uuid }) => uuid)?.uuid ?? null;
-
 /** Every `The password is <word>` this agent was told: in its conversation up to now, or in this prompt. */
 function recalled(prompt) {
-  const lines = new Map(transcript().map((line) => [line.uuid, line]));
+  const lines = new Map(readTranscript().map((line) => [line.uuid, line]));
   const told = [];
   for (let line = lines.get(lastLine); line; line = lines.get(line.parentUuid)) {
     if (line.type === "user") told.unshift(line);
@@ -311,7 +308,7 @@ async function turn(prompt) {
   // A result quotes the task, which may hold a word of its own.
   const result = /^Delegated task .*\[(\w+)\][^\n]*:\n([\s\S]*)/m.exec(prompt);
   const delegated = /PARITY (DELEGATE|BRANCH) ([\s\S]*)/.exec(prompt);
-  const word = /PARITY (HOLD|TOOL|WRITE|PLAN|RECALL|COMPACT)\b/.exec(prompt)?.[1];
+  const word = /PARITY (HOLD|TOOL|WRITE|PLAN|RECALL|LOG|COMPACT)\b/.exec(prompt)?.[1];
   if (prompt.trim() === "/compact") {
     await compact("manual");
     const message = { role: "user", content: "<local-command-stdout>Compacted </local-command-stdout>" };
@@ -378,6 +375,15 @@ async function turn(prompt) {
     }
     await text("Wrote parity.txt.");
     await finish("Wrote parity.txt.");
+  } else if (word === "LOG") {
+    const id = nextId("toolu");
+    const input = { command: "cat build.log", description: "Show the log" };
+    await say({ type: "tool_use", id, name: "Bash", input }, [{ type: "input_json_delta", partial_json: JSON.stringify(input) }], "tool_use");
+    const lines = Array.from({ length: 200 }, (_, n) => `step ${n} of an invented build: widget ${(n * 7919) % 1000} polished`);
+    toolResult(id, lines.join("\n"), false);
+    await beat();
+    await text("Read the log.");
+    await finish("Read the log.");
   } else if (word === "PLAN") {
     const id = nextId("toolu");
     const input = {
@@ -397,8 +403,18 @@ async function turn(prompt) {
   }
 }
 
-function control(frame) {
+/** What `startClaude` of a scenario wants of the next start. */
+const start = () => {
+  const file = `${process.env.PARITY_CLAUDE_LOG}.start`;
+  return existsSync(file) ? readFileSync(file, "utf8") : null;
+};
+
+async function control(frame) {
   const { subtype } = frame.request;
+  if (subtype === "mcp_set_servers" && start() === "hangs") {
+    log({ hangs: true });
+    while (start() === "hangs") await delay(20);
+  }
   let response = {};
   if (subtype === "initialize") {
     stopHooks = (frame.request.hooks?.Stop ?? []).flatMap((matcher) => matcher.hookCallbackIds ?? []);
@@ -440,11 +456,16 @@ function control(frame) {
   }
 }
 
+const ofThread = process.argv.some((word) => /^--(session-id|resume)\b/.test(word));
+if (ofThread && start() === "dies") {
+  console.error("Something is wrong with this machine");
+  process.exit(3);
+}
 // Turns run one after another; control traffic is answered at any time.
 let turns = Promise.resolve();
 for await (const line of createInterface({ input: process.stdin })) {
   const frame = JSON.parse(line);
-  if (frame.type === "control_request") control(frame);
+  if (frame.type === "control_request") void control(frame);
   else if (frame.type === "control_response") {
     pending.get(frame.response.request_id)?.(frame.response);
     pending.delete(frame.response.request_id);

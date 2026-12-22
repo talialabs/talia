@@ -39,6 +39,7 @@ talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel", features = ["testing"] }
 talia-log = { path = "../talia-log" }
 talia-reads = { path = "../talia-reads" }
+talia-recovery = { path = "../talia-recovery" }
 talia-shell = { path = "../talia-shell" }
 talia-store = { path = "../talia-store" }
 serde_json.workspace = true

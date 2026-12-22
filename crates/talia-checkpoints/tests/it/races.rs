@@ -14,7 +14,7 @@ use talia_contracts::stored;
 use talia_kernel::testing::{FakeReads, FakeSink, id};
 use talia_kernel::{
     BaselineInput, Cause, CheckpointScopes, Decide, DelegationHooks, DispatchError, Dispatcher,
-    EffectTable, Env, EventSink, Reads,
+    EffectTable, Env, EventSink, MissedEnd, Reads,
 };
 use talia_model::*;
 
@@ -181,8 +181,18 @@ struct Parent(Mutex<Vec<(ThreadId, RunId)>>);
 #[async_trait]
 impl DelegationHooks for Parent {
     async fn child_run_ended(&self, child: &ThreadId, run: &Run) -> Result<(), DispatchError> {
+        unreachable!("the queue tells of {child} {}", run.id)
+    }
+    async fn recover(
+        &self,
+        thread_id: &ThreadId,
+        missed: MissedEnd<'_>,
+    ) -> Result<(), DispatchError> {
+        let MissedEnd::Run(run_id) = missed else {
+            panic!("{missed:?}")
+        };
         let mut told = self.0.lock().unwrap();
-        told.push((child.clone(), run.id.clone()));
+        told.push((thread_id.clone(), run_id.clone()));
         Ok(())
     }
     async fn parent_stopped(
@@ -195,16 +205,16 @@ impl DelegationHooks for Parent {
 }
 
 #[tokio::test]
-async fn the_parent_of_a_task_is_told_even_when_the_capture_was_done_before() {
+async fn a_delegated_task_is_recovered_even_when_the_capture_was_done_before() {
     let place = Place::with_commit();
     let mut server = server(&place);
     let parent = Arc::new(Parent::default());
     server.delegation = Want::ready(parent.clone() as _);
     server.capture("run:1", SCOPE).await.unwrap();
-    assert!(parent.0.lock().unwrap().is_empty(), "it has no parent");
+    // The run may be a wake, whose thread has no parent.
+    assert_eq!(std::mem::take(&mut *parent.0.lock().unwrap()).len(), 1);
     {
         let mut records = server.stored.0.lock().unwrap();
-        records.thread.lineage.parent_thread_id = Some(id("thread:parent"));
         records.runs[0].checkpoint_id = Some(id("checkpoint:done"));
     }
     server.capture("run:1", SCOPE).await.unwrap();
