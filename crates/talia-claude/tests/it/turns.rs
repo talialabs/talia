@@ -460,7 +460,7 @@ impl Copy {
         said.insert("applied".to_owned(), json!(applied));
         let file = format!("{}.jsonl", prepared.native_thread_id);
         let text = std::fs::read_to_string(session.transcripts().join(file)).unwrap();
-        let rows = text.lines().map(|row| serde_json::from_str(row).unwrap());
+        let rows = text.lines().map(|row| serde_json::from_str::<Value>(row).unwrap());
         said.insert("rows".to_owned(), rows.collect());
         // A session that opens later resumes what the copy was applied to.
         if let Some(applied) = applied {
@@ -730,6 +730,35 @@ echo bye > ../bye
 
 /// A message that waits behind a turn is looked at with the skills the turn
 /// began with.
+/// Off means off: with `backgroundCompactionEnabled` false, as it is unless a
+/// person turns it on, a turn starts one CLI and asks it nothing about
+/// compaction, however far the context has grown.
+#[tokio::test]
+async fn with_compaction_in_the_background_off_nothing_more_happens() {
+    let cases: Vec<Value> = serde_json::from_str(include_str!("../fixtures/turns.json")).unwrap();
+    let case = cases.iter().find(|case| case["name"] == "text").unwrap();
+    let temp = tempfile::tempdir().unwrap();
+    let scripts = Scripts::default();
+    scripts.push(script(&case["runs"][0], &case["play"][0]));
+    let mut session = Session::open(temp.path(), Setup::default(), scripts.clone()).await;
+    session.start(&json!({"text": "Hello"})).await;
+    session.terminal().await;
+    session.rest().await;
+    let thread = session.thread.clone();
+    let native = session.native_thread();
+    assert_eq!(session.runtime.compaction_threshold(&native).await, None);
+    assert_eq!(session.thread, thread);
+    assert_eq!(scripts.played.commands().len(), 1);
+    let asked: Vec<String> = scripts
+        .played
+        .lines()
+        .iter()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .filter_map(|line| line["request"]["subtype"].as_str().map(str::to_owned))
+        .collect();
+    assert_eq!(asked, ["initialize"]);
+}
+
 #[tokio::test]
 async fn a_message_with_a_skill_needs_a_turn_of_its_own() {
     let temp = tempfile::tempdir().unwrap();
