@@ -231,6 +231,10 @@ impl SessionRuntime for ClaudeSession {
         session
     }
 
+    fn model_context_window(&self, selection: &ModelSelection) -> Option<u64> {
+        self.0.lock().events.context_window(selection)
+    }
+
     fn features(&self) -> SessionFeatures {
         SessionFeatures {
             resume_turn: true,

@@ -111,6 +111,10 @@ impl ProviderSnapshots for Snapshots {
         (self.0)().account_changed(instance.as_str()).await;
     }
 
+    async fn refresh_usage(&self, instance: &ProviderInstanceId) {
+        (self.0)().refresh_limits(Some(instance.as_str())).await;
+    }
+
     fn restate(&self, instance: &ProviderInstanceId) {
         (self.0)().restate(instance.as_str());
     }

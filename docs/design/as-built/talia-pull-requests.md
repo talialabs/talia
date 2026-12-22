@@ -6,8 +6,8 @@ checkout's pull requests and pages that read and change labels.
 
 ## What exists
 
-- All `pullRequests.*` methods of the web app. Two are stubs: there is no review guide and none
-  is generated. `POST /api/pull-requests/diff` is the diff.
+- All `pullRequests.*` methods of the web app. `POST /api/pull-requests/diff` is the diff.
+- Review guides (`guides/`), below.
 - The page's parts: list, filter and mention names, detail, conversation and the rest of a
   thread, diff and the lines around a hunk, checks, hover preview, line counts by kind of file,
   files ticked as viewed, stacks, artifacts, merging and the other actions, comments, reviews,
@@ -82,6 +82,14 @@ between two pieces of it; the whole has no limit. Proof:
 `tests/upstream/media.mjs` records upstream's requests and `media_tests.rs`
 compares talia's, the `authorization` header included. **Not tried against
 GitHub itself.**
+
+## Review guides (`guides/`)
+
+`reviewGuide` and `generateReviewGuide`; the page asks every few seconds while one is written, nothing is pushed. One run per pull request and head commit, held in memory; a finished guide is in `pull_request_review_guides`. A run reads the pull request, fetches its head into a private ref, checks it out in a scratch worktree (0700) and has Claude or Codex read it (`talia-launch` chooses which and limits it). `shape.rs` cuts the answer to upstream's limits. The worktree and the refs are removed however the run ends; a stopping server ends the git call in hand and cleans up before it goes.
+
+Proof: `tests/upstream/guide.mjs` (the prompt and the shaping) and `guide_service.mjs` (upstream's service over the same commits), and `investigations` in `talia-launch/tests/title.json` (how Claude is started and what it may not do). To review: what deletes is `guides/checkout.rs`, what gives access is `talia-launch/src/title/claude.rs`.
+
+Missing: a provider that is still being installed is not waited for (upstream's installation gate). Codex reads it in its `read-only` sandbox with upstream's time limit, which no test holds against upstream, and no real agent has written a guide.
 
 ## Missing, against `PullRequestService.ts`
 

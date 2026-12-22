@@ -25,7 +25,10 @@ command goes through (`ThreadMessageIntake.dispatchCommand`). It needs
   larger cap to a connection that has such a route.
 - The background image of a published theme.
 - `POST /api/observability/v1/traces`, the app's browser traces (`traces.rs`):
-  taken and dropped, but only from a session that may operate, as upstream asks.
+  only from a session that may operate, plain, gzip or deflate, answered as
+  upstream's route answers. The batch reaches `arrived`, which drops it: a trace
+  file and a collector are missing. What is sent is bounded to 4 MiB, which
+  upstream does not do.
 - Asset URLs for `media-file`, `workspace-file` and `draft-workspace-file`
   (what may be served is `talia-files`' `assets.rs`; signing and the answer are
   here), images in tool output, and upstream's headers, sandbox policies,

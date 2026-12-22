@@ -70,6 +70,9 @@ pub struct Limits {
     pub reset_credits: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unavailable: Option<Unavailable>,
+    /// Where else the account's usage can be seen, as `{label, url}`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub external_usage: Option<Value>,
     /// The person has not let talia read the account's usage.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub needs_usage_access: Option<bool>,
@@ -116,6 +119,7 @@ fn unavailable(checked_at: &str, reason: Reason) -> Limits {
             reason,
             message: None,
         }),
+        external_usage: None,
         needs_usage_access: None,
     }
 }
@@ -306,6 +310,7 @@ pub fn response_limits(response: &Value, checked_at: &str) -> (Limits, Option<St
             && extra["monthly_limit"].as_f64() == Some(0.0))
         .then_some(true),
         unavailable: None,
+        external_usage: None,
         needs_usage_access: None,
     };
     (limits, overage_included)
@@ -377,6 +382,7 @@ impl Published {
                         zero_spend_cap: None,
                         credential_fingerprint: None,
                         reset_credits: None,
+                        external_usage: None,
                         unavailable: None,
                         needs_usage_access: None,
                     },
@@ -462,6 +468,7 @@ impl Published {
             credential_fingerprint: None,
             reset_credits,
             unavailable,
+            external_usage: None,
             needs_usage_access: None,
         });
         self.reports += 1;

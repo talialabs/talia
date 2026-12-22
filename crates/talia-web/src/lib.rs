@@ -202,7 +202,7 @@ impl Web {
             return reply::preflight();
         }
         if parts.method == Method::POST && parts.uri.path() == traces::PATH {
-            return traces::receive(self.auth.get(), &parts).await;
+            return traces::receive(self.auth.get(), &parts, body).await;
         }
         let reply = self.route(&parts, body).await;
         reply.send(&parts.method, &parts.headers, &self.kept).await
