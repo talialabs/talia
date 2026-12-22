@@ -30,9 +30,13 @@ talia-auth = { path = "../talia-auth" }
 talia-contracts-rpc = { path = "../talia-contracts-rpc" }
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
+talia-model = { path = "../talia-model" }
 talia-prims = { path = "../talia-prims" }
+talia-schema = { path = "../talia-schema" }
 talia-settings = { path = "../talia-settings" }
 talia-store = { path = "../talia-store" }
+talia-thread-stream = { path = "../talia-thread-stream" }
+talia-timeline = { path = "../talia-timeline" }
 thiserror.workspace = true
 tokio.workspace = true
 tokio-util.workspace = true

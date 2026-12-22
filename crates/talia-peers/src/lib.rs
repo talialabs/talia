@@ -10,6 +10,7 @@
 mod accept;
 mod feature;
 mod links;
+mod threads;
 mod transport;
 
 pub use feature::PeersFeature;

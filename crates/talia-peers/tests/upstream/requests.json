@@ -1446,6 +1446,60 @@
   }
  },
  {
+  "step": "a thread without a token",
+  "method": "GET",
+  "path": "/api/links/thread/stream?thread=x"
+ },
+ {
+  "step": "a thread from a page",
+  "method": "GET",
+  "path": "/api/links/thread/stream?thread=x",
+  "headers": {
+   "authorization": "Bearer {{reader}}",
+   "origin": "{{origin}}"
+  }
+ },
+ {
+  "step": "no thread",
+  "method": "GET",
+  "path": "/api/links/thread/stream",
+  "headers": {
+   "authorization": "Bearer {{reader}}"
+  }
+ },
+ {
+  "step": "an unknown thread",
+  "method": "GET",
+  "path": "/api/links/thread/stream?thread=x",
+  "headers": {
+   "authorization": "Bearer {{reader}}"
+  }
+ },
+ {
+  "step": "an unknown thread's history",
+  "method": "GET",
+  "path": "/api/links/thread/history?thread=x",
+  "headers": {
+   "authorization": "Bearer {{reader}}"
+  }
+ },
+ {
+  "step": "an unknown thread's item",
+  "method": "GET",
+  "path": "/api/links/thread/item?thread=x",
+  "headers": {
+   "authorization": "Bearer {{reader}}"
+  }
+ },
+ {
+  "step": "no thread's item",
+  "method": "GET",
+  "path": "/api/links/thread/item?thread=",
+  "headers": {
+   "authorization": "Bearer {{reader}}"
+  }
+ },
+ {
   "step": "revoke nothing",
   "path": "/oauth/mcp/revoke",
   "form": {}

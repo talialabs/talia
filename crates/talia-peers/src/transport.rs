@@ -7,7 +7,7 @@ use std::sync::{Arc, OnceLock};
 
 use http_body_util::{BodyExt as _, Full};
 use hyper::body::{Bytes, Incoming};
-use hyper::header::{ACCEPT, CONTENT_TYPE, HeaderMap, HeaderValue, USER_AGENT};
+use hyper::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderValue, USER_AGENT};
 use hyper::{Method, Request, Response, Uri};
 use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
 use hyper_util::client::legacy::Client;
@@ -32,7 +32,6 @@ pub(crate) enum Unanswered {
 
 pub(crate) struct Reply {
     pub status: u16,
-    pub headers: HeaderMap,
     pub body: Vec<u8>,
 }
 
@@ -46,6 +45,13 @@ pub(crate) enum Body {
     None,
     Json(Value),
     Form(Vec<(&'static str, String)>),
+}
+
+/// The header a link's token goes in, kept out of any `Debug`.
+pub(crate) fn bearer(token: &str) -> Option<HeaderMap> {
+    let mut value = HeaderValue::from_str(&format!("Bearer {token}")).ok()?;
+    value.set_sensitive(true);
+    Some(HeaderMap::from_iter([(AUTHORIZATION, value)]))
 }
 
 /// Reading the system's certificates takes a moment, so the pool is made at
@@ -141,7 +147,7 @@ pub(crate) async fn read(response: Response<Incoming>) -> Result<Reply, Unanswer
     }
     Ok(Reply {
         status: parts.status.as_u16(),
-        headers: parts.headers,
+
         body,
     })
 }

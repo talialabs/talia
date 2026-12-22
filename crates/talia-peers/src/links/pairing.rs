@@ -1,7 +1,6 @@
 //! Asks a linked environment for a pairing code: for a client of this one, or
 //! to link another environment there. Upstream: `PeerClientPairing.ts` 154-259.
 
-use hyper::header::{AUTHORIZATION, HeaderMap, HeaderValue};
 use hyper::{Method, StatusCode};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -14,7 +13,7 @@ use talia_contracts_rpc::{
 };
 
 use super::{Failure, PeerLinks, Reason, expired, probe_timeout};
-use crate::transport::Body;
+use crate::transport::{Body, bearer};
 
 /// Whom the code is for.
 pub(crate) enum For {
@@ -76,12 +75,9 @@ impl PeerLinks {
                 "scopes": [], "clientLabel": client_label, "link": { "access": access },
             }),
         };
-        let mut headers = HeaderMap::new();
-        let Ok(mut bearer) = HeaderValue::from_str(&format!("Bearer {}", peer.token)) else {
+        let Some(headers) = bearer(&peer.token) else {
             return Ok(unsupported(&peer.link, Why::Refused));
         };
-        bearer.set_sensitive(true);
-        headers.insert(AUTHORIZATION, bearer);
         let url = format!("{}/api/peer-link/client-pairing", peer.url);
         let transport = self.transport();
         let asked = transport.send(Method::POST, &url, headers, Body::Json(request));

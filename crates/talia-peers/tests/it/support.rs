@@ -1,6 +1,5 @@
 use std::path::PathBuf;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
@@ -22,38 +21,72 @@ use talia_app::{
     RpcError, RpcRequest, RpcSink, ServerOptions, SinkClosed, assemble,
 };
 use talia_auth::{AuthFeature, StartupPairing};
-use talia_kernel::Env;
+use talia_kernel::{
+    CommandCommit, CommandReceipt, Committed, Env, EventSink, EventStream, RejectedCommand,
+    SinkError, Subscription, Write, Written,
+};
+use talia_model::{CommandId, ThreadId};
 use talia_peers::PeersFeature;
 use talia_prims::{Clock, Random, SystemRandom, Uuids};
 use talia_store::{StateDir, Store};
+use talia_thread_stream::ThreadStreamFeature;
 use tokio::net::TcpListener;
+use tokio::sync::{mpsc, watch};
 use tokio_util::sync::CancellationToken;
 
 pub const DAY: i64 = 86_400_000;
 
-/// Stands still. A short pause is over at once; what waits longer is a limit,
-/// which nothing here reaches.
-pub struct Still(AtomicI64);
+/// Moves when a test says so. A pause of up to a second is over at once.
+pub struct Still(watch::Sender<i64>);
 
 impl Still {
     pub fn pass(&self, millis: i64) {
-        self.0.fetch_add(millis, Ordering::Relaxed);
+        self.0.send_modify(|now| *now += millis);
     }
 }
 
 impl Clock for Still {
     fn now_millis(&self) -> i64 {
-        self.0.load(Ordering::Relaxed)
+        *self.0.borrow()
     }
     fn monotonic(&self) -> Duration {
         Duration::from_millis(u64::try_from(self.now_millis()).unwrap())
     }
     fn sleep(&self, duration: Duration) -> Pin<Box<dyn Future<Output = ()> + Send>> {
         if duration <= Duration::from_secs(1) {
-            Box::pin(std::future::ready(()))
-        } else {
-            Box::pin(std::future::pending())
+            return Box::pin(std::future::ready(()));
         }
+        let end = self.now_millis() + i64::try_from(duration.as_millis()).unwrap();
+        let mut now = self.0.subscribe();
+        Box::pin(async move {
+            // The clock outlives whoever waits for it.
+            let _ = now.wait_for(|now| *now >= end).await;
+        })
+    }
+}
+
+/// The threads of these servers do not go on.
+struct NoEvents;
+
+#[async_trait]
+impl EventSink for NoEvents {
+    async fn commit_command(&self, _: CommandCommit) -> Result<Committed, SinkError> {
+        unreachable!()
+    }
+    async fn commit_rejected(&self, _: RejectedCommand) -> Result<CommandReceipt, SinkError> {
+        unreachable!()
+    }
+    async fn write(&self, _: Write) -> Result<Written, SinkError> {
+        unreachable!()
+    }
+    async fn receipt(&self, _: &CommandId) -> Result<Option<CommandReceipt>, SinkError> {
+        unreachable!()
+    }
+    async fn latest_sequence(&self, _: Option<&ThreadId>) -> Result<i64, SinkError> {
+        unreachable!()
+    }
+    fn subscribe(&self, _: Subscription) -> EventStream {
+        Box::pin(futures_util::stream::pending())
     }
 }
 
@@ -98,6 +131,7 @@ impl Feature for Surroundings {
         app.provides(Arc::new(self.store.clone()));
         app.provides(Arc::new(self.env.clone()));
         app.provides(Arc::new(self.options.clone()));
+        app.provides::<dyn EventSink>(Arc::new(NoEvents));
         *self.found.lock().unwrap() = Some(Found {
             pairing: app.needs(),
             environment: app.needs(),
@@ -165,6 +199,14 @@ async fn record(State(exchanges): State<Exchanges>, request: Request, next: Next
         },
     };
     let response = next.run(Request::from_parts(parts, Body::from(body))).await;
+    if response
+        .headers()
+        .get("content-type")
+        .is_some_and(|kind| kind == "text/event-stream")
+    {
+        // It does not end by itself, and is not looked at.
+        return response;
+    }
     let (parts, body) = response.into_parts();
     let body = body.collect().await.unwrap().to_bytes();
     exchange.answer = Answer {
@@ -197,16 +239,24 @@ impl Drop for Side {
     }
 }
 
-/// Takes the first items of a stream and ends it.
-struct First(Vec<Value>, CancellationToken);
+/// Gives the items of a stream away.
+struct Items(mpsc::UnboundedSender<Value>);
 
 #[async_trait]
-impl RpcSink for First {
-    async fn send(&mut self, mut items: Vec<Value>) -> Result<(), SinkClosed> {
-        self.0.append(&mut items);
-        self.1.cancel();
+impl RpcSink for Items {
+    async fn send(&mut self, items: Vec<Value>) -> Result<(), SinkClosed> {
+        for item in items {
+            self.0.send(item).map_err(|_| SinkClosed)?;
+        }
         Ok(())
     }
+}
+
+/// A stream a client listens to. Dropping it ends it.
+pub struct Listening {
+    pub items: mpsc::UnboundedReceiver<Value>,
+    pub end: tokio::task::JoinHandle<Result<(), RpcError>>,
+    _guard: tokio_util::sync::DropGuard,
 }
 
 /// One request by nobody in particular.
@@ -234,7 +284,7 @@ pub async fn ask(
 impl Side {
     pub async fn start(name: &'static str) -> Self {
         let dir = Arc::new(tempfile::tempdir().unwrap());
-        let clock = Arc::new(Still(AtomicI64::new(1_767_323_045_678)));
+        let clock = Arc::new(Still(watch::Sender::new(1_767_323_045_678)));
         let (mut side, pairing) = Self::with(name, 0, clock, dir).await;
         let url = pairing.pairing_url("http://localhost:1").await.unwrap();
         let code = url.split_once("#token=").unwrap().1;
@@ -285,6 +335,7 @@ impl Side {
         let app = assemble(&[
             &AuthFeature::new(Arc::clone(&random)),
             &PeersFeature::new(Arc::clone(&random)),
+            &ThreadStreamFeature,
             &Surroundings {
                 name: name.to_owned(),
                 store: store.clone(),
@@ -397,11 +448,21 @@ impl Side {
         }
     }
 
-    pub async fn first_of(&self, method: &str) -> Value {
-        let request = RpcRequest::local(method, json!({}));
-        let mut sink = First(Vec::new(), request.cancelled.clone());
-        let _ = self.app.rpc.stream(request, &mut sink).await;
-        sink.0.swap_remove(0)
+    pub fn listen(&self, method: &str, payload: Value) -> Listening {
+        let request = RpcRequest::local(method, payload);
+        let guard = request.cancelled.clone().drop_guard();
+        let (sender, items) = mpsc::unbounded_channel();
+        let rpc = self.app.rpc.clone();
+        let end = tokio::spawn(async move { rpc.stream(request, &mut Items(sender)).await });
+        Listening {
+            items,
+            end,
+            _guard: guard,
+        }
+    }
+
+    pub async fn first_of(&self, method: &str, payload: Value) -> Value {
+        self.listen(method, payload).items.recv().await.unwrap()
     }
 
     /// Links to `other` with full access.

@@ -603,6 +603,55 @@
   "body": "{\"redirectTo\":\"http://127.0.0.1/t3code-peer-link?code=<grant>&state=s&iss=http%3A%2F%2F127.0.0.1%3A<port>\"}"
  },
  {
+  "step": "a thread without a token",
+  "status": 401,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"error\":\"unauthorized\"}"
+ },
+ {
+  "step": "a thread from a page",
+  "status": 403,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"error\":\"origin_not_allowed\"}"
+ },
+ {
+  "step": "no thread",
+  "status": 400,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"error\":\"invalid_request\"}"
+ },
+ {
+  "step": "an unknown thread",
+  "status": 404,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"error\":\"thread_not_found\"}"
+ },
+ {
+  "step": "an unknown thread's history",
+  "status": 404,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"error\":\"thread_not_found\"}"
+ },
+ {
+  "step": "an unknown thread's item",
+  "status": 404,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"error\":\"thread_not_found\"}"
+ },
+ {
+  "step": "no thread's item",
+  "status": 400,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"error\":\"invalid_request\"}"
+ },
+ {
   "step": "revoke nothing",
   "status": 200,
   "cache": "no-store",

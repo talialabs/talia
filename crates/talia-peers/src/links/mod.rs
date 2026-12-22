@@ -630,7 +630,6 @@ impl PeerLinks {
     }
 
     /// Notes how a call went, for the list.
-    #[allow(dead_code, reason = "the calls over a link come with the next slice")]
     pub(crate) async fn record_outcome(&self, environment: &str, error: Option<&str>) {
         let (id, error, now) = (environment.to_owned(), error.map(str::to_owned), self.now());
         self.record(move |conn| rows::set_outcome(conn, &id, error.as_deref(), now))
@@ -638,7 +637,6 @@ impl PeerLinks {
     }
 
     /// Notes that the other environment keeps the link for longer.
-    #[allow(dead_code, reason = "the calls over a link come with the next slice")]
     pub(crate) async fn record_expiry(&self, environment: &str, until: DateTimeUtc) {
         let id = environment.to_owned();
         self.record(move |conn| rows::set_expiry(conn, &id, until))

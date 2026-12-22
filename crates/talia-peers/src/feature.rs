@@ -17,6 +17,8 @@ use talia_store::Store;
 use crate::accept::{self, Accept};
 use crate::links::For;
 use crate::links::{Failure, Inner, PeerLinks};
+use crate::threads::relay::Relay;
+use crate::threads::serve::Serve;
 use crate::transport::{Transport, encoded};
 
 /// `peerLinks.*`, the routes of the sign-in of a link, and what a linked
@@ -114,6 +116,21 @@ fn methods(app: &mut Registry, links: &PeerLinks) {
     });
 }
 
+fn threads(app: &mut Registry, links: &PeerLinks) {
+    let peers = links.clone();
+    app.unary("peerLinks.threadHistoryPage", move |request: RpcRequest| {
+        let peers = peers.clone();
+        async move { peers.thread_history(&request.payload).await }
+    });
+    let peers = links.clone();
+    app.unary("peerLinks.threadItem", move |request: RpcRequest| {
+        let peers = peers.clone();
+        async move { peers.thread_item(&request.payload).await }
+    });
+    app.stream("peerLinks.subscribeThread", Relay(links.clone()));
+    Serve::add_routes(app);
+}
+
 impl Feature for PeersFeature {
     fn name(&self) -> &'static str {
         "peers"
@@ -133,6 +150,7 @@ impl Feature for PeersFeature {
         });
         app.provides(Arc::new(links.clone()));
         methods(app, &links);
+        threads(app, &links);
 
         let sessions = app.needs::<dyn LinkSessions>();
         let accept = Arc::new(Accept::new(env, sessions, Arc::clone(&self.random)));

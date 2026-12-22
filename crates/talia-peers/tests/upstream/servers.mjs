@@ -13,6 +13,8 @@ import { UPSTREAM } from "../../../../parity/lib/upstream.mjs";
 const { openClient } = await import("../../../../parity/lib/run/client.mjs");
 
 const root = path.resolve(import.meta.dirname, "../../../..");
+/** What the scripted agent runs as. */
+export const MODEL = { instanceId: "claudeAgent", model: "claude-sonnet-4-6" };
 const LINES = {
   upstream:
     "exec node {upstream}/apps/server/src/bin.ts serve --port {port} --host 127.0.0.1 --base-dir {base_dir} {project}",
@@ -20,8 +22,9 @@ const LINES = {
 };
 
 /** A server with its sandbox, a signed-in client and plain requests. */
-export async function start(kind, dir, name, settings = {}) {
+export async function start(kind, dir, name, settings = {}, env = {}) {
   const sandbox = createSandbox(dir, name);
+  Object.assign(sandbox.env, env);
   const { readFileSync, writeFileSync } = await import("node:fs");
   const file = path.join(sandbox.base, "userdata/settings.json");
   const before = JSON.parse(readFileSync(file, "utf8"));
@@ -67,8 +70,53 @@ export async function start(kind, dir, name, settings = {}) {
     if (exit._tag === "Success") return exit.value ?? null;
     return { failed: exit.cause };
   };
+  let made = 0;
+  const id = (what) => `${name}-${what}-${(made += 1)}`;
+  /** Until the turn of a message is over, with its checkpoint and what else follows. */
+  const over = async (watch, messageId) => {
+    const mine = ({ event }) => event?.type === "run.updated" && event.payload.userMessageId === messageId;
+    const ends = (item) => mine(item) && /completed|failed|cancelled/.test(item.event.payload.status);
+    await watch.waitFor((items) => items.some(ends), 60_000);
+    if (!watch.items.some(ends)) throw new Error(`${name}: the turn of ${messageId} did not end`);
+    await watch.close({ quietMs: 700 });
+  };
+  /** A thread of the scripted agent, once its first turn is over. */
+  side.launch = async (text, more = {}) => {
+    const projectId = (side.projectId ??= id("project"));
+    if (made === 1) {
+      const project = { type: "project.create", commandId: id("command"), projectId, title: "Project", workspaceRoot: sandbox.project };
+      await side.call("projects.mutate", project);
+    }
+    const threadId = id("thread");
+    const messageId = id("message");
+    await side.call("orchestration.launchThread", {
+      commandId: id("command"), creationSource: "web", threadId, projectId, title: "Say hello", modelSelection: MODEL,
+      runtimeMode: "full-access", interactionMode: "default", workspaceStrategy: { type: "root" },
+      initialMessage: { messageId, text, attachments: [] }, ...more,
+    });
+    const watch = await side.client.subscribe("orchestration.subscribeThread", { threadId, afterSequence: 0 });
+    await over(watch, messageId);
+    return threadId;
+  };
+  /** One more turn, until it is over. */
+  side.say = async (threadId, text) => {
+    const watch = await side.client.subscribe("orchestration.subscribeThread", { threadId });
+    await watch.waitFor((items) => items.length > 0);
+    const messageId = id("message");
+    await side.call("orchestration.dispatchCommand", {
+      type: "message.dispatch", commandId: id("command"), createdBy: "user", creationSource: "web", threadId,
+      messageId, text, attachments: [], deliveryIntent: "auto", dispatchMode: { type: "start_immediately" },
+    });
+    await over(watch, messageId);
+  };
   await side.up();
   return side;
+}
+
+/** `a` links to `b`. */
+export async function linkTo(a, b, access) {
+  const { body } = await b.post("/api/auth/pairing-token", { access, purpose: "peer-link" });
+  return a.call("peerLinks.link", { url: b.origin, access, pairingCode: body.credential });
 }
 
 /**

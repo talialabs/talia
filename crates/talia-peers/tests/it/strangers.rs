@@ -125,7 +125,10 @@ async fn linking_again_ends_the_session_it_replaces() {
     let (a, b) = (Side::start("left").await, Side::start("right").await);
     a.link(&b).await;
     a.link(&b).await;
-    assert_eq!(sessions(&b.first_of("subscribeAuthAccess").await), 1);
+    assert_eq!(
+        sessions(&b.first_of("subscribeAuthAccess", json!({})).await),
+        1
+    );
     let files = std::fs::read_dir(a.secrets()).unwrap();
     let names = files.map(|file| file.unwrap().file_name().into_string().unwrap());
     assert_eq!(

@@ -184,7 +184,7 @@ async fn links_as_two_upstream_servers_do() {
     let check = &mut |step: &str, answer: Value| steps.check(step, &answer);
     check("list", a.call("peerLinks.list", json!({})).await);
     check("names", a.call("peerLinks.names", json!({})).await);
-    let clients = b.first_of("subscribeAuthAccess").await;
+    let clients = b.first_of("subscribeAuthAccess", json!({})).await;
     let clients: Value = clients["payload"]["clientSessions"]
         .as_array()
         .unwrap()
