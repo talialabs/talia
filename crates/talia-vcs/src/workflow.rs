@@ -101,6 +101,19 @@ impl Workflow {
         }
     }
 
+    /// Whether the branch's pull request was merged, and if so, with exactly the
+    /// commit that is checked out.
+    pub(crate) async fn merged_pull_request(
+        &self,
+        cwd: &str,
+        details: &RemoteStatusDetails,
+    ) -> Option<bool> {
+        let lookup = self.pull_requests.get()?;
+        let found = pull_request_of(lookup.as_ref(), cwd, details, true).await;
+        let state = found.pr.as_ref().map(|pr| &pr["state"]);
+        (found.shipped || state.is_some_and(|state| state == "merged")).then_some(found.shipped)
+    }
+
     /// The pull request as it is now, asking again if there was none: a run may
     /// just have opened it. `None` when nothing looks pull requests up.
     pub(crate) async fn pull_request_after_run(

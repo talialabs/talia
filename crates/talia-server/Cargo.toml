@@ -60,6 +60,7 @@ talia-kernel = { path = "../talia-kernel" }
 talia-launch = { path = "../talia-launch" }
 talia-log = { path = "../talia-log" }
 talia-mcp = { path = "../talia-mcp" }
+talia-memory = { path = "../talia-memory" }
 talia-placeholders = { path = "../talia-placeholders" }
 talia-prims = { path = "../talia-prims" }
 talia-projects = { path = "../talia-projects" }
@@ -75,6 +76,7 @@ talia-search = { path = "../talia-search" }
 talia-session-effects = { path = "../talia-session-effects" }
 talia-sessions = { path = "../talia-sessions" }
 talia-settlement = { path = "../talia-settlement" }
+talia-storage = { path = "../talia-storage" }
 talia-settings = { path = "../talia-settings" }
 talia-shell = { path = "../talia-shell" }
 talia-store = { path = "../talia-store" }

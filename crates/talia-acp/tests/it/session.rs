@@ -1,0 +1,543 @@
+//! The session against a scripted agent.
+
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use serde_json::{Value, json};
+use talia_acp::testing::{
+    Agent, Plain, Reply, Session, open_input, settle, soon, stored_thread, usual,
+};
+use talia_model::*;
+use talia_provider::{
+    AdapterEvent, EnsureThread, ResumeThread, SessionRuntime, SteerTurn, TerminalStatus,
+};
+
+/// `session/request_permission` for a shell command.
+fn permission(session: &str) -> Value {
+    json!({
+        "sessionId": session,
+        "toolCall": {"toolCallId": "c1", "title": "ls", "kind": "execute"},
+        "options": [
+            {"optionId": "yes", "kind": "allow_once", "name": "Allow"},
+            {"optionId": "no", "kind": "reject_once", "name": "Reject"},
+        ],
+    })
+}
+
+fn cancelled() -> Value {
+    json!({"outcome": {"outcome": "cancelled"}})
+}
+
+/// A form of one field.
+fn elicitation(session: &str) -> Value {
+    json!({
+        "sessionId": session,
+        "mode": "form",
+        "message": "Which branch?",
+        "requestedSchema": {"type": "object", "properties": {"branch": {"type": "string"}}},
+    })
+}
+
+async fn running(agent: &Agent, flavor: Plain, mode: &str) -> (Session, talia_acp::testing::Heard) {
+    let mut session = Session::open(agent, flavor, open_input(mode, None))
+        .await
+        .unwrap();
+    let turn = session.next_turn("go");
+    let prompt = session.start(turn).await;
+    (session, prompt)
+}
+
+fn is_phase(event: &AdapterEvent, phase: &str) -> bool {
+    let AdapterEvent::SessionUpdated(session) = event else {
+        return false;
+    };
+    let shown = session.startup_phase.as_ref().map(|phase| phase.as_str());
+    shown == Some(phase)
+}
+
+#[tokio::test]
+async fn a_permission_request_during_a_turn_is_allowed_by_full_access() {
+    let agent = Agent::new(usual());
+    let (session, _prompt) = running(&agent, Plain::default(), "full-access").await;
+    let answer = session
+        .agent
+        .ask(0, "session/request_permission", permission("native-1"))
+        .await;
+    assert_eq!(
+        answer["result"],
+        json!({"outcome": {"outcome": "selected", "optionId": "yes"}})
+    );
+}
+
+#[tokio::test]
+async fn nothing_is_allowed_after_stop() {
+    let agent = Agent::new(usual());
+    let (session, prompt) = running(&agent, Plain::default(), "full-access").await;
+    let stop = session.stop();
+    agent.heard("session/cancel").await;
+    let answer = agent
+        .ask(0, "session/request_permission", permission("native-1"))
+        .await;
+    assert_eq!(answer["result"], cancelled());
+    let answer = agent
+        .ask(0, "elicitation/create", elicitation("native-1"))
+        .await;
+    assert_eq!(answer["result"], json!({"action": "cancel"}));
+    agent.reply(&prompt, json!({"stopReason": "cancelled"}));
+    soon("the Stop", stop).await.unwrap().unwrap();
+}
+
+#[tokio::test]
+async fn nothing_is_allowed_after_the_end_of_a_turn() {
+    let agent = Agent::new(usual());
+    let (mut session, prompt) = running(&agent, Plain::default(), "full-access").await;
+    agent.reply(&prompt, json!({"stopReason": "end_turn"}));
+    session.terminal().await;
+    let answer = agent
+        .ask(0, "session/request_permission", permission("native-1"))
+        .await;
+    assert_eq!(answer["result"], cancelled());
+}
+
+#[tokio::test]
+async fn a_request_of_another_session_is_cancelled() {
+    let agent = Agent::new(usual());
+    let (_session, _prompt) = running(&agent, Plain::default(), "full-access").await;
+    let answer = agent
+        .ask(0, "session/request_permission", permission("someone-else"))
+        .await;
+    assert_eq!(answer["result"], cancelled());
+    let answer = agent
+        .ask(0, "elicitation/create", elicitation("someone-else"))
+        .await;
+    assert_eq!(answer["result"], json!({"action": "cancel"}));
+}
+
+/// `session/resume` fails, as when the agent's record of it is gone.
+fn lost_session() -> Agent {
+    let usual = usual();
+    Agent::new(move |method, params| match method {
+        "session/resume" => Reply::Error(-32603, "no such session".to_owned()),
+        _ => usual(method, params),
+    })
+}
+
+/// A stored session that cannot be reopened: the session opens with a new one,
+/// the thread's resume fails once, and what follows works.
+async fn starts_over(agent: Agent, flavor: Plain) {
+    let mut session = Session::open(&agent, flavor, open_input("full-access", Some("old")))
+        .await
+        .expect("the session opens with a new native session");
+    let resume = |thread: &ProviderThread| ResumeThread {
+        provider_thread: thread.clone(),
+        thread_id: thread.app_thread_id.clone(),
+        model_selection: None,
+        runtime_policy: None,
+        imported_native_session: false,
+        restart_continuation_run: None,
+    };
+    let lost = session.runtime.resume_thread(resume(&session.thread)).await;
+    assert!(lost.is_err(), "the history is handed over once");
+    // What the server does then.
+    let input = open_input("full-access", None);
+    let fresh = session
+        .runtime
+        .ensure_thread(EnsureThread {
+            thread_id: input.thread_id,
+            title: None,
+            model_selection: input.model_selection,
+            runtime_policy: input.runtime_policy,
+            provider_session_id: Some(input.provider_session_id),
+            existing: Some(session.thread.clone()),
+            force_new: true,
+        })
+        .await
+        .unwrap();
+    let native = fresh.native_thread_ref.as_ref().unwrap().native_id.clone();
+    assert_ne!(native.unwrap().as_str(), "old");
+    session.thread = fresh;
+    let turn = session.next_turn("go on");
+    let prompt = session.start(turn).await;
+    assert_ne!(prompt.params()["sessionId"], "old");
+    session
+        .agent
+        .reply(&prompt, json!({"stopReason": "end_turn"}));
+    session.terminal().await;
+}
+
+#[tokio::test]
+async fn a_session_that_cannot_be_resumed_is_not_tried_for_good() {
+    let agent = lost_session();
+    starts_over(agent.clone(), Plain::default()).await;
+    assert_eq!(agent.count("session/resume"), 1);
+    // As upstream, in a process of its own.
+    assert!(agent.is_killed(0));
+}
+
+#[tokio::test]
+async fn a_session_of_another_folder_is_not_resumed() {
+    let agent = Agent::new(usual());
+    let flavor = Plain {
+        refused: vec!["old".to_owned()],
+        ..Plain::default()
+    };
+    starts_over(agent.clone(), flavor).await;
+    assert_eq!(agent.count("session/resume"), 0);
+}
+
+/// The methods the agent heard from the handshake of the turn's prompt on.
+async fn before_the_prompt(continues: Option<&str>, cancels: bool) -> Vec<String> {
+    let agent = Agent::new(usual());
+    let flavor = Plain {
+        cancels_resumed_work: cancels,
+        ..Plain::default()
+    };
+    let input = open_input("full-access", Some("old"));
+    let mut session = Session::open(&agent, flavor, input).await.unwrap();
+    let mut turn = session.next_turn("carry on");
+    turn.restart_continuation_of = continues.map(|run| run.to_owned().try_into().unwrap());
+    let prompt = session.start(turn).await;
+    let mut methods = agent.methods();
+    assert_eq!(methods.pop().as_deref(), Some("session/prompt"));
+    agent.reply(&prompt, json!({"stopReason": "end_turn"}));
+    session.terminal().await;
+    methods
+}
+
+#[tokio::test]
+async fn resumed_work_is_cancelled_before_it_is_continued() {
+    let methods = before_the_prompt(Some("run-0"), true).await;
+    assert_eq!(methods.last().map(String::as_str), Some("session/cancel"));
+    // A turn of the user's own leaves it, and so does an agent that does not
+    // resume by itself.
+    for (continues, cancels) in [(None, true), (Some("run-0"), false)] {
+        let methods = before_the_prompt(continues, cancels).await;
+        assert!(!methods.iter().any(|it| it == "session/cancel"));
+    }
+}
+
+#[tokio::test]
+async fn only_the_first_prompt_after_a_resume_cancels() {
+    let agent = Agent::new(usual());
+    let flavor = Plain {
+        cancels_resumed_work: true,
+        ..Plain::default()
+    };
+    let input = open_input("full-access", Some("old"));
+    let mut session = Session::open(&agent, flavor, input).await.unwrap();
+    for continues in [None, Some("run-1")] {
+        let mut turn = session.next_turn("go");
+        turn.restart_continuation_of = continues.map(|run| run.to_owned().try_into().unwrap());
+        let prompt = session.start(turn).await;
+        agent.reply(&prompt, json!({"stopReason": "end_turn"}));
+        session.terminal().await;
+    }
+    assert_eq!(agent.count("session/cancel"), 0);
+}
+
+/// The turn ends while a message sent into it is on its way. It must not be
+/// taken as sent and lost.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_message_into_a_turn_that_ends_is_not_lost() {
+    let agent = Agent::new(usual());
+    let armed = Arc::new(AtomicBool::new(false));
+    let (ready, reached) = std::sync::mpsc::channel::<()>();
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    let gate = {
+        let armed = Arc::clone(&armed);
+        let channels = std::sync::Mutex::new((ready, released));
+        Arc::new(move || {
+            if armed.swap(false, Ordering::SeqCst) {
+                let channels = channels.lock().unwrap();
+                channels.0.send(()).unwrap();
+                channels.1.recv().unwrap();
+            }
+        })
+    };
+    let flavor = Plain {
+        steers_with_prompt: true,
+        before_prompt: Some(gate),
+        ..Plain::default()
+    };
+    let (mut session, prompt) = running(&agent, flavor, "full-access").await;
+    let like = session.next_turn("one more thing");
+    let steer = SteerTurn {
+        thread_id: like.thread_id,
+        run_id: like.run_id,
+        provider_thread: session.thread.clone(),
+        provider_turn_id: session.turn.clone().unwrap(),
+        message: session.message("one more thing", "steer-1"),
+        model_selection: None,
+        app_context: Vec::new(),
+        requeued_if_unread: false,
+    };
+    armed.store(true, Ordering::SeqCst);
+    let runtime = Arc::clone(&session.runtime);
+    let steered = tokio::spawn(async move { runtime.steer_turn(steer).await });
+    // The message is just before its way out.
+    tokio::task::spawn_blocking(move || reached.recv().unwrap())
+        .await
+        .unwrap();
+    agent.reply(&prompt, json!({"stopReason": "end_turn"}));
+    session.terminal().await;
+    release.send(()).unwrap();
+    let steered = soon("the steer", steered).await.unwrap();
+    assert!(
+        steered.is_err() || agent.count("session/prompt") == 2,
+        "the message was taken as sent but never reached the agent"
+    );
+}
+
+#[tokio::test]
+async fn a_line_that_is_too_long_ends_the_agent() {
+    let agent = Agent::new(usual());
+    let (mut session, _prompt) = running(&agent, Plain::default(), "full-access").await;
+    agent.send_raw(0, vec![b'x'; 16 * 1024 * 1024 + 1]);
+    agent.killed(0).await;
+    let status = session.terminal().await;
+    assert!(matches!(status, TerminalStatus::Failed(_)), "{status:?}");
+}
+
+#[tokio::test]
+async fn a_line_of_the_longest_length_is_read() {
+    let agent = Agent::new(usual());
+    let (mut session, prompt) = running(&agent, Plain::default(), "full-access").await;
+    let mut line = vec![b'x'; 16 * 1024 * 1024 - 1];
+    line.push(b'\n');
+    agent.send_raw(0, line);
+    agent.reply(&prompt, json!({"stopReason": "end_turn"}));
+    let status = session.terminal().await;
+    assert!(
+        matches!(status, TerminalStatus::Completed { .. }),
+        "{status:?}"
+    );
+    assert!(!agent.is_killed(0));
+}
+
+#[tokio::test]
+async fn a_start_that_is_given_up_leaves_no_agent_behind() {
+    let usual = usual();
+    let agent = Agent::new(move |method, params| match method {
+        "initialize" => Reply::Later,
+        _ => usual(method, params),
+    });
+    let input = open_input("full-access", None);
+    let opening = {
+        let agent = agent.clone();
+        tokio::spawn(async move { Session::open(&agent, Plain::default(), input).await.is_ok() })
+    };
+    agent.heard("initialize").await;
+    opening.abort();
+    agent.killed(0).await;
+}
+
+#[tokio::test]
+async fn a_session_given_up_while_it_is_set_up_leaves_no_agent_behind() {
+    let usual = usual();
+    let agent = Agent::new(move |method, params| match method {
+        "session/new" => Reply::Later,
+        _ => usual(method, params),
+    });
+    let input = open_input("full-access", None);
+    let opening = {
+        let agent = agent.clone();
+        tokio::spawn(async move { Session::open(&agent, Plain::default(), input).await.is_ok() })
+    };
+    agent.heard("session/new").await;
+    opening.abort();
+    agent.killed(0).await;
+}
+
+/// That the next turn starts the agent anew is told once the cancel has
+/// returned, not when the turn ends before it.
+#[tokio::test]
+async fn the_restart_after_stop_is_told_after_the_turn() {
+    let agent = Agent::new(usual());
+    let flavor = Plain {
+        restarts_after_interrupt: true,
+        steers_with_prompt: true,
+        ..Plain::default()
+    };
+    let (mut session, first) = running(&agent, flavor, "full-access").await;
+    let like = session.next_turn("one more thing");
+    let steer = SteerTurn {
+        thread_id: like.thread_id,
+        run_id: like.run_id,
+        provider_thread: session.thread.clone(),
+        provider_turn_id: session.turn.clone().unwrap(),
+        message: session.message("one more thing", "steer-1"),
+        model_selection: None,
+        app_context: Vec::new(),
+        requeued_if_unread: false,
+    };
+    session.runtime.steer_turn(steer).await.unwrap();
+    let second = agent.heard("session/prompt").await;
+    let stop = session.stop();
+    agent.heard("session/cancel").await;
+    // The newer prompt ends the turn while the older one is still open.
+    agent.reply(&second, json!({"stopReason": "cancelled"}));
+    session.terminal().await;
+    let early = session.rest().await;
+    assert!(!early.iter().any(|event| is_phase(event, "launch")));
+    agent.reply(&first, json!({"stopReason": "cancelled"}));
+    soon("the Stop", stop).await.unwrap().unwrap();
+    session.until(|event| is_phase(event, "launch")).await;
+}
+
+#[tokio::test]
+async fn stop_ends_an_agent_that_does_not_stop() {
+    let agent = Agent::new(usual());
+    let (mut session, _prompt) = running(&agent, Plain::default(), "full-access").await;
+    let stop = session.stop();
+    agent.heard("session/cancel").await;
+    session.clock.advance(Duration::from_secs(10)).await;
+    settle().await;
+    assert!(!stop.is_finished(), "the agent has 15 s to stop");
+    session.clock.advance(Duration::from_secs(5)).await;
+    agent.killed(0).await;
+    soon("the Stop", stop).await.unwrap().unwrap();
+    let status = session.terminal().await;
+    assert!(
+        matches!(status, TerminalStatus::Interrupted { .. }),
+        "{status:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_request_without_an_object_is_answered() {
+    let agent = Agent::new(usual());
+    let (_session, _prompt) = running(&agent, Plain::default(), "full-access").await;
+    for params in [json!([1]), json!(null), json!("x")] {
+        let answer = agent.ask(0, "session/request_permission", params).await;
+        assert_eq!(answer["error"]["code"], -32602);
+    }
+}
+
+/// `close` while a new process is still shaking hands. What it was started for
+/// must not reach it.
+#[tokio::test]
+async fn a_session_closed_during_a_relaunch_ends_the_new_agent() {
+    let usual = usual();
+    let launches = AtomicUsize::new(0);
+    let agent = Agent::new(move |method, params| match method {
+        "initialize" if launches.fetch_add(1, Ordering::SeqCst) == 1 => Reply::Later,
+        _ => usual(method, params),
+    });
+    let mut session = Session::open(&agent, Plain::default(), open_input("full-access", None))
+        .await
+        .unwrap();
+    agent.die(0);
+    session.until(|event| is_phase(event, "launch")).await;
+    let turn = session.next_turn("go");
+    let runtime = Arc::clone(&session.runtime);
+    let started = tokio::spawn(async move { runtime.start_turn(turn).await });
+    agent.heard("initialize").await;
+    let initialize = agent.heard("initialize").await;
+    soon("the close", session.runtime.close()).await;
+    let greeting = json!({"protocolVersion": 1, "agentCapabilities": {"loadSession": true}});
+    agent.reply(&initialize, greeting);
+    assert!(soon("the start", started).await.unwrap().is_err());
+    agent.killed(1).await;
+    assert_eq!(agent.count("session/prompt"), 0);
+}
+
+/// `close` when the message is all but sent.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn no_prompt_is_sent_to_a_closed_session() {
+    let agent = Agent::new(usual());
+    let slot: Arc<Mutex<Option<Arc<dyn SessionRuntime>>>> = Arc::default();
+    let close = {
+        let slot = Arc::clone(&slot);
+        let handle = tokio::runtime::Handle::current();
+        Arc::new(move || {
+            let Some(runtime) = slot.lock().unwrap().take() else {
+                return;
+            };
+            let handle = handle.clone();
+            let closing = std::thread::spawn(move || handle.block_on(runtime.close()));
+            closing.join().unwrap();
+        })
+    };
+    let flavor = Plain {
+        before_prompt: Some(close),
+        ..Plain::default()
+    };
+    let mut session = Session::open(&agent, flavor, open_input("full-access", None))
+        .await
+        .unwrap();
+    *slot.lock().unwrap() = Some(Arc::clone(&session.runtime));
+    let turn = session.next_turn("go");
+    let started = soon("the start", session.runtime.start_turn(turn)).await;
+    assert!(started.is_err(), "the turn started on a closed session");
+    settle().await;
+    assert_eq!(agent.count("session/prompt"), 0);
+}
+
+/// The process dies between the reopening and the turn that continues the work:
+/// the next reopening has to be cancelled too.
+#[tokio::test]
+async fn every_reopening_is_cancelled_before_the_work_is_continued() {
+    let agent = Agent::new(usual());
+    let flavor = Plain {
+        cancels_resumed_work: true,
+        ..Plain::default()
+    };
+    let input = open_input("full-access", Some("old"));
+    let mut session = Session::open(&agent, flavor, input).await.unwrap();
+    agent.die(0);
+    session.until(|event| is_phase(event, "launch")).await;
+    let mut turn = session.next_turn("carry on");
+    turn.restart_continuation_of = Some("run-0".to_owned().try_into().unwrap());
+    session.start(turn).await;
+    assert_eq!(agent.count("session/resume"), 2);
+    let mut methods = agent.methods();
+    assert_eq!(methods.pop().as_deref(), Some("session/prompt"));
+    assert_eq!(methods.pop().as_deref(), Some("session/cancel"));
+}
+
+/// Something the agent started holds its output after it is gone.
+#[tokio::test]
+async fn an_exited_agent_whose_output_stays_open_fails_the_prompt() {
+    let agent = Agent::new(usual());
+    let (mut session, _prompt) = running(&agent, Plain::default(), "full-access").await;
+    agent.exit_leaving_output_open(0);
+    settle().await;
+    session.clock.advance(Duration::from_secs(2)).await;
+    let status = session.terminal().await;
+    assert!(matches!(status, TerminalStatus::Failed(_)), "{status:?}");
+}
+
+/// Reading a thread reopens its session without setting it up. Given up half
+/// way, the session is not the open one.
+#[tokio::test]
+async fn a_reading_that_is_given_up_leaves_no_session_behind() {
+    let usual = usual();
+    let others = AtomicUsize::new(0);
+    let agent = Agent::new(move |method, params| match method {
+        "session/resume"
+            if params["sessionId"] == "other" && others.fetch_add(1, Ordering::SeqCst) == 0 =>
+        {
+            Reply::Later
+        }
+        _ => usual(method, params),
+    });
+    let input = open_input("full-access", Some("old"));
+    let mut session = Session::open(&agent, Plain::default(), input)
+        .await
+        .unwrap();
+    session.thread = stored_thread("other");
+    let runtime = Arc::clone(&session.runtime);
+    let thread = session.thread.clone();
+    let reading = tokio::spawn(async move { runtime.read_thread_snapshot(&thread).await.is_ok() });
+    agent.heard("session/resume").await;
+    agent.heard("session/resume").await;
+    reading.abort();
+    assert!(reading.await.is_err());
+
+    let turn = session.next_turn("go");
+    let prompt = session.start(turn).await;
+    assert_eq!(prompt.params()["sessionId"], "other");
+    // Once when the session was opened, then both times "other" was asked for.
+    assert_eq!(agent.count("session/resume"), 3);
+}

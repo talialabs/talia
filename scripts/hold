@@ -5,12 +5,13 @@
 #   talia-hold off           let everything continue
 #   talia-hold status
 S="${TALIA_STATE:-$HOME/.local/state/talia}"; mkdir -p "$S/slots"
+HEAVY="$(dirname "$(readlink -f "$0")")/heavy"
 case "${1:-status}" in
   on|kill)
     echo "$(date -u +%FT%TZ) ${*:2}" > "$S/HOLD"
-    if [ "$1" = kill ]; then for f in "$S"/slots/*.pgid; do [ -e "$f" ] || continue; p=$(cut -f1 "$f"); kill -CONT -- -"$p" 2>/dev/null; kill -TERM -- -"$p" 2>/dev/null; done; fi
+    if [ "$1" = kill ]; then for f in "$S"/slots/*.pgid; do [ -e "$f" ] || continue; p=$(cut -f1 "$f"); kill -CONT -- -"$p" 2>/dev/null; kill -TERM -- -"$p" 2>/dev/null; done; "$HEAVY" --compilers end; fi
     echo "talia is on hold: $(cat "$S/HOLD")" ;;
-  off) rm -f "$S/HOLD"; echo "talia may run again" ;;
+  off) rm -f "$S/HOLD"; "$HEAVY" --compilers go; echo "talia may run again" ;;
   status) if [ -e "$S/HOLD" ]; then echo "ON HOLD since $(cat "$S/HOLD")"; else echo "running, up to $(cat "$S/slots.max" 2>/dev/null || echo 3) heavy jobs"; fi
     cat "$S"/slots/*.pgid 2>/dev/null || true ;;
 esac

@@ -78,8 +78,30 @@ numbers are from before commands were left out of a history page (below).
   read 26 to 28 MB and took 1.9 to 2.1 s (twice), the new one read 19 MB and took
   1.1 s (once). The wait is shorter, not gone.
 
+- The server held about 300 MB at rest with 30 MB in use. The list of 3,000
+  threads is built on whichever thread is free, and glibc gives each thread a
+  pool of its own that keeps what was freed in it: with nobody connected talia
+  held 68 MB, after the first list 261, after the fifth 309, and 156 once told to
+  give freed memory back (`malloc_trim`). `talia-memory` now asks for two pools
+  before the first thread starts. d506da86, two runs each, the setting given from
+  outside (`MALLOC_ARENA_MAX=2`):
+
+  | In MB | before | with two pools |
+  | --- | ---: | ---: |
+  | At rest | 304, 297 | 120, 121 |
+  | At most | 394, 370 | 162, 169 |
+
+  One pool held 104 at rest and mimalloc 230; fewer tokio threads alone (four)
+  287. The setting exists in glibc only: what talia holds on macOS is not measured.
+
 ## Still behind
 
+- The list is built without copying its rows since 3db7a9b4 (`talia-shell.md`):
+  about a fifth less processor time for the list itself. The browser's whole
+  scenario is mostly other work, so there it does not show: 10.9 to 11.4 s of the
+  server's processor time before, 9.8 to 11.1 after, three runs each in turns at
+  a load of 22 to 46. Memory at rest went from 122 to 131 MB to 112 to 114; at
+  most it stayed at 177 to 186. `measure.mjs` now reports processor time.
 - A page of older history takes the server about 110 to 170 ms when the database
   is cached, upstream 55 to 140: the other items, the runs and the attempts of
   the thread are still read and decoded in full for each page

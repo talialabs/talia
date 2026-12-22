@@ -1,0 +1,4 @@
+# Rune is a large dependency and the machine is shared: two compilers at once, never more.
+# Run cargo from inside `native/`, or this file is not read.
+[build]
+jobs = 2

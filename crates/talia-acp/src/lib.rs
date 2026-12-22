@@ -24,5 +24,7 @@ pub mod policy;
 pub mod prompt;
 pub mod runtime;
 pub mod session;
+#[cfg(feature = "testing")]
+pub mod testing;
 pub mod update;
 pub mod wire;

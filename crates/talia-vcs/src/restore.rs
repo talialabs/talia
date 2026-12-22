@@ -13,6 +13,7 @@ use sha2::{Digest, Sha256};
 use talia_git::{NewWorktree, WorktreeEvent, WorktreeProgress, resolve_path, worktrees_directory};
 use talia_kernel::{Cause, WorktreeRestore, cause};
 use talia_model::Thread;
+use tokio::sync::OwnedMutexGuard;
 
 use crate::broadcaster::real_folder;
 use crate::feature::{Services, Shared};
@@ -74,6 +75,13 @@ impl Restores {
             restoring: Locks::default(),
             state: Mutex::default(),
         }
+    }
+
+    /// Nobody makes or removes the worktree while this is held, whichever name
+    /// the folder is called by.
+    pub(crate) async fn hold(&self, worktree: &Path) -> OwnedMutexGuard<()> {
+        let worktree = real_location(worktree).await;
+        self.restoring.lock(&worktree.to_string_lossy()).await
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -180,7 +188,7 @@ async fn forget(mark: &Path) -> std::io::Result<()> {
 
 /// The path with the links of its nearest existing ancestor followed, as git
 /// does.
-async fn real_location(path: &Path) -> PathBuf {
+pub(crate) async fn real_location(path: &Path) -> PathBuf {
     let mut missing = Vec::new();
     let mut at = path;
     loop {
@@ -398,7 +406,7 @@ impl WorktreeRestore for Shared {
         let restored = tokio::spawn(async move {
             let services = services.get();
             let restores = &services.restores;
-            let _one = restores.restoring.lock(&key.to_string_lossy()).await;
+            let _one = restores.hold(&key).await;
             if services.restore_missing(&thread).await? {
                 restores.mark_pending(&key).await;
             }
