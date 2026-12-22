@@ -8,7 +8,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::PoisonError;
+use std::sync::{MutexGuard, PoisonError};
 
 use futures_util::{StreamExt as _, stream};
 use talia_contracts::{
@@ -52,6 +52,14 @@ pub(crate) struct RepositoryState {
     clean_head: Option<String>,
     /// Epoch seconds.
     seen_at: u64,
+}
+
+/// The repositories a thread reached when a run started. One that is not among
+/// them came during the run, and nobody knows it as it was before: there was
+/// none. Unknown after a restart.
+pub(crate) struct AtStart {
+    ordinal: u64,
+    scopes: HashSet<CheckpointScopeId>,
 }
 
 /// Per scope the folders of other scopes below its own, relative.
@@ -210,6 +218,40 @@ impl Checkpoints {
             seen_at: u64::try_from(self.env.clock.now_millis() / 1000).unwrap_or(0),
         };
         states.insert(scope.clone(), state);
+    }
+
+    fn at_start(&self) -> MutexGuard<'_, HashMap<ThreadId, AtStart>> {
+        let at_start = self.folders.at_start.lock();
+        at_start.unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Those of `found` that were there when the run after `ordinal` started. A
+    /// steered run starts again, and what came in between has no baseline:
+    /// upstream takes one then, and an undo would put back the middle of the run.
+    pub(crate) fn there_at_start(
+        &self,
+        thread: &ThreadId,
+        ordinal: u64,
+        found: Vec<CheckpointScope>,
+    ) -> Vec<CheckpointScope> {
+        let mut at_start = self.at_start();
+        match at_start.get(thread) {
+            Some(first) if first.ordinal == ordinal => {
+                let there = found.into_iter();
+                there.filter(|it| first.scopes.contains(&it.id)).collect()
+            }
+            _ => {
+                let scopes = found.iter().map(|it| it.id.clone()).collect();
+                at_start.insert(thread.clone(), AtStart { ordinal, scopes });
+                found
+            }
+        }
+    }
+
+    fn came_during_run(&self, scope: &CheckpointScope, before: u64) -> bool {
+        let at_start = self.at_start();
+        let first = at_start.get(&scope.thread_id);
+        first.is_some_and(|it| it.ordinal == before && !it.scopes.contains(&scope.id))
     }
 
     /// Also what an undo makes untrue.
@@ -388,6 +430,10 @@ impl Checkpoints {
                         .capture_head_checkpoint(cwd, &baseline, &head, Some(known.seen_at));
                 or_nothing(made.await)?;
             }
+            // Upstream says nothing of it, and an undo to before this run would
+            // leave it, or put it back to a later run, without a word. Recorded
+            // without a baseline it is named instead.
+            _ if self.came_during_run(scope, before) => {}
             // How the run found it is unknown and nothing is uncommitted:
             // nothing to show.
             _ if clean_head.is_some() => return Ok((false, clean_head)),
@@ -405,6 +451,8 @@ impl Checkpoints {
         thread: Whereabouts<'_>,
         ordinals: &[u64],
     ) {
+        // The next run can have the number of a discarded one.
+        self.at_start().remove(&root.thread_id);
         if ordinals.is_empty() {
             return;
         }

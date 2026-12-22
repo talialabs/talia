@@ -16,6 +16,7 @@
     "mkdir task && worktree many/api \"$PWD/task/api\" && worktree many/web \"$PWD/task/web\"",
     "git -C task/web -c protocol.file.allow=always submodule --quiet update --init",
     "worktree beside \"$PWD/task/beside\"",
+    "repository many/late && worktree many/late \"$PWD/task/late\" && repository many/cloned && git clone -q many/cloned task/cloned && repository many/apart",
     "repository crowded && for n in $(seq 40); do git init -q crowded/s$n && printf '[submodule \"s%s\"]\\n\\tpath = s%s\\n' $n $n; done > crowded/.gitmodules"
   ],
   "projects": {

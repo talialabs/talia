@@ -25,7 +25,7 @@ use tokio::sync::OwnedMutexGuard;
 use tokio_util::sync::CancellationToken;
 
 use crate::records::{Place, checkpoint, imported_ref_of, ref_of, root_scope};
-use crate::repositories::{RepositoryState, Whereabouts};
+use crate::repositories::{AtStart, RepositoryState, Whereabouts};
 
 /// The turn waits for its baseline, so a folder too slow for this starts
 /// without one (`BASELINE_CAPTURE_BUDGET`). It bounds the copy and each
@@ -83,6 +83,7 @@ pub(crate) struct Folders {
     locks: KeyedLocks<String>,
     states: Mutex<HashMap<String, FolderState>>,
     pub(crate) repositories: Mutex<HashMap<CheckpointScopeId, RepositoryState>>,
+    pub(crate) at_start: Mutex<HashMap<ThreadId, AtStart>>,
 }
 
 /// Clones share the locks and what is known of the folders.
@@ -582,17 +583,23 @@ impl CheckpointScopes for Checkpoints {
             project_id: &input.project_id,
             worktree_path: input.worktree_path.as_deref(),
         };
-        let repositories = self.repository_scopes(scope, thread).await;
+        let found = self.repository_scopes_if_readable(scope, thread).await;
+        let is_known = found.is_some();
+        let repositories = found.unwrap_or_default();
         let captured = if repositories.is_empty() {
+            if is_known {
+                self.there_at_start(&scope.thread_id, ordinal, Vec::new());
+            }
             self.scope_baseline(scope, ordinal, source, &[]).await
         } else {
             let nested = self.nested_scope_paths([scope].into_iter().chain(&repositories));
             let nested = nested.await;
             let excluded = nested.get(&scope.id).map_or(&[][..], Vec::as_slice);
+            let there = self.there_at_start(&scope.thread_id, ordinal, repositories);
             // Side by side, so that the repositories add no wait of their own.
             let (own, ()) = tokio::join!(
                 self.scope_baseline(scope, ordinal, source, excluded),
-                self.repository_baselines(&repositories, ordinal, &nested),
+                self.repository_baselines(&there, ordinal, &nested),
             );
             own
         };

@@ -2,6 +2,7 @@
 //! worktree of a second repository beside it.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use async_trait::async_trait;
 use talia_app::Want;
@@ -10,7 +11,8 @@ use talia_contracts::OrchestrationV2CheckpointStatus as Status;
 use talia_git::GIT_INDEX_LOCKED_DETAIL;
 use talia_kernel::testing::id;
 use talia_kernel::{
-    Cause, EffectRequest, FolderUser, ThreadRepositories, ThreadRepository, ThreadTaskFolder,
+    BaselineInput, Cause, CheckpointScopes, EffectRequest, FolderUser, ThreadRepositories,
+    ThreadRepository, ThreadTaskFolder,
 };
 use talia_model::*;
 
@@ -18,6 +20,7 @@ use super::execute::Accepted;
 
 struct OneBeside {
     path: String,
+    is_there: AtomicBool,
     project_is_worktree: bool,
 }
 
@@ -28,11 +31,13 @@ impl ThreadRepositories for OneBeside {
         _: &ProjectId,
         _: Option<&str>,
     ) -> Result<Vec<ThreadRepository>, Cause> {
-        Ok(vec![ThreadRepository {
+        let api = ThreadRepository {
             name: "api".to_owned(),
             path: self.path.clone(),
             repository_path: "/project/api".to_owned(),
-        }])
+        };
+        let is_there = self.is_there.load(Ordering::Relaxed);
+        Ok(is_there.then_some(api).into_iter().collect())
     }
 
     async fn task_folder(&self, worktree_path: &str) -> Result<Option<ThreadTaskFolder>, Cause> {
@@ -47,6 +52,7 @@ impl ThreadRepositories for OneBeside {
 struct TaskFolder {
     case: Accepted,
     api: CheckpointScopeId,
+    beside: Arc<OneBeside>,
 }
 
 impl TaskFolder {
@@ -102,15 +108,17 @@ impl TaskFolder {
             records.checkpoint_scopes.push(scope);
             records.checkpoints.extend(checkpoints);
         });
-        let repositories: Arc<dyn ThreadRepositories> = Arc::new(OneBeside {
+        let beside = Arc::new(OneBeside {
             path,
+            is_there: AtomicBool::new(true),
             project_is_worktree,
         });
+        let repositories: Arc<dyn ThreadRepositories> = beside.clone();
         let checkpoints = case.place.checkpoints(&case.env, None);
         let checkpoints = checkpoints.with_repositories(Some(repositories.clone()));
         case.checkpoints = Arc::new(SharedCheckpoints::from(checkpoints));
         case.rollback.repositories = Want::ready(repositories);
-        Self { case, api }
+        Self { case, api, beside }
     }
 
     /// `a.txt` of the repository, and whether what was made by hand is there.
@@ -265,4 +273,30 @@ async fn keeping_the_files_keeps_those_of_the_repositories() {
     assert_eq!(task.api_files(), ("hand\n".to_owned(), true));
     assert_eq!(task.case.a_txt(), "hand\n");
     assert!(task.unrestored().is_empty());
+}
+
+/// The run after an undo has the number of the discarded one, during which the
+/// repository was checked out.
+#[tokio::test]
+async fn a_repository_that_came_in_a_discarded_run_has_a_baseline_in_the_next() {
+    let task = TaskFolder::new(&[3], true);
+    let checkpoints = task.case.checkpoints.get();
+    let scope = task.case.threads.main().checkpoint_scopes[0].clone();
+    let start = || {
+        checkpoints.capture_baseline(BaselineInput {
+            scope: scope.clone(),
+            ordinal_within_scope: 1,
+            source_ordinal_within_scope: None,
+            project_id: id("project:p"),
+            worktree_path: None,
+        })
+    };
+    task.beside.is_there.store(false, Ordering::Relaxed);
+    start().await.unwrap();
+    task.beside.is_there.store(true, Ordering::Relaxed);
+    start().await.unwrap();
+    assert_eq!(task.api_refs(), ["3"]);
+    task.case.run(false).await.unwrap();
+    start().await.unwrap();
+    assert_eq!(task.api_refs(), ["1"]);
 }

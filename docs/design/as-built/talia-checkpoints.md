@@ -44,6 +44,15 @@ records and the row the client shows. Upstream: `v2/CheckpointService.ts`,
   that changed it. One that a discarded turn changed without either stays as it is
   and is named in `rollbackUnrestored`. A project folder that is only linked has
   no checkpoint of its own; there the repositories alone go back.
+- Repositories that somebody checked out in a task folder later
+  (`checkedOutSince`) count like the others from the start of the next turn on.
+  One that came during a turn has no snapshot from before: it goes back to the end
+  of that turn, and an undo further back leaves it and names it. Upstream does so
+  only when the turn left uncommitted work in it; talia also when it was clean or
+  committed, when a steered turn starts again (upstream then takes the middle of
+  the turn for its start), and when the repository was removed again later. What
+  was there at the start is known in memory only: after a restart in the middle of
+  that turn talia is as upstream.
 - `Checkpoints::restore_all` (`restore.rs`): all folders or none. Each is captured
   under the ref `pre-rewind` before it changes; when one fails, all are put back,
   the last first. When that fails too, the ref stays, and the log names it.
@@ -77,8 +86,6 @@ with the scripted `claude`.
 
 ## Missing
 
-- Repositories checked out in a task folder later (`checkedOutSince`), until
-  `talia-vcs` gives them.
 - A plain worktree's tracked folders are neither captured nor taken back, and
   its submodules go back with it without a word when one fails: as upstream.
 - For rollback also:

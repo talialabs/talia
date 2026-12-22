@@ -284,10 +284,10 @@ fn comparable(text: &str) -> String {
 
 /// The repositories the thread reaches; `None` when they cannot be read.
 #[derive(Clone, Default)]
-struct Reached(Arc<Mutex<Option<Vec<ThreadRepository>>>>);
+pub struct Reached(Arc<Mutex<Option<Vec<ThreadRepository>>>>);
 
 impl Reached {
-    fn set(&self, place: &Place, reach: &Value) {
+    pub fn set(&self, place: &Place, reach: &Value) {
         let at = |path: &Value| {
             let path = place.root.join(path.as_str().unwrap());
             path.to_str().unwrap().to_owned()

@@ -1,0 +1,234 @@
+//! A repository that somebody checks out in a thread's folder after it was made.
+//! Upstream says nothing of one that a run checked out and left without
+//! uncommitted work (`undo_with_a_repository_nobody_had_seen` has the other).
+
+use std::sync::{Arc, Mutex};
+
+use serde_json::{Value, json};
+use talia_checkpoints::{Checkpoints, Folders, RollbackError};
+use talia_kernel::testing::id;
+use talia_kernel::{BaselineInput, CheckpointScopes, ThreadTaskFolder};
+use talia_model::*;
+
+use crate::races::SCOPE;
+use crate::support::{Place, Server, Stored, env, records};
+use crate::upstream::Reached;
+
+/// A thread in `repo`, with the repository `api` beside it from the start.
+struct Late {
+    place: Place,
+    checkpoints: Checkpoints,
+    reached: Reached,
+    /// What upstream's projection has when each run is captured; the scopes and
+    /// checkpoints of the repositories are those captured here.
+    answers: Value,
+    scopes: Vec<CheckpointScope>,
+    captured: Vec<Checkpoint>,
+}
+
+impl Late {
+    fn new() -> Self {
+        let place = Place::with_commit();
+        for name in ["api", "late-source"] {
+            std::fs::create_dir(place.root.join(name)).unwrap();
+            place.sh(
+                name,
+                "git init -q . && echo one > file.txt && git add -A && git commit -qm base",
+            );
+        }
+        let case = include_str!("../upstream/expected/repositories_that_come_and_go.json");
+        let case = case.replace("$ROOT", place.root.to_str().unwrap());
+        let case: Value = serde_json::from_str(&case).unwrap();
+        let reached = Reached::default();
+        let checkpoints = place.checkpoints(&env().0, None);
+        let checkpoints = checkpoints.with_repositories(Some(Arc::new(reached.clone())));
+        let late = Self {
+            place,
+            checkpoints,
+            reached,
+            answers: case["answers"].clone(),
+            scopes: Vec::new(),
+            captured: Vec::new(),
+        };
+        late.reach(&["api"]);
+        late
+    }
+
+    fn reach(&self, names: &[&str]) {
+        let folders = names.iter().map(|name| json!({"name": name, "path": name}));
+        let folders = json!({ "folders": folders.collect::<Vec<_>>() });
+        self.reached.set(&self.place, &folders);
+    }
+
+    fn check_out(&self) {
+        self.place.sh(".", "git clone -q late-source late");
+        self.reach(&["api", "late"]);
+    }
+
+    fn answer(&self, what: &str, run: u64) -> &Value {
+        let mut answers = self.answers.as_array().unwrap().iter();
+        answers.find(|it| it[what] == json!(run)).unwrap()
+    }
+
+    fn records(&self, run: u64) -> ThreadRecords {
+        let mut records = records(&self.answer("capture", run)["records"]);
+        records
+            .checkpoint_scopes
+            .retain(|it| it.repository_path.is_none());
+        records.checkpoint_scopes.extend(self.scopes.clone());
+        records.checkpoints = self.captured.clone();
+        records
+    }
+
+    async fn start(&self, run: u64) {
+        let input = &self.answer("start", run)["input"];
+        let input = BaselineInput {
+            scope: serde_json::from_value(input["scope"].clone()).unwrap(),
+            ordinal_within_scope: run - 1,
+            source_ordinal_within_scope: None,
+            project_id: id("project:p"),
+            worktree_path: None,
+        };
+        self.checkpoints.capture_baseline(input).await.unwrap();
+    }
+
+    async fn end(&mut self, run: u64) {
+        let (checkpoints, records) = (self.checkpoints.clone(), self.records(run));
+        let mut server = Server::new(env().0, checkpoints, records);
+        server.capture(&format!("run:{run}"), SCOPE).await.unwrap();
+        for event in server.sink.commits().remove(0).events {
+            match event.body.clone() {
+                EventBody::CheckpointScopeCreated(scope) => self.scopes.push(*scope),
+                EventBody::CheckpointCaptured(it) => {
+                    self.captured.retain(|old| old.id != it.id);
+                    self.captured.push(*it);
+                }
+                _ => {}
+            }
+        }
+    }
+
+    async fn turn(&mut self, run: u64, script: &str) {
+        self.start(run).await;
+        self.place.sh(".", script);
+        self.end(run).await;
+    }
+
+    /// The patches of the repositories, by name, after `last` runs.
+    async fn diffs(&self, from: u64, to: u64, last: u64) -> Vec<(String, String)> {
+        let server = Server::new(env().0, self.checkpoints.clone(), self.records(last));
+        let input = json!({"threadId": "thread:t", "fromTurnCount": from, "toTurnCount": to});
+        let answer = server.diff(input).await.unwrap();
+        let text = |value: &Value| value.as_str().unwrap().to_owned();
+        let found = answer["repositories"].as_array().into_iter().flatten();
+        found
+            .map(|it| (text(&it["name"]), text(&it["diff"])))
+            .collect()
+    }
+
+    /// What a rewind with files to run `to`, after `last` runs, could not take back.
+    async fn undo(&self, to: u64, last: u64) -> Result<Vec<String>, RollbackError> {
+        let records = self.records(last);
+        let thread = records.thread.clone();
+        let root = records.checkpoint_scopes[0].clone();
+        let mut own = records.checkpoints.iter();
+        let own = own.find(|it| it.scope_id == root.id && it.ordinal_within_scope == to);
+        let own = own.unwrap().clone();
+        let task = ThreadTaskFolder {
+            project_is_worktree: true,
+            worktrees: Vec::new(),
+        };
+        let reads = Stored(Arc::new(Mutex::new(records)));
+        let own = (&root, &own);
+        let folders = Folders::choose(&self.checkpoints, &reads, &thread, own, to, Some(&task));
+        let folders = folders.await?;
+        folders.restore(&self.checkpoints).await?;
+        let left = folders.unrestored(&id("command:undo"));
+        let left = left.into_iter().flat_map(|it| it.repositories);
+        Ok(left.map(|name| name.to_string()).collect())
+    }
+
+    fn file(&self, name: &str) -> String {
+        std::fs::read_to_string(self.place.root.join(name)).unwrap()
+    }
+}
+
+#[tokio::test]
+async fn one_from_between_two_turns_is_captured_shown_and_goes_back() {
+    let mut thread = Late::new();
+    thread.turn(1, "echo 1 >> api/file.txt").await;
+    thread.check_out();
+    thread.turn(2, "echo 2 >> api/file.txt").await;
+    let work = "echo 3 >> late/file.txt; echo new > late/new.txt; echo 3 >> repo/a.txt";
+    thread.turn(3, work).await;
+
+    let diffs = thread.diffs(2, 3, 3).await;
+    assert_eq!(diffs.len(), 1);
+    assert_eq!(diffs[0].0, "late");
+    assert!(diffs[0].1.contains("+3") && diffs[0].1.contains("new.txt"));
+
+    // As it was when somebody checked it out, before any turn changed it.
+    assert!(thread.undo(1, 3).await.unwrap().is_empty());
+    assert_eq!(thread.file("late/file.txt"), "one\n");
+    assert!(!thread.place.root.join("late/new.txt").exists());
+    assert_eq!(thread.file("api/file.txt"), "one\n1\n");
+    assert_eq!(thread.file("repo/a.txt"), "one\n");
+}
+
+#[tokio::test]
+async fn one_from_the_middle_of_a_turn_goes_back_to_its_end_but_not_further() {
+    let commit = "cd late; echo 2 >> file.txt; git commit -qam two";
+    let checks_out = [":", "echo 2 >> late/file.txt", commit];
+    for work in checks_out {
+        let mut thread = Late::new();
+        thread.turn(1, "echo 1 >> api/file.txt").await;
+        thread.start(2).await;
+        thread.check_out();
+        thread.place.sh(".", work);
+        thread.end(2).await;
+        let after = thread.file("late/file.txt");
+        thread.turn(3, "echo 3 >> late/file.txt").await;
+
+        let diffs = thread.diffs(2, 3, 3).await;
+        assert_eq!(diffs.len(), 1, "{work}");
+        assert!(diffs[0].1.contains("\n+3\n") && !diffs[0].1.contains("\n+2\n"));
+
+        assert!(thread.undo(2, 3).await.unwrap().is_empty(), "{work}");
+        assert_eq!(thread.file("late/file.txt"), after, "{work}");
+        thread.place.sh(".", "echo mine >> late/file.txt");
+        let now = thread.file("late/file.txt");
+        assert_eq!(thread.undo(1, 3).await.unwrap(), ["late"], "{work}");
+        assert_eq!(thread.file("late/file.txt"), now, "{work}");
+    }
+}
+
+/// A message to a working agent starts its run again. How the repository is
+/// then is not how the run found it.
+#[tokio::test]
+async fn a_run_that_starts_again_takes_no_baseline_of_what_came_since() {
+    let mut thread = Late::new();
+    thread.turn(1, "echo 1 >> api/file.txt").await;
+    thread.start(2).await;
+    thread.check_out();
+    thread.place.sh(".", "echo half >> late/file.txt");
+    thread.start(2).await;
+    thread.place.sh(".", "echo done >> late/file.txt");
+    thread.end(2).await;
+    assert_eq!(thread.undo(1, 2).await.unwrap(), ["late"]);
+    assert_eq!(thread.file("late/file.txt"), "one\nhalf\ndone\n");
+}
+
+#[tokio::test]
+async fn one_that_was_removed_again_is_named_too() {
+    let mut thread = Late::new();
+    thread.check_out();
+    thread.turn(1, "echo 1 >> api/file.txt").await;
+    thread.turn(2, "echo 2 >> late/file.txt").await;
+    thread.start(3).await;
+    thread.place.sh(".", "rm -r late");
+    thread.reach(&["api"]);
+    thread.end(3).await;
+    assert_eq!(thread.undo(1, 3).await.unwrap(), ["late"]);
+    // Nothing of it was discarded.
+    assert!(thread.undo(2, 3).await.unwrap().is_empty());
+}

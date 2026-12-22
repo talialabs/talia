@@ -75,6 +75,15 @@ fn of_scope<'a>(checkpoints: &'a [Checkpoint], scope: &CheckpointScopeId) -> Vec
     own.collect()
 }
 
+/// Whether a discarded run changed the repository.
+fn changed_after(recorded: &[&Checkpoint], ordinal: u64) -> bool {
+    recorded.iter().any(|it| {
+        it.ordinal_within_scope > ordinal
+            && it.status != Status::Stale
+            && (it.status == Status::Ready || it.run_id.is_some())
+    })
+}
+
 /// The folders of a rewind with files.
 #[derive(Default)]
 pub struct Folders {
@@ -105,12 +114,13 @@ impl Folders {
         } else {
             Vec::new()
         };
-        let recorded = if repositories.is_empty() {
-            Vec::new()
-        } else {
-            let fields = [RecordField::Checkpoints];
+        let (recorded, known) = if task.is_some() {
+            let fields = [RecordField::Checkpoints, RecordField::CheckpointScopes];
             let read = reads.thread_records(&thread.id, &fields, RecordFilter::default());
-            read.await?.checkpoints
+            let read = read.await?;
+            (read.checkpoints, read.checkpoint_scopes)
+        } else {
+            (Vec::new(), Vec::new())
         };
         let mut folders = Self::default();
         if checkpoint.status == Status::Ready {
@@ -122,16 +132,26 @@ impl Folders {
                 folders.targets.push((scope.clone(), target.clone()));
                 continue;
             }
-            let changed = recorded.iter().any(|it| {
-                it.ordinal_within_scope > ordinal
-                    && it.status != Status::Stale
-                    && (it.status == Status::Ready || it.run_id.is_some())
-            });
-            if changed {
+            if changed_after(&recorded, ordinal) {
                 tracing::warn!(
                     thread_id = %thread.id,
                     cwd = %scope.cwd,
                     "a rewind leaves a repository as it is: it has no snapshot from before"
+                );
+                folders.unrestored.extend(name_of(scope));
+            }
+        }
+        // One that somebody checked out in the folder can be removed again. What
+        // the runs did there is on its branch; upstream says nothing of it.
+        let is_gone = |scope: &&CheckpointScope| {
+            scope.repository_path.is_some() && repositories.iter().all(|it| it.id != scope.id)
+        };
+        for scope in known.iter().filter(is_gone) {
+            if changed_after(&of_scope(&recorded, &scope.id), ordinal) {
+                tracing::warn!(
+                    thread_id = %thread.id,
+                    cwd = %scope.cwd,
+                    "a rewind leaves out a repository that the thread no longer reaches"
                 );
                 folders.unrestored.extend(name_of(scope));
             }

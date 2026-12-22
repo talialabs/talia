@@ -4662,6 +4662,7 @@ async function taskFolder(walk) {
   assert.equal(git(join(folder, "web"), "branch", "--show-current"), branch, "one branch for both");
 
   await repositoryChanges(walk, folder);
+  await repositoryFromTheMiddle(walk, shop, folder);
 
   await deleteThread(walk);
   await answerWorktreeToo(walk, /^(Confirm|Delete)/);
@@ -4704,6 +4705,40 @@ async function repositoryChanges(walk, folder) {
   assert.ok(!existsSync(join(folder, "api", "parity.txt")), "the agent's file is gone from the repository");
   assert.equal(readFileSync(join(folder, "api", "api.txt"), "utf8"), "api\n", "the changed file is as it was");
   assert.deepEqual(readdirSync(join(folder, "web")).toSorted(), [".git", "web.txt"], "the other repository is as it was");
+}
+
+/**
+ * A repository that was checked out in the folder while the agent worked: nobody
+ * knows it from before, so it keeps the changes, and the app names it.
+ */
+async function repositoryFromTheMiddle(walk, shop, folder) {
+  const { page, sandbox, settle, shoot } = walk;
+  const git = (cwd, ...args) => execFileSync("git", args, { cwd, env: sandbox.env });
+  await send(page, "PARITY WRITE in api a file, then PARITY HOLD");
+  await said(page, "Holding until interrupted.").waitFor();
+  const [tools, late] = [join(shop, "tools"), join(folder, "tools")];
+  mkdirSync(tools);
+  git(tools, "init", "--quiet");
+  git(tools, "commit", "--quiet", "--allow-empty", "-m", "One");
+  git(tools, "worktree", "add", "--quiet", "-b", "late", late);
+  writeFileSync(join(late, "work.txt"), "of the turn\n");
+  await page.getByRole("button", { name: "Stop generation" }).click();
+  await said(page, "Run interrupted").waitFor();
+  await settle();
+
+  await page.getByRole("button", { name: "Edit from here" }).last().click();
+  const dialog = page.getByRole("alertdialog", { name: "Edit from here?" });
+  await dialog.getByRole("button", { name: "Revert repositories too" }).click();
+  await page.getByText("Some repositories were not rewound").first().waitFor();
+  await page.getByText(/^tools had no snapshot from before these turns, so it keeps the changes\./).first().waitFor();
+  // Until it has slid in.
+  await settle(500);
+  await shoot("task-folder-not-rewound");
+  assert.ok(!existsSync(join(folder, "api", "parity.txt")), "the other repository went back");
+  assert.equal(readFileSync(join(late, "work.txt"), "utf8"), "of the turn\n", "the named one keeps its work");
+  await settle();
+  await empty(page);
+  git(tools, "worktree", "remove", "--force", late);
 }
 
 /** A local page that says to its server what is done to it. */

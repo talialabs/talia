@@ -52,9 +52,24 @@
  "a worktree without them": [],
  "a plain folder of repositories": [
   {
+   "name": "apart",
+   "path": "$ROOT/many/apart",
+   "repositoryPath": "$ROOT/many/apart"
+  },
+  {
    "name": "api",
    "path": "$ROOT/many/api",
    "repositoryPath": "$ROOT/many/api"
+  },
+  {
+   "name": "cloned",
+   "path": "$ROOT/many/cloned",
+   "repositoryPath": "$ROOT/many/cloned"
+  },
+  {
+   "name": "late",
+   "path": "$ROOT/many/late",
+   "repositoryPath": "$ROOT/many/late"
   },
   {
    "name": "web",
@@ -92,6 +107,16 @@
    "name": "beside",
    "path": "$ROOT/task/beside",
    "repositoryPath": "$ROOT/beside"
+  },
+  {
+   "name": "cloned",
+   "path": "$ROOT/task/cloned",
+   "repositoryPath": "$ROOT/many/cloned"
+  },
+  {
+   "name": "late",
+   "path": "$ROOT/task/late",
+   "repositoryPath": "$ROOT/many/late"
   },
   {
    "name": "ui",
