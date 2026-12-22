@@ -55,6 +55,14 @@ The server's own MCP server, `t3-code`: every session of an agent gets it.
 
 The text agents get about these tools is upstream's (`talia-claude`'s `data/mcp-instructions.json`). While tools are missing, `McpSession::missing_tools` names them and `talia-claude` leaves out every line that names one of them, and a heading with nothing left under it. A line that names a built and a missing tool goes too. With every tool offered the text is untouched.
 
+## What an answer is kept for
+
+An agent that reports only a summary of an MCP result (`agy`) would lose what the
+client shows of these tools: a page of `html_render`, an image, an id. `kept.rs` keeps
+every answer to a thread's agent, at the one place where a tool's answer leaves, and
+`talia-acp` takes it back for the call it shows (`McpSessions`, `talia-provider`
+`tool_results.rs`, upstream's `McpProviderSessions`). A new tool needs nothing for it.
+
 ## HTML pages
 
 `page/` is upstream's `HtmlRender.ts` and `htmlRender.ts`: the refusal of viewport height units, the script and `<meta>` tags put into the page, local images made into `data:` URIs, and which files may be read (`path` only for a full-access thread; never the server's `secrets/` or database). The page is stored as `attachments/<thread>-<uuid>-html.html`; `talia-web` already serves such ids sandboxed, and `talia-timeline` and `talia-shell` already read the `htmlRender` reference in the result. `data/html_bootstrap.html` and `data/entities.json` are upstream's (`data/LICENSE.upstream`).
