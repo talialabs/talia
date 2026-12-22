@@ -14,6 +14,8 @@ pub struct Settings {
     pub server_url: String,
     pub server_password: String,
     pub custom_models: Vec<Value>,
+    /// The user lets the account's limits be read (`usageAccess`).
+    pub usage_allowed: bool,
 }
 
 #[derive(Deserialize, Default)]
@@ -29,6 +31,8 @@ struct RawSettings {
 #[derive(Deserialize, Default)]
 struct RawInstance {
     enabled: Option<bool>,
+    #[serde(default, rename = "usageAccess")]
+    usage_access: Option<String>,
     #[serde(default)]
     environment: Option<Vec<Variable>>,
     #[serde(default)]
@@ -55,6 +59,7 @@ pub fn parse_instance(config: &Value) -> Result<(Settings, Vec<Variable>), serde
         server_url: trimmed(settings.server_url),
         server_password: password.unwrap_or_default().to_owned(),
         custom_models: settings.custom_models.unwrap_or_default(),
+        usage_allowed: raw.usage_access.as_deref() == Some("allowed"),
     };
     Ok((settings, raw.environment.unwrap_or_default()))
 }

@@ -36,6 +36,8 @@ struct Found {
     models: Vec<Value>,
     skills: Vec<Value>,
     commands: Vec<Value>,
+    /// Not even a version was learned.
+    unprobed: bool,
 }
 
 impl Found {
@@ -49,6 +51,7 @@ impl Found {
             models: Vec::new(),
             skills: Vec::new(),
             commands: Vec::new(),
+            unprobed: false,
         }
     }
 }
@@ -258,7 +261,11 @@ impl Instance {
         };
         let probed = match probed {
             Ok(probed) => probed,
-            Err(detail) => return failed(&detail, None, "version"),
+            Err(detail) => {
+                let mut found = failed(&detail, None, "version");
+                found.unprobed = true;
+                return found;
+            }
         };
         let refused = |detected: &str| {
             let message = if version::is_second_generation(detected) {
@@ -346,6 +353,7 @@ impl Instance {
             models,
             skills: catalog::skills(&listed.skills),
             commands: catalog::commands(&listed.commands),
+            unprobed: false,
         }
     }
 
@@ -360,6 +368,29 @@ impl Instance {
         }
         self.cli_version().await.ok()
     }
+}
+
+/// `usageLimits` as far as talia reads them: OpenCode Go's are missing.
+fn usage_limits(now: i64, allowed: bool, unprobed: bool) -> Value {
+    let checked_at = iso(now);
+    let mut limits = json!({ "checkedAt": checked_at, "windows": [] });
+    if unprobed {
+        limits["unavailable"] = json!({
+            "reason": "probeFailed",
+            "message": "OpenCode could not read workspace usage.",
+        });
+    } else if allowed {
+        limits["unavailable"] = json!({ "reason": "unsupported" });
+    } else {
+        limits["needsUsageAccess"] = true.into();
+    }
+    limits
+}
+
+fn iso(now: i64) -> String {
+    DateTimeUtc::from_millis(now)
+        .map(DateTimeUtc::format_iso)
+        .unwrap_or_default()
 }
 
 pub(crate) struct Status(pub Arc<Instance>);
@@ -393,7 +424,7 @@ impl Status {
 
 #[async_trait]
 impl ProviderStatus for Status {
-    fn pending(&self, _now: i64) -> Value {
+    fn pending(&self, now: i64) -> Value {
         let settings = &self.0.settings;
         let message = if settings.enabled {
             "OpenCode provider status has not been checked in this session yet."
@@ -402,7 +433,12 @@ impl ProviderStatus for Status {
         } else {
             "OpenCode is disabled in T3 Code settings."
         };
-        self.snapshot(Found::without_inventory(false, "warning", message.to_owned()))
+        let found = Found::without_inventory(false, "warning", message.to_owned());
+        let mut snapshot = self.snapshot(found);
+        if !settings.enabled {
+            snapshot["usageLimits"] = usage_limits(now, settings.usage_allowed, false);
+        }
+        snapshot
     }
 
     async fn check(&self, now: i64) -> Value {
@@ -412,7 +448,9 @@ impl ProviderStatus for Status {
         let found = self.0.find().await;
         let installed_version = self.0.installed_version(&found).await;
         let (installed, version) = (found.installed, found.version.clone());
+        let usage = usage_limits(now, self.0.settings.usage_allowed, found.unprobed);
         let mut snapshot = self.snapshot(found);
+        snapshot["usageLimits"] = usage;
         if let Some(installed_version) = &installed_version {
             snapshot["installedVersion"] = installed_version.as_str().into();
         }
@@ -426,10 +464,15 @@ impl ProviderStatus for Status {
             "updateCommand": null,
             "canUpdate": false,
             "canInstallVersion": false,
-            "checkedAt": DateTimeUtc::from_millis(now).map(DateTimeUtc::format_iso).unwrap_or_default(),
+            "checkedAt": iso(now),
             "message": null,
         });
         snapshot
+    }
+
+    async fn limits(&self, now: i64) -> Option<Value> {
+        let allowed = self.0.settings.usage_allowed;
+        Some(usage_limits(now, allowed, false))
     }
 
     async fn folder(&self, cwd: &str, _machine: &Value) -> Option<FolderCatalog> {
