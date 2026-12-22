@@ -14,8 +14,8 @@ use talia_telemetry::Machine;
 use super::Server;
 use super::web::Web;
 
-fn registry(path: &str) -> Option<(u16, &'static str)> {
-    Some(match path {
+fn registry(path: &str) -> Option<(u16, String)> {
+    let (status, body) = match path {
         "/t3/latest" => (
             200,
             r#"{"name":"t3","version":"2.0.0","t3code":{"databaseMigration":9}}"#,
@@ -25,7 +25,8 @@ fn registry(path: &str) -> Option<(u16, &'static str)> {
         "/t3/2.0.0" => (500, "broken"),
         "/t3/3.0.0" => (200, "<html>"),
         _ => (301, ""),
-    })
+    };
+    Some((status, body.to_owned()))
 }
 
 fn recorded() -> Value {
@@ -75,7 +76,7 @@ async fn npm_is_asked_and_read_as_upstream_does() -> Result<()> {
         folder.path(),
         recorded["script"].as_str().context("no script")?,
     )?;
-    let web = Web::start(registry).await?;
+    let web = Web::start(Arc::new(registry)).await?;
     let server = server(folder.path(), web.port)?;
     check(&server, &recorded["withNpm"]).await?;
     let asked = || std::fs::read_to_string(folder.path().join("npm.asked"));
@@ -98,7 +99,7 @@ async fn npm_is_asked_and_read_as_upstream_does() -> Result<()> {
 async fn without_npm_the_registry_is_asked() -> Result<()> {
     let recorded = recorded();
     let empty = tempfile::tempdir()?;
-    let web = Web::start(registry).await?;
+    let web = Web::start(Arc::new(registry)).await?;
     let server = Server::new(Machine {
         programs: empty.path().into(),
         registry: format!("http://127.0.0.1:{}", web.port),

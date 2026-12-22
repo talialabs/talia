@@ -6,6 +6,7 @@
 //! (`telemetry/AnalyticsService.ts`) is left out.
 
 mod activity;
+mod generators;
 mod http;
 mod limits;
 mod monitor;
@@ -23,6 +24,7 @@ use talia_contracts_rpc::ClientActivityReportInput;
 use talia_kernel::{Env, SettingsReader};
 
 use activity::{Leases, Policy};
+use generators::Generators;
 pub use limits::ClaudePlaces;
 use monitor::{Monitor, ProcSampler, Sampler, SystemSampler};
 use npm::Releases;
@@ -130,6 +132,30 @@ fn register_checks(
     });
 }
 
+/// `server.listTextGeneratorModels`.
+fn register_generators(app: &mut Registry, env: &Need<Env>, settings: &Need<dyn SettingsReader>) {
+    let generators = Arc::new(Generators::default());
+    let (env, settings) = (env.clone(), settings.clone());
+    app.unary(
+        "server.listTextGeneratorModels",
+        move |request: RpcRequest| {
+            let (generators, env) = (Arc::clone(&generators), env.clone());
+            let settings = settings.clone();
+            async move {
+                let input = serde_json::from_value(request.payload).map_err(die)?;
+                let settings = settings.get().current();
+                let clock = Arc::clone(&env.get().clock);
+                generators
+                    .list(clock.as_ref(), &settings, input)
+                    .await
+                    .map_err(|detail| {
+                        RpcError::Fail(json!({"_tag": "TextGeneratorError", "detail": detail}))
+                    })
+            }
+        },
+    );
+}
+
 /// The machine the server runs on, as this feature looks at it.
 pub struct TelemetryFeature {
     parts: Mutex<Option<(Machine, ClaudePlaces)>>,
@@ -190,6 +216,7 @@ impl Feature for TelemetryFeature {
         register_signal(app, &monitor, Arc::clone(&machine.signal_process));
         let releases = Releases::new(machine.programs.clone(), machine.registry.clone());
         register_checks(app, &env, &settings, releases);
+        register_generators(app, &env, &settings);
         let servers = LocalServers::new(env.clone(), app.wants(), policy, machine);
 
         app.unary("server.reportClientActivity", move |request: RpcRequest| {

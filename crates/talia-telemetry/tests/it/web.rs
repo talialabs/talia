@@ -7,8 +7,8 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader};
 use tokio::net::{TcpListener, TcpStream};
 
-/// The status and body for a path; nothing to stay silent.
-pub(super) type Answers = fn(&str) -> Option<(u16, &'static str)>;
+/// The status and body for a path with its query; nothing to stay silent.
+pub(super) type Answers = Arc<dyn Fn(&str) -> Option<(u16, String)> + Send + Sync>;
 
 pub(super) struct Web {
     pub(super) port: u16,
@@ -23,7 +23,7 @@ impl Web {
         let record = Arc::clone(&received);
         tokio::spawn(async move {
             while let Ok((stream, _)) = listener.accept().await {
-                tokio::spawn(serve(stream, answers, Arc::clone(&record)));
+                tokio::spawn(serve(stream, Arc::clone(&answers), Arc::clone(&record)));
             }
         });
         Ok(Self { port, received })
@@ -43,7 +43,9 @@ async fn serve(stream: TcpStream, answers: Answers, record: Arc<Mutex<Vec<Value>
     let mut words = first.split_whitespace();
     let method = words.next().unwrap_or_default().to_owned();
     let path = words.next().unwrap_or_default().to_owned();
-    let (mut kind, mut authorization, mut length) = (Value::Null, Value::Null, 0);
+    let mut kind = Value::Null;
+    let (mut authorization, mut key, mut version) = (Value::Null, Value::Null, Value::Null);
+    let mut length = 0;
     loop {
         let mut line = String::new();
         stream.read_line(&mut line).await?;
@@ -54,6 +56,8 @@ async fn serve(stream: TcpStream, answers: Answers, record: Arc<Mutex<Vec<Value>
             "content-type" => kind = json!(value.trim()),
             "content-length" => length = value.trim().parse()?,
             "authorization" => authorization = json!(value.trim()),
+            "x-api-key" => key = json!(value.trim()),
+            "anthropic-version" => version = json!(value.trim()),
             _ => {}
         }
     }
@@ -67,15 +71,16 @@ async fn serve(stream: TcpStream, answers: Answers, record: Arc<Mutex<Vec<Value>
             "path": path,
             "type": kind,
             "authorization": authorization,
+            "key": key,
+            "version": version,
             "body": String::from_utf8_lossy(&body),
         }));
-    let bare = path.split('?').next().unwrap_or_default();
-    let Some((status, body)) = answers(bare) else {
+    let Some((status, body)) = answers(&path) else {
         // Silent until the other end gives up.
         let _ = stream.read(&mut [0]).await;
         return Ok(());
     };
-    let moved = if status == 301 {
+    let moved = if (300..400).contains(&status) {
         "location: /ok\r\n"
     } else {
         ""

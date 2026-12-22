@@ -2,6 +2,7 @@
 //! answered to the same calls (`tests/oracle/calls.mjs`).
 
 mod calls;
+mod generators;
 mod monitor;
 #[cfg(unix)]
 mod npm;
