@@ -5,12 +5,13 @@
 //! to open `auth.json`. An API key goes from the person into one request to it
 //! and nowhere else, and what Codex says about a failure is never repeated.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
+use talia_codex::home::{HomeError, Layout};
 use talia_codex::settings::Instance;
 use talia_codex_client::{Client, Error, Handler, RequestError};
 use talia_kernel::Env;
@@ -63,8 +64,9 @@ struct Login {
 struct Progress {
     /// The login Codex waits for, to be given up if nobody does any more.
     pending: Option<String>,
-    /// Codex has stored other credentials.
-    saved: bool,
+    /// Codex was asked for one. It stores the credentials before it says so,
+    /// so from here on they may be others.
+    asked: bool,
 }
 
 /// Codex's words when OpenAI refuses a device code to this account or server.
@@ -135,6 +137,7 @@ impl Login {
         // browser that runs here can reach.
         let here = attempt.callback_mode == Some(CallbackMode::Server);
         let kind = if here { "chatgpt" } else { "chatgptDeviceCode" };
+        self.progress().asked = true;
         let started = self
             .client
             .request("account/login/start", Some(json!({ "type": kind })))
@@ -197,7 +200,6 @@ impl Login {
         if login["success"] != true {
             return Err(login_failure(login["error"].as_str()));
         }
-        self.progress().saved = true;
         self.confirm(attempt).await
     }
 
@@ -234,6 +236,7 @@ impl Login {
                 stopped = self.stopped() => return Err(stopped),
             };
             let params = json!({ "type": API_KEY, API_KEY: key });
+            self.progress().asked = true;
             let asked = self.client.request("account/login/start", Some(params));
             // Codex may repeat the key in its answer.
             let refusal = |_| refused("start", "Codex did not accept the API key.");
@@ -243,7 +246,6 @@ impl Login {
             login = login => login?,
             () = answers => return Err(refused("start", "Sign-in was given up.")),
         };
-        self.progress().saved = true;
         self.confirm(attempt).await
     }
 
@@ -264,17 +266,60 @@ impl Login {
     }
 }
 
+/// Where Codex keeps the login of an account.
+fn login_file(home: &Layout) -> PathBuf {
+    home.own.as_ref().unwrap_or(&home.shared).join("auth.json")
+}
+
+/// What `path` leads to, also when that is not there yet.
+fn real_path(path: &Path, links: usize) -> PathBuf {
+    if let Ok(real) = std::fs::canonicalize(path) {
+        return real;
+    }
+    let (Some(folder), Some(name)) = (path.parent(), path.file_name()) else {
+        return path.to_owned();
+    };
+    match std::fs::read_link(path) {
+        Ok(target) if links > 0 => real_path(&folder.join(target), links - 1),
+        _ => real_path(folder, links).join(name),
+    }
+}
+
+/// Which login an account uses: the file itself, as two homes can lead to one.
+/// It is looked up each time, because links come and go.
+pub fn login_key(home: &Layout) -> String {
+    format!("codex:{}", real_path(&login_file(home), 40).display())
+}
+
+/// Makes the home ready for an app-server that changes the login in it. It
+/// blocks, and is done each time: the login may have become a link since.
+fn prepare(home: &Layout, signs_out: bool) -> Result<(), String> {
+    match home.prepare() {
+        Ok(_locks) => {}
+        // They keep two accounts from writing one thread. Signing out writes none.
+        Err(HomeError::ThreadLocks { .. }) if signs_out => {}
+        Err(error) => return Err(error.to_string()),
+    }
+    // `prepare` looks at this only in a home beside the shared one.
+    let login = login_file(home);
+    match std::fs::symlink_metadata(&login) {
+        Ok(found) if found.is_symlink() => Err(format!(
+            "The login of this Codex account, '{}', is a link to another file, so changing it here would change the login of whatever else uses that file. Sign in and out where the file is, or remove the link.",
+            login.display()
+        )),
+        _ => Ok(()),
+    }
+}
+
 impl CodexSignIn {
     /// Starts an app-server in the account's home.
     async fn open(&self, operation: &'static str) -> Result<Login, Refused> {
-        // Each time: a login that has become a link leads to another account's.
         let home = self.instance.home.clone();
-        let prepared = tokio::task::spawn_blocking(move || home.prepare()).await;
-        match prepared {
-            Ok(Ok(_locks)) => {}
-            Ok(Err(error)) => return Err(refused(operation, error.to_string())),
-            Err(_) => return Err(refused(operation, "Could not start Codex. Try again.")),
-        }
+        let signs_out = operation == "logout";
+        let prepared = tokio::task::spawn_blocking(move || prepare(&home, signs_out)).await;
+        let prepared =
+            prepared.unwrap_or_else(|_| Err("Could not start Codex. Try again.".to_owned()));
+        prepared.map_err(|detail| refused(operation, detail))?;
         let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));
         let command = self.instance.app_server(cwd, self.env.uuids.v4());
         let connection = talia_codex_client::spawn(&command).map_err(|_| {
@@ -327,14 +372,15 @@ impl SignIn for CodexSignIn {
             result = steps => result,
             () = attempt.stopped() => Err(refused("start", "Sign-in was given up.")),
         };
-        let Progress { pending, saved } = std::mem::take(&mut *login.progress());
+        let Progress { pending, asked } = std::mem::take(&mut *login.progress());
         if let Some(id) = pending {
             let params = Some(json!({ "loginId": id }));
             let cancel = login.client.request("account/login/cancel", params);
             let _ = timeout(&*self.env.clock, CANCEL_TIMEOUT, cancel).await;
         }
         login.client.close().await;
-        if saved {
+        // However it ended, Codex may have stored another account.
+        if asked {
             (self.on_changed)().await;
         }
         result
