@@ -2077,6 +2077,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
+name = "rusty_mp3"
+version = "1.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fbcf09e75fd90bdd9aa240ada0dd04d67fe3f6009f6c67cc8059b0035dd2c612"
+
+[[package]]
 name = "ryu"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3735,6 +3741,7 @@ dependencies = [
  "talia-settlement",
  "talia-shell",
  "talia-sign-ins",
+ "talia-speech",
  "talia-storage",
  "talia-store",
  "talia-telemetry",
@@ -3909,6 +3916,41 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tokio-util",
+ "url",
+]
+
+[[package]]
+name = "talia-speech"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "axum",
+ "base64",
+ "futures-util",
+ "http-body-util",
+ "hyper",
+ "hyper-rustls",
+ "hyper-util",
+ "icu_normalizer",
+ "regex",
+ "rustls",
+ "rusty_mp3",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-auth",
+ "talia-contracts",
+ "talia-json",
+ "talia-kernel",
+ "talia-prims",
+ "talia-settings",
+ "tempfile",
+ "tokio",
+ "tokio-tungstenite",
+ "tokio-util",
+ "tower-service",
+ "tracing",
  "url",
 ]
 

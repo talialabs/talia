@@ -12,6 +12,7 @@ use crate::cloud::net::Net;
 use crate::http::{self, Speech};
 use crate::platform;
 use crate::socket;
+use crate::streams::Streams;
 
 /// Dictation and reading aloud.
 #[derive(Default)]
@@ -44,6 +45,7 @@ impl Feature for SpeechFeature {
             writer: app.wants::<dyn SettingsWriter>(),
             net: Net::faked(self.providers.clone()),
             catalogs: Catalogs::default(),
+            streams: Streams::default(),
         });
         let capabilities = &mut app.slot::<EnvironmentCapabilities>().0;
         let flags = [

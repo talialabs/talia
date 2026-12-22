@@ -149,10 +149,25 @@ impl Server {
             None => Body::empty(),
         };
         let response = self.router().call(request.body(body)?).await?;
-        let status = response.status().as_u16();
-        let kind = response.headers().get(header::CONTENT_TYPE);
-        let kind = kind.map(|kind| kind.to_str().map(str::to_owned));
-        let body = axum::body::to_bytes(response.into_body(), usize::MAX).await?;
-        Ok((status, kind.transpose()?.unwrap_or_default(), body.to_vec()))
+        read(response).await
     }
+
+    /// What the audio element gets: the address alone, with no session.
+    pub async fn audio(&self, path: &str) -> anyhow::Result<(u16, String, String, Vec<u8>)> {
+        let request = Request::builder().uri(path).body(Body::empty())?;
+        let response = self.router().call(request).await?;
+        let cache = response.headers().get(header::CACHE_CONTROL);
+        let cache = cache.map(|cache| cache.to_str().map(str::to_owned));
+        let cache = cache.transpose()?.unwrap_or_default();
+        let (status, kind, body) = read(response).await?;
+        Ok((status, kind, cache, body))
+    }
+}
+
+async fn read(response: Response) -> anyhow::Result<(u16, String, Vec<u8>)> {
+    let status = response.status().as_u16();
+    let kind = response.headers().get(header::CONTENT_TYPE);
+    let kind = kind.map(|kind| kind.to_str().map(str::to_owned));
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await?;
+    Ok((status, kind.transpose()?.unwrap_or_default(), body.to_vec()))
 }

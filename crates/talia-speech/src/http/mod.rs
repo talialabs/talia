@@ -24,6 +24,7 @@ use talia_kernel::{Env, SettingsReader, SettingsWriter};
 use crate::cloud::catalog::Catalogs;
 use crate::cloud::net::Net;
 use crate::store::Store;
+use crate::streams::Streams;
 
 /// The most a request that is JSON may be.
 const JSON_LIMIT: usize = 1 << 20;
@@ -37,6 +38,7 @@ pub(crate) struct Speech {
     pub writer: Want<dyn SettingsWriter>,
     pub net: Net,
     pub catalogs: Catalogs,
+    pub streams: Streams,
 }
 
 /// Why a request is not answered with what it asked for.
