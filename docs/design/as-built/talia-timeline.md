@@ -16,6 +16,8 @@ One thread as a client reads it. Upstream: `ProjectionStore.ts` (reads),
   thread; upstream reads an index and then the page's payloads.
 - `detail.rs`: one item as it is when opened (`getTurnItem`): bodies bounded
   at 256 KiB, and the command of an old background notice found again.
+- `transcript.rs`: the whole thread as a file for another one
+  (`getThreadTranscript`), with upstream's two size checks.
 
 `Item` is an `Arc`: `turnItems` and `visibleTurnItems` share one, which
 omitting the local rows relies on, as upstream relies on object identity.
@@ -27,7 +29,7 @@ Compared with upstream through `talia-thread-stream`'s fixtures.
 - Detached pages (`readDetachedHistoryPage`).
 - Deferred work and deferred turns: left out by the task. A client that
   accepts them gets the plain window.
-- Search, transcript export.
+- Search.
 - Hydrating a migrated (V1) thread's transcript before the first read.
 
 ## What surprised

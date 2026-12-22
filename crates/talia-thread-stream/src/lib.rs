@@ -93,10 +93,10 @@ impl Feature for ThreadStreamFeature {
         app.stream("orchestration.subscribeCommandOutput", output);
         let item = turn_item::GetTurnItem {
             store: app.needs::<Store>(),
-            output: hub,
+            output: Arc::clone(&hub),
         };
         app.unary("orchestration.getTurnItem", item);
-        http::register(app);
+        http::register(app, hub);
         let config = FixedConfig::flags(&[
             "threadResumeCompletionMarker",
             "threadSnapshotPagination",
