@@ -4322,6 +4322,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "talia-acp-registry",
  "talia-app",
  "talia-contracts",
  "talia-contracts-rpc",
