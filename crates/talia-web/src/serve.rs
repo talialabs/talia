@@ -13,6 +13,7 @@ use tokio::io::AsyncReadExt as _;
 
 use crate::Web;
 use crate::assets::{self, Claims, Signed, content_disposition};
+use crate::host_media;
 use crate::mcp_app;
 use crate::mime;
 use crate::reply::{Body, Reply};
@@ -512,6 +513,12 @@ pub(crate) async fn serve(
                 Ok(Some((mime_type, bytes))) => bytes_response(bytes, &mime_type, request),
                 _ => Reply::not_found(),
             };
+        }
+        Some(Signed::HostMedia(wanted)) => {
+            let host = web.host_media.get();
+            let clock = web.env.get().clock.clone();
+            let host = host.map(|host| &**host);
+            return host_media::respond(host, wanted, request, clock.as_ref()).await;
         }
         None => return Reply::not_found(),
     };

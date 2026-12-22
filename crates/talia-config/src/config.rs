@@ -42,20 +42,6 @@ pub(crate) fn encode(config: Map<String, Value>) -> Result<Value, HookError> {
     Ok(serde_json::to_value(config)?)
 }
 
-/// A direct route takes larger files than the descriptor says for everyone
-/// (`ws.ts`, `directFileAttachments`).
-pub(crate) fn for_route(environment: &mut Value, route: Route) {
-    if route == Route::Relayed {
-        return;
-    }
-    if let Some(files) = environment["capabilities"].get_mut("fileAttachments") {
-        *files = json!({ "maxUploadBytes": MAX_DIRECT_FILE_BYTES });
-        if route == Route::TailscalePeer {
-            files["tailscalePeer"] = Value::Bool(true);
-        }
-    }
-}
-
 /// `PROVIDER_SEND_TURN_MAX_DIRECT_FILE_BYTES`
 const MAX_DIRECT_FILE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 

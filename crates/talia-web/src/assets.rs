@@ -16,6 +16,7 @@ use talia_model::{ThreadId, TurnItem, TurnItemId};
 use tokio::io::AsyncReadExt as _;
 
 use crate::Web;
+use crate::host_media;
 use crate::images;
 use crate::input::Fields;
 use crate::mime;
@@ -45,6 +46,9 @@ const TOOL_IMAGE: &str = "tool-output-image";
 const THEME_BACKGROUND: &str = "environment-theme-background";
 /// The tag of `AssetSourceControlMediaUrlValidationError`.
 const NO_HOST_MEDIA: &str = "AssetGitHubMediaUrlValidationError";
+const HOST_MEDIA: &str = "github-media";
+const MAX_URL: usize = 2048;
+const MAX_REPOSITORY: usize = 512;
 const MAX_PATH: usize = 4096;
 const MAX_TOOL_IMAGES: usize = 8;
 /// `MAX_TOOL_OUTPUT_IMAGE_BASE64_LENGTH`.
@@ -229,6 +233,28 @@ async fn theme_background(web: &Web, resource: &Fields<'_>) -> Result<Value, Rpc
     answer(web, values, &format!("{theme_id}-background")).await
 }
 
+/// A URL for a picture the source control host gives only to a login.
+async fn host_media_url(web: &Web, resource: &Fields<'_>) -> Result<Value, RpcError> {
+    let cwd = resource.name("cwd", MAX_PATH)?;
+    let url = resource.name("url", MAX_URL)?;
+    let repository = match resource.optional("repository")? {
+        Some(_) => Some(resource.name("repository", MAX_REPOSITORY)?),
+        None => None,
+    };
+    // Where nothing reads that address, the app loads it as it was written.
+    let claimed = web.host_media.get().and_then(|host| host.claim(url));
+    let Some(media) = claimed else {
+        return Err(RpcError::Fail(json!({ "_tag": NO_HOST_MEDIA })));
+    };
+    let mut values = claims_of(HOST_MEDIA);
+    values.insert("cwd".into(), cwd.into());
+    values.insert("url".into(), media.fetch_url.into());
+    if let Some(repository) = repository {
+        values.insert("repository".into(), repository.into());
+    }
+    answer(web, values, &media.file_name).await
+}
+
 /// `assets.createUrl`.
 pub(crate) async fn create_url(web: &Web, payload: &Value) -> Result<Value, RpcError> {
     let resource = Fields::of(payload)?.object("resource")?;
@@ -241,8 +267,7 @@ pub(crate) async fn create_url(web: &Web, payload: &Value) -> Result<Value, RpcE
         "native-app-icon" => return unserved(web, payload, tag, "native-app-icon.png").await,
         // Published themes go to every client, so any may read their images.
         THEME_BACKGROUND => return theme_background(web, &resource).await,
-        // The app then loads the address as the pull request wrote it.
-        "github-media" => return Err(RpcError::Fail(json!({ "_tag": NO_HOST_MEDIA }))),
+        HOST_MEDIA => return host_media_url(web, &resource).await,
         KIND => {}
         _ => {
             return Err(RpcError::Die(format!(
@@ -610,6 +635,7 @@ pub(crate) enum Signed {
     ToolImage(ToolImage),
     /// The id of the theme.
     ThemeBackground(String),
+    HostMedia(host_media::Wanted),
 }
 
 pub(crate) async fn signed(web: &Web, token: &str) -> Option<Signed> {
@@ -652,6 +678,12 @@ pub(crate) async fn signed(web: &Web, token: &str) -> Option<Signed> {
         THEME_BACKGROUND => Some(Signed::ThemeBackground(
             claims["themeId"].as_str()?.to_owned(),
         )),
+        HOST_MEDIA => Some(Signed::HostMedia(host_media::Wanted {
+            url: text("url")?,
+            cwd: text("cwd")?,
+            repository: text("repository"),
+            expires_at: claims["expiresAt"].as_i64()?,
+        })),
         _ => None,
     }
 }

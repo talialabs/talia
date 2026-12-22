@@ -65,6 +65,17 @@ it asked GitHub and answered; `cargo test` replays that against a fake GitHub. T
 
 `check_logs.rs` reads the logs of failed checks and re-runs them (`checkLogs`, `rerunChecks`), and `merge_message.rs` takes coding agents' credits out of a merge commit's message (`removeAgentCredits`, compared with upstream's own on `tests/upstream/expected/merge_message.json`). Only the agents' tools and the web app's `runAction` reach them.
 
+## Pictures and films (`media.rs`)
+
+`GitHubMedia.ts`, behind `talia_kernel::HostMedia`. A login goes only to
+`https` addresses of `github.com` and its `www`, `raw` and `media` hosts, without
+a port; a redirect is followed by hand, at most three times, and each hop is
+decided for itself. A private attachment is asked for through GitHub's markdown
+renderer, a file kept by Git LFS through its batch address. Proof:
+`tests/upstream/media.mjs` records upstream's requests and `media_tests.rs`
+compares talia's, the `authorization` header included. **Not tried against
+GitHub itself.**
+
 ## Missing, against `PullRequestService.ts`
 
 - A held detail is not answered at once while a new one is read behind it (`allowStale`): talia

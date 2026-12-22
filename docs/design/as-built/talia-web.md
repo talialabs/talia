@@ -45,11 +45,17 @@ command goes through (`ThreadMessageIntake.dispatchCommand`). It needs
   has to apply it, or their `OPTIONS` requests are refused. Of the bodies without a length it compresses only
   JSON; anything else, an event stream say, passes as it is.
 
+## Pictures of private pull requests
+
+A signed address of the kind `github-media` is answered by `host_media.rs`
+(`sourceControlMediaResponse`): talia asks `talia_kernel::HostMedia` for the
+file and passes its bytes on as they come, so the login never reaches the
+client. An address the host does not claim is refused as before.
+
 ## Missing
 
-- Project favicons are not looked for: every project gets upstream's answer for
-  one without, and the app draws initials.
-- Private pull request media is not fetched with the host's credential.
+- Pictures and films of a private GitLab merge request are not fetched with
+  GitLab's login (GitHub's are, see talia-pull-requests).
 - Native app icons are signed and then not found: upstream has them on macOS
   only, and talia does not yet.
 - Text extraction from documents.

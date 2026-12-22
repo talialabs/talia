@@ -28,6 +28,7 @@ mod linked;
 mod links;
 mod list;
 mod live;
+mod media;
 mod merge_message;
 mod options;
 mod publish;
