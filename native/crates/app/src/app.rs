@@ -527,7 +527,7 @@ impl Main {
             Event::Failed { reason } => self.notice = Some(reason),
             Event::Answered { number, answer } => self.answered(number, answer),
             Event::Streamed { number, news } => self.streamed(number, news),
-            Event::Fetched { number, bytes } => self.fetched(number, bytes),
+            Event::Fetched { number, file } => self.fetched(number, file),
             Event::NotAnswered {
                 thread,
                 request,
