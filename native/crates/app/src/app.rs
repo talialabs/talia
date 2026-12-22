@@ -16,6 +16,7 @@ pub mod places;
 pub mod project;
 pub mod right;
 pub mod settings;
+pub mod sign_in;
 pub mod terminal;
 pub mod threads;
 pub mod turns;
@@ -144,6 +145,7 @@ pub struct Main {
     pub places: places::State,
     pub right: right::State,
     pub settings: settings::State,
+    sign_in: sign_in::State,
     pub terminal: terminal::State,
     pub threads: threads::State,
     pub turns: turns::State,
@@ -288,6 +290,7 @@ impl App {
     fn enter(&mut self, session: Session) {
         let waker = self.waker.clone();
         let environment = session.label.clone();
+        let origin = session.origin.clone();
         let client = Client::start(session, move || {
             if let Some(waker) = &waker {
                 waker();
@@ -297,6 +300,7 @@ impl App {
             Ok(client) => {
                 let mut main = Main::new(Server::Live(client));
                 main.environment = environment;
+                main.sign_in = sign_in::State::at(&origin);
                 main.watch_config();
                 Screen::Main(Box::new(main))
             }
@@ -326,10 +330,9 @@ impl App {
         };
     }
 
-    /// Back to the first screen. The server keeps the old session until it ends by itself.
+    /// Back to the first screen. The old session stays in its file until a new one is written over
+    /// it: a server that is only out of reach for a while must not have to be paired again.
     pub fn pair_again(&mut self) {
-        // A file that stays is overwritten by the next session.
-        let _ = self.store.forget();
         self.screen = Screen::Pairing(Box::default());
     }
 
@@ -379,6 +382,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     if let Some(main) = app.main_mut() {
         changed |= main.take_news(tx);
     }
+    changed |= crate::sign_in_view::open_waiting(app, tx);
     let now = (app.clock)();
     if let Some(main) = app.main_mut()
         && main.advance_at.is_some_and(|due| due <= now)
@@ -447,6 +451,7 @@ impl Main {
             places: places::State::default(),
             right: right::State::default(),
             settings: settings::State::default(),
+            sign_in: sign_in::State::default(),
             terminal: terminal::State::default(),
             threads: threads::State::default(),
             turns: turns::State::default(),
@@ -498,7 +503,11 @@ impl Main {
     }
 
     /// [`Main::show`] before there is a window.
-    pub fn show_at_once(&mut self, view: View) {
+    pub fn show_at_once(&mut self, mut view: View) {
+        // The catalog is the configuration's, not the client's.
+        if view.catalog.providers.is_empty() {
+            view.catalog = Arc::clone(&self.view.catalog);
+        }
         self.view = view;
         self.forget_started();
         self.launch_again();

@@ -27,6 +27,7 @@ use crate::app::settings::Page;
 use crate::app::{App, Main, Pairing, Screen, Server};
 use crate::diff_scenes;
 use crate::settings_scenes;
+use crate::sign_in_scenes;
 
 /// 2026-12-21 12:00 UTC.
 pub const NOW: Millis = 1_797_854_400_000;
@@ -39,6 +40,10 @@ pub const ALL: &[(&str, Scene)] = &[
     ("light", |app| tools(app, false)),
     ("dark", |app| tools(app, true)),
     ("limits", |app| settings_scenes::limits(app, false, 46)),
+    ("signed-out", |app| sign_in_scenes::signed_out(app, false)),
+    ("account", |app| sign_in_scenes::account(app, false, true)),
+    ("sign-in", |app| sign_in_scenes::dialog(app, false)),
+    ("sign-in-dark", |app| sign_in_scenes::dialog(app, true)),
     ("settings", |app| {
         settings_scenes::page(app, false, Page::Appearance)
     }),
@@ -466,7 +471,7 @@ fn new_thread(app: &mut App, dark: bool) {
     main.view.shell = Arc::new(shell);
     main.new_thread();
     let config = serde_json::json!({"settings": {"defaultThreadEnvMode": "worktree"}});
-    answer_call(main, "server.getConfig", config);
+    main.set_config(&config);
     let refs = serde_json::json!({"isRepo": true, "refs": [
         {"name": "feat/fog-signal", "current": true},
         {"name": "main", "isDefault": true},
