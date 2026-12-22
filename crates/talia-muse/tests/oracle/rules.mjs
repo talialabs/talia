@@ -142,7 +142,13 @@ for (const read of [undefined, usage(100, 100), usage(101, 50), usage(99, 100), 
 }
 const refusals = messages.map((input) => ({ input: input ?? null, output: limits.isMuseUsageLimitFailure(input) }));
 
+const reports = [
+  usage(42.5, 7),
+  { ...usage(101, 100), tier: "  max  " },
+  { ...usage(0, 250.75, NOW + 1.5), tier: " " },
+].map((input) => ({ input, output: limits.museUsageToLimits(input) }));
+
 writeFileSync(
   new URL("../fixtures/rules.json", import.meta.url),
-  `${JSON.stringify({ capabilities, effort, tools, approvals, versions, resets, refusals }, null, 1)}\n`,
+  `${JSON.stringify({ capabilities, effort, tools, approvals, versions, resets, refusals, reports }, null, 1)}\n`,
 );

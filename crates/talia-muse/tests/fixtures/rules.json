@@ -6085,5 +6085,117 @@
    "input": "429 quota resets at 2027-13-99T04:05:06Z",
    "output": true
   }
+ ],
+ "reports": [
+  {
+   "input": {
+    "observedAtMs": 1767225600000,
+    "tier": "pro",
+    "window": {
+     "usedPercent": 42.5,
+     "windowDurationMins": 300,
+     "resetsAtMs": 1767225601000
+    },
+    "weekly": {
+     "usedPercent": 7,
+     "resetsAtMs": 1767225605000
+    }
+   },
+   "output": {
+    "checkedAt": "2026-01-01T00:00:00.000Z",
+    "windows": [
+     {
+      "id": "session",
+      "kind": "session",
+      "label": "Session",
+      "usedPercent": 42.5,
+      "resetsAt": "2026-01-01T00:00:01.000Z",
+      "windowDurationMins": 300
+     },
+     {
+      "id": "weekly",
+      "kind": "weekly",
+      "label": "Weekly",
+      "usedPercent": 7,
+      "resetsAt": "2026-01-01T00:00:05.000Z",
+      "windowDurationMins": 10080
+     }
+    ],
+    "authLabel": "pro"
+   }
+  },
+  {
+   "input": {
+    "observedAtMs": 1767225600000,
+    "tier": "  max  ",
+    "window": {
+     "usedPercent": 101,
+     "windowDurationMins": 300,
+     "resetsAtMs": 1767225601000
+    },
+    "weekly": {
+     "usedPercent": 100,
+     "resetsAtMs": 1767225605000
+    }
+   },
+   "output": {
+    "checkedAt": "2026-01-01T00:00:00.000Z",
+    "windows": [
+     {
+      "id": "session",
+      "kind": "session",
+      "label": "Session",
+      "usedPercent": 100,
+      "resetsAt": "2026-01-01T00:00:01.000Z",
+      "windowDurationMins": 300
+     },
+     {
+      "id": "weekly",
+      "kind": "weekly",
+      "label": "Weekly",
+      "usedPercent": 100,
+      "resetsAt": "2026-01-01T00:00:05.000Z",
+      "windowDurationMins": 10080
+     }
+    ],
+    "authLabel": "max"
+   }
+  },
+  {
+   "input": {
+    "observedAtMs": 1767225600000,
+    "tier": " ",
+    "window": {
+     "usedPercent": 0,
+     "windowDurationMins": 300,
+     "resetsAtMs": 1767225600001.5
+    },
+    "weekly": {
+     "usedPercent": 250.75,
+     "resetsAtMs": 1767225605000
+    }
+   },
+   "output": {
+    "checkedAt": "2026-01-01T00:00:00.000Z",
+    "windows": [
+     {
+      "id": "session",
+      "kind": "session",
+      "label": "Session",
+      "usedPercent": 0,
+      "resetsAt": "2026-01-01T00:00:00.001Z",
+      "windowDurationMins": 300
+     },
+     {
+      "id": "weekly",
+      "kind": "weekly",
+      "label": "Weekly",
+      "usedPercent": 100,
+      "resetsAt": "2026-01-01T00:00:05.000Z",
+      "windowDurationMins": 10080
+     }
+    ]
+   }
+  }
  ]
 }

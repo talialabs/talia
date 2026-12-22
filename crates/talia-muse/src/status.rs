@@ -274,6 +274,17 @@ impl ProviderStatus for Status {
             "checkedAt": DateTimeUtc::from_millis(now).map(DateTimeUtc::format_iso),
             "message": null,
         });
+        self.0.usage.lay_over(&mut snapshot);
         snapshot
+    }
+
+    fn restate(&self, shown: &mut Value) {
+        if self.0.settings.enabled {
+            self.0.usage.lay_over(shown);
+        }
+    }
+
+    fn reported(&self, info: &Value) -> Option<Value> {
+        Some(crate::usage::limits(info)["windows"].clone())
     }
 }

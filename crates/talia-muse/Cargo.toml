@@ -32,6 +32,7 @@ talia-model = { path = "../talia-model" }
 talia-prims = { path = "../talia-prims" }
 talia-provider = { path = "../talia-provider" }
 talia-rules = { path = "../talia-rules" }
+tempfile.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tokio-util.workspace = true
@@ -40,7 +41,6 @@ url.workspace = true
 
 [dev-dependencies]
 talia-kernel = { path = "../talia-kernel", features = ["testing"] }
-tempfile.workspace = true
 
 [lints]
 workspace = true

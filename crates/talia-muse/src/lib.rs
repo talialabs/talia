@@ -18,9 +18,12 @@ pub mod serve;
 mod session;
 mod settings;
 mod status;
+mod text;
+mod usage;
 
 pub use adapter::{MuseFactory, capabilities};
 pub use feature::MuseFeature;
 pub use host::Host;
 pub use session::{is_usage_limit, reset_at};
 pub use status::parse_version;
+pub use usage::limits;

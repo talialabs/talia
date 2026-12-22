@@ -14,6 +14,8 @@
 //   PARITY LIMIT     the quota is used up
 //   PARITY CRASH     the process ends in the middle of an answer
 //   PARITY RECALL    says what the user said before in this session
+//   PARITY USAGE     reports what is left of the account's limits
+//   a schema to fill answers with a title, as a text written for the server
 //   anything else    one final answer
 //
 // `PARITY WAIT` in any of them holds the turn back until the scenario creates
@@ -144,6 +146,12 @@ async function run(prompt) {
   const mine = turn;
   notify("turn/started", { turnId: turn.id });
   item("userMessage", { text: prompt }).done({ text: prompt });
+  if (prompt.includes("Return only a JSON object matching this schema")) {
+    // Before the words below: the question quotes the thread.
+    answer(JSON.stringify({ title: "A title by Muse" }));
+    finish();
+    return;
+  }
   if (prompt.includes("PARITY WAIT")) {
     await until(() => (existsSync(join(sandbox, "muse.go")) ? true : undefined));
     if (turn !== mine) return;
@@ -250,6 +258,19 @@ async function run(prompt) {
     await delay(200);
     process.stderr.write("the scripted muse crashed\n", () => process.exit(3));
     return;
+  } else if (prompt.includes("PARITY USAGE")) {
+    const at = Date.parse("2026-01-01T00:00:00Z");
+    // The account's: no session is named.
+    write({
+      method: "usage/changed",
+      params: {
+        observedAtMs: at,
+        tier: "parity-plan",
+        window: { usedPercent: 42.5, windowDurationMins: 300, resetsAtMs: at + 3_600_000 },
+        weekly: { usedPercent: 101, resetsAtMs: at + 86_400_000 },
+      },
+    });
+    answer("The limits were told.");
   } else if (prompt.includes("PARITY RECALL")) {
     const said = session.items.filter((it) => it.kind === "userMessage").map((it) => it.text);
     answer(`Before this you said: ${said.slice(0, -1).join(" / ")}`);
@@ -310,7 +331,8 @@ const HANDLERS = {
     session.turns += 1;
     items = 0;
     turn = { id: params.commandId };
-    const prompt = params.displayText;
+    // A text written for the server has no words to show beside its input.
+    const prompt = params.displayText ?? params.input.find((part) => part.type === "text").text;
     setImmediate(() => run(prompt));
     return { turnId: params.commandId };
   },

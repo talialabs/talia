@@ -1,7 +1,9 @@
 //! Against what upstream's own functions answer (`tests/oracle/rules.mjs`).
 
 use serde_json::{Value, json};
-use talia_muse::{catalog, is_usage_limit, parse_version, presentation, protocol, reset_at};
+use talia_muse::{
+    catalog, is_usage_limit, limits, parse_version, presentation, protocol, reset_at,
+};
 
 fn cases(name: &str) -> Vec<(Value, Value)> {
     let all: Value = serde_json::from_str(include_str!("../fixtures/rules.json")).unwrap();
@@ -85,5 +87,16 @@ fn versions_and_limits() {
             input[3].as_str(),
         );
         assert_eq!(json!(found), output, "{input}");
+    }
+}
+
+#[test]
+fn usage_reports() {
+    for (input, output) in cases("reports") {
+        assert_eq!(
+            talia_json::stringify(&limits(&input)),
+            talia_json::stringify(&output),
+            "{input}"
+        );
     }
 }

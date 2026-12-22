@@ -3,7 +3,7 @@
 Muse Code as a provider: `provider-muse/src` (`driver.ts`, `adapter.ts`,
 `status.ts`, `modelCatalog.ts`) on top of `muse serve`, which speaks JSON-RPC
 2.0 over its standard input and output. `MuseFeature` registers it. The scripted
-agent is `parity/fake-muse`; scenario 66.
+agent is `parity/fake-muse`; scenarios 66 to 68.
 
 ## What exists
 
@@ -17,7 +17,13 @@ agent is `parity/fake-muse`; scenario 66.
   attachments.
 - Subagents and workflows as upstream shows them, and turns Muse starts by
   itself when an agent reports.
-- What upstream has not, talia has not: no rollback, no fork, no plan mode.
+- Titles, branch names, commit and pull request texts (`textGeneration.ts`), by
+  a `muse serve` of their own that may only read, in an empty folder.
+- The account's limits and the name of its plan in the provider list
+  (`usageLimits.ts`). Only a running Muse tells them, so there are none until a
+  turn has run since the server started.
+- What upstream has not, talia has not: no rollback, no fork, no plan mode, no
+  review guide.
 
 ## How it is built
 
@@ -34,19 +40,18 @@ agent is `parity/fake-muse`; scenario 66.
 ## Proof
 
 - `tests/oracle/rules.mjs`: the catalog, the reasoning effort, how a tool call is
-  shown, the approval choices, the version and the usage limit, as upstream's
+  shown, the approval choices, the version and the usage limits, as upstream's
   own functions answer.
 - `data/`: the capabilities and the words about the browser, generated from
   upstream (`tests/oracle/data.mjs`).
-- Scenario 66 plays the same turns against upstream and talia with the scripted
-  agent. Nothing was tried with a real Muse.
+- Scenarios 66 (turns), 67 (failures and a restart) and 68 (a title and the
+  limits) play the same against upstream and talia with the scripted agent.
+  Nothing was tried with a real Muse.
 
 ## Missing
 
-- Titles, branch names, commit and pull request texts (`textGeneration.ts`).
-- Usage limits in the settings (`usageLimits.ts`); `usage/changed` is only used
-  to say when a used-up quota is back.
 - The usage statistics of Muse's own home (`usage.ts`, `MuseUsageHome.ts`).
 - The latest version and the update of `muse` (`maintenance.ts`).
 - The variables of a connected device for the session's `muse`
   (`withAgentDeviceEnvironment`).
+- A try with a real, signed-in `muse`.

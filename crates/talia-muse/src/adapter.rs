@@ -18,6 +18,7 @@ use crate::host::{Env, Host};
 use crate::serve;
 use crate::settings::{Settings, parse_instance};
 use crate::status::Status;
+use crate::usage::Latest;
 
 pub(crate) const DRIVER: &str = "muse";
 
@@ -46,6 +47,7 @@ pub(crate) struct Instance {
     pub env: Env,
     pub host: Host,
     pub catalog: Catalog,
+    pub usage: Latest,
 }
 
 impl Instance {
@@ -59,14 +61,14 @@ impl Instance {
 
 pub struct MuseFactory {
     host: Host,
-    catalogs: Mutex<HashMap<ProviderInstanceId, Catalog>>,
+    seen: Mutex<HashMap<ProviderInstanceId, (Catalog, Latest)>>,
 }
 
 impl MuseFactory {
     pub fn new(host: Host) -> Self {
         Self {
             host,
-            catalogs: Mutex::default(),
+            seen: Mutex::default(),
         }
     }
 
@@ -80,13 +82,13 @@ impl MuseFactory {
         settings.binary_path = expand_home(&settings.binary_path, &host.home);
         let inherited = serve::environment(&host.process_env);
         let env = agent_env(&inherited, &[], &variables, &host.home);
-        let catalog = Arc::clone(
-            self.catalogs
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .entry(id.clone())
-                .or_default(),
-        );
+        let (catalog, usage) = self
+            .seen
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entry(id.clone())
+            .or_default()
+            .clone();
         Ok(Arc::new(Instance {
             id: id.clone(),
             driver: driver(),
@@ -94,6 +96,7 @@ impl MuseFactory {
             env,
             host: host.clone(),
             catalog,
+            usage,
         }))
     }
 }

@@ -76,6 +76,20 @@ impl Shared {
         }
     }
 
+    /// `onUsageLimits`: the report belongs to the instance, not to the thread.
+    fn publish_limits(&self, usage: &Value) {
+        if !self.instance.usage.keep(usage) {
+            return;
+        }
+        let host = &self.instance.host;
+        if let Some(reports) = &host.rate_limits {
+            reports.rate_limit(&self.instance.id, usage);
+        }
+        if let Some(snapshots) = &host.snapshots {
+            snapshots.restate(&self.instance.id);
+        }
+    }
+
     pub(super) fn handle(self: &Arc<Self>, state: &mut State, method: &str, params: &Value) {
         if let Err(problem) = self.notified(state, method, params) {
             if INFORMATIONAL.contains(&method) {
@@ -116,6 +130,7 @@ impl Shared {
                 return Err(INVALID.to_owned());
             }
             state.usage = Some(params.clone());
+            self.publish_limits(params);
             return Ok(());
         }
         if params["sessionId"].as_str() != state.native_session.as_deref()

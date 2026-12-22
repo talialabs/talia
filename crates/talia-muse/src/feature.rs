@@ -6,7 +6,10 @@ use std::sync::{Arc, OnceLock};
 
 use serde_json::Value;
 use talia_app::{Feature, Need, Registry, ServerOptions, Want};
-use talia_kernel::{Cause, DriverFactory, DriverList, Env, ProviderStatus};
+use talia_kernel::{
+    Cause, DriverFactory, DriverList, Env, ProviderSnapshots, ProviderStatus, RateLimitReports,
+    TextGenerator,
+};
 use talia_model::ProviderInstanceId;
 use talia_provider::{Continuations, McpSessions, ProviderAdapter};
 
@@ -27,6 +30,8 @@ impl Feature for MuseFeature {
             options: app.needs::<ServerOptions>(),
             mcp: app.wants::<McpSessions>(),
             continuations: app.wants::<Continuations>(),
+            rate_limits: app.wants::<dyn RateLimitReports>(),
+            snapshots: app.wants::<dyn ProviderSnapshots>(),
             factory: OnceLock::new(),
         });
         app.slot::<DriverList>().0.push(driver);
@@ -38,6 +43,8 @@ struct Driver {
     options: Need<ServerOptions>,
     mcp: Want<McpSessions>,
     continuations: Want<Continuations>,
+    rate_limits: Want<dyn RateLimitReports>,
+    snapshots: Want<dyn ProviderSnapshots>,
     factory: OnceLock<Arc<MuseFactory>>,
 }
 
@@ -53,6 +60,8 @@ impl Driver {
                 attachments_dir: options.state_dir.join("attachments"),
                 mcp: self.mcp.get().cloned().unwrap_or_default(),
                 continuations: self.continuations.get().cloned().unwrap_or_default(),
+                rate_limits: self.rate_limits.get().cloned(),
+                snapshots: self.snapshots.get().cloned(),
             }))
         })
     }
@@ -77,5 +86,9 @@ impl DriverFactory for Driver {
         config: &Value,
     ) -> Result<Option<Arc<dyn ProviderStatus>>, Cause> {
         self.factory().status(instance, config)
+    }
+
+    fn text_generator(&self) -> Option<Arc<dyn TextGenerator>> {
+        Some(Arc::clone(self.factory()) as Arc<dyn TextGenerator>)
     }
 }

@@ -17,24 +17,40 @@ const placed = (value) =>
       .replace(/(ATTACHMENTS\/[^"\s\\]*?)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, "$1ID"),
   );
 
-/** What the Muses that hold a session were asked: the status checks run beside them. */
-export function asked(t) {
+function logged(t) {
   const path = join(dirname(t.project), "muse.log");
   if (!existsSync(path)) return [];
-  const entries = readFileSync(path, "utf8")
+  return readFileSync(path, "utf8")
     .split("\n")
     .filter(Boolean)
     .map((line) => JSON.parse(line));
-  const held = new Set(entries.filter((entry) => entry.start && !entry.readOnly).map((entry) => entry.pid));
+}
+
+/** What a Muse started as `chosen` says was asked. */
+function requests(t, chosen) {
+  const entries = logged(t);
+  const pids = new Set(entries.filter((entry) => entry.start && chosen(entry.start)).map((entry) => entry.pid));
+  return entries.filter((entry) => pids.has(entry.pid)).map(({ pid: _pid, ...entry }) => entry);
+}
+
+/** What the Muses that hold a session were asked: the status checks run beside them. */
+export function asked(t) {
   // Where the server's tools are and the token for them differ by server.
   return placed(
-    entries
-      .filter((entry) => held.has(entry.pid))
-      .map(({ pid: _pid, ...entry }) => {
-        if (!entry.params?.config) return entry;
-        const { config, ...params } = entry.params;
-        const names = Object.keys(config.mcpServers);
-        return { ...entry, params: { ...params, config: { mcpServers: names } } };
-      }),
+    requests(t, (args) => !args.includes("--disable-write")).map((entry) => {
+      if (!entry.params?.config) return entry;
+      const { config, ...params } = entry.params;
+      const names = Object.keys(config.mcpServers);
+      return { ...entry, params: { ...params, config: { mcpServers: names } } };
+    }),
   );
 }
+
+/** What the Muses that write texts were asked, each in an empty folder of its own. */
+export const written = (t) =>
+  JSON.parse(
+    JSON.stringify(requests(t, (args) => args.includes("--disable-write") && !args.includes("--no-session-log"))).replace(
+      /[^"\s\\]*\/t3code-muse-text-[A-Za-z0-9._-]+/g,
+      "TEXT_FOLDER",
+    ),
+  );
