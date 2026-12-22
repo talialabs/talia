@@ -66,7 +66,7 @@ async fn a_service_waits_for_its_address() {
 const SYSTEMCTL: &str = r#"#!/bin/sh
 here=$(dirname "$0")
 case "$2 $3" in
-  "show --property=UnitPath") echo "UnitPath=$here/units" ;;
+  "show --property=UnitPath") echo "UnitPath=$here/systemd/user.control $here/systemd/user" ;;
   "show talia.service")
     if [ -e "$here/pid" ]; then
       echo "ActiveState=active"; echo "MainPID=$(cat "$here/pid")"
@@ -74,7 +74,7 @@ case "$2 $3" in
       echo "ActiveState=inactive"
     fi ;;
   "restart talia.service")
-    sh -c "echo \$\$ > '$here/pid'; exec $(sed -n 's/^ExecStart=//p' "$here/units/talia.service")" \
+    sh -c "echo \$\$ > '$here/pid'; exec $(sed -n 's/^ExecStart=//p' "$here/systemd/user/talia.service")" \
       > "$here/output" 2>&1 < /dev/null &
     while [ ! -s "$here/pid" ]; do sleep 0.05; done ;;
   "stop talia.service") kill "$(cat "$here/pid")"; rm "$here/pid" ;;
@@ -139,6 +139,7 @@ async fn the_command_that_an_install_names_gives_a_way_in() {
         address.port(),
         base.display()
     ));
+    assert!(said.contains("runs as a service now"), "{said}");
     let named = said
         .lines()
         .find_map(|line| line.strip_prefix("Sign in a browser:"));
