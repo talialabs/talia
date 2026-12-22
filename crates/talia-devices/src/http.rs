@@ -1,16 +1,18 @@
-//! Plain requests to a device hub or a gateway: whole bodies, bounded.
+//! Requests to a device hub or a gateway: whole bodies, bounded, and the
+//! proxy's streamed ones.
 
 use std::sync::{Arc, OnceLock};
 
-use http_body_util::{BodyExt as _, Full, Limited};
-use hyper::body::Bytes;
-use hyper::{Method, Request};
+use axum::body::Body;
+use http_body_util::{BodyExt as _, Limited};
+use hyper::body::{Bytes, Incoming};
+use hyper::{Method, Request, Response};
 use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
 use hyper_util::client::legacy::Client;
 use hyper_util::client::legacy::connect::HttpConnector;
 use hyper_util::rt::TokioExecutor;
 
-type Pool = Client<HttpsConnector<HttpConnector>, Full<Bytes>>;
+type Pool = Client<HttpsConnector<HttpConnector>, Body>;
 
 const MAX_BODY: usize = 64 * 1024 * 1024;
 
@@ -58,6 +60,17 @@ impl Http {
             .ok_or_else(|| HttpError("no HTTP client".to_owned()))
     }
 
+    /// Sends a request as it is and streams the answer.
+    pub(crate) async fn forward(
+        &self,
+        request: Request<Body>,
+    ) -> Result<Response<Incoming>, HttpError> {
+        self.pool()?
+            .request(request)
+            .await
+            .map_err(|error| HttpError(error.to_string()))
+    }
+
     pub async fn send(
         &self,
         method: Method,
@@ -70,7 +83,7 @@ impl Http {
             request = request.header(*name, *value);
         }
         let request = request
-            .body(Full::new(Bytes::from(body.unwrap_or_default())))
+            .body(Body::from(body.unwrap_or_default()))
             .map_err(|error| HttpError(error.to_string()))?;
         let response = self
             .pool()?
