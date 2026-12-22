@@ -23,5 +23,12 @@ Calls differ in size and importance, and a few won’t be built, so this isn’t
 
 <sub>Measured on 22 December with invented data: 3,000 threads, a 925 MB database. Two runs each on a busy machine; T3 Code’s server is its packaged build on Node. talia does less so far. An earlier version of this graph compared with T3 Code’s server started from its sources, which needs more memory and starts slower.</sub>
 
-<sub>Updated every half hour while work goes on. Last change: 22 December 2026, 10:30 UTC. Created in [T3 Code](https://t3.codes).</sub>
-<!-- 127/13/1933/812/ -->
+## Known problems
+
+Found in review and being fixed. Tests passing doesn’t cover them.
+
+- Google Antigravity: a permission can still be answered after Stop, a session can resume in the wrong folder, and child processes can outlive it. Don’t use it yet.
+- “Delete the worktree too?” can miss work in three rare cases: a submodule that was never checked out, a repository inside an ignored folder, and changes that Git keeps aside during an unfinished rebase or merge. Answer No if unsure.
+
+<sub>Updated every half hour while work goes on. Last change: 22 December 2026, 10:31 UTC. Created in [T3 Code](https://t3.codes).</sub>
+<!-- 127/13/1933/812//496 -->
