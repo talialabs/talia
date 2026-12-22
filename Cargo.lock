@@ -3231,6 +3231,7 @@ name = "talia-host"
 version = "0.0.0"
 dependencies = [
  "async-trait",
+ "futures-util",
  "jsonc-parser",
  "regex",
  "rustix",
@@ -3242,11 +3243,13 @@ dependencies = [
  "talia-contracts-rpc",
  "talia-json",
  "talia-kernel",
+ "talia-model",
  "talia-prims",
  "talia-providers",
  "talia-store",
  "tempfile",
  "tokio",
+ "tokio-util",
  "toml",
  "tracing",
 ]
@@ -3745,6 +3748,7 @@ dependencies = [
  "talia-prims",
  "talia-provider",
  "talia-store",
+ "talia-web",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",

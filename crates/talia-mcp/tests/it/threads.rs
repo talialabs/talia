@@ -136,6 +136,9 @@ impl ServerLaunches for Launches {
     async fn launch_for_agent(&self, launch: AgentLaunch) -> Result<Value, AgentLaunchError> {
         let generated = launch.input.generate_title.flatten() == Some(true);
         let mut input = json!(launch.input);
+        if let Some(review) = launch.review_pull_request {
+            input["reviewPullRequest"] = review;
+        }
         // What the launch crate adds for an agent.
         if !generated {
             input["titleRenamed"] = json!(true);
@@ -708,6 +711,11 @@ async fn what_stands_before_another_provider_is_upstreams() {
     for name in ["narrow", "refusals"] {
         replay(&format!("wire/configure-{name}.json"), json!({})).await;
     }
+}
+
+#[tokio::test]
+async fn a_thread_that_reviews_a_pull_request_is_started_as_upstream_does() {
+    replay("wire/launch-review.json", json!({})).await;
 }
 
 #[tokio::test]
