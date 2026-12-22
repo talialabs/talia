@@ -11,6 +11,9 @@ read, as upstream's `documentTextWorker.ts` and `DocumentText.ts` do.
   strings, a number's format and date system beside it.
 - `pptx`: slides in presentation order, tables, picture descriptions, speaker
   notes.
+- `odt`, `ods`, `odp`: styles that hide, raise or re-font a run, hidden
+  layers and sections, notes, form controls, drawing descriptions, sheets and
+  slides with notes.
 - A ZIP reader and an XML parser of our own, so that entry checks and XML errors
   are the ones `yauzl` and `saxes` give; no DTD is processed.
 - Upstream's limits: 16 MiB a file, 2048 entries, compression ratio, 32 MiB
@@ -26,7 +29,9 @@ read, as upstream's `documentTextWorker.ts` and `DocumentText.ts` do.
 
 ## What is missing
 
-- `odt`, `ods`, `odp`, `rtf`, `epub`, `ipynb`.
+- `rtf`, `epub`, `ipynb`.
+- Formulas in `odt` and `odp` are left out: they are MathML, which is read with
+  `epub` (the two cases are named in `src/recorded.rs`).
 - Upstream also extracts when a turn starts, and for attachments made by the MCP
   tools and guest shares. talia does so at upload and claim only, so a file
   stored before this crate, or by another route, has no text.

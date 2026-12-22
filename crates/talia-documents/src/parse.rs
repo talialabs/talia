@@ -12,6 +12,8 @@ use crate::xml::scan::{self, Attributes, Handler};
 use crate::xml::tree::{Child, Id, Node, ROOT, Script, Tree, WordFonts};
 use crate::{Format, office_math};
 
+pub(crate) mod odf;
+
 const MAX_DEPTH: usize = 128;
 const MAX_NODES: usize = 200_000;
 
@@ -118,6 +120,10 @@ pub(crate) struct Context<'a> {
     pub cancel: &'a Cancel,
     pub word_styles: WordStyles<'a>,
     pub complex_script: Option<&'a mut ComplexScript>,
+    /// OpenDocument's text styles, which a part both fills and follows.
+    pub odf: Option<&'a mut odf::Styles>,
+    /// The layers an OpenDocument presentation does not show on screen.
+    pub layers: Option<&'a mut HashSet<String>>,
     /// Keep what was read before the node limit.
     pub partial: bool,
 }
@@ -129,6 +135,8 @@ impl<'a> Context<'a> {
             cancel,
             word_styles: WordStyles::None,
             complex_script: None,
+            odf: None,
+            layers: None,
             partial: false,
         }
     }
@@ -148,6 +156,7 @@ struct Builder<'c, 'a> {
     /// settles it.
     form_mark: Option<(Id, usize)>,
     form_choice: Option<(Id, usize)>,
+    controls: odf::Controls,
 }
 
 /// Names whose prefixed attributes must not stand in for their own.
@@ -345,6 +354,9 @@ impl Builder<'_, '_> {
             && self.namespace(name) == Some(MARKUP_COMPATIBILITY)
         {
             self.tree.node_mut(id).markup_compatibility = true;
+        }
+        if odf::is_odf(format) {
+            self.odf_opened(id, name, attributes)?;
         }
         Ok(())
     }
@@ -744,6 +756,7 @@ impl Builder<'_, '_> {
         if self.merge_tables.contains(&id) {
             word::mark_merges(&mut self.tree, id)?;
         }
+        self.odf_record_style(id, parent, name, attributes);
         if format == Format::Docx
             && self.tree.name(parent) == "rPr"
             && matches!(element, "vertAlign" | "rFonts" | "cs" | "rtl" | "rStyle")
@@ -830,6 +843,9 @@ impl Builder<'_, '_> {
             && self.tree.node(id).markup_compatibility
             && self.tree.name(parent) == "AlternateContent"
             && self.tree.node(parent).markup_compatibility;
+        if odf::is_odf(format) {
+            self.odf_close(id, name)?;
+        }
         let node = self.tree.node(id);
         // Keep compatibility fallbacks suppressed when a hidden drawing is
         // left out of a branch.
@@ -844,6 +860,7 @@ impl Builder<'_, '_> {
                 && (element == "del"
                     || (element == "OLEObject" && self.namespace(name) == Some(MICROSOFT_OFFICE))))
             || run_hidden
+            || (odf::is_odf(format) && self.odf_left_out(id, parent, name, attributes))
             || (format == Format::Pptx
                 && element == "timing"
                 && ancestors.iter().all(|it| {
@@ -895,6 +912,9 @@ impl Builder<'_, '_> {
                     Child::Text(")".to_owned()),
                 ];
             }
+        }
+        if odf::is_odf(format) {
+            self.odf_settle(id, name, attributes)?;
         }
         if office && office_math::element(element) && of(OFFICE_MATH, self.namespace(name)) {
             let value = self
@@ -1011,8 +1031,15 @@ impl Handler for Builder<'_, '_> {
     fn text(&mut self, value: &str) -> Flow {
         let format = self.format();
         let id = self.stack[self.stack.len() - 1];
+        let mut value = if odf::is_odf(format) {
+            match self.odf_text(id, value) {
+                Some(value) => value,
+                None => return Ok(()),
+            }
+        } else {
+            value.to_owned()
+        };
         let node = self.tree.node(id);
-        let mut value = value.to_owned();
         if node.odf_symbol == Some(true) {
             value = word::symbol_runs(&value);
         }
@@ -1049,6 +1076,7 @@ pub(crate) fn xml(source: &str, context: &mut Context<'_>) -> Flow<Tree> {
         merge_tables: HashSet::new(),
         form_mark: None,
         form_choice: None,
+        controls: odf::Controls::default(),
     };
     if let Err(stop) = scan::parse(source, &mut builder, cancel) {
         if stop != Stop::NodeLimit || !partial {

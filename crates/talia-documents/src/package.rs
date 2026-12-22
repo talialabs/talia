@@ -1,11 +1,11 @@
 //! The parts of an archive held as text, under the limits on what an archive
 //! may expand to (`readArchiveParts`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use encoding_rs::{UTF_8, UTF_16BE, UTF_16LE};
 
-use crate::parse::{Context, WordStyles, xml};
+use crate::parse::{Context, WordStyles, odf, xml};
 use crate::stop::{Cancel, Flow, Stop};
 use crate::word::{ComplexScript, Visibility};
 use crate::xml::tree::{ROOT, Tree};
@@ -132,6 +132,8 @@ pub(crate) struct Package<'a> {
     /// Said at the end of the text.
     pub notes: Vec<String>,
     pub complex_script: Option<ComplexScript>,
+    pub odf: Option<odf::Styles>,
+    pub layers: Option<HashSet<String>>,
 }
 
 impl<'a> Package<'a> {
@@ -150,6 +152,8 @@ impl<'a> Package<'a> {
             expanded: 0,
             notes: Vec::new(),
             complex_script: None,
+            odf: None,
+            layers: None,
         };
         let mut names = Vec::new();
         while let Some(entry) = package.archive.next_entry()? {
@@ -218,6 +222,8 @@ impl<'a> Package<'a> {
         if let Some(complex) = &mut complex_script {
             complex.next_part();
         }
+        let mut odf = self.odf.take();
+        let mut layers = self.layers.take();
         let result = match self.source(name).filter(|data| !data.is_empty()) {
             None => Err(Stop::Invalid("Missing document part")),
             Some(data) => xml(
@@ -225,12 +231,16 @@ impl<'a> Package<'a> {
                 &mut Context {
                     word_styles,
                     complex_script: complex_script.as_mut(),
+                    odf: odf.as_mut(),
+                    layers: layers.as_mut(),
                     partial,
                     ..Context::new(self.format, self.cancel)
                 },
             ),
         };
         self.complex_script = complex_script;
+        self.odf = odf;
+        self.layers = layers;
         match result {
             Ok(tree) => Ok(tree),
             Err(Stop::Truncated | Stop::NodeLimit) => Err(Stop::Truncated),

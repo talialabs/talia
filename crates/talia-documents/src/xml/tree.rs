@@ -21,6 +21,15 @@ pub(crate) enum Script {
     Sub,
 }
 
+/// Where an OpenDocument style puts a run; `Baseline` overrides a raised or
+/// lowered parent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OdfScript {
+    Super,
+    Sub,
+    Baseline,
+}
+
 /// What `officeMath` says of an element of the Office Math namespace.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum OfficeMath {
@@ -59,6 +68,18 @@ pub(crate) struct Node {
     pub word_fonts: Option<WordFonts>,
     pub word_font_style: Option<String>,
     pub odf_symbol: Option<bool>,
+    /// The spaces a `text:s` stands for.
+    pub space_count: Option<u64>,
+    pub odt_table: bool,
+    pub odf_floating: bool,
+    pub odf_inline_paragraphs: bool,
+    pub odf_paragraph_hidden: Option<bool>,
+    pub odf_style_hidden: Option<bool>,
+    pub odf_span_hidden: Option<bool>,
+    pub odf_script: Option<OdfScript>,
+    pub odf_slide_name: Option<String>,
+    pub odf_slide_name_field: bool,
+    pub odf_control: bool,
     pub word_outline_heading_level: Option<u8>,
     pub word_merge_covered: bool,
     pub word_horizontal_merge: Option<String>,

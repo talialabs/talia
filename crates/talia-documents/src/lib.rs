@@ -10,6 +10,7 @@
 mod docx;
 mod js;
 mod office_math;
+mod opendocument;
 mod output;
 mod package;
 mod parse;
@@ -72,7 +73,10 @@ impl Format {
     /// Whether this build reads the format.
     #[must_use]
     pub fn supported(self) -> bool {
-        matches!(self, Self::Docx | Self::Xlsx | Self::Pptx)
+        matches!(
+            self,
+            Self::Docx | Self::Xlsx | Self::Pptx | Self::Odt | Self::Ods | Self::Odp
+        )
     }
 }
 
@@ -95,6 +99,7 @@ fn read(data: &[u8], format: Format, cancel: &Cancel, out: &mut output::Writer) 
         Format::Docx => docx::read,
         Format::Xlsx => xlsx::read,
         Format::Pptx => pptx::read,
+        Format::Odt | Format::Ods | Format::Odp => opendocument::read,
         _ => return Err(Stop::Invalid("Unsupported document")),
     };
     let mut package = package::Package::open(data, format, cancel)?;

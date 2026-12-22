@@ -64,6 +64,7 @@ def samples(folder):
 
     workbooks(folder)
     presentations(folder)
+    open_documents(folder)
 
 
 S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
@@ -228,6 +229,108 @@ def presentations(folder):
     package(folder / "broken.pptx", deck(["<p:sld>", slide(title)], notes={2: "<a>"}))
     package(folder / "nothing.pptx", {"other.xml": "<a/>"})
     package(folder / "nodes.pptx", deck([slide(title + shape(line(run("x")) * 70_000)), slide(body)]), zipfile.ZIP_STORED)
+
+
+NS = " ".join(
+    f'xmlns:{prefix}="urn:oasis:names:tc:opendocument:xmlns:{name}:1.0"'
+    for prefix, name in (
+        ("office", "office"), ("text", "text"), ("table", "table"), ("draw", "drawing"), ("style", "style"),
+        ("fo", "xsl-fo-compatible"), ("svg", "svg-compatible"), ("form", "form"), ("presentation", "presentation"),
+    )
+) + ' xmlns:drawooo="http://openoffice.org/2010/draw" xmlns:xlink="http://www.w3.org/1999/xlink"'
+
+
+def odf(body, automatic="", faces=""):
+    return f'<office:document-content {NS}><office:font-face-decls>{faces}</office:font-face-decls><office:automatic-styles>{automatic}</office:automatic-styles><office:body>{body}</office:body></office:document-content>'
+
+
+def styled(name, properties, family="text", parent=None):
+    up = f' style:parent-style-name="{parent}"' if parent else ""
+    return f'<style:style style:name="{name}" style:family="{family}"{up}><style:text-properties {properties}/></style:style>'
+
+
+def open_documents(folder):
+    common = (
+        styled("Hide", 'text:display="none"') + styled("Up", 'style:text-position="super 58%"')
+        + styled("Down", 'style:text-position="-33% 58%"') + styled("Sym", 'style:font-name="S1"')
+        + styled("Child", "", parent="Hide") + styled("Loop", "", parent="Loop2") + styled("Loop2", "", parent="Loop")
+        + styled("Gone", 'text:display="none"', "paragraph")
+    )
+    named = f'<office:document-styles {NS}><office:font-face-decls><style:font-face style:name="S1" svg:font-family="Symbol"/></office:font-face-decls><office:styles>{common}</office:styles></office:document-styles>'
+    automatic = (
+        styled("T1", 'text:display="true"', parent="Hide") + styled("T2", 'style:text-position="0% 100%"', parent="Up")
+        + styled("T3", "fo:font-family=\"'Symbol'\"") + styled("T4", "", parent="Child") + styled("T5", "", parent="Loop")
+        + styled("P1", "", "paragraph", "Gone")
+    )
+
+    def span(style, text):
+        return f'<text:span text:style-name="{style}">{text}</text:span>'
+
+    spaces = '<text:p>  lead\n\t and <text:s/><text:s text:c="3"/> gap<text:tab/> tab <text:line-break/> next <text:span> </text:span> end  </text:p>'
+    runs = f'<text:p>x{span("Up", "2")}{span("Down", "-3")}{span("Up", "+")} H{span("T2", "2")} {span("Sym", "&#xF061;")}{span("T3", "&#xF062;")} {span("Hide", "hidden" + span("T1", "shown"))}{span("T4", "gone")}{span("T5", "loop")}{span("T1", "back")}</text:p>'
+    hidden = (
+        '<text:p text:style-name="P1">styled away</text:p>'
+        '<text:p>before<text:hidden-paragraph text:is-hidden="true"/></text:p>'
+        '<text:p>kept<text:hidden-paragraph text:is-hidden="true"/><text:hidden-paragraph text:is-hidden="false"/></text:p>'
+        '<text:section text:display="none"><text:p>section</text:p></text:section>'
+        '<text:p>a<text:hidden-text text:is-hidden="true">no</text:hidden-text><text:hidden-text text:string-value="yes">old</text:hidden-text></text:p>'
+        '<text:p>c<office:annotation><text:p>comment</text:p></office:annotation>d<draw:frame drawooo:display="printer"><draw:text-box><text:p>off</text:p></draw:text-box></draw:frame></text:p>'
+    )
+    notes = '<text:p>Claim<text:note><text:note-citation>1</text:note-citation><text:note-body><text:p>first</text:p><text:p>second</text:p></text:note-body></text:note>. <text:ruby><text:ruby-base>base</text:ruby-base><text:ruby-text>reading</text:ruby-text></text:ruby></text:p>'
+    drawings = (
+        '<text:p>in<draw:frame text:anchor-type="as-char"><draw:image/><svg:title>chart.png</svg:title><svg:desc>Sales   by\nregion</svg:desc></draw:frame>line</text:p>'
+        '<text:p>around<draw:frame text:anchor-type="paragraph"><draw:text-box><text:p>floating one</text:p><text:p>floating two</text:p></draw:text-box></draw:frame>text</text:p>'
+        '<text:p>box<draw:custom-shape><text:p>inside</text:p><table:table><table:table-row><table:table-cell><text:p>cell</text:p></table:table-cell></table:table-row></table:table><text:p>last</text:p></draw:custom-shape></text:p>'
+    )
+    forms = (
+        '<office:forms><form:form><form:checkbox form:id="c1" form:label="Agree" form:current-state="checked"/><form:radio form:id="r1" form:label="No" form:current-selected="false"/>'
+        '<form:listbox form:id="l1"><form:option form:label="red" form:current-selected="true"/><form:option form:label="green"/><form:option form:label="blue" form:current-selected="true"/></form:listbox>'
+        '<form:time form:id="t1" form:current-value="PT9H5M12.500S"/><form:time form:id="t2" form:current-value="P0D"/><form:date form:id="d1" form:current-value="0000-00-00"/>'
+        '<form:text form:id="x1" form:current-value=" typed "/><form:fixed-text form:id="f1" form:label=" Label "/></form:form></office:forms>'
+    )
+    controls = "<text:p>" + "".join(f'<draw:control draw:control="{n}" text:anchor-type="as-char"/>' for n in ("c1", "r1", "l1", "t1", "t2", "d1", "x1", "f1", "missing")) + " <text:s/>after</text:p>"
+    table = (
+        '<table:table><table:table-column/><table:table-row table:number-rows-repeated="2"><table:table-cell table:number-columns-repeated="2"><text:p>v</text:p></table:table-cell><table:table-cell table:number-columns-repeated="1000"/></table:table-row>'
+        '<table:table-row><table:covered-table-cell/><table:table-cell office:value-type="percentage" office:value="0.5"/><table:table-cell office:value-type="currency" office:value="3" office:currency="EUR"/></table:table-row></table:table>'
+    )
+    headings = '<text:h text:outline-level="2">Two</text:h><text:h>One</text:h><text:list><text:list-item><text:p>item</text:p></text:list-item></text:list>'
+    body = f"<office:text>{forms}{headings}{spaces}{runs}{hidden}{notes}{drawings}{controls}{table}</office:text>"
+    package(folder / "rich.odt", {"content.xml": odf(body, automatic), "styles.xml": named})
+    package(folder / "bad-styles.odt", {"content.xml": odf(f"<office:text>{runs}</office:text>", automatic), "styles.xml": named[:-10]})
+    package(folder / "bad-repeat.odt", {"content.xml": odf('<office:text><text:p><text:s text:c="-1"/>x</text:p></office:text>')})
+    package(folder / "many-spaces.odt", {"content.xml": odf('<office:text><text:p>a<text:s text:c="2000000"/>b</text:p></office:text>')})
+    package(folder / "no-content.odt", {"styles.xml": named})
+    package(folder / "nodes.odt", {"content.xml": odf("<office:text>" + "<text:p>n</text:p>" * 200_100 + "</office:text>")}, zipfile.ZIP_STORED)
+
+    def sheet(name, rows):
+        return f'<table:table table:name="{name}">{rows}</table:table>'
+
+    def row(*cells, repeat=None):
+        many = f' table:number-rows-repeated="{repeat}"' if repeat else ""
+        return f"<table:table-row{many}>{''.join(cells)}</table:table-row>"
+
+    def cell(text="", kind=None, value=None, extra=""):
+        typed = f' office:value-type="{kind}" office:{kind if kind in ("string", "boolean", "date", "time") else ""}{"-value" if kind in ("string", "boolean", "date", "time") else "value"}="{value}"' if kind else ""
+        return f"<table:table-cell{typed}{extra}>{f'<text:p>{text}</text:p>' if text else ''}</table:table-cell>"
+
+    values = row(cell("shown", "float", 1), cell(kind="string", value="s"), cell(kind="boolean", value="true"), cell(kind="date", value="2001-02-03"), cell(kind="time", value="PT1H"), cell(kind="void", value="9"), cell(kind="float", value="2.5"))
+    drawn = row(cell("a", extra=' table:number-columns-repeated="3"'), '<table:table-cell><draw:frame><draw:text-box><text:p>drawing</text:p></draw:text-box></draw:frame><text:p>b<draw:a>x</draw:a></text:p></table:table-cell>')
+    package(folder / "values.ods", {"content.xml": odf("<office:spreadsheet>" + sheet("One\tTwo", values + drawn + row(cell(), repeat=1048000)) + sheet("  ", row(cell("x"))) + sheet("Empty", "") + "</office:spreadsheet>")})
+    package(folder / "rows.ods", {"content.xml": odf("<office:spreadsheet>" + sheet("Long", row(cell("y"), repeat=10001)) + "</office:spreadsheet>")})
+    package(folder / "columns.ods", {"content.xml": odf("<office:spreadsheet>" + sheet("Wide", row(cell("y", extra=' table:number-columns-repeated="513"'))) + "</office:spreadsheet>")})
+
+    def frame(content, kind=None, layer=None):
+        extra = (f' presentation:class="{kind}"' if kind else "") + (f' draw:layer="{layer}"' if layer else "")
+        return f'<draw:frame{extra}><draw:text-box>{content}</draw:text-box></draw:frame>'
+
+    fields = "<text:p>Slide <text:page-number>&lt;number&gt;</text:page-number> / <text:page-name>&lt;slide-name&gt;</text:page-name></text:p>"
+    pages = (
+        f'<draw:page draw:name="page1">{frame("<text:p>Title</text:p>", "title")}{frame(fields)}{frame("<text:p>unseen</text:p>", layer="secret")}'
+        f'<presentation:notes><draw:page-thumbnail><text:p>thumb</text:p></draw:page-thumbnail>{frame("<text:p>number</text:p>", "page-number")}{frame("<text:p>Say &amp; show</text:p>", "notes")}</presentation:notes></draw:page>'
+        f'<draw:page draw:name=" Named ">{frame(fields)}<presentation:notes>{frame("<text:p>date</text:p>", "date-time")}</presentation:notes></draw:page>'
+    )
+    layers = f'<office:document-styles {NS}><office:master-styles><draw:layer-set><draw:layer draw:name="secret" draw:display="printer"/><draw:layer draw:name="open" draw:display="always"/></draw:layer-set></office:master-styles></office:document-styles>'
+    package(folder / "slides.odp", {"content.xml": odf(f"<office:presentation>{pages}</office:presentation>"), "styles.xml": layers})
 
 
 if __name__ == "__main__":

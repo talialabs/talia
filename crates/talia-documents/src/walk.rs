@@ -100,12 +100,24 @@ pub(crate) fn text(tree: &Tree, id: Id, sink: &mut Sink<'_>) -> Flow {
     if let Some(description) = &node.image_description {
         return sink(Part::Image(Cow::Borrowed(description)));
     }
-    // Word text boxes hold their own paragraphs inside the anchoring one.
+    // Word text boxes and floating ODF drawings hold their own paragraphs
+    // inside the anchoring one.
     match node.name.as_str() {
         "txbxContent" => paragraphs(tree, id, sink)?,
+        _ if node.odf_floating => paragraphs(tree, id, sink)?,
+        _ if node.odt_table => table(tree, id, sink)?,
+        _ if node.odf_inline_paragraphs => inline_paragraphs(tree, id, sink)?,
         "tab" | "ptab" | "cell" => sink(Part::text("\t"))?,
         "br" | "line-break" | "cr" => sink(Part::text("\n"))?,
         "noBreakHyphen" => sink(Part::text("\u{2011}"))?,
+        _ if node.space_count.is_some() => {
+            let count = node.space_count.unwrap_or_default();
+            let written = count.min(MAX_OUTPUT as u64) as usize;
+            sink(Part::Text(Cow::Owned(" ".repeat(written))))?;
+            if count > MAX_OUTPUT as u64 {
+                return Err(Stop::Truncated);
+            }
+        }
         _ => {
             for child in &node.children {
                 match child {
@@ -117,6 +129,37 @@ pub(crate) fn text(tree: &Tree, id: Id, sink: &mut Sink<'_>) -> Flow {
     }
     if node.math_expression {
         sink(Part::MathBoundary)?;
+    }
+    Ok(())
+}
+
+/// ODF boxes and notes can sit inline, so breaks go only between their own
+/// paragraphs.
+fn inline_paragraphs(tree: &Tree, id: Id, sink: &mut Sink<'_>) -> Flow {
+    let mut seen_paragraph = false;
+    for child in &tree.node(id).children {
+        let child = match child {
+            Child::Text(value) => {
+                sink(Part::text(value))?;
+                continue;
+            }
+            Child::Node(child) => *child,
+        };
+        if tree.node(child).odt_table {
+            // A table that writes nothing ends no line.
+            table(tree, child, &mut |part| {
+                seen_paragraph = false;
+                sink(part)
+            })?;
+            continue;
+        }
+        if matches!(tree.name(child), "p" | "h") {
+            if seen_paragraph {
+                sink(Part::text("\n"))?;
+            }
+            seen_paragraph = true;
+        }
+        text(tree, child, sink)?;
     }
     Ok(())
 }
@@ -351,7 +394,8 @@ pub(crate) fn has_cell_text(tree: &Tree, cell: Id) -> Flow<bool> {
     {
         return Ok(true);
     }
-    if hidden(&node.name) {
+    // Spaces can have enormous counts; emptiness never needs them written out.
+    if hidden(&node.name) || node.space_count.is_some() {
         return Ok(false);
     }
     for child in &node.children {
