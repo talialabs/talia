@@ -340,13 +340,18 @@ async fn replay(name: &str, skipped: &[&str]) {
             ));
         }
         let asked = github.asked.lock().unwrap().clone();
-        let done: Vec<&String> = asked.iter().filter(|it| writes(it)).collect();
+        let mut done: Vec<&String> = asked.iter().filter(|it| writes(it)).collect();
         let upstream = call["github"].as_array().unwrap();
-        let upstream: Vec<&String> = upstream
+        let mut upstream: Vec<&String> = upstream
             .iter()
             .map(|at| &keys[usize::try_from(at.as_u64().unwrap()).unwrap()])
             .filter(|it| writes(it))
             .collect();
+        // Runs are re-run side by side, in no order that means anything.
+        if tool == "ci_rerun" {
+            done.sort();
+            upstream.sort();
+        }
         if done != upstream {
             wrong.push(format!(
                 "{tool} {label}: writes\n  talia    {done:?}\n  upstream {upstream:?}"

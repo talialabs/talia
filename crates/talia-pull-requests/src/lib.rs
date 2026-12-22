@@ -6,6 +6,7 @@ mod activity;
 mod around;
 mod branch;
 mod breakdown;
+mod check_logs;
 mod checks;
 mod clone;
 mod contents;

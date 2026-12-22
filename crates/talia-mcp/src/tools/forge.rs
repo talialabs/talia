@@ -1,5 +1,5 @@
-//! The tools that open, read and change pull requests on their host
-//! (`toolkits/pullRequests/handlers.ts`). The host is asked through
+//! The tools that open, read and change pull requests on their host, and read
+//! and re-run their checks (`toolkits/pullRequests/handlers.ts`). The host is asked through
 //! [`PullRequestActions`], so that agents and the web app share one client,
 //! one quota and one set of held reads.
 //!
@@ -49,8 +49,10 @@ const LABELS_NOT_ADDED: &str =
 enum Which {
     Create,
     List,
+    Logs,
     Merge,
     Read,
+    Rerun,
     Respond,
     Review,
     Update,
@@ -60,6 +62,8 @@ impl Which {
     fn name(self) -> &'static str {
         match self {
             Self::Create => "pull_request_create",
+            Self::Logs => "ci_logs",
+            Self::Rerun => "ci_rerun",
             Self::List => "pull_request_list",
             Self::Merge => "pull_request_merge",
             Self::Respond => "pull_request_respond",
@@ -70,7 +74,7 @@ impl Which {
     }
 
     fn writes(self) -> bool {
-        !matches!(self, Self::List | Self::Read)
+        !matches!(self, Self::List | Self::Logs | Self::Read)
     }
 }
 
@@ -91,8 +95,10 @@ pub(super) fn register(app: &mut Registry, services: &Arc<Services>) {
     let each = [
         Which::Create,
         Which::List,
+        Which::Logs,
         Which::Merge,
         Which::Read,
+        Which::Rerun,
         Which::Respond,
         Which::Review,
         Which::Update,
@@ -1065,6 +1071,40 @@ impl ForgeTool {
         Ok(Some(json!({ "items": shown, "nextCursor": next })))
     }
 
+    async fn logs(
+        &self,
+        caller: &Arc<Caller>,
+        input: &Map<String, Value>,
+    ) -> Result<Value, ToolError> {
+        let located = self.locate(caller, input).await?;
+        let lines = input.get("tailLines").and_then(Value::as_u64);
+        let mut asked = located.with(json!({ "tailLines": lines.unwrap_or(200) }));
+        if let Some(check) = id_argument(input, "check") {
+            asked["check"] = check.into();
+        }
+        let checks = self.ask("checkLogs", asked).await?;
+        let mut result = located.identity();
+        result.insert("checks".to_owned(), checks);
+        Ok(Value::Object(result))
+    }
+
+    async fn rerun(
+        &self,
+        caller: &Arc<Caller>,
+        input: &Map<String, Value>,
+    ) -> Result<Value, ToolError> {
+        self.writer(caller).await?;
+        let located = self.locate(caller, input).await?;
+        let mut asked = located.with(json!({}));
+        if let Some(check) = id_argument(input, "check") {
+            asked["check"] = check.into();
+        }
+        let checks = self.ask("rerunChecks", asked).await?;
+        let mut result = located.identity();
+        result.insert("checks".to_owned(), checks);
+        Ok(Value::Object(result))
+    }
+
     async fn respond(
         &self,
         caller: &Arc<Caller>,
@@ -1379,6 +1419,8 @@ impl ForgeTool {
     ) -> Result<Value, ToolError> {
         match self.which {
             Which::Create => self.create(caller, input).await,
+            Which::Logs => self.logs(caller, input).await,
+            Which::Rerun => self.rerun(caller, input).await,
             Which::Merge => self.merge(caller, input).await,
             Which::Respond => self.respond(caller, input).await,
             Which::Review => self.review(caller, input).await,

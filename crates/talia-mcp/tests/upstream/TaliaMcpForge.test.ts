@@ -255,6 +255,8 @@ const listLinked = make("list_thread_pull_requests");
 const respond = make("pull_request_respond");
 const review = make("pull_request_review");
 const merge = make("pull_request_merge");
+const logs = make("ci_logs");
+const rerun = make("ci_rerun");
 const sha = "1".repeat(40);
 const cursor = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
 const everything = ["body", "checks", "threads", "comments", "diff"];
@@ -354,6 +356,23 @@ const calls: ReadonlyArray<Call> = [
   merge("a head that moved", { number: 33, expectedHeadSha: "2".repeat(40) }),
   merge("a draft", { number: 42, expectedHeadSha: sha }),
   merge("by a limited caller", { number: 43, expectedHeadSha: sha }, "limited"),
+
+  logs("the failed ones", { number: 50 }),
+  logs("one by name", { number: 50, check: " TESTS ", tailLines: 2 }),
+  logs("one that passed", { number: 50, check: "build" }),
+  logs("one from elsewhere", { number: 50, check: "external" }),
+  logs("one past the fifth", { number: 50, check: "sixth" }),
+  logs("no such name", { number: 50, check: "nothing here" }),
+  logs("no checks", { number: 52 }),
+  logs("no name among none", { number: 52, check: "x" }),
+  logs("no branch pull request", {}, "none"),
+
+  rerun("the failed ones", { number: 50 }),
+  rerun("one by name", { number: 50, check: "tests" }),
+  rerun("more of a run than failed", { number: 51 }),
+  rerun("no checks", { number: 52 }),
+  rerun("no such name", { number: 50, check: "nope" }),
+  rerun("by a limited caller", { number: 50 }, "limited"),
 
   // The title says what the stand-in for `createPullRequest` makes of it.
   create("a new one", { title: " Add it ", body: "The body\n", stack: false }),

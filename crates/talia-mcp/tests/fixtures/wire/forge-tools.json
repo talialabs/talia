@@ -2846,6 +2846,631 @@
       ]
     },
     {
+      "label": "the failed ones",
+      "caller": "full",
+      "tool": "ci_logs",
+      "arguments": {
+        "number": 50
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"host\":\"github.com\",\"repository\":\"acme/app\",\"number\":50,\"url\":\"https://github.com/acme/app/pull/50\",\"checks\":[{\"name\":\"tests\",\"url\":\"https://github.com/Acme/App/actions/runs/11/job/101\",\"log\":\"line 101\\nline 102\\nline 103\\nline 104\\nline 105\\nline 106\\nline 107\\nline 108\\nline 109\\nline 110\\nline 111\\nline 112\\nline 113\\nline 114\\nline 115\\nline 116\\nline 117\\nline 118\\nline 119\\nline 120\\nline 121\\nline 122\\nline 123\\nline 124\\nline 125\\nline 126\\nline 127\\nline 128\\nline 129\\nline 130\\nline 131\\nline 132\\nline 133\\nline 134\\nline 135\\nline 136\\nline 137\\nline 138\\nline 139\\nline 140\\nline 141\\nline 142\\nline 143\\nline 144\\nline 145\\nline 146\\nline 147\\nline 148\\nline 149\\nline 150\\nline 151\\nline 152\\nline 153\\nline 154\\nline 155\\nline 156\\nline 157\\nline 158\\nline 159\\nline 160\\nline 161\\nline 162\\nline 163\\nline 164\\nline 165\\nline 166\\nline 167\\nline 168\\nline 169\\nline 170\\nline 171\\nline 172\\nline 173\\nline 174\\nline 175\\nline 176\\nline 177\\nline 178\\nline 179\\nline 180\\nline 181\\nline 182\\nline 183\\nline 184\\nline 185\\nline 186\\nline 187\\nline 188\\nline 189\\nline 190\\nline 191\\nline 192\\nline 193\\nline 194\\nline 195\\nline 196\\nline 197\\nline 198\\nline 199\\nline 200\\nline 201\\nline 202\\nline 203\\nline 204\\nline 205\\nline 206\\nline 207\\nline 208\\nline 209\\nline 210\\nline 211\\nline 212\\nline 213\\nline 214\\nline 215\\nline 216\\nline 217\\nline 218\\nline 219\\nline 220\\nline 221\\nline 222\\nline 223\\nline 224\\nline 225\\nline 226\\nline 227\\nline 228\\nline 229\\nline 230\\nline 231\\nline 232\\nline 233\\nline 234\\nline 235\\nline 236\\nline 237\\nline 238\\nline 239\\nline 240\\nline 241\\nline 242\\nline 243\\nline 244\\nline 245\\nline 246\\nline 247\\nline 248\\nline 249\\nline 250\\nline 251\\nline 252\\nline 253\\nline 254\\nline 255\\nline 256\\nline 257\\nline 258\\nline 259\\nline 260\\nline 261\\nline 262\\nline 263\\nline 264\\nline 265\\nline 266\\nline 267\\nline 268\\nline 269\\nline 270\\nline 271\\nline 272\\nline 273\\nline 274\\nline 275\\nline 276\\nline 277\\nline 278\\nline 279\\nline 280\\nline 281\\nline 282\\nline 283\\nline 284\\nline 285\\nline 286\\nline 287\\nline 288\\nline 289\\nline 290\\nline 291\\nline 292\\nline 293\\nline 294\\nline 295\\nline 296\\nline 297\\nline 298\\nline 299\\nline 300\",\"truncated\":true,\"detail\":null},{\"name\":\"deploy\",\"url\":\"https://github.com/Acme/App/actions/runs/11/job/102\",\"log\":\"deploying\\nerror: 102 😀\",\"truncated\":false,\"detail\":null},{\"name\":\"external\",\"url\":\"https://ci.example.com/build/4\",\"log\":null,\"truncated\":false,\"detail\":\"This check is not a GitHub Actions job, so GitHub holds no log for it.\"},{\"name\":\"silent\",\"url\":\"https://github.com/Acme/App/actions/runs/11/job/103\",\"log\":null,\"truncated\":false,\"detail\":\"GitHub returned no log for this job; it concluded failure.\\nTimed out\\nfailure: Process completed with exit code 1.\"},{\"name\":\"broken\",\"url\":\"https://github.com/Acme/App/actions/runs/11/job/104\",\"log\":null,\"truncated\":false,\"detail\":\"GitHub returned an error: Gone\"},{\"name\":\"sixth\",\"url\":\"https://github.com/Acme/App/actions/runs/11/job/106\",\"log\":null,\"truncated\":false,\"detail\":\"Not read, to keep the reply short. Ask for this check by name.\"}]}"
+          }
+        ],
+        "structuredContent": {
+          "host": "github.com",
+          "repository": "acme/app",
+          "number": 50,
+          "url": "https://github.com/acme/app/pull/50",
+          "checks": [
+            {
+              "name": "tests",
+              "url": "https://github.com/Acme/App/actions/runs/11/job/101",
+              "log": "line 101\nline 102\nline 103\nline 104\nline 105\nline 106\nline 107\nline 108\nline 109\nline 110\nline 111\nline 112\nline 113\nline 114\nline 115\nline 116\nline 117\nline 118\nline 119\nline 120\nline 121\nline 122\nline 123\nline 124\nline 125\nline 126\nline 127\nline 128\nline 129\nline 130\nline 131\nline 132\nline 133\nline 134\nline 135\nline 136\nline 137\nline 138\nline 139\nline 140\nline 141\nline 142\nline 143\nline 144\nline 145\nline 146\nline 147\nline 148\nline 149\nline 150\nline 151\nline 152\nline 153\nline 154\nline 155\nline 156\nline 157\nline 158\nline 159\nline 160\nline 161\nline 162\nline 163\nline 164\nline 165\nline 166\nline 167\nline 168\nline 169\nline 170\nline 171\nline 172\nline 173\nline 174\nline 175\nline 176\nline 177\nline 178\nline 179\nline 180\nline 181\nline 182\nline 183\nline 184\nline 185\nline 186\nline 187\nline 188\nline 189\nline 190\nline 191\nline 192\nline 193\nline 194\nline 195\nline 196\nline 197\nline 198\nline 199\nline 200\nline 201\nline 202\nline 203\nline 204\nline 205\nline 206\nline 207\nline 208\nline 209\nline 210\nline 211\nline 212\nline 213\nline 214\nline 215\nline 216\nline 217\nline 218\nline 219\nline 220\nline 221\nline 222\nline 223\nline 224\nline 225\nline 226\nline 227\nline 228\nline 229\nline 230\nline 231\nline 232\nline 233\nline 234\nline 235\nline 236\nline 237\nline 238\nline 239\nline 240\nline 241\nline 242\nline 243\nline 244\nline 245\nline 246\nline 247\nline 248\nline 249\nline 250\nline 251\nline 252\nline 253\nline 254\nline 255\nline 256\nline 257\nline 258\nline 259\nline 260\nline 261\nline 262\nline 263\nline 264\nline 265\nline 266\nline 267\nline 268\nline 269\nline 270\nline 271\nline 272\nline 273\nline 274\nline 275\nline 276\nline 277\nline 278\nline 279\nline 280\nline 281\nline 282\nline 283\nline 284\nline 285\nline 286\nline 287\nline 288\nline 289\nline 290\nline 291\nline 292\nline 293\nline 294\nline 295\nline 296\nline 297\nline 298\nline 299\nline 300",
+              "truncated": true,
+              "detail": null
+            },
+            {
+              "name": "deploy",
+              "url": "https://github.com/Acme/App/actions/runs/11/job/102",
+              "log": "deploying\nerror: 102 😀",
+              "truncated": false,
+              "detail": null
+            },
+            {
+              "name": "external",
+              "url": "https://ci.example.com/build/4",
+              "log": null,
+              "truncated": false,
+              "detail": "This check is not a GitHub Actions job, so GitHub holds no log for it."
+            },
+            {
+              "name": "silent",
+              "url": "https://github.com/Acme/App/actions/runs/11/job/103",
+              "log": null,
+              "truncated": false,
+              "detail": "GitHub returned no log for this job; it concluded failure.\nTimed out\nfailure: Process completed with exit code 1."
+            },
+            {
+              "name": "broken",
+              "url": "https://github.com/Acme/App/actions/runs/11/job/104",
+              "log": null,
+              "truncated": false,
+              "detail": "GitHub returned an error: Gone"
+            },
+            {
+              "name": "sixth",
+              "url": "https://github.com/Acme/App/actions/runs/11/job/106",
+              "log": null,
+              "truncated": false,
+              "detail": "Not read, to keep the reply short. Ask for this check by name."
+            }
+          ]
+        },
+        "isError": false
+      },
+      "github": [
+        124,
+        125,
+        7,
+        126,
+        127,
+        128,
+        129,
+        130,
+        131,
+        132,
+        133
+      ]
+    },
+    {
+      "label": "one by name",
+      "caller": "full",
+      "tool": "ci_logs",
+      "arguments": {
+        "number": 50,
+        "check": " TESTS ",
+        "tailLines": 2
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"host\":\"github.com\",\"repository\":\"acme/app\",\"number\":50,\"url\":\"https://github.com/acme/app/pull/50\",\"checks\":[{\"name\":\"tests\",\"url\":\"https://github.com/Acme/App/actions/runs/11/job/101\",\"log\":\"line 299\\nline 300\",\"truncated\":true,\"detail\":null}]}"
+          }
+        ],
+        "structuredContent": {
+          "host": "github.com",
+          "repository": "acme/app",
+          "number": 50,
+          "url": "https://github.com/acme/app/pull/50",
+          "checks": [
+            {
+              "name": "tests",
+              "url": "https://github.com/Acme/App/actions/runs/11/job/101",
+              "log": "line 299\nline 300",
+              "truncated": true,
+              "detail": null
+            }
+          ]
+        },
+        "isError": false
+      },
+      "github": [
+        124,
+        125,
+        7,
+        126
+      ]
+    },
+    {
+      "label": "one that passed",
+      "caller": "full",
+      "tool": "ci_logs",
+      "arguments": {
+        "number": 50,
+        "check": "build"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"host\":\"github.com\",\"repository\":\"acme/app\",\"number\":50,\"url\":\"https://github.com/acme/app/pull/50\",\"checks\":[{\"name\":\"build\",\"url\":\"https://github.com/Acme/App/actions/runs/11/job/105\",\"log\":null,\"truncated\":false,\"detail\":\"GitHub returned an error: Gone\"}]}"
+          }
+        ],
+        "structuredContent": {
+          "host": "github.com",
+          "repository": "acme/app",
+          "number": 50,
+          "url": "https://github.com/acme/app/pull/50",
+          "checks": [
+            {
+              "name": "build",
+              "url": "https://github.com/Acme/App/actions/runs/11/job/105",
+              "log": null,
+              "truncated": false,
+              "detail": "GitHub returned an error: Gone"
+            }
+          ]
+        },
+        "isError": false
+      },
+      "github": [
+        124,
+        125,
+        7,
+        134,
+        135,
+        136
+      ]
+    },
+    {
+      "label": "one from elsewhere",
+      "caller": "full",
+      "tool": "ci_logs",
+      "arguments": {
+        "number": 50,
+        "check": "external"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"host\":\"github.com\",\"repository\":\"acme/app\",\"number\":50,\"url\":\"https://github.com/acme/app/pull/50\",\"checks\":[{\"name\":\"external\",\"url\":\"https://ci.example.com/build/4\",\"log\":null,\"truncated\":false,\"detail\":\"This check is not a GitHub Actions job, so GitHub holds no log for it.\"}]}"
+          }
+        ],
+        "structuredContent": {
+          "host": "github.com",
+          "repository": "acme/app",
+          "number": 50,
+          "url": "https://github.com/acme/app/pull/50",
+          "checks": [
+            {
+              "name": "external",
+              "url": "https://ci.example.com/build/4",
+              "log": null,
+              "truncated": false,
+              "detail": "This check is not a GitHub Actions job, so GitHub holds no log for it."
+            }
+          ]
+        },
+        "isError": false
+      },
+      "github": [
+        124,
+        125,
+        7
+      ]
+    },
+    {
+      "label": "one past the fifth",
+      "caller": "full",
+      "tool": "ci_logs",
+      "arguments": {
+        "number": 50,
+        "check": "sixth"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"host\":\"github.com\",\"repository\":\"acme/app\",\"number\":50,\"url\":\"https://github.com/acme/app/pull/50\",\"checks\":[{\"name\":\"sixth\",\"url\":\"https://github.com/Acme/App/actions/runs/11/job/106\",\"log\":\"deploying\\nerror: 106 😀\",\"truncated\":false,\"detail\":null}]}"
+          }
+        ],
+        "structuredContent": {
+          "host": "github.com",
+          "repository": "acme/app",
+          "number": 50,
+          "url": "https://github.com/acme/app/pull/50",
+          "checks": [
+            {
+              "name": "sixth",
+              "url": "https://github.com/Acme/App/actions/runs/11/job/106",
+              "log": "deploying\nerror: 106 😀",
+              "truncated": false,
+              "detail": null
+            }
+          ]
+        },
+        "isError": false
+      },
+      "github": [
+        124,
+        125,
+        7,
+        137
+      ]
+    },
+    {
+      "label": "no such name",
+      "caller": "full",
+      "tool": "ci_logs",
+      "arguments": {
+        "number": 50,
+        "check": "nothing here"
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "PullRequestForgeError"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Pull request operation checkLogs failed: No check is named nothing here. Checks: tests, deploy, external, silent, broken, sixth, build."
+          }
+        ],
+        "isError": true
+      },
+      "github": [
+        124,
+        125,
+        7
+      ]
+    },
+    {
+      "label": "no checks",
+      "caller": "full",
+      "tool": "ci_logs",
+      "arguments": {
+        "number": 52
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"host\":\"github.com\",\"repository\":\"acme/app\",\"number\":52,\"url\":\"https://github.com/acme/app/pull/52\",\"checks\":[]}"
+          }
+        ],
+        "structuredContent": {
+          "host": "github.com",
+          "repository": "acme/app",
+          "number": 52,
+          "url": "https://github.com/acme/app/pull/52",
+          "checks": []
+        },
+        "isError": false
+      },
+      "github": [
+        138,
+        139,
+        7
+      ]
+    },
+    {
+      "label": "no name among none",
+      "caller": "full",
+      "tool": "ci_logs",
+      "arguments": {
+        "number": 52,
+        "check": "x"
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "PullRequestForgeError"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Pull request operation checkLogs failed: No check is named x. Checks: none."
+          }
+        ],
+        "isError": true
+      },
+      "github": [
+        138,
+        139,
+        7
+      ]
+    },
+    {
+      "label": "no branch pull request",
+      "caller": "none",
+      "tool": "ci_logs",
+      "arguments": {},
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "PullRequestBranchHasNoneError"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "This thread's branch has no known PR. Pass number, or open one with pull_request_create."
+          }
+        ],
+        "isError": true
+      },
+      "github": []
+    },
+    {
+      "label": "the failed ones",
+      "caller": "full",
+      "tool": "ci_rerun",
+      "arguments": {
+        "number": 50
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"host\":\"github.com\",\"repository\":\"acme/app\",\"number\":50,\"url\":\"https://github.com/acme/app/pull/50\",\"checks\":[{\"name\":\"tests\",\"rerun\":true,\"detail\":null},{\"name\":\"deploy\",\"rerun\":true,\"detail\":null},{\"name\":\"external\",\"rerun\":false,\"detail\":\"This check is not a GitHub Actions job, so GitHub cannot re-run it.\"},{\"name\":\"silent\",\"rerun\":true,\"detail\":null},{\"name\":\"broken\",\"rerun\":false,\"detail\":\"GitHub could not find the requested resource.\"},{\"name\":\"sixth\",\"rerun\":false,\"detail\":\"GitHub returned an error: This workflow run cannot be retried\"}]}"
+          }
+        ],
+        "structuredContent": {
+          "host": "github.com",
+          "repository": "acme/app",
+          "number": 50,
+          "url": "https://github.com/acme/app/pull/50",
+          "checks": [
+            {
+              "name": "tests",
+              "rerun": true,
+              "detail": null
+            },
+            {
+              "name": "deploy",
+              "rerun": true,
+              "detail": null
+            },
+            {
+              "name": "external",
+              "rerun": false,
+              "detail": "This check is not a GitHub Actions job, so GitHub cannot re-run it."
+            },
+            {
+              "name": "silent",
+              "rerun": true,
+              "detail": null
+            },
+            {
+              "name": "broken",
+              "rerun": false,
+              "detail": "GitHub could not find the requested resource."
+            },
+            {
+              "name": "sixth",
+              "rerun": false,
+              "detail": "GitHub returned an error: This workflow run cannot be retried"
+            }
+          ]
+        },
+        "isError": false
+      },
+      "github": [
+        124,
+        125,
+        7,
+        140,
+        141,
+        142,
+        143,
+        144,
+        145,
+        146,
+        147,
+        148
+      ]
+    },
+    {
+      "label": "one by name",
+      "caller": "full",
+      "tool": "ci_rerun",
+      "arguments": {
+        "number": 50,
+        "check": "tests"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"host\":\"github.com\",\"repository\":\"acme/app\",\"number\":50,\"url\":\"https://github.com/acme/app/pull/50\",\"checks\":[{\"name\":\"tests\",\"rerun\":true,\"detail\":null}]}"
+          }
+        ],
+        "structuredContent": {
+          "host": "github.com",
+          "repository": "acme/app",
+          "number": 50,
+          "url": "https://github.com/acme/app/pull/50",
+          "checks": [
+            {
+              "name": "tests",
+              "rerun": true,
+              "detail": null
+            }
+          ]
+        },
+        "isError": false
+      },
+      "github": [
+        124,
+        125,
+        7,
+        140,
+        149
+      ]
+    },
+    {
+      "label": "more of a run than failed",
+      "caller": "full",
+      "tool": "ci_rerun",
+      "arguments": {
+        "number": 51
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"host\":\"github.com\",\"repository\":\"acme/app\",\"number\":51,\"url\":\"https://github.com/acme/app/pull/51\",\"checks\":[{\"name\":\"one\",\"rerun\":true,\"detail\":null},{\"name\":\"two\",\"rerun\":false,\"detail\":\"GitHub re-runs one job of a run at a time. Re-run this one after the other finishes.\"}]}"
+          }
+        ],
+        "structuredContent": {
+          "host": "github.com",
+          "repository": "acme/app",
+          "number": 51,
+          "url": "https://github.com/acme/app/pull/51",
+          "checks": [
+            {
+              "name": "one",
+              "rerun": true,
+              "detail": null
+            },
+            {
+              "name": "two",
+              "rerun": false,
+              "detail": "GitHub re-runs one job of a run at a time. Re-run this one after the other finishes."
+            }
+          ]
+        },
+        "isError": false
+      },
+      "github": [
+        150,
+        151,
+        7,
+        152,
+        153,
+        154,
+        155
+      ]
+    },
+    {
+      "label": "no checks",
+      "caller": "full",
+      "tool": "ci_rerun",
+      "arguments": {
+        "number": 52
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"host\":\"github.com\",\"repository\":\"acme/app\",\"number\":52,\"url\":\"https://github.com/acme/app/pull/52\",\"checks\":[]}"
+          }
+        ],
+        "structuredContent": {
+          "host": "github.com",
+          "repository": "acme/app",
+          "number": 52,
+          "url": "https://github.com/acme/app/pull/52",
+          "checks": []
+        },
+        "isError": false
+      },
+      "github": [
+        138,
+        139,
+        7
+      ]
+    },
+    {
+      "label": "no such name",
+      "caller": "full",
+      "tool": "ci_rerun",
+      "arguments": {
+        "number": 50,
+        "check": "nope"
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "PullRequestForgeError"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Pull request operation rerunChecks failed: No check is named nope. Checks: tests, deploy, external, silent, broken, sixth, build."
+          }
+        ],
+        "isError": true
+      },
+      "github": [
+        124,
+        125,
+        7
+      ]
+    },
+    {
+      "label": "by a limited caller",
+      "caller": "limited",
+      "tool": "ci_rerun",
+      "arguments": {
+        "number": 50
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"host\":\"github.com\",\"repository\":\"acme/app\",\"number\":50,\"url\":\"https://github.com/acme/app/pull/50\",\"checks\":[{\"name\":\"tests\",\"rerun\":true,\"detail\":null},{\"name\":\"deploy\",\"rerun\":true,\"detail\":null},{\"name\":\"external\",\"rerun\":false,\"detail\":\"This check is not a GitHub Actions job, so GitHub cannot re-run it.\"},{\"name\":\"silent\",\"rerun\":true,\"detail\":null},{\"name\":\"broken\",\"rerun\":false,\"detail\":\"GitHub could not find the requested resource.\"},{\"name\":\"sixth\",\"rerun\":false,\"detail\":\"GitHub returned an error: This workflow run cannot be retried\"}]}"
+          }
+        ],
+        "structuredContent": {
+          "host": "github.com",
+          "repository": "acme/app",
+          "number": 50,
+          "url": "https://github.com/acme/app/pull/50",
+          "checks": [
+            {
+              "name": "tests",
+              "rerun": true,
+              "detail": null
+            },
+            {
+              "name": "deploy",
+              "rerun": true,
+              "detail": null
+            },
+            {
+              "name": "external",
+              "rerun": false,
+              "detail": "This check is not a GitHub Actions job, so GitHub cannot re-run it."
+            },
+            {
+              "name": "silent",
+              "rerun": true,
+              "detail": null
+            },
+            {
+              "name": "broken",
+              "rerun": false,
+              "detail": "GitHub could not find the requested resource."
+            },
+            {
+              "name": "sixth",
+              "rerun": false,
+              "detail": "GitHub returned an error: This workflow run cannot be retried"
+            }
+          ]
+        },
+        "isError": false
+      },
+      "github": [
+        124,
+        125,
+        7,
+        140,
+        141,
+        142,
+        143,
+        144,
+        145,
+        146,
+        147,
+        148
+      ]
+    },
+    {
       "label": "a new one",
       "caller": "full",
       "tool": "pull_request_create",
@@ -2989,10 +3614,10 @@
       "github": [
         109,
         104,
-        124,
+        156,
         72,
         104,
-        125
+        157
       ],
       "opening": {
         "cwd": "/work/one",
@@ -3033,8 +3658,8 @@
         "isError": false
       },
       "github": [
-        126,
-        127,
+        158,
+        159,
         72
       ],
       "opening": {
@@ -3076,8 +3701,8 @@
         "isError": false
       },
       "github": [
-        126,
-        128
+        158,
+        160
       ],
       "opening": {
         "cwd": "/work/one",
@@ -18382,6 +19007,965 @@
             }
           }
         }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/graphql",
+        "body": {
+          "name": "PullRequestCore",
+          "variables": {
+            "owner": "Acme",
+            "name": "App",
+            "number": 50,
+            "headRef": "refs/pull/50/head",
+            "required": true,
+            "requestedReviewers": 100,
+            "detailedChecks": true,
+            "mergeQueue": true,
+            "branchRules": true
+          }
+        }
+      },
+      "reply": {
+        "body": {
+          "data": {
+            "rateLimit": {
+              "cost": 1
+            },
+            "repository": {
+              "mergeCommitAllowed": true,
+              "squashMergeAllowed": true,
+              "rebaseMergeAllowed": false,
+              "autoMergeAllowed": true,
+              "viewerPermission": "WRITE",
+              "pullRequest": {
+                "number": 50,
+                "title": "Change 50",
+                "url": "https://github.com/Acme/App/pull/50",
+                "body": "Body of **50**.\n",
+                "state": "OPEN",
+                "isDraft": false,
+                "mergeable": "MERGEABLE",
+                "mergeStateStatus": "BLOCKED",
+                "reviewDecision": "REVIEW_REQUIRED",
+                "additions": 12,
+                "deletions": 3,
+                "changedFiles": 2,
+                "createdAt": "2026-01-01T00:00:00Z",
+                "updatedAt": "2026-01-02T03:04:05Z",
+                "mergedAt": null,
+                "mergeCommit": null,
+                "mergedBy": null,
+                "closedAt": null,
+                "headRefName": "feature/50",
+                "baseRefName": "main",
+                "headRefOid": "1111111111111111111111111111111111111111",
+                "isCrossRepository": false,
+                "maintainerCanModify": false,
+                "headRepositoryOwner": {
+                  "__typename": "Organization",
+                  "login": "Acme"
+                },
+                "headRepository": {
+                  "nameWithOwner": "Acme/App",
+                  "viewerPermission": "ADMIN"
+                },
+                "headRef": {
+                  "id": "ref-1"
+                },
+                "author": {
+                  "__typename": "User",
+                  "login": "author-one",
+                  "avatarUrl": "",
+                  "id": "U1",
+                  "name": "Author"
+                },
+                "autoMergeRequest": null,
+                "mergeQueueRemovals": {
+                  "nodes": []
+                },
+                "isInMergeQueue": false,
+                "mergeQueueEntry": null,
+                "viewerCanUpdate": true,
+                "viewerDidAuthor": false,
+                "viewerCanUpdateBranch": true,
+                "reviewRequests": {
+                  "nodes": []
+                },
+                "labels": {
+                  "nodes": [
+                    {
+                      "name": "bug",
+                      "color": "d73a4a",
+                      "description": "Broken"
+                    }
+                  ]
+                },
+                "commits": {
+                  "nodes": [
+                    {
+                      "commit": {
+                        "statusCheckRollup": {
+                          "state": "FAILURE",
+                          "contexts": {
+                            "nodes": [
+                              {
+                                "__typename": "CheckRun",
+                                "name": "tests",
+                                "status": "COMPLETED",
+                                "conclusion": "FAILURE",
+                                "startedAt": "2026-01-02T00:00:00Z",
+                                "completedAt": "2026-01-03T00:00:00Z",
+                                "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/101",
+                                "isRequired": false,
+                                "checkSuite": {
+                                  "workflowRun": {
+                                    "event": "pull_request",
+                                    "runNumber": 3,
+                                    "workflow": {
+                                      "id": "W1",
+                                      "name": "CI"
+                                    }
+                                  }
+                                }
+                              },
+                              {
+                                "__typename": "CheckRun",
+                                "name": "deploy",
+                                "status": "COMPLETED",
+                                "conclusion": "FAILURE",
+                                "startedAt": "2026-01-02T00:00:00Z",
+                                "completedAt": "2026-01-03T00:00:00Z",
+                                "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/102",
+                                "isRequired": false,
+                                "checkSuite": {
+                                  "workflowRun": {
+                                    "event": "pull_request",
+                                    "runNumber": 3,
+                                    "workflow": {
+                                      "id": "W1",
+                                      "name": "CI"
+                                    }
+                                  }
+                                }
+                              },
+                              {
+                                "__typename": "StatusContext",
+                                "context": "external",
+                                "state": "FAILURE",
+                                "targetUrl": "https://ci.example.com/build/4",
+                                "description": null,
+                                "createdAt": "2026-01-02T00:00:00Z",
+                                "isRequired": false
+                              },
+                              {
+                                "__typename": "CheckRun",
+                                "name": "silent",
+                                "status": "COMPLETED",
+                                "conclusion": "FAILURE",
+                                "startedAt": "2026-01-02T00:00:00Z",
+                                "completedAt": "2026-01-03T00:00:00Z",
+                                "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/103",
+                                "isRequired": false,
+                                "checkSuite": {
+                                  "workflowRun": {
+                                    "event": "pull_request",
+                                    "runNumber": 3,
+                                    "workflow": {
+                                      "id": "W1",
+                                      "name": "CI"
+                                    }
+                                  }
+                                }
+                              },
+                              {
+                                "__typename": "CheckRun",
+                                "name": "broken",
+                                "status": "COMPLETED",
+                                "conclusion": "CANCELLED",
+                                "startedAt": "2026-01-02T00:00:00Z",
+                                "completedAt": "2026-01-03T00:00:00Z",
+                                "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/104",
+                                "isRequired": false,
+                                "checkSuite": {
+                                  "workflowRun": {
+                                    "event": "pull_request",
+                                    "runNumber": 3,
+                                    "workflow": {
+                                      "id": "W1",
+                                      "name": "CI"
+                                    }
+                                  }
+                                }
+                              },
+                              {
+                                "__typename": "CheckRun",
+                                "name": "sixth",
+                                "status": "COMPLETED",
+                                "conclusion": "FAILURE",
+                                "startedAt": "2026-01-02T00:00:00Z",
+                                "completedAt": "2026-01-03T00:00:00Z",
+                                "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/106",
+                                "isRequired": false,
+                                "checkSuite": {
+                                  "workflowRun": {
+                                    "event": "pull_request",
+                                    "runNumber": 3,
+                                    "workflow": {
+                                      "id": "W1",
+                                      "name": "CI"
+                                    }
+                                  }
+                                }
+                              },
+                              {
+                                "__typename": "CheckRun",
+                                "name": "build",
+                                "status": "COMPLETED",
+                                "conclusion": "SUCCESS",
+                                "startedAt": "2026-01-02T00:00:00Z",
+                                "completedAt": "2026-01-03T00:00:00Z",
+                                "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/105",
+                                "isRequired": false,
+                                "checkSuite": {
+                                  "workflowRun": {
+                                    "event": "pull_request",
+                                    "runNumber": 3,
+                                    "workflow": {
+                                      "id": "W1",
+                                      "name": "CI"
+                                    }
+                                  }
+                                }
+                              }
+                            ],
+                            "pageInfo": {
+                              "hasNextPage": false,
+                              "endCursor": null
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                },
+                "stack": null,
+                "baseRef": {
+                  "compare": {
+                    "behindBy": 2
+                  },
+                  "rules": {
+                    "nodes": [],
+                    "pageInfo": {
+                      "hasNextPage": false,
+                      "endCursor": null
+                    }
+                  },
+                  "refUpdateRule": {
+                    "requiresLinearHistory": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/repos/Acme/App/actions/runs?head_sha=1111111111111111111111111111111111111111&branch=feature%2F50&event=pull_request&status=action_required&per_page=100&page=1",
+        "body": null
+      },
+      "reply": {
+        "body": {
+          "total_count": 0,
+          "workflow_runs": []
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/repos/Acme/App/actions/jobs/101/logs",
+        "body": null
+      },
+      "reply": {
+        "body": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40\nline 41\nline 42\nline 43\nline 44\nline 45\nline 46\nline 47\nline 48\nline 49\nline 50\nline 51\nline 52\nline 53\nline 54\nline 55\nline 56\nline 57\nline 58\nline 59\nline 60\nline 61\nline 62\nline 63\nline 64\nline 65\nline 66\nline 67\nline 68\nline 69\nline 70\nline 71\nline 72\nline 73\nline 74\nline 75\nline 76\nline 77\nline 78\nline 79\nline 80\nline 81\nline 82\nline 83\nline 84\nline 85\nline 86\nline 87\nline 88\nline 89\nline 90\nline 91\nline 92\nline 93\nline 94\nline 95\nline 96\nline 97\nline 98\nline 99\nline 100\nline 101\nline 102\nline 103\nline 104\nline 105\nline 106\nline 107\nline 108\nline 109\nline 110\nline 111\nline 112\nline 113\nline 114\nline 115\nline 116\nline 117\nline 118\nline 119\nline 120\nline 121\nline 122\nline 123\nline 124\nline 125\nline 126\nline 127\nline 128\nline 129\nline 130\nline 131\nline 132\nline 133\nline 134\nline 135\nline 136\nline 137\nline 138\nline 139\nline 140\nline 141\nline 142\nline 143\nline 144\nline 145\nline 146\nline 147\nline 148\nline 149\nline 150\nline 151\nline 152\nline 153\nline 154\nline 155\nline 156\nline 157\nline 158\nline 159\nline 160\nline 161\nline 162\nline 163\nline 164\nline 165\nline 166\nline 167\nline 168\nline 169\nline 170\nline 171\nline 172\nline 173\nline 174\nline 175\nline 176\nline 177\nline 178\nline 179\nline 180\nline 181\nline 182\nline 183\nline 184\nline 185\nline 186\nline 187\nline 188\nline 189\nline 190\nline 191\nline 192\nline 193\nline 194\nline 195\nline 196\nline 197\nline 198\nline 199\nline 200\nline 201\nline 202\nline 203\nline 204\nline 205\nline 206\nline 207\nline 208\nline 209\nline 210\nline 211\nline 212\nline 213\nline 214\nline 215\nline 216\nline 217\nline 218\nline 219\nline 220\nline 221\nline 222\nline 223\nline 224\nline 225\nline 226\nline 227\nline 228\nline 229\nline 230\nline 231\nline 232\nline 233\nline 234\nline 235\nline 236\nline 237\nline 238\nline 239\nline 240\nline 241\nline 242\nline 243\nline 244\nline 245\nline 246\nline 247\nline 248\nline 249\nline 250\nline 251\nline 252\nline 253\nline 254\nline 255\nline 256\nline 257\nline 258\nline 259\nline 260\nline 261\nline 262\nline 263\nline 264\nline 265\nline 266\nline 267\nline 268\nline 269\nline 270\nline 271\nline 272\nline 273\nline 274\nline 275\nline 276\nline 277\nline 278\nline 279\nline 280\nline 281\nline 282\nline 283\nline 284\nline 285\nline 286\nline 287\nline 288\nline 289\nline 290\nline 291\nline 292\nline 293\nline 294\nline 295\nline 296\nline 297\nline 298\nline 299\nline 300\n"
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/repos/Acme/App/actions/jobs/102/logs",
+        "body": null
+      },
+      "reply": {
+        "body": "deploying\nerror: 102 😀\n"
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/repos/Acme/App/actions/jobs/103/logs",
+        "body": null
+      },
+      "reply": {
+        "status": 404,
+        "body": {
+          "message": "Gone"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/repos/Acme/App/actions/jobs/104/logs",
+        "body": null
+      },
+      "reply": {
+        "status": 410,
+        "body": {
+          "message": "Gone"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/repos/Acme/App/check-runs/103",
+        "body": null
+      },
+      "reply": {
+        "body": {
+          "conclusion": "failure",
+          "output": {
+            "title": "Timed out",
+            "summary": null,
+            "text": null
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/repos/Acme/App/check-runs/103/annotations?per_page=50",
+        "body": null
+      },
+      "reply": {
+        "body": [
+          {
+            "annotation_level": "failure",
+            "message": "Process completed with exit code 1."
+          },
+          {
+            "annotation_level": null,
+            "message": "  "
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/repos/Acme/App/check-runs/104",
+        "body": null
+      },
+      "reply": {
+        "status": 404,
+        "body": {
+          "message": "Not Found"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/repos/Acme/App/check-runs/104/annotations?per_page=50",
+        "body": null
+      },
+      "reply": {
+        "status": 404,
+        "body": {
+          "message": "Not Found"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/repos/Acme/App/actions/jobs/105/logs",
+        "body": null
+      },
+      "reply": {
+        "status": 410,
+        "body": {
+          "message": "Gone"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/repos/Acme/App/check-runs/105",
+        "body": null
+      },
+      "reply": {
+        "status": 404,
+        "body": {
+          "message": "Not Found"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/repos/Acme/App/check-runs/105/annotations?per_page=50",
+        "body": null
+      },
+      "reply": {
+        "status": 404,
+        "body": {
+          "message": "Not Found"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/repos/Acme/App/actions/jobs/106/logs",
+        "body": null
+      },
+      "reply": {
+        "body": "deploying\nerror: 106 😀\n"
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/graphql",
+        "body": {
+          "name": "PullRequestCore",
+          "variables": {
+            "owner": "Acme",
+            "name": "App",
+            "number": 52,
+            "headRef": "refs/pull/52/head",
+            "required": true,
+            "requestedReviewers": 100,
+            "detailedChecks": true,
+            "mergeQueue": true,
+            "branchRules": true
+          }
+        }
+      },
+      "reply": {
+        "body": {
+          "data": {
+            "rateLimit": {
+              "cost": 1
+            },
+            "repository": {
+              "mergeCommitAllowed": true,
+              "squashMergeAllowed": true,
+              "rebaseMergeAllowed": false,
+              "autoMergeAllowed": true,
+              "viewerPermission": "WRITE",
+              "pullRequest": {
+                "number": 52,
+                "title": "Change 52",
+                "url": "https://github.com/Acme/App/pull/52",
+                "body": "Body of **52**.\n",
+                "state": "OPEN",
+                "isDraft": false,
+                "mergeable": "MERGEABLE",
+                "mergeStateStatus": "BLOCKED",
+                "reviewDecision": "REVIEW_REQUIRED",
+                "additions": 12,
+                "deletions": 3,
+                "changedFiles": 2,
+                "createdAt": "2026-01-01T00:00:00Z",
+                "updatedAt": "2026-01-02T03:04:05Z",
+                "mergedAt": null,
+                "mergeCommit": null,
+                "mergedBy": null,
+                "closedAt": null,
+                "headRefName": "feature/52",
+                "baseRefName": "main",
+                "headRefOid": "1111111111111111111111111111111111111111",
+                "isCrossRepository": false,
+                "maintainerCanModify": false,
+                "headRepositoryOwner": {
+                  "__typename": "Organization",
+                  "login": "Acme"
+                },
+                "headRepository": {
+                  "nameWithOwner": "Acme/App",
+                  "viewerPermission": "ADMIN"
+                },
+                "headRef": {
+                  "id": "ref-1"
+                },
+                "author": {
+                  "__typename": "User",
+                  "login": "author-one",
+                  "avatarUrl": "",
+                  "id": "U1",
+                  "name": "Author"
+                },
+                "autoMergeRequest": null,
+                "mergeQueueRemovals": {
+                  "nodes": []
+                },
+                "isInMergeQueue": false,
+                "mergeQueueEntry": null,
+                "viewerCanUpdate": true,
+                "viewerDidAuthor": false,
+                "viewerCanUpdateBranch": true,
+                "reviewRequests": {
+                  "nodes": []
+                },
+                "labels": {
+                  "nodes": [
+                    {
+                      "name": "bug",
+                      "color": "d73a4a",
+                      "description": "Broken"
+                    }
+                  ]
+                },
+                "commits": {
+                  "nodes": [
+                    {
+                      "commit": {
+                        "statusCheckRollup": {
+                          "state": "FAILURE",
+                          "contexts": {
+                            "nodes": [],
+                            "pageInfo": {
+                              "hasNextPage": false,
+                              "endCursor": null
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                },
+                "stack": null,
+                "baseRef": {
+                  "compare": {
+                    "behindBy": 2
+                  },
+                  "rules": {
+                    "nodes": [],
+                    "pageInfo": {
+                      "hasNextPage": false,
+                      "endCursor": null
+                    }
+                  },
+                  "refUpdateRule": {
+                    "requiresLinearHistory": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/repos/Acme/App/actions/runs?head_sha=1111111111111111111111111111111111111111&branch=feature%2F52&event=pull_request&status=action_required&per_page=100&page=1",
+        "body": null
+      },
+      "reply": {
+        "body": {
+          "total_count": 0,
+          "workflow_runs": []
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/repos/Acme/App/actions/jobs/101",
+        "body": null
+      },
+      "reply": {
+        "body": {
+          "run_id": 11
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/repos/Acme/App/actions/jobs/102",
+        "body": null
+      },
+      "reply": {
+        "body": {
+          "run_id": 11
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/repos/Acme/App/actions/jobs/103",
+        "body": null
+      },
+      "reply": {
+        "body": {
+          "run_id": 12
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/repos/Acme/App/actions/jobs/104",
+        "body": null
+      },
+      "reply": {
+        "status": 404,
+        "body": {
+          "message": "Not Found"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/repos/Acme/App/actions/jobs/106",
+        "body": null
+      },
+      "reply": {
+        "body": {
+          "run_id": 13
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/repos/Acme/App/actions/runs/11/jobs?filter=latest&per_page=100",
+        "body": null
+      },
+      "reply": {
+        "body": {
+          "total_count": 2,
+          "jobs": [
+            {
+              "id": 101,
+              "conclusion": "failure"
+            },
+            {
+              "id": 102,
+              "conclusion": "failure"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/repos/Acme/App/actions/jobs/103/rerun",
+        "body": null
+      },
+      "reply": {
+        "status": 201,
+        "body": {}
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/repos/Acme/App/actions/runs/11/rerun-failed-jobs",
+        "body": null
+      },
+      "reply": {
+        "status": 201,
+        "body": {}
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/repos/Acme/App/actions/jobs/106/rerun",
+        "body": null
+      },
+      "reply": {
+        "status": 403,
+        "body": {
+          "message": "This workflow run cannot be retried"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/repos/Acme/App/actions/jobs/101/rerun",
+        "body": null
+      },
+      "reply": {
+        "status": 201,
+        "body": {}
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/graphql",
+        "body": {
+          "name": "PullRequestCore",
+          "variables": {
+            "owner": "Acme",
+            "name": "App",
+            "number": 51,
+            "headRef": "refs/pull/51/head",
+            "required": true,
+            "requestedReviewers": 100,
+            "detailedChecks": true,
+            "mergeQueue": true,
+            "branchRules": true
+          }
+        }
+      },
+      "reply": {
+        "body": {
+          "data": {
+            "rateLimit": {
+              "cost": 1
+            },
+            "repository": {
+              "mergeCommitAllowed": true,
+              "squashMergeAllowed": true,
+              "rebaseMergeAllowed": false,
+              "autoMergeAllowed": true,
+              "viewerPermission": "WRITE",
+              "pullRequest": {
+                "number": 51,
+                "title": "Change 51",
+                "url": "https://github.com/Acme/App/pull/51",
+                "body": "Body of **51**.\n",
+                "state": "OPEN",
+                "isDraft": false,
+                "mergeable": "MERGEABLE",
+                "mergeStateStatus": "BLOCKED",
+                "reviewDecision": "REVIEW_REQUIRED",
+                "additions": 12,
+                "deletions": 3,
+                "changedFiles": 2,
+                "createdAt": "2026-01-01T00:00:00Z",
+                "updatedAt": "2026-01-02T03:04:05Z",
+                "mergedAt": null,
+                "mergeCommit": null,
+                "mergedBy": null,
+                "closedAt": null,
+                "headRefName": "feature/51",
+                "baseRefName": "main",
+                "headRefOid": "1111111111111111111111111111111111111111",
+                "isCrossRepository": false,
+                "maintainerCanModify": false,
+                "headRepositoryOwner": {
+                  "__typename": "Organization",
+                  "login": "Acme"
+                },
+                "headRepository": {
+                  "nameWithOwner": "Acme/App",
+                  "viewerPermission": "ADMIN"
+                },
+                "headRef": {
+                  "id": "ref-1"
+                },
+                "author": {
+                  "__typename": "User",
+                  "login": "author-one",
+                  "avatarUrl": "",
+                  "id": "U1",
+                  "name": "Author"
+                },
+                "autoMergeRequest": null,
+                "mergeQueueRemovals": {
+                  "nodes": []
+                },
+                "isInMergeQueue": false,
+                "mergeQueueEntry": null,
+                "viewerCanUpdate": true,
+                "viewerDidAuthor": false,
+                "viewerCanUpdateBranch": true,
+                "reviewRequests": {
+                  "nodes": []
+                },
+                "labels": {
+                  "nodes": [
+                    {
+                      "name": "bug",
+                      "color": "d73a4a",
+                      "description": "Broken"
+                    }
+                  ]
+                },
+                "commits": {
+                  "nodes": [
+                    {
+                      "commit": {
+                        "statusCheckRollup": {
+                          "state": "FAILURE",
+                          "contexts": {
+                            "nodes": [
+                              {
+                                "__typename": "CheckRun",
+                                "name": "one",
+                                "status": "COMPLETED",
+                                "conclusion": "FAILURE",
+                                "startedAt": "2026-01-02T00:00:00Z",
+                                "completedAt": "2026-01-03T00:00:00Z",
+                                "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/201",
+                                "isRequired": false,
+                                "checkSuite": {
+                                  "workflowRun": {
+                                    "event": "pull_request",
+                                    "runNumber": 3,
+                                    "workflow": {
+                                      "id": "W1",
+                                      "name": "CI"
+                                    }
+                                  }
+                                }
+                              },
+                              {
+                                "__typename": "CheckRun",
+                                "name": "two",
+                                "status": "COMPLETED",
+                                "conclusion": "FAILURE",
+                                "startedAt": "2026-01-02T00:00:00Z",
+                                "completedAt": "2026-01-03T00:00:00Z",
+                                "detailsUrl": "https://github.com/Acme/App/actions/runs/11/job/202",
+                                "isRequired": false,
+                                "checkSuite": {
+                                  "workflowRun": {
+                                    "event": "pull_request",
+                                    "runNumber": 3,
+                                    "workflow": {
+                                      "id": "W1",
+                                      "name": "CI"
+                                    }
+                                  }
+                                }
+                              }
+                            ],
+                            "pageInfo": {
+                              "hasNextPage": false,
+                              "endCursor": null
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                },
+                "stack": null,
+                "baseRef": {
+                  "compare": {
+                    "behindBy": 2
+                  },
+                  "rules": {
+                    "nodes": [],
+                    "pageInfo": {
+                      "hasNextPage": false,
+                      "endCursor": null
+                    }
+                  },
+                  "refUpdateRule": {
+                    "requiresLinearHistory": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/repos/Acme/App/actions/runs?head_sha=1111111111111111111111111111111111111111&branch=feature%2F51&event=pull_request&status=action_required&per_page=100&page=1",
+        "body": null
+      },
+      "reply": {
+        "body": {
+          "total_count": 0,
+          "workflow_runs": []
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/repos/Acme/App/actions/jobs/201",
+        "body": null
+      },
+      "reply": {
+        "body": {
+          "run_id": 21
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/repos/Acme/App/actions/jobs/202",
+        "body": null
+      },
+      "reply": {
+        "body": {
+          "run_id": 21
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/repos/Acme/App/actions/runs/21/jobs?filter=latest&per_page=100",
+        "body": null
+      },
+      "reply": {
+        "body": {
+          "total_count": 3,
+          "jobs": [
+            {
+              "id": 201,
+              "conclusion": "failure"
+            },
+            {
+              "id": 202,
+              "conclusion": "failure"
+            },
+            {
+              "id": 203,
+              "conclusion": "failure"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/repos/Acme/App/actions/jobs/201/rerun",
+        "body": null
+      },
+      "reply": {
+        "status": 201,
+        "body": {}
       }
     },
     {
