@@ -467,6 +467,7 @@ impl Main {
     pub fn show_at_once(&mut self, view: View) {
         self.view = view;
         self.forget_started();
+        self.launch_again();
         self.settle_requests();
         self.refold();
     }

@@ -1,12 +1,16 @@
 //! Starting threads and what is done with one in the list.
 
+use std::sync::Arc;
+
 use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::threads::Stage;
 use talia_native::{SIZE, host_with};
+use talia_native_client::connection::State as Connection;
+use talia_native_client::shell::{ThreadRow, ThreadState};
 use talia_native_client::thread::Kind;
-use talia_native_client::{Action, Call, Event, Refusal, Store};
+use talia_native_client::{Action, Call, Event, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, Server};
 
 use crate::server::{now, until};
@@ -92,6 +96,61 @@ fn a_launch_that_is_refused_gives_the_message_back() {
     );
     let draft = main.new_draft().expect("still a new thread");
     assert_eq!(draft.stage, Stage::Writing);
+}
+
+/// What the client publishes after a reconnect.
+fn connected(runtime: &mut Runtime<App>, listed: Option<&str>) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut view = main.view.clone();
+    view.connection = Connection::Connected { failures: 0 };
+    if let Some(id) = listed {
+        let mut shell = (*view.shell).clone();
+        let row = ThreadRow::sample(id, "Light the lamp", "Lighthouse", ThreadState::Working, 0);
+        shell.threads.insert(0, Arc::new(row));
+        view.shell = Arc::new(shell);
+    }
+    main.show_at_once(view);
+    settle(runtime);
+}
+
+#[test]
+fn a_launch_without_an_answer_is_sent_again_as_it_was() {
+    let lost = || {
+        Err(Refusal {
+            tag: NOT_REACHED.to_owned(),
+            text: "The connection broke.".into(),
+        })
+    };
+    let launches = |runtime: &Runtime<App>| {
+        let all = actions(runtime).iter();
+        all.filter(|action| {
+            matches!(action, Action::Call { call, .. } if call.method == "orchestration.launchThread")
+        })
+        .count()
+    };
+    let mut runtime = scene("tools");
+    let id = write_and_send(&mut runtime, "Light the lamp");
+    let (_, first) = asked(&runtime, "orchestration.launchThread").expect("a launch");
+    answer(&mut runtime, "orchestration.launchThread", lost());
+    // Still on its way: the words are not back, and nothing says that it failed.
+    assert!(runtime.find("sent-message").is_some());
+    assert!(main_of(&runtime).draft.text.is_empty());
+    assert_eq!(main_of(&runtime).notice, None);
+
+    connected(&mut runtime, None);
+    let (_, again) = asked(&runtime, "orchestration.launchThread").expect("a launch");
+    assert_eq!(launches(&runtime), 2);
+    assert_eq!(again.payload, first.payload);
+    // While it is on its way, another change of the view sends nothing.
+    connected(&mut runtime, None);
+    assert_eq!(launches(&runtime), 2);
+
+    // The server had done it, and the list says so before it is asked a third time.
+    answer(&mut runtime, "orchestration.launchThread", lost());
+    connected(&mut runtime, Some(&id));
+    assert_eq!(launches(&runtime), 2);
+    assert_eq!(opened(&runtime), Some(Some(id)));
+    assert!(main_of(&runtime).new_draft().is_none());
 }
 
 #[test]
