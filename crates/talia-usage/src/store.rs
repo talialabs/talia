@@ -271,15 +271,20 @@ fn parsed(text: &[u8]) -> Option<Read> {
     (read.version == VERSION).then_some(read)
 }
 
-fn take(read: Read, library: &mut Library) {
+/// Takes what a saved file holds. False when a damaged entry was left out.
+fn take(read: Read, library: &mut Library) -> bool {
     let names = |list: &[String], names: &mut Names| -> Vec<Arc<str>> {
         list.iter().map(|name| names.of(name)).collect()
     };
     let models = names(&read.models, &mut library.names);
     let sessions = names(&read.sessions, &mut library.names);
+    let mut whole = true;
     for (path, value) in read.files {
-        if let Some((provider, saved)) = entry(&value, &models, &sessions) {
-            library.files.insert((provider, PathBuf::from(path)), saved);
+        match entry(&value, &models, &sessions) {
+            Some((provider, saved)) => {
+                library.files.insert((provider, PathBuf::from(path)), saved);
+            }
+            None => whole = false,
         }
     }
     for (key, value) in read.sources {
@@ -295,6 +300,7 @@ fn take(read: Read, library: &mut Library) {
     library
         .covered
         .extend(covered.filter_map(|(key, since)| Some((key.clone(), instant(since)?))));
+    whole
 }
 
 /// Reads what an earlier run saved. Blocks.
@@ -302,11 +308,15 @@ pub(crate) fn load(state_dir: &Path, library: &mut Library) {
     let file = |name: &str| parsed(&std::fs::read(state_dir.join(name)).ok()?);
     if let Some(read) = file(TRANSCRIPTS) {
         let base = read.base.clone();
-        take(read, library);
+        let mut whole = take(read, library);
         // What upstream saved since: talia writes all of it at once.
         let changes = file(&format!("{TRANSCRIPTS}.changes"));
         if let Some(changes) = changes.filter(|changes| base.is_some() && changes.base == base) {
-            take(changes, library);
+            whole &= take(changes, library);
+        }
+        // Which windows were read holds only with all that was read of them.
+        if !whole || library.files.is_empty() {
+            library.covered.clear();
         }
     }
     if let Ok(text) = std::fs::read(state_dir.join(CONVERSATIONS)) {

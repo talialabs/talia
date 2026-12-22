@@ -392,6 +392,35 @@ async fn a_transcript_that_grew_is_read_again() -> Result<()> {
     Ok(())
 }
 
+/// A reading that could not read everything does not answer later, without
+/// reading again, for the window it was asked about.
+#[tokio::test]
+async fn a_window_that_was_not_read_whole_is_read_again() -> Result<()> {
+    for damaged in [false, true] {
+        let server = Server::new()?;
+        server.save_prices()?;
+        if damaged {
+            write(
+                &server.root.join("home/.claude/projects/a/bad.jsonl.zst"),
+                "no archive",
+            )?;
+        }
+        let mut input = server.recorded["answers"]["three days"]["input"].clone();
+        input["awaitRefresh"] = true.into();
+        let ask = |input| server.call("server.getUsageSummary", input);
+        ask(input.clone())
+            .await
+            .map_err(|error| anyhow!("{error:?}"))?;
+        input["awaitRefresh"] = false.into();
+        input["provisional"] = true.into();
+        let answer = ask(input).await.map_err(|error| anyhow!("{error:?}"))?;
+        let sources = answer["sources"].as_array().context("no sources")?;
+        let from_memory = sources.iter().any(|source| source["refreshing"] == true);
+        assert_eq!(from_memory, !damaged, "{answer}");
+    }
+    Ok(())
+}
+
 /// Upstream leaves the `CODEX_HOME` of the environment out for an account whose
 /// login the server keeps.
 #[tokio::test]

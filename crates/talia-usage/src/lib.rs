@@ -468,7 +468,9 @@ impl Reading {
                     }
                     provider => {
                         let read = library.folder(provider, &source.roots, self.since, self.cutoff);
-                        if source.transcripts() {
+                        // Only a whole reading answers for the window.
+                        let whole = read.unread == 0 && !read.primary_missing;
+                        if source.transcripts() && whole {
                             let key = source.coverage_key();
                             let covered = library.covered.get(&key);
                             if covered.is_none_or(|covered| *covered > self.since) {
