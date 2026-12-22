@@ -17,6 +17,8 @@ Google's Antigravity (`agy acp`) on top of `talia-acp` (T49). Upstream:
 - `session_files.rs`: the folder `agy` recorded for a session, read from its database, so
   that a session of another folder is not resumed. `spawner.rs`: each launch has a mark of
   its own, so that what `agy` starts in process groups of its own ends with it.
+- `records.rs`, `at_work.rs`: what `agy` writes about its subagents, and who of them still
+  works by it. A resumed session is not cancelled while one does.
 - `status.rs`: its place in the provider list. `catalog.rs`: models, modes and commands
   learnt from sessions, kept in `<profile>/talia-catalog.json`.
 
@@ -38,9 +40,14 @@ Usage limits, account name, the list of skills, titles written by Antigravity, t
 a full disk, titles of its swarm tools, a business login that falls back to a personal one.
 An imported thread and undo have not been tried.
 
-**The files of subagents are not read** (upstream `AntigravityChildWork.ts`). So their
-words are not shown, a turn is not held open while one works, and the cancel before a
-resumed session's first prompt stops a detached worker that upstream would spare.
+**Of the files of subagents only the cancel's question is answered** (upstream
+`AntigravityChildWork.ts`). Their words are not shown, and a turn is not held open while
+one works.
+
+As upstream, a record that cannot be read counts in different ways: a cut-off stop notice,
+transcript or roster keeps a child at work, but a cut-off subagent record or child's inbox
+drops that child, and one unreadable message in the parent's inbox drops every child that
+is not a swarm worker. A cancel then ends their work.
 
 A command that `agy` starts in a session of its own with a cleared environment carries
 no mark and lives on. So does any `setsid` child of `agy` after a crash of talia itself:
