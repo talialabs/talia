@@ -593,7 +593,7 @@ impl Events {
 
     fn command_completed(&mut self, turn_id: &str, item: &Value, now: Timestamp, step: &mut Step) {
         let id = item["id"].as_str().unwrap_or_default();
-        let stopped = self.stopped_commands.remove(id);
+        let stopped = self.stopped_commands.take(id);
         let Some(turn) = self.live(turn_id) else {
             return;
         };

@@ -9,6 +9,7 @@
 //! - [`client`] runs all of that on a thread of its own and publishes the newest [`View`]s.
 
 pub mod alerts;
+pub mod attached;
 pub mod catalog;
 pub mod changes;
 pub mod client;
