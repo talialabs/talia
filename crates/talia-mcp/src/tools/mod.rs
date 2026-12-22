@@ -4,6 +4,7 @@
 mod access;
 mod background;
 mod capabilities;
+mod forge;
 mod html;
 mod pending;
 mod projects;
@@ -61,6 +62,7 @@ impl Feature for AgentToolsFeature {
         threads::register(app, &services);
         schedules::register(app, &services);
         pull_requests::register(app, &services);
+        forge::register(app, &services);
         pending::register(app, &services);
         projects::register(app, &services);
         routed::register(app, &services);

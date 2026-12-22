@@ -22,7 +22,7 @@ use talia_store::{Options, StateDir, Store};
 
 use crate::support::{World, fixture};
 
-struct Projects(Vec<OrchestrationProjectShell>);
+pub(crate) struct Projects(pub Vec<OrchestrationProjectShell>);
 
 #[async_trait]
 impl ProjectShells for Projects {
