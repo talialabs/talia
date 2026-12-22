@@ -1721,6 +1721,9 @@ async function pullRequestParts(walk) {
       .filter(({ payload }) => !JSON.stringify(payload).includes("acme/walk"))
       .map(({ method, status, detail }) => `${status} ${method} ${detail}`);
     assert.deepEqual(refused, [], "every call of the page is answered");
+    // Back among the threads, where a step that follows starts.
+    await page.keyboard.press("Escape");
+    await newThread(walk);
   } finally {
     fake.close();
   }
