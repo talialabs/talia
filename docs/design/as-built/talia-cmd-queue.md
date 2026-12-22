@@ -39,7 +39,8 @@ a reactor on `run.updated`; `CmdQueue` is the feature.
   pending and each try logs a warning. Telling an agent that its message was dropped
   (`notifyDroppedSteerSenders`), and `reopenUnreadDelegatedSteers`. Messages parked for a turn that
   starts.
-- Commands: promote, reorder, cancel, edit, `queue.resume`, `queued-run.start`.
+- Commands: reorder, edit, `queue.resume`, `queued-run.start`. Promote and cancel are in
+  `talia-cmd-message`.
 - Another agent on a started conversation, and an imported thread without a native one: the queued run
   fails with "… is not available on this server yet" (needs the context handoff, T28).
 - Messages with a delegated task's result fail the same way. Stale question wakes are not cancelled.

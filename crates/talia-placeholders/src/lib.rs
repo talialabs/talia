@@ -67,6 +67,7 @@ fn values() -> Vec<(&'static str, Value)> {
         ),
         ("orchestration.searchThreads", json!({ "matches": [] })),
         ("orchestration.getThreadTitles", json!({})),
+        ("sourceControl.starred", json!(false)),
     ];
     // The contract decodes its own defaults, so this is always there (tested).
     if let Ok(settings) = talia_config::default_settings() {

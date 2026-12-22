@@ -101,6 +101,12 @@ impl Reads for SqlReads {
             .await
     }
 
+    async fn app_owned_task_thread(&self, task_id: &NodeId) -> Result<Option<ThreadId>, ReadError> {
+        let task_id = task_id.clone();
+        self.read(move |conn| control::app_owned_task_thread(conn, &task_id))
+            .await
+    }
+
     async fn has_unsettled_capture(&self, thread_id: &ThreadId) -> Result<bool, ReadError> {
         let thread_id = thread_id.clone();
         self.read(move |conn| control::has_unsettled_capture(conn, &thread_id))

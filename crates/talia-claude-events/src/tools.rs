@@ -59,6 +59,8 @@ pub(crate) struct ToolCall {
     pub presentation: Option<Presentation>,
     /// Its input is still being written.
     pub streamed: bool,
+    /// Claude goes on without its result.
+    pub backgrounded: bool,
 }
 
 impl ToolCall {
@@ -290,7 +292,7 @@ impl ClaudeEvents {
             .cloned()
     }
 
-    fn keep_tool_call(&mut self, turn: &mut TurnState, call: ToolCall) {
+    pub(crate) fn keep_tool_call(&mut self, turn: &mut TurnState, call: ToolCall) {
         let calls = if call.root {
             &mut turn.tool_calls
         } else {
@@ -351,6 +353,7 @@ impl ClaudeEvents {
             started_at: self.now,
             presentation,
             streamed: streamed && root,
+            backgrounded: false,
         };
         self.keep_tool_call(turn, call.clone());
         self.emit_tool_call(turn, &call, &Output::None, Status::Running, None);

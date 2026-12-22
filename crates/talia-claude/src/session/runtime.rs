@@ -202,6 +202,7 @@ impl SessionRuntime for ClaudeSession {
             resume_turn: true,
             apply_model_selection: true,
             apply_thread_title: true,
+            reports_steer_acceptance: true,
             background_tasks_end_with_process: true,
             ..SessionFeatures::default()
         }
@@ -233,13 +234,13 @@ impl SessionRuntime for ClaudeSession {
         self.0.start_turn(input).await
     }
 
-    /// Not built yet. For this error alone the caller sends the message as a
-    /// turn of its own.
     async fn steer_turn(&self, input: SteerTurn) -> Result<(), AdapterError> {
-        Err(AdapterError::SteerDeclined {
+        let steered = self.0.steer(&input).await;
+        steered.map_err(|error| AdapterError::Steer {
             driver: driver(),
             thread: input.provider_thread.id,
             turn: input.provider_turn_id,
+            cause: Some(error),
         })
     }
 

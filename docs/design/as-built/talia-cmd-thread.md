@@ -27,11 +27,6 @@ threads, thread groups turned on, and a run held `waiting` for its checkpoint wh
 - A model or provider change does not look for a rollback still pending.
 - Deleting does not collect render artifacts or keep attachments a fork still shows.
 
-## Differs from upstream
-
-- Settling cancels automatic queued runs through `queued-run.cancel`, which cannot say what
-  upstream says there: dispose the run's whole cohort of delegated results.
-
 ## Needs from others
 
 - `message.dispatch` (a thread created with its first message), `runtime-request.respond` and
