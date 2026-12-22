@@ -5,8 +5,9 @@ use std::time::Duration;
 
 use futures_util::StreamExt;
 use serde_json::{Value, json};
-use talia_app::{ClientSession, ConfigPart, RpcError, RpcRequest, Unary};
+use talia_app::{ClientSession, ConfigPart, RpcError, RpcRequest, Unary, Want};
 use talia_prims::ManualClock;
+use talia_provider::McpSessions;
 use talia_providers::{Config, Providers, REFRESH, Refresh, Source, Timeouts};
 
 use crate::machine::Machine;
@@ -161,7 +162,7 @@ async fn one_failed_check_keeps_the_models() {
 async fn the_stream_sends_the_list_when_it_changes() {
     let (machine, providers) = one_claude();
     let shared = Arc::clone(&providers);
-    let part = Config(Arc::new(move || Arc::clone(&shared)));
+    let part = Config(Arc::new(move || Arc::clone(&shared)), Want::absent());
     let session = ClientSession::default();
     let mut events = part.events(&session, &Value::Null);
     assert_eq!(
@@ -192,4 +193,35 @@ async fn the_stream_sends_the_list_when_it_changes() {
     let event = events.next().await.expect("the stream stays open");
     let list = event["payload"]["providers"].as_array().unwrap();
     assert_eq!(claude(list)["status"], "disabled");
+}
+
+/// Only a client that may manage providers is told, at once and when it changes.
+#[tokio::test]
+async fn servers_that_did_not_start_are_shown_to_who_may_act() {
+    let (_machine, providers) = one_claude();
+    let sessions = Arc::new(McpSessions::default());
+    let shared = Arc::clone(&providers);
+    let source: Source = Arc::new(move || Arc::clone(&shared));
+    let part = Config(source, Want::ready(Arc::clone(&sessions)));
+    let manager = ClientSession {
+        scopes: ["providers:manage".to_owned()].into(),
+        ..ClientSession::default()
+    };
+    let mut events = part.events(&manager, &Value::Null);
+    let id = |id: &str| serde_json::from_value(json!(id)).unwrap();
+    let thread = serde_json::from_value(json!("thread")).unwrap();
+    sessions.failed_to_start(&thread, &id("claudeAgent"), "broken", None);
+    let failure = json!([{
+        "name": "broken", "definedBy": "agent", "projectId": null, "canDisable": true,
+    }]);
+    let event = events.next().await.expect("the stream stays open");
+    let list = event["payload"]["providers"].as_array().unwrap();
+    assert_eq!(claude(list)["mcpStartupFailures"], failure);
+
+    let current = |session: &ClientSession| {
+        let part = part.current(session, &Value::Null);
+        claude(part["providers"].as_array().unwrap())["mcpStartupFailures"].clone()
+    };
+    assert_eq!(current(&manager), failure);
+    assert_eq!(current(&ClientSession::default()), Value::Null);
 }

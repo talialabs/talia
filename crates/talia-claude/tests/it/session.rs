@@ -129,6 +129,7 @@ fn mcp_session(config: &Value) -> McpSession {
             })
             .collect(),
         subagent: false,
+        project: None,
         missing_tools: Default::default(),
         tools: McpTools {
             servers: tools["servers"]
@@ -153,7 +154,7 @@ pub struct Session {
     pub runtime: Arc<dyn SessionRuntime>,
     pub thread: ProviderThread,
     pub events: Vec<Value>,
-    mcp: Arc<McpSessions>,
+    pub mcp: Arc<McpSessions>,
     pub adapter: Arc<dyn ProviderAdapter>,
     incoming: AdapterEvents,
     setup: Setup,
