@@ -117,6 +117,19 @@ async function waitUntil(done, what, limit = 10_000) {
 
 const composer = (page) => page.getByRole("textbox", { name: /^Message/ });
 
+/**
+ * Empties the composer. After a message is taken back the app is still at it on a
+ * busy machine, and `fill("")` then left the words: the next ones joined them.
+ */
+async function empty(page) {
+  await waitUntil(async () => {
+    await composer(page).press("ControlOrMeta+a");
+    await composer(page).press("Backspace");
+    await delay(500);
+    return (await composer(page).innerText()).trim() === "";
+  }, "the composer is empty");
+}
+
 async function send(page, text) {
   await composer(page).click();
   await composer(page).pressSequentially(text);
@@ -129,7 +142,21 @@ async function send(page, text) {
  */
 async function conversation(page) {
   const main = page.getByRole("region", { name: "Conversation" }).first();
-  const rows = await main.locator("[data-timeline-row-id]").allInnerTexts();
+  const read = () =>
+    main.locator("[data-timeline-row-id]").evaluateAll((found) =>
+      found.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top).map((row) => row.innerText),
+    );
+  // The list draws the rows near the window only, and keeps them in no order.
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: size.width, height: 8_000 });
+  let rows;
+  await waitUntil(async () => {
+    const before = JSON.stringify(rows);
+    await delay(300);
+    rows = await read();
+    return JSON.stringify(rows) === before;
+  }, "every row is drawn");
+  await page.setViewportSize(size);
   const lines = rows.flatMap((row) => row.split("\n")).map((line) => line.trim());
   return lines.filter((line) => line && !/^\d+:\d\d [AP]M$/.test(line));
 }
@@ -545,7 +572,7 @@ async function takeBack(walk, button, picture) {
   await settle();
   await shoot(picture);
   assert.match(await composer(page).innerText(), /PARITY WRITE a file to take back/, "the prompt is back in the composer");
-  await composer(page).fill("");
+  await empty(page);
 }
 
 /** The folders of the worktrees, by the project's file in each. */
@@ -697,12 +724,14 @@ async function deleteWithWorktree(walk) {
 
   const changed = await inNewWorktree(walk, "PARITY WRITE a file nobody has committed", "Wrote parity.txt.");
   await deleteThread(walk);
-  await answerWorktreeToo(walk, /^(Confirm|Delete)/);
   // Upstream removes it with the file.
-  if (isUpstream) return;
+  if (isUpstream) return answerWorktreeToo(walk, /^(Confirm|Delete)/);
+  // Looked for at once: the message goes away by itself, on a slow machine before the app has settled.
+  await question.getByRole("button", { name: /^(Confirm|Delete)/ }).click();
   await page.getByText("Failed to delete worktree", { exact: true }).waitFor();
   await page.getByText(/it has changes that are not committed/).waitFor();
   await shoot("worktree-kept-with-its-changes");
+  await settle();
   assert.equal(readFileSync(join(changed, "parity.txt"), "utf8"), "parity\n", "the agent's file is still there");
 }
 
@@ -1246,6 +1275,8 @@ async function everySettingsPage(walk) {
   const logged = () => readFileSync(sandbox.serverLog, "utf8");
   // From before the restart, after which the server names every missing call anew.
   const before = logged().length;
+  // With Codex, whether or not the step of Codex came before.
+  addCodex(sandbox);
   await addAccount(walk);
 
   const wrong = [];
@@ -1282,9 +1313,7 @@ async function everySettingsPage(walk) {
   await page.getByRole("button", { name: "Sign in to Codex" }).click();
   await settle();
   await check("add-provider-sign-in");
-  // Signed in where the Codex step has put one; else nothing to sign in with.
-  const signIn = existsSync(join(sandbox.bin, "codex")) ? "Signed in." : "No in-app sign-in advertised.";
-  await page.getByText(signIn).first().waitFor();
+  await page.getByText("Signed in.").first().waitFor();
   await page.keyboard.press("Escape");
 
   const since = logged().slice(before);
@@ -1436,7 +1465,7 @@ async function undoOld(walk) {
   await said(page, sandbox.last).waitFor();
   await settle();
   assert.match(await composer(page).innerText(), /PARITY RECALL/, "the prompt is back in the composer");
-  await composer(page).fill("");
+  await empty(page);
   await shoot("old-thread-undone");
   // As it is for a page that was not up the thread: what is compared later.
   await page.reload();
@@ -1491,7 +1520,7 @@ async function undoInOldWorktree(walk) {
   await why.waitFor({ state: "hidden" });
   await page.waitForFunction(() => /PARITY WRITE a file to take back/.test(document.querySelector('[contenteditable="true"]')?.textContent ?? ""));
   await settle();
-  await composer(page).fill("");
+  await empty(page);
   assert.deepEqual(await told(), before, "the conversation is as it was");
   assert.equal(readFileSync(theirs, "utf8"), "of T3 Code\n", "the newer file is still there");
   assert.equal(readFileSync(join(folder, "parity.txt"), "utf8"), "parity\n", "and the agent's");
