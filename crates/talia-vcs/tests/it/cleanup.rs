@@ -38,6 +38,9 @@ pub fn due(server: &Server, path: &str) -> UnneededWorktree {
         threads: Vec::new(),
         keep_ignored_files: false,
         only_if: None,
+        finished_for: None,
+        sweep: 0,
+        dry_run: false,
         kept_since: Arc::new(|| Box::pin(async { None })),
     }
 }
@@ -494,6 +497,7 @@ async fn commits_can_be_asked_to_be_shipped() -> Result<()> {
          git worktree add -q {path} feature; cd {path}; git commit -q --allow-empty -m three; \
          cd -; git merge -q feature"
     ))?;
+    request.sweep = 1;
     let outcome = server.cleanup.remove(request.clone()).await;
     assert_eq!(outcome, WorktreeRemoval::NotShipped(None));
     server.sh("cd repo; git push -q origin main")?;

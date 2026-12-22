@@ -17,6 +17,9 @@ struct Group {
     settings: serde_json::Map<String, Value>,
     #[serde(default)]
     rules: serde_json::Map<String, Value>,
+    setup: Option<String>,
+    /// Runs when all folders are there.
+    late: Option<String>,
     threads: Vec<Thread>,
     outcomes: BTreeMap<String, String>,
     left: Vec<String>,
@@ -35,6 +38,20 @@ struct Thread {
     archived: bool,
     settled: Option<i64>,
     schedule: Option<bool>,
+    parent: Option<String>,
+    /// To the parent, if not `subagent`.
+    relation: Option<String>,
+    pr: Option<PullRequest>,
+}
+
+/// The one of the thread's branch.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PullRequest {
+    state: String,
+    base_ref: String,
+    /// The commit at its head, if not the branch's.
+    head: Option<String>,
 }
 
 /// Where talia keeps what upstream deletes, and why.
@@ -65,6 +82,16 @@ fn other_words<'a>(upstream: &'a str, talia: &str) -> &'a str {
         ("kept: Contains a nested Git repository", "kept: Has local files (.git)") => {
             "kept: Has local files (.git)"
         }
+        ("kept: Not merged", "kept: Has uncommitted changes (1 file)") => {
+            "kept: Has uncommitted changes (1 file)"
+        }
+        // The first says which of git's reasons it was, too.
+        (
+            upstream,
+            "failed: Git could not access the remote repository. Check the remote URL and repository permissions on the server.",
+        ) if upstream.contains("(remote_unreachable)") => {
+            "failed: Git could not access the remote repository. Check the remote URL and repository permissions on the server."
+        }
         _ => upstream,
     }
 }
@@ -84,9 +111,33 @@ async fn compare(group: &Group) -> Result<()> {
             .replace("$BASE", &server.base.to_string_lossy())
             .replace("$HOME", &server.home.to_string_lossy())
     };
+    server.sh(&real(group.setup.as_deref().unwrap_or(":")))?;
     for thread in &group.threads {
         server.sh(&real(&thread.setup))?;
+    }
+    server.sh(&real(group.late.as_deref().unwrap_or(":")))?;
+    for thread in &group.threads {
+        if let (Some(pr), Some(branch)) = (&thread.pr, &thread.branch) {
+            let head = pr.head.as_ref().unwrap_or(branch);
+            let sha = server.output(&format!("git -C repo rev-parse {head}"))?;
+            let known = json!({ "state": pr.state, "baseRef": pr.base_ref, "headSha": sha });
+            let mut forge = server.forge.0.lock().expect("lock");
+            forge.insert(branch.clone(), known);
+        }
+    }
+    let by_id: BTreeMap<_, _> = group.threads.iter().map(|it| (&it.id, it)).collect();
+    for thread in &group.threads {
         let mut own = json!({ "worktreePath": real(&thread.path), "branch": thread.branch });
+        if let Some(parent) = &thread.parent {
+            let mut root = parent;
+            while let Some(next) = &by_id[root].parent {
+                root = next;
+            }
+            let relation = thread.relation.as_deref().unwrap_or("subagent");
+            own["lineage"] = json!({
+                "parentThreadId": parent, "relationshipToParent": relation, "rootThreadId": root,
+            });
+        }
         if let Some(days) = thread.settled {
             own["settledAt"] = json!(server.iso(days));
             own["settledOverride"] = json!("settled");
@@ -117,14 +168,46 @@ async fn compare(group: &Group) -> Result<()> {
     server.sh("test -e repo/a")
 }
 
-#[tokio::test]
-async fn as_upstreams_cleanup_does() -> Result<()> {
+/// The groups whose name starts so.
+async fn compare_all(start: &str) -> Result<()> {
     let recorded = include_str!("../upstream/expected/folders.json");
     let groups: Vec<Group> = serde_json::from_str(recorded)?;
-    assert!(!groups.is_empty());
-    for group in &groups {
-        let compared = compare(group).await;
-        compared.with_context(|| group.name.clone())?;
+    let mut compared = 0;
+    for group in groups.iter().filter(|it| it.name.starts_with(start)) {
+        let outcome = compare(group).await;
+        outcome.with_context(|| group.name.clone())?;
+        compared += 1;
     }
+    anyhow::ensure!(compared > 0, "no group {start}");
     Ok(())
+}
+
+#[tokio::test]
+async fn folders_without_a_project() -> Result<()> {
+    compare_all("folders without a project").await
+}
+
+#[tokio::test]
+async fn folders_that_the_settings_name() -> Result<()> {
+    compare_all("folders for worktrees").await
+}
+
+#[tokio::test]
+async fn commits_by_both_rules() -> Result<()> {
+    compare_all("commits, both rules").await
+}
+
+#[tokio::test]
+async fn commits_that_were_merged() -> Result<()> {
+    compare_all("commits, merged").await
+}
+
+#[tokio::test]
+async fn commits_that_change_nothing() -> Result<()> {
+    compare_all("commits, unchanged").await
+}
+
+#[tokio::test]
+async fn commits_without_a_remote_that_answers() -> Result<()> {
+    compare_all("commits, with").await
 }

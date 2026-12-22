@@ -298,7 +298,7 @@ async fn commits_that_are_on_the_projects_branch() -> Result<()> {
     );
     assert_eq!(
         outcomes["ahead"],
-        "kept: Has commits beyond the default branch"
+        "kept: Has commits beyond the project branch"
     );
     assert_eq!(outcomes["open"], "kept: Not settled");
     Ok(())

@@ -58,13 +58,15 @@ enough, in a folder that is no link and really inside the home, and the setting 
 
 - Of a folder that the settings name upstream cleans worktrees at any depth, talia only where a server makes them, and
   none that T3 Code on this machine may use too. Folders shared with the server that the data was imported from stay.
-- With "Keep when tracked files changed" upstream deletes a folder without a project with all its files; talia keeps it
+- With `tracked-changes` ("Edited tracked files") upstream deletes a folder without a project with all its files; talia keeps it
   for any file, because nothing brings that back.
-- "Keep when tracked files changed" also keeps new files, as "uncommitted changes" does.
+- `tracked-changes` also keeps new files, as "uncommitted changes" does.
 - The programs, hidden files, nested repositories, mounts and unfinished merges above are talia's own reasons.
 - A thread that stopped at a usage limit keeps its worktree for up to 8 days, or while its retry is planned.
-- "Unchanged" compares with what was last fetched, by ancestry only: no fetch and no patch comparison, so more stays.
-  A subagent's worktree does not count as merged through its parent's pull request.
+- Whether commits are elsewhere is asked as upstream does (`cleanup/shipped.rs` of `talia-vcs`): the default branch is
+  fetched once per sweep and repository, commits also count under other names (a rebase, a cherry-pick), and a settled
+  subagent's work counts when it is there or in the merged pull request of a thread it works for. The report names
+  uncommitted changes where upstream already says "Not merged".
 - An undo snapshot under a name that no capture gives stays, and the rows with it; upstream deletes the rows. The kept
   capture indexes (`t3-checkpoint-indexes`) of an older server are left: talia writes none.
 - Refs of a snapshot inside submodules are left, as upstream leaves them.
@@ -76,7 +78,8 @@ enough, in a folder that is no link and really inside the home, and the setting 
 
 `tests/upstream/record.sh` runs upstream's cleanup of undo snapshots on 70 made-up threads and real refs;
 `tests/it/snapshots.rs` compares every ref and row that is left. It also runs upstream's cleanup of worktrees and of folders
-without a project on some 90 made-up ones; `tests/it/folders.rs` compares each reason and what is left, and names where
+without a project on some 90 made-up ones, and by the rules about commits on 27 branches (landed by merge, rebase and squash, pull requests,
+subagents) with a remote, without one and with one that does not answer; `tests/it/folders.rs` compares each reason and what is left, and names where
 talia keeps more. `tests/it` runs the rules against real repositories. The walk step "worktrees that a rule cleans up" passes on talia in
 both looks and on upstream's server (`--upstream`), so the page and the report's words are the same for it. There is
 no recording of upstream's sweep of worktrees: every other rule is compared with its code by reading only.

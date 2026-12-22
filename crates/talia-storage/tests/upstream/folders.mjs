@@ -91,6 +91,70 @@ const CUSTOM = [
   worktree("gone-no-branch", "$HOME/now/repo/gone-no-branch", { branch: null, deleted: true }),
 ];
 
+/** On a branch with `commits` of its own: `a` writes the file a. `land` runs in another clone. */
+const branch = (id, { commits = [], land, more, from = "main", ...further } = {}) => ({
+  id, path: `$BASE/worktrees/repo/${id}`, days: 9, branch: id, settled: 2, ...further,
+  setup: [
+    `git -C repo worktree add -q -b ${id} $BASE/worktrees/repo/${id} ${from}`,
+    `cd $BASE/worktrees/repo/${id}`,
+    ...commits.map((name) => `echo ${id} > ${id}-${name}; git add .; git commit -q -m ${name}`),
+    ...(land ? [`cd $ROOT/other; git fetch -q local; git checkout -q main; ${land}; git push -q origin main`] : []),
+    ...(more ? [`cd $BASE/worktrees/repo/${id}`, more] : []),
+  ].join("\n"),
+});
+const merged = (further = {}) => ({ state: "merged", baseRef: "main", ...further });
+const ORIGIN = `
+  git init -q --bare origin.git; git -C repo remote add origin $ROOT/origin.git
+  git -C repo push -q -u origin main; git -C repo remote set-head origin main
+  git clone -q origin.git other; git -C other remote add local $ROOT/repo`;
+const child = (parent, further = {}) => ({ parent, settled: undefined, ...further });
+const COMMITS = [
+  branch("nothing"),
+  branch("nothing-yet", { settled: undefined }),
+  branch("own", { commits: ["one"] }),
+  branch("landed-by-merge", { commits: ["one"], land: "git merge -q --no-ff -m merge local/landed-by-merge" }),
+  branch("rebased", { commits: ["one", "two"], land: "git cherry-pick -x local/main..local/rebased > /dev/null" }),
+  branch("rebased-in-part", { commits: ["one", "two"], land: "git cherry-pick -x local/rebased-in-part > /dev/null" }),
+  branch("rebased-and-changed", {
+    commits: ["one"], land: "git cherry-pick -x local/rebased-and-changed > /dev/null", more: "echo new > new",
+  }),
+  branch("with-a-merge", {
+    commits: ["one"], land: "git cherry-pick -x local/with-a-merge > /dev/null",
+    more: "git merge -q --no-ff -m merge own",
+  }),
+  branch("empty-commit", { more: "git commit -q --allow-empty -m nothing" }),
+  branch("squashed", {
+    commits: ["one", "two"], land: "git merge -q --squash local/squashed > /dev/null; git commit -q -m squash",
+  }),
+  branch("squashed-pr", {
+    commits: ["one", "two"], land: "git merge -q --squash local/squashed-pr > /dev/null; git commit -q -m squash",
+    pr: merged(),
+  }),
+  branch("pr-open", { commits: ["one"], pr: merged({ state: "open" }) }),
+  branch("pr-closed", { commits: ["one"], pr: merged({ state: "closed" }) }),
+  branch("pr-other-base", { commits: ["one"], pr: merged({ baseRef: "release" }) }),
+  branch("pr-earlier", { commits: ["one", "two"], pr: merged({ head: "pr-earlier~1" }) }),
+  branch("pr-earlier-landed", {
+    commits: ["one", "two"], land: "git cherry-pick -x local/main..local/pr-earlier-landed > /dev/null",
+    pr: merged({ head: "pr-earlier-landed~1" }), settled: undefined,
+  }),
+  // Its subagents' commits are in its pull request.
+  branch("parent", { commits: ["one"], pr: merged(), more: "git branch first; echo x > x; git add .; git commit -q -m x" }),
+  branch("child-in-pr", child("parent", { from: "first" })),
+  branch("child-beside-pr", child("parent", { from: "first", commits: ["one"] })),
+  branch("child-on-default", child("parent")),
+  branch("child-with-own", child("parent", { commits: ["one"] })),
+  branch("child-of-child", child("child-in-pr", { from: "first" })),
+  branch("fork-in-pr", { parent: "parent", relation: "fork", from: "first", settled: 2 }),
+  branch("busy-parent", { settled: undefined, pr: merged() }),
+  branch("child-of-busy", child("busy-parent")),
+  branch("wrong-base-parent", { commits: ["one"], pr: merged({ baseRef: "release" }) }),
+  branch("child-of-wrong-base", child("wrong-base-parent", { from: "wrong-base-parent" })),
+];
+const COMMIT_RULES = { worktreeAfterDays: null, worktreeOnDelete: false };
+const FEW = COMMITS.filter((it) => ["nothing", "own", "squashed-pr", "child-on-default", "parent", "child-in-pr"].includes(it.id))
+  .map((it) => ({ ...it, setup: it.setup.replace(/\ncd \$ROOT\/other.*/g, "") }));
+
 const GROUPS = [
   { name: "folders without a project, any local file keeps", rules: { worktreeKeepWhen: "any-local-files" }, threads: FOLDERS },
   { name: "folders without a project, tracked changes keep", rules: { worktreeKeepWhen: "tracked-changes" }, threads: FOLDERS },
@@ -103,6 +167,19 @@ const GROUPS = [
     name: "folders for worktrees that the settings name",
     settings: { worktreesDirectory: "~/now", previousWorktreesDirectories: ["~/before"] },
     threads: CUSTOM,
+  },
+  { name: "commits, both rules", rules: { ...COMMIT_RULES, worktreeOnMerge: true, worktreeUnchanged: true }, setup: ORIGIN, threads: COMMITS },
+  { name: "commits, merged", rules: { ...COMMIT_RULES, worktreeOnMerge: true }, setup: ORIGIN, threads: COMMITS },
+  { name: "commits, unchanged", rules: { ...COMMIT_RULES, worktreeUnchanged: true }, setup: ORIGIN, threads: COMMITS },
+  { name: "commits, without a remote", rules: { ...COMMIT_RULES, worktreeOnMerge: true, worktreeUnchanged: true }, threads: FEW },
+  { name: "commits, without a remote, merged", rules: { ...COMMIT_RULES, worktreeOnMerge: true }, threads: FEW },
+  {
+    name: "commits, without the remote's HEAD", rules: { ...COMMIT_RULES, worktreeOnMerge: true, worktreeUnchanged: true },
+    setup: `${ORIGIN}\ngit -C repo remote set-head origin --delete`, threads: COMMITS,
+  },
+  {
+    name: "commits, with a remote that is gone", rules: { ...COMMIT_RULES, worktreeOnMerge: true, worktreeUnchanged: true },
+    setup: ORIGIN, threads: FEW, late: "rm -rf origin.git",
   },
 ];
 
@@ -117,7 +194,19 @@ const run = (group) => {
   process.env.HOME = home;
   sh(`printf '[user]\n\tname = a\n\temail = a@localhost\n[init]\n\tdefaultBranch = main\n' > $HOME/.gitconfig
       git init -q repo; cd repo; echo a > a; git add .; git commit -q -m one`);
+  if (group.setup) sh(group.setup);
   for (const thread of group.threads) sh(thread.setup);
+  if (group.late) sh(group.late);
+  const commit = (name) =>
+    execFileSync("git", ["-C", join(root, "repo"), "rev-parse", name], { encoding: "utf8" }).trim();
+  const pullRequest = (name) => {
+    const { pr, id } = group.threads.find((thread) => thread.branch === name) ?? {};
+    if (!pr) return null;
+    return {
+      number: 1, url: `https://example.test/pull/${id}`, title: id, state: pr.state, baseRef: pr.baseRef,
+      headRef: name, headSha: commit(pr.head ?? name),
+    };
+  };
 
   const settings = {
     ...DEFAULT_SERVER_SETTINGS,
@@ -129,11 +218,16 @@ const run = (group) => {
   };
   const now = Date.now();
   const at = (days) => new Date(now - days * DAY).toISOString();
+  const rootOf = (thread) =>
+    thread.parent ? rootOf(group.threads.find((it) => it.id === thread.parent)) : thread.id;
   const payload = (thread) => ({
     id: thread.id, projectId: "repo", title: thread.id, providerInstanceId: "codex",
     modelSelection: { instanceId: "codex", model: "gpt-5.4" }, runtimeMode: "full-access",
     interactionMode: "default", worktreePath: real(thread.path), activeProviderThreadId: null,
-    lineage: { rootThreadId: thread.id, parentThreadId: null, relationshipToParent: null },
+    lineage: {
+      rootThreadId: rootOf(thread), parentThreadId: thread.parent ?? null,
+      relationshipToParent: thread.parent ? (thread.relation ?? "subagent") : null,
+    },
     forkedFrom: null, createdBy: "user", creationSource: "web", branch: thread.branch,
     linkedPullRequest: null, createdAt: at(thread.days), updatedAt: at(thread.days),
     archivedAt: thread.archived ? at(thread.days) : null,
@@ -222,7 +316,7 @@ const run = (group) => {
       give(Orchestrator.OrchestratorV2, { streamReactorEvents: () => Stream.empty }),
       give(GitManager.GitManager, {
         invalidateStatus: () => Effect.void,
-        branchPullRequest: () => Effect.succeed(null),
+        branchPullRequest: ({ branch }) => Effect.sync(() => pullRequest(branch)),
         commitPullRequest: () => Effect.succeed(null),
         checkedOutPullRequest: () => Effect.succeed(null),
       }),

@@ -722,6 +722,14 @@ pub struct UnneededWorktree {
     pub keep_ignored_files: bool,
     /// `None` when it is due whatever its commits are.
     pub only_if: Option<ShippedRule>,
+    /// For a subagent's thread that is settled: the branches of the threads it
+    /// works for, nearest first. Its work also ships through theirs.
+    pub finished_for: Option<Vec<String>>,
+    /// The same for all of one sweep: what is asked of a remote is asked once in
+    /// each.
+    pub sweep: u64,
+    /// Everything is looked at and nothing removed.
+    pub dry_run: bool,
     pub kept_since: KeptSince,
 }
 
@@ -745,6 +753,10 @@ pub enum WorktreeRemoval {
     Removed {
         bytes: Option<u64>,
         /// Which of `only_if` held.
+        shipped: Option<String>,
+    },
+    /// What a dry run says of one that would be removed.
+    WouldRemove {
         shipped: Option<String>,
     },
 }
@@ -2082,6 +2094,8 @@ pub struct BranchPullRequest {
     /// The checked-out commit is what that pull request merged into the default
     /// branch, so nothing of it is left to ship.
     pub shipped: bool,
+    /// The commit that `pr` has or had at its head, if the forge said it.
+    pub head_sha: Option<String>,
     /// The forge could not be asked: the two above are at best what was seen
     /// last, and nothing may be removed on their word.
     pub failed: bool,

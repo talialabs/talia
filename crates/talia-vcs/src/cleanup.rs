@@ -11,17 +11,14 @@
 //! imported from, that has submodules, or in which any program runs.
 
 mod scratch;
+mod shipped;
 
 use std::path::{Path, PathBuf};
 
 use async_trait::async_trait;
-use talia_git::{
-    RemoteStatusOptions, RemoveWorktree, UnsavedWork, WorktreeState, resolve_path,
-    worktrees_directory,
-};
+use talia_git::{RemoveWorktree, UnsavedWork, WorktreeState, resolve_path, worktrees_directory};
 use talia_kernel::{
-    Cause, ShippedRule, UnneededWorktree, UnusedFolder, WorktreeCleanup, WorktreePlace,
-    WorktreeRemoval,
+    Cause, UnneededWorktree, UnusedFolder, WorktreeCleanup, WorktreePlace, WorktreeRemoval,
 };
 
 use crate::at_risk::{Loss, occupied, what_would_be_lost};
@@ -30,6 +27,8 @@ use crate::feature::{Services, Shared};
 use crate::measure::Keep;
 use crate::places::threads_in;
 use crate::records;
+
+pub(crate) use shipped::Fetches;
 
 const OUTSIDE: &str = "outside the managed worktree folder";
 const CHANGED: &str = "repository or branch changed";
@@ -233,54 +232,6 @@ impl Services {
         Ok(head)
     }
 
-    /// Which of the rules says that the commits are elsewhere.
-    async fn shipped_by(
-        &self,
-        real: &Path,
-        request: &UnneededWorktree,
-        head: &str,
-        rule: ShippedRule,
-    ) -> Result<String, Stop> {
-        let git = &self.workflow.git;
-        let base = git.shipped_ref(Path::new(&request.project_root)).await;
-        let base = base.map_err(git_failed)?;
-        let Some(base) = base else {
-            let reason = "default branch is unavailable".to_owned();
-            return Err(Stop::NotShipped(Some(reason)));
-        };
-        // Only what was fetched counts: with less of it known, more is kept.
-        let integrated = git.is_contained(real, head, &base.name).await;
-        let integrated = integrated.map_err(git_failed)?;
-        if rule.unchanged && integrated {
-            let of = if base.is_remote { "default" } else { "project" };
-            return Ok(format!("no commits beyond the {of} branch"));
-        }
-        if rule.merged && !base.is_remote {
-            let reason = "no remote is configured for merged-worktree cleanup".to_owned();
-            return Err(Stop::NotShipped((!rule.unchanged).then_some(reason)));
-        }
-        if rule.merged {
-            let options = RemoteStatusOptions {
-                refresh_upstream: false,
-                ..RemoteStatusOptions::default()
-            };
-            let details = git.status_details_remote(real, options).await;
-            let details = details.map_err(git_failed)?;
-            let same = details.branch.as_deref() == Some(request.branch.as_str());
-            let cwd = real.to_string_lossy();
-            if same && !details.is_default_branch {
-                let found = self.workflow.merged_pull_request(&cwd, &details).await;
-                if found
-                    .map_err(failed)?
-                    .is_some_and(|exact| exact || integrated)
-                {
-                    return Ok("pull request was merged".to_owned());
-                }
-            }
-        }
-        Err(Stop::NotShipped(None))
-    }
-
     async fn remove_unneeded(&self, request: &UnneededWorktree) -> Result<WorktreeRemoval, Stop> {
         let real = match self.place_of(&request.path).await {
             WorktreePlace::Missing => return Ok(WorktreeRemoval::Missing),
@@ -330,6 +281,9 @@ impl Services {
         if let Some(reason) = occupied(&real).await {
             return Err(Stop::Kept(reason));
         }
+        if request.dry_run {
+            return Ok(WorktreeRemoval::WouldRemove { shipped });
+        }
         // Without force git's own checks come once more.
         let removal = RemoveWorktree {
             cwd: request.project_root.clone().into(),
@@ -339,7 +293,6 @@ impl Services {
         };
         let removed = git.remove_worktree(&removal).await;
         removed.map_err(git_failed)?;
-        tracing::info!(worktree = request.path, "removed a worktree nobody needs");
         Ok(WorktreeRemoval::Removed {
             bytes: Some(bytes),
             shipped,

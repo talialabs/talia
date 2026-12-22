@@ -16,6 +16,7 @@ use talia_store::Store;
 
 use crate::actions::GitActionHost;
 use crate::broadcaster::Broadcaster;
+use crate::cleanup::Fetches;
 use crate::leases::Leases;
 use crate::locks::Locks;
 use crate::neighbours::Neighbours;
@@ -50,6 +51,8 @@ pub(crate) struct Services {
     pub environment: Vec<(OsString, OsString)>,
     /// One layout command of a project at a time.
     pub layouts: Locks,
+    /// What the storage cleanup fetched.
+    pub fetches: Fetches,
 }
 
 /// Made at its first use: features get their services only after all have
@@ -133,6 +136,7 @@ impl Needs {
             neighbours,
             environment: self.environment,
             layouts: Locks::default(),
+            fetches: Fetches::default(),
         }
     }
 }

@@ -19,8 +19,9 @@ use talia_app::{
 };
 use talia_kernel::testing::CountingUuids;
 use talia_kernel::{
-    Cause, Env, ImportedWork, Reactor, ReactorList, ReleaseReason, SessionError, Sessions,
-    SettingsReader, TerminalActivity, ThreadShells, TurnHold, cause,
+    BranchHead, BranchPullRequest, BranchPullRequests, Cause, Env, ImportedWork, Reactor,
+    ReactorList, ReleaseReason, SessionError, Sessions, SettingsReader, TerminalActivity,
+    ThreadShells, TurnHold, cause,
 };
 use talia_model::{ProviderSessionId, ProviderThreadId, ServerSettings, ThreadId, ThreadShell};
 use talia_prims::clock::Sleep;
@@ -150,6 +151,37 @@ impl TerminalActivity for Terminal {
     }
 }
 
+/// What the forge knows of branches: `{state, baseRef, headSha}`.
+#[derive(Default)]
+pub struct Forge(pub Mutex<HashMap<String, Value>>);
+
+struct PullRequests(Arc<Forge>);
+
+#[async_trait]
+impl BranchPullRequests for PullRequests {
+    /// As `talia-pull-requests` does, which has its own tests.
+    async fn branch_pull_request(&self, head: BranchHead<'_>, _: bool) -> BranchPullRequest {
+        let known = self.0.0.lock().expect("lock").get(head.branch).cloned();
+        let Some(pr) = known else {
+            return BranchPullRequest::default();
+        };
+        let args = ["-C", head.cwd, "rev-parse", "HEAD"];
+        let here = Command::new("git").args(args).output().expect("git");
+        let here = String::from_utf8_lossy(&here.stdout);
+        let sha = pr["headSha"].as_str().unwrap_or_default().to_owned();
+        BranchPullRequest {
+            shipped: pr["state"] == "merged"
+                && pr["baseRef"].as_str() == head.default_branch
+                && here.trim() == sha,
+            head_sha: Some(sha),
+            pr: Some(pr),
+            failed: false,
+        }
+    }
+
+    fn forget(&self, _: &str) {}
+}
+
 /// The session `live` runs, the others are only stored.
 struct Agents;
 
@@ -223,6 +255,7 @@ struct Around {
     settings: Mutex<Option<Settings>>,
     time: Arc<Time>,
     terminals: Arc<Terminals>,
+    forge: Arc<Forge>,
     reactors: OnceLock<Need<ReactorList>>,
 }
 
@@ -244,6 +277,7 @@ impl Feature for Around {
         app.provides::<dyn ThreadShells>(Arc::new(Shells(self.store.clone())));
         app.provides::<dyn TerminalActivity>(Arc::new(Terminal(Arc::clone(&self.terminals))));
         app.provides::<dyn Sessions>(Arc::new(Agents));
+        app.provides::<dyn BranchPullRequests>(Arc::new(PullRequests(Arc::clone(&self.forge))));
         let other = self.options.cwd.join("other");
         app.provides::<dyn ImportedWork>(Arc::new(Imported(other)));
         let _ = self.reactors.set({
@@ -263,6 +297,7 @@ pub struct Server {
     pub app: Arc<App>,
     pub time: Arc<Time>,
     pub terminals: Arc<Terminals>,
+    pub forge: Arc<Forge>,
     settings: watch::Sender<Arc<ServerSettings>>,
     pub reactors: Vec<Arc<dyn Reactor>>,
     environment: HashMap<OsString, OsString>,
@@ -324,6 +359,7 @@ impl Server {
             settings: Mutex::new(Some(Settings(settings.clone()))),
             time: Arc::clone(&time),
             terminals: Arc::default(),
+            forge: Arc::default(),
             reactors: OnceLock::new(),
         };
         let git = VcsFeature::new(environment.clone());
@@ -345,6 +381,7 @@ impl Server {
             app: Arc::new(app),
             time,
             terminals: around.terminals,
+            forge: around.forge,
             settings,
             reactors,
             environment,
@@ -445,6 +482,10 @@ impl Server {
     }
 
     pub fn sh(&self, line: &str) -> Result<()> {
+        self.output(line).map(drop)
+    }
+
+    pub fn output(&self, line: &str) -> Result<String> {
         let output = Command::new("/bin/bash")
             .args(["-euc", line])
             .current_dir(&self.root)
@@ -455,7 +496,7 @@ impl Server {
             .output()?;
         let said = String::from_utf8_lossy(&output.stderr);
         ensure!(output.status.success(), "{line}: {said}");
-        Ok(())
+        Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
     }
 
     /// "Delete now".
