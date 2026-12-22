@@ -13,6 +13,7 @@ mod going;
 pub mod machines;
 mod message;
 pub mod places;
+pub mod right;
 pub mod settings;
 pub mod terminal;
 pub mod threads;
@@ -136,6 +137,7 @@ pub struct Main {
     pub conversation: conversation::State,
     pub machines: machines::State,
     pub places: places::State,
+    pub right: right::State,
     pub settings: settings::State,
     pub terminal: terminal::State,
     pub threads: threads::State,
@@ -432,6 +434,7 @@ impl Main {
             conversation: conversation::State::default(),
             machines: machines::State::default(),
             places: places::State::default(),
+            right: right::State::default(),
             settings: settings::State::default(),
             terminal: terminal::State::default(),
             threads: threads::State::default(),
