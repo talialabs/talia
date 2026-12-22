@@ -1467,15 +1467,23 @@ async function pi(walk) {
   await settle();
   await shoot("pi-settings");
   await page.goto(origin);
-  await newThread(walk);
-  const picker = await modelMenu(page);
-  await picker.getByRole("button", { name: "Pi", exact: true }).click();
-  await picker.getByRole("option", { name: /^Claude Parity/ }).first().waitFor();
-  await shoot("pi-models");
-  await picker.getByRole("option", { name: /^Claude Parity/ }).first().click();
-  // The menu stays open for the options of the model.
-  await page.keyboard.press("Escape");
-  await picker.waitFor({ state: "hidden" });
+  await composer(page).waitFor();
+  await settle();
+  // The draft is drawn anew when the providers arrive, which closes an open menu: once more then.
+  const twice = (act) => act().catch(act);
+  await twice(() => newThread(walk));
+  await twice(async () => {
+    const picker = await modelMenu(page);
+    await picker.getByRole("button", { name: "Pi", exact: true }).click();
+    await picker.getByRole("option", { name: /^Claude Parity/ }).first().waitFor();
+    await shoot("pi-models");
+    await picker.getByRole("option", { name: /^Claude Parity/ }).first().click();
+    // The menu stays open for the options of the model.
+    await page.keyboard.press("Escape");
+    await picker.waitFor({ state: "hidden" });
+  });
+  // Chosen in the draft: an open thread does not show it in every look.
+  await choose(walk, "Supervised");
 
   await send(page, "PARITY RUN a command");
   await said(page, "The command printed parity.").waitFor({ timeout: 30_000 });
@@ -1494,7 +1502,6 @@ async function pi(walk) {
   await said(page, "The command printed parity.").waitFor();
   await send(page, "PARITY good morning");
   await said(page, "Reply to: PARITY good morning").waitFor({ timeout: 30_000 });
-  await choose(walk, "Supervised");
   await send(page, "PARITY ASK first");
   const approve = page.getByRole("button", { name: /^(Approve|Allow)/ }).first();
   await approve.waitFor({ timeout: 30_000 });
