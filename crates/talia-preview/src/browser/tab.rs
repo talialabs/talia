@@ -12,6 +12,7 @@ use tokio::sync::{Notify, OnceCell, mpsc, oneshot, watch};
 use tokio_util::sync::CancellationToken;
 
 use super::act::Actions;
+use super::clipboard::Copying;
 use super::control::Control;
 use super::engine::Frames;
 use super::profiles;
@@ -158,6 +159,7 @@ pub struct Tab {
     refs: Mutex<Refs>,
     actions: Mutex<Actions>,
     recording: Mutex<Option<Recording>>,
+    pub(crate) copying: Copying,
     /// Cancelled when the tab closes.
     pub(crate) gone: CancellationToken,
     pub(crate) created: u64,
@@ -307,6 +309,7 @@ impl Tab {
             refs: Mutex::default(),
             actions: Mutex::default(),
             recording: Mutex::default(),
+            copying: Copying::default(),
             gone: CancellationToken::new(),
             created: place.created,
             used_at: AtomicI64::new(now),
@@ -373,6 +376,7 @@ impl Tab {
         }
         self.call("Page.setLifecycleEventsEnabled", json!({ "enabled": true }))
             .await?;
+        self.record_copies().await?;
         let tree = self.call("Page.getFrameTree", json!({})).await?;
         let frame = &tree["frameTree"]["frame"];
         {
