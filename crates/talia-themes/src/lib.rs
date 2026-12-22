@@ -427,7 +427,7 @@ mod tests {
             let _ = sender.send(event);
         });
         let _watcher = watcher.unwrap();
-        files::published(folder.path());
+        let _ = files::published(folder.path());
         std::fs::write(folder.path().join("new.json"), "{}").unwrap();
         // Told in the order it happened, so the first news is of the new file.
         let first = told.recv_timeout(Duration::from_secs(30)).unwrap().unwrap();
