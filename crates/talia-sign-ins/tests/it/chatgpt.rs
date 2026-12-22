@@ -3,7 +3,10 @@
 //! `chatgpt.json`, made by `tests/upstream/regenerate.sh`.
 
 use std::collections::BTreeMap;
+use std::fs::Permissions;
 use std::io;
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
@@ -11,7 +14,7 @@ use serde_json::{Map, Value, json};
 use talia_kernel::Env;
 use talia_kernel::testing::id;
 use talia_prims::{ManualClock, SystemRandom};
-use talia_sign_ins::chatgpt::secrets::{Secrets, name_of};
+use talia_sign_ins::chatgpt::secrets::{Folder, Secrets, name_of};
 use talia_sign_ins::chatgpt::{
     Account, ChatGptSignIn, Credentials, Parts, Transferred, answer_to, return_url,
 };
@@ -488,6 +491,65 @@ async fn what_a_refusal_leads_to() {
 #[tokio::test]
 async fn a_login_goes_from_server_to_server() {
     compare(|name| name.contains("server")).await;
+}
+
+/// The refresh token of whoever signs out is tried to be made worthless three
+/// times, then it goes from here at least.
+#[tokio::test]
+async fn it_tries_again_to_have_a_token_revoked() {
+    let mut world = World::new().await;
+    for step in [json!(["start", null, "server"]), json!(["return", {}])] {
+        world.step(step.as_array().unwrap()).await.unwrap();
+    }
+    world.server.change(&json!({"revocation": 503}));
+    let flow = Arc::clone(&world.flow);
+    let stop = world.stop_sessions();
+    let logout = tokio::spawn(async move { flow.logout(stop).await });
+    let waits_after = async |asked: usize| {
+        // Nothing but the time until the next try runs then.
+        while world.server.times("/revoke") < asked || world.clock.sleepers() != 1 {
+            tokio::task::yield_now().await;
+        }
+    };
+    for (asked, wait) in [(1, 250), (2, 1000)] {
+        waits_after(asked).await;
+        world.clock.advance(Duration::from_millis(wait - 1)).await;
+        assert_eq!(world.server.times("/revoke"), asked);
+        assert_eq!(world.clock.sleepers(), 1);
+        world.clock.advance(Duration::from_millis(1)).await;
+    }
+    let state = logout.await.unwrap().unwrap();
+    assert_eq!(world.server.times("/revoke"), 3);
+    let said = state["message"].as_str().unwrap();
+    assert!(said.starts_with("Signed out locally."), "{said}");
+    assert!(!world.records().to_string().contains("refresh-0"));
+}
+
+#[test]
+fn only_the_user_can_read_what_is_kept() {
+    let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    let home = tempfile::tempdir().unwrap();
+    let path = home.path().join("state/secrets");
+    // As something else may have made it.
+    std::fs::create_dir_all(&path).unwrap();
+    std::fs::set_permissions(&path, Permissions::from_mode(0o755)).unwrap();
+    let uuids = crate::codex::random_ids();
+    let folder = Folder { path, uuids };
+    let name = name_of("codex-chatgpt", INSTANCE);
+    assert_eq!(folder.get(&name).unwrap(), None);
+    for content in [b"one", b"two"] {
+        folder.set(&name, content).unwrap();
+        assert_eq!(folder.get(&name).unwrap().unwrap(), content);
+    }
+    assert_eq!(mode(&folder.path), 0o700);
+    let files: Vec<_> = std::fs::read_dir(&folder.path).unwrap().collect();
+    assert_eq!(files.len(), 1, "nothing is left of what was written first");
+    let file = files[0].as_ref().unwrap().path();
+    assert_eq!(file, folder.path.join(format!("{name}.bin")));
+    assert_eq!(mode(&file), 0o600);
+    folder.remove(&name).unwrap();
+    folder.remove(&name).unwrap();
+    assert_eq!(folder.get(&name).unwrap(), None);
 }
 
 #[test]

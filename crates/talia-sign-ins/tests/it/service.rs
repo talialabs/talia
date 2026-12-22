@@ -509,6 +509,55 @@ async fn nothing_uses_a_login_that_still_ends() {
     world.sign_ins.close().await;
 }
 
+/// Its login is the server's: it goes to another server, and comes from one.
+#[tokio::test]
+async fn a_login_that_the_server_keeps() {
+    let world = World::new(vec![("kept", "kept", "ready"), ("other", "codex", "ready")]);
+    world.configure(&json!({
+        "kept": {"driver": "codex", "config": {"setupMode": "managed"}},
+        "codex": {"driver": "codex", "config": {}},
+    }));
+    let state = phase(&mut world.follow("kept"), "idle").await;
+    assert_eq!(state["credentialOwner"], "t3");
+    let methods = state["methods"].as_array().unwrap();
+    let methods: Vec<_> = methods.iter().map(|method| &method["id"]).collect();
+    assert_eq!(methods, ["chatgpt", "chatgpt-change-account"]);
+
+    let of = |instance: &str, more: Value| {
+        let mut payload = json!({"instanceId": instance});
+        payload
+            .as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        payload
+    };
+    let method = json!({"methodId": "chatgpt"});
+    let new = world
+        .call("export", of("kept", method.clone()))
+        .await
+        .unwrap();
+    assert_eq!(new, Value::Null, "nobody has signed in yet");
+    let secret = json!({"profile": {"credentials": {"accessToken": "a secret"}}});
+    let imported = world.call("import", of("kept", secret.clone())).await;
+    let invalid = "The transferred ChatGPT connection is invalid or expired.";
+    assert_eq!(detail(imported), invalid);
+    let own = "This provider does not support ChatGPT profile transfer.";
+    assert_eq!(detail(world.call("export", of("codex", method)).await), own);
+    assert_eq!(detail(world.call("import", of("codex", secret)).await), own);
+
+    // Nobody answers for ChatGPT here, but the sessions with the login ended.
+    let mut states = world.follow("kept");
+    world.call("start", of("kept", json!({}))).await.unwrap();
+    let failed = phase(&mut states, "failed").await;
+    assert_eq!(
+        failed["message"],
+        "Could not reach ChatGPT sign-in. Try again."
+    );
+    assert_eq!(*world.released.0.lock().unwrap(), ["kept"]);
+    assert!(world.admits("codex").is_ok());
+    world.sign_ins.close().await;
+}
+
 #[tokio::test]
 async fn an_instance_without_a_sign_in_says_so() {
     let world = World::new(Vec::new());

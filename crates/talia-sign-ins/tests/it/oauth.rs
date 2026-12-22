@@ -127,6 +127,12 @@ impl Server {
         self.script.lock().unwrap().asked.push(what);
     }
 
+    /// How often it was asked for `path`.
+    pub fn times(&self, path: &str) -> usize {
+        let script = self.script.lock().unwrap();
+        script.asked.iter().filter(|it| it[0] == path).count()
+    }
+
     /// What it was asked since the last time.
     pub fn asked(&self) -> Vec<Value> {
         std::mem::take(&mut self.script.lock().unwrap().asked)

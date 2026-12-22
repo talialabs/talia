@@ -551,7 +551,8 @@ impl SignIns {
                 })?;
                 let stop = self.stopping(&controller);
                 let done = chatgpt.account.import(profile, &chatgpt.flow, stop).await;
-                self.on_changed(&controller.instance.id, &controller.credentials)().await;
+                let changed = self.on_changed(&controller.instance.id, &controller.credentials);
+                tokio::spawn(changed());
                 done
             }
         }

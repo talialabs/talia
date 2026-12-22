@@ -1007,7 +1007,8 @@ impl SignIn for ChatGptSignIn {
                 () = attempt.stopped() => Err(refused("start", "Sign-in was given up.")),
             }
         };
-        (self.on_changed)().await;
+        // Nobody waits for the check of the instance.
+        tokio::spawn((self.on_changed)());
         result
     }
 
@@ -1063,7 +1064,8 @@ impl SignIn for ChatGptSignIn {
             }
         }
         let removed = account.remove().await;
-        (self.on_changed)().await;
+        // Nobody waits for the check of the instance.
+        tokio::spawn((self.on_changed)());
         removed?;
         Ok((!confirmed).then(|| {
             "Signed out locally. Remote revocation could not be confirmed. Disconnect the app in ChatGPT Settings.".to_owned()
