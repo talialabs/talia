@@ -2312,6 +2312,7 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
+ "talia-acp",
  "talia-claude",
  "talia-claude-cli",
  "talia-contracts",
@@ -2335,6 +2336,8 @@ dependencies = [
  "async-trait",
  "base64",
  "indexmap",
+ "rusqlite",
+ "rustix",
  "serde",
  "serde_json",
  "sha2",
@@ -3477,6 +3480,7 @@ dependencies = [
  "talia-settings",
  "talia-settlement",
  "talia-shell",
+ "talia-storage",
  "talia-store",
  "talia-terminal",
  "talia-thread-stream",
@@ -3621,6 +3625,29 @@ dependencies = [
  "tokio",
  "tracing",
  "url",
+]
+
+[[package]]
+name = "talia-storage"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "futures-util",
+ "serde_json",
+ "talia-app",
+ "talia-contracts",
+ "talia-contracts-rpc",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-provider",
+ "talia-store",
+ "talia-vcs",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "tracing",
 ]
 
 [[package]]

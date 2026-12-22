@@ -129,6 +129,7 @@ pub(crate) fn register(app: &mut Registry, services: &Shared) {
     unary!(app, services, "vcs.createWorktree", create_worktree);
     unary!(app, services, "vcs.removeWorktree", remove_worktree);
     unary!(app, services, "workspace.listFolders", list_folders);
+    unary!(app, services, "workspace.scanFolders", scan_folders);
     unary!(
         app,
         services,
