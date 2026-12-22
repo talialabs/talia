@@ -97,7 +97,9 @@ struct Held {
 
 impl Drop for Held {
     fn drop(&mut self) {
-        self.of.held().retain(|held| !Arc::ptr_eq(held, &self.claim));
+        self.of
+            .held()
+            .retain(|held| !Arc::ptr_eq(held, &self.claim));
         self.of.released.notify_waiters();
     }
 }
@@ -179,9 +181,13 @@ impl Leases {
     }
 
     /// See [`FolderLeases::undo`].
-    pub async fn undo(&self, worktree: &str) -> FolderLease {
+    pub async fn undo(&self, worktree: &str, restores_files: bool) -> FolderLease {
         let worktree = real(worktree).await;
-        let files = self.claim(Claimed::Files, &worktree, true).await;
+        let files = if restores_files {
+            Some(self.claim(Claimed::Files, &worktree, true).await)
+        } else {
+            None
+        };
         let folder = self.claim(Claimed::Folder, &worktree, true).await;
         FolderLease::new((folder, files))
     }
@@ -241,16 +247,15 @@ impl Services {
 
 #[async_trait]
 impl FolderLeases for Shared {
-    async fn undo(&self, worktree: &str) -> FolderLease {
-        self.get().leases.undo(worktree).await
+    async fn undo(&self, worktree: &str, restores_files: bool) -> FolderLease {
+        self.get().leases.undo(worktree, restores_files).await
     }
 
     async fn start_turn(&self, project_id: &ProjectId, worktree: Option<&str>) -> FolderLease {
         let services = self.get();
         if let Some(worktree) = worktree {
-            return { services.leases }
-                .start_turn(worktree, &[worktree.to_owned()])
-                .await;
+            let checkouts = [worktree.to_owned()];
+            return services.leases.start_turn(worktree, &checkouts).await;
         }
         let id = project_id.as_str();
         match records::folder_of_project(&services.store, id).await {
@@ -320,7 +325,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn an_undo_and_the_turns_around_its_folder_wait_for_each_other() {
         let place = Place::new();
-        let undo = place.leases.undo(&place.at("real/tree")).await;
+        let undo = place.leases.undo(&place.at("real/tree"), true).await;
         for name in [
             "real/tree",
             "real",
@@ -330,7 +335,7 @@ mod tests {
         ] {
             assert!(waits(place.turn(name)).await, "{name}");
         }
-        assert!(waits(place.leases.undo(&place.at("link"))).await);
+        assert!(waits(place.leases.undo(&place.at("link"), true)).await);
         // Not only a longer name.
         drop(place.turn("real/tree-2").await);
         drop(undo);
@@ -338,12 +343,19 @@ mod tests {
         let one = place.turn("real/tree").await;
         let two = place.turn("real/tree/inner").await;
         let folder = place.at("link/tree");
-        let mut undo = std::pin::pin!(place.leases.undo(&folder));
+        let mut undo = std::pin::pin!(place.leases.undo(&folder, true));
         assert!(waits(undo.as_mut()).await);
         drop(one);
         assert!(waits(undo.as_mut()).await);
         drop(two);
         drop(undo.await);
+
+        // Without files only the folder itself is taken.
+        let rewind = place.leases.undo(&folder, false).await;
+        assert!(waits(place.turn("real/tree")).await);
+        drop(place.turn("real").await);
+        drop(place.turn("real/tree/inner").await);
+        drop(rewind);
         assert!(place.leases.0.held().is_empty());
     }
 
@@ -380,7 +392,8 @@ mod tests {
         assert!(waits(place.turn("real/tree")).await);
         assert!(waits(leases.open_terminal(&at)).await);
         assert!(waits(leases.checkout(&at)).await);
-        assert!(waits(leases.undo(&at)).await);
+        assert!(waits(leases.undo(&at, true)).await);
+        assert!(waits(leases.undo(&at, false)).await);
         drop(removal);
         assert!(leases.0.held().is_empty());
     }
@@ -406,9 +419,12 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn turns_in_the_same_checkouts_listed_in_another_order_and_twice() {
+        static LISTED: [[&str; 3]; 2] = [
+            ["real/tree", "real", "link"],
+            ["real", "link/tree", "real/tree"],
+        ];
         let place = Arc::new(Place::new());
-        let turns = [["real/tree", "real", "link"], ["real", "link/tree", "real/tree"]];
-        let turns = turns.iter().cycle().take(20).map(|names| {
+        let turns = LISTED.iter().cycle().take(20).map(|names| {
             let place = Arc::clone(&place);
             tokio::spawn(async move {
                 let lease = place.turn_in(names).await;

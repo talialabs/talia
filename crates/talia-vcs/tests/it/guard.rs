@@ -20,7 +20,11 @@ async fn server() -> Result<Server> {
 }
 
 async fn switched(server: &Server) -> Value {
-    let cwd = format!("{}/repo", server.root);
+    switched_in(server, "repo").await
+}
+
+async fn switched_in(server: &Server, folder: &str) -> Value {
+    let cwd = format!("{}/{folder}", server.root);
     let payload = json!({ "cwd": cwd, "refName": "other" });
     let exit = server.call("vcs.switchRef", payload).await;
     match exit["cause"][0]["error"]["detail"].as_str() {
@@ -45,6 +49,43 @@ async fn so_does_one_in_a_folder_inside() -> Result<()> {
     let server = server().await?;
     server.thread("Works", "inside", None, "waiting").await?;
     assert_eq!(switched(&server).await, BUSY);
+    Ok(())
+}
+
+/// In the project's folder and in a repository inside it, which the turn can
+/// change as well.
+#[tokio::test]
+async fn a_switch_waits_for_a_turn_that_starts_and_then_sees_its_run() -> Result<()> {
+    let server = server().await?;
+    server.sh(
+        "for each in repo/nested free; do git init -q $each; cd $each; \
+         git commit -q --allow-empty -m one; git branch -f other; cd \"$OLDPWD\"; done",
+    )?;
+    let project = serde_json::from_str("\"project\"")?;
+    let turn = server.leases.start_turn(&project, None).await;
+    let mut switches = std::pin::pin!(async {
+        tokio::join!(switched(&server), switched_in(&server, "repo/nested"))
+    });
+    // The same work, twice, where no turn starts.
+    let free = async {
+        for _ in 0..2 {
+            assert_eq!(switched_in(&server, "free").await, "other");
+        }
+    };
+    tokio::select! {
+        biased;
+        early = switches.as_mut() => panic!("{early:?}"),
+        () = free => {}
+    }
+    assert_eq!(
+        server.output("git -C repo branch --show-current")?,
+        "main\n"
+    );
+    let nested = server.output("git -C repo/nested branch --show-current")?;
+    assert_eq!(nested, "main\n");
+    server.thread("Works", "project", None, "running").await?;
+    drop(turn);
+    assert_eq!(switches.await.0, BUSY);
     Ok(())
 }
 

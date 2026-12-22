@@ -1,6 +1,7 @@
 //! What no recording shows: failures, a cancelled rollback, and what others do
 //! while the agent goes back.
 
+use std::path::Path;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -145,11 +146,22 @@ struct Folders(Leases);
 
 #[async_trait]
 impl FolderLeases for Folders {
-    async fn undo(&self, worktree: &str) -> FolderLease {
-        self.0.undo(worktree).await
+    async fn undo(&self, worktree: &str, restores_files: bool) -> FolderLease {
+        self.0.undo(worktree, restores_files).await
     }
     async fn start_turn(&self, _project_id: &ProjectId, worktree: Option<&str>) -> FolderLease {
-        self.0.start_turn(worktree.unwrap()).await
+        let worktree = worktree.unwrap();
+        self.0.start_turn(worktree, &[worktree.to_owned()]).await
+    }
+    async fn open_terminal(&self, folder: &str) -> FolderLease {
+        self.0.open_terminal(folder).await
+    }
+}
+
+impl Folders {
+    async fn turn_in(&self, folder: &Path) -> FolderLease {
+        let id = id("project:p");
+        self.start_turn(&id, folder.to_str()).await
     }
 }
 
@@ -191,12 +203,12 @@ async fn what_another_thread_writes_while_the_agent_goes_back_stays() {
 
 /// It touches no files, and the agent can be slow.
 #[tokio::test]
-async fn a_rewind_of_the_conversation_alone_holds_nobody_up() {
+async fn a_rewind_of_the_conversation_alone_passes_a_turn_in_a_folder_below() {
     let folders = Arc::new(Folders::default());
     let mut case = Accepted::new("keeps-files");
     case.rollback.leases = Want::ready(folders.clone() as _);
     let repo = case.place.repo();
-    let _turn = folders.0.start_turn(repo.to_str().unwrap()).await;
+    let _turn = folders.turn_in(&repo.join("inner")).await;
     case.run(false).await.unwrap();
 }
 
@@ -206,7 +218,7 @@ async fn an_undo_that_is_cancelled_while_it_waits_for_a_turn_changes_nothing() {
     let mut case = Accepted::new("restores-files");
     case.rollback.leases = Want::ready(folders.clone() as _);
     let repo = case.place.repo();
-    let turn = folders.0.start_turn(repo.to_str().unwrap()).await;
+    let turn = folders.turn_in(&repo).await;
     let (undone, ()) = tokio::join!(case.run(false), async {
         tokio::task::yield_now().await;
         case.cancel.cancel();
@@ -216,7 +228,7 @@ async fn an_undo_that_is_cancelled_while_it_waits_for_a_turn_changes_nothing() {
     case.is_untouched();
     drop(turn);
     // It left nothing behind.
-    drop(folders.0.undo(repo.to_str().unwrap()).await);
+    drop(folders.0.undo(repo.to_str().unwrap(), true).await);
 }
 
 /// The other server's threads are not among the users of the folder.

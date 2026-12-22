@@ -10,8 +10,8 @@ use serde_json::{Value, json};
 use talia_app::{Feature, Registry, RpcError, RpcSink, SinkClosed};
 use talia_git::WorktreeSettings;
 use talia_kernel::{
-    FolderLease,    DispatchError, DispatchOptions, Dispatched, Dispatcher, ImportedWork, ModelQuestion,
-    SourceControlModel, ThreadGuard,
+    DispatchError, DispatchOptions, Dispatched, Dispatcher, FolderLease, ImportedWork,
+    ModelQuestion, SourceControlModel, ThreadGuard,
 };
 use talia_model::{ClientCommand, Command, ThreadId};
 use talia_vcs::{GitActionHost, Leases};

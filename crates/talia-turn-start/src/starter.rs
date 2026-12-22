@@ -413,10 +413,7 @@ impl Start {
     }
 
     /// Everything before the run is shown as running.
-    async fn prepare(
-        self: &Arc<Self>,
-        lease: Option<&Arc<FolderLease>>,
-    ) -> Result<Ready, Halt> {
+    async fn prepare(self: &Arc<Self>, lease: Option<&Arc<FolderLease>>) -> Result<Ready, Halt> {
         let (run, attempt) = (self.run(), &self.starting.attempt);
         let restarted = attempt.reason == OrchestrationV2RunAttemptReason::SteeringRestart;
         let manual = run

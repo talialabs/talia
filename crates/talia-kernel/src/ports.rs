@@ -657,10 +657,11 @@ pub trait WorktreeRestore: Send + Sync {
 /// folders. `talia-vcs`.
 #[async_trait]
 pub trait FolderLeases: Send + Sync {
-    /// For an undo that puts files back, from before the agent forgets its turns
-    /// to the last file (`withCheckpointRestoreReservation`). No turn starts in
-    /// the folder, in one above it or in one below it meanwhile.
-    async fn undo(&self, worktree: &str) -> FolderLease;
+    /// For an undo, from before the agent forgets its turns to the last file
+    /// (`withWorkspaceLease`): the folder is not removed or used meanwhile. When
+    /// it `restores_files`, also no turn starts in a folder above or below it
+    /// (`withCheckpointRestoreReservation`).
+    async fn undo(&self, worktree: &str, restores_files: bool) -> FolderLease;
     /// For the start of a turn, until its run is shown as running
     /// (`withTurnStartReservation`, `withTurnStartLeases`). No branch switch, pull
     /// or commit meanwhile, no terminal opens and nobody removes the folder.

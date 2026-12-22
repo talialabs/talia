@@ -11,8 +11,8 @@ use talia_contracts_rpc::{
     VcsListRefsInput, VcsPullInput, VcsRemoveWorktreeInput, VcsSwitchRefInput,
     VcsUnsupportedOperationError,
 };
-use talia_kernel::FolderLease;
 use talia_git::{NewWorktree, RemoveWorktree, SubmoduleMode, WorktreeSettings, resolve_path};
+use talia_kernel::FolderLease;
 
 use crate::error::{self, Result, VcsError};
 use crate::feature::Services;
