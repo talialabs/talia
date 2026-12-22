@@ -405,6 +405,7 @@ impl Flavor for Plain {
 
     async fn start(&self, _session: &OpenSession, cwd: &str) -> Result<Start, AcpError> {
         Ok(Start {
+            keep: None,
             command: Command {
                 program: "plain".to_owned(),
                 args: Vec::new(),

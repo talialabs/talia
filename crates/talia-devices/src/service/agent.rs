@@ -229,7 +229,10 @@ impl DeviceService {
                 "Agent launchers are unavailable in this device service.",
             ));
         };
-        let binding = match ready.ready.devices.agent_endpoint(device_id).await {
+        let own_endpoint = ready.ready.devices.agent_endpoint(device_id).await;
+        // Hosts with a daemon per device get a config of its own for each.
+        let per_device = own_endpoint.is_some();
+        let binding = match own_endpoint {
             Some(binding) => binding?,
             None => {
                 let Some(agent) = agent else {
@@ -249,13 +252,6 @@ impl DeviceService {
                 }
             }
         };
-        // Hosts with a daemon per device get a config of its own for each.
-        let per_device = ready
-            .ready
-            .devices
-            .agent_endpoint(device_id)
-            .await
-            .is_some();
         let config = launchers
             .configure(host_id, per_device.then_some(device_id), &binding)
             .await?;

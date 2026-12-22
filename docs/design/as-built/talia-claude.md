@@ -129,8 +129,10 @@ Against upstream's `ClaudeAdapter.ts`, both this crate and `talia-claude-events`
 in the order of how much a person notices it. What each line says about talia
 comes from reading the code; none of it was run.
 
-1. **Documents.** A `docx`, `xlsx`, `pptx`, OpenDocument, `rtf`, `epub` or
-   `ipynb` attachment reaches Claude as the file, not as its text.
+1. **Documents.** A `docx`, `xlsx`, `pptx`, OpenDocument or `rtf` attachment
+   comes with its text beside it (`talia-documents`), an OpenDocument one
+   without its formulas. An `epub` or `ipynb` attachment still reaches Claude
+   as the file only.
 2. **New and cloud models.** No downloaded model manifest and no cloud model ids
    (`withClaudeCodeModelRoutes`): a model newer than the build is not offered,
    and Bedrock or Vertex can get an id they do not know.
@@ -144,8 +146,6 @@ comes from reading the code; none of it was run.
    `pushHooks`): upstream's MCP server asks a person through an elicitation
    before a push that runs hooks; `talia-mcp` never asks, so there is nothing to
    recognise.
-8. After a refusal moved the thread to another model, the next one is compared
-    with the thread's selection, not with the model that runs.
 
 ## A CLI that is slow to start
 

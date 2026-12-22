@@ -64,16 +64,21 @@ pub fn snapshot(host: &Host, instance: &Instance, now: i64) -> Value {
     if let Some(color) = instance.accent_color() {
         out["accentColor"] = color.into();
     }
-    // Neither sign-in nor install is built, so the app must offer neither. For
-    // Cursor it reads "cannot sign in" as "an API key is set" and says so, hence
-    // nothing at all there.
+    // Sign-in is not built for these, nor any installation but OpenAI's script,
+    // so the app must offer no other. For Cursor it reads "cannot sign in" as
+    // "an API key is set" and says so, hence nothing at all there.
     if instance.driver() == "cursor" {
         if let Some(out) = out.as_object_mut() {
             out.shift_remove("setup");
         }
     } else if out.get("setup").is_some() {
         out["setup"]["canAuthenticate"] = false.into();
-        out["setup"]["canInstall"] = false.into();
+        let path = instance.config("binaryPath").and_then(Value::as_str);
+        let managed = instance.config("setupMode").and_then(Value::as_str) == Some("managed");
+        out["setup"]["canInstall"] = (instance.driver() == "codex"
+            && !managed
+            && matches!(path.map(str::trim), None | Some("" | "codex")))
+        .into();
     }
     if out.get("versionAdvisory").is_some() {
         out["versionAdvisory"]["checkedAt"] = crate::iso(now).into();
@@ -168,7 +173,7 @@ mod tests {
     }
 
     #[test]
-    fn nothing_offers_to_sign_in_or_to_install() {
+    fn nothing_offers_to_sign_in_and_only_codex_to_install() {
         let host = Host::current("/nowhere".into());
         let instances = config::instances(&config::default_settings());
         // Claude's are not made here (`claude/mod.rs`).
@@ -179,7 +184,8 @@ mod tests {
             let listed = snapshot(&host, instance, 0);
             match listed.get("setup") {
                 Some(setup) => {
-                    let off = json!({"canAuthenticate": false, "canInstall": false});
+                    let codex = instance.driver() == "codex";
+                    let off = json!({"canAuthenticate": false, "canInstall": codex});
                     assert_eq!(setup, &off, "{}", instance.driver());
                 }
                 None => assert_eq!(listed["driver"], "cursor"),

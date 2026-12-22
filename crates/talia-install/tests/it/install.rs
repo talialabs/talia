@@ -1,5 +1,6 @@
 //! From the release server to the program in place, and away again.
 
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -256,6 +257,9 @@ async fn a_server_that_starts_finds_what_is_installed() {
     let base = Base::new();
     let (first, _) = installer(&base, &releases);
     install(&first).await;
+    // Left over from a release that was in use when the next one arrived.
+    let left_over = base.managed().join("versions").join("c".repeat(64));
+    fs::create_dir(&left_over).unwrap();
     let (second, _) = installer(&base, &releases);
     second.load().await;
     let state = second.state();
@@ -263,4 +267,6 @@ async fn a_server_that_starts_finds_what_is_installed() {
     assert_eq!(state.installed_version.as_deref(), Some("1.6.1"));
     assert_eq!(state.source, Some(Some("managed")));
     assert!(state.can_remove);
+    assert!(!left_over.exists(), "old releases go as the server starts");
+    assert_eq!(names(&base.managed().join("versions")).len(), 1);
 }
