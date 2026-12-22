@@ -209,8 +209,13 @@ async function signIn({ page, origin, token, settle, shoot }) {
 }
 
 /** Adds the sandbox's project, which opens a new thread in it. */
-async function addProject({ page, sandbox, settle, shoot }) {
-  await page.getByRole("button", { name: "Add project" }).last().click();
+async function addProject(walk) {
+  await walk.page.getByRole("button", { name: "Add project" }).last().click();
+  await addFolder(walk);
+}
+
+/** The rest of adding a project, from the choice of where it comes from. */
+async function addFolder({ page, sandbox, settle, shoot }) {
   await page.getByRole("option", { name: /^Local folder/ }).click();
   const search = page.getByRole("dialog").getByRole("combobox");
   await search.fill(sandbox.project);
@@ -2442,27 +2447,20 @@ async function pullRequestThreads(walk) {
   }
 }
 
-/** Links to another machine with a code from there, sees it listed, also after a restart, and forgets it. */
-async function linkMachine(walk) {
-  const { page, settle, shoot, origin } = walk;
-  const other = await walk.another("other machine");
-  const json = { "content-type": "application/json", origin: other.origin };
-  const post = async (path, body, headers = {}) => {
-    const answer = await fetch(other.origin + path, { method: "POST", headers: { ...json, ...headers }, body: JSON.stringify(body) });
-    assert.ok(answer.ok, `${path} there: ${answer.status}`);
-    return answer;
-  };
-  const signedIn = await post("/api/auth/browser-session", { credential: other.token });
-  const cookie = signedIn.headers.getSetCookie()[0].split(";")[0];
-  const made = await post("/api/auth/pairing-token", { access: "approval-required", purpose: "peer-link" }, { cookie });
+/** Fills the dialog of a new link with a code made on `other` for its owner's session. */
+async function linkTo(walk, other, cookie) {
+  const { page, origin, shoot } = walk;
+  const json = { "content-type": "application/json", origin: other.origin, cookie };
+  const body = JSON.stringify({ access: "approval-required", purpose: "peer-link" });
+  const made = await fetch(`${other.origin}/api/auth/pairing-token`, { method: "POST", headers: json, body });
+  assert.ok(made.ok, `a pairing code there: ${made.status}`);
   const { credential } = await made.json();
 
   // The sidebar of the page before may have no way to the settings.
   await page.goto(origin);
   await openSettings(walk, "Environments");
   // The page opens as a map; the list says of each link how it is.
-  const view = (name) => page.getByRole("button", { name, exact: true }).click();
-  await view("List");
+  await page.getByRole("button", { name: "List", exact: true }).click();
   await page.getByText("No linked environments").waitFor();
   await page.getByRole("button", { name: "Link", exact: true }).click();
   const dialog = page.getByRole("dialog").filter({ hasText: "Pairing code" });
@@ -2470,6 +2468,32 @@ async function linkMachine(walk) {
   await dialog.getByLabel("Pairing code").fill(credential);
   await shoot("link-dialog");
   await dialog.getByRole("button", { name: "Link", exact: true }).click();
+}
+
+/** Forgets the one linked machine, on the settings page's list. */
+async function forgetLink({ page, settle, shoot }, name) {
+  await page.getByRole("button", { name: "Forget", exact: true }).click();
+  const question = page.getByRole("alertdialog");
+  await question.getByText(`Forget ${name}?`).waitFor();
+  await shoot("forgetting");
+  await question.getByRole("button").last().click();
+  await page.getByText("No linked environments").waitFor();
+  await settle();
+  await shoot("forgotten");
+}
+
+/** Links to another machine with a code from there, sees it listed, also after a restart, and forgets it. */
+async function linkMachine(walk) {
+  const { page, settle, shoot } = walk;
+  const other = await walk.another("other machine");
+  const signedIn = await fetch(`${other.origin}/api/auth/browser-session`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: other.origin },
+    body: JSON.stringify({ credential: other.token }),
+  });
+  assert.ok(signedIn.ok, `a session there: ${signedIn.status}`);
+  await linkTo(walk, other, signedIn.headers.getSetCookie()[0].split(";")[0]);
+  const view = (name) => page.getByRole("button", { name, exact: true }).click();
   const listed = page.getByRole("heading", { name: "other machine", exact: true });
   await listed.waitFor();
   await page.getByText(/(^| · )Reachable$/).waitFor();
@@ -2489,14 +2513,83 @@ async function linkMachine(walk) {
   await settle();
   await shoot("linked-after-restart");
 
-  await page.getByRole("button", { name: "Forget", exact: true }).click();
-  const question = page.getByRole("alertdialog");
-  await question.getByText(/^Forget other machine\?/).waitFor();
-  await shoot("forgetting");
-  await question.getByRole("button").last().click();
-  await page.getByText("No linked environments").waitFor();
+  await forgetLink(walk, "other machine");
+  await closeSettings(walk);
+}
+
+/** A checkout of one repository in a folder of its own, the same wherever it is made. */
+function sharedCheckout({ dir, env }) {
+  const folder = join(dir, "shared");
+  mkdirSync(folder);
+  writeFileSync(join(folder, "README.md"), "# shared\n");
+  const git = (...args) => execFileSync("git", args, { cwd: folder, env });
+  git("init", "--quiet");
+  git("add", "-A");
+  git("commit", "--quiet", "-m", "Initial commit");
+  // Two machines know a project as the same one by its remote.
+  git("remote", "add", "origin", "https://git.example.invalid/walk/shared.git");
+  return folder;
+}
+
+/**
+ * A thread goes to another machine from its menu: the app follows it there, and
+ * over there a worktree holds the file that was not committed.
+ */
+async function moveThread(walk) {
+  const { page, settle, shoot, origin } = walk;
+  const other = await walk.another("second machine");
+  // A project there, added as its own user would.
+  const there = await walk.open(undefined, other.origin);
+  const theirs = { ...walk, page: there, origin: other.origin, token: other.token, sandbox: other.sandbox };
+  theirs.shoot = (name) => walk.shoot(`there-${name}`, there);
+  await signIn(theirs);
+  await addProject({ ...theirs, sandbox: { project: sharedCheckout(other.sandbox) } });
+  const cookies = await there.context().cookies();
+  await linkTo(walk, other, cookies.map(({ name, value }) => `${name}=${value}`).join("; "));
+  await page.getByText(/(^| · )Reachable$/).waitFor();
+  // A fresh load: a toast of the new link lies over the settings' own close button.
+  await page.goto(origin);
+  await composer(page).waitFor();
+
+  // There is a project already, so the command list is where another is added.
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.getByRole("option", { name: /^Add project/ }).click();
+  await addFolder({ ...walk, sandbox: { project: sharedCheckout(walk.sandbox) } });
+  await send(page, "PARITY WRITE a file to move");
+  await said(page, "Wrote parity.txt.").waitFor();
   await settle();
-  await shoot("forgotten");
+  const threads = page.getByRole("navigation", { name: "Threads" });
+  await threads.locator('[aria-current="page"]').first().click({ button: "right" });
+  await page.getByRole("menuitem", { name: /^Continue on another machine/ }).click();
+  const dialog = page.getByRole("dialog").filter({ hasText: "Continue on another machine" });
+  const move = dialog.getByRole("button", { name: "Move to second machine" });
+  await move.waitFor();
+  await shoot("move-dialog");
+  await move.click();
+  // The app follows the thread to where it is now, read through the link, and it has gone on.
+  await page.getByText(/^On second machine via /).waitFor({ timeout: 60_000 });
+  // The read-only view names no region: the conversation is all there is on the page.
+  const shown = (text) => page.getByText(text).filter({ visible: true }).first().waitFor();
+  await shown("PARITY WRITE a file to move");
+  await shown(HELLO);
+  await page.getByText("Thread moved from").waitFor();
+  // The link keeps talking, so the sockets are never quiet for long.
+  await settle(1_000, 5_000);
+  await shoot("moved-there");
+
+  const arrived = worktrees(theirs);
+  assert.equal(arrived.length, 1, "a worktree over there");
+  assert.equal(readFileSync(join(arrived[0], "parity.txt"), "utf8"), "parity\n", "with the uncommitted file");
+
+  // The app may open on the thread that left, which has no message box. Only then is a new
+  // thread asked for: with one open, the button asks for its project first.
+  await page.goto(origin);
+  const departed = page.getByText("Read-only", { exact: true });
+  await composer(page).or(departed).first().waitFor();
+  if (await departed.isVisible()) await newThread(walk);
+  await openSettings(walk, "Environments");
+  await page.getByRole("button", { name: "List", exact: true }).click();
+  await forgetLink(walk, "second machine");
   await closeSettings(walk);
 }
 
@@ -3076,6 +3169,7 @@ const STEPS = [
   { name: "the pull requests page", run: pullRequestsPage, needs: ["add a project"] },
   { name: "a pull request as a thread", run: pullRequestThreads, needs: ["add a project"] },
   { name: "another machine linked", run: linkMachine, needs: ["add a project"] },
+  { name: "a thread moved to another machine", run: moveThread, needs: ["add a project"] },
   { name: "a workflow file", run: workflows, needs: ["add a project"] },
   { name: "a workflow run", run: workflowRuns, needs: ["add a project"] },
   { name: "the issues page", run: issuesPage, needs: ["a tool, a stop and an answer"] },
