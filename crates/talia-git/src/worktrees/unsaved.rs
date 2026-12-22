@@ -112,7 +112,7 @@ impl GitDriver {
     /// `HEAD` still names, which goes with it. What a rebase made and dropped,
     /// or an amend on the branch, is none: the branch has a log of its own.
     async fn commits_left_behind(&self, worktree: &Path, env: &Env) -> Result<u64> {
-        let git = |args| {
+        let git = |args: Vec<&str>| {
             Exec::new(OPERATION, worktree, args)
                 .env(env)
                 .stable()
