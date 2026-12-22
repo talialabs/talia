@@ -24,7 +24,9 @@ pub mod query_options;
 mod session;
 pub mod settings;
 pub mod skills;
+mod stop_workflow;
 pub mod tail;
+mod workflow_files;
 
 pub use adapter::{ClaudeFactory, capabilities};
 pub use feature::ClaudeFeature;

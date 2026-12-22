@@ -144,6 +144,8 @@ export async function runSide({ scenario, sandbox, command, upstream }) {
 
   const t = {
     project: sandbox.project,
+    /** The sandbox's own HOME, where a scenario may put what an agent would. */
+    home: sandbox.home,
     model: scenario.model ?? (scenario.codex ? CODEX_MODEL : MODEL),
     id: (name) => `parity-${name}`,
     now: () => new Date().toISOString(),
