@@ -24,7 +24,7 @@ use crate::catalog::{Catalog, DEFAULT_MODEL};
 use crate::launch::Instance;
 use crate::normalize::{self, Reports};
 use crate::steer::ReplyBoundary;
-use crate::{files, prompt, questions, version};
+use crate::{files, prompt, questions, session_files, version};
 
 pub const DRIVER: &str = "antigravity";
 
@@ -185,6 +185,21 @@ impl Flavor for Antigravity {
 
     fn prefer_resume(&self) -> bool {
         true
+    }
+
+    /// The runtime binds a session's workspace at `session/new`, so one made
+    /// for another folder would go on working there.
+    async fn reopen_refusal(&self, native: &str, cwd: &str) -> Option<AcpError> {
+        let profile = self.instance.profile.clone();
+        let (native, cwd) = (native.to_owned(), cwd.to_owned());
+        let elsewhere = tokio::task::spawn_blocking(move || {
+            session_files::belongs_to_other_workspace(&profile, &native, &cwd)
+        });
+        let text = "The Antigravity session belongs to another workspace.";
+        elsewhere
+            .await
+            .unwrap_or(false)
+            .then(|| AcpError::request(INVALID_PARAMS, text))
     }
 
     fn accepts_http_mcp(&self) -> bool {
