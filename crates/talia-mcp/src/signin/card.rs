@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::time::Duration;
 
 use serde_json::Value;
 use talia_app::{RpcError, RpcRequest};
@@ -13,6 +14,7 @@ use talia_contracts_rpc::{
 };
 use talia_kernel::RecordFilter;
 use talia_model::{ProviderThread, RecordField};
+use talia_prims::clock::timeout;
 use talia_provider::{AdapterError, McpServer, McpSignInError, SessionRuntime};
 
 use super::{Asked, SignIns, answer, payload, refused};
@@ -20,6 +22,10 @@ use crate::gateway;
 use crate::outbound;
 
 const ENDED: &str = "The agent session has ended. Send a message, then sign in again.";
+/// How long a running session gets to connect a server again. Claude's own
+/// request has no limit, and a sign-in in Settings asks one session after
+/// another.
+const RECONNECT: Duration = Duration::from_secs(120);
 
 /// Who runs a sign-in, fixed when it starts, so that completion cannot switch.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -186,7 +192,15 @@ impl SignIns {
             if let Ok(live) = self.agent(asked).await
                 && let Some(sign_in) = live.runtime.mcp_sign_in()
             {
-                sign_in.reconnect(&live.thread, name).await?;
+                let env = self.env.get();
+                let reconnect = sign_in.reconnect(&live.thread, name);
+                let done = timeout(&*env.clock, RECONNECT, reconnect).await;
+                done.unwrap_or_else(|| {
+                    Err(McpSignInError::Refused(format!(
+                        "Signed in, but {name} didn't reconnect. Restart the agent session to \
+                         use it."
+                    )))
+                })?;
             }
             return Ok(());
         }

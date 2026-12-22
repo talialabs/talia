@@ -217,7 +217,16 @@ impl Shared {
         });
         params.insert("threadId".into(), json!(native));
         params.insert("excludeTurns".into(), json!(true));
-        self.load("thread/resume", native, &params).await?;
+        // A title sent meanwhile waits for the resume, as for any other.
+        if let Some(thread) = app_thread {
+            self.update(|state, now| state.events.startup.resuming(thread, now));
+        }
+        let resumed = self.load("thread/resume", native, &params).await;
+        if let Some(thread) = app_thread {
+            self.update(|state, now| state.events.startup.resumed(thread, now));
+        }
+        self.send_waiting_titles().await;
+        resumed?;
         Ok(())
     }
 

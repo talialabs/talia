@@ -3,7 +3,9 @@
 //! machine.
 
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use async_trait::async_trait;
 
@@ -25,6 +27,7 @@ use talia_provider::{
 use talia_reads::ReadsFeature;
 use talia_store::{Options, StateDir, Store};
 use tempfile::TempDir;
+use tokio::sync::oneshot;
 
 use crate::support::World;
 
@@ -42,6 +45,10 @@ struct Stack {
 struct Agent {
     asked: Mutex<Vec<String>>,
     next: Mutex<VecDeque<Result<Option<String>, McpSignInError>>>,
+    /// What the next start waits for before it answers.
+    hold: Mutex<Option<oneshot::Receiver<()>>>,
+    /// Whether a reconnect never returns.
+    stuck: AtomicBool,
 }
 
 impl Agent {
@@ -66,7 +73,12 @@ impl McpSignIn for Agent {
         thread: &ProviderThread,
         server: &str,
     ) -> Result<Option<String>, McpSignInError> {
-        self.told(format!("start {} {server}", thread.id))
+        let answer = self.told(format!("start {} {server}", thread.id));
+        let held = self.hold.lock().unwrap().take();
+        if let Some(held) = held {
+            held.await.unwrap();
+        }
+        answer
     }
 
     async fn complete(
@@ -84,7 +96,11 @@ impl McpSignIn for Agent {
         _thread: &ProviderThread,
         server: &str,
     ) -> Result<(), McpSignInError> {
-        self.told(format!("reconnect {server}")).map(drop)
+        let answer = self.told(format!("reconnect {server}")).map(drop);
+        if self.stuck.load(Ordering::Relaxed) {
+            std::future::pending::<()>().await;
+        }
+        answer
     }
 }
 
@@ -453,4 +469,70 @@ async fn an_agent_is_asked_when_this_server_cannot_and_reconnects_after_it_could
     let (_session, _lease) = world.sign_in("thread-1").await;
     sign_in().await;
     assert_eq!(agent.asked(), ["reconnect logs"]);
+}
+
+/// A sign-in in Settings, as `mcpGateway.signIn` does it.
+async fn signed_in_from_settings(world: &World, agent: &Agent) {
+    let input = json!({ "server": "logs" });
+    let started = world.rpc("mcpGateway.signIn.start", input).await.unwrap();
+    let pasted = approved(started["authorizationUrl"].as_str().unwrap());
+    let input = json!({ "server": "logs", "callbackUrl": pasted });
+    let finished = world.rpc("mcpGateway.signIn.complete", input);
+    let limit = async {
+        if agent.stuck.load(Ordering::Relaxed) {
+            while agent.asked.lock().unwrap().is_empty() {
+                tokio::task::yield_now().await;
+            }
+            world.clock.advance(Duration::from_secs(120)).await;
+        }
+    };
+    let (finished, ()) = tokio::join!(finished, limit);
+    assert!(finished.unwrap()["signedInAt"].is_string());
+}
+
+#[tokio::test]
+async fn a_sign_in_in_settings_reconnects_a_running_session_and_does_not_wait_for_ever() {
+    let server = server().await;
+    let Server { world, agent, .. } = &server;
+    // No session is sent here for the server yet.
+    signed_in_from_settings(world, agent).await;
+    assert_eq!(agent.asked(), Vec::<String>::new());
+    let (_session, _lease) = world.sign_in("thread-1").await;
+    signed_in_from_settings(world, agent).await;
+    assert_eq!(agent.asked(), ["reconnect logs"]);
+    agent.stuck.store(true, Ordering::Relaxed);
+    signed_in_from_settings(world, agent).await;
+    assert_eq!(agent.asked(), ["reconnect logs"]);
+}
+
+#[tokio::test]
+async fn two_starts_of_one_card_run_one_after_the_other() {
+    let server = server().await;
+    let Server { world, agent, .. } = &server;
+    world.set(json!({ "mcpGatewayEnabled": false }));
+    let (release, held) = oneshot::channel();
+    *agent.hold.lock().unwrap() = Some(held);
+    agent.answers(Ok(Some("https://id.invalid/first".to_owned())));
+    agent.answers(Ok(Some("https://id.invalid/second".to_owned())));
+    let first = world.rpc("provider.mcpSignIn.start", card("pt-2"));
+    let second = world.rpc("provider.mcpSignIn.start", card("pt-2"));
+    let watch = async {
+        while agent.asked.lock().unwrap().is_empty() {
+            tokio::task::yield_now().await;
+        }
+        // As far as the second gets while the first is held.
+        for _ in 0..1000 {
+            tokio::task::yield_now().await;
+        }
+        assert_eq!(agent.asked(), ["start pt-2 logs"]);
+        release.send(()).unwrap();
+    };
+    let (first, second, ()) = tokio::join!(first, second, watch);
+    assert_eq!(
+        first.unwrap()["authorizationUrl"],
+        "https://id.invalid/first"
+    );
+    let second = second.unwrap();
+    assert_eq!(second["authorizationUrl"], "https://id.invalid/second");
+    assert_eq!(agent.asked(), ["start pt-2 logs"]);
 }

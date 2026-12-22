@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use talia_kernel::ImportedWork;
 use talia_model::ProviderThread;
 use talia_prims::ManualClock;
-use talia_provider::{McpSignInError, SessionRuntime};
+use talia_provider::{AdapterError, McpSignInError, SessionRuntime};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
@@ -297,4 +297,103 @@ async fn a_callback_page_that_stays_open_has_the_address_already() {
     browser.write_all(b"HTTP/1.1 200 OK\r\n").await.unwrap();
     completed(codex, true).await;
     done.await.unwrap().unwrap();
+}
+
+#[tokio::test]
+async fn a_page_that_names_its_state_twice_is_refused() {
+    let (factory, mut codex) = factory(Path::new("/nowhere"), 1);
+    let codex = &mut codex[0];
+    let session = opened(codex, &factory).await;
+    let url = format!("{}&state=other", page("http://127.0.0.1:9/callback"));
+    let started = session.start();
+    asked_to_sign_in(codex, &url).await;
+    assert_eq!(
+        detail(started.await.unwrap()),
+        "Codex returned a sign-in page for logs that T3 Code can't open."
+    );
+}
+
+#[tokio::test]
+async fn a_title_sent_while_a_sign_in_resumes_a_thread_waits_for_it() {
+    let (factory, mut codex) = factory(Path::new("/nowhere"), 1);
+    let codex = &mut codex[0];
+    let session = opened(codex, &factory).await;
+    let started = session.start();
+    unloaded(codex, "mcpServerStatus/list").await;
+    codex
+        .answers("thread/read", json!({ "thread": { "cwd": "/" } }))
+        .await;
+    let id = codex.asked("thread/resume").await;
+    let renamed = session.0.apply_thread_title(&session.1, "Anew".to_owned());
+    renamed.await.unwrap();
+    codex.say(json!({ "id": id, "result": native() })).await;
+    let named = codex.takes("thread/name/set", json!({})).await;
+    assert_eq!(named["name"], "Anew");
+    let connected = json!({ "data": [{ "name": "logs", "runtimeStatus": "connected" }] });
+    codex.answers("mcpServerStatus/list", connected).await;
+    assert_eq!(started.await.unwrap().unwrap(), None);
+}
+
+/// A session whose time stands still, waiting for a sign-in of `redirect`.
+async fn waiting_at(redirect: &str) -> (ManualClock, Codex, Opened) {
+    let clock = ManualClock::at(0);
+    let held = clock.clone();
+    let (factory, mut codex) = factory_with(Path::new("/nowhere"), 1, |host| {
+        host.env.clock = Arc::new(held);
+    });
+    let mut codex = codex.remove(0);
+    let session = opened(&mut codex, &factory).await;
+    let started = session.start();
+    asked_to_sign_in(&mut codex, &page(redirect)).await;
+    started.await.unwrap().unwrap();
+    (clock, codex, session)
+}
+
+const CALLBACK: &str = "?code=made-up&state=made-up";
+
+#[tokio::test]
+async fn an_address_codex_did_not_take_is_given_two_seconds() {
+    // Nothing listens there.
+    let redirect = "http://127.0.0.1:9/callback";
+    let (clock, _codex, session) = waiting_at(redirect).await;
+    let done = session.complete(&format!("{redirect}{CALLBACK}"));
+    clock.advance(Duration::ZERO).await;
+    clock.advance(Duration::from_millis(1900)).await;
+    assert!(!done.is_finished());
+    clock.advance(Duration::from_millis(100)).await;
+    assert_eq!(
+        detail(done.await.unwrap()),
+        "Codex didn't take the sign-in to logs. Start again."
+    );
+}
+
+#[tokio::test]
+async fn an_address_codex_took_is_given_thirty_seconds_and_no_longer_than_the_session() {
+    let (address, visited) = callback_page().await;
+    let redirect = format!("http://{address}/callback");
+    let (clock, mut codex, session) = waiting_at(&redirect).await;
+    let done = session.complete(&format!("{redirect}{CALLBACK}"));
+    visited.await.unwrap();
+    clock.advance(Duration::ZERO).await;
+    clock.advance(Duration::from_millis(29_900)).await;
+    assert!(!done.is_finished());
+    clock.advance(Duration::from_millis(100)).await;
+    assert_eq!(
+        detail(done.await.unwrap()),
+        "Codex didn't finish the sign-in to logs. Start again."
+    );
+
+    // The session ends while the next one waits.
+    let started = session.start();
+    let (address, visited) = callback_page().await;
+    let redirect = format!("http://{address}/callback");
+    asked_to_sign_in(&mut codex, &page(&redirect)).await;
+    started.await.unwrap().unwrap();
+    let done = session.complete(&format!("{redirect}{CALLBACK}"));
+    visited.await.unwrap();
+    session.0.close().await;
+    assert!(matches!(
+        done.await.unwrap(),
+        Err(McpSignInError::Adapter(AdapterError::SessionStopped { .. }))
+    ));
 }

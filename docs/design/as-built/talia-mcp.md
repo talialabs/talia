@@ -186,7 +186,7 @@ Not as upstream:
 
 ## Sign-ins the agent runs
 
-The card asks this server first, for what the gateway serves, and else the live agent (`talia_provider::McpSignIn` on `SessionRuntime::mcp_sign_in`). Who it is is fixed at the start. A server that sends its sign-in somewhere untrusted is not handed to the agent either. After this server's own sign-in from a card, a running session that is routed to the server reconnects it.
+The card asks this server first, for what the gateway serves, and else the live agent (`talia_provider::McpSignIn` on `SessionRuntime::mcp_sign_in`). Who it is is fixed at the start. A server that sends its sign-in somewhere untrusted is not handed to the agent either. After this server's own sign-in, a running session that is routed to the server reconnects it, and has two minutes to.
 
 **The files that see a pasted address**, which holds a code: `talia-mcp/src/signin/card.rs`, `talia-claude/src/session/sign_in.rs` (`mcp_authenticate`, `mcp_oauth_callback_url`), `talia-codex/src/session/sign_in.rs` (`mcpServer/oauth/login`; it asks the loopback address itself, as upstream does, and only `127.0.0.1`, `[::1]` or `localhost`, over HTTP, without following a redirect) and `talia-provider/src/sign_in.rs` (which pasted address answers which sign-in; compared with upstream in `tests/upstream/oauth-callback.json`). Nothing logs the address or repeats what the agent says about it.
 

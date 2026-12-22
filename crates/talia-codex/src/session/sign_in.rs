@@ -194,17 +194,21 @@ impl Shared {
         let answer = answer.await.map_err(|error| failed(&error))?;
         let url = answer["authorizationUrl"].as_str();
         let url = url.ok_or_else(|| protocol("Codex gave no sign-in page."))?;
-        let page = Url::parse(url).map_err(|_| {
+        let unusable = || {
             refused(format!(
                 "Codex returned a sign-in page for {server} that T3 Code can't open."
             ))
-        })?;
-        let param = |wanted: &str| {
-            let mut pairs = page.query_pairs();
-            let found = pairs.find(|(name, _)| name == wanted);
-            found.map(|(_, value)| value.into_owned())
         };
-        if let (Some(redirect_uri), Some(state)) = (param("redirect_uri"), param("state")) {
+        let page = Url::parse(url).map_err(|_| unusable())?;
+        // Named twice, the browser and this server could each take another one.
+        let param = |wanted: &str| {
+            let mut found = page.query_pairs().filter(|(name, _)| name == wanted);
+            match (found.next(), found.next()) {
+                (value, None) => Ok(value.map(|(_, value)| value.into_owned())),
+                _ => Err(unusable()),
+            }
+        };
+        if let (Some(redirect_uri), Some(state)) = (param("redirect_uri")?, param("state")?) {
             let pending = Pending {
                 redirect_uri,
                 state,
