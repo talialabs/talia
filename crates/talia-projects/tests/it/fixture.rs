@@ -19,8 +19,8 @@ use talia_app::{
 use talia_auth::{Connection, SessionCheck, TicketUse};
 use talia_kernel::testing::CountingUuids;
 use talia_kernel::{
-    Cause, DispatchError, DispatchOptions, Dispatched, Dispatcher, Env, KeyedLocks, ProjectFolders,
-    ProjectSettings, ProjectSettingsChange, ThreadGuard,
+    Cause, DispatchError, DispatchOptions, Dispatched, Dispatcher, Env, KeyedLocks, ProjectClones,
+    ProjectFolders, ProjectSettings, ProjectSettingsChange, RepositoryCloner, ThreadGuard,
 };
 use talia_model::{ClientCommand, Command, ProjectId, ThreadId};
 use talia_prims::ManualClock;
@@ -194,6 +194,7 @@ struct Around {
     options: ServerOptions,
     settings: Arc<Settings>,
     threads: Arc<Threads>,
+    cloner: Option<Arc<dyn RepositoryCloner>>,
     taken: Mutex<Option<Taken>>,
 }
 
@@ -202,6 +203,7 @@ struct Taken {
     projects: Want<Projects>,
     folders: Want<dyn ProjectFolders>,
     shells: Want<dyn ProjectShells>,
+    clones: Want<dyn ProjectClones>,
 }
 
 impl Feature for Around {
@@ -216,10 +218,14 @@ impl Feature for Around {
         app.provides::<dyn ProjectSettings>(Arc::clone(&self.settings) as _);
         app.provides::<dyn Dispatcher>(Arc::clone(&self.threads) as _);
         app.provides::<dyn SessionCheck>(Arc::new(Scopes));
+        if let Some(cloner) = &self.cloner {
+            app.provides::<dyn RepositoryCloner>(Arc::clone(cloner));
+        }
         *locked(&self.taken) = Some(Taken {
             projects: app.wants(),
             folders: app.wants(),
             shells: app.wants(),
+            clones: app.wants(),
         });
     }
 }
@@ -237,6 +243,7 @@ pub struct Server {
     pub projects: Arc<Projects>,
     pub folders: Arc<dyn ProjectFolders>,
     pub shells: Arc<dyn ProjectShells>,
+    pub clones: Arc<dyn ProjectClones>,
 }
 
 fn git(cwd: &Path, home: &Path, argv: &[&str]) -> Result<()> {
@@ -295,6 +302,19 @@ pub fn recorded() -> Result<Value> {
 impl Server {
     /// Started in `{root}/<cwd>`.
     pub async fn new(cwd: &str, auto_bootstrap: bool) -> Result<Self> {
+        Self::assembled(cwd, auto_bootstrap, None).await
+    }
+
+    /// One whose repositories are cloned by `cloner`.
+    pub async fn cloning(cloner: Arc<dyn RepositoryCloner>) -> Result<Self> {
+        Self::assembled("a", false, Some(cloner)).await
+    }
+
+    async fn assembled(
+        cwd: &str,
+        auto_bootstrap: bool,
+        cloner: Option<Arc<dyn RepositoryCloner>>,
+    ) -> Result<Self> {
         let directory = tempfile::tempdir()?;
         let base = directory.path().canonicalize()?;
         let root = base.join("root");
@@ -330,6 +350,7 @@ impl Server {
             },
             settings: Arc::clone(&settings),
             threads: Arc::clone(&threads),
+            cloner,
             taken: Mutex::default(),
         };
         let app = assemble(&[&around, &ProjectsFeature]).map_err(|error| anyhow!("{error}"))?;
@@ -348,6 +369,7 @@ impl Server {
             projects: Arc::clone(taken.projects.get().ok_or_else(provided)?),
             folders: Arc::clone(taken.folders.get().ok_or_else(provided)?),
             shells: Arc::clone(taken.shells.get().ok_or_else(provided)?),
+            clones: Arc::clone(taken.clones.get().ok_or_else(provided)?),
         })
     }
 
