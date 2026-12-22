@@ -1061,3 +1061,23 @@ pub trait ProjectFavicons: Send + Sync {
     /// repointed after the URL was issued.
     async fn file(&self, source: &FaviconSource) -> Option<PathBuf>;
 }
+
+/// A new thread and its first message, started by the server itself for a
+/// scheduled task: `ThreadLaunchService.launch` with the fields only the
+/// server sets.
+#[derive(Debug, Clone)]
+pub struct ServerLaunch {
+    pub input: talia_contracts::OrchestrationV2ThreadLaunchInput,
+    /// Who the thread and its message are from.
+    pub created_by: talia_contracts::OrchestrationV2Actor,
+    pub scheduled_task_id: String,
+}
+
+/// `talia-launch`.
+#[async_trait]
+pub trait ServerLaunches: Send + Sync {
+    /// The thread that was made or taken. The error is the short reason a
+    /// run's history keeps. Once called, the launch ends even if the future
+    /// is dropped.
+    async fn launch_for_server(&self, launch: ServerLaunch) -> Result<ThreadId, String>;
+}
