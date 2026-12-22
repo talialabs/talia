@@ -551,13 +551,24 @@ impl DeviceService {
 
     /// Closes every session of a thread that is being cleaned up.
     pub async fn close_thread(&self, thread_id: &str) -> Result<(), DeviceError> {
-        self.close(CloseInput {
-            host_id: None,
-            thread_id: thread_id.to_owned(),
-            device_id: None,
-            shutdown: None,
-        })
-        .await
+        // One close per session, so that a host which is reconnecting does not
+        // keep the claims on the other hosts.
+        let sessions = self.state().sessions;
+        let mut failed = None;
+        for session in sessions.iter().filter(|s| s.thread_id == thread_id) {
+            let closed = self
+                .close(CloseInput {
+                    host_id: Some(session.host_id.clone()),
+                    thread_id: thread_id.to_owned(),
+                    device_id: Some(session.device_id.clone()),
+                    shutdown: None,
+                })
+                .await;
+            if let Err(error) = closed {
+                failed.get_or_insert(error);
+            }
+        }
+        failed.map_or(Ok(()), Err)
     }
 
     /// `device.shutdown`.
