@@ -22,6 +22,7 @@ mod effect;
 mod env;
 mod error;
 mod handoffs;
+mod launches;
 mod lock;
 mod moves;
 mod outbox;
@@ -41,6 +42,7 @@ pub use effect::{
 pub use env::Env;
 pub use error::{Cause, DispatchError, cause};
 pub use handoffs::*;
+pub use launches::*;
 pub use lock::{KeyedLocks, ThreadGuard};
 pub use moves::{PendingUploads, ThreadImport, ThreadMoves};
 pub use outbox::{ClaimedEffect, Outbox};

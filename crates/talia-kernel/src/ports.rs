@@ -14,7 +14,7 @@ use talia_app::ClientSession;
 pub use talia_contracts::ServerProvidersItem as ProviderSnapshot;
 use talia_contracts::{
     OrchestrationV2CommandMessageDispatch, OrchestrationV2RemoteTaskChild,
-    OrchestrationV2ThreadHistoryOrigin, Project,
+    OrchestrationV2ThreadHistoryOrigin, Project, RepositoryIdentity,
 };
 use talia_model::*;
 use talia_provider::{
@@ -27,6 +27,7 @@ use tokio_util::sync::CancellationToken;
 use crate::decide::Decide;
 use crate::effect::EffectError;
 use crate::error::{Cause, DispatchError, cause};
+use crate::launches::{Credentials, InstanceUsage};
 use crate::lock::ThreadGuard;
 
 /// Applies events to records in memory by the same rules as the stored
@@ -126,6 +127,21 @@ pub fn native_history_pending(
     has_run: bool,
 ) -> bool {
     origin != Some(OrchestrationV2ThreadHistoryOrigin::V1Import) && !has_run
+}
+
+/// What `subscribeServerLifecycle` tells every client about the server
+/// (`ServerLifecycleEvents`). The latest of each type stays. `talia-config`.
+pub trait LifecycleNotices: Send + Sync {
+    fn publish_notice(&self, kind: &str, payload: Value);
+}
+
+/// A thread that was stored in T3 Code's old format gets its transcript before
+/// something reads or changes it (`ensureLegacyTranscript`,
+/// `ThreadManagementService.ts:758-796`). Most threads have nothing left.
+/// `talia-import`.
+#[async_trait]
+pub trait LegacyTranscripts: Send + Sync {
+    async fn ensure_transcript(&self, thread_id: &ThreadId) -> Result<(), Cause>;
 }
 
 /// Holds back clients' commands until startup has repaired what the last
@@ -264,6 +280,20 @@ pub trait ProjectFolders: Send + Sync {
     async fn repository_key(&self, _folder: &str) -> Option<String> {
         None
     }
+    /// A run may have added a project's first remote (`git remote add`,
+    /// `gh repo create`): looks again for a project that had none, and tells the
+    /// clients if there is one now (`refreshMissingRepositoryIdentity`).
+    async fn find_repository(&self, _project_id: &ProjectId) {}
+}
+
+/// What the logins of the forges' tools say of a remote that its URL does not
+/// (`refineRepositoryIdentity`, `server.ts:487-507`). `talia-pull-requests`.
+#[async_trait]
+pub trait ForgeLogins: Send + Sync {
+    /// The identity with the forge a login confirms for its host, and with the
+    /// address of its web pages where that is not the remote's host. As it came
+    /// where no login says anything.
+    async fn refine(&self, identity: RepositoryIdentity) -> RepositoryIdentity;
 }
 
 /// The thread's mode is above what the organisation allows
@@ -382,6 +412,26 @@ pub trait ProviderSnapshots: Send + Sync {
     ) -> Vec<ProviderSnapshot> {
         self.current()
     }
+    /// [`ProviderSnapshots::refresh_folder`] that asks again, after dropping
+    /// what the other instances know of the folder (`fresh`).
+    async fn rescan_folder(
+        &self,
+        instance: &ProviderInstanceId,
+        cwd: &str,
+    ) -> Vec<ProviderSnapshot> {
+        self.refresh_folder(instance, cwd).await
+    }
+    /// The same list with what the limits are known from.
+    fn usage(&self) -> Vec<InstanceUsage> {
+        self.current()
+            .into_iter()
+            .map(InstanceUsage::whole)
+            .collect()
+    }
+    /// Tells each time the list may have changed. The default never does.
+    fn changes(&self) -> BoxStream<'static, ()> {
+        Box::pin(futures_util::stream::pending())
+    }
 }
 
 /// The text of the documents among a message's files, made before the agent
@@ -410,6 +460,11 @@ pub trait SignInGate: Send + Sync {
         _sent_by_person: bool,
     ) -> BoxFuture<'a, Result<bool, String>> {
         Box::pin(async { Ok(false) })
+    }
+
+    /// `credentialBinding`: `None` for an instance that has no sign-in here.
+    fn credentials(&self, _instance: &ProviderInstanceId) -> Option<Credentials> {
+        None
     }
 }
 
@@ -722,6 +777,8 @@ pub enum WorktreePlace {
     OffLimits(String),
     /// Its real path, the same for every name of the folder.
     Ours(PathBuf),
+    /// The same for the folder of a thread without a project, which no git knows.
+    Scratch(PathBuf),
 }
 
 /// Asked again right before the removal; an answer is why the worktree stays.
@@ -732,7 +789,8 @@ pub struct UnneededWorktree {
     pub path: String,
     /// The project's folder, whose repository the worktree belongs to.
     pub project_root: String,
-    /// The branch the threads are on. The worktree stays on any other.
+    /// The branch the threads are on. The worktree stays on any other. Empty for
+    /// [`WorktreePlace::Scratch`].
     pub branch: String,
     /// The threads that may have this worktree. It stays if another one does.
     pub threads: Vec<ThreadId>,
@@ -740,6 +798,8 @@ pub struct UnneededWorktree {
     pub keep_ignored_files: bool,
     /// `None` when it is due whatever its commits are.
     pub only_if: Option<ShippedRule>,
+    /// Everything is looked at and nothing removed.
+    pub dry_run: bool,
     pub kept_since: KeptSince,
 }
 
@@ -763,6 +823,10 @@ pub enum WorktreeRemoval {
     Removed {
         bytes: Option<u64>,
         /// Which of `only_if` held.
+        shipped: Option<String>,
+    },
+    /// What a dry run says of one that would be removed.
+    WouldRemove {
         shipped: Option<String>,
     },
 }
@@ -965,6 +1029,19 @@ pub trait DelegationHooks: Send + Sync {
         cx: &mut Decide<'_>,
         command: &Command,
     ) -> Result<(), DispatchError>;
+    /// Part of the decision that deletes the queued wake for `run`'s tasks,
+    /// which carried `carried`: an answer one of them shares with another task of
+    /// a linked environment moves on to that one. Returns the tasks of `run`
+    /// that wait for an answer now.
+    async fn wake_deleted(
+        &self,
+        _cx: &mut Decide<'_>,
+        _run: &RunId,
+        _tasks: &[Subagent],
+        _carried: &[NodeId],
+    ) -> Result<Vec<NodeId>, DispatchError> {
+        Ok(Vec::new())
+    }
     /// Part of the decision that sends `message` to `cx.lock()`'s thread, after
     /// its events. When it gives a delegated child new work after its result, the
     /// parent gets a task for it (`recordSubagentFollowup`,
@@ -1846,6 +1923,16 @@ pub struct RunningShell {
     pub pid: u32,
 }
 
+/// The local servers that agents started (`PortDiscovery` of
+/// `preview/PortScanner.ts`). Always `wants`: without it no thread has one.
+/// `talia-telemetry`.
+#[async_trait]
+pub trait AgentServers: Send + Sync {
+    /// Whether an agent of one of these threads started a server that listens
+    /// on a port of this machine now (`hasAgentServerForThreads`).
+    async fn listening(&self, threads: &[ThreadId]) -> bool;
+}
+
 /// Runs the settle script of a project (`ProjectSetupScriptRunner.ts`, trigger
 /// `settle`). Always `wants`: without it none runs. `talia-vcs`.
 #[async_trait]
@@ -2265,6 +2352,17 @@ pub trait ServerLaunches: Send + Sync {
     /// run's history keeps. Once called, the launch ends even if the future
     /// is dropped.
     async fn launch_for_server(&self, launch: ServerLaunch) -> Result<ThreadId, String>;
+
+    /// A thread the server makes on its own, as the first start in a folder
+    /// does: from the system, with no scheduled task behind it, and with a
+    /// title that the first message may replace.
+    async fn launch_for_system(
+        &self,
+        input: talia_contracts::OrchestrationV2ThreadLaunchInput,
+    ) -> Result<ThreadId, String> {
+        let _ = input;
+        Err("This server launches no threads of its own.".to_owned())
+    }
 
     /// The launch of `t3_thread_launch` (`ThreadMessageIntake.launchThread`
     /// with `createdBy: agent`). Answers the encoded

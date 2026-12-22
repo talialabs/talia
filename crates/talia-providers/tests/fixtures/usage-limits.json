@@ -1,5 +1,879 @@
 [
  {
+  "name": "windows of Codex, some reported together",
+  "steps": [
+   {
+    "windows": [
+     {
+      "id": "primary",
+      "kind": "other",
+      "label": "primary",
+      "usedPercent": 1
+     },
+     {
+      "id": "individual",
+      "kind": "other",
+      "label": "individual",
+      "usedPercent": 2
+     }
+    ],
+    "at": "2026-12-22T10:01:00.000Z",
+    "shown": {
+     "checkedAt": "2026-12-22T10:01:00.000Z",
+     "windows": [
+      {
+       "id": "individual",
+       "kind": "other",
+       "label": "individual",
+       "usedPercent": 2
+      },
+      {
+       "id": "primary",
+       "kind": "other",
+       "label": "primary",
+       "usedPercent": 1
+      }
+     ],
+     "unavailable": {
+      "reason": "probeFailed"
+     }
+    },
+    "readings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:01:00.000Z",
+       "windows": [
+        {
+         "id": "individual",
+         "kind": "other",
+         "label": "individual",
+         "usedPercent": 2
+        },
+        {
+         "id": "primary",
+         "kind": "other",
+         "label": "primary",
+         "usedPercent": 1
+        }
+       ]
+      },
+      "partial": true
+     }
+    ],
+    "codexReadings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:01:00.000Z",
+       "windows": [
+        {
+         "id": "primary",
+         "kind": "other",
+         "label": "primary",
+         "usedPercent": 1
+        }
+       ]
+      },
+      "partial": true
+     }
+    ]
+   },
+   {
+    "windows": [
+     {
+      "id": "secondary",
+      "kind": "other",
+      "label": "secondary",
+      "usedPercent": 3
+     },
+     {
+      "id": "individual",
+      "kind": "other",
+      "label": "individual",
+      "usedPercent": 4
+     }
+    ],
+    "at": "2026-12-22T10:02:00.000Z",
+    "shown": {
+     "checkedAt": "2026-12-22T10:02:00.000Z",
+     "windows": [
+      {
+       "id": "individual",
+       "kind": "other",
+       "label": "individual",
+       "usedPercent": 4
+      },
+      {
+       "id": "primary",
+       "kind": "other",
+       "label": "primary",
+       "usedPercent": 1
+      },
+      {
+       "id": "secondary",
+       "kind": "other",
+       "label": "secondary",
+       "usedPercent": 3
+      }
+     ],
+     "unavailable": {
+      "reason": "probeFailed"
+     }
+    },
+    "readings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:02:00.000Z",
+       "windows": [
+        {
+         "id": "individual",
+         "kind": "other",
+         "label": "individual",
+         "usedPercent": 4
+        },
+        {
+         "id": "secondary",
+         "kind": "other",
+         "label": "secondary",
+         "usedPercent": 3
+        }
+       ]
+      },
+      "partial": true
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:01:00.000Z",
+       "windows": [
+        {
+         "id": "primary",
+         "kind": "other",
+         "label": "primary",
+         "usedPercent": 1
+        }
+       ]
+      },
+      "partial": true
+     }
+    ],
+    "codexReadings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:01:00.000Z",
+       "windows": [
+        {
+         "id": "primary",
+         "kind": "other",
+         "label": "primary",
+         "usedPercent": 1
+        }
+       ]
+      },
+      "partial": true
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:02:00.000Z",
+       "windows": [
+        {
+         "id": "secondary",
+         "kind": "other",
+         "label": "secondary",
+         "usedPercent": 3
+        }
+       ]
+      },
+      "partial": true
+     }
+    ]
+   },
+   {
+    "probe": {
+     "rate_limits_available": true,
+     "rate_limits": {
+      "five_hour": {
+       "utilization": 10,
+       "resets_at": "2026-12-22T15:00:00+00:00"
+      },
+      "seven_day": {
+       "utilization": 20,
+       "resets_at": "2026-12-22T15:00:00+00:00"
+      },
+      "model_scoped": [
+       {
+        "display_name": "Fable",
+        "utilization": 3,
+        "resets_at": "2026-12-29T00:00:00Z"
+       }
+      ]
+     }
+    },
+    "at": "2026-12-22T10:00:00.000Z",
+    "shown": {
+     "checkedAt": "2026-12-22T10:02:00.000Z",
+     "windows": [
+      {
+       "id": "five_hour",
+       "kind": "session",
+       "label": "Session",
+       "windowDurationMins": 300,
+       "usedPercent": 10,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day",
+       "kind": "weekly",
+       "label": "Weekly",
+       "windowDurationMins": 10080,
+       "usedPercent": 20,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day_fable",
+       "kind": "weekly",
+       "label": "Fable",
+       "windowDurationMins": 10080,
+       "usedPercent": 3,
+       "resetsAt": "2026-12-29T00:00:00.000Z"
+      },
+      {
+       "id": "individual",
+       "kind": "other",
+       "label": "individual",
+       "usedPercent": 4
+      },
+      {
+       "id": "primary",
+       "kind": "other",
+       "label": "primary",
+       "usedPercent": 1
+      },
+      {
+       "id": "secondary",
+       "kind": "other",
+       "label": "secondary",
+       "usedPercent": 3
+      }
+     ]
+    },
+    "readings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:00:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:02:00.000Z",
+       "windows": [
+        {
+         "id": "individual",
+         "kind": "other",
+         "label": "individual",
+         "usedPercent": 4
+        },
+        {
+         "id": "secondary",
+         "kind": "other",
+         "label": "secondary",
+         "usedPercent": 3
+        }
+       ]
+      },
+      "partial": true
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:01:00.000Z",
+       "windows": [
+        {
+         "id": "primary",
+         "kind": "other",
+         "label": "primary",
+         "usedPercent": 1
+        }
+       ]
+      },
+      "partial": true
+     }
+    ],
+    "codexReadings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:00:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:01:00.000Z",
+       "windows": [
+        {
+         "id": "primary",
+         "kind": "other",
+         "label": "primary",
+         "usedPercent": 1
+        }
+       ]
+      },
+      "partial": true
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:02:00.000Z",
+       "windows": [
+        {
+         "id": "secondary",
+         "kind": "other",
+         "label": "secondary",
+         "usedPercent": 3
+        }
+       ]
+      },
+      "partial": true
+     }
+    ]
+   },
+   {
+    "windows": [
+     {
+      "id": "primary",
+      "kind": "other",
+      "label": "primary",
+      "usedPercent": 5
+     },
+     {
+      "id": "individual",
+      "kind": "other",
+      "label": "individual",
+      "usedPercent": 6
+     }
+    ],
+    "at": "2026-12-22T10:03:00.000Z",
+    "shown": {
+     "checkedAt": "2026-12-22T10:03:00.000Z",
+     "windows": [
+      {
+       "id": "five_hour",
+       "kind": "session",
+       "label": "Session",
+       "windowDurationMins": 300,
+       "usedPercent": 10,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day",
+       "kind": "weekly",
+       "label": "Weekly",
+       "windowDurationMins": 10080,
+       "usedPercent": 20,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day_fable",
+       "kind": "weekly",
+       "label": "Fable",
+       "windowDurationMins": 10080,
+       "usedPercent": 3,
+       "resetsAt": "2026-12-29T00:00:00.000Z"
+      },
+      {
+       "id": "individual",
+       "kind": "other",
+       "label": "individual",
+       "usedPercent": 6
+      },
+      {
+       "id": "primary",
+       "kind": "other",
+       "label": "primary",
+       "usedPercent": 5
+      },
+      {
+       "id": "secondary",
+       "kind": "other",
+       "label": "secondary",
+       "usedPercent": 3
+      }
+     ]
+    },
+    "readings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:00:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:03:00.000Z",
+       "windows": [
+        {
+         "id": "individual",
+         "kind": "other",
+         "label": "individual",
+         "usedPercent": 6
+        },
+        {
+         "id": "primary",
+         "kind": "other",
+         "label": "primary",
+         "usedPercent": 5
+        }
+       ]
+      },
+      "partial": true
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:02:00.000Z",
+       "windows": [
+        {
+         "id": "secondary",
+         "kind": "other",
+         "label": "secondary",
+         "usedPercent": 3
+        }
+       ]
+      },
+      "partial": true
+     }
+    ],
+    "codexReadings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:00:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:03:00.000Z",
+       "windows": [
+        {
+         "id": "primary",
+         "kind": "other",
+         "label": "primary",
+         "usedPercent": 5
+        }
+       ]
+      },
+      "partial": true
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:02:00.000Z",
+       "windows": [
+        {
+         "id": "secondary",
+         "kind": "other",
+         "label": "secondary",
+         "usedPercent": 3
+        }
+       ]
+      },
+      "partial": true
+     }
+    ]
+   },
+   {
+    "windows": [
+     {
+      "id": "secondary",
+      "kind": "other",
+      "label": "secondary",
+      "usedPercent": 5
+     }
+    ],
+    "at": "2026-12-22T10:03:00.000Z",
+    "shown": {
+     "checkedAt": "2026-12-22T10:03:00.000Z",
+     "windows": [
+      {
+       "id": "five_hour",
+       "kind": "session",
+       "label": "Session",
+       "windowDurationMins": 300,
+       "usedPercent": 10,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day",
+       "kind": "weekly",
+       "label": "Weekly",
+       "windowDurationMins": 10080,
+       "usedPercent": 20,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day_fable",
+       "kind": "weekly",
+       "label": "Fable",
+       "windowDurationMins": 10080,
+       "usedPercent": 3,
+       "resetsAt": "2026-12-29T00:00:00.000Z"
+      },
+      {
+       "id": "individual",
+       "kind": "other",
+       "label": "individual",
+       "usedPercent": 6
+      },
+      {
+       "id": "primary",
+       "kind": "other",
+       "label": "primary",
+       "usedPercent": 5
+      },
+      {
+       "id": "secondary",
+       "kind": "other",
+       "label": "secondary",
+       "usedPercent": 5
+      }
+     ]
+    },
+    "readings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:00:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:03:00.000Z",
+       "windows": [
+        {
+         "id": "individual",
+         "kind": "other",
+         "label": "individual",
+         "usedPercent": 6
+        },
+        {
+         "id": "primary",
+         "kind": "other",
+         "label": "primary",
+         "usedPercent": 5
+        },
+        {
+         "id": "secondary",
+         "kind": "other",
+         "label": "secondary",
+         "usedPercent": 5
+        }
+       ]
+      },
+      "partial": true
+     }
+    ],
+    "codexReadings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:00:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:03:00.000Z",
+       "windows": [
+        {
+         "id": "primary",
+         "kind": "other",
+         "label": "primary",
+         "usedPercent": 5
+        },
+        {
+         "id": "secondary",
+         "kind": "other",
+         "label": "secondary",
+         "usedPercent": 5
+        }
+       ]
+      },
+      "partial": true
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "name": "credits alone",
+  "steps": [
+   {
+    "windows": [
+     {
+      "id": "individual",
+      "kind": "other",
+      "label": "individual",
+      "usedPercent": 100
+     }
+    ],
+    "at": "2026-12-22T10:01:00.000Z",
+    "shown": {
+     "checkedAt": "2026-12-22T10:01:00.000Z",
+     "windows": [
+      {
+       "id": "individual",
+       "kind": "other",
+       "label": "individual",
+       "usedPercent": 100
+      }
+     ],
+     "unavailable": {
+      "reason": "probeFailed"
+     }
+    },
+    "readings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:01:00.000Z",
+       "windows": [
+        {
+         "id": "individual",
+         "kind": "other",
+         "label": "individual",
+         "usedPercent": 100
+        }
+       ]
+      },
+      "partial": true
+     }
+    ],
+    "codexReadings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:01:00.000Z",
+       "windows": [
+        {
+         "id": "individual",
+         "kind": "other",
+         "label": "individual",
+         "usedPercent": 100
+        }
+       ]
+      },
+      "partial": true
+     }
+    ]
+   },
+   {
+    "windows": [
+     {
+      "id": "individual",
+      "kind": "other",
+      "label": "individual",
+      "usedPercent": 100
+     }
+    ],
+    "at": "2026-12-22T10:02:00.000Z",
+    "shown": {
+     "checkedAt": "2026-12-22T10:01:00.000Z",
+     "windows": [
+      {
+       "id": "individual",
+       "kind": "other",
+       "label": "individual",
+       "usedPercent": 100
+      }
+     ],
+     "unavailable": {
+      "reason": "probeFailed"
+     }
+    },
+    "readings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:01:00.000Z",
+       "windows": [
+        {
+         "id": "individual",
+         "kind": "other",
+         "label": "individual",
+         "usedPercent": 100
+        }
+       ]
+      },
+      "partial": true
+     }
+    ],
+    "codexReadings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:01:00.000Z",
+       "windows": [
+        {
+         "id": "individual",
+         "kind": "other",
+         "label": "individual",
+         "usedPercent": 100
+        }
+       ]
+      },
+      "partial": true
+     }
+    ]
+   }
+  ]
+ },
+ {
   "name": "a turn moves what a check found",
   "steps": [
    {
@@ -52,7 +926,75 @@
        "resetsAt": "2026-12-29T00:00:00.000Z"
       }
      ]
-    }
+    },
+    "readings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:00:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     }
+    ],
+    "codexReadings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:00:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     }
+    ]
    },
    {
     "event": {
@@ -90,7 +1032,107 @@
        "resetsAt": "2026-12-29T00:00:00.000Z"
       }
      ]
-    }
+    },
+    "readings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:00:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:01:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 7.000000000000001,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     }
+    ],
+    "codexReadings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:00:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:01:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 7.000000000000001,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     }
+    ]
    },
    {
     "event": {
@@ -128,7 +1170,107 @@
        "resetsAt": "2026-12-29T00:00:00.000Z"
       }
      ]
-    }
+    },
+    "readings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:00:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:01:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 7.000000000000001,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     }
+    ],
+    "codexReadings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:00:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:01:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 7.000000000000001,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     }
+    ]
    },
    {
     "event": {
@@ -166,7 +1308,139 @@
        "resetsAt": "2026-12-29T00:00:00.000Z"
       }
      ]
-    }
+    },
+    "readings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:00:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:01:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 7.000000000000001,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:03:00.000Z",
+       "windows": [
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 50,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     }
+    ],
+    "codexReadings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:00:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:01:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 7.000000000000001,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:03:00.000Z",
+       "windows": [
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 50,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     }
+    ]
    },
    {
     "event": {
@@ -204,7 +1478,171 @@
        "resetsAt": "2026-12-29T00:00:00.000Z"
       }
      ]
-    }
+    },
+    "readings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:00:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:01:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 7.000000000000001,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:04:00.000Z",
+       "windows": [
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 100,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:03:00.000Z",
+       "windows": [
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 50,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     }
+    ],
+    "codexReadings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:00:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:01:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 7.000000000000001,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:04:00.000Z",
+       "windows": [
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 100,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:03:00.000Z",
+       "windows": [
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 50,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     }
+    ]
    },
    {
     "event": {
@@ -242,7 +1680,171 @@
        "resetsAt": "2026-12-29T00:00:00.000Z"
       }
      ]
-    }
+    },
+    "readings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:00:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:01:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 7.000000000000001,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:04:00.000Z",
+       "windows": [
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 100,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:03:00.000Z",
+       "windows": [
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 50,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     }
+    ],
+    "codexReadings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:00:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:01:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 7.000000000000001,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:04:00.000Z",
+       "windows": [
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 100,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:03:00.000Z",
+       "windows": [
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 50,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     }
+    ]
    },
    {
     "event": {
@@ -279,7 +1881,171 @@
        "resetsAt": "2026-12-29T00:00:00.000Z"
       }
      ]
-    }
+    },
+    "readings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:00:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:01:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 7.000000000000001,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:04:00.000Z",
+       "windows": [
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 100,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:03:00.000Z",
+       "windows": [
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 50,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     }
+    ],
+    "codexReadings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:00:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:01:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 7.000000000000001,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:04:00.000Z",
+       "windows": [
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 100,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:03:00.000Z",
+       "windows": [
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 50,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     }
+    ]
    }
   ]
  },
@@ -309,7 +2075,43 @@
      "unavailable": {
       "reason": "probeFailed"
      }
-    }
+    },
+    "readings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:01:00.000Z",
+       "windows": [
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 30,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     }
+    ],
+    "codexReadings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:01:00.000Z",
+       "windows": [
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 30,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     }
+    ]
    },
    {
     "event": {
@@ -334,7 +2136,43 @@
      "unavailable": {
       "reason": "probeFailed"
      }
-    }
+    },
+    "readings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:01:00.000Z",
+       "windows": [
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 30,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     }
+    ],
+    "codexReadings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:01:00.000Z",
+       "windows": [
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 30,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     }
+    ]
    },
    {
     "probe": {
@@ -386,7 +2224,107 @@
        "resetsAt": "2026-12-29T00:00:00.000Z"
       }
      ]
-    }
+    },
+    "readings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:00:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:01:00.000Z",
+       "windows": [
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 30,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     }
+    ],
+    "codexReadings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:00:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:01:00.000Z",
+       "windows": [
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 30,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     }
+    ]
    }
   ]
  },
@@ -416,7 +2354,43 @@
      "unavailable": {
       "reason": "probeFailed"
      }
-    }
+    },
+    "readings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:01:00.000Z",
+       "windows": [
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 30,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     }
+    ],
+    "codexReadings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:01:00.000Z",
+       "windows": [
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 30,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     }
+    ]
    },
    {
     "probe": {
@@ -468,7 +2442,75 @@
        "resetsAt": "2026-12-29T00:00:00.000Z"
       }
      ]
-    }
+    },
+    "readings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:02:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     }
+    ],
+    "codexReadings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:02:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     }
+    ]
    }
   ]
  },
@@ -525,7 +2567,75 @@
        "resetsAt": "2026-12-29T00:00:00.000Z"
       }
      ]
-    }
+    },
+    "readings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:00:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     }
+    ],
+    "codexReadings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:00:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     }
+    ]
    },
    {
     "event": {
@@ -563,7 +2673,107 @@
        "resetsAt": "2026-12-29T00:00:00.000Z"
       }
      ]
-    }
+    },
+    "readings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:00:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:03:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 50,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     }
+    ],
+    "codexReadings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:00:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:03:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 50,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     }
+    ]
    },
    {
     "event": {
@@ -601,7 +2811,139 @@
        "resetsAt": "2026-12-29T00:00:00.000Z"
       }
      ]
-    }
+    },
+    "readings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:00:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:03:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 50,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:05:00.000Z",
+       "windows": [
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 60,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     }
+    ],
+    "codexReadings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:00:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:03:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 50,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:05:00.000Z",
+       "windows": [
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 60,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     }
+    ]
    },
    {
     "probe": {
@@ -653,7 +2995,107 @@
        "resetsAt": "2026-12-29T00:00:00.000Z"
       }
      ]
-    }
+    },
+    "readings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:04:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:05:00.000Z",
+       "windows": [
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 60,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     }
+    ],
+    "codexReadings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:04:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:05:00.000Z",
+       "windows": [
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 60,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     }
+    ]
    },
    {
     "probe": {
@@ -705,7 +3147,107 @@
        "resetsAt": "2026-12-29T00:00:00.000Z"
       }
      ]
-    }
+    },
+    "readings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:04:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:05:00.000Z",
+       "windows": [
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 60,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     }
+    ],
+    "codexReadings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:04:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:05:00.000Z",
+       "windows": [
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 60,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     }
+    ]
    },
    {
     "probe": {
@@ -757,7 +3299,75 @@
        "resetsAt": "2026-12-29T00:00:00.000Z"
       }
      ]
-    }
+    },
+    "readings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:09:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     }
+    ],
+    "codexReadings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:09:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     }
+    ]
    }
   ]
  },
@@ -814,7 +3424,75 @@
        "resetsAt": "2026-12-29T00:00:00.000Z"
       }
      ]
-    }
+    },
+    "readings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:05:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     }
+    ],
+    "codexReadings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:05:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     }
+    ]
    },
    {
     "event": {
@@ -852,7 +3530,107 @@
        "resetsAt": "2026-12-29T00:00:00.000Z"
       }
      ]
-    }
+    },
+    "readings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:05:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:06:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 50,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     }
+    ],
+    "codexReadings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:05:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:06:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 50,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     }
+    ]
    },
    {
     "probe": {
@@ -904,7 +3682,107 @@
        "resetsAt": "2026-12-29T00:00:00.000Z"
       }
      ]
-    }
+    },
+    "readings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:05:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:06:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 50,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     }
+    ],
+    "codexReadings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:05:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:06:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 50,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     }
+    ]
    }
   ]
  },
@@ -961,7 +3839,75 @@
        "resetsAt": "2026-12-29T00:00:00.000Z"
       }
      ]
-    }
+    },
+    "readings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:00:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     }
+    ],
+    "codexReadings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:00:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     }
+    ]
    },
    {
     "failed": true,
@@ -994,7 +3940,75 @@
        "resetsAt": "2026-12-29T00:00:00.000Z"
       }
      ]
-    }
+    },
+    "readings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:00:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     }
+    ],
+    "codexReadings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:00:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     }
+    ]
    },
    {
     "event": {
@@ -1032,7 +4046,107 @@
        "resetsAt": "2026-12-29T00:00:00.000Z"
       }
      ]
-    }
+    },
+    "readings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:00:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:02:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 90,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     }
+    ],
+    "codexReadings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:00:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:02:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 90,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     }
+    ]
    },
    {
     "failed": true,
@@ -1065,7 +4179,107 @@
        "resetsAt": "2026-12-29T00:00:00.000Z"
       }
      ]
-    }
+    },
+    "readings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:00:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:02:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 90,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     }
+    ],
+    "codexReadings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:00:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:02:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 90,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     }
+    ]
    },
    {
     "probe": {
@@ -1097,7 +4311,45 @@
       }
      ],
      "zeroSpendCap": true
-    }
+    },
+    "readings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:04:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ],
+       "zeroSpendCap": true
+      },
+      "partial": false
+     }
+    ],
+    "codexReadings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:04:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ],
+       "zeroSpendCap": true
+      },
+      "partial": false
+     }
+    ]
    },
    {
     "failed": true,
@@ -1115,7 +4367,45 @@
       }
      ],
      "zeroSpendCap": true
-    }
+    },
+    "readings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:04:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ],
+       "zeroSpendCap": true
+      },
+      "partial": false
+     }
+    ],
+    "codexReadings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:04:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ],
+       "zeroSpendCap": true
+      },
+      "partial": false
+     }
+    ]
    }
   ]
  },
@@ -1134,7 +4424,31 @@
      "unavailable": {
       "reason": "unsupported"
      }
-    }
+    },
+    "readings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:00:00.000Z",
+       "windows": [],
+       "unavailable": {
+        "reason": "unsupported"
+       }
+      },
+      "partial": false
+     }
+    ],
+    "codexReadings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:00:00.000Z",
+       "windows": [],
+       "unavailable": {
+        "reason": "unsupported"
+       }
+      },
+      "partial": false
+     }
+    ]
    },
    {
     "event": {
@@ -1150,7 +4464,31 @@
      "unavailable": {
       "reason": "unsupported"
      }
-    }
+    },
+    "readings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:00:00.000Z",
+       "windows": [],
+       "unavailable": {
+        "reason": "unsupported"
+       }
+      },
+      "partial": false
+     }
+    ],
+    "codexReadings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:00:00.000Z",
+       "windows": [],
+       "unavailable": {
+        "reason": "unsupported"
+       }
+      },
+      "partial": false
+     }
+    ]
    },
    {
     "failed": true,
@@ -1161,7 +4499,31 @@
      "unavailable": {
       "reason": "probeFailed"
      }
-    }
+    },
+    "readings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:02:00.000Z",
+       "windows": [],
+       "unavailable": {
+        "reason": "probeFailed"
+       }
+      },
+      "partial": false
+     }
+    ],
+    "codexReadings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:02:00.000Z",
+       "windows": [],
+       "unavailable": {
+        "reason": "probeFailed"
+       }
+      },
+      "partial": false
+     }
+    ]
    },
    {
     "probe": {
@@ -1213,7 +4575,75 @@
        "resetsAt": "2026-12-29T00:00:00.000Z"
       }
      ]
-    }
+    },
+    "readings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:03:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     }
+    ],
+    "codexReadings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:03:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     }
+    ]
    }
   ]
  },
@@ -1229,7 +4659,31 @@
      "unavailable": {
       "reason": "probeFailed"
      }
-    }
+    },
+    "readings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:00:00.000Z",
+       "windows": [],
+       "unavailable": {
+        "reason": "probeFailed"
+       }
+      },
+      "partial": false
+     }
+    ],
+    "codexReadings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:00:00.000Z",
+       "windows": [],
+       "unavailable": {
+        "reason": "probeFailed"
+       }
+      },
+      "partial": false
+     }
+    ]
    },
    {
     "event": {
@@ -1254,7 +4708,63 @@
      "unavailable": {
       "reason": "probeFailed"
      }
-    }
+    },
+    "readings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:00:00.000Z",
+       "windows": [],
+       "unavailable": {
+        "reason": "probeFailed"
+       }
+      },
+      "partial": false
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:01:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 50,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     }
+    ],
+    "codexReadings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:00:00.000Z",
+       "windows": [],
+       "unavailable": {
+        "reason": "probeFailed"
+       }
+      },
+      "partial": false
+     },
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:01:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 50,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ]
+      },
+      "partial": true
+     }
+    ]
    },
    {
     "probe": {
@@ -1306,7 +4816,75 @@
        "resetsAt": "2026-12-29T00:00:00.000Z"
       }
      ]
-    }
+    },
+    "readings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:02:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     }
+    ],
+    "codexReadings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:02:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     }
+    ]
    }
   ]
  },
@@ -1322,7 +4900,31 @@
      "unavailable": {
       "reason": "probeFailed"
      }
-    }
+    },
+    "readings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:00:00.000Z",
+       "windows": [],
+       "unavailable": {
+        "reason": "probeFailed"
+       }
+      },
+      "partial": false
+     }
+    ],
+    "codexReadings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:00:00.000Z",
+       "windows": [],
+       "unavailable": {
+        "reason": "probeFailed"
+       }
+      },
+      "partial": false
+     }
+    ]
    },
    {
     "probe": {
@@ -1374,7 +4976,75 @@
        "resetsAt": "2026-12-29T00:00:00.000Z"
       }
      ]
-    }
+    },
+    "readings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:01:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     }
+    ],
+    "codexReadings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:01:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     }
+    ]
    },
    {
     "probe": {
@@ -1410,7 +5080,75 @@
        "resetsAt": "2026-12-29T00:00:00.000Z"
       }
      ]
-    }
+    },
+    "readings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:01:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     }
+    ],
+    "codexReadings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:01:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day",
+         "kind": "weekly",
+         "label": "Weekly",
+         "windowDurationMins": 10080,
+         "usedPercent": 20,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        },
+        {
+         "id": "seven_day_fable",
+         "kind": "weekly",
+         "label": "Fable",
+         "windowDurationMins": 10080,
+         "usedPercent": 3,
+         "resetsAt": "2026-12-29T00:00:00.000Z"
+        }
+       ]
+      },
+      "partial": false
+     }
+    ]
    },
    {
     "probe": {
@@ -1442,7 +5180,45 @@
       }
      ],
      "zeroSpendCap": true
-    }
+    },
+    "readings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:03:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ],
+       "zeroSpendCap": true
+      },
+      "partial": false
+     }
+    ],
+    "codexReadings": [
+     {
+      "limits": {
+       "checkedAt": "2026-12-22T10:03:00.000Z",
+       "windows": [
+        {
+         "id": "five_hour",
+         "kind": "session",
+         "label": "Session",
+         "windowDurationMins": 300,
+         "usedPercent": 10,
+         "resetsAt": "2026-12-22T15:00:00.000Z"
+        }
+       ],
+       "zeroSpendCap": true
+      },
+      "partial": false
+     }
+    ]
    }
   ]
  }

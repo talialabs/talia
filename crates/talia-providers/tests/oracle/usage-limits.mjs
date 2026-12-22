@@ -33,7 +33,25 @@ const probe = (response, minute) => ({ probe: response, at: at(minute) });
 const failed = (minute) => ({ failed: true, at: at(minute) });
 const turn = (info, minute) => ({ event: info, at: at(minute) });
 
+const codex = (used, minute) => ({
+  windows: Object.entries(used).map(([id, usedPercent]) => ({
+    id,
+    kind: "other",
+    label: id,
+    usedPercent,
+  })),
+  at: at(minute),
+});
+
 const cases = {
+  "windows of Codex, some reported together": [
+    codex({ primary: 1, individual: 2 }, 1),
+    codex({ secondary: 3, individual: 4 }, 2),
+    probe(full, 0),
+    codex({ primary: 5, individual: 6 }, 3),
+    codex({ secondary: 5 }, 3),
+  ],
+  "credits alone": [codex({ individual: 100 }, 1), codex({ individual: 100 }, 2)],
   "a turn moves what a check found": [
     probe(full, 0),
     turn(event("five_hour", 0.07), 1),
@@ -93,7 +111,13 @@ const recorded = Object.entries(cases).map(([name, steps]) => {
   return {
     name,
     steps: steps.map((step) => {
-      if (step.event) {
+      if (step.windows) {
+        published = core.applyUsageLimitsUpdate({
+          previous: published,
+          update: { windows: step.windows },
+          checkedAt: step.at,
+        });
+      } else if (step.event) {
         const update = claude.claudeRateLimitEventToUpdate(step.event, names);
         if (update)
           published = core.applyUsageLimitsUpdate({ previous: published, update, checkedAt: step.at });
@@ -108,7 +132,18 @@ const recorded = Object.entries(cases).map(([name, steps]) => {
         }
         published = core.resolveUsageLimitsAfterProbe({ published, probed });
       }
-      return { ...step, shown: published ?? null };
+      // Both drivers, as only Codex leaves windows out.
+      const reports = (driver) =>
+        core
+          .usageReports({ driver, usageLimits: published })
+          .filter(({ usageLimits }) => usageLimits)
+          .map(({ usageLimits, partial }) => ({ limits: usageLimits, partial: partial === true }));
+      return {
+        ...step,
+        shown: published ?? null,
+        readings: reports("claudeAgent"),
+        codexReadings: reports("codex"),
+      };
     }),
   };
 });

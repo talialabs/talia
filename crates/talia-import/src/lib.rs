@@ -7,6 +7,7 @@
 
 mod error;
 mod files;
+mod legacy;
 mod park;
 mod report;
 mod settings;
@@ -23,6 +24,7 @@ use talia_kernel::Env;
 use talia_store::{HEAD, StateDir, Store};
 
 pub use error::{Error, Result};
+pub use legacy::{Converted, Error as LegacyError, LegacyImporter};
 pub use park::Stopped;
 pub use report::Report;
 pub use shared::ImportFeature;
