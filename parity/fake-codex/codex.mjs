@@ -1,0 +1,520 @@
+// A scripted `codex`: enough of `codex app-server` that a server built for the
+// real one runs turns against it. What it does is chosen by words in the prompt:
+//
+//   PARITY RUN      a comment, a command with output, a final answer
+//   PARITY ITEMS    reasoning, a file change, a web search, a list of steps, an MCP call
+//   PARITY PLAN     a proposed plan
+//   PARITY HOLD     a comment, a command that goes on, then nothing until it is interrupted
+//   PARITY STEER    waits for a steer and answers with it
+//   PARITY ASK      asks whether a command may run, and says what the answer was
+//   PARITY QUESTION asks the user a question, and says what the answer was
+//   PARITY FAIL     the turn fails
+//   anything else   one final answer
+//
+// Threads are kept in CODEX_HOME so that they can be resumed. Each request the
+// server makes is written to PARITY_CODEX_LOG.
+import { randomUUID } from "node:crypto";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+
+const VERSION = "0.177.0";
+const args = process.argv.slice(2);
+if (args.includes("--version")) {
+  console.log(`codex-cli ${VERSION}`);
+  process.exit(0);
+}
+if (!args.includes("app-server")) {
+  console.error(`the scripted codex has no command ${args.join(" ")}`);
+  process.exit(2);
+}
+
+const LOG = process.env.PARITY_CODEX_LOG;
+const home = process.env.CODEX_HOME || join(homedir(), ".codex");
+const store = join(home, "parity-threads.json");
+const log = (entry) => LOG && appendFileSync(LOG, `${JSON.stringify({ pid: process.pid, ...entry })}\n`);
+log({ args });
+
+const send = (message) => process.stdout.write(`${JSON.stringify(message)}\n`);
+const notify = (method, params) => send({ method, params, emittedAtMs: Date.now() });
+const seconds = () => Math.floor(Date.now() / 1000);
+
+const readThreads = () => (existsSync(store) ? JSON.parse(readFileSync(store, "utf8")) : {});
+function writeThread(id, thread) {
+  mkdirSync(home, { recursive: true });
+  writeFileSync(store, JSON.stringify({ ...readThreads(), [id]: thread }));
+}
+
+let serverRequests = 0;
+const awaited = new Map();
+function ask(method, params) {
+  const id = `ask-${++serverRequests}`;
+  send({ id, method, params });
+  return new Promise((resolve) => awaited.set(id, resolve));
+}
+
+/** Turns that run, by thread. */
+const running = new Map();
+
+function threadRecord({ id, cwd, createdAt }) {
+  return {
+    id,
+    environments: [{ environmentId: "local", cwd, runtimeWorkspaceRoots: [cwd] }],
+    extra: null,
+    sessionId: id,
+    forkedFromId: null,
+    parentThreadId: null,
+    preview: "",
+    ephemeral: false,
+    section: null,
+    sectionEnteredAt: null,
+    projectId: null,
+    historyMode: "paginated",
+    modelProvider: "openai",
+    model: "gpt-parity",
+    reasoningEffort: null,
+    createdAt,
+    updatedAt: createdAt,
+    recencyAt: createdAt,
+    status: { type: "idle" },
+    path: join(home, "sessions", `rollout-${id}.jsonl`),
+    cwd,
+    cliVersion: VERSION,
+    originator: "T3 Code",
+    source: "vscode",
+    canAcceptDirectInput: true,
+    threadSource: null,
+    agentNickname: null,
+    agentRole: null,
+    gitInfo: null,
+    name: null,
+    daybreakEnabled: null,
+    turns: [],
+  };
+}
+
+function loaded(thread, params) {
+  return {
+    thread: threadRecord(thread),
+    model: params.model ?? "gpt-parity",
+    modelProvider: "openai",
+    serviceTier: null,
+    disabledPluginIds: [],
+    cwd: thread.cwd,
+    runtimeWorkspaceRoots: [thread.cwd],
+    instructionSources: [],
+    approvalPolicy: "on-request",
+    approvalsReviewer: "user",
+    sandbox: {
+      type: "workspaceWrite",
+      writableRoots: [],
+      networkAccess: false,
+      excludeTmpdirEnvVar: false,
+      excludeSlashTmp: false,
+    },
+    activePermissionProfile: { id: ":workspace", extends: null },
+    reasoningEffort: null,
+    multiAgentMode: "explicitRequestOnly",
+  };
+}
+
+const effort = (reasoningEffort) => ({ reasoningEffort, description: `${reasoningEffort} effort` });
+const MODELS = [
+  {
+    id: "gpt-parity",
+    model: "gpt-parity",
+    displayName: "GPT Parity",
+    description: "The scripted model",
+    hidden: false,
+    isDefault: true,
+    defaultReasoningEffort: "medium",
+    supportedReasoningEfforts: [effort("low"), effort("medium"), effort("high")],
+    inputModalities: ["text", "image"],
+    serviceTiers: [{ id: "priority", name: "Fast", description: "1.5x speed" }],
+  },
+  {
+    id: "gpt-parity-mini",
+    model: "gpt-parity-mini",
+    displayName: "GPT Parity Mini",
+    description: "The small scripted model",
+    hidden: false,
+    isDefault: false,
+    defaultReasoningEffort: "low",
+    supportedReasoningEfforts: [effort("low")],
+  },
+];
+
+class Interrupted extends Error {}
+
+class Turn {
+  constructor(threadId, params) {
+    this.threadId = threadId;
+    this.id = randomUUID();
+    this.params = params;
+    this.startedAt = seconds();
+    this.answers = [];
+    this.steers = [];
+    this.processes = new Map();
+    this.stopped = new Promise((_, reject) => (this.stop = () => reject(new Interrupted())));
+    this.stopped.catch(() => {});
+    this.steered = new Promise((resolve) => (this.steer = resolve));
+  }
+
+  record(status, more = {}) {
+    return {
+      id: this.id,
+      items: [],
+      itemsView: "notLoaded",
+      status,
+      error: null,
+      startedAt: this.startedAt,
+      completedAt: null,
+      durationMs: null,
+      ...more,
+    };
+  }
+
+  notify(method, params) {
+    notify(method, { threadId: this.threadId, turnId: this.id, ...params });
+  }
+
+  started(item) {
+    this.notify("item/started", { item, startedAtMs: Date.now() });
+  }
+
+  completed(item) {
+    this.notify("item/completed", { item, completedAtMs: Date.now() });
+  }
+
+  whole(item) {
+    this.started(item);
+    this.completed(item);
+  }
+
+  user(input, clientId = null) {
+    const content = input.map((it) => (it.type === "text" ? { ...it, text_elements: [] } : it));
+    this.whole({ type: "userMessage", id: randomUUID(), clientId, content });
+  }
+
+  say(text, phase) {
+    const item = { type: "agentMessage", id: randomUUID(), text: "", phase, memoryCitation: null, delivery: null, questions: null };
+    this.started(item);
+    for (const delta of text.split(/(?<= )/u)) this.notify("item/agentMessage/delta", { itemId: item.id, delta });
+    const done = { ...item, text };
+    this.completed(done);
+    if (phase === "final_answer") this.answers.push(done);
+  }
+
+  command(command) {
+    const item = {
+      type: "commandExecution",
+      id: randomUUID(),
+      pluginId: null,
+      scriptPath: null,
+      command: `/bin/bash -lc '${command}'`,
+      cwd: this.params.cwd ?? process.cwd(),
+      processId: String(40_000 + ++serverRequests),
+      source: "unifiedExecStartup",
+      status: "inProgress",
+      commandActions: [{ type: "unknown", command }],
+      aggregatedOutput: null,
+      exitCode: null,
+      durationMs: null,
+    };
+    this.started(item);
+    this.processes.set(item.processId, item);
+    return item;
+  }
+
+  ran(item, output, exitCode = 0) {
+    this.processes.delete(item.processId);
+    this.completed({
+      ...item,
+      status: exitCode === 0 ? "completed" : "failed",
+      aggregatedOutput: output,
+      exitCode,
+      durationMs: 5,
+    });
+  }
+
+  async play() {
+    const { input } = this.params;
+    notify("thread/status/changed", { threadId: this.threadId, status: { type: "active", activeFlags: [] } });
+    notify("turn/started", { threadId: this.threadId, turn: this.record("inProgress") });
+    if (input.length > 0) this.user(input, this.params.clientUserMessageId ?? null);
+    const text = input.find((it) => it.type === "text")?.text ?? "";
+    const does = (word) => text.includes(`PARITY ${word}`);
+    if (does("RUN")) {
+      this.say("I'll print a line.", "commentary");
+      const item = this.command("printf parity");
+      this.notify("item/commandExecution/outputDelta", { itemId: item.id, delta: "parity" });
+      this.ran(item, "parity");
+      this.say("The command printed parity.", "final_answer");
+    } else if (does("ITEMS")) {
+      this.items();
+    } else if (does("PLAN")) {
+      const id = `${this.id}-plan`;
+      const plan = "1. Read the code.\n2. Change it.\n";
+      this.started({ type: "plan", id, text: "" });
+      this.notify("item/plan/delta", { itemId: id, delta: plan });
+      this.completed({ type: "plan", id, text: plan });
+    } else if (does("HOLD")) {
+      this.say("Holding until interrupted.", "commentary");
+      this.command("sleep 600");
+      await this.stopped;
+    } else if (does("STEER")) {
+      this.say("Waiting for more.", "commentary");
+      const steer = await Promise.race([this.steered, this.stopped]);
+      this.user(steer.input, steer.clientUserMessageId ?? null);
+      this.say(`You added: ${steer.input.find((it) => it.type === "text")?.text ?? ""}`, "final_answer");
+    } else if (does("ASK")) {
+      const item = this.command("touch asked");
+      const answer = await Promise.race([
+        ask("item/commandExecution/requestApproval", {
+          threadId: this.threadId,
+          turnId: this.id,
+          itemId: item.id,
+          startedAtMs: Date.now(),
+          reason: "It writes a file.",
+          command: "touch asked",
+          cwd: item.cwd,
+          commandActions: item.commandActions,
+        }),
+        this.stopped,
+      ]);
+      this.ran(item, "", String(answer.decision).startsWith("accept") ? 0 : 1);
+      this.say(`The answer was ${answer.decision}.`, "final_answer");
+    } else if (does("QUESTION")) {
+      const answer = await Promise.race([
+        ask("item/tool/requestUserInput", {
+          threadId: this.threadId,
+          turnId: this.id,
+          itemId: randomUUID(),
+          questions: [
+            {
+              id: "color",
+              header: "Color",
+              question: "Which color?",
+              options: [
+                { label: "Red", description: "Warm" },
+                { label: "Blue", description: "Cold" },
+              ],
+            },
+          ],
+        }),
+        this.stopped,
+      ]);
+      this.say(`You chose ${answer.answers.color?.answers.join(", ")}.`, "final_answer");
+    } else if (does("FAIL")) {
+      const error = { message: "The scripted model is out of order.", codexErrorInfo: "badRequest", additionalDetails: null };
+      this.notify("error", { error, willRetry: false });
+      this.end("failed", { error });
+      return;
+    } else {
+      const words = /PARITY (\w[^,.]*)/u.exec(text)?.[1] ?? "nothing";
+      this.say(`Parity says ${words}.`, "final_answer");
+    }
+    this.usage();
+    this.end("completed");
+  }
+
+  items() {
+    const thought = randomUUID();
+    this.started({ type: "reasoning", id: thought, summary: [], content: [] });
+    this.notify("item/reasoning/summaryPartAdded", { itemId: thought, summaryIndex: 0 });
+    this.notify("item/reasoning/summaryTextDelta", { itemId: thought, delta: "Thinking about parity", summaryIndex: 0 });
+    this.completed({ type: "reasoning", id: thought, summary: ["Thinking about parity"], content: [] });
+    this.notify("turn/plan/updated", {
+      explanation: null,
+      plan: [
+        { step: "Look around", status: "completed" },
+        { step: "Change a file", status: "inProgress" },
+        { step: "Check it", status: "pending" },
+      ],
+    });
+    const path = join(this.params.cwd ?? process.cwd(), "items.txt");
+    writeFileSync(path, "one\ntwo\n");
+    const change = {
+      type: "fileChange",
+      id: randomUUID(),
+      changes: [{ path, kind: { type: "add" }, diff: "one\ntwo\n" }],
+      status: "inProgress",
+    };
+    this.started(change);
+    this.completed({ ...change, status: "completed" });
+    const search = { type: "webSearch", id: randomUUID(), query: "", action: { type: "other" }, results: null };
+    this.started(search);
+    this.completed({
+      ...search,
+      query: "parity",
+      action: { type: "search", query: "parity", queries: null },
+      results: [
+        {
+          type: "text_result",
+          domain: "example.com",
+          ref_id: "turn0search0",
+          snippet: "Being equal",
+          title: "Parity",
+          url: "https://example.com/parity",
+        },
+      ],
+    });
+    const call = {
+      type: "mcpToolCall",
+      id: randomUUID(),
+      server: "notes",
+      tool: "read_note",
+      status: "inProgress",
+      arguments: { name: "parity" },
+      result: null,
+      error: null,
+      durationMs: null,
+    };
+    this.started(call);
+    this.completed({
+      ...call,
+      status: "completed",
+      result: { content: [{ type: "text", text: "The note says parity." }], structuredContent: null },
+      durationMs: 3,
+    });
+    this.notify("turn/plan/updated", {
+      explanation: null,
+      plan: [
+        { step: "Look around", status: "completed" },
+        { step: "Change a file", status: "completed" },
+        { step: "Check it", status: "completed" },
+      ],
+    });
+    this.say("Everything is done.", "final_answer");
+  }
+
+  usage() {
+    const count = {
+      totalTokens: 1200,
+      inputTokens: 1000,
+      cachedInputTokens: 400,
+      cacheWriteInputTokens: 0,
+      outputTokens: 200,
+      reasoningOutputTokens: 50,
+    };
+    this.notify("thread/tokenUsage/updated", {
+      tokenUsage: { total: count, last: count, modelContextWindow: 258_400 },
+    });
+  }
+
+  end(status, more = {}) {
+    running.delete(this.threadId);
+    notify("thread/status/changed", { threadId: this.threadId, status: { type: "idle" } });
+    notify("turn/completed", {
+      threadId: this.threadId,
+      turn: this.record(status, {
+        items: this.answers.slice(-1),
+        itemsView: "summary",
+        completedAt: seconds(),
+        durationMs: 10,
+        ...more,
+      }),
+    });
+  }
+}
+
+const refuse = (message, code = -32600) => {
+  throw Object.assign(new Error(message), { code });
+};
+
+/** Commands that go on after their turn, by thread. */
+const left = new Map();
+
+const METHODS = {
+  initialize: () => ({
+    userAgent: `T3 Code/${VERSION} (Linux; x86_64) unknown (T3 Code)`,
+    codexHome: home,
+    platformFamily: "unix",
+    platformOs: "linux",
+  }),
+  "account/read": () => ({ account: { type: "apiKey" }, requiresOpenaiAuth: true }),
+  "account/rateLimits/read": () => refuse("chatgpt authentication required to read rate limits"),
+  "model/list": () => ({ data: MODELS, nextCursor: null }),
+  "skills/list": ({ cwds }) => ({ data: (cwds ?? []).map((cwd) => ({ cwd, skills: [], errors: [] })) }),
+  "config/read": () => ({ config: {}, origins: {} }),
+  "configRequirements/read": () => ({ requirements: null }),
+  "thread/start": (params) => {
+    const thread = { id: randomUUID(), cwd: params.cwd ?? process.cwd(), createdAt: seconds() };
+    writeThread(thread.id, thread);
+    return loaded(thread, params);
+  },
+  "thread/resume": (params) => {
+    const thread = readThreads()[params.threadId];
+    if (!thread) refuse(`no rollout found for thread id ${params.threadId}`);
+    return { ...loaded(thread, params), initialTurnsPage: null };
+  },
+  "thread/name/set": ({ threadId, name }) => {
+    setImmediate(() => notify("thread/name/updated", { threadId, threadName: name }));
+    return {};
+  },
+  "thread/goal/get": () => ({ goal: null }),
+  "thread/unsubscribe": () => ({ status: "unsubscribed" }),
+  "thread/backgroundTerminals/list": ({ threadId }) => ({
+    data: [...(left.get(threadId) ?? [])].map(([processId, item]) => ({
+      processId,
+      itemId: item.id,
+      command: item.command,
+      cwd: item.cwd,
+      osPid: null,
+      cpuPercent: null,
+      rssKb: null,
+    })),
+    nextCursor: null,
+  }),
+  "thread/backgroundTerminals/terminate": ({ threadId, processId }) => {
+    const processes = running.get(threadId)?.processes;
+    const terminated = Boolean(processes?.delete(processId) || left.get(threadId)?.delete(processId));
+    return { terminated };
+  },
+  "turn/start": (params) => {
+    if (running.has(params.threadId)) refuse("a turn is already running");
+    const turn = new Turn(params.threadId, params);
+    running.set(params.threadId, turn);
+    setImmediate(() =>
+      turn.play().catch((error) => {
+        if (!(error instanceof Interrupted)) throw error;
+        left.set(turn.threadId, turn.processes);
+        turn.end("interrupted");
+      }),
+    );
+    return { turn: turn.record("inProgress") };
+  },
+  "turn/steer": (params) => {
+    const turn = running.get(params.threadId);
+    if (turn?.id !== params.expectedTurnId) refuse("no active turn to steer");
+    setImmediate(() => turn.steer(params));
+    return { turnId: turn.id };
+  },
+  "turn/interrupt": ({ threadId, turnId }) => {
+    const turn = running.get(threadId);
+    if (turn?.id !== turnId) refuse("no active turn to interrupt");
+    setImmediate(() => turn.stop());
+    return {};
+  },
+};
+
+createInterface({ input: process.stdin }).on("line", (line) => {
+  const message = JSON.parse(line);
+  if (message.method === undefined) {
+    log({ answer: message.result ?? message.error });
+    awaited.get(message.id)?.(message.result ?? {});
+    awaited.delete(message.id);
+    return;
+  }
+  log({ method: message.method, params: message.params ?? null });
+  if (message.id === undefined) return;
+  const method = METHODS[message.method];
+  try {
+    if (!method) refuse(`Method not found: ${message.method}`, -32601);
+    send({ id: message.id, result: method(message.params ?? {}) });
+  } catch (error) {
+    send({ id: message.id, error: { code: error.code ?? -32603, message: error.message } });
+  }
+});
+process.stdin.on("end", () => process.exit(0));

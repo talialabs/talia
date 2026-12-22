@@ -111,8 +111,8 @@ async function play(scenario) {
   roots.add(root);
   try {
     const sides = [
-      { scenario, sandbox: createSandbox(root, "a"), command: UPSTREAM_COMMAND, upstream: UPSTREAM },
-      { scenario, sandbox: createSandbox(root, "b"), command, upstream: UPSTREAM },
+      { scenario, sandbox: createSandbox(root, "a", scenario), command: UPSTREAM_COMMAND, upstream: UPSTREAM },
+      { scenario, sandbox: createSandbox(root, "b", scenario), command, upstream: UPSTREAM },
     ];
     const [reference, target] = values.serial
       ? [await runSide(sides[0]), await runSide(sides[1])]

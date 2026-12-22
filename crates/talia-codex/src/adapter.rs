@@ -1,10 +1,11 @@
 //! The driver as the server sees it: `CodexDriver.ts` and `makeCodexAdapter`.
 
-use std::sync::{Arc, OnceLock, PoisonError, RwLock};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use async_trait::async_trait;
 use serde_json::Value;
-use talia_kernel::{Cause, DriverFactory};
+use talia_kernel::{Cause, DriverFactory, ProviderStatus};
 use talia_model::*;
 use talia_provider::{
     AdapterError, OpenAdapterSession, OpenSession, ProviderAdapter, SelectionTransition,
@@ -13,6 +14,7 @@ use talia_provider::{
 use crate::host::Host;
 use crate::session;
 use crate::settings::{Instance, parse_instance};
+use crate::status::{Models, Status};
 
 pub(crate) const DRIVER: &str = "codex";
 
@@ -42,11 +44,27 @@ pub fn capabilities() -> &'static ProviderCapabilities {
 
 pub struct CodexFactory {
     host: Host,
+    /// By instance. What a check finds, the adapter reads.
+    models: Mutex<HashMap<ProviderInstanceId, Models>>,
 }
 
 impl CodexFactory {
+    fn models(&self, instance: &ProviderInstanceId) -> Models {
+        let mut models = self.models.lock().unwrap_or_else(PoisonError::into_inner);
+        Arc::clone(models.entry(instance.clone()).or_default())
+    }
+
+    fn instance(&self, config: &Value) -> Result<Instance, Cause> {
+        let (settings, variables) = parse_instance(config).map_err(talia_kernel::cause)?;
+        let Host { process_env, home, .. } = &self.host;
+        Ok(Instance::new(settings, &variables, process_env, home))
+    }
+
     pub fn new(host: Host) -> Self {
-        Self { host }
+        Self {
+            host,
+            models: Mutex::default(),
+        }
     }
 }
 
@@ -60,16 +78,25 @@ impl DriverFactory for CodexFactory {
         instance: &ProviderInstanceId,
         config: &Value,
     ) -> Result<Arc<dyn ProviderAdapter>, Cause> {
-        let (settings, variables) = parse_instance(config).map_err(talia_kernel::cause)?;
-        let home = &self.host.home;
-        let settings = Instance::new(settings, &variables, &self.host.process_env, home);
         Ok(Arc::new(CodexAdapter(Arc::new(Adapter {
             id: instance.clone(),
             driver: driver(),
-            instance: settings,
-            models: RwLock::default(),
+            instance: self.instance(config)?,
+            models: self.models(instance),
             host: self.host.clone(),
         }))))
+    }
+
+    fn status(
+        &self,
+        instance: &ProviderInstanceId,
+        config: &Value,
+    ) -> Result<Option<Arc<dyn ProviderStatus>>, Cause> {
+        Ok(Some(Arc::new(Status {
+            host: self.host.clone(),
+            instance: self.instance(config)?,
+            models: self.models(instance),
+        })))
     }
 }
 
@@ -79,7 +106,7 @@ pub(crate) struct Adapter {
     pub driver: ProviderDriverKind,
     pub instance: Instance,
     /// The models of the provider list, for the defaults of their options.
-    models: RwLock<Arc<Vec<Value>>>,
+    models: Models,
     pub host: Host,
 }
 

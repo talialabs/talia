@@ -27,6 +27,7 @@ pub mod limits;
 pub mod params;
 mod session;
 pub mod settings;
+mod status;
 
 pub use adapter::{CodexFactory, capabilities};
 pub use feature::CodexFeature;

@@ -447,22 +447,8 @@ impl Shared {
     }
 
     async fn initialize(&self) -> Result<(), Failed> {
-        let params = json!({
-            "clientInfo": {
-                "name": "T3 Code",
-                "title": "T3 Code",
-                "version": SERVER_VERSION,
-            },
-            "capabilities": {
-                "experimentalApi": true,
-                "optOutNotificationMethods": ["turn/diff/updated"],
-                "extensions": {
-                    "io.modelcontextprotocol/ui": { "mimeTypes": ["text/html;profile=mcp-app"] },
-                },
-            },
-        });
         let clock = &self.adapter.host.env.clock;
-        let answer = self.client.request("initialize", Some(params));
+        let answer = self.client.request("initialize", Some(initialize_params()));
         let Some(answer) = timeout(&**clock, INITIALIZE, answer).await else {
             return Err(Failed::Initialize);
         };
@@ -516,6 +502,24 @@ impl Shared {
         drop(state);
         self.revision.send_modify(|revision| *revision += 1);
     }
+}
+
+/// `buildCodexInitializeParams` and `CODEX_CLIENT_CAPABILITIES`.
+pub(crate) fn initialize_params() -> Value {
+    json!({
+        "clientInfo": {
+            "name": "T3 Code",
+            "title": "T3 Code",
+            "version": SERVER_VERSION,
+        },
+        "capabilities": {
+            "experimentalApi": true,
+            "optOutNotificationMethods": ["turn/diff/updated"],
+            "extensions": {
+                "io.modelcontextprotocol/ui": { "mimeTypes": ["text/html;profile=mcp-app"] },
+            },
+        },
+    })
 }
 
 /// `supportsCompactionThreshold`: 0.163 and later. Its first prereleases still

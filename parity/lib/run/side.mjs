@@ -8,6 +8,7 @@ import { openClient } from "./client.mjs";
 import { freePort, startServer } from "./server.mjs";
 
 export const MODEL = { instanceId: "claudeAgent", model: "claude-sonnet-4-6" };
+const CODEX_MODEL = { instanceId: "codex", model: "gpt-parity" };
 
 /** Upstream's words for a method it has not, and talia's for one nobody built. */
 const NO_METHOD = /^Unknown request tag| is not available on this server yet$/;
@@ -141,7 +142,7 @@ export async function runSide({ scenario, sandbox, command, upstream }) {
 
   const t = {
     project: sandbox.project,
-    model: MODEL,
+    model: scenario.codex ? CODEX_MODEL : MODEL,
     id: (name) => `parity-${name}`,
     now: () => new Date().toISOString(),
     get descriptor() {

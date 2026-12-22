@@ -6,7 +6,7 @@ use std::sync::{Arc, OnceLock};
 
 use serde_json::Value;
 use talia_app::{Feature, Need, Registry, ServerOptions, Want};
-use talia_kernel::{Cause, DriverFactory, DriverList, Env, RateLimitReports};
+use talia_kernel::{Cause, DriverFactory, DriverList, Env, ProviderStatus, RateLimitReports};
 use talia_model::ProviderInstanceId;
 use talia_provider::{Continuations, McpSessions, ProviderAdapter};
 
@@ -71,5 +71,13 @@ impl DriverFactory for Driver {
         config: &Value,
     ) -> Result<Arc<dyn ProviderAdapter>, Cause> {
         self.factory().adapter(instance, config)
+    }
+
+    fn status(
+        &self,
+        instance: &ProviderInstanceId,
+        config: &Value,
+    ) -> Result<Option<Arc<dyn ProviderStatus>>, Cause> {
+        self.factory().status(instance, config)
     }
 }
