@@ -21,7 +21,7 @@ use std::sync::{Arc, OnceLock};
 
 use async_trait::async_trait;
 use serde_json::Value;
-use talia_app::{ConfigParts, Feature, Phase, Registry, ServerOptions};
+use talia_app::{ConfigParts, EnvironmentCapabilities, Feature, Phase, Registry, ServerOptions};
 use talia_contracts::{DateTimeUtc, ProviderInstanceId};
 use talia_kernel::{
     DriverList, Env, ProviderSnapshot, ProviderSnapshots, RateLimitReports, SettingsReader,
@@ -81,6 +81,8 @@ impl Feature for ProvidersFeature {
     }
 
     fn register(&self, app: &mut Registry) {
+        app.slot::<EnvironmentCapabilities>()
+            .announce(&["providerWorkspaceSnapshotsOnDemand", "modelCatalogRefresh"]);
         // The slot exists even when no adapter crate fills it.
         app.slot::<DriverList>();
         let drivers = app.needs::<DriverList>();

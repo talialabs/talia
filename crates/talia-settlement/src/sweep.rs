@@ -456,7 +456,9 @@ impl Pass<'_> {
             .dispatch(Command::from(command), DispatchOptions::default())
             .await;
         if let Err(error) = dispatched {
-            tracing::warn!(thread = %thread.id, %error, "automatic thread settlement skipped");
+            // The reason of a refusal is its source.
+            let why = std::error::Error::source(&error).map(ToString::to_string);
+            tracing::warn!(thread = %thread.id, %error, why, "automatic thread settlement skipped");
         }
     }
 

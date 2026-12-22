@@ -7,7 +7,11 @@ use anyhow::{Context, Result, ensure};
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_app::{Feature, Registry, RpcError, RpcSink, SinkClosed};
-use talia_kernel::{ModelQuestion, SourceControlModel};
+use talia_kernel::{
+    DispatchError, DispatchOptions, Dispatched, Dispatcher, ModelQuestion, SourceControlModel,
+    ThreadGuard,
+};
+use talia_model::{ClientCommand, Command, ThreadId};
 use talia_vcs::{CheckoutLease, GitActionHost, Leases};
 use tokio::sync::Notify;
 
@@ -19,6 +23,27 @@ struct Heard {
     held: Mutex<Vec<String>>,
     leases: Leases,
     refreshed: Notify,
+    commands: Mutex<Vec<Command>>,
+}
+
+#[async_trait]
+impl Dispatcher for Heard {
+    async fn dispatch(
+        &self,
+        command: Command,
+        _: DispatchOptions,
+    ) -> Result<Dispatched, DispatchError> {
+        push(&self.commands, command);
+        Ok(Dispatched {
+            sequence: 1,
+            events: Vec::new(),
+            replayed: false,
+        })
+    }
+
+    async fn lock_thread(&self, _: &ThreadId) -> ThreadGuard {
+        unreachable!("a git action takes no thread lock")
+    }
 }
 
 fn push<T>(list: &Mutex<Vec<T>>, item: T) {
@@ -67,6 +92,7 @@ impl Feature for Host {
 
     fn register(&self, app: &mut Registry) {
         app.provides::<dyn GitActionHost>(Arc::clone(&self.heard) as Arc<dyn GitActionHost>);
+        app.provides::<dyn Dispatcher>(Arc::clone(&self.heard) as Arc<dyn Dispatcher>);
         if self.writes {
             app.provides::<dyn SourceControlModel>(
                 Arc::clone(&self.heard) as Arc<dyn SourceControlModel>
@@ -176,5 +202,68 @@ async fn a_client_that_leaves_mid_commit_leaves_the_index_as_it_was() -> Result<
     heard.refreshed.notified().await;
     let after = server.sh(&format!("{state} 2>/dev/null"))?;
     ensure!(before == after, "{before}\nbecame\n{after}");
+    Ok(())
+}
+
+/// A repository of `acme/linked` on the GitHub of our own, with a commit on a
+/// new branch.
+const HOSTED: &str = r#"git init -q --bare linked.git
+printf '#!/bin/sh\nfor last; do :; done\nexec ${last%%%% *} "%s"\n' "$PWD/linked.git" > linked.ssh
+chmod +x linked.ssh
+git init -q linked && cd linked
+git config core.sshCommand "$PWD/../linked.ssh"
+git config ssh.variant simple
+echo a > a && git add -A && git commit -qm Start
+git remote add origin git@github.com:acme/linked.git
+git push -qu origin main
+git remote set-head origin main
+git switch -qc topic && echo b >> a && git commit -qam More"#;
+
+/// `linkCreatedPullRequest`.
+#[tokio::test]
+async fn a_thread_is_linked_to_the_pull_request_it_opened() -> Result<()> {
+    let heard = Arc::new(Heard::default());
+    let host = Host {
+        heard: Arc::clone(&heard),
+        writes: false,
+    };
+    let server = Server::with_github(&[&host]).await?;
+    server.sh(HOSTED)?;
+    server.project("linked", "linked", &json!([])).await?;
+    server.thread("talking", "linked", None).await?;
+    let done = server
+        .run(json!({
+            "actionId": "a",
+            "cwd": format!("{}/linked", server.root),
+            "action": "create_pr",
+            "threadId": "talking",
+        }))
+        .await;
+    ensure!(done["exit"]["_tag"] == "Success", "{done}");
+
+    let commands = heard
+        .commands
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    let [Command::Client(command)] = &commands[..] else {
+        anyhow::bail!("{commands:?}");
+    };
+    let mut command = serde_json::to_value::<&ClientCommand>(command)?;
+    let id = command["commandId"].take();
+    let id = id.as_str().context("no command id")?;
+    ensure!(id.starts_with("server:pr-created-link:"), "{id}");
+    assert_eq!(
+        command,
+        json!({
+            "type": "thread.pull-request.link",
+            "commandId": null,
+            "threadId": "talking",
+            "host": "github.com",
+            "repository": "acme/linked",
+            "number": 10,
+            "url": "https://github.com/acme/linked/pull/10",
+            "source": "created",
+        })
+    );
     Ok(())
 }
