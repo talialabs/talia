@@ -18,7 +18,6 @@ previews takes it over.
 | Method | Built by | True with several Claude accounts, MCP servers, worktrees, a home? |
 | --- | --- | --- |
 | `agentSessions.import` | no task | Refuses, truly. No account's history is imported; T3 Code's threads come with `talia import`. |
-| `issueTrackers.list` | no task | Not for a home with trackers connected: none are listed. |
 | `mcpGateway.servers` | no task | Only for the defaults. A home's own MCP servers are not listed, and a gateway that was on shows as off. |
 | `orchestration.subscribePromptSuggestion` | no task | True: nothing is suggested. |
 | `preview.list` | no task | True: this server opens no previews. |
