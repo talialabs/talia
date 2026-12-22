@@ -97,9 +97,9 @@ serves one to a session with `orchestration:read`, always as an attachment.
 - As upstream, a blank tab sent to a file stays loading until the file is saved, at most 5 s; an
   agent's `preview_open` of a file says so and keeps the tab.
 
-A window that only downloads a file never becomes a tab: every window waits for an address before
-it does (`browser/windows.rs`), which is when upstream's `popup` event fires. A page may have 8 that
-are not tabs, and they close with its tab.
+A window becomes a tab when it has an address or begins a download (`browser/windows.rs`), which is
+when upstream's `popup` event fires; one of a download is an empty tab, and the file is its
+opener's. A page may have 8 that are neither, and they close with its tab.
 
 ## Files a page asks for
 
