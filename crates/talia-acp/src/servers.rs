@@ -124,15 +124,23 @@ pub(crate) fn environment<'a>(
     ]
 }
 
-/// This program's own file. A file that was replaced since the start is read at
-/// the same path: its successor has the same commands.
+static PROGRAM: LazyLock<Option<String>> = LazyLock::new(|| {
+    let file = std::env::current_exe().ok()?.into_os_string();
+    let file = file.into_string().ok()?;
+    let replaced = file.strip_suffix(" (deleted)");
+    Some(replaced.map_or_else(|| file.clone(), str::to_owned))
+});
+
+/// Reads this program's own path now, as a driver is registered: an update can
+/// move the running file away and remove it, and its path then names nothing.
+pub fn remember_program() {
+    LazyLock::force(&PROGRAM);
+}
+
+/// This program's own file, which an agent's bridge is started by. A file that
+/// was replaced since the start is read at the same path: its successor has the
+/// same commands.
 pub(crate) fn program() -> Option<String> {
-    static PROGRAM: LazyLock<Option<String>> = LazyLock::new(|| {
-        let file = std::env::current_exe().ok()?.into_os_string();
-        let file = file.into_string().ok()?;
-        let replaced = file.strip_suffix(" (deleted)");
-        Some(replaced.map_or_else(|| file.clone(), str::to_owned))
-    });
     PROGRAM.clone()
 }
 
