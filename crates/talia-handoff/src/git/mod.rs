@@ -3,7 +3,9 @@
 //! into a new worktree. No hook of either repository runs.
 
 mod apply;
+mod checkout_modules;
 mod lfs;
+mod modules;
 mod pack;
 mod run;
 #[cfg(test)]
@@ -17,7 +19,6 @@ pub(crate) use apply::{Applied, ApplyRequest};
 pub(crate) use pack::PackRequest;
 
 use crate::conversation::Subagents;
-use crate::refusal::Refusal;
 use crate::service::Moves;
 use run::Repo;
 
@@ -110,9 +111,4 @@ impl Moves {
         }
         requested
     }
-}
-
-/// A repository holding what a move cannot carry yet.
-fn no_submodules() -> Refusal {
-    Refusal::refused("Moving a thread with submodules is not built yet.")
 }
