@@ -6,10 +6,12 @@
 //! here, with the route the person's come in by (`stream/files.rs`).
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
+use talia_prims::timeout;
 
 use super::engine::Engine;
 use super::tab::Tab;
@@ -20,6 +22,8 @@ use crate::cdp::CdpError;
 /// of 100 MiB would close the browser.
 const MOST_SENT: usize = 50 * 1024 * 1024;
 const ACCEPT_LIMIT: usize = 1024;
+/// Playwright's time for `setFiles`: a page in a loop takes nothing.
+const SET_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// What the engine says of the picker's input, unless its document is gone.
 const ACCEPTS: &str = "function(node) {
@@ -245,11 +249,11 @@ impl Tab {
                     })
                 })
                 .collect();
-            let set = self
-                .ask_about(&open.engine, SET_FILES, &open.input, &[payloads.into()])
-                .await;
+            let payloads = [payloads.into()];
+            let set = self.ask_about(&open.engine, SET_FILES, &open.input, &payloads);
             // The engine answers with words only to refuse.
-            if !set.is_ok_and(|refusal| refusal.is_null()) {
+            let set = timeout(&*self.clock, SET_TIMEOUT, set).await;
+            if !set.is_some_and(|set| set.is_ok_and(|refusal| refusal.is_null())) {
                 return false;
             }
         }

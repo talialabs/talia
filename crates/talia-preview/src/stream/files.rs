@@ -28,6 +28,8 @@ const CHUNK: usize = 64 * 1024;
 /// Upstream's limits for one upload.
 const MOST_FILES: usize = 20;
 const MOST_UPLOADED: usize = 100 * 1024 * 1024;
+/// Room for the boundaries and headers of that many parts.
+const FRAMING: usize = 1024 * 1024;
 
 /// A regular file and its size now: the agent knows its path, and may have
 /// changed it. A link in its place is not followed.
@@ -138,8 +140,8 @@ async fn files(request: Request) -> Result<Vec<Sent>, Response> {
 }
 
 pub(crate) async fn upload(services: &Services, mut request: Request) -> Response {
-    // The sizes are counted as the parts are read.
-    DefaultBodyLimit::disable().apply(&mut request);
+    // The files are counted as they are read; this bounds what is around them.
+    DefaultBodyLimit::max(MOST_UPLOADED + FRAMING).apply(&mut request);
     let (parts, body) = request.into_parts();
     let session = match services
         .auth
