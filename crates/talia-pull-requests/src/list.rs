@@ -104,6 +104,8 @@ pub struct Listing {
     projects: Want<dyn ProjectShells>,
     pub(crate) clock: Arc<dyn Clock>,
     pub(crate) cache: Mutex<HashMap<String, (i64, Value)>>,
+    /// The last detail read of each pull request, kept past its time.
+    pub(crate) seen: Mutex<IndexMap<String, Value>>,
     /// The reads under way that others wait for instead of asking again.
     flights: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     /// The line counts of listed rows, by pull request.
@@ -436,6 +438,7 @@ impl Listing {
             refused: Refusals::default(),
             identities: Mutex::default(),
             flights: Mutex::default(),
+            seen: Mutex::default(),
         }
     }
 

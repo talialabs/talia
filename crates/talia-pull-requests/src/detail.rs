@@ -9,7 +9,7 @@ use serde_json::{Map, Value, json};
 
 use crate::activity::next_cursor;
 use crate::github::{Context, GitHubError, GraphQlRequest, Problem, RestRequest, rows};
-use crate::list::{Listing, Repository};
+use crate::list::{Listing, Repository, lock};
 use crate::summary::{ReadFailure, Reason};
 
 const DETAIL_TTL_MS: i64 = 60_000;
@@ -21,6 +21,8 @@ const UNFINISHED: [&str; 5] = ["requested", "queued", "pending", "waiting", "in_
 const REFUSED_MS: i64 = 10 * 60_000;
 const REFUSALS: usize = 512;
 /// Pages of 100 read of a head's checks.
+/// How many pull requests are remembered for a read that fails.
+const SEEN_CAPACITY: usize = 64;
 const CHECK_PAGES: usize = 10;
 const UNREADABLE: &str = "GitHub returned an unreadable getPullRequestDetail response.";
 
@@ -411,21 +413,42 @@ impl Listing {
         )
         .await;
         let (core, viewer) = read;
-        let failed = |failure: ReadFailure| {
-            let mut error = failure.wire();
-            if error["_tag"] == "PullRequestOperationError" {
-                error["operation"] = json!("detail");
+        let detail = match core {
+            Ok(core) => {
+                self.shape(&repository, number, &core, viewer.ok())
+                    .await
             }
-            error
+            Err(failure) => Err(failure),
         };
-        let core = core.map_err(failed)?;
-        let detail = self
-            .shape(&repository, number, &core, viewer.ok())
-            .await
-            .map_err(failed)?;
+        let detail = match detail {
+            Ok(detail) => detail,
+            Err(failure) => return self.last_seen(&key, input, failure),
+        };
+        lock(&self.seen).shift_remove(&key);
+        if lock(&self.seen).len() >= SEEN_CAPACITY {
+            lock(&self.seen).shift_remove_index(0);
+        }
+        lock(&self.seen).insert(key.clone(), detail.clone());
         self.hold(key, detail.clone());
         self.seed_checks(&repository, number, &detail);
         Ok(detail)
+    }
+
+    /// What was last read of a pull request, for a read that failed or met a
+    /// rate limit: a reader who did not ask for what is true now gets that.
+    fn last_seen(&self, key: &str, input: &Value, failure: ReadFailure) -> Result<Value, Value> {
+        let passing = matches!(failure.reason, Reason::Failed | Reason::RateLimited(_));
+        if passing
+            && input["allowStale"] != false
+            && let Some(seen) = lock(&self.seen).get(key)
+        {
+            return Ok(seen.clone());
+        }
+        let mut error = failure.wire();
+        if error["_tag"] == "PullRequestOperationError" {
+            error["operation"] = json!("detail");
+        }
+        Err(error)
     }
 
     /// The repository a reference made from a project names

@@ -194,3 +194,38 @@ async fn what_is_asked_for_at_once_is_read_once() -> anyhow::Result<()> {
     assert_eq!(cores.count(), 1, "{asked:?}");
     Ok(())
 }
+
+/// A page open through a rate limit keeps showing what it showed.
+#[tokio::test]
+async fn a_failed_read_gives_what_was_seen_last_unless_told_not_to() -> anyhow::Result<()> {
+    let fake = Fake::start().await?;
+    fake.server
+        .handle(replaying("the checks of one with runs that wait")?);
+    let shells: Arc<dyn ProjectShells> = Arc::new(Projects(vec![project("app", "Acme/App")?]));
+    let listing = Listing::new(
+        fake.github(),
+        git_driver(fake.dir.path()),
+        Want::ready(shells),
+        Arc::new(fake.clock.clone()),
+    );
+    let input = json!({ "projectId": "app", "repository": "Acme/App", "number": 7 });
+    let first = listing.detail(&input).await.map_err(|e| anyhow::anyhow!("{e}"))?;
+
+    fake.server.handle(|_| {
+        Some(Answer {
+            status: 500,
+            headers: Vec::new(),
+            body: json!({ "message": "Broken" }).to_string(),
+        })
+    });
+    fake.clock.advance(Duration::from_secs(61)).await;
+    let again = listing.detail(&input).await.map_err(|e| anyhow::anyhow!("{e}"))?;
+    assert_eq!(again, first);
+
+    let mut now = input.clone();
+    now["allowStale"] = json!(false);
+    let refused = listing.detail(&now).await.err().unwrap_or_default();
+    assert_eq!(refused["_tag"], "PullRequestOperationError");
+    assert_eq!(refused["operation"], "detail");
+    Ok(())
+}
