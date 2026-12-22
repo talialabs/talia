@@ -15,6 +15,7 @@ pub fn features() -> Vec<Box<dyn Feature>> {
         Box::new(talia_providers::ProvidersFeature),
         Box::new(talia_sessions::SessionsFeature),
         Box::new(talia_session_effects::SessionEffects),
+        Box::new(talia_checkpoints::CheckpointsFeature),
         Box::new(talia_run::RunFeature),
         Box::new(talia_turn_start::TurnStartFeature),
         Box::new(talia_cmd_thread::CmdThread),
