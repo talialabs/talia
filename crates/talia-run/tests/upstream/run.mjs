@@ -451,6 +451,16 @@ const childCreated = {
     updatedAt: at(START),
   },
 };
+const childSettled = (millis) =>
+  domain(
+    "thread.settled",
+    { ...childCreated.appThread, settledOverride: "settled", settledAt: at(millis), updatedAt: at(millis) },
+    { threadId: childThread },
+  );
+const childBesideRename = {
+  ...childCreated,
+  appThread: { ...childCreated.appThread, worktreePath: "/nowhere", branch: "talia/temporary" },
+};
 const childCommand = (millis, status) => {
   const { emit } = command("child-tool", 101, millis, status)[1];
   return {
@@ -859,6 +869,25 @@ const scenarios = [
       { advance: 4000 },
     ],
   },
+  // --- a native subagent's thread (added last: the ids of events count up)
+  // Resumed by its parent, a settled thread is back in work, unless it was
+  // settled after the work started.
+  ...[
+    ["resumed-subagent", START],
+    ["resumed-subagent-settled-since", START + 1],
+  ].map(([name, settledAt]) => ({
+    name,
+    steps: [
+      ...begins,
+      ...delegates,
+      { emit: subagent(START, "completed") },
+      { store: [childSettled(settledAt)] },
+      { emit: subagent(START, "running") },
+      ...ends(START),
+    ],
+  })),
+  // The branch was renamed while the thread for it was made.
+  { name: "subagent-branch-renamed", steps: [...begins, { emit: childBesideRename }, ...ends(START)] },
 ];
 
 // --- Playing them ------------------------------------------------------------
@@ -1142,7 +1171,9 @@ const layerOf = (scenario, state) => {
               },
             }),
         }),
-        Layer.mock(GitVcsDriver.GitVcsDriver)({}),
+        Layer.mock(GitVcsDriver.GitVcsDriver)({
+          resolveBranchName: () => Effect.succeed("talia/renamed"),
+        }),
       ),
     ),
   );

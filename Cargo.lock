@@ -2676,6 +2676,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-cli"
+version = "0.0.0"
+dependencies = [
+ "axum",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "regex",
+ "rustix",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-auth",
+ "talia-contracts",
+ "talia-json",
+ "talia-kernel",
+ "talia-prims",
+ "talia-store",
+ "talia-vcs",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tower-service",
+ "unicode-segmentation",
+ "url",
+]
+
+[[package]]
 name = "talia-cmd-control"
 version = "0.0.0"
 dependencies = [
@@ -2926,6 +2954,7 @@ dependencies = [
  "hyper-rustls",
  "hyper-util",
  "regex",
+ "regress",
  "rustix",
  "rustls",
  "serde",
@@ -3212,6 +3241,8 @@ dependencies = [
  "serde_json",
  "talia-app",
  "talia-claude",
+ "talia-claude-cli",
+ "talia-codex-client",
  "talia-contracts",
  "talia-contracts-rpc",
  "talia-json",
@@ -4092,6 +4123,7 @@ dependencies = [
  "talia-checkpoints",
  "talia-claude",
  "talia-claude-cli",
+ "talia-cli",
  "talia-cmd-control",
  "talia-cmd-delegation",
  "talia-cmd-fork",
@@ -4743,6 +4775,7 @@ dependencies = [
  "subtle",
  "talia-app",
  "talia-auth",
+ "talia-contracts",
  "talia-contracts-rpc",
  "talia-fold",
  "talia-json",
