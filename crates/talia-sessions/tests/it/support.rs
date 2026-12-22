@@ -381,6 +381,8 @@ pub struct Behaviour {
     /// background.
     pub process_works: bool,
     pub threads_work: bool,
+    /// What the agents say runs them, instead of Codex.
+    pub driver: Option<&'static str>,
     pub refuse_archive: bool,
     pub unload_hangs: bool,
     pub idle_timeout_ms: Option<u64>,
@@ -575,6 +577,9 @@ impl ProviderAdapter for Adapter {
             gate.cancelled().await;
         }
         let mut session = session(&input.provider_session_id, exclusive);
+        if let Some(driver) = locked(&self.behaviour).driver {
+            session.driver = id(driver);
+        }
         let thread_id = input.thread_id.clone();
         locked(&self.opened).push(input);
         let now = talia_prims::Clock::now_millis(&self.clock);
