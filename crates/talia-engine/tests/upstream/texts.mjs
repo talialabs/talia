@@ -2,11 +2,13 @@
 // `userFacingDispatchErrorMessage` and the error as `dispatchCommand` sends it
 // (`ws.ts:3239-3252`). Run by regenerate.sh, on stdin, in upstream's apps/server.
 //
-// A cause in a case is a string, or `{ message, cause }` for an Error.
+// A cause in a case is a string, `{ message, cause }` for an Error, or
+// `{ missing }` for the store's error about a thread it does not have.
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { OrchestrationV2DispatchCommandError } from "@t3tools/contracts";
 import * as O from "./src/orchestration-v2/Orchestrator.ts";
+import { ProjectionStoreThreadNotFoundError } from "./src/orchestration-v2/ProjectionStore.ts";
 import { userFacingDispatchErrorMessage } from "./src/orchestration-v2/UserFacingErrors.ts";
 
 const command = { commandId: "c", commandType: "thread.archive" };
@@ -40,6 +42,7 @@ const cases = [
   { error: "OrchestratorCommandRejectedError", fields: command },
   { error: "OrchestratorProjectionError", fields: { threadId: "t" }, cause: { message: "gone" } },
   { error: "OrchestratorProjectionError", fields: { threadId: "t" } },
+  { error: "OrchestratorProjectionError", fields: { threadId: "t" }, cause: { missing: "t" } },
   { error: "OrchestratorDomainEventStreamError", fields: {} },
   {
     error: "OrchestratorProviderAdapterError",
@@ -98,6 +101,9 @@ const cases = [
 
 const make = (cause) => {
   if (typeof cause === "string") return cause;
+  if (cause.missing !== undefined) {
+    return new ProjectionStoreThreadNotFoundError({ threadId: cause.missing });
+  }
   const error = new Error(cause.message);
   if (cause.cause !== undefined) error.cause = make(cause.cause);
   return error;

@@ -2983,6 +2983,7 @@ dependencies = [
  "anyhow",
  "async-trait",
  "axum",
+ "futures-util",
  "http-body-util",
  "hyper",
  "hyper-rustls",
@@ -2995,9 +2996,12 @@ dependencies = [
  "serde_json",
  "sha2",
  "talia-app",
+ "talia-contracts",
  "talia-contracts-rpc",
+ "talia-fold",
  "talia-git",
  "talia-kernel",
+ "talia-model",
  "talia-prims",
  "talia-vcs",
  "tempfile",
@@ -3158,6 +3162,7 @@ dependencies = [
  "async-trait",
  "icu_normalizer",
  "icu_properties",
+ "pulldown-cmark",
  "regress",
  "serde",
  "serde_json",
@@ -3167,7 +3172,9 @@ dependencies = [
  "talia-kernel",
  "talia-model",
  "talia-prims",
+ "talia-rules",
  "talia-store",
+ "talia-timeline",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -3321,6 +3328,31 @@ dependencies = [
  "tokio-util",
  "tracing",
  "url",
+]
+
+[[package]]
+name = "talia-settlement"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "futures-util",
+ "regex",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-cmd-thread",
+ "talia-contracts",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-rules",
+ "talia-store",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
 ]
 
 [[package]]

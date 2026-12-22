@@ -79,6 +79,7 @@ impl Feature for Host {
 pub struct Server {
     pub app: App,
     search: Arc<OnceLock<Need<dyn ThreadSearch>>>,
+    store: Store,
     _directory: TempDir,
 }
 
@@ -105,7 +106,7 @@ impl Server {
             .context("inserting upstream's rows")?;
         let search = Arc::new(OnceLock::new());
         let host = Host {
-            store,
+            store: store.clone(),
             now,
             search: search.clone(),
         };
@@ -113,8 +114,21 @@ impl Server {
         Ok(Self {
             app,
             search,
+            store,
             _directory: directory,
         })
+    }
+
+    /// Changes the database as a later event would.
+    pub async fn write(&self, statements: &'static str) -> Result<()> {
+        self.store
+            .write(move |tx| {
+                tx.execute_batch(statements)?;
+                Ok::<_, talia_store::Error>(())
+            })
+            .await
+            .context("changing the database")?;
+        Ok(())
     }
 
     pub fn search(&self) -> Result<Arc<dyn ThreadSearch>> {

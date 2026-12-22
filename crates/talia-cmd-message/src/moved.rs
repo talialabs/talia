@@ -128,7 +128,7 @@ pub(crate) async fn start(
     refuse_during_rewind(&send, &provider_thread).await?;
 
     let told = Told {
-        handoffs: &handoffs,
+        handoffs,
         send: &send,
         run: HandoffRun {
             command_id: send.command.command_id(),
@@ -253,10 +253,9 @@ pub(crate) async fn start(
     let provider_thread_id = provider_thread.id.clone();
     cx.emit(new.draft(EventBody::ProviderThreadUpdated(Box::new(provider_thread))));
     let imported = of_switch.imported.map(|(handoff, _)| handoff);
-    for handoff in [of_fork.told, of_fork.side_chat, imported] {
-        if let Some(handoff) = handoff {
-            cx.emit(told(handoff));
-        }
+    let handoffs = [of_fork.told, of_fork.side_chat, imported];
+    for handoff in handoffs.into_iter().flatten() {
+        cx.emit(told(handoff));
     }
     if let Some(switch) = of_switch.switch {
         let transfer = Box::new(switch.transfer);

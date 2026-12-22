@@ -39,9 +39,11 @@ The steps. After each one, the orchestrator's own reactions (a queued run that s
 | `{ project: id }` | a project's row, in the folder the threads use |
 | `{ dispatch: command }` | must succeed, unless `mayFail: true` is beside it; `limit` as above |
 | `{ advance: ms }` | the clock starts at 1970-01-01T00:00:00Z and moves only here |
-| `{ work: true }` | runs the due effects with upstream's worker: starts the turn, captures checkpoints. Without it a dispatched run stays `starting`. The agent is upstream's stub and accepts every call |
+| `{ work: true }` | runs the due effects with upstream's worker: starts the turn, captures checkpoints. Without it a dispatched run stays `starting`. The agent is upstream's stub and accepts every call. `{ work: 1 }` runs only the first of them |
 | `{ emit: [name, threadId, ...args] }` | the agent of the thread's latest turn reports something. The names are those of `testkit/story/ProviderEvents.ts`: `turnRunning`, `assistantMessage`, `turnCompleted`, `turnFailed`, … |
+| `{ refuse: [threadId, why] }` | the agent of the thread takes no turn, for this reason, until `why` is `null`. The server tries again: `advance` the clock and `work` |
 | `{ events: [event, …] }` | domain events as they are on the wire, stored directly; `id` and `occurredAt` may be left out. For states that are hard to reach |
+| `{ run: [threadId, runId, changes] }` | the run is stored again with these fields changed |
 | `{ sql: text }` | for what nothing else reaches |
 
 A finished run: `dispatch` a message, `work`, `emit` `turnRunning`, `emit` `turnCompleted`, `work`.

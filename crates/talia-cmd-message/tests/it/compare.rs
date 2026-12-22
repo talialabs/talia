@@ -44,11 +44,6 @@ async fn check(name: &str) {
             let theirs =
                 json!({ "tag": theirs["tag"], "message": theirs["message"], "cause": cause });
             let mut ours = error_json(error);
-            // The kernel words this one its own way.
-            if ours["cause"] == "Orchestration thread thread:message was not found." {
-                ours["cause"] =
-                    "No orchestration projection exists for thread thread:message.".into();
-            }
             // The engine says so of a refused edit or command with files, once its receipt
             // is stored.
             let files = answer["command"]["attachments"].as_array();
@@ -124,6 +119,14 @@ cases! {
     first_named_thread: "first-named-thread",
     create_with_message: "create-with-message",
     create_in_worktree: "create-in-worktree",
+    wake: "wake",
+    wake_while_running: "wake-while-running",
+    wake_behind_queue: "wake-behind-queue",
+    wake_held_queue: "wake-held-queue",
+    wake_snoozed: "wake-snoozed",
+    wake_changed_model: "wake-changed-model",
+    wake_starts: "wake-starts",
+    wake_of_user: "wake-of-user",
     second: "second",
     second_capture_pending: "second-capture-pending",
     attachments: "attachments",

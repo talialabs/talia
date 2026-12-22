@@ -88,7 +88,7 @@ pub fn recording() -> Recording {
     serde_json::from_str(text).expect("the recording")
 }
 
-fn read<T: serde::de::DeserializeOwned>(json: &Value) -> T {
+pub fn read<T: serde::de::DeserializeOwned>(json: &Value) -> T {
     serde_json::from_value(json.clone()).expect("a record")
 }
 
@@ -153,12 +153,16 @@ impl World {
     }
 
     pub fn effects(self: &Arc<Self>) -> Effects {
+        Effects::new(self.services())
+    }
+
+    pub fn services(self: &Arc<Self>) -> Services {
         let env = Env {
             clock: self.clock.clone(),
             uuids: Arc::new(CountingUuids::default()),
         };
         let sessions: Arc<dyn Sessions> = Arc::new(Live(self.clone()));
-        Effects::new(Services {
+        Services {
             env: Need::ready(Arc::new(env)),
             reads: Need::ready(self.clone()),
             sink: Need::ready(Arc::new(self.sink.clone())),
@@ -167,7 +171,7 @@ impl World {
             settings: Need::ready(self.clone()),
             turns: Need::ready(self.clone()),
             credentials: Want::ready(self.clone()),
-        })
+        }
     }
 
     pub fn effect(&self) -> PendingEffect {

@@ -4,9 +4,11 @@
 mod branch;
 mod feature;
 pub mod github;
+mod links;
 mod remote;
 mod repository;
 
 pub use branch::BranchLookup;
 pub use feature::PullRequestsFeature;
+pub use links::PullRequestCommands;
 pub use repository::Locator;

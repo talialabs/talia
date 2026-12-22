@@ -30,8 +30,11 @@ const LOOKS = {
       await page.getByRole("option", { name: "New worktree" }).click();
     },
     openTerminal: (page) => page.getByRole("button", { name: "Toggle terminal drawer" }).click(),
+    /** The panel beside the conversation lists the agents of this thread. */
+    openLineage: (page) => page.getByRole("button", { name: /Previous agents/ }).click(),
   },
   redesign: {
+    openLineage: (page) => page.getByRole("button", { name: /Previous agents/ }).click(),
     /** The panel is a pane with tabs and goes with the last of them. */
     openThreads: (page) => page.getByRole("button", { name: "Toggle main sidebar" }).click(),
     closePanel: async (page) => {
@@ -634,6 +637,58 @@ async function restartAgain(walk) {
   }
 }
 
+/**
+ * The agent hands `task` to a child thread with the server's own tool and is
+ * woken by its result. The child is no thread of the list: it is found under
+ * its parent, in the panel of the thread's lineage, and opens from there.
+ */
+async function handOver(walk, word, task, picture) {
+  const { page, settle, shoot } = walk;
+  await newThread(walk);
+  await send(page, `PARITY ${word} ${task}`);
+  await said(page, "The task is with another thread.").waitFor({ timeout: 30_000 });
+  await said(page, /came back with: Wrote parity\.txt\./).waitFor({ timeout: 30_000 });
+  await settle();
+  const threads = page.getByRole("navigation", { name: "Threads" });
+  assert.equal(await threads.getByText(task).count(), 0, "the child has no row of its own");
+  await LOOKS[walk.look].openLineage(page);
+  const child = page.getByRole("region", { name: "Lineage" }).getByRole("button", { name: new RegExp(`^${task} `) });
+  await child.waitFor();
+  await shoot(`${picture}-under-its-parent`);
+  // It opens beside its parent, which stays where it is.
+  await child.click();
+  const panel = page.getByRole("region", { name: /^Workspace panel/ });
+  await panel.getByRole("region", { name: "Conversation" }).getByText("Wrote parity.txt.").waitFor();
+  // Its name, and the task as the parent sent it.
+  await panel.getByRole("heading", { name: task, exact: true }).waitFor();
+  await panel.getByRole("region", { name: "Conversation" }).getByText(task, { exact: true }).waitFor();
+  await settle();
+  await shoot(`${picture}-child`);
+  await LOOKS[walk.look].closePanel(page);
+}
+
+/** A task handed over: the child works in the parent's folder. */
+async function delegate(walk) {
+  const { sandbox } = walk;
+  rmSync(join(sandbox.project, "parity.txt"), { force: true });
+  await handOver(walk, "DELEGATE", "PARITY WRITE a file", "delegated");
+  assert.equal(readFileSync(join(sandbox.project, "parity.txt"), "utf8"), "parity\n", "the child works in the project");
+  await remember(walk, "delegate");
+}
+
+/** The same, and the child gets a worktree of its own. */
+async function branchOff(walk) {
+  const { sandbox } = walk;
+  rmSync(join(sandbox.project, "parity.txt"), { force: true });
+  const before = worktrees(walk);
+  await handOver(walk, "BRANCH", "PARITY WRITE a file elsewhere", "branched");
+  const made = worktrees(walk).filter((folder) => !before.includes(folder));
+  assert.equal(made.length, 1, "one worktree more");
+  assert.equal(readFileSync(join(made[0], "parity.txt"), "utf8"), "parity\n", "the child works in the worktree");
+  assert.ok(!existsSync(join(sandbox.project, "parity.txt")), "the project's own folder is untouched");
+  await remember(walk, "branched");
+}
+
 /** A shell in a thread's drawer: typing, a running command, resizing, a reload, closing. */
 async function terminal(walk) {
   const { page, settle, shoot } = walk;
@@ -740,6 +795,8 @@ const STEPS = [
   { name: "a terminal", run: terminal, needs: ["add a project"] },
   { name: "a review of the changes", run: review, needs: ["add a project"] },
   { name: "a commit from the git menu", run: commit, needs: ["add a project"] },
+  { name: "a task handed to another thread", run: delegate, needs: ["add a project"] },
+  { name: "a task in a worktree of its own", run: branchOff, needs: ["add a project"] },
   { name: "these threads after a restart", run: restartAgain, needs: ["add a project"] },
 ];
 

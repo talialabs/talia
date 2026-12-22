@@ -3,6 +3,7 @@
 //! is cancelled (`cancelDelegatedTask`, `Orchestrator.ts:20529-20612`).
 
 use std::collections::HashSet;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use futures_util::future::BoxFuture;
@@ -14,6 +15,7 @@ use talia_kernel::{
     RecordFilter, cause,
 };
 use talia_model::*;
+use talia_prims::clock::timeout;
 use talia_rules::{self as rules, WorkStatus};
 use tokio_util::sync::CancellationToken;
 
@@ -25,6 +27,10 @@ use crate::support::{Scope, value};
 
 type Delivery = talia_contracts::OrchestrationV2DelegatedCompletionTaskDeliveryState;
 type Link = talia_contracts::OrchestrationV2LinkRequestStatus;
+
+/// While the effect runs nothing else of the thread does, so a stop that hangs
+/// gives up and is tried again (`EffectWorker.ts:769`).
+const STOP_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Why the tasks of a thread end, and for whom.
 #[derive(Clone)]
@@ -320,13 +326,20 @@ impl EffectHandler for Delegation {
             reason: reason.clone(),
             mode_limit: None,
         };
-        let stopped = cancelled.run_until_cancelled(self.stop_tasks(&effect.thread_id, &stop));
-        match stopped.await {
-            None | Some(Ok(())) => Ok(()),
-            Some(Err(error)) => Err(EffectError {
+        let clock = self.services().env.get().clock.clone();
+        let stopping = self.stop_tasks(&effect.thread_id, &stop);
+        let stopping = timeout(clock.as_ref(), STOP_TIMEOUT, stopping);
+        match cancelled.run_until_cancelled(stopping).await {
+            None | Some(Some(Ok(()))) => Ok(()),
+            Some(Some(Err(error))) => Err(EffectError {
                 message: error.to_string(),
                 retry: true,
                 cause: Some(cause(error)),
+            }),
+            Some(None) => Err(EffectError {
+                message: "Timed out after 30s.".to_owned(),
+                retry: true,
+                cause: None,
             }),
         }
     }

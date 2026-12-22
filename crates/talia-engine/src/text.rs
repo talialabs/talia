@@ -9,7 +9,7 @@ use std::error::Error;
 
 use serde_json::{Map, Value, json};
 use talia_contracts::CommandId;
-use talia_kernel::DispatchError;
+use talia_kernel::{Cause, DispatchError, ReadError};
 use talia_model::Command;
 use talia_prims::js;
 
@@ -91,8 +91,15 @@ fn defect(error: &(dyn Error + 'static)) -> Value {
 
 /// Upstream's class, for the errors that have one here.
 fn name(error: &(dyn Error + 'static)) -> &'static str {
+    // A shared cause is an error of its own around the one it shares.
+    if let Some(shared) = error.downcast_ref::<Cause>() {
+        return name(shared.as_ref());
+    }
     if error.is::<NotAccepting>() {
         return "ServerRuntimeStartupError";
+    }
+    if let Some(ReadError::NotFound(_)) = error.downcast_ref() {
+        return "ProjectionStoreThreadNotFoundError";
     }
     let Some(error) = error.downcast_ref::<DispatchError>() else {
         return "Error";
