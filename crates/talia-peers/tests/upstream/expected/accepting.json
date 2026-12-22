@@ -976,6 +976,102 @@
   "body": "{\"access_token\":\"<reader_token>\",\"token_type\":\"Bearer\",\"expires_in\":0,\"scope\":\"orchestration:read\"}"
  },
  {
+  "step": "agent: a browser that may grant little",
+  "status": 200,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"authenticated\":true,\"scopes\":[\"orchestration:read\",\"access:write\"],\"permissions\":[\"orchestration:read\",\"access:write\"],\"sessionMethod\":\"browser-session-cookie\",\"expiresAt\":\"<time>\"}"
+ },
+ {
+  "step": "agent: what such a browser is offered",
+  "status": 200,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"clientName\":\"Claude Code (talia)\",\"redirectHost\":\"localhost:3118\",\"environmentHost\":\"127.0.0.1:<port>\",\"csrfToken\":\"<few_csrf>\",\"oneClickAccess\":[\"read-only\"]}"
+ },
+ {
+  "step": "agent: one click for more than it holds",
+  "status": 400,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"_tag\":\"AuthMcpApprovalError\",\"message\":\"Your session cannot approve this request. Enter a pairing code instead.\"}"
+ },
+ {
+  "step": "agent: one click for one step more",
+  "status": 400,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"_tag\":\"AuthMcpApprovalError\",\"message\":\"Your session cannot approve this request. Enter a pairing code instead.\"}"
+ },
+ {
+  "step": "agent: one click for what it holds",
+  "status": 200,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"redirectTo\":\"http://localhost:3118/callback?code=<fifth>&state=there&iss=http%3A%2F%2F127.0.0.1%3A<port>\"}"
+ },
+ {
+  "step": "agent: a code for more than it holds",
+  "status": 403,
+  "type": "application/json",
+  "body": "{\"_tag\":\"EnvironmentScopeRequiredError\",\"code\":\"insufficient_scope\",\"requiredScope\":\"orchestration:operate\",\"requiredPermission\":\"orchestration:operate\",\"traceId\":\"<trace>\"}"
+ },
+ {
+  "step": "agent: a browser that may not manage access",
+  "status": 200,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"authenticated\":true,\"scopes\":[\"orchestration:read\",\"orchestration:operate\",\"access:read\"],\"permissions\":[\"orchestration:read\",\"orchestration:operate\",\"access:read\"],\"sessionMethod\":\"browser-session-cookie\",\"expiresAt\":\"<time>\"}"
+ },
+ {
+  "step": "agent: what it is offered",
+  "status": 200,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"clientName\":\"Claude Code (talia)\",\"redirectHost\":\"localhost:3118\",\"environmentHost\":\"127.0.0.1:<port>\"}"
+ },
+ {
+  "step": "agent: the token is offered no click",
+  "status": 200,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"clientName\":\"Claude Code (talia)\",\"redirectHost\":\"localhost:3118\",\"environmentHost\":\"127.0.0.1:<port>\"}"
+ },
+ {
+  "step": "agent: the token approves nothing",
+  "status": 400,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"_tag\":\"AuthMcpApprovalError\",\"message\":\"Your session cannot approve this request. Enter a pairing code instead.\"}"
+ },
+ {
+  "step": "agent: an approval code signs in no browser",
+  "status": 401,
+  "type": "application/json",
+  "body": "{\"_tag\":\"EnvironmentAuthInvalidError\",\"code\":\"auth_invalid\",\"reason\":\"invalid_credential\",\"traceId\":\"<trace>\"}"
+ },
+ {
+  "step": "agent: nor for a token",
+  "status": 401,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"_tag\":\"EnvironmentAuthInvalidError\",\"code\":\"auth_invalid\",\"reason\":\"invalid_credential\",\"traceId\":\"<trace>\"}"
+ },
+ {
+  "step": "agent: and is still good",
+  "status": 200,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"redirectTo\":\"http://localhost:3118/callback?code=<sixth>&state=there&iss=http%3A%2F%2F127.0.0.1%3A<port>\"}"
+ },
+ {
+  "step": "agent: the token reads no linked thread",
+  "status": 403,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"error\":\"not_a_link_session\"}"
+ },
+ {
   "step": "agent: revoke",
   "status": 200,
   "cache": "no-store",

@@ -61,6 +61,8 @@ try {
       continue;
     }
     const answer = await ask(side.origin, step);
+    // A browser's session is in its cookie.
+    if (step.keepCookie) kept.set(step.keepCookie, answer.headers["set-cookie"][0].split(";")[0]);
     for (const [name, pattern] of Object.entries(step.keep ?? {})) {
       const found = new RegExp(pattern).exec(answer.body);
       if (found) kept.set(name, found[1]);

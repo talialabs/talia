@@ -69,6 +69,13 @@ async fn answers_as_upstream_does() {
         let method = step["method"].as_str().unwrap_or("POST");
         let url = side.origin() + &filled(step["path"].as_str().unwrap(), &kept);
         let answer = ask(method, &url, &headers, body).await;
+        // A browser's session is in its cookie.
+        if let Some(name) = step["keepCookie"].as_str() {
+            let cookie = answer.header("set-cookie").unwrap();
+            let cookie = cookie.split(';').next().unwrap().to_owned();
+            names.insert(0, (cookie.clone(), name_of(name)));
+            kept.insert(name.to_owned(), cookie);
+        }
         for (name, pattern) in step["keep"].as_object().into_iter().flatten() {
             let pattern = Regex::new(pattern.as_str().unwrap()).unwrap();
             let found = pattern.captures(&answer.body);

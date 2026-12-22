@@ -63,6 +63,10 @@ forgets a machine on the environments page.
   `authorize` always leads to this server's own page. No managed policy, so no
   `runtimeModeCeiling`, and links cannot be turned off.
 - There is no refresh token, as upstream: after thirty days an agent signs in again.
+- Known gap, as upstream: a client that says it is a link (`software_id`) can be approved with one
+  click, like an agent; another T3 Code server is linked that way. It then holds a link's session:
+  renewed by use, so it never ends by itself, and with full access it may make pairing codes for
+  browsers, which stay signed in after it is revoked. The approval page does not say which it is.
 - Handing a thread over to another machine and adopting one (`threadHandoff.*`).
 - A thread launched there does not join its launcher's group.
 - A launch here for a link that names no workspace follows the settings but not `t3.json`.
