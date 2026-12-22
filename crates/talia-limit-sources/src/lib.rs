@@ -12,6 +12,7 @@
 mod fetch;
 mod hub;
 mod own;
+mod reset;
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -27,10 +28,10 @@ use talia_app::{
     LimitSources, Need, Phase, Registry, RpcError,
 };
 use talia_contracts::{
-    ServerSettings, UsageLimitSourceConfig, UsageLimitSourceConfigKind,
+    ProviderDriverKind, ServerSettings, UsageLimitSourceConfig, UsageLimitSourceConfigKind,
     UsageLimitSourceConfigManagementKey,
 };
-use talia_kernel::{Env, SettingsReader};
+use talia_kernel::{Env, HubResets, SettingsReader};
 use talia_prims::{DateTimeUtc, js};
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
@@ -41,6 +42,8 @@ use url::Url;
 const HUB_AUTOMATIC_READ: i64 = 5 * 60_000;
 /// How long a look waits while the interval is off.
 const IDLE_WAIT: Duration = Duration::from_secs(60);
+/// How long the end of a turn waits for its hub to be read again.
+const RESET_READ: Duration = Duration::from_secs(5);
 const MISSING: &str = "The usage limit source is missing or disabled.";
 
 struct Sources {
@@ -83,6 +86,7 @@ impl Feature for LimitSourcesFeature {
         });
         let shared = Arc::new(Shared(Arc::clone(&sources)));
         app.provides::<dyn LimitSources>(Arc::clone(&shared) as _);
+        app.provides::<dyn HubResets>(Arc::clone(&shared) as _);
         app.slot::<ConfigParts>().0.push(shared);
         app.on_start(Phase::Background, move |stop: CancellationToken| {
             let sources = Arc::clone(&sources);
@@ -467,6 +471,32 @@ impl LimitSources for Shared {
         let done = tokio::spawn(async move { sources.consume(&id, &account, &credit, turn).await });
         done.await
             .map_err(|_| RpcError::Die("The reset ended unexpectedly.".to_owned()))?
+    }
+}
+
+#[async_trait]
+impl HubResets for Shared {
+    async fn reset_at(
+        &self,
+        driver: &ProviderDriverKind,
+        endpoint: &str,
+        model: Option<&str>,
+    ) -> Option<String> {
+        // Only the hub at the instance's endpoint serves its turns.
+        let there = || -> Vec<Value> {
+            let latest = Arc::clone(&self.0.latest.borrow());
+            { latest.iter() }
+                .filter(|source| source["origin"] == endpoint)
+                .cloned()
+                .collect()
+        };
+        if there().is_empty() {
+            return None;
+        }
+        // The pool usually ran out after the last read, which still shows room.
+        let clock = Arc::clone(&self.0.env.get().clock);
+        talia_prims::timeout(clock.as_ref(), RESET_READ, LimitSources::refresh(self)).await;
+        reset::pool_reset_at(&there(), driver.as_str(), model, clock.now_millis())
     }
 }
 

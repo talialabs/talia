@@ -1,5 +1,6 @@
 //! The feature as the server assembles it.
 
+mod resets;
 mod sources;
 mod tls;
 mod turns;
@@ -14,7 +15,7 @@ use serde_json::{Value, json};
 use talia_app::{ConfigParts, Feature, LimitSources, Registry, RpcRequest, Want, assemble};
 use talia_contracts::ServerSettings;
 use talia_kernel::testing::CountingUuids;
-use talia_kernel::{Env, SettingsReader};
+use talia_kernel::{Env, HubResets, SettingsReader};
 use talia_limit_sources::LimitSourcesFeature;
 use talia_prims::ManualClock;
 use tokio_util::sync::{CancellationToken, DropGuard};
@@ -56,6 +57,7 @@ struct Probe(Arc<Mutex<Option<Seen>>>);
 struct Seen {
     parts: ConfigParts,
     sources: Want<dyn LimitSources>,
+    resets: Want<dyn HubResets>,
 }
 
 impl Feature for Probe {
@@ -66,13 +68,20 @@ impl Feature for Probe {
     fn register(&self, app: &mut Registry) {
         let parts = app.slot::<ConfigParts>().clone();
         let sources = app.wants::<dyn LimitSources>();
-        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(Seen { parts, sources });
+        let resets = app.wants::<dyn HubResets>();
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(Seen {
+            parts,
+            sources,
+            resets,
+        });
     }
 }
 
 /// The feature, started on these sources. It stops when this is dropped.
 struct Started {
     sources: Arc<dyn LimitSources>,
+    resets: Arc<dyn HubResets>,
+    clock: ManualClock,
     events: BoxStream<'static, Value>,
     _stop: DropGuard,
 }
@@ -83,8 +92,9 @@ impl Started {
             "providerHealthRefreshInterval": 0,
             "usageLimitSources": sources,
         });
+        let clock = ManualClock::at(NOW);
         let around = Around {
-            clock: ManualClock::at(NOW),
+            clock: clock.clone(),
             settings: Arc::new(Settings(Mutex::new(Arc::new(serde_json::from_value(
                 settings,
             )?)))),
@@ -107,6 +117,8 @@ impl Started {
         }
         Ok(Self {
             sources: Arc::clone(seen.sources.get().context("no sources")?),
+            resets: Arc::clone(seen.resets.get().context("no resets")?),
+            clock,
             events,
             _stop: stop.drop_guard(),
         })
