@@ -1,0 +1,202 @@
+[
+ {
+  "signal": "traces",
+  "url": "http://127.0.0.1:{port}/ok",
+  "saved": {},
+  "answer": {
+   "_tag": "Accepted",
+   "latencyMs": 0
+  },
+  "received": [
+   {
+    "method": "POST",
+    "path": "/ok",
+    "type": "application/json",
+    "authorization": null,
+    "body": "{\"resourceSpans\":[]}"
+   }
+  ]
+ },
+ {
+  "signal": "logs",
+  "url": "http://127.0.0.1:{port}/none",
+  "saved": {},
+  "answer": {
+   "_tag": "Accepted",
+   "latencyMs": 0
+  },
+  "received": [
+   {
+    "method": "POST",
+    "path": "/none",
+    "type": "application/json",
+    "authorization": null,
+    "body": "{\"resourceLogs\":[]}"
+   }
+  ]
+ },
+ {
+  "signal": "metrics",
+  "url": "http://127.0.0.1:{port}/broken",
+  "saved": {},
+  "answer": {
+   "_tag": "Rejected",
+   "status": 500
+  },
+  "received": [
+   {
+    "method": "POST",
+    "path": "/broken",
+    "type": "application/json",
+    "authorization": null,
+    "body": "{\"resourceMetrics\":[]}"
+   }
+  ]
+ },
+ {
+  "signal": "traces",
+  "url": "http://127.0.0.1:{port}/missing",
+  "saved": {},
+  "answer": {
+   "_tag": "Rejected",
+   "status": 404
+  },
+  "received": [
+   {
+    "method": "POST",
+    "path": "/missing",
+    "type": "application/json",
+    "authorization": null,
+    "body": "{\"resourceSpans\":[]}"
+   }
+  ]
+ },
+ {
+  "signal": "traces",
+  "url": "http://127.0.0.1:{port}/moved",
+  "saved": {},
+  "answer": {
+   "_tag": "Rejected",
+   "status": 301
+  },
+  "received": [
+   {
+    "method": "POST",
+    "path": "/moved",
+    "type": "application/json",
+    "authorization": null,
+    "body": "{\"resourceSpans\":[]}"
+   }
+  ]
+ },
+ {
+  "signal": "traces",
+  "url": "http://127.0.0.1:{closed}/ok",
+  "saved": {},
+  "answer": {
+   "_tag": "Unreachable",
+   "timedOut": false
+  },
+  "received": []
+ },
+ {
+  "signal": "traces",
+  "url": "http://name:secret@127.0.0.1:{port}/ok",
+  "saved": {},
+  "answer": {
+   "_tag": "Unreachable",
+   "timedOut": false
+  },
+  "received": []
+ },
+ {
+  "signal": "traces",
+  "url": "http://127.0.0.1:{port}/ok?key=REDACTED&flag",
+  "saved": {
+   "traces": "http://127.0.0.1:{port}/ok?key=secret&flag"
+  },
+  "answer": {
+   "_tag": "Accepted",
+   "latencyMs": 0
+  },
+  "received": [
+   {
+    "method": "POST",
+    "path": "/ok?key=secret&flag",
+    "type": "application/json",
+    "authorization": null,
+    "body": "{\"resourceSpans\":[]}"
+   }
+  ]
+ },
+ {
+  "signal": "traces",
+  "url": "http://127.0.0.1:{port}/ok?key=REDACTED",
+  "saved": {
+   "metrics": "http://127.0.0.1:{port}/ok?key=secret"
+  },
+  "answer": {
+   "_tag": "Accepted",
+   "latencyMs": 0
+  },
+  "received": [
+   {
+    "method": "POST",
+    "path": "/ok?key=REDACTED",
+    "type": "application/json",
+    "authorization": null,
+    "body": "{\"resourceSpans\":[]}"
+   }
+  ]
+ },
+ {
+  "signal": "traces",
+  "url": "http://127.0.0.1:{port}/ok?key=other",
+  "saved": {
+   "traces": "http://127.0.0.1:{port}/ok?key=secret"
+  },
+  "answer": {
+   "_tag": "Accepted",
+   "latencyMs": 0
+  },
+  "received": [
+   {
+    "method": "POST",
+    "path": "/ok?key=other",
+    "type": "application/json",
+    "authorization": null,
+    "body": "{\"resourceSpans\":[]}"
+   }
+  ]
+ },
+ {
+  "signal": "traces",
+  "url": "http://REDACTED:REDACTED@127.0.0.1:{port}/ok",
+  "saved": {
+   "traces": "http://name:secret@127.0.0.1:{port}/ok"
+  },
+  "answer": {
+   "_tag": "Unreachable",
+   "timedOut": false
+  },
+  "received": []
+ },
+ {
+  "signal": "traces",
+  "url": "http://127.0.0.1:{port}/silent",
+  "saved": {},
+  "answer": {
+   "_tag": "Unreachable",
+   "timedOut": true
+  },
+  "received": [
+   {
+    "method": "POST",
+    "path": "/silent",
+    "type": "application/json",
+    "authorization": null,
+    "body": "{\"resourceSpans\":[]}"
+   }
+  ]
+ }
+]

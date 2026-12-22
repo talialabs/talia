@@ -199,7 +199,7 @@ fn redact_userinfo(url: &str) -> String {
 
 /// `redactConfiguredUrl`: userinfo and every query value, since an operator's
 /// URL can hold a credential under any name.
-pub(crate) fn redact_url(url: &str) -> String {
+pub fn redact_url(url: &str) -> String {
     let url = if url.contains('@') {
         redact_userinfo(url)
     } else {
