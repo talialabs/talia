@@ -69,12 +69,7 @@ async fn set_key(speech: Arc<Speech>, call: Call) -> Answered {
         require(&session, Scope::ProvidersManage)?;
     }
     let patch = json!({ "cloudSpeechCredentials": { provider.as_str(): value } });
-    speech
-        .patcher
-        .get()
-        .patch(patch)
-        .await
-        .map_err(|error| Refusal::Internal(format!("{error:?}")))?;
+    speech.patch(patch).await?;
     no_content()
 }
 

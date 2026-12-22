@@ -5,8 +5,7 @@ use std::sync::Arc;
 use axum::http::Method;
 use talia_app::{EnvironmentCapabilities, Feature, Registry, ServerOptions};
 use talia_auth::SessionCheck;
-use talia_kernel::{Env, SettingsReader};
-use talia_settings::SettingsWriter;
+use talia_kernel::{Env, SettingsReader, SettingsWriter};
 
 use crate::http::{self, Speech};
 use crate::platform;
@@ -26,7 +25,7 @@ impl Feature for SpeechFeature {
             env: app.needs::<Env>(),
             options: app.needs::<ServerOptions>(),
             settings: app.needs::<dyn SettingsReader>(),
-            patcher: app.needs::<dyn SettingsWriter>(),
+            writer: app.wants::<dyn SettingsWriter>(),
         });
         let capabilities = &mut app.slot::<EnvironmentCapabilities>().0;
         let flags = [

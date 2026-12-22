@@ -34,14 +34,6 @@ impl Speech {
         ok(&status::models(&settings, &self.store(), benchmarks, paths))
     }
 
-    async fn patch(&self, patch: serde_json::Value) -> Result<(), Refusal> {
-        self.patcher
-            .get()
-            .patch(patch)
-            .await
-            .map_err(|error| Refusal::Internal(format!("{error:?}")))
-    }
-
     /// Whether dictation could start now.
     fn installed(&self) -> Option<&'static Model> {
         let settings = self.settings.get().current();

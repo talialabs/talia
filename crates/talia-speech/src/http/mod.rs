@@ -16,11 +16,10 @@ use axum::routing::{MethodFilter, MethodRouter, on};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::json;
-use talia_app::{ClientSession, Need, Registry, ServerOptions};
+use talia_app::{ClientSession, Need, Registry, ServerOptions, Want};
 use talia_auth::SessionCheck;
 use talia_contracts::AuthEnvironmentScope as Scope;
-use talia_kernel::{Env, SettingsReader};
-use talia_settings::SettingsWriter;
+use talia_kernel::{Env, SettingsReader, SettingsWriter};
 
 use crate::store::Store;
 
@@ -33,7 +32,7 @@ pub(crate) struct Speech {
     pub env: Need<Env>,
     pub options: Need<ServerOptions>,
     pub settings: Need<dyn SettingsReader>,
-    pub patcher: Need<dyn SettingsWriter>,
+    pub writer: Want<dyn SettingsWriter>,
 }
 
 /// Why a request is not answered with what it asked for.
@@ -115,6 +114,15 @@ pub(crate) fn require(session: &ClientSession, scope: Scope) -> Result<(), Refus
 impl Speech {
     pub(crate) fn store(&self) -> Store {
         Store::new(&self.options.get().state_dir)
+    }
+
+    /// Changes settings, as `server.updateSettings` with a `patch` does.
+    pub(crate) async fn patch(&self, patch: serde_json::Value) -> Result<(), Refusal> {
+        let none = || Refusal::Internal("the settings cannot be written".to_owned());
+        let writer = self.writer.get().ok_or_else(none)?;
+        let written = writer.update(patch).await;
+        written.map_err(|error| Refusal::Internal(format!("{error:?}")))?;
+        Ok(())
     }
 
     /// The request's session.
