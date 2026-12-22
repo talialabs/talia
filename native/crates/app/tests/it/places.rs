@@ -342,3 +342,102 @@ fn a_real_server_takes_a_file_and_the_message_carries_it() {
     drop(runtime);
     tokio.block_on(server.kill());
 }
+
+/// The dialog that adds a project, opened on the step that `source` leads to.
+fn adding(source: &str) -> Runtime<App> {
+    let mut runtime = scene("field");
+    runtime.click("add-project");
+    settle(&mut runtime);
+    runtime.click(source);
+    settle(&mut runtime);
+    runtime
+}
+
+/// What the dialog's field holds.
+fn typed(runtime: &Runtime<App>) -> Option<&str> {
+    let adding = main_of(runtime).places.adding.as_ref()?;
+    Some(&adding.input.text)
+}
+
+fn folders(runtime: &mut Runtime<App>, base: &str, names: &[&str]) {
+    let entries = names
+        .iter()
+        .map(|name| json!({"name": name, "fullPath": format!("{base}{name}")}));
+    let entries = entries.collect::<Vec<_>>();
+    answer(
+        runtime,
+        "filesystem.browse",
+        json!({"parentPath": base, "entries": entries}),
+    );
+}
+
+/// Return with the key that means "take what is written", whatever row is marked.
+fn submit(runtime: &mut Runtime<App>) {
+    let mut event = KeyEvent::from(Key::Enter);
+    event.mods.cmd = true;
+    runtime.key(event);
+    settle(runtime);
+}
+
+#[test]
+fn a_folder_is_browsed_and_added_as_a_project() {
+    let mut runtime = adding("source-folder");
+    let listed = asked(&runtime, "filesystem.browse");
+    assert_eq!(listed.last().expect("a list").1, json!({"partialPath": "~/"}));
+    folders(&mut runtime, "~/", &["notes", "work"]);
+    // No row has the keys until one is moved to: Return takes what is written.
+    press(&mut runtime, Key::Down);
+    press(&mut runtime, Key::Down);
+    press(&mut runtime, Key::Enter);
+    assert_eq!(typed(&runtime), Some("~/work/"));
+    // The field kept the keyboard through the folder it went into.
+    type_in(&mut runtime, "lamp");
+    folders(&mut runtime, "~/work/", &["shade"]);
+    press(&mut runtime, Key::Enter);
+    let (_, payload) = asked(&runtime, "projects.mutate").pop().expect("a command");
+    assert_eq!(payload["type"], "project.create");
+    assert_eq!(payload["workspaceRoot"], "~/work/lamp");
+    assert_eq!(payload["title"], "lamp");
+    assert_eq!(payload["createWorkspaceRootIfMissing"], true);
+
+    let refused = Refusal {
+        tag: String::new(),
+        text: "That folder is a file.".to_owned(),
+    };
+    let number = asked(&runtime, "projects.mutate").pop().expect("one").0;
+    reply(&mut runtime, number, Err(refused));
+    assert!(runtime.find("add-error").is_some());
+
+    submit(&mut runtime);
+    answer(&mut runtime, "projects.mutate", json!({"sequence": 2}));
+    assert!(runtime.find("add-input").is_none());
+    assert_eq!(typed(&runtime), None);
+}
+
+#[test]
+fn a_repository_is_cloned_to_a_folder_of_its_name() {
+    let mut runtime = adding("source-url");
+    type_in(&mut runtime, "https://example.com/team/lantern.git");
+    press(&mut runtime, Key::Enter);
+    assert_eq!(typed(&runtime), Some("~/lantern"));
+    folders(&mut runtime, "~/", &[]);
+    press(&mut runtime, Key::Enter);
+    let (_, payload) = asked(&runtime, "projectClone.start").pop().expect("a clone");
+    assert_eq!(payload["remoteUrl"], "https://example.com/team/lantern.git");
+    assert_eq!(payload["destinationPath"], "~/lantern");
+    assert_eq!(payload["title"], "lantern");
+}
+
+#[test]
+fn escape_steps_back_out_of_adding_a_project() {
+    let mut runtime = adding("source-url");
+    press(&mut runtime, Key::Escape);
+    assert!(runtime.find("source-folder").is_some());
+    press(&mut runtime, Key::Down);
+    press(&mut runtime, Key::Enter);
+    assert!(runtime.find("add-input").is_some());
+    press(&mut runtime, Key::Escape);
+    press(&mut runtime, Key::Escape);
+    assert!(runtime.find("add-input").is_none());
+    assert_eq!(typed(&runtime), None);
+}

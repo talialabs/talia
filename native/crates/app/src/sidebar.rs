@@ -238,12 +238,25 @@ fn search(look: &Look, main: &Main) -> El {
             }
         },
     );
+    let add = tool(
+        look,
+        "add-project",
+        &icons::FOLDER_PLUS,
+        "Add project",
+        true,
+        |app, _| {
+            if let Some(main) = app.main_mut() {
+                main.open_add_project();
+            }
+        },
+    );
     row()
         .px(8.0)
         .pt(4.0)
         .gap(4.0)
         .items_center()
         .child(col().grow(1.0).min_w(0.0).child(field))
+        .child(add)
         .child(new)
 }
 

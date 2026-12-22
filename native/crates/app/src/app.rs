@@ -502,6 +502,7 @@ impl Main {
         self.load_pictures();
         self.refold();
         self.follow_diff();
+        self.open_added_project();
     }
 
     /// The chosen thread, once it is loaded or known to be unreadable.
