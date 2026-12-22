@@ -56,7 +56,7 @@ impl Queue {
             return;
         }
         let queue = self.clone();
-        tokio::spawn(async move {
+        self.later(async move {
             let outbox = queue.services().outbox.get();
             let ended = outbox.wait_settled(&capture_effect(&run.id)).await;
             queue.captures().remove(&run.id);
