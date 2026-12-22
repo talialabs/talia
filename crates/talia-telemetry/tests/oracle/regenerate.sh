@@ -22,6 +22,7 @@ oracle signal.mjs signal.json
 oracle otlp.mjs otlp.json
 oracle npm.mjs npm.json
 oracle generators.mjs generators.json
+oracle writing.mjs writing.json
 # env -i also leaves out XDG_RUNTIME_DIR, with which the server would change
 # systemd slices that an installed T3 Code shares.
 env -i PATH="$PATH" HOME="$tmp/home" TALIA_UPSTREAM="$TALIA_UPSTREAM" \

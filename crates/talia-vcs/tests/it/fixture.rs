@@ -20,7 +20,7 @@ use talia_contracts::ServerSettings;
 use talia_kernel::testing::CountingUuids;
 use talia_kernel::{
     BranchHead, BranchPullRequest, BranchPullRequests, Env, ImportedWork, SettingsReader,
-    ThreadFolders, WorktreeCleanup, WorktreeLaunches, WorktreeRestore,
+    ThreadFolders, ThreadWorktrees, WorktreeCleanup, WorktreeLaunches, WorktreeRestore,
 };
 use talia_model::ThreadId;
 use talia_prims::clock::Sleep;
@@ -115,6 +115,7 @@ struct Around {
     cleanups: OnceLock<Want<dyn WorktreeCleanup>>,
     folders: OnceLock<Want<dyn ThreadFolders>>,
     launches: OnceLock<Want<dyn WorktreeLaunches>>,
+    handoffs: OnceLock<Want<dyn ThreadWorktrees>>,
 }
 
 impl Feature for Around {
@@ -137,6 +138,7 @@ impl Feature for Around {
         let _ = self.cleanups.set(app.wants());
         let _ = self.folders.set(app.wants());
         let _ = self.launches.set(app.wants());
+        let _ = self.handoffs.set(app.wants());
     }
 }
 
@@ -154,6 +156,7 @@ pub struct Server {
     pub cleanup: Arc<dyn WorktreeCleanup>,
     pub folders: Arc<dyn ThreadFolders>,
     pub launches: Arc<dyn WorktreeLaunches>,
+    pub handoffs: Arc<dyn ThreadWorktrees>,
     pub app: Arc<App>,
     environment: HashMap<OsString, OsString>,
 }
@@ -164,6 +167,15 @@ impl Server {
     }
 
     pub async fn with(settings: Value, variables: &[(&str, &str)]) -> Result<Self> {
+        Self::beside(settings, variables, &[]).await
+    }
+
+    /// [`Self::with`], next to features of the test's own.
+    pub async fn beside(
+        settings: Value,
+        variables: &[(&str, &str)],
+        others: &[&dyn Feature],
+    ) -> Result<Self> {
         let directory = tempfile::tempdir()?;
         let top = directory.path().canonicalize()?;
         let [root, base, home, state] =
@@ -213,12 +225,17 @@ impl Server {
             cleanups: OnceLock::new(),
             folders: OnceLock::new(),
             launches: OnceLock::new(),
+            handoffs: OnceLock::new(),
         };
-        let app = assemble(&[&around, &VcsFeature::new(environment.clone())])?;
+        let vcs = VcsFeature::new(environment.clone());
+        let mut features: Vec<&dyn Feature> = vec![&around, &vcs];
+        features.extend(others);
+        let app = assemble(&features)?;
         let restores = around.restores.get().and_then(|it| it.get().cloned());
         let cleanup = around.cleanups.get().and_then(|it| it.get().cloned());
         let folders = around.folders.get().and_then(|it| it.get().cloned());
         let launches = around.launches.get().and_then(|it| it.get().cloned());
+        let handoffs = around.handoffs.get().and_then(|it| it.get().cloned());
         let text = |path: PathBuf| path.to_string_lossy().into_owned();
         Ok(Self {
             _directory: directory,
@@ -231,6 +248,7 @@ impl Server {
             cleanup: cleanup.context("nothing cleans worktrees up")?,
             folders: folders.context("nothing knows the threads' folders")?,
             launches: launches.context("nothing makes a launch's worktree")?,
+            handoffs: handoffs.context("nothing moves a thread into a worktree")?,
             app: Arc::new(app),
             environment,
         })

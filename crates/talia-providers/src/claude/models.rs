@@ -1,4 +1,4 @@
-//! The models a Claude instance offers: the ones upstream ships that its CLI
+//! The models a Claude instance offers: the ones of the manifest that its CLI
 //! version can run, the ones the CLI reports besides, and the user's own.
 //! Upstream's `ClaudeModelCatalog.ts` and `providerModelsFromSettings`.
 
@@ -6,12 +6,12 @@ use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
 use serde_json::{Value, json};
-use talia_claude::catalog::{self, Listed};
+use talia_claude::catalog::{Listed, undecorated, without_window};
+use talia_claude::manifest::with_ultracode_toggle;
 use talia_claude_cli::executable::compare_versions;
-use talia_contracts::{DateTimeUtc, ModelCapabilities};
+use talia_contracts::ModelCapabilities;
 use talia_prims::js;
 
-const NEW_FOR_MILLIS: i64 = 7 * 24 * 60 * 60 * 1000;
 const EFFORT_LEVELS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 const FAMILY_ALIASES: [&str; 4] = ["opus", "sonnet", "haiku", "fable"];
 const EFFORT_LABELS: [(&str, &str); 5] = [
@@ -21,40 +21,6 @@ const EFFORT_LABELS: [(&str, &str); 5] = [
     ("xhigh", "Extra High"),
     ("max", "Max"),
 ];
-
-fn is_new(model: &Listed, now: i64) -> bool {
-    !model.is_legacy
-        && model
-            .released_at
-            .as_deref()
-            .and_then(|released| DateTimeUtc::parse(released).ok())
-            .is_some_and(|released| (0..NEW_FOR_MILLIS).contains(&(now - released.epoch_millis())))
-}
-
-fn listing(model: &Listed, now: i64) -> Value {
-    let mut out = json!({"slug": model.slug, "name": model.name});
-    if let Some(short) = &model.short_name {
-        out["shortName"] = short.as_str().into();
-    }
-    if let Some(provider) = &model.sub_provider {
-        out["subProvider"] = provider.as_str().into();
-    }
-    if !model.aliases.is_empty() {
-        out["aliases"] = json!(model.aliases);
-    }
-    if is_new(model, now) {
-        out["badge"] = "new".into();
-    }
-    out["isCustom"] = false.into();
-    if model.is_default {
-        out["isDefault"] = true.into();
-    }
-    if model.is_legacy {
-        out["isLegacy"] = true.into();
-    }
-    out["capabilities"] = json!({"optionDescriptors": model.option_descriptors});
-    out
-}
 
 fn runs_on(model: &Listed, version: Option<&str>) -> bool {
     let (min, max) = (&model.min_version, &model.max_version_exclusive);
@@ -66,29 +32,26 @@ fn runs_on(model: &Listed, version: Option<&str>) -> bool {
     !min.as_deref().is_some_and(before) && max.as_deref().is_none_or(before)
 }
 
-/// Every model upstream ships, whatever the CLI can run.
-pub fn all(now: i64) -> Vec<Value> {
-    catalog::listed()
-        .iter()
-        .map(|model| listing(model, now))
-        .collect()
+/// Every model of the manifest, whatever the CLI can run.
+pub fn all(listed: &[Listed], now: i64) -> Vec<Value> {
+    listed.iter().map(|model| model.server_model(now)).collect()
 }
 
 /// Those this version of Claude Code can run.
-pub fn for_version(version: Option<&str>, now: i64) -> Vec<Value> {
-    catalog::listed()
+pub fn for_version(listed: &[Listed], version: Option<&str>, now: i64) -> Vec<Value> {
+    listed
         .iter()
         .filter(|model| runs_on(model, version))
-        .map(|model| listing(model, now))
+        .map(|model| model.server_model(now))
         .collect()
 }
 
 /// The models an update of the CLI would add.
-pub fn update_required(version: Option<&str>, now: i64) -> Vec<Value> {
+pub fn update_required(listed: &[Listed], version: Option<&str>, now: i64) -> Vec<Value> {
     let Some(version) = version else {
         return Vec::new();
     };
-    catalog::listed()
+    listed
         .iter()
         .filter_map(|model| {
             let min = model.min_version.as_deref()?;
@@ -96,7 +59,7 @@ pub fn update_required(version: Option<&str>, now: i64) -> Vec<Value> {
                 return None;
             }
             let mut out = json!({"slug": model.slug, "name": model.name});
-            if is_new(model, now) {
+            if model.is_new(now) {
                 out["badge"] = "new".into();
             }
             out["minVersion"] = min.into();
@@ -106,8 +69,8 @@ pub fn update_required(version: Option<&str>, now: i64) -> Vec<Value> {
 }
 
 /// Names the oldest release that would bring a model the CLI lacks now.
-pub fn upgrade_message(version: Option<&str>) -> Option<String> {
-    let (min, model) = catalog::listed()
+pub fn upgrade_message(listed: &[Listed], version: Option<&str>) -> Option<String> {
+    let (min, model) = listed
         .iter()
         .filter_map(|model| Some((model.min_version.as_deref()?, model)))
         .filter(|(min, _)| {
@@ -170,64 +133,6 @@ fn custom_entries(custom: &[Value]) -> Vec<Custom> {
     entries
 }
 
-/// `withUltracodeToggle`: ultracode was an effort before it became a switch of
-/// its own.
-fn with_ultracode_toggle(mut descriptors: Vec<Value>) -> Vec<Value> {
-    let found = descriptors.iter().position(|descriptor| {
-        descriptor["id"] == "effort"
-            && descriptor["type"] == "select"
-            && descriptor["options"]
-                .as_array()
-                .is_some_and(|options| options.iter().any(|option| option["id"] == "ultracode"))
-    });
-    let Some(at) = found else { return descriptors };
-    let effort = &mut descriptors[at];
-    let options = effort["options"].as_array().cloned().unwrap_or_default();
-    let default = effort["currentValue"].as_str().or_else(|| {
-        options
-            .iter()
-            .find(|option| option["isDefault"] == true)
-            .and_then(|option| option["id"].as_str())
-    });
-    let by_default = default == Some("ultracode");
-    let has_xhigh = options.iter().any(|option| option["id"] == "xhigh");
-    let options: Vec<Value> = options
-        .into_iter()
-        .filter_map(|mut option| {
-            let is_default = option["isDefault"] == true;
-            if option["id"] == "ultracode" {
-                if has_xhigh {
-                    return None;
-                }
-                let mut replaced = json!({"id": "xhigh", "label": "Extra High"});
-                if is_default {
-                    replaced["isDefault"] = true.into();
-                }
-                return Some(replaced);
-            }
-            if by_default {
-                if let Some(option) = option.as_object_mut() {
-                    option.shift_remove("isDefault");
-                }
-                if option["id"] == "xhigh" {
-                    option["isDefault"] = true.into();
-                }
-            }
-            Some(option)
-        })
-        .collect();
-    effort["options"] = options.into();
-    if effort["currentValue"] == "ultracode" {
-        effort["currentValue"] = "xhigh".into();
-    }
-    let mut toggle = json!({"id": "ultracode", "label": "Ultracode", "type": "boolean"});
-    if by_default {
-        toggle["currentValue"] = true.into();
-    }
-    descriptors.insert(at + 1, toggle);
-    descriptors
-}
-
 /// The user's custom models after the others: a name of their own replaces a
 /// built-in one's, and new slugs are added.
 pub fn with_custom(mut models: Vec<Value>, custom: &[Value]) -> Vec<Value> {
@@ -260,48 +165,8 @@ pub fn with_custom(mut models: Vec<Value>, custom: &[Value]) -> Vec<Value> {
     models
 }
 
-/// Drops a `[1m]`-like suffix.
-fn without_window(id: &str) -> &str {
-    let id = match id.strip_suffix(']').and_then(|rest| rest.rfind('[')) {
-        // The suffix holds no `]` of its own.
-        Some(open) if !id[open..id.len() - 1].contains(']') => &id[..open],
-        _ => id,
-    };
-    js::trim(id)
-}
-
 fn id_of(value: &str) -> String {
     js::to_lower_case(without_window(value))
-}
-
-/// Takes off what Bedrock and Vertex add to a model id.
-fn undecorated(id: &str) -> &str {
-    let mut id = match id.find("anthropic.") {
-        Some(0) => &id["anthropic.".len()..],
-        Some(at)
-            if id[..at].ends_with('.')
-                && id[..at - 1]
-                    .chars()
-                    .all(|c| c.is_ascii_lowercase() || c == '-')
-                && at > 1 =>
-        {
-            &id[at + "anthropic.".len()..]
-        }
-        _ => id,
-    };
-    // `-v<n>` or `-v<n>:<n>` at the end.
-    if let Some(at) = id.rfind("-v") {
-        let version = &id[at + 2..];
-        let digits = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
-        let matches = match version.split_once(':') {
-            Some((major, minor)) => digits(major) && digits(minor),
-            None => digits(version),
-        };
-        if matches {
-            id = &id[..at];
-        }
-    }
-    id.rfind('@').map_or(id, |at| &id[..at])
 }
 
 fn without_date(id: &str) -> &str {
@@ -313,10 +178,10 @@ fn without_date(id: &str) -> &str {
 
 /// The models the CLI lists that upstream does not ship (`claudeReportedModels`),
 /// and whether any of them is one a gateway serves.
-pub fn reported(custom: &[Value], reported: &[Value]) -> (Vec<Value>, bool) {
-    let catalog_ids: HashSet<String> = catalog::listed()
+pub fn reported(listed: &[Listed], custom: &[Value], reported: &[Value]) -> (Vec<Value>, bool) {
+    let catalog_ids: HashSet<String> = listed
         .iter()
-        .flat_map(|model| std::iter::once(&model.slug).chain(&model.aliases))
+        .flat_map(|model| std::iter::once(&model.slug).chain(model.aliases()))
         .map(|id| id_of(id))
         .collect();
     let custom_ids: HashSet<String> = custom_entries(custom)
@@ -350,7 +215,7 @@ pub fn reported(custom: &[Value], reported: &[Value]) -> (Vec<Value>, bool) {
         let resolved_id = id_of(resolved);
         let family = FAMILY_ALIASES.contains(&value_id.as_str());
         let resolved_known = catalog_ids.contains(&resolved_id);
-        let resolved_known_undecorated = catalog_ids.contains(undecorated(&resolved_id));
+        let resolved_known_undecorated = catalog_ids.contains(&undecorated(&resolved_id));
         let gateway = if catalog_ids.contains(&value_id) {
             !resolved_id.is_empty()
                 && (custom_ids.contains(&value_id) || custom_ids.contains(&resolved_id))
@@ -425,25 +290,24 @@ fn rank(level: &str) -> Option<usize> {
 }
 
 /// One settings file's effort caps.
-struct Cap {
+struct Cap<'a> {
     all: Option<usize>,
-    by_model: HashMap<&'static str, usize>,
+    by_model: HashMap<&'a str, usize>,
 }
 
 /// The model a `modelSettings` key names, as Claude Code reads it: a family
 /// alias, or the longest slug the key contains.
-fn settings_key(key: &str) -> Option<&'static str> {
+fn settings_key<'a>(listed: &'a [Listed], key: &str) -> Option<&'a str> {
     let lowered = js::to_lower_case(js::trim(key));
     let unsuffixed = lowered.strip_suffix("[1m]").unwrap_or(&lowered);
-    let models = catalog::listed();
     if FAMILY_ALIASES.contains(&unsuffixed) {
-        return models
+        return listed
             .iter()
-            .find(|model| model.aliases.iter().any(|alias| alias == unsuffixed))
+            .find(|model| model.aliases().iter().any(|alias| alias == unsuffixed))
             .map(|model| model.slug.as_str());
     }
-    let mut found: Option<&'static str> = None;
-    for model in models {
+    let mut found: Option<&'a str> = None;
+    for model in listed {
         if lowered.contains(&model.slug) && model.slug.len() > found.map_or(0, str::len) {
             found = Some(&model.slug);
         }
@@ -451,12 +315,13 @@ fn settings_key(key: &str) -> Option<&'static str> {
     found
 }
 
-fn cap_of(settings: &Value) -> Option<Cap> {
+fn cap_of<'a>(listed: &'a [Listed], settings: &Value) -> Option<Cap<'a>> {
     let level = |value: &Value| value.as_str().and_then(rank);
     let all = level(&settings["maxEffortLevel"]);
-    let mut by_model: HashMap<&'static str, usize> = HashMap::new();
+    let mut by_model: HashMap<&'a str, usize> = HashMap::new();
     for (key, model) in settings["modelSettings"].as_object().into_iter().flatten() {
-        let (Some(level), Some(slug)) = (level(&model["maxEffortLevel"]), settings_key(key)) else {
+        let slug = settings_key(listed, key);
+        let (Some(level), Some(slug)) = (level(&model["maxEffortLevel"]), slug) else {
             continue;
         };
         let kept = by_model.entry(slug).or_insert(level);
@@ -467,13 +332,13 @@ fn cap_of(settings: &Value) -> Option<Cap> {
 
 /// Relabels the efforts a `maxEffortLevel` setting stops the CLI from running.
 /// `settings` is the answer to `get_settings`.
-pub fn cap_efforts(mut models: Vec<Value>, settings: &Value) -> Vec<Value> {
+pub fn cap_efforts(listed: &[Listed], mut models: Vec<Value>, settings: &Value) -> Vec<Value> {
     let caps: Vec<Cap> = match settings["sources"].as_array() {
         Some(sources) => sources
             .iter()
-            .filter_map(|source| cap_of(&source["settings"]))
+            .filter_map(|source| cap_of(listed, &source["settings"]))
             .collect(),
-        None => cap_of(&settings["effective"]).into_iter().collect(),
+        None => cap_of(listed, &settings["effective"]).into_iter().collect(),
     };
     if caps.is_empty() {
         return models;
@@ -490,7 +355,7 @@ pub fn cap_efforts(mut models: Vec<Value>, settings: &Value) -> Vec<Value> {
             .filter(|&level| level != max)
             .min();
         let Some(lowest) = lowest else { continue };
-        let listed = catalog::listed().iter().find(|listed| listed.slug == slug);
+        let entry = listed.iter().find(|entry| entry.slug == slug);
         let descriptors = model
             .pointer_mut("/capabilities/optionDescriptors")
             .and_then(Value::as_array_mut);
@@ -514,8 +379,8 @@ pub fn cap_efforts(mut models: Vec<Value>, settings: &Value) -> Vec<Value> {
             for option in options {
                 let id = option["id"].as_str().unwrap_or("");
                 let own = rank(id);
-                let sent = listed
-                    .map_or(Some(id), |listed| listed.run_effort(id))
+                let sent = entry
+                    .map_or(Some(id), |entry| entry.run_effort(id))
                     .and_then(rank);
                 let shown = own.or(sent);
                 let runs = sent.or(own);
@@ -527,38 +392,4 @@ pub fn cap_efforts(mut models: Vec<Value>, settings: &Value) -> Vec<Value> {
         }
     }
     models
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_model_is_new_for_a_week() {
-        let model: Listed = serde_json::from_value(
-            json!({"slug": "s", "name": "S", "releasedAt": "2026-01-10T00:00:00Z"}),
-        )
-        .unwrap();
-        let released = DateTimeUtc::parse("2026-01-10T00:00:00Z")
-            .unwrap()
-            .epoch_millis();
-        assert_eq!(listing(&model, released - 1)["badge"], Value::Null);
-        assert_eq!(listing(&model, released)["badge"], "new");
-        assert_eq!(
-            listing(&model, released + NEW_FOR_MILLIS)["badge"],
-            Value::Null
-        );
-    }
-
-    #[test]
-    fn cloud_ids_lose_their_decoration() {
-        assert_eq!(
-            undecorated("us.anthropic.claude-opus-4-6-v1:0"),
-            "claude-opus-4-6"
-        );
-        assert_eq!(undecorated("anthropic.claude-x-v2"), "claude-x");
-        assert_eq!(undecorated("claude-opus-4-6@20251101"), "claude-opus-4-6");
-        assert_eq!(undecorated("my.anthropic.thing"), "thing");
-        assert_eq!(without_window("opus[1m]"), "opus");
-    }
 }

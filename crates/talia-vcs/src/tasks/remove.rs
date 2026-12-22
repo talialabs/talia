@@ -208,9 +208,19 @@ impl Services {
 
     /// Takes back a creation that failed or was cancelled, before any thread
     /// worked in it. `made_in` are the repositories where this attempt made
-    /// `branch`.
-    pub(crate) async fn discard_created(&self, folder: &Folder, branch: &str, made_in: &[String]) {
-        let git = &self.workflow.git;
+    /// `branch`, and `hooks` says whether git may run theirs.
+    pub(crate) async fn discard_created(
+        &self,
+        folder: &Folder,
+        branch: &str,
+        made_in: &[String],
+        hooks: bool,
+    ) {
+        let git = match hooks {
+            true => self.workflow.git.clone(),
+            false => self.workflow.git.without_hooks(),
+        };
+        let git = &git;
         let mut kept = false;
         for (repository, worktree) in checkouts(folder) {
             // What holds links only now, such as a linked project folder, is

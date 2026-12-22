@@ -65,7 +65,6 @@ impl DriverFactory for ClaudeFactory {
         config: &Value,
     ) -> Result<Arc<dyn ProviderAdapter>, Cause> {
         let (settings, variables) = parse_instance(config).map_err(talia_kernel::cause)?;
-        let catalog = Catalog::bundled().with_custom_models(&settings.custom_models);
         let places = self.host.places.clone();
         let home = Instance::new(settings, &variables, &self.host.process_env, places);
         Ok(Arc::new(ClaudeAdapter(Arc::new(Adapter {
@@ -73,7 +72,6 @@ impl DriverFactory for ClaudeFactory {
             driver: driver(),
             continuation_key: home.continuation_key(),
             instance: Arc::new(home),
-            catalog: Arc::new(catalog),
             host: self.host.clone(),
             running_skills: Mutex::default(),
         }))))
@@ -86,7 +84,6 @@ pub(crate) struct Adapter {
     pub driver: ProviderDriverKind,
     pub continuation_key: String,
     pub instance: Arc<Instance>,
-    pub catalog: Arc<Catalog>,
     pub host: Host,
     /// The skills each running turn began with, so that a queued message can be
     /// checked without the disk (`runningTurnSkills`).
@@ -94,6 +91,12 @@ pub(crate) struct Adapter {
 }
 
 impl Adapter {
+    /// The manifest's models as they are now, with the user's own.
+    pub fn loaded_catalog(&self) -> Arc<Catalog> {
+        let custom = &self.instance.settings.custom_models;
+        Arc::new(self.host.models.catalog().with_custom_models(custom))
+    }
+
     fn running_skills(
         &self,
     ) -> MutexGuard<'_, HashMap<ProviderThreadId, (ProviderTurnId, Arc<Skills>)>> {
