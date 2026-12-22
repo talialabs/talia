@@ -485,7 +485,7 @@ impl SettingsService {
     ) -> Result<Value, ServerSettingsError> {
         let path = self.path.clone();
         self.change(move |current| {
-            refuse_unkept_secrets(&change, &path)?;
+            ensure_secret_provider_writes(&change, &path)?;
             if let Some(mutation) = &mutation {
                 refuse_taken_instance(current, mutation, &path)?;
             }
@@ -720,21 +720,20 @@ impl SettingsService {
     }
 }
 
-/// Secret providers other than the local file are not built: writing one is
-/// refused rather than stored where it would not work.
-fn refuse_unkept_secrets(change: &Value, path: &Path) -> Result<(), ServerSettingsError> {
-    let providers = object(change, "secretProviders");
-    if let Some(entry) = providers
-        .into_iter()
-        .flat_map(Object::values)
-        .find(|entry| !entry.is_null())
-    {
+/// `ensureSecretProviderWritesAllowed`: a kind this server does not know is
+/// rejected rather than storing a config it cannot check.
+fn ensure_secret_provider_writes(change: &Value, path: &Path) -> Result<(), ServerSettingsError> {
+    let providers = object(change, "secretProviders").into_iter().flatten();
+    for (id, entry) in providers.filter(|(_, entry)| !entry.is_null()) {
         let kind = str_at(entry, "kind").unwrap_or_default();
+        let config = entry.get("config").unwrap_or(&Value::Null);
+        let problem = match talia_secrets::definition::is_config(kind, config) {
+            None => format!("Unsupported secret provider kind: {kind}."),
+            Some(false) => format!("Invalid {kind} config for secret provider {id}."),
+            Some(true) => continue,
+        };
         return Err(
-            ServerSettingsError::new("write-secret-provider", path).because(
-                "Error",
-                format!("Unsupported secret provider kind: {kind}."),
-            ),
+            ServerSettingsError::new("write-secret-provider", path).because("Error", problem)
         );
     }
     Ok(())
