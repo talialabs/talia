@@ -1,0 +1,347 @@
+//! What the agent did, as the web app words it: one line per step, and one line for several steps
+//! in a row (`summarizeToolGroup` and the labels beside it in the web app's `work-log`).
+
+use std::collections::HashSet;
+use std::sync::Arc;
+
+use crate::thread::{Item, Kind, Status, Tool, ToolKind};
+use crate::titles;
+
+/// What a step was, for its words and its sign.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    Command,
+    Edit,
+    Read,
+    Search,
+    Web,
+    Agent,
+    Other,
+}
+
+/// What stands before a line of steps.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sign {
+    Thought,
+    One(Action),
+    /// Steps of several sorts.
+    Mixed,
+}
+
+#[must_use]
+pub fn action(tool: &Tool) -> Action {
+    match tool.kind {
+        ToolKind::Command => Action::Command,
+        ToolKind::Edit => Action::Edit,
+        ToolKind::Search => Action::Search,
+        ToolKind::Web => Action::Web,
+        ToolKind::Agent => Action::Agent,
+        ToolKind::Other => {
+            // A tool of a server of its own is never taken for one of the agent's.
+            if tool.title.contains("__") || tool.title.contains(['.', '/']) {
+                return Action::Other;
+            }
+            let plain = |c: &char| !matches!(c, '_' | '-' | ' ');
+            let name: String = tool.title.chars().filter(plain).collect();
+            match name.to_lowercase().as_str() {
+                "find" | "grep" | "glob" | "rg" | "ls" => Action::Search,
+                "terminal" | "bash" | "shell" => Action::Command,
+                "read" | "readfile" => Action::Read,
+                _ => Action::Other,
+            }
+        }
+    }
+}
+
+fn argument<'a>(tool: &'a Tool, names: &[&str]) -> Option<&'a str> {
+    let named = |name: &&str| {
+        let of_name = |(of, _): &&(String, String)| of == name;
+        tool.args.iter().find(of_name).map(|(_, value)| &**value)
+    };
+    names.iter().filter_map(named).find(|value| !value.is_empty())
+}
+
+/// The path as seen from the project: `project/src/file.rs`.
+fn seen_from(path: &str, root: Option<&str>) -> String {
+    let root = root.map(|root| root.trim_end_matches('/'));
+    let Some(root) = root.filter(|root| !root.is_empty()) else {
+        return path.to_owned();
+    };
+    let name = root.rsplit('/').next().unwrap_or(root);
+    if path == root {
+        return name.to_owned();
+    }
+    let inside = path.strip_prefix(root).and_then(|rest| rest.strip_prefix('/'));
+    match inside {
+        Some(rest) => format!("{name}/{rest}"),
+        None if path.starts_with('/') => path.to_owned(),
+        None => {
+            let path = path.trim_start_matches("./");
+            match path.strip_prefix(name) {
+                Some(rest) if rest.starts_with('/') => path.to_owned(),
+                _ => format!("{name}/{path}"),
+            }
+        }
+    }
+}
+
+fn searched(tool: &Tool) -> Option<String> {
+    let query = argument(tool, &["pattern", "query", "searchTerm", "regex"]);
+    let glob = argument(tool, &["glob", "globPattern", "glob_pattern", "include"]);
+    let target = argument(tool, &["path", "target_directory", "directory", "cwd"])
+        .and_then(|path| path.split('/').rfind(|part| !part.is_empty() && *part != "."));
+    // Without a pattern of its own, `Glob` has its glob under `pattern`.
+    let (query, glob) = match query {
+        Some(found) if tool.title.eq_ignore_ascii_case("glob") => (None, Some(found)),
+        _ => (query, glob),
+    };
+    Some(match (query, glob, target) {
+        (Some(query), _, Some(target)) => format!("Searched {query} in {target}"),
+        (_, Some(glob), Some(target)) => format!("Searched files {glob} in {target}"),
+        (_, Some(glob), None) => format!("Searched files {glob}"),
+        (Some(query), None, None) => format!("Searched {query}"),
+        (None, None, Some(target)) => format!("Searched in {target}"),
+        (None, None, None) => return None,
+    })
+}
+
+/// One step's line. `root` is the directory of the project, from which paths are told.
+#[must_use]
+pub fn line(item: &Item, root: Option<&str>) -> String {
+    match &item.kind {
+        Kind::Reasoning { text, streaming } => {
+            let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
+            match words.is_empty() {
+                false => words,
+                true if *streaming => "Thinking".to_owned(),
+                true => "Thought".to_owned(),
+            }
+        }
+        Kind::Tool(tool) => tool_line(tool, item.status, root),
+        _ => String::new(),
+    }
+}
+
+fn tool_line(tool: &Tool, status: Status, root: Option<&str>) -> String {
+    let (words, subject) = titles::heading(tool, status);
+    let with_subject = || match subject.is_empty() {
+        true => words.to_string(),
+        false => format!("{words} {subject}"),
+    };
+    match action(tool) {
+        // The command says more than "Ran command"; a description stands alone.
+        Action::Command if tool.kind == ToolKind::Command => match subject.is_empty() {
+            true => words.into_owned(),
+            false => subject.to_owned(),
+        },
+        Action::Edit if !subject.is_empty() => format!("{words} {}", seen_from(subject, root)),
+        Action::Read => match argument(tool, &["file_path", "path", "filePath"]) {
+            Some(path) => format!("Read {}", seen_from(path, root)),
+            None => "Read file".to_owned(),
+        },
+        Action::Search => searched(tool).unwrap_or_else(with_subject),
+        _ => with_subject(),
+    }
+}
+
+/// Whether the step went wrong.
+#[must_use]
+pub fn failed(item: &Item) -> bool {
+    item.status == Status::Failed
+        || matches!(&item.kind, Kind::Tool(tool) if tool.exit_code.is_some_and(|code| code != 0))
+}
+
+#[must_use]
+pub fn sign(item: &Item) -> Sign {
+    match &item.kind {
+        Kind::Reasoning { .. } => Sign::Thought,
+        Kind::Tool(tool) => Sign::One(action(tool)),
+        _ => Sign::Mixed,
+    }
+}
+
+/// The sign of a line that stands for all of `items`.
+#[must_use]
+pub fn group_sign(items: &[Arc<Item>]) -> Sign {
+    let mut tools = items
+        .iter()
+        .filter(|item| matches!(item.kind, Kind::Tool(_)))
+        .map(|item| sign(item));
+    let Some(first) = tools.next() else {
+        return Sign::Thought;
+    };
+    match tools.all(|sign| sign == first) {
+        true => first,
+        false => Sign::Mixed,
+    }
+}
+
+fn counted(action: Action, count: usize) -> String {
+    let s = if count == 1 { "" } else { "s" };
+    let times = if count == 1 { "time" } else { "times" };
+    match action {
+        Action::Command => format!("Ran {count} command{s}"),
+        Action::Edit => format!("Changed {count} file{s}"),
+        Action::Read => format!("Read {count} file{s}"),
+        Action::Search => format!("Searched code {count} {times}"),
+        Action::Web => format!("Searched the web {count} {times}"),
+        Action::Agent | Action::Other => format!("Used {count} tool{s}"),
+    }
+}
+
+/// Which steps are told first: what changes things, then what looks, then the rest.
+fn rank(action: Action) -> u8 {
+    match action {
+        Action::Command | Action::Edit => 0,
+        Action::Read | Action::Search | Action::Web => 1,
+        Action::Agent | Action::Other => 2,
+    }
+}
+
+/// Several steps in one line: the two that matter most, and how many more there were.
+#[must_use]
+pub fn summary(items: &[Arc<Item>]) -> String {
+    let tools = || {
+        items.iter().filter_map(|item| match &item.kind {
+            Kind::Tool(tool) => Some(tool),
+            _ => None,
+        })
+    };
+    // Approvals report on other steps and reasoning is none: neither is counted.
+    let steps = tools().count();
+    if steps == 0 {
+        let thoughts = items.iter();
+        let thoughts = thoughts.filter(|item| matches!(item.kind, Kind::Reasoning { .. }));
+        return match thoughts.count() {
+            0 => format!("{} steps", items.len()),
+            1 => "Thought".to_owned(),
+            many => format!("Thought (×{many})"),
+        };
+    }
+    let mut groups: Vec<(Action, Vec<&Tool>)> = Vec::new();
+    for tool in tools() {
+        let action = action(tool);
+        match groups.iter_mut().find(|(of, _)| *of == action) {
+            Some((_, group)) => group.push(tool),
+            None => groups.push((action, vec![tool])),
+        }
+    }
+    let mut picked: Vec<usize> = (0..groups.len()).collect();
+    picked.sort_by_key(|&index| (rank(groups[index].0), index));
+    picked.truncate(2);
+    picked.sort_unstable();
+    let mut told = 0;
+    let mut labels: Vec<String> = picked
+        .iter()
+        .map(|&index| {
+            let (action, group) = &groups[index];
+            told += group.len();
+            // A file changed twice is one file.
+            let count = match action {
+                Action::Edit | Action::Read => {
+                    let file = |tool: &&Tool| match action {
+                        Action::Read => argument(tool, &["file_path", "path", "filePath"])
+                            .map(str::to_owned),
+                        _ => (!tool.subject.is_empty()).then(|| tool.subject.clone()),
+                    };
+                    let files: HashSet<String> = group.iter().filter_map(file).collect();
+                    files.len() + group.iter().filter(|tool| file(tool).is_none()).count()
+                }
+                _ => group.len(),
+            };
+            counted(*action, count)
+        })
+        .collect();
+    let rest = steps - told;
+    if rest > 0 {
+        let s = if rest == 1 { "" } else { "s" };
+        labels.push(format!("Performed {rest} other action{s}"));
+    }
+    for label in labels.iter_mut().skip(1) {
+        let mut letters = label.chars();
+        if let Some(first) = letters.next() {
+            *label = first.to_lowercase().chain(letters).collect();
+        }
+    }
+    match labels.as_slice() {
+        [first, second] => format!("{first} and {second}"),
+        [before @ .., last] if !before.is_empty() => {
+            format!("{}, and {last}", before.join(", "))
+        }
+        _ => labels.concat(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn step(title: &str, kind: ToolKind, subject: &str, args: &[(&str, &str)]) -> Arc<Item> {
+        let tool = Tool {
+            kind,
+            title: title.into(),
+            subject: subject.into(),
+            output: String::new(),
+            lines: None,
+            exit_code: None,
+            args: { args.iter() }
+                .map(|(name, value)| ((*name).into(), (*value).into()))
+                .collect(),
+            omitted: false,
+            description: String::new(),
+            declined: false,
+        };
+        Arc::new(Item {
+            id: subject.into(),
+            run: None,
+            status: Status::Done,
+            started: None,
+            completed: None,
+            kind: Kind::Tool(tool),
+        })
+    }
+
+    fn other(name: &str, args: &[(&str, &str)]) -> Arc<Item> {
+        step(name, ToolKind::Other, "", args)
+    }
+
+    #[test]
+    fn each_step_is_worded_as_in_the_web_app() {
+        let root = Some("/home/u/lighthouse");
+        let read = other("Read", &[("file_path", "/home/u/lighthouse/src/signal.rs")]);
+        assert_eq!(line(&read, root), "Read lighthouse/src/signal.rs");
+        let grep = other("Grep", &[("path", "src"), ("pattern", "drawBuoy")]);
+        assert_eq!(line(&grep, root), "Searched drawBuoy in src");
+        let glob = other("Glob", &[("pattern", "*.rs")]);
+        assert_eq!(line(&glob, root), "Searched files *.rs");
+        let edit = step("Edited", ToolKind::Edit, "src/signal.rs", &[]);
+        assert_eq!(line(&edit, root), "Edited lighthouse/src/signal.rs");
+        assert_eq!(line(&other("TodoWrite", &[]), root), "TodoWrite");
+        let run = step("Ran command", ToolKind::Command, "cargo test", &[]);
+        assert_eq!(line(&run, root), "cargo test");
+    }
+
+    #[test]
+    fn several_steps_are_told_by_the_two_that_matter() {
+        let items = [
+            other("TodoWrite", &[]),
+            other("Grep", &[("pattern", "x")]),
+            other("Read", &[("file_path", "a.rs")]),
+            step("Edited", ToolKind::Edit, "a.rs", &[]),
+            step("Ran command", ToolKind::Command, "cargo test", &[]),
+        ];
+        assert_eq!(
+            summary(&items),
+            "Changed 1 file, ran 1 command, and performed 3 other actions"
+        );
+        assert_eq!(group_sign(&items), Sign::Mixed);
+        let reads = [
+            other("Read", &[("file_path", "a.rs")]),
+            other("Read", &[("file_path", "a.rs")]),
+            other("Read", &[("file_path", "b.rs")]),
+        ];
+        assert_eq!(summary(&reads), "Read 2 files");
+        assert_eq!(group_sign(&reads), Sign::One(Action::Read));
+        assert_eq!(summary(&items[2..4]), "Read 1 file and changed 1 file");
+    }
+}
