@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::sync::mpsc;
 use tokio::time::Instant;
+use tokio_util::sync::CancellationToken;
 
 use crate::agent_target::DaemonRelease;
 use crate::env::{HostEnv, Os, Ran, RunOptions};
@@ -235,6 +236,8 @@ struct Inner {
     running: Mutex<Option<Running>>,
     restart_delay_ms: Mutex<u64>,
     stopped: AtomicBool,
+    /// Cancelled when the server is stopping: nothing more is installed.
+    interrupted: CancellationToken,
 }
 
 pub struct LocalHost(Arc<Inner>);
@@ -248,6 +251,7 @@ impl LocalHost {
             running: Mutex::new(None),
             restart_delay_ms: Mutex::new(0),
             stopped: AtomicBool::new(false),
+            interrupted: CancellationToken::new(),
         }))
     }
 }
@@ -320,7 +324,7 @@ impl Inner {
                         &emulator.to_string_lossy(),
                         &[&format!("-help-camera-{facing}")],
                         RunOptions {
-                            timeout: Duration::from_secs(5),
+                            timeout: Some(Duration::from_secs(5)),
                             ..RunOptions::default()
                         },
                     )
@@ -383,7 +387,7 @@ impl Inner {
                     "ps",
                     &["-o", "command=", "-p", &previous.pid.to_string()],
                     RunOptions {
-                        timeout: Duration::from_secs(5),
+                        timeout: Some(Duration::from_secs(5)),
                         ..RunOptions::default()
                     },
                 )
@@ -549,6 +553,15 @@ impl Inner {
         )
     }
 
+    /// `None` when the server began to stop: dropping the install ends `npm`.
+    async fn install(
+        &self,
+        tool: Tool,
+    ) -> Option<Result<toolchain::ToolPaths, toolchain::InstallError>> {
+        let installing = toolchain::ensure(self.env(), &self.config.base_dir, tool);
+        self.interrupted.run_until_cancelled(installing).await
+    }
+
     /// Starts a hub, restarting it when it exits, or keeps the one running.
     async fn ensure_hub(self: &Arc<Self>, on_phase: &OnPhase) -> Result<Running, HostError> {
         let running = self.running();
@@ -589,8 +602,10 @@ impl Inner {
                 )),
             );
         }
-        let tool = toolchain::ensure(self.env(), &self.config.base_dir, Tool::Hub)
+        let tool = self
+            .install(Tool::Hub)
             .await
+            .ok_or_else(|| state_error("installing device support"))?
             .map_err(|error| HostError::Step {
                 host_id: LOCAL_HOST_ID.to_owned(),
                 step: "installing device support",
@@ -741,7 +756,7 @@ impl Inner {
                 node_path,
                 &[entry_path, "devices", "--json"],
                 RunOptions {
-                    timeout: DAEMON_READY_TIMEOUT,
+                    timeout: Some(DAEMON_READY_TIMEOUT),
                     ..RunOptions::default()
                 },
             )
@@ -850,7 +865,7 @@ impl Inner {
                     &state,
                 ],
                 RunOptions {
-                    timeout: Duration::from_secs(10),
+                    timeout: Some(Duration::from_secs(10)),
                     ..RunOptions::default()
                 },
             )
@@ -954,12 +969,18 @@ impl DeviceHost for LocalHost {
 
     async fn ensure_ready(&self, on_phase: OnPhase) -> Result<Ready, HostError> {
         let _one = self.0.start_lock.lock().await;
+        if self.0.interrupted.is_cancelled() {
+            return Err(state_error("starting device support"));
+        }
         let running = self.0.ensure_hub(&on_phase).await?;
         Ok(self.0.ready(&running))
     }
 
     async fn ensure_agent_ready(&self, on_phase: OnPhase) -> Result<AgentReady, HostError> {
         let _one = self.0.start_lock.lock().await;
+        if self.0.interrupted.is_cancelled() {
+            return Err(state_error("starting agent tools"));
+        }
         let inner = &self.0;
         let mut running = inner.ensure_hub(&on_phase).await?;
         let entry = match &running.agent {
@@ -975,8 +996,10 @@ impl DeviceHost for LocalHost {
                         )),
                     );
                 }
-                let tool = toolchain::ensure(inner.env(), &inner.config.base_dir, Tool::Agent)
+                let tool = inner
+                    .install(Tool::Agent)
                     .await
+                    .ok_or_else(|| state_error("installing agent tools"))?
                     .map_err(|error| HostError::Step {
                         host_id: LOCAL_HOST_ID.to_owned(),
                         step: "installing agent tools",
@@ -1027,6 +1050,10 @@ impl DeviceHost for LocalHost {
 
     async fn stop(&self) {
         let _one = self.0.start_lock.lock().await;
+        if self.0.interrupted.is_cancelled() {
+            // The install that was given up has its programs to end.
+            toolchain::settled().await;
+        }
         let running = self.0.set_running(None);
         // The first stop still reaps an inherited daemon.
         if running.is_none() && self.0.stopped.load(Ordering::Relaxed) {
@@ -1042,5 +1069,9 @@ impl DeviceHost for LocalHost {
             self.0.stop_daemon(),
         );
         self.0.stopped.store(true, Ordering::Relaxed);
+    }
+
+    fn interrupt(&self) {
+        self.0.interrupted.cancel();
     }
 }
