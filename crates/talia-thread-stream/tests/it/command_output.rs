@@ -169,11 +169,8 @@ async fn check(scenario: &Value) -> anyhow::Result<Vec<String>> {
     let store = Arc::new(store);
     let sink = FakeSink::default();
     let hub = Arc::new(CommandOutputHub::default());
-    let handler = SubscribeCommandOutput::new(
-        Arc::clone(&store),
-        Arc::new(sink.clone()),
-        Arc::clone(&hub),
-    );
+    let handler =
+        SubscribeCommandOutput::new(Arc::clone(&store), Arc::new(sink.clone()), Arc::clone(&hub));
     let mut run = Scenario {
         store,
         sink,
@@ -216,7 +213,10 @@ async fn check(scenario: &Value) -> anyhow::Result<Vec<String>> {
         if let Some(output) = output
             && output != step["output"]
         {
-            failures.push(format!("{name}: output {output}, expected {}", step["output"]));
+            failures.push(format!(
+                "{name}: output {output}, expected {}",
+                step["output"]
+            ));
         }
     }
     Ok(failures)
