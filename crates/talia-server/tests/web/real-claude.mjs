@@ -11,7 +11,7 @@
 // argv: a JSON file `{ program, configDir, model, commands, titleModel, log }`, then
 // what the server passes to `claude`.
 import { spawn, spawnSync } from "node:child_process";
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 
 const [file, ...given] = process.argv.slice(2);
@@ -50,7 +50,7 @@ function asksForTitle() {
       value("--permission-mode") === "dontAsk" &&
       JSON.parse(value("--settings")).disableAllHooks === true &&
       "title" in JSON.parse(value("--json-schema")).properties &&
-      !readFileSync(log, "utf8").includes('{"title":')
+      !(existsSync(log) && readFileSync(log, "utf8").includes('{"titleRequest":'))
     );
   } catch {
     return false;
@@ -60,6 +60,8 @@ function asksForTitle() {
 if (given[0] === "-p" && asksForTitle()) {
   const prompt = readFileSync(0, "utf8");
   if (prompt.length <= 6_000) {
+    // Before it runs: a request that fails is not made again either.
+    note({ titleRequest: prompt.length });
     const ran = spawnSync(program, ["--strict-mcp-config", "--setting-sources=project", ...args], {
       env, input: prompt, encoding: "utf8", stdio: ["pipe", "pipe", "inherit"],
     });
@@ -83,7 +85,10 @@ function wrongTitle(answer) {
     // Said below.
   }
   if (!result) return "a title request without a result";
-  const others = Object.keys(result.modelUsage ?? {}).filter((name) => !name.startsWith(titleModel));
+  // The CLI may answer with the walk's own model although the smaller one was asked for.
+  const models = Object.keys(result.modelUsage ?? {});
+  note({ titleModels: models });
+  const others = models.filter((name) => !name.startsWith(titleModel) && !name.startsWith(model));
   if (others.length > 0) return `a title by ${others}`;
   if (result.structured_output?.title) note({ title: result.structured_output.title });
   return undefined;
