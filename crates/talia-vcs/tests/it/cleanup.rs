@@ -38,6 +38,7 @@ pub fn due(server: &Server, path: &str) -> UnneededWorktree {
         threads: Vec::new(),
         keep_ignored_files: false,
         only_if: None,
+        dry_run: false,
         kept_since: Arc::new(|| Box::pin(async { None })),
     }
 }
@@ -89,7 +90,7 @@ async fn nothing_outside_the_servers_own_folder_goes() -> Result<()> {
          git worktree add -q -b beside {1}/beside",
         server.root, server.base
     ))?;
-    let outside = "outside this server's own folder for worktrees";
+    let outside = "outside the managed worktree folder";
     let places = [
         (format!("{}/outside", server.root), outside),
         (own(&server, "link"), "worktree is a symbolic link"),

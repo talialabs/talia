@@ -7,6 +7,7 @@ mod capabilities;
 mod environment;
 mod feedback;
 mod forge;
+mod guides;
 mod handoff;
 mod html;
 mod issues;
@@ -104,6 +105,7 @@ impl Feature for AgentToolsFeature {
         schedules::register(app, &services);
         pull_requests::register(app, &services);
         forge::register(app, &services);
+        guides::register(app, &services);
         issues::register(app, &services);
         pending::register(app, &services);
         projects::register(app, &services);

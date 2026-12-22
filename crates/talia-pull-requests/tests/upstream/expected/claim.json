@@ -1,0 +1,156 @@
+[
+ {
+  "name": "gh holds the host",
+  "remote": "https://code.example.test/acme/widgets.git",
+  "tools": {
+   "gh": "#!/bin/sh\ncase \"$*\" in\n  '--version') printf '%s' 'gh version 2.83.0 (2025-11-04)\n'; printf '%s' '' >&2; exit 0 ;;\n  'auth token --hostname code.example.test') printf '%s' 'test-token\n'; printf '%s' '' >&2; exit 0 ;;\n  *) echo \"$*\" >> \"$0.unexpected\"; exit 1 ;;\nesac\n"
+  },
+  "settings": {},
+  "answer": {
+   "provider": "github",
+   "webUrl": null
+  }
+ },
+ {
+  "name": "a host turned off in Settings",
+  "remote": "git@code.example.test:acme/widgets.git",
+  "tools": {
+   "gh": "#!/bin/sh\ncase \"$*\" in\n  '--version') printf '%s' 'gh version 2.83.0 (2025-11-04)\n'; printf '%s' '' >&2; exit 0 ;;\n  *) echo \"$*\" >> \"$0.unexpected\"; exit 1 ;;\nesac\n"
+  },
+  "settings": {
+   "sourceControlHosts": {
+    "github": {
+     "hosts": {
+      "code.example.test": {
+       "enabled": false
+      }
+     }
+    }
+   }
+  },
+  "answer": {
+   "provider": "github",
+   "webUrl": null
+  }
+ },
+ {
+  "name": "glab holds the host over SSH",
+  "remote": "git@code.example.test:group/sub/app.git",
+  "tools": {
+   "glab": "#!/bin/sh\ncase \"$*\" in\n  '--version') printf '%s' 'glab 1.50.0\n'; printf '%s' '' >&2; exit 0 ;;\n  'auth status --hostname code.example.test') printf '%s' ''; printf '%s' 'code.example.test\n  ✓ Logged in to code.example.test as octo (/home/x/config.yml)\n' >&2; exit 0 ;;\n  *) echo \"$*\" >> \"$0.unexpected\"; exit 1 ;;\nesac\n"
+  },
+  "settings": {},
+  "answer": {
+   "provider": "gitlab",
+   "webUrl": null
+  }
+ },
+ {
+  "name": "glab, the host as the remote spells it",
+  "remote": "https://Code.Example.Test:8443/group/app.git",
+  "tools": {
+   "glab": "#!/bin/sh\ncase \"$*\" in\n  '--version') printf '%s' 'glab 1.50.0\n'; printf '%s' '' >&2; exit 0 ;;\n  'auth status --hostname Code.Example.Test:8443') printf '%s' ''; printf '%s' 'code.example.test:8443\n  ✓ Logged in to code.example.test:8443 as octo (/home/x/config.yml)\n' >&2; exit 0 ;;\n  *) echo \"$*\" >> \"$0.unexpected\"; exit 1 ;;\nesac\n"
+  },
+  "settings": {},
+  "answer": {
+   "provider": "gitlab",
+   "webUrl": null
+  }
+ },
+ {
+  "name": "gh before glab",
+  "remote": "https://code.example.test/acme/widgets.git",
+  "tools": {
+   "gh": "#!/bin/sh\ncase \"$*\" in\n  '--version') printf '%s' 'gh version 2.83.0 (2025-11-04)\n'; printf '%s' '' >&2; exit 0 ;;\n  'auth token --hostname code.example.test') printf '%s' 'test-token\n'; printf '%s' '' >&2; exit 0 ;;\n  *) echo \"$*\" >> \"$0.unexpected\"; exit 1 ;;\nesac\n",
+   "glab": "#!/bin/sh\ncase \"$*\" in\n  '--version') printf '%s' 'glab 1.50.0\n'; printf '%s' '' >&2; exit 0 ;;\n  'auth status --hostname code.example.test') printf '%s' ''; printf '%s' 'code.example.test\n  ✓ Logged in to code.example.test as octo (/home/x/config.yml)\n' >&2; exit 0 ;;\n  *) echo \"$*\" >> \"$0.unexpected\"; exit 1 ;;\nesac\n"
+  },
+  "settings": {},
+  "answer": {
+   "provider": "github",
+   "webUrl": null
+  }
+ },
+ {
+  "name": "gt holds an instance below a path",
+  "remote": "https://code.example.test/git/acme/app.git",
+  "tools": {
+   "gt": "#!/bin/sh\ncase \"$*\" in\n  'version') printf '%s' 'Version: 2.0.0\n'; printf '%s' '' >&2; exit 0 ;;\n  'auth status --json host,user,active') printf '%s' '[{\"host\":\"https://code.example.test/git\",\"user\":\"octo\",\"active\":true}]'; printf '%s' '' >&2; exit 0 ;;\n  *) echo \"$*\" >> \"$0.unexpected\"; exit 1 ;;\nesac\n"
+  },
+  "settings": {},
+  "answer": {
+   "provider": "forgejo",
+   "webUrl": "https://code.example.test/git/acme/app"
+  }
+ },
+ {
+  "name": "gt over SSH",
+  "remote": "ssh://git@code.example.test/acme/app.git",
+  "tools": {
+   "gt": "#!/bin/sh\ncase \"$*\" in\n  'version') printf '%s' 'Version: 2.0.0\n'; printf '%s' '' >&2; exit 0 ;;\n  'auth status --json host,user,active') printf '%s' '[{\"host\":\"https://code.example.test\",\"user\":\"octo\",\"active\":true}]'; printf '%s' '' >&2; exit 0 ;;\n  *) echo \"$*\" >> \"$0.unexpected\"; exit 1 ;;\nesac\n"
+  },
+  "settings": {},
+  "answer": {
+   "provider": "forgejo",
+   "webUrl": "https://code.example.test/acme/app"
+  }
+ },
+ {
+  "name": "codeberg with a gt login",
+  "remote": "git@codeberg.org:acme/app.git",
+  "tools": {
+   "gt": "#!/bin/sh\ncase \"$*\" in\n  'version') printf '%s' 'Version: 2.0.0\n'; printf '%s' '' >&2; exit 0 ;;\n  'auth status --json host,user,active') printf '%s' '[{\"host\":\"https://codeberg.org\",\"user\":\"octo\",\"active\":true}]'; printf '%s' '' >&2; exit 0 ;;\n  *) echo \"$*\" >> \"$0.unexpected\"; exit 1 ;;\nesac\n"
+  },
+  "settings": {},
+  "answer": {
+   "provider": "forgejo",
+   "webUrl": "https://codeberg.org/acme/app"
+  }
+ },
+ {
+  "name": "codeberg without a login",
+  "remote": "git@codeberg.org:acme/app.git",
+  "tools": {},
+  "settings": {},
+  "answer": {
+   "provider": "forgejo",
+   "webUrl": null
+  }
+ },
+ {
+  "name": "Cursor Origin",
+  "remote": "https://origin.cursor.com/acme/app.git",
+  "tools": {},
+  "settings": {},
+  "answer": {
+   "provider": "cursor-origin",
+   "webUrl": "https://cursor.com/codebase/acme/app"
+  }
+ },
+ {
+  "name": "no forge knows the host",
+  "remote": "https://code.example.test/acme/app.git",
+  "tools": {
+   "gh": "#!/bin/sh\ncase \"$*\" in\n  '--version') printf '%s' 'gh version 2.83.0 (2025-11-04)\n'; printf '%s' '' >&2; exit 0 ;;\n  *) echo \"$*\" >> \"$0.unexpected\"; exit 1 ;;\nesac\n",
+   "glab": "#!/bin/sh\ncase \"$*\" in\n  '--version') printf '%s' 'glab 1.50.0\n'; printf '%s' '' >&2; exit 0 ;;\n  'auth status --hostname code.example.test') printf '%s' ''; printf '%s' 'x code.example.test has not been authenticated with glab. Run `glab auth login --hostname code.example.test` to authenticate.\n' >&2; exit 1 ;;\n  *) echo \"$*\" >> \"$0.unexpected\"; exit 1 ;;\nesac\n",
+   "gt": "#!/bin/sh\ncase \"$*\" in\n  'version') printf '%s' 'Version: 2.0.0\n'; printf '%s' '' >&2; exit 0 ;;\n  'auth status --json host,user,active') printf '%s' '[]'; printf '%s' '' >&2; exit 0 ;;\n  *) echo \"$*\" >> \"$0.unexpected\"; exit 1 ;;\nesac\n"
+  },
+  "settings": {},
+  "answer": {
+   "provider": "unknown",
+   "webUrl": null
+  }
+ },
+ {
+  "name": "github.com is asked about nobody",
+  "remote": "https://github.com/acme/app.git",
+  "tools": {
+   "gh": "#!/bin/sh\ncase \"$*\" in\n  '--version') printf '%s' 'gh version 2.83.0 (2025-11-04)\n'; printf '%s' '' >&2; exit 0 ;;\n  *) echo \"$*\" >> \"$0.unexpected\"; exit 1 ;;\nesac\n",
+   "glab": "#!/bin/sh\ncase \"$*\" in\n  '--version') printf '%s' 'glab 1.50.0\n'; printf '%s' '' >&2; exit 0 ;;\n  *) echo \"$*\" >> \"$0.unexpected\"; exit 1 ;;\nesac\n"
+  },
+  "settings": {},
+  "answer": {
+   "provider": "github",
+   "webUrl": null
+  }
+ }
+]
