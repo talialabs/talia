@@ -266,15 +266,8 @@ impl EnvironmentThemes for Themes {
     }
 }
 
-/// `environmentThemesUpdated`, without the background revisions: the images
-/// are not served yet, and a client would ask for them.
+/// `environmentThemesUpdated`.
 fn event(themes: &[Value]) -> Value {
-    let mut themes = themes.to_vec();
-    for theme in &mut themes {
-        if let Some(theme) = theme.as_object_mut() {
-            theme.shift_remove("background");
-        }
-    }
     json!({ "version": 1, "type": "environmentThemesUpdated", "payload": { "themes": themes } })
 }
 

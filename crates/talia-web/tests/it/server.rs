@@ -2,11 +2,13 @@
 //! step against the recording of upstream's server.
 
 use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 use talia_app::{RpcError, RpcRequest};
+use talia_prims::{SeededRandom, Uuids};
 
 use crate::support::{Answer, Server, facts};
 
@@ -299,6 +301,17 @@ async fn a_large_file_is_taken_over_a_direct_route_only() {
         .find(|entry| entry.file_name().to_string_lossy().starts_with(id))
         .expect("the file");
     assert_eq!(stored.metadata().expect("its size").len(), size as u64);
+
+    // A command names such a file with the old cap and its real size beside it.
+    let attachment = json!({
+        "type": "file", "id": id, "name": "a.bin", "mimeType": "application/x-a",
+        "sizeBytes": size - 1, "fullSizeBytes": size,
+    });
+    let random = Arc::new(SeededRandom::from_text("claim"));
+    let uuids = Uuids::new(random, server.clock.clone());
+    let folder = server.state_dir.join("attachments");
+    let claimed = talia_web::claims::claim(&folder, "thread:t", &[attachment], &uuids).await;
+    assert_eq!(claimed.expect("claimed").paths.len(), 1);
 }
 
 #[tokio::test]
