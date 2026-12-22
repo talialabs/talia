@@ -2947,6 +2947,7 @@ dependencies = [
  "tracing",
  "unicode-segmentation",
  "url",
+ "zstd",
 ]
 
 [[package]]
