@@ -459,7 +459,7 @@ async fn with_a_task(status: &str) -> Play {
 
 /// Codex's next turn could only say that the task still runs.
 #[tokio::test]
-async fn a_goal_waits_for_a_delegated_task() {
+async fn a_goal_waits_for_a_delegated_task_and_wakes_with_its_end() {
     let mut play = with_a_task("running").await;
     has_goal(&mut play).await;
     is_now(&mut play, "active").await;
@@ -473,6 +473,21 @@ async fn a_goal_waits_for_a_delegated_task() {
     assert_eq!(
         shown(&mut play).await.last(),
         Some(&(GoalStatus::Paused, true))
+    );
+
+    // The end of the task is a message, and the goal goes on with it.
+    let mut turn = play.input("The task is done.");
+    turn.run_ordinal = 2;
+    turn.provider_turn_ordinal = 2;
+    turn.message.created_by = "agent".to_owned();
+    let sent = sends(&play, turn);
+    let asked = play.begins("turn-1").await;
+    assert_eq!(asked["input"][0]["text"], "The task is done.");
+    assert_eq!(sets(&mut play, "active").await["status"], "active");
+    soon(sent).await.unwrap().unwrap();
+    assert_eq!(
+        shown(&mut play).await.last(),
+        Some(&(GoalStatus::Active, false))
     );
 }
 
