@@ -1,15 +1,17 @@
-//! The Usage page (`usage/UsageService.ts`): what the accounts of Claude used,
-//! read from the transcripts Claude Code keeps, by day or hour and by model,
-//! with what it would cost on the API. An account is only read once the user
-//! allowed it.
+//! The Usage page (`usage/UsageService.ts`): what the accounts of Claude,
+//! Codex and Pi used, read from the transcripts they keep, by day or hour and
+//! by model, with what it would cost on the API. An account is only read once
+//! the user allowed it.
 
+mod codex;
+mod pi;
 mod prices;
 mod rates;
 mod records;
 mod scan;
 mod summary;
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -21,6 +23,7 @@ use talia_app::{
     EnvironmentCapabilities, Feature, Need, Registry, RpcError, RpcRequest, ServerOptions, Want,
 };
 use talia_claude::settings as claude;
+use talia_codex::settings as codex_settings;
 use talia_contracts::{
     NonBlankString, ProviderDriverKind, ProviderInstanceId, ProviderUsageAccess, ServerSettings,
     TrimmedNonEmptyString, lit,
@@ -36,11 +39,17 @@ use tokio::sync::OnceCell;
 pub use prices::PriceSource;
 use prices::{Age, Prices};
 use rates::Table;
+use records::{Provider, Record};
 use scan::Library;
 use summary::{Rules, Sum, Window};
 
 const VERSION: u64 = 6;
-const DRIVER: &str = "claudeAgent";
+/// The drivers whose transcripts are read, in upstream's order.
+const DRIVERS: [(&str, Provider); 3] = [
+    ("claudeAgent", Provider::Claude),
+    ("codex", Provider::Codex),
+    ("pi", Provider::Pi),
+];
 const DAY: i64 = 24 * 60 * 60 * 1000;
 /// A transcript can have been written just before the first day began
 /// somewhere.
@@ -74,8 +83,37 @@ impl Machine {
 /// An account whose transcripts could be read.
 struct Account {
     id: String,
-    folder: PathBuf,
+    driver: &'static str,
+    folders: Vec<Source>,
     access: Option<ProviderUsageAccess>,
+}
+
+/// Where one account's transcripts are.
+#[derive(Clone)]
+struct Source {
+    provider: Provider,
+    /// The folder it goes by.
+    dir: PathBuf,
+    /// Every folder that is read for it, `dir` among them.
+    roots: Vec<PathBuf>,
+}
+
+impl Source {
+    fn of(provider: Provider, dir: PathBuf) -> Self {
+        Self {
+            provider,
+            roots: vec![dir.clone()],
+            dir,
+        }
+    }
+}
+
+fn kind(provider: Provider) -> UsageProviderKind {
+    match provider {
+        Provider::Claude => UsageProviderKind::Claude,
+        Provider::Codex => UsageProviderKind::Codex,
+        Provider::Pi => UsageProviderKind::Pi,
+    }
 }
 
 pub struct Usage {
@@ -170,27 +208,56 @@ struct Reading {
     window: Window,
     since: i64,
     rules: Rules,
-    folders: Vec<PathBuf>,
+    folders: Vec<Source>,
     host_id: TrimmedNonEmptyString,
 }
 
 struct Read {
+    provider: Provider,
     folder: PathBuf,
     volume: String,
     found: scan::Folder,
 }
 
 impl Reading {
-    fn read(&self, library: &mut Library) -> Vec<Read> {
+    /// Accounts can share a folder and keep archives of their own: the folder
+    /// is one source, and every other one is read once.
+    fn sources(&self) -> Vec<Source> {
         let mut seen = HashSet::new();
-        self.folders
-            .iter()
-            .map(|folder| resolved(folder))
-            .filter(|folder| seen.insert(folder.clone()))
-            .map(|folder| Read {
-                volume: volume(&folder),
-                found: library.folder(&folder, self.since),
-                folder,
+        let mut sources: Vec<Source> = Vec::new();
+        for source in &self.folders {
+            let provider = source.provider;
+            let dir = resolved(&source.dir);
+            let roots: Vec<PathBuf> = source
+                .roots
+                .iter()
+                .map(|root| resolved(root))
+                .filter(|root| seen.insert((provider, root.clone())))
+                .collect();
+            let shared = sources
+                .iter_mut()
+                .find(|held| held.provider == provider && held.dir == dir);
+            match shared {
+                Some(held) => held.roots.extend(roots),
+                None if roots.is_empty() => {}
+                None => sources.push(Source {
+                    provider,
+                    dir,
+                    roots,
+                }),
+            }
+        }
+        sources
+    }
+
+    fn read(&self, library: &mut Library) -> Vec<Read> {
+        self.sources()
+            .into_iter()
+            .map(|source| Read {
+                provider: source.provider,
+                volume: volume(&source.dir),
+                found: library.folder(source.provider, &source.roots, self.since),
+                folder: source.dir,
             })
             .collect()
     }
@@ -199,9 +266,10 @@ impl Reading {
     fn lacks(&self, read: &[Read], table: &Table) -> bool {
         let mut asked = HashSet::new();
         read.iter()
-            .flat_map(|read| read.found.files.iter().flat_map(|file| file.iter()))
+            .flat_map(|read| read.found.files.iter())
+            .flat_map(|file| file.records.iter())
             .any(|record| {
-                let model = &*record.model;
+                let model = record.priced_as.as_deref().unwrap_or(&record.model);
                 asked.insert(model.to_owned()) && {
                     let model = self.rules.aliases.get(model).map_or(model, String::as_str);
                     !self.rules.overrides.contains_key(model.trim()) && table.lacks(model)
@@ -212,7 +280,9 @@ impl Reading {
     fn sum(&self, read: &[Read], table: &Table) -> Option<(Vec<Value>, Vec<UsageSource>)> {
         let mut sum = Sum::new(&self.window, &self.rules, table);
         let mut sources = Vec::new();
+        let moved = moved_sessions(read);
         for Read {
+            provider,
             folder,
             volume,
             found,
@@ -220,48 +290,116 @@ impl Reading {
         {
             let path = folder.to_string_lossy();
             let mut scanned = 0;
+            let mut malformed = 0;
             let mut sessions = HashSet::new();
             for file in &found.files {
                 // A copy outside the window still tells which message it is.
                 let mut any = false;
-                for record in file.iter() {
+                let mut within: HashMap<String, u32> = HashMap::new();
+                for record in &file.records {
                     any |= record.key.is_some() || self.window.holds(record.at);
+                    let copy = moved_copy(record, &moved, &mut within);
+                    let record = copy.as_ref().unwrap_or(record);
                     if sum.add(record, &path) && !record.session.is_empty() {
                         sessions.insert(Arc::clone(&record.session));
                     }
                 }
                 scanned += u64::from(any);
+                let inside = file.malformed.iter();
+                malformed += inside.filter(|at| self.window.holds(**at)).count() as u64;
             }
-            let message = match (found.missing, found.unread) {
-                (true, _) => Some("No transcript directory on this environment.".to_owned()),
-                (false, 0) => None,
-                (false, unread) => Some(format!(
+            let note = match (found.missing, found.unread, found.primary_missing) {
+                (true, ..) => Some("No transcript directory on this environment.".to_owned()),
+                (false, 0, false) => None,
+                (false, 0, true) => Some(
+                    "Active transcript directory is missing; usage may be incomplete.".to_owned(),
+                ),
+                (false, unread, _) => Some(format!(
                     "{unread} transcript path(s) could not be read; usage may be incomplete."
                 )),
             };
+            let incomplete = !found.missing && (found.unread > 0 || found.primary_missing);
+            let skipped = (malformed > 0).then(|| {
+                format!(
+                    "{malformed} malformed or inconsistent usage record(s) were skipped; \
+                     usage may be incomplete."
+                )
+            });
+            let message: Vec<String> = note.into_iter().chain(skipped).collect();
             sources.push(UsageSource {
                 fingerprint: UsageSourceFingerprint {
                     host_id: self.host_id.clone(),
-                    provider: UsageProviderKind::Claude,
+                    provider: kind(*provider),
                     resolved_home_path: NonBlankString::new(path).ok()?,
                     volume_id: volume.clone(),
                     physical_source_id: None,
                 },
-                status: match (found.missing, found.unread) {
-                    (true, _) if scanned == 0 => UsageSourceStatus::Missing,
-                    (true, _) | (false, 0) => UsageSourceStatus::Ok,
-                    _ => UsageSourceStatus::Partial,
+                status: if found.missing && scanned == 0 {
+                    UsageSourceStatus::Missing
+                } else if incomplete || malformed > 0 {
+                    UsageSourceStatus::Partial
+                } else {
+                    UsageSourceStatus::Ok
                 },
                 scanned_files: scanned,
                 skipped_files: 0,
-                malformed_records: 0,
+                malformed_records: malformed,
                 distinct_sessions: sessions.len() as u64,
-                message: message.and_then(|text| TrimmedNonEmptyString::new(text).ok()),
+                message: TrimmedNonEmptyString::new(message.join(" ")).ok(),
                 refreshing: None,
             });
         }
         Some((sum.finish(), sources))
     }
+}
+
+/// The sessions of Codex that are in more than one file: a rollout that was
+/// archived after it was read is held twice.
+fn moved_sessions(read: &[Read]) -> HashSet<Arc<str>> {
+    let mut first: HashMap<Arc<str>, usize> = HashMap::new();
+    let mut moved = HashSet::new();
+    let codex = read.iter().filter(|read| read.provider == Provider::Codex);
+    for (at, file) in codex.flat_map(|read| read.found.files.iter()).enumerate() {
+        for record in file.records.iter().filter(|r| !r.session.is_empty()) {
+            if *first.entry(Arc::clone(&record.session)).or_insert(at) != at {
+                moved.insert(Arc::clone(&record.session));
+            }
+        }
+    }
+    moved
+}
+
+/// A record of such a session under a key that its other copy gets too. Equal
+/// requests within one file stay apart.
+fn moved_copy(
+    record: &Record,
+    moved: &HashSet<Arc<str>>,
+    within: &mut HashMap<String, u32>,
+) -> Option<Record> {
+    if record.provider != Provider::Codex || !moved.contains(&record.session) {
+        return None;
+    }
+    if record.key.is_some() {
+        return None;
+    }
+    let totals = &record.totals;
+    let same = format!(
+        "{}\0{}\0{}\0{}:{}:{}:{}:{}",
+        record.session,
+        record.at,
+        record.model,
+        totals.input,
+        totals.cached,
+        totals.created,
+        totals.output,
+        totals.reasoning,
+    );
+    let nth = within.entry(same.clone()).or_default();
+    *nth += 1;
+    let key = format!("moved\0{same}\0{nth}");
+    let mut copy = record.clone();
+    copy.key = Some(key.into());
+    Some(copy)
 }
 
 /// `computeUsageSummaryRevision`.
@@ -336,47 +474,81 @@ impl Usage {
         self.host_id.get_or_try_init(make).await.cloned()
     }
 
-    /// The accounts of Claude that are on (`usageInstances`).
+    /// The accounts that are on (`usageInstances`), each driver's in the order
+    /// of the settings, with its default one.
     fn accounts(&self, settings: Option<&ServerSettings>) -> Vec<Account> {
         let given = settings.map(|settings| &settings.provider_instances);
-        let mut found: Vec<(String, Value, Option<ProviderUsageAccess>)> = given
-            .into_iter()
-            .flatten()
-            .filter(|(_, instance)| {
-                instance.driver.as_str() == DRIVER
-                    && talia_rules::resolve_provider_instance_enabled(
-                        DRIVER,
+        let mut accounts = Vec::new();
+        for (driver, provider) in DRIVERS {
+            let mut found: Vec<(String, Value, Option<ProviderUsageAccess>)> = given
+                .into_iter()
+                .flatten()
+                .filter(|(_, instance)| instance.driver.as_str() == driver)
+                .filter_map(|(id, instance)| {
+                    let enabled = talia_rules::resolve_provider_instance_enabled(
+                        driver,
                         instance.enabled,
                         instance.config.as_ref(),
-                    )
-            })
-            .filter_map(|(id, instance)| {
-                let entry = serde_json::to_value(instance).ok()?;
-                Some((id.as_str().to_owned(), entry, instance.usage_access))
-            })
-            .collect();
-        if !given.is_some_and(|given| given.keys().any(|id| id.as_str() == DRIVER)) {
-            found.push((DRIVER.to_owned(), Value::Null, None));
+                    );
+                    let entry = serde_json::to_value(instance).ok()?;
+                    enabled.then(|| (id.as_str().to_owned(), entry, instance.usage_access))
+                })
+                .collect();
+            let configured =
+                given.is_some_and(|given| given.keys().any(|id| id.as_str() == driver));
+            if !configured && talia_rules::resolve_provider_instance_enabled(driver, None, None) {
+                found.push((driver.to_owned(), Value::Null, None));
+            }
+            accounts.extend(found.into_iter().filter_map(|(id, entry, access)| {
+                let folders = self.folders(provider, &id, &entry)?;
+                Some(Account {
+                    id,
+                    driver,
+                    folders,
+                    access,
+                })
+            }));
         }
-        found
-            .into_iter()
-            .filter_map(|(id, entry, access)| {
-                let (mut settings, variables) = claude::parse_instance(&entry).ok()?;
-                // Only where the account lives is of interest, not its files.
+        accounts
+    }
+
+    /// Where the instance's transcripts are. Only that is of interest, not the
+    /// files of the account.
+    fn folders(&self, provider: Provider, id: &str, entry: &Value) -> Option<Vec<Source>> {
+        let home = &self.machine.home;
+        match provider {
+            Provider::Claude => {
+                let (mut settings, variables) = claude::parse_instance(entry).ok()?;
                 settings.enabled = false;
                 let places = claude::Places {
-                    home: self.machine.home.clone(),
+                    home: home.clone(),
                     managed: PathBuf::from("/etc/claude-code"),
                 };
                 let instance =
                     claude::Instance::new(settings, &variables, &self.machine.env, places);
-                Some(Account {
-                    id,
-                    folder: instance.config_dir.join("projects"),
-                    access,
-                })
-            })
-            .collect()
+                Some(vec![Source::of(provider, instance.config_dir.join("projects"))])
+            }
+            Provider::Codex => {
+                let (settings, variables) = codex_settings::parse_instance(entry).ok()?;
+                let instance =
+                    codex_settings::Instance::new(settings, &variables, &self.machine.env, home);
+                let shared = &instance.home.shared;
+                // Upstream keeps what its own short requests used beside them.
+                let hex: String = id.bytes().map(|byte| format!("{byte:02x}")).collect();
+                let samples = self.options.get().state_dir.join("usage/codex-samples");
+                let mut source = Source::of(provider, shared.join("sessions"));
+                source.roots.push(shared.join("archived_sessions"));
+                source.roots.push(samples.join(hex));
+                Some(vec![source])
+            }
+            Provider::Pi => {
+                let (_, variables) = claude::parse_instance(entry).ok()?;
+                let env = claude::agent_env(&self.machine.env, &[], &variables, home);
+                let args = entry["config"]["launchArgs"].as_str().unwrap_or_default();
+                let folders = pi::folders(args, &env, home);
+                Some(folders.into_iter().map(|dir| Source::of(provider, dir)).collect())
+            }
+        }
     }
 
     fn requests(accounts: &[Account]) -> Vec<UsageAccessRequest> {
@@ -384,12 +556,14 @@ impl Usage {
             .iter()
             .filter(|account| account.access.is_none())
             .filter_map(|account| {
+                let folders = account.folders.iter();
                 Some(UsageAccessRequest {
                     instance_id: ProviderInstanceId::new(account.id.as_str()).ok()?,
-                    driver: ProviderDriverKind::new(DRIVER).ok()?,
-                    provider: UsageProviderKind::Claude,
-                    paths: TrimmedNonEmptyString::new(account.folder.to_string_lossy())
-                        .into_iter()
+                    driver: ProviderDriverKind::new(account.driver).ok()?,
+                    provider: kind(account.folders.first()?.provider),
+                    paths: folders
+                        .flat_map(|source| source.roots.iter())
+                        .filter_map(|root| TrimmedNonEmptyString::new(root.to_string_lossy()).ok())
                         .collect(),
                 })
             })
@@ -404,10 +578,10 @@ impl Usage {
         let started = self.env.get().clock.now_millis();
         let settings = self.settings.get().map(|settings| settings.current());
         let accounts = self.accounts(settings.as_deref());
-        let folders: Vec<PathBuf> = accounts
+        let folders: Vec<Source> = accounts
             .iter()
             .filter(|account| account.access == Some(ProviderUsageAccess::Allowed))
-            .map(|account| account.folder.clone())
+            .flat_map(|account| account.folders.iter().cloned())
             .collect();
         let rules = Rules {
             overrides: settings

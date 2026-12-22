@@ -4109,6 +4109,7 @@ dependencies = [
  "sha2",
  "talia-app",
  "talia-claude",
+ "talia-codex",
  "talia-contracts",
  "talia-contracts-rpc",
  "talia-json",
