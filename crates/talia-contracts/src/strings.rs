@@ -1,108 +1,96 @@
-//! Upstream's trimmed strings and the ids built on them.
+//! Upstream's checked strings (`baseSchemas.ts`), which its ids are built on.
 //!
-//! These are `packages/contracts/src/baseSchemas.ts`, lines 1 to 94 at the
-//! pinned commit. Upstream trims on decode and on encode. Here a value is
-//! trimmed when it is built or decoded, and written as held.
+//! Upstream trims when it decodes and again when it encodes, so that a value
+//! made by hand is sent trimmed too. Here every way of making one trims, so
+//! what is held is what is written.
 
 use std::borrow::Borrow;
 use std::fmt;
 use std::ops::Deref;
 
+use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
-
-/// A string that must not be blank was empty or all whitespace.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("expected a non-blank string")]
-pub struct BlankStringError;
-
-/// What `String.prototype.trim` removes: ECMAScript `WhiteSpace` and
-/// `LineTerminator`. This is not Rust's `char::is_whitespace`, which includes
-/// U+0085 and leaves out U+FEFF.
-const fn is_js_whitespace(character: char) -> bool {
-    matches!(
-        character,
-        '\u{0009}'..='\u{000D}'
-            | '\u{0020}'
-            | '\u{00A0}'
-            | '\u{1680}'
-            | '\u{2000}'..='\u{200A}'
-            | '\u{2028}'
-            | '\u{2029}'
-            | '\u{202F}'
-            | '\u{205F}'
-            | '\u{3000}'
-            | '\u{FEFF}'
-    )
-}
-
-/// Upstream's `isAsciiWhitespace`: space and U+0009 to U+000D.
-const fn is_ascii_whitespace(character: char) -> bool {
-    matches!(character, '\u{0020}' | '\u{0009}'..='\u{000D}')
-}
+use talia_prims::js;
 
 /// `String.prototype.trim`.
-#[must_use]
-pub fn js_trim(value: &str) -> &str {
-    value.trim_matches(is_js_whitespace)
-}
+pub use talia_prims::js::trim as js_trim;
 
-/// Upstream's `trimAsciiWhitespace`, used for git ref names.
+/// The string has nothing but blanks where the type needs something.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("Expected a non-blank string")]
+pub struct BlankStringError;
+
+/// `trimAsciiWhitespace`: space and `\t` to `\r`. Git allows Unicode white
+/// space in a ref name, which `trim` would take off.
 #[must_use]
 pub fn trim_ascii_whitespace(value: &str) -> &str {
-    value.trim_matches(is_ascii_whitespace)
+    value.trim_matches(|ch| matches!(ch, ' ' | '\t'..='\r'))
 }
 
-/// Upstream's `trimUnescapedCliArgEdges`: trims, but keeps one trailing
-/// whitespace character when a backslash escapes it.
+/// `trimUnescapedCliArgEdges`: trims, but a blank right after a trailing
+/// backslash is part of the last argument and stays.
 #[must_use]
 pub fn trim_unescaped_cli_arg_edges(value: &str) -> &str {
-    let start = value.trim_start_matches(is_js_whitespace);
-    let trimmed = start.trim_end_matches(is_js_whitespace);
-    if trimmed.len() < start.len() && trimmed.ends_with('\\') {
-        let kept = start[trimmed.len()..]
-            .chars()
-            .next()
-            .map_or(0, char::len_utf8);
-        &start[..trimmed.len() + kept]
-    } else {
-        trimmed
+    let start = js::trim_start(value);
+    let trimmed = js::trim_end(start);
+    let escaped = start[trimmed.len()..].chars().next();
+    match escaped {
+        Some(blank) if trimmed.ends_with('\\') => &start[..trimmed.len() + blank.len_utf8()],
+        _ => trimmed,
     }
 }
 
+/// The part of a text that a string type holds, `None` when it refuses it.
+type Rule = fn(&str) -> Option<&str>;
+
+fn trimmed(text: &str) -> Option<&str> {
+    Some(js::trim(text))
+}
+
+fn trimmed_non_empty(text: &str) -> Option<&str> {
+    Some(js::trim(text)).filter(|held| !held.is_empty())
+}
+
+fn non_blank(text: &str) -> Option<&str> {
+    trimmed_non_empty(text).map(|_| text)
+}
+
+fn git_ref_name(text: &str) -> Option<&str> {
+    Some(trim_ascii_whitespace(text)).filter(|held| !held.is_empty())
+}
+
+fn cli_args(text: &str) -> Option<&str> {
+    Some(trim_unescaped_cli_arg_edges(text))
+}
+
+/// Applies a rule, keeping the allocation when nothing is cut off.
+fn hold(rule: Rule, text: String) -> Result<String, BlankStringError> {
+    let held = rule(&text).ok_or(BlankStringError)?;
+    if held.len() == text.len() {
+        return Ok(text);
+    }
+    Ok(held.to_owned())
+}
+
 macro_rules! string_type {
-    (
-        $(#[$meta:meta])*
-        $name:ident, trim = $trim:expr, non_blank = $non_blank:expr, blank_check = $blank:expr
-    ) => {
+    ($(#[$meta:meta])* $name:ident, $rule:ident) => {
         $(#[$meta])*
         #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
         pub struct $name(String);
 
         impl $name {
-            /// Builds the value the way upstream's decoder would.
-            ///
             /// # Errors
             ///
-            /// Fails when the type does not allow a blank string and the input is one.
+            /// When the type refuses a blank `value`.
             pub fn new(value: impl Into<String>) -> Result<Self, BlankStringError> {
-                let value: String = value.into();
-                let trim: fn(&str) -> &str = $trim;
-                let blank: fn(&str) -> &str = $blank;
-                let trimmed = trim(&value);
-                let value = if trimmed.len() == value.len() { value } else { trimmed.to_owned() };
-                if $non_blank && blank(&value).is_empty() {
-                    return Err(BlankStringError);
-                }
-                Ok(Self(value))
+                hold($rule, value.into()).map(Self)
             }
 
-            /// The string.
             #[must_use]
             pub fn as_str(&self) -> &str {
                 &self.0
             }
 
-            /// The string, owned.
             #[must_use]
             pub fn into_string(self) -> String {
                 self.0
@@ -185,60 +173,45 @@ macro_rules! string_type {
 
         impl<'de> Deserialize<'de> for $name {
             fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-                Self::new(String::deserialize(deserializer)?).map_err(serde::de::Error::custom)
+                Self::new(String::deserialize(deserializer)?).map_err(D::Error::custom)
             }
         }
     };
 }
 
-fn keep(value: &str) -> &str {
-    value
-}
-
 string_type!(
-    /// Upstream `TrimmedString`: trimmed as `String.prototype.trim` does. May be empty.
+    /// `TrimmedString`: trimmed, possibly empty.
     #[derive(Default)]
     TrimmedString,
-    trim = js_trim,
-    non_blank = false,
-    blank_check = keep
+    trimmed
 );
 string_type!(
-    /// Upstream `TrimmedNonEmptyString`: trimmed, and not blank. Every id is one of these.
+    /// `TrimmedNonEmptyString`: trimmed, not empty.
     TrimmedNonEmptyString,
-    trim = js_trim,
-    non_blank = true,
-    blank_check = keep
+    trimmed_non_empty
 );
 string_type!(
-    /// Upstream `NonBlankString`: keeps its edge whitespace, but must not be all whitespace.
+    /// `NonBlankString`: kept as given, but not all blanks.
     NonBlankString,
-    trim = keep,
-    non_blank = true,
-    blank_check = js_trim
+    non_blank
 );
 string_type!(
-    /// Upstream `GitRefName`: a branch, ref or remote name. Only ASCII whitespace
-    /// is trimmed, because git allows Unicode whitespace in ref names.
+    /// `GitRefName`: a branch, ref or remote name, trimmed of ASCII white
+    /// space only, not empty.
     GitRefName,
-    trim = trim_ascii_whitespace,
-    non_blank = true,
-    blank_check = keep
+    git_ref_name
 );
 string_type!(
-    /// Upstream `CliArgsString`: trimmed at its edges, keeping a trailing escaped space.
+    /// `CliArgsString`: command line arguments, trimmed as
+    /// [`trim_unescaped_cli_arg_edges`] does.
     #[derive(Default)]
     CliArgsString,
-    trim = trim_unescaped_cli_arg_edges,
-    non_blank = false,
-    blank_check = keep
+    cli_args
 );
 
-/// Defines a branded string: a distinct type over one of the string types.
-///
-/// Upstream brands exist only in TypeScript; on the wire a `ThreadId` is the
-/// string it wraps. The generated code calls this once per brand.
-#[doc(hidden)]
+/// Declares an id type, `branded_string!(Name, TrimmedNonEmptyString)` for a
+/// brand over one of the checked strings, or `branded_string!(Name, String)`
+/// for a brand over any string.
 #[macro_export]
 macro_rules! branded_string {
     ($(#[$meta:meta])* $name:ident, String) => {
@@ -247,8 +220,9 @@ macro_rules! branded_string {
         #[serde(transparent)]
         pub struct $name(String);
 
+        $crate::branded_string!(@text $name);
+
         impl $name {
-            /// Wraps a string.
             #[must_use]
             pub fn new(value: impl Into<String>) -> Self {
                 Self(value.into())
@@ -266,8 +240,6 @@ macro_rules! branded_string {
                 Self(value.to_owned())
             }
         }
-
-        $crate::branded_string!(@common $name);
     };
     ($(#[$meta:meta])* $name:ident, $base:ident) => {
         $(#[$meta])*
@@ -275,12 +247,12 @@ macro_rules! branded_string {
         #[serde(transparent)]
         pub struct $name($crate::strings::$base);
 
+        $crate::branded_string!(@text $name);
+
         impl $name {
-            /// Builds the value the way upstream's decoder would.
-            ///
             /// # Errors
             ///
-            /// Fails when the underlying string type rejects the input.
+            /// When the underlying string type refuses `value`.
             pub fn new(value: impl Into<String>) -> Result<Self, $crate::strings::BlankStringError> {
                 $crate::strings::$base::new(value).map(Self)
             }
@@ -321,18 +293,16 @@ macro_rules! branded_string {
                 Self::new(value)
             }
         }
-
-        $crate::branded_string!(@common $name);
     };
-    (@common $name:ident) => {
+    // Reading an id as text, whichever string it brands. The inner field
+    // derefs to `str` in both cases.
+    (@text $name:ident) => {
         impl $name {
-            /// The string.
             #[must_use]
             pub fn as_str(&self) -> &str {
                 &self.0
             }
 
-            /// The string, owned.
             #[must_use]
             pub fn into_string(self) -> String {
                 self.0.into()
@@ -367,7 +337,7 @@ macro_rules! branded_string {
 
         impl From<$name> for String {
             fn from(value: $name) -> Self {
-                value.0.into()
+                value.into_string()
             }
         }
 
