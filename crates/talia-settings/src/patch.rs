@@ -706,6 +706,26 @@ pub(crate) fn update_project(
     );
 }
 
+/// The patch of `setProjectMcpServer`: one server of a project's own is added,
+/// replaced or, with `None`, removed.
+pub(crate) fn project_mcp_server(
+    settings: &Value,
+    project: &str,
+    name: &str,
+    server: Option<Value>,
+) -> Value {
+    let Some(server) = server else {
+        return json!({ "removeProjectMcpServer": { "projectId": project, "name": name } });
+    };
+    let all = object(settings, "projectSettingsOverrides");
+    let mut entry = entries(all.and_then(|all| all.get(project)));
+    let mut servers = entries(entry.get("mcpServers"));
+    servers.shift_remove(name);
+    servers.insert(name.to_owned(), server);
+    entry.insert("mcpServers".to_owned(), Value::Object(servers));
+    json!({ "projectSettingsOverrides": { project: entry } })
+}
+
 /// The patch that drops a deleted project's entry
 /// (`deletedProjectOverridePatch`): the cleanup of its worktrees stays.
 pub(crate) fn deleted_project(settings: &Value, project: &str) -> Value {

@@ -652,6 +652,27 @@ export function scenarios(capabilities) {
       ),
       { live: true },
     ),
+    scenario("sign-out", 2, second({ message: { text: " /logout " } }), { live: true, signOut: true }),
+    scenario("sign-out-first", 1, first({ message: { text: "/logout" } }), { signOut: true }),
+    scenario("sign-out-elsewhere", 2, [
+      threads(beforeThread(), providerThread({ firstRunOrdinal: 2 })),
+      elsewhere(1),
+      ...last(2, { message: { text: "/logout" } }),
+    ], { signOut: true }),
+    scenario("sign-out-fails", 2, second({ message: { text: "/logout" } }), {
+      live: true,
+      signOut: "Another provider instance is changing this shared sign-in. Finish or cancel it first.",
+    }),
+    scenario("sign-out-by-agent", 2, second({
+      message: { text: "/logout", createdBy: "agent", creationSource: "mcp" },
+    }), { live: true, signOut: "Only a person can sign out." }),
+    scenario("sign-out-scheduled", 2, second({
+      message: { text: "/logout", creationSource: "server", scheduledTaskId: "scheduled-task:1" },
+    }), { live: true, signOut: "Only a person can sign out." }),
+    scenario("sign-out-of-another-agent", 2, second({ message: { text: "/logout" } }), { live: true, signOut: false }),
+    scenario("sign-out-with-picture", 2, second({
+      message: { text: "/logout", attachments: [image("one")] },
+    }), { live: true, signOut: true }),
     scenario("compact", 2, second({ message: { text: "/compact" } }), {
       hasConversation: true,
       agent: { compacts: true },

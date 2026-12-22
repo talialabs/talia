@@ -8,14 +8,50 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 use talia_app::Want;
 use talia_git::{GitDriver, GitSettings};
+use talia_kernel::{PullRequestCheckout as _, PullRequestCreation as _};
 use talia_prims::{SystemClock, SystemRandom, Uuids};
-use talia_pull_requests::Listing;
+use talia_pull_requests::{BranchLookup, Listing};
 use talia_shell::ProjectShells;
 
 use crate::fake::Fake;
 use crate::list::Projects;
 
 const HOST: &str = "forgejo.example.test";
+
+fn environment(home: &Path) -> HashMap<String, String> {
+    HashMap::from([
+        (
+            "PATH".to_owned(),
+            format!("{}:/usr/bin:/bin", home.display()),
+        ),
+        ("HOME".to_owned(), home.to_string_lossy().into_owned()),
+        ("GIT_CONFIG_GLOBAL".to_owned(), "/dev/null".to_owned()),
+    ])
+}
+
+fn driver(env: &HashMap<String, String>) -> GitDriver {
+    let settings = GitSettings::new(
+        env.iter()
+            .map(|(name, value)| (name.into(), value.into()))
+            .collect(),
+    );
+    let uuids = Uuids::new(Arc::new(SystemRandom), Arc::new(SystemClock::new()));
+    GitDriver::new(settings, Arc::new(uuids))
+}
+
+fn git(folder: &Path, args: &[&str]) {
+    let done = std::process::Command::new("git")
+        .args(args)
+        .current_dir(folder)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_AUTHOR_NAME", "A")
+        .env("GIT_AUTHOR_EMAIL", "a@example.test")
+        .env("GIT_COMMITTER_NAME", "A")
+        .env("GIT_COMMITTER_EMAIL", "a@example.test")
+        .output()
+        .unwrap();
+    assert!(done.status.success(), "{args:?}: {done:?}");
+}
 
 fn program(home: &Path, script: &str) -> anyhow::Result<()> {
     let gt = home.join("gt");
@@ -103,20 +139,8 @@ fn listing(fake: &Fake) -> anyhow::Result<Listing> {
         "updatedAt": "2026-01-01T00:00:00.000Z",
     }))?;
     let shells: Arc<dyn ProjectShells> = Arc::new(Projects(vec![project]));
-    let env = HashMap::from([
-        (
-            "PATH".to_owned(),
-            format!("{}:/usr/bin:/bin", home.display()),
-        ),
-        ("HOME".to_owned(), home.to_string_lossy().into_owned()),
-    ]);
-    let settings = GitSettings::new(
-        env.iter()
-            .map(|(name, value)| (name.into(), value.into()))
-            .collect(),
-    );
-    let uuids = Uuids::new(Arc::new(SystemRandom), Arc::new(SystemClock::new()));
-    let git = GitDriver::new(settings, Arc::new(uuids));
+    let env = environment(home);
+    let git = driver(&env);
     let listing = Listing::new(
         fake.github(),
         git,
@@ -253,5 +277,98 @@ async fn a_server_that_cannot_be_asked_is_said_so() -> anyhow::Result<()> {
         let error = listing.detail(&detail).await.expect_err("nothing to show");
         assert!(error.to_string().contains(wanted), "{error}");
     }
+    Ok(())
+}
+
+/// Notes what it is asked and answers as a server with one pull request of the
+/// branch once one was opened.
+const REPOSITORY_GT: &str = r##"#!/bin/sh
+here=$(dirname "$0")
+if [ "$1" = auth ]; then
+  echo '[{"host":"https://forgejo.example.test","user":"octo","active":true}]'
+  exit 0
+fi
+echo "$*" >> "$here/gt-calls"
+if [ "$1" = pr ]; then exit 0; fi
+body=
+case "$*" in *"--input -"*) body=$(cat) ;; esac
+ok() { echo "HTTP/1.1 200" >&2; cat; exit 0; }
+case "$*" in
+  *"--method POST"*) printf '%s\n' "$body" > "$here/sent"; touch "$here/opened"; echo '{}' | ok ;;
+  */pulls/4) cat "$here/pull" | ok ;;
+  *"/pulls?state="*"page=1")
+    if [ -f "$here/opened" ]; then
+      { printf '['; cat "$here/pull"; printf ']'; } | ok
+    else
+      echo '[]' | ok
+    fi ;;
+  *"/pulls?"*) echo '[]' | ok ;;
+  */repos/acme/app) echo '{"default_branch":"trunk"}' | ok ;;
+  *) echo "HTTP/1.1 404" >&2; echo '{}'; exit 1 ;;
+esac
+"##;
+
+#[tokio::test]
+async fn a_pull_request_is_opened_found_and_checked_out() -> anyhow::Result<()> {
+    let fake = Fake::start().await?;
+    let home = fake.dir.path().to_owned();
+    program(&home, REPOSITORY_GT)?;
+    let folder = home.join("app");
+    std::fs::create_dir(&folder)?;
+    git(&folder, &["init", "-q", "-b", "feature"]);
+    git(&folder, &["commit", "-q", "--allow-empty", "-m", "one"]);
+    let remote = "https://forgejo.example.test/acme/app.git";
+    git(&folder, &["remote", "add", "origin", remote]);
+    let pull = json!({
+        "number": 4,
+        "title": "WIP: Say more",
+        "html_url": "https://forgejo.example.test/acme/app/pulls/4",
+        "state": "open",
+        "merged": false,
+        "head": {
+            "ref": "feature",
+            "sha": "b".repeat(40),
+            "repo": { "full_name": "acme/app", "owner": { "login": "acme" } },
+        },
+        "base": { "ref": "trunk", "sha": "a".repeat(40), "repo": { "full_name": "acme/app" } },
+        "updated_at": "2026-01-02T00:00:00Z",
+    });
+    std::fs::write(home.join("pull"), pull.to_string())?;
+    let env = environment(&home);
+    let lookup = BranchLookup::new(driver(&env), fake.github(), env);
+    let cwd = folder.to_string_lossy().into_owned();
+
+    let base = lookup.default_branch(&cwd).await.unwrap();
+    assert_eq!(base.as_deref(), Some("trunk"));
+    let head = lookup.published_head(&cwd, "feature", None, None).await;
+    assert_eq!(
+        lookup.open_pull_request(&cwd, &head, None).await.unwrap(),
+        None
+    );
+    lookup
+        .create_draft_pull_request(&cwd, &head, "trunk", "Say more", "Why.\n")
+        .await
+        .unwrap();
+    let sent: Value = serde_json::from_str(&std::fs::read_to_string(home.join("sent"))?)?;
+    assert_eq!(
+        sent,
+        json!({ "base": "trunk", "head": "feature", "title": "WIP: Say more", "body": "Why.\n" })
+    );
+    let found = lookup.open_pull_request(&cwd, &head, Some("trunk")).await;
+    let found = found.unwrap().expect("the pull request");
+    assert_eq!(found.number, 4);
+    assert!(found.draft);
+
+    let address = "https://forgejo.example.test/acme/app/pulls/4";
+    let named = lookup.pull_request(&cwd, address).await.unwrap();
+    assert_eq!((named.number, named.base.as_str()), (4, "trunk"));
+    let elsewhere = "https://forgejo.example.test/acme/other/pulls/4";
+    let refused = lookup.pull_request(&cwd, elsewhere).await.unwrap_err();
+    assert!(refused.detail.contains("another repository"), "{refused:?}");
+
+    lookup.check_out(&cwd, "4").await.unwrap();
+    let calls = std::fs::read_to_string(home.join("gt-calls"))?;
+    let checkout = "pr checkout 4 --host https://forgejo.example.test --user octo --repo acme/app";
+    assert!(calls.lines().any(|line| line == checkout), "{calls}");
     Ok(())
 }

@@ -57,8 +57,8 @@ impl ForgejoError {
 #[derive(Clone, Debug)]
 pub(crate) struct Target {
     /// Where the instance is served, with no slash at the end.
-    base_url: String,
-    user: String,
+    pub base_url: String,
+    pub user: String,
     /// `repos/owner/name`, percent-encoded.
     pub repository: String,
 }
@@ -82,8 +82,8 @@ struct Login {
     active: bool,
 }
 
-struct Ran {
-    status: Option<i32>,
+pub(crate) struct Ran {
+    pub status: Option<i32>,
     stdout: Vec<u8>,
     stderr: String,
 }
@@ -98,7 +98,7 @@ impl Gt {
         Self { env, clock }
     }
 
-    async fn run(
+    pub(crate) async fn run(
         &self,
         cwd: &str,
         args: &[&str],

@@ -138,3 +138,16 @@ fn a_snapshot_is_upstreams_file_and_reference() {
         assert_eq!(html.as_deref(), case["html"].as_str());
     }
 }
+
+#[test]
+fn a_document_nobody_takes_is_removed() {
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("made.html");
+    let reference = json!({ "attachmentId": "made" });
+    std::fs::write(&file, "<p>x</p>").unwrap();
+    let kept = Stored::new(folder.path(), reference.clone()).take();
+    assert_eq!(kept, Some(reference.clone()));
+    assert!(file.exists());
+    drop(Stored::new(folder.path(), reference));
+    assert!(!file.exists());
+}

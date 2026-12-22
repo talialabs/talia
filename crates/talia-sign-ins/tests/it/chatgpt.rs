@@ -691,6 +691,16 @@ async fn a_renewed_token_is_saved_when_the_server_stops() {
     assert!(records.contains("refresh-1") && !records.contains("refresh-0"));
 }
 
+/// Nobody would wait until the new token is saved.
+#[tokio::test]
+async fn a_server_that_has_stopped_renews_nothing() {
+    let world = signed_in().await;
+    world.account.close().await;
+    let refused = world.account.access(None).await.map(drop).unwrap_err();
+    assert_eq!(refused.detail, "The server is stopping.");
+    assert_eq!(world.server.times("/token"), 0);
+}
+
 /// OpenAI does not answer: the server stops all the same.
 #[tokio::test]
 async fn a_server_does_not_wait_for_ever_to_stop() {

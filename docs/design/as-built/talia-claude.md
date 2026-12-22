@@ -149,20 +149,16 @@ Against upstream's `ClaudeAdapter.ts`, both this crate and `talia-claude-events`
 in the order of how much a person notices it. What each line says about talia
 comes from reading the code; none of it was run.
 
-1. **Documents.** A `docx`, `xlsx`, `pptx`, OpenDocument, `rtf` or `ipynb`
-   attachment comes with its text beside it (`talia-documents`), an
-   OpenDocument one with `[Formula left out]` for its formulas. An `epub` attachment still reaches
-   Claude as the file only.
-2. **Parts of the manifest.** Its compatibility policies are only read for
+1. **Parts of the manifest.** Its compatibility policies are only read for
    their shape: what is said about a CLI's version still comes from the
    `claude-policy.json` of this build. Upstream also reads the manifest again
    after it updated a CLI; talia updates none yet.
-3. **Compaction ahead of time** (`prepareCompaction`, `applyPreparedCompaction`,
+2. **Compaction ahead of time** (`prepareCompaction`, `applyPreparedCompaction`,
    "Before the cache expires"): both are beta settings and do nothing. The
    default, "When you return", works.
-4. **Signing an MCP server in through Claude itself, the Stop hook for
+3. **Signing an MCP server in through Claude itself, the Stop hook for
    delegated tasks** (`talia-mcp.md`).
-5. **Questions of the server's own tools** (`findApprovalRequest`,
+4. **Questions of the server's own tools** (`findApprovalRequest`,
    `pushHooks`): upstream's MCP server asks a person through an elicitation
    before a push that runs hooks; `talia-mcp` never asks, so there is nothing to
    recognise.

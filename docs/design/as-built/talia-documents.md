@@ -13,11 +13,16 @@ read, as upstream's `documentTextWorker.ts` and `DocumentText.ts` do.
   notes.
 - `odt`, `ods`, `odp`: styles that hide, raise or re-font a run, hidden
   layers and sections, notes, form controls, drawing descriptions, sheets and
-  slides with notes.
+  slides with notes, and in `odt` and `odp` the MathML of formulas.
 - `rtf`: code pages of the document and its fonts, hidden and deleted text,
   tables, footnotes, symbol fonts, drop-down form fields.
 - `ipynb`: each cell's source and outputs; saved terminal output with its
   escapes stripped, progress bars collapsed and cursor edits replayed.
+- `epub`: the chapters of the spine, with their fallbacks; XHTML lists, code
+  blocks and tables whose cells span rows; what a book hides; `epub:switch`,
+  note references, ruby, picture descriptions, task boxes, SVG labels, HTML's
+  named characters and MathML as one line (`src/entities.rs` is made from
+  upstream's `character-entities` by `tests/upstream/entities.mjs`).
 - A ZIP reader and an XML parser of our own, so that entry checks and XML errors
   are the ones `yauzl` and `saxes` give; no DTD is processed.
 - Upstream's limits: 16 MiB a file, 2048 entries, compression ratio, 32 MiB
@@ -30,7 +35,9 @@ read, as upstream's `documentTextWorker.ts` and `DocumentText.ts` do.
   100,000 attributes on an element, 32 MiB of note bodies, one stored copy of
   a repeated string, bounded skipped-part notes and `rtf` definitions
   (`src/bounds.rs`), and a million values in a notebook. A notebook nested
-  deeper than 1000 gives no text (`talia-json`'s limit).
+  deeper than 1000 gives no text (`talia-json`'s limit). The formulas of one
+  OpenDocument file together get the elements of one part, and past that show
+  `[Formula left out]`.
 - Wired at upload, claim and the answer to a question (`talia-web`), before a
   turn starts or is steered (`talia-sessions` asks `AttachmentTexts`, which
   `talia-web` provides), and in the
@@ -45,9 +52,6 @@ read, as upstream's `documentTextWorker.ts` and `DocumentText.ts` do.
 - The child process with a memory limit that upstream parses in. The limits
   above bound what we know of; an allocation past them would end the server and
   every agent in it.
-- `epub`.
-- Formulas in `odt` and `odp` show as `[Formula left out]`: they are MathML,
-  which is read with `epub` (the two cases are named in `src/recorded.rs`).
 - Upstream also extracts for attachments made by the MCP tools and guest
   shares. talia does not, so such a file has no text until it is attached to a
   message of a turn.

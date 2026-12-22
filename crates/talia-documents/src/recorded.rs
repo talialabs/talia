@@ -19,10 +19,6 @@ fn entries(data: &[u8]) -> BTreeMap<String, Vec<u8>> {
     found
 }
 
-/// Cases that need what is not built: OpenDocument formulas are MathML, which
-/// comes with EPUB.
-const NOT_YET: [&str; 2] = ["a308105607f035bc", "448c76911036cce3"];
-
 fn check(extension: &str, cases: &[u8]) {
     let format = Format::of(extension).expect("a known format");
     let entries = entries(cases);
@@ -32,9 +28,6 @@ fn check(extension: &str, cases: &[u8]) {
         let Some(case) = name.strip_suffix(&format!(".{extension}")) else {
             continue;
         };
-        if NOT_YET.contains(&case) {
-            continue;
-        }
         total += 1;
         let expected = entries
             .get(&format!("{case}.txt"))
@@ -100,4 +93,9 @@ fn rich_text_reads_as_upstream_reads_it() {
 #[test]
 fn ipynb_as_upstream_reads_it() {
     check("ipynb", include_bytes!("../tests/it/cases/ipynb.zip"));
+}
+
+#[test]
+fn books_read_as_upstream_reads_them() {
+    check("epub", include_bytes!("../tests/it/cases/epub.zip"));
 }
