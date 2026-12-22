@@ -234,7 +234,7 @@ fn placeholder(main: &Main) -> &'static str {
         Some(Reply::LiveFeedback) => "Send feedback to decline this request",
         Some(_) => "Send a message to decline and redirect the agent",
         None if main.is_running() => "Add to what it is doing",
-        None => "Ask anything",
+        None => "Ask anything, @tag files/folders, $use skills, or / for commands",
     }
 }
 

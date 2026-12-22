@@ -210,9 +210,7 @@ impl Main {
             .or_else(|| shell.projects.first().map(|project| project.id.clone()));
         match project {
             Some(project) => self.new_thread_in(&project),
-            None => {
-                self.notice = Some("Add a project first, in the web app.".into());
-            }
+            None => self.open_add_project(),
         }
     }
 

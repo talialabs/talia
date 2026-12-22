@@ -524,6 +524,7 @@ impl Main {
         self.load_shown_file();
         self.refold();
         self.follow_diff();
+        self.open_added_project();
     }
 
     /// The chosen thread, once it is loaded or known to be unreadable.

@@ -14,6 +14,7 @@ use talia_native_client::Store;
 use talia_native_client::time::Millis;
 
 pub mod actions;
+pub mod add_project;
 pub mod app;
 pub mod approval;
 pub mod ask;
@@ -178,6 +179,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(offered.then(|| panel::toggle(look, width, details)))
         .children(plan::overlays(app, main, dark))
         .children(media::preview(look, main))
+        .children(add_project::overlay(look, main))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))
         .children(menus)
 }
