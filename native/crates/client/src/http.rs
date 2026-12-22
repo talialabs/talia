@@ -1,0 +1,175 @@
+//! The few plain requests: the server's description, the exchange of a pairing code, older rows of
+//! a thread. HTTP/1.1 without TLS, one connection each.
+
+use std::time::Duration;
+
+use http_body_util::{BodyExt as _, Full, Limited};
+use hyper::body::Bytes;
+use hyper::{Method, Request, StatusCode, header};
+use hyper_util::rt::TokioIo;
+use serde::Deserialize;
+use serde::de::DeserializeOwned;
+use tokio::net::TcpStream;
+use url::Url;
+use url::form_urlencoded::Serializer;
+
+use crate::pairing::Pairing;
+use crate::store::Session;
+use crate::wire::{Environment, HistoryPage};
+
+/// As upstream's `CONNECTION_ESTABLISHMENT_TIMEOUT`.
+const PATIENCE: Duration = Duration::from_secs(15);
+/// A page of a thread can hold large command outputs.
+const LARGEST_ANSWER: usize = 64 * 1024 * 1024;
+/// The version of the orchestration protocol, which every client names.
+pub(crate) const PROTOCOL: i64 = 2;
+
+#[derive(Debug, thiserror::Error)]
+pub enum HttpError {
+    #[error("{0} cannot be reached: {1}")]
+    Unreachable(String, String),
+    #[error("The server did not answer in time.")]
+    Silent,
+    /// The code or the session is not good any more.
+    #[error("The server does not accept this sign-in any more.")]
+    SignInRefused,
+    #[error("The server answered with {0}.")]
+    Status(StatusCode),
+    #[error("The server's answer cannot be read: {0}")]
+    Unreadable(String),
+}
+
+async fn ask(
+    origin: &str,
+    request: hyper::http::request::Builder,
+    body: String,
+) -> Result<Bytes, HttpError> {
+    let failed = |error: &dyn std::fmt::Display| {
+        HttpError::Unreachable(origin.to_owned(), error.to_string())
+    };
+    let url = Url::parse(origin).map_err(|error| failed(&error))?;
+    let host = url.host_str().unwrap_or_default().to_owned();
+    let port = url.port_or_known_default().unwrap_or(80);
+    let request = request
+        .header(header::HOST, url.authority())
+        .header(header::USER_AGENT, crate::rpc::AGENT)
+        .header("x-t3-orchestration-protocol", PROTOCOL)
+        .body(Full::new(Bytes::from(body)))
+        .map_err(|error| failed(&error))?;
+    let answer = async {
+        let socket = TcpStream::connect((host.trim_matches(['[', ']']), port))
+            .await
+            .map_err(|error| failed(&error))?;
+        let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(socket))
+            .await
+            .map_err(|error| failed(&error))?;
+        // Ends with the exchange.
+        tokio::spawn(connection);
+        let answer = sender
+            .send_request(request)
+            .await
+            .map_err(|error| failed(&error))?;
+        let status = answer.status();
+        let body = Limited::new(answer.into_body(), LARGEST_ANSWER)
+            .collect()
+            .await
+            .map_err(|error| HttpError::Unreadable(error.to_string()))?
+            .to_bytes();
+        match status {
+            _ if status.is_success() => Ok(body),
+            StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => Err(HttpError::SignInRefused),
+            _ => Err(HttpError::Status(status)),
+        }
+    };
+    tokio::time::timeout(PATIENCE, answer)
+        .await
+        .map_err(|_| HttpError::Silent)?
+}
+
+fn read<T: DeserializeOwned>(body: &[u8]) -> Result<T, HttpError> {
+    serde_json::from_slice(body).map_err(|error| HttpError::Unreadable(error.to_string()))
+}
+
+/// What the server is. Needs no session.
+///
+/// # Errors
+/// When the server is not there or is no talia server.
+pub async fn environment(origin: &str) -> Result<Environment, HttpError> {
+    let request = Request::builder().uri("/.well-known/t3/environment");
+    read(&ask(origin, request, String::new()).await?)
+}
+
+#[derive(Deserialize)]
+struct Token {
+    access_token: String,
+}
+
+/// Exchanges the code of a pairing link for a session (RFC 8693), which lasts 30 days.
+///
+/// # Errors
+/// When the server is not there, or the code was used or is too old.
+pub async fn pair(pairing: &Pairing) -> Result<Session, HttpError> {
+    let environment = environment(&pairing.origin).await?;
+    let body = Serializer::new(String::new())
+        .append_pair(
+            "grant_type",
+            "urn:ietf:params:oauth:grant-type:token-exchange",
+        )
+        .append_pair("subject_token", &pairing.code)
+        .append_pair(
+            "subject_token_type",
+            "urn:t3:params:oauth:token-type:environment-bootstrap",
+        )
+        .append_pair(
+            "requested_token_type",
+            "urn:ietf:params:oauth:token-type:access_token",
+        )
+        .append_pair("client_label", "talia desktop")
+        .append_pair("client_device_type", "desktop")
+        .finish();
+    let request = Request::builder()
+        .method(Method::POST)
+        .uri("/oauth/token")
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded");
+    let token: Token = read(&ask(&pairing.origin, request, body).await?)?;
+    Ok(Session {
+        origin: pairing.origin.clone(),
+        environment_id: environment.environment_id,
+        label: environment.label,
+        token: token.access_token,
+    })
+}
+
+/// [`pair`] for a caller without a runtime. Waits for the server: not for the thread that draws.
+///
+/// # Errors
+/// As [`pair`], and when the system gives no runtime.
+pub fn pair_blocking(pairing: &Pairing) -> Result<Session, HttpError> {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build();
+    let runtime = runtime
+        .map_err(|error| HttpError::Unreachable(pairing.origin.clone(), error.to_string()))?;
+    runtime.block_on(pair(pairing))
+}
+
+/// The rows of a thread before a cursor.
+pub(crate) async fn history(
+    session: &Session,
+    thread: &str,
+    cursor: &str,
+) -> Result<HistoryPage, HttpError> {
+    let mut url = Url::parse(&session.origin)
+        .map_err(|error| HttpError::Unreachable(session.origin.clone(), error.to_string()))?;
+    if let Ok(mut path) = url.path_segments_mut() {
+        path.clear()
+            .extend(["api", "orchestration", "threads", thread, "history"]);
+    }
+    let query = Serializer::new(String::new())
+        .append_pair("cursor", cursor)
+        .finish();
+    let request = Request::builder()
+        .uri(format!("{}?{query}", url.path()))
+        .header(header::AUTHORIZATION, format!("Bearer {}", session.token));
+    read(&ask(&session.origin, request, String::new()).await?)
+}

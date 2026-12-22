@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Prints how long frames take and how much memory a long thread needs: scripts/measure <program>
+# Needs a build with the feature `tooling`. Time is only worth reading from a release build.
+set -uo pipefail
+program=$1
+here=$(cd "$(dirname "$0")" && pwd)
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+export HOME=$dir
+
+# The script turns the wheel upwards from the end of the thread. "animating frames" must not be 0, or
+# nothing moved and the times are those of a still picture.
+for scene in long very-long; do
+  echo "== $scene: scrolling without a window"
+  "$program" --scene "$scene" --script "$here/scroll.json" --frames 240 --snap "$dir/$scene.png" 2>&1 | grep '^rune: '
+done
+
+[ "$(uname)" = Darwin ] || exit 0
+for scene in tools very-long; do
+  echo "== $scene: in a window"
+  TALIA_MEASURE=1 "$program" --scene "$scene" 2>&1 &
+  pid=$!
+  sleep 20
+  ps -o rss=,%cpu=,time= -p "$pid" | awk '{print "resident " $1 / 1024 " MB, cpu now " $2 " %, cpu in all " $3}'
+  footprint "$pid" 2>/dev/null | grep -i 'footprint:' | head -1
+  kill "$pid"
+  wait "$pid" 2>/dev/null
+done
+exit 0
