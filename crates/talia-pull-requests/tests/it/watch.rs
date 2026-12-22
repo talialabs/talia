@@ -1,0 +1,347 @@
+//! The watcher over a host and threads of our own, with the real decisions:
+//! when a thread is woken, that it is woken once, and when a watch ends. What
+//! the wakes say is compared with upstream in `src/watch/tests.rs`.
+
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
+
+use async_trait::async_trait;
+use serde_json::{Value, json};
+use talia_app::Want;
+use talia_fold::MemoryOverlay;
+use talia_kernel::testing::{CountingUuids, FakeReads, UpsertOverlay};
+use talia_kernel::{
+    CommandHandler, CommandTable, Decide, DispatchError, DispatchOptions, Dispatched, Dispatcher,
+    Env, KeyedLocks, Overlay, Reads, ThreadGuard,
+};
+use talia_model::{
+    ClientCommand, Command, CommandId, InternalCommand, Thread, ThreadId, ThreadRecords, TurnItem,
+};
+use talia_prims::ManualClock;
+use talia_pull_requests::{
+    Fingerprint, PullRequestCommands, ReadFailure, Reason, WatchHost, WatchedThreads, Watcher,
+};
+
+const AT: &str = "2023-11-14T22:13:20.000Z";
+const NOW: i64 = 1_700_000_000_000;
+
+/// The pull requests as the host has them.
+#[derive(Default)]
+struct Host {
+    details: Mutex<HashMap<u64, Value>>,
+    version: AtomicU32,
+    broken: AtomicBool,
+}
+
+impl Host {
+    fn set(&self, number: u64, state: &str, checks: &str) {
+        let merged = (state == "merged").then_some(AT);
+        let detail = json!({
+            "provider": "github", "number": number, "title": "Watched", "state": state,
+            "url": url(number), "headSha": "abc1234def", "baseBranch": "main",
+            "headBranch": "feature", "mergeability": "mergeable", "isDraft": false,
+            "updatedAt": AT, "mergedAt": merged, "closedAt": merged, "viewer": "agent-user",
+            "author": { "login": "agent-user", "name": null, "avatarUrl": null },
+            "checks": [{ "name": "lint", "status": checks, "description": null, "url": null }],
+        });
+        self.details.lock().unwrap().insert(number, detail);
+        self.version.fetch_add(1, Ordering::SeqCst);
+    }
+
+    fn up(&self) -> Result<(), ReadFailure> {
+        if self.broken.load(Ordering::SeqCst) {
+            return Err(ReadFailure {
+                reason: Reason::Unauthenticated,
+                detail: "the host is down".to_owned(),
+                operation: "detail",
+            });
+        }
+        Ok(())
+    }
+}
+
+#[async_trait]
+impl WatchHost for Host {
+    async fn detail(&self, reference: &Value) -> Result<Value, ReadFailure> {
+        self.up()?;
+        let number = reference["number"].as_u64().unwrap();
+        Ok(self.details.lock().unwrap()[&number].clone())
+    }
+
+    async fn activity(&self, _reference: &Value) -> Result<Value, ReadFailure> {
+        self.up()?;
+        Ok(json!({
+            "comments": [], "commentCount": 0, "commentsTruncated": false,
+            "reviewThreads": [], "commits": [],
+        }))
+    }
+
+    async fn thread_comments(&self, _input: &Value) -> Result<Value, ReadFailure> {
+        Ok(json!({ "comments": [], "nextCursor": null, "hasMore": false }))
+    }
+
+    async fn fingerprint(&self, _reference: &Value) -> Result<Option<Fingerprint>, ReadFailure> {
+        self.up()?;
+        let version = self.version.load(Ordering::SeqCst).to_string();
+        Ok(Some(Fingerprint {
+            status: version.clone(),
+            remarks: version,
+        }))
+    }
+
+    async fn invalidate(&self, _reference: &Value) {}
+}
+
+/// One thread, stored, and the engine that changes it.
+struct Server {
+    records: Mutex<ThreadRecords>,
+    env: Env,
+    /// The text of every message the thread was sent.
+    told: Arc<Mutex<Vec<String>>>,
+    table: CommandTable,
+}
+
+/// Takes the message a wake is, in the place of the message commands.
+struct Messages(Arc<Mutex<Vec<String>>>);
+
+#[async_trait]
+impl CommandHandler for Messages {
+    async fn decide(&self, _cx: &mut Decide<'_>, command: &Command) -> Result<(), DispatchError> {
+        let Command::Client(command) = command else {
+            panic!("an internal message: {command:?}");
+        };
+        let value = serde_json::to_value(command).unwrap();
+        assert_eq!(value["type"], "message.dispatch");
+        assert_eq!(value["createdBy"], "agent");
+        self.0
+            .lock()
+            .unwrap()
+            .push(value["text"].as_str().unwrap().to_owned());
+        Ok(())
+    }
+}
+
+impl Server {
+    fn new(numbers: &[u64]) -> Arc<Self> {
+        let links: Vec<Value> = numbers
+            .iter()
+            .map(|&number| {
+                json!({
+                    "host": "github.com", "repository": "acme/app", "number": number,
+                    "url": url(number), "source": "manual", "linkedAt": AT,
+                })
+            })
+            .collect();
+        let thread = json!({
+            "createdBy": "user", "creationSource": "web", "id": "thread-1",
+            "projectId": "project:1", "title": "A thread", "providerInstanceId": "claude",
+            "modelSelection": { "instanceId": "claude", "model": "a-model" },
+            "runtimeMode": "full-access", "interactionMode": "default", "branch": null,
+            "worktreePath": null, "activeProviderThreadId": null,
+            "lineage": {
+                "parentThreadId": null, "relationshipToParent": null, "rootThreadId": "thread-1",
+            },
+            "forkedFrom": null, "createdAt": AT, "updatedAt": AT, "archivedAt": null,
+            "settledOverride": null, "settledAt": null, "lastVisitedAt": null, "deletedAt": null,
+            "pullRequests": links,
+        });
+        let told = Arc::new(Mutex::default());
+        let mut table = CommandTable::default();
+        table.insert("message.dispatch", Arc::new(Messages(Arc::clone(&told))));
+        Arc::new(Self {
+            records: Mutex::new(ThreadRecords::of(serde_json::from_value(thread).unwrap())),
+            env: Env {
+                clock: Arc::new(ManualClock::at(NOW)),
+                uuids: Arc::new(CountingUuids::default()),
+            },
+            told,
+            table,
+        })
+    }
+
+    async fn run(&self, command: Command) -> Result<(), DispatchError> {
+        let records = self.records.lock().unwrap().clone();
+        let reads: Arc<dyn Reads> = Arc::new(FakeReads::with(records));
+        let overlay: Arc<dyn Overlay> = Arc::new(UpsertOverlay);
+        let lock = KeyedLocks::default()
+            .thread(command.thread_id().clone())
+            .await;
+        let mut cx = Decide::new(&lock, &self.env, &reads, &overlay, &self.table);
+        let commands = PullRequestCommands::new(Want::absent(), Want::absent());
+        commands.decide(&mut cx, &command).await?;
+        MemoryOverlay.apply(&mut self.records.lock().unwrap(), &cx.plan.events);
+        Ok(())
+    }
+
+    /// Asks for a watch, as the tool does.
+    async fn watch(&self, number: u64) {
+        let command: ClientCommand = serde_json::from_value(json!({
+            "type": "thread.pull-request.watch", "commandId": format!("watch-{number}"),
+            "threadId": "thread-1", "host": "github.com", "repository": "acme/app",
+            "number": number, "watching": true, "checksPending": true,
+        }))
+        .unwrap();
+        self.run(command.into()).await.unwrap();
+    }
+
+    fn watched_numbers(&self) -> Vec<u64> {
+        let thread = serde_json::to_value(&self.records.lock().unwrap().thread).unwrap();
+        let links = thread["pullRequests"].as_array().unwrap();
+        links
+            .iter()
+            .filter(|link| !link["watch"].is_null())
+            .map(|link| link["number"].as_u64().unwrap())
+            .collect()
+    }
+
+    fn told(&self) -> Vec<String> {
+        self.told.lock().unwrap().clone()
+    }
+
+    fn watcher(self: &Arc<Self>, host: &Arc<Host>) -> Watcher {
+        Watcher::new(host.clone(), self.clone(), self.clone(), self.env.clone())
+    }
+}
+
+#[async_trait]
+impl WatchedThreads for Server {
+    async fn watched(&self, only: Option<&ThreadId>) -> Vec<Thread> {
+        let thread = self.records.lock().unwrap().thread.clone();
+        match only {
+            Some(only) if *only != thread.id => Vec::new(),
+            _ => vec![thread],
+        }
+    }
+}
+
+#[async_trait]
+impl Dispatcher for Server {
+    async fn dispatch(
+        &self,
+        command: Command,
+        _options: DispatchOptions,
+    ) -> Result<Dispatched, DispatchError> {
+        self.run(command).await?;
+        Ok(Dispatched {
+            sequence: 0,
+            events: Vec::new(),
+            replayed: false,
+        })
+    }
+
+    async fn lock_thread(&self, thread_id: &ThreadId) -> ThreadGuard {
+        KeyedLocks::default().thread(thread_id.clone()).await
+    }
+}
+
+fn url(number: u64) -> String {
+    format!("https://github.com/acme/app/pull/{number}")
+}
+
+async fn watching(numbers: &[u64]) -> (Arc<Server>, Arc<Host>, Watcher) {
+    let server = Server::new(numbers);
+    let host = Arc::new(Host::default());
+    for &number in numbers {
+        host.set(number, "open", "pending");
+        server.watch(number).await;
+    }
+    let watcher = server.watcher(&host);
+    watcher.sweep().await;
+    assert_eq!(server.told(), Vec::<String>::new(), "nothing is news yet");
+    (server, host, watcher)
+}
+
+#[tokio::test]
+async fn a_thread_is_woken_once_for_a_change_and_once_for_several() {
+    let (server, host, watcher) = watching(&[7, 8]).await;
+    host.set(7, "open", "failure");
+    host.set(8, "open", "failure");
+    watcher.sweep().await;
+    watcher.sweep().await;
+    let told = server.told();
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(
+        told[0].contains(&url(7)) && told[0].contains(&url(8)),
+        "{told:?}"
+    );
+    assert_eq!(server.watched_numbers(), [7, 8]);
+}
+
+#[tokio::test]
+async fn a_rerun_has_the_checks_read_again_at_once() {
+    let (server, host, watcher) = watching(&[7]).await;
+    // The host's cheap read says nothing changed.
+    let version = host.version.load(Ordering::SeqCst);
+    host.set(7, "open", "failure");
+    host.version.store(version, Ordering::SeqCst);
+    let thread = server.records.lock().unwrap().thread.clone();
+    watcher.read_new(&thread).await;
+    assert_eq!(server.told(), Vec::<String>::new(), "not asked for yet");
+
+    let reopen = InternalCommand::ThreadPullRequestWatchChecksReopen {
+        command_id: CommandId::new("reopen".to_owned()).unwrap(),
+        thread_id: thread.id.clone(),
+        after_push: false,
+    };
+    server.run(reopen.into()).await.unwrap();
+    let thread = server.records.lock().unwrap().thread.clone();
+    watcher.read_new(&thread).await;
+    assert_eq!(server.told().len(), 1, "{:?}", server.told());
+}
+
+#[tokio::test]
+async fn a_watch_survives_a_restart() {
+    let (server, host, watcher) = watching(&[7]).await;
+    drop(watcher);
+    host.set(7, "open", "failure");
+    let after = server.watcher(&host);
+    after.sweep().await;
+    after.sweep().await;
+    assert_eq!(server.told().len(), 1, "{:?}", server.told());
+}
+
+#[tokio::test]
+async fn a_merge_ends_the_watch_and_says_so() {
+    let (server, host, watcher) = watching(&[7]).await;
+    host.set(7, "merged", "success");
+    watcher.sweep().await;
+    watcher.sweep().await;
+    let told = server.told();
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].contains("merged"), "{told:?}");
+    assert_eq!(server.watched_numbers(), Vec::<u64>::new());
+}
+
+#[tokio::test]
+async fn a_merge_the_agent_made_wakes_nobody() {
+    let (server, host, watcher) = watching(&[7]).await;
+    host.set(7, "merged", "success");
+    let item: TurnItem = serde_json::from_value(json!({
+        "id": "item-1", "threadId": "thread-1", "runId": null, "nodeId": null,
+        "providerThreadId": null, "providerTurnId": null, "nativeItemRef": null,
+        "parentItemId": null, "ordinal": 1, "status": "completed", "title": null,
+        "startedAt": AT, "completedAt": AT, "updatedAt": AT,
+        "type": "command_execution", "input": "gh pr merge 7 --squash", "exitCode": 0,
+    }))
+    .unwrap();
+    watcher.item(&item).await;
+    assert_eq!(server.told(), Vec::<String>::new());
+    assert_eq!(server.watched_numbers(), Vec::<u64>::new());
+}
+
+#[tokio::test]
+async fn a_host_that_stays_down_ends_the_watch_with_word_of_it() {
+    let (server, host, watcher) = watching(&[7]).await;
+    host.set(7, "open", "failure");
+    host.broken.store(true, Ordering::SeqCst);
+    for _ in 0..7 {
+        watcher.sweep().await;
+    }
+    assert_eq!(server.told(), Vec::<String>::new());
+    assert_eq!(server.watched_numbers(), [7]);
+    watcher.sweep().await;
+    watcher.sweep().await;
+    assert_eq!(server.told().len(), 1, "{:?}", server.told());
+    assert_eq!(server.watched_numbers(), Vec::<u64>::new());
+}

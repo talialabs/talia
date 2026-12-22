@@ -3619,6 +3619,8 @@ dependencies = [
  "talia-kernel",
  "talia-model",
  "talia-prims",
+ "talia-rules",
+ "talia-settlement",
  "talia-shell",
  "talia-store",
  "talia-vcs",
