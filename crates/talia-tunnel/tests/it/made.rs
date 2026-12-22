@@ -256,7 +256,7 @@ async fn a_tunnel_is_made_with_its_name_and_taken_away_again() {
     assert!(again.contains("set up already"), "{again}");
     let said = bench.remove(true).await.unwrap();
     assert!(said.contains("The tunnel is deleted."), "{said}");
-    assert_eq!(bench.files(), [PathBuf::new(); 0]);
+    assert_eq!(bench.files(), Vec::<PathBuf>::new());
     let account = bench.account.lock().unwrap();
     assert!(account.tunnels.is_empty());
     assert_eq!(account.records.values().collect::<Vec<_>>(), [&other]);
@@ -289,7 +289,7 @@ async fn a_domain_of_somebody_else_is_refused() {
         refused.contains("example.com is not an active domain"),
         "{refused}"
     );
-    assert_eq!(bench.files(), [PathBuf::new(); 0]);
+    assert_eq!(bench.files(), Vec::<PathBuf>::new());
 }
 
 #[tokio::test]
@@ -309,7 +309,7 @@ async fn a_setup_that_breaks_off_leaves_nothing() {
         });
         bench.make().await.unwrap_err();
         assert_eq!(bench.there(), (0, 0));
-        assert_eq!(bench.files(), [PathBuf::new(); 0]);
+        assert_eq!(bench.files(), Vec::<PathBuf>::new());
     }
 }
 
@@ -327,7 +327,7 @@ async fn what_could_not_be_undone_is_known_and_goes_later() {
     bench.with(|account| account.loses = None);
     let said = bench.remove(true).await.unwrap();
     assert!(said.contains("The tunnel was gone already."), "{said}");
-    assert_eq!(bench.files(), [PathBuf::new(); 0]);
+    assert_eq!(bench.files(), Vec::<PathBuf>::new());
 }
 
 #[tokio::test]

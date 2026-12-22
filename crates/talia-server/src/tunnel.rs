@@ -55,12 +55,17 @@ pub(crate) const OPEN: &[&str] = &[
     "/mcp",
     "/mcp/up/",
     "/mcp/up/{*name}",
-    // Take a session or, as a page cannot set headers there, its one-use ticket.
+    // Take a session or, as a page cannot set headers there, a ticket of it,
+    // which is good for five minutes, also more than once.
     "/ws/voice",
     "/api/preview-stream/ws",
+    "/api/preview-stream/download",
     "/api/device-hub",
     "/api/device-hub/",
     "/api/device-hub/{*rest}",
+    // A text being read aloud, by the random token of its stream: an audio
+    // element cannot send anything else.
+    "/api/voice/synthesis/audio",
     // A provider's page sends the browser back with the sign-in's secret state.
     "/api/voice/cloud/openrouter/callback",
     // Webhooks of a workflow, with the token in the address.
