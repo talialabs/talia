@@ -95,9 +95,18 @@ pub(crate) struct Writer<'a> {
     pub(crate) out: &'a mut Vec<u8>,
     pub(crate) pretty: bool,
     pub(crate) depth: usize,
+    /// Past this many bytes in `out`, no further entry is written.
+    pub(crate) limit: usize,
 }
 
 impl Writer<'_> {
+    fn within_limit(&self) -> Result<(), Error> {
+        if self.out.len() > self.limit {
+            return Err(Error::custom("too long"));
+        }
+        Ok(())
+    }
+
     fn newline(&mut self) {
         self.out.push(b'\n');
         for _ in 0..self.depth {
@@ -177,6 +186,7 @@ impl<'a, 'b> Compound<'a, 'b> {
     }
 
     fn element<T: Serialize + ?Sized>(&mut self, value: &T) -> Result<(), Error> {
+        self.writer.within_limit()?;
         self.writer.separate(self.empty);
         self.empty = false;
         value.serialize(&mut *self.writer)
@@ -193,6 +203,7 @@ impl<'a, 'b> Compound<'a, 'b> {
     }
 
     fn field<T: Serialize + ?Sized>(&mut self, key: &str, value: &T) -> Result<(), Error> {
+        self.writer.within_limit()?;
         self.writer.separate(self.empty);
         self.empty = false;
         self.note_index(array_index(key));
@@ -527,6 +538,7 @@ impl ser::SerializeMap for Compound<'_, '_> {
     type Error = Error;
 
     fn serialize_key<T: Serialize + ?Sized>(&mut self, key: &T) -> Result<(), Error> {
+        self.writer.within_limit()?;
         self.writer.separate(self.empty);
         self.empty = false;
         let at = self.writer.out.len();

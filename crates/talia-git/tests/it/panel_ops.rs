@@ -6,6 +6,8 @@ use std::path::Path;
 use serde_json::{Value, json};
 use talia_git::{Error, GitDriver, LocalStatusOptions, RemoteStatusOptions};
 
+use crate::support::{driver, env};
+
 fn flag(input: &Value, key: &str, default: bool) -> bool {
     input["options"][key].as_bool().unwrap_or(default)
 }
@@ -84,4 +86,41 @@ pub async fn answer(
             .map(|found| json!(found.map(|refs| without_remote_heads(&refs)))),
         _ => return None,
     })
+}
+
+#[tokio::test]
+async fn hooks_off_turns_off_the_configured_ones_too() {
+    let dir = tempfile::tempdir().unwrap();
+    let driver = driver(env(dir.path()));
+    let repo = dir.path();
+    let git = async |driver: &talia_git::GitDriver, args: &[&str]| {
+        let mut invoke = talia_git::Invoke::new("test", repo, args.iter().copied());
+        invoke.allow_non_zero_exit = true;
+        driver.run(invoke).await.unwrap().stdout.trim().to_owned()
+    };
+    git(&driver, &["init", "-q"]).await;
+    git(&driver, &["config", "hook.check.command", "true"]).await;
+    git(
+        &driver,
+        &["config", "--add", "hook.check.event", "pre-push"],
+    )
+    .await;
+    git(&driver, &["config", "hook.lint.command", "true"]).await;
+    git(&driver, &["config", "hook.lint.event", "pre-commit"]).await;
+    git(&driver, &["config", "hook.pre-push.enabled", "true"]).await;
+
+    let hooks = driver.configured_hooks(repo).await.unwrap();
+    let hooks: Vec<_> = hooks
+        .iter()
+        .map(|hook| (hook.name.as_str(), hook.runs_on_push))
+        .collect();
+    assert_eq!(hooks, [("check", true), ("lint", false)]);
+
+    let off = driver.without_hooks_of(repo).await.unwrap();
+    for name in ["check", "lint"] {
+        let key = format!("hook.{name}.enabled");
+        assert_eq!(git(&off, &["config", "--get", &key]).await, "false");
+    }
+    let path = git(&off, &["config", "--get", "core.hooksPath"]).await;
+    assert_eq!(path, "/dev/null");
 }

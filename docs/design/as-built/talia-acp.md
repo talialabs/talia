@@ -15,6 +15,8 @@ and what it stands on. What is special about one agent is a `Flavor`:
 - `v2.rs`: version 2 of the protocol, turned into version 1 and back, so that the
   rest knows one shape. A prompt of version 2 is only acknowledged, and its turn
   ends when the agent says it is idle (`runtime.rs`).
+  A whole message (`agent_message`, `agent_thought`, `user_message`) replaces what
+  its id said; the prompt the agent says back is not shown.
 - `update.rs`, `model.rs`, `item.rs`, `activity.rs`, `diff.rs`, `grep.rs`: what the
   agent's updates mean, and the timeline items they become.
 - `permission.rs`, `policy.rs`, `form.rs`: what the user is asked, what the thread's

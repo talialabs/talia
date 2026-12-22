@@ -18,3 +18,4 @@ record schedule
 record tasks
 record runs
 record recovery
+record webhook
