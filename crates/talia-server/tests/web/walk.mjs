@@ -214,6 +214,8 @@ let shoot;
 let sandbox;
 try {
   sandbox = made ? importedSandbox(root) : createSandbox(root, "web", antigravity);
+  // For the preview's browser: test machines forbid its sandbox.
+  sandbox.env.T3CODE_SERVER_BROWSER_SANDBOX = "0";
   if (real) forgetClaude = useRealClaude(sandbox);
   const port = await freePort();
   server = await startServer({ command, upstream, sandbox, port });
@@ -307,6 +309,7 @@ try {
   };
   const walk = {
     kept: [], real, isUpstream, look: values.look, sandbox, origin, port, token: server.token,
+    headlessShell: installedBrowser(),
     page: await open(), open, calls, settle, shoot: (...args) => shoot(...args), detail, running, commandRuns,
     /** Another machine: the same program with a home of its own. */
     another: async (name) => {
