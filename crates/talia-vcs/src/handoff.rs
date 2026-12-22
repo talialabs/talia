@@ -1,8 +1,9 @@
 //! A running thread that moves itself into a new worktree
 //! (`WorktreeMcpService.ts`, behind the agents' `t3_worktree_handoff`). The
 //! project's folder is only read, so what is not committed there stays there.
-//! A worktree and its branch are removed again when the thread cannot be moved
-//! into it.
+//! A project with repositories of its own gives a task folder with a worktree
+//! of each. A worktree and its branch are removed again when the thread cannot
+//! be moved into it.
 
 use std::path::Path;
 
@@ -12,8 +13,10 @@ use talia_contracts_rpc::VcsListRefsInput;
 use talia_git::{GitDriver, LocalStatusOptions, NewWorktree, RemoveWorktree, WorktreeSettings};
 use talia_kernel::{WorktreeHandoff, WorktreeToolError};
 use talia_model::{ProjectId, ThreadId};
+use tokio_util::sync::CancellationToken;
 
-use crate::launches::SEVERAL_REPOSITORIES;
+use crate::feature::Services;
+use crate::tasks::{Asker, Created, Creation, Plan, left_out_detail, require_some_repository};
 
 /// The calling thread as it is stored.
 #[derive(Clone, Debug)]
@@ -27,8 +30,6 @@ pub struct HandoffThread {
 #[derive(Clone, Debug)]
 pub struct HandoffProject {
     pub workspace_root: String,
-    /// It tracks a repository beside its own.
-    pub several_repositories: bool,
 }
 
 /// How the setup script of the new worktree went.
@@ -127,6 +128,8 @@ struct Base {
     start: String,
     merge_base: String,
     from_origin: bool,
+    /// Each repository of a task folder starts from its remote too.
+    wants_origin: bool,
 }
 
 /// Everything that is refused before anything is made.
@@ -136,25 +139,31 @@ async fn base_of(
     request: &WorktreeHandoff,
     thread: &HandoffThread,
     project: &HandoffProject,
+    project_is_repository: bool,
 ) -> Result<Base, WorktreeToolError> {
     let cwd = project.workspace_root.as_str();
     let root = Path::new(cwd);
-    let unreadable = "Unable to read git status";
-    let repository = git.detect_repository(root).await;
-    if repository.map_err(failed(unreadable))?.is_none() {
-        return Err(invalid(format!(
-            "Project workspace '{cwd}' is not a git repository."
-        )));
+    // A plain folder of repositories has no branch of its own.
+    let mut current = None;
+    let mut branches = Vec::new();
+    if project_is_repository {
+        let unreadable = "Unable to read git status";
+        let repository = git.detect_repository(root).await;
+        if repository.map_err(failed(unreadable))?.is_none() {
+            return Err(invalid(format!(
+                "Project workspace '{cwd}' is not a git repository."
+            )));
+        }
+        let options = LocalStatusOptions {
+            include_divergence: false,
+            include_branch_changes: false,
+            ..LocalStatusOptions::default()
+        };
+        let status = git.status_details_local(root, options).await;
+        current = status.map_err(failed(unreadable))?.branch;
+        let listed = git.list_local_branch_names(root).await;
+        branches = listed.map_err(failed("Unable to list branches"))?;
     }
-    let options = LocalStatusOptions {
-        include_divergence: false,
-        include_branch_changes: false,
-        ..LocalStatusOptions::default()
-    };
-    let status = git.status_details_local(root, options).await;
-    let status = status.map_err(failed(unreadable))?;
-    let branches = git.list_local_branch_names(root).await;
-    let branches = branches.map_err(failed("Unable to list branches"))?;
     let branch = request.branch.as_str();
     if branches.iter().any(|name| name == branch) {
         let checkout = checkout_of(git, cwd, branch).await;
@@ -173,7 +182,9 @@ async fn base_of(
     }
     let name = match &request.base_ref {
         Some(name) => name.clone(),
-        None => status.branch.ok_or_else(|| {
+        // Each repository starts from its own default branch.
+        None if !project_is_repository => "HEAD".to_owned(),
+        None => current.ok_or_else(|| {
             invalid("Could not determine the current branch of the project workspace (detached HEAD?). Pass baseRef explicitly.")
         })?,
     };
@@ -181,13 +192,14 @@ async fn base_of(
         start: name.clone(),
         merge_base: name.clone(),
         from_origin: false,
+        wants_origin: false,
         name,
     };
-    let wants_origin = match request.start_from_origin {
+    base.wants_origin = match request.start_from_origin {
         Some(wanted) => wanted,
         None => host.start_from_origin(&thread.project_id).await,
     };
-    if wants_origin {
+    if base.wants_origin && project_is_repository {
         let git = git_for(host, git, &request.thread_id).await;
         let what = format!("Unable to fetch the remote base of '{}'", base.name);
         let fetched = git.fetch_worktree_base_commit(root, &base.name, None).await;
@@ -212,10 +224,141 @@ async fn checkout_of(git: &GitDriver, cwd: &str, branch: &str) -> Option<String>
     Some(path.to_owned())
 }
 
+/// What a handoff made for the thread.
+struct Made {
+    path: String,
+    branch: String,
+    from_origin: bool,
+    /// Said of the repositories that were left out.
+    left_out: Option<String>,
+    /// The task folder, to take back with it.
+    folder: Option<Created>,
+}
+
+/// The task folder that a worktree of the project is, with every repository:
+/// the agent cannot pick them. `None` for a single checkout.
+async fn folder_plan(
+    folders: &Services,
+    project_id: &ProjectId,
+) -> Result<Option<Plan>, WorktreeToolError> {
+    let what = "Unable to read the project's repositories";
+    let plan = folders.plan_every_repository(project_id.as_str()).await;
+    let plan = plan.map_err(failed(what))?;
+    require_some_repository(plan.as_ref()).map_err(invalid)?;
+    Ok(plan)
+}
+
+async fn single(
+    host: &dyn HandoffHost,
+    git: &GitDriver,
+    request: &WorktreeHandoff,
+    project: &HandoffProject,
+    base: &Base,
+) -> Result<Made, WorktreeToolError> {
+    let settings = host.worktree_settings(&project.workspace_root).await;
+    let wanted = NewWorktree {
+        cwd: project.workspace_root.as_str().into(),
+        ref_name: base.start.clone(),
+        new_ref_name: Some(request.branch.clone()),
+        base_ref_name: Some(base.merge_base.clone()),
+        path: None,
+    };
+    let creating = git_for(host, git, &request.thread_id).await;
+    let made = creating.create_worktree(&wanted, &settings, None).await;
+    let made = made.map_err(failed("Unable to create the worktree"))?;
+    Ok(Made {
+        path: made.path,
+        branch: made.ref_name,
+        from_origin: base.from_origin,
+        left_out: None,
+        folder: None,
+    })
+}
+
+/// The thread asks for itself: the project's commands run for it only while it
+/// is in full access.
+fn asker_of(request: &WorktreeHandoff) -> Asker {
+    Asker::Thread {
+        thread: request.thread_id.clone(),
+        asked_by: Some(request.thread_id.clone()),
+    }
+}
+
+async fn task_folder(
+    host: &dyn HandoffHost,
+    folders: &Services,
+    plan: Plan,
+    request: &WorktreeHandoff,
+    base: &Base,
+) -> Result<Made, WorktreeToolError> {
+    let may_run = host.may_run_project_commands(&request.thread_id).await;
+    let creation = Creation {
+        plan,
+        branch: request.branch.clone(),
+        project_start: (base.start.clone(), base.merge_base.clone()),
+        base_branch: request.base_ref.clone(),
+        start_from_origin: base.wants_origin,
+        asker: asker_of(request),
+        hooks: may_run,
+        cancel: CancellationToken::new(),
+        progress: None,
+        on_claimed: None,
+        on_repository: None,
+    };
+    let created = folders.create_task_folder(creation).await;
+    let created = created.map_err(failed("Unable to create the worktree"))?;
+    // A layout command is handed the branch's name, not the fetched commit.
+    let from_origin = !created.laid_out_by_project
+        && (base.from_origin || created.repositories_started_from_origin);
+    Ok(Made {
+        path: created.folder.project_path.clone(),
+        branch: created.branch.clone(),
+        from_origin,
+        left_out: left_out_detail(&created.skipped),
+        folder: Some(created),
+    })
+}
+
+/// Takes back what no thread was moved into, and its branch.
+async fn take_back(
+    host: &dyn HandoffHost,
+    folders: Option<&Services>,
+    git: &GitDriver,
+    request: &WorktreeHandoff,
+    project: &HandoffProject,
+    made: &Made,
+) {
+    match (folders, &made.folder) {
+        (Some(folders), Some(created)) => {
+            let hooks = host.may_run_project_commands(&request.thread_id).await;
+            let asker = Some(&asker_of(request));
+            let (folder, branch) = (&created.folder, &created.branch);
+            folders
+                .discard_created(folder, branch, &created.made_in, hooks, asker)
+                .await;
+        }
+        _ => {
+            let git = git_for(host, git, &request.thread_id).await;
+            let root = Path::new(&project.workspace_root);
+            remove(&git, root, &made.path, &made.branch).await;
+        }
+    }
+}
+
 /// `performHandoff`. The caller lets one run at a time per thread, and keeps it
 /// running when the agent goes away.
 pub async fn handoff(
     host: &dyn HandoffHost,
+    git: &GitDriver,
+    request: &WorktreeHandoff,
+) -> Result<Value, WorktreeToolError> {
+    handoff_in(host, None, git, request).await
+}
+
+/// [`handoff`] by a server that makes task folders.
+pub(crate) async fn handoff_in(
+    host: &dyn HandoffHost,
+    folders: Option<&Services>,
     git: &GitDriver,
     request: &WorktreeHandoff,
 ) -> Result<Value, WorktreeToolError> {
@@ -230,29 +373,21 @@ pub async fn handoff(
         )));
     }
     let project = load_project(host, thread_id, &thread.project_id).await?;
-    if project.several_repositories {
-        return Err(invalid(SEVERAL_REPOSITORIES));
-    }
-    let base = base_of(host, git, request, &thread, &project).await?;
-
-    let root = Path::new(&project.workspace_root);
-    let settings = host.worktree_settings(&project.workspace_root).await;
-    let wanted = NewWorktree {
-        cwd: root.into(),
-        ref_name: base.start.clone(),
-        new_ref_name: Some(request.branch.clone()),
-        base_ref_name: Some(base.merge_base.clone()),
-        path: None,
+    let plan = match folders {
+        Some(folders) => folder_plan(folders, &thread.project_id).await?,
+        None => None,
     };
-    let creating = git_for(host, git, thread_id).await;
-    let made = creating.create_worktree(&wanted, &settings, None).await;
-    let made = made.map_err(failed("Unable to create the worktree"))?;
+    let is_repository = plan.as_ref().is_none_or(|plan| plan.project_is_repository);
+    let base = base_of(host, git, request, &thread, &project, is_repository).await?;
+    let made = match (folders, plan) {
+        (Some(folders), Some(plan)) => task_folder(host, folders, plan, request, &base).await?,
+        _ => single(host, git, request, &project, &base).await?,
+    };
 
-    let delivery = match bind(host, request, &made.ref_name, &made.path).await {
+    let delivery = match bind(host, request, &made.branch, &made.path).await {
         Ok(delivery) => delivery,
         Err(error) => {
-            let git = git_for(host, git, thread_id).await;
-            remove(&git, root, &made.path, &made.ref_name).await;
+            take_back(host, folders, git, request, &project, &made).await;
             return Err(error);
         }
     };
@@ -288,11 +423,15 @@ pub async fn handoff(
             " Project setup scripts do not run for a handoff from a thread below Full access.",
         );
     }
+    if let Some(left_out) = &made.left_out {
+        note.push(' ');
+        note.push_str(left_out);
+    }
     Ok(json!({
         "worktreePath": made.path,
-        "branch": made.ref_name,
+        "branch": made.branch,
         "baseRef": base.name,
-        "startedFromOrigin": base.from_origin,
+        "startedFromOrigin": made.from_origin,
         "setupScript": setup,
         "continuation": continuation,
         "note": note,

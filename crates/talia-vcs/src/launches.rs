@@ -21,8 +21,8 @@ use talia_git::{
     WorktreeProgress, flatten_temporary_worktree_branch_name, is_temporary_worktree_branch,
 };
 use talia_kernel::{
-    Cause, ChildWorktree, MadeWorktree, WantedWorktree, WorkspaceHold, WorkspaceHolds,
-    WorktreeAttempt, WorktreeEnd, WorktreeLaunches, WorktreeRefusal, cause,
+    Cause, MadeWorktree, WantedWorktree, WorkspaceHold, WorkspaceHolds, WorktreeAttempt,
+    WorktreeEnd, WorktreeLaunches, WorktreeRefusal, cause,
 };
 use talia_model::{ProjectId, ProviderInteractionMode, RuntimeMode, ThreadId};
 use tokio::task::JoinHandle;
@@ -34,9 +34,9 @@ use crate::records::{self, ProjectPlace};
 use crate::scripts::{self, Completion, End, OnLine, ScriptError, SetupScript};
 use crate::settings::{project_scripts, temporary_branch};
 use crate::setup::{Begin, Cancel};
-use crate::tasks::{Asker, Chosen, Creation, DEFAULT_REPOSITORIES_MAX, Folder, Plan};
-
-pub(crate) const SEVERAL_REPOSITORIES: &str = "Handing a thread of a project with several repositories to a worktree is not available on this server yet. Start a new worktree thread instead.";
+use crate::tasks::{
+    Asker, Chosen, Creation, Folder, Plan, left_out_detail, require_some_repository,
+};
 
 /// The ref as commands other than `git worktree add` read it, for which `-` is
 /// the branch that was checked out before.
@@ -60,51 +60,6 @@ fn no_such_base(project: &ProjectPlace, base_ref: &str) -> WorktreeRefusal {
             project.title, project.workspace_root
         ),
     )
-}
-
-/// Whether the project tracks a repository beside its own.
-pub(crate) async fn has_more_repositories(project: &ProjectPlace) -> bool {
-    for folder in &project.tracked_folders {
-        // A submodule has a file there and comes with its repository.
-        let own = Path::new(folder) == Path::new(&project.workspace_root);
-        let git = tokio::fs::metadata(Path::new(folder).join(".git")).await;
-        if !own && git.is_ok_and(|git| git.is_dir()) {
-            return true;
-        }
-    }
-    false
-}
-
-fn child(wanted: WantedWorktree) -> ChildWorktree {
-    ChildWorktree {
-        base_ref: wanted.base_ref,
-        repositories: wanted.repositories,
-        discovered_optional: wanted.discovered_optional,
-    }
-}
-
-/// `requireSomeRepository`: a plain folder with no repository in it would be no
-/// worktree at all.
-fn require_some_repository(plan: Option<&Plan>) -> Result<(), WorktreeRefusal> {
-    let Some(plan) = plan else {
-        return Ok(());
-    };
-    if plan.project_is_repository
-        || plan.lays_out_folder
-        || !plan.repositories.is_empty()
-        || plan.tracked.is_empty()
-    {
-        return Ok(());
-    }
-    let tracked = plan.tracked.len();
-    let message = if tracked > DEFAULT_REPOSITORIES_MAX {
-        format!(
-            "The project tracks {tracked} repositories, more than the {DEFAULT_REPOSITORIES_MAX} a worktree gets by default, so the worktree would hold none of them."
-        )
-    } else {
-        "None of the project's repositories can get a worktree, so the worktree would hold none of them.".to_owned()
-    };
-    Err(refusal("TaskFolderError", message))
 }
 
 /// A refusal as the agent that delegates reads it.
@@ -201,57 +156,15 @@ impl Services {
         wanted: &WantedWorktree,
     ) -> Result<Option<Plan>, WorktreeRefusal> {
         let chosen = Chosen {
+            uncapped: wanted.uncapped,
             repositories: wanted.repositories.as_deref(),
             discovered_optional: wanted.discovered_optional,
-            uncapped: wanted.uncapped,
         };
         let plan = self.plan_task_folder(project_id, chosen).await;
         plan.map_err(|error| WorktreeRefusal {
             cause: error.cause,
             ..refusal("TaskFolderError", error.detail)
         })
-    }
-
-    /// The repositories a delegated child gets
-    /// (`childWorktreeRepositories`): those of the parent's task folder, else
-    /// every one of the project when the default would take none.
-    async fn child_repositories(
-        &self,
-        project_id: &ProjectId,
-        parent_worktree: Option<&str>,
-    ) -> Result<Option<Vec<String>>, WorktreeRefusal> {
-        let parent = match parent_worktree {
-            Some(worktree) => {
-                let found = crate::tasks::store::find_containing(&self.store, worktree).await;
-                found.unwrap_or_else(|error| {
-                    tracing::warn!(%error, "could not read the task folders");
-                    None
-                })
-            }
-            None => None,
-        };
-        if let Some(folder) = parent {
-            let theirs = folder.repositories.into_iter();
-            let repositories: Vec<String> = theirs.map(|it| it.repository_path).collect();
-            let wanted = WantedWorktree {
-                repositories: Some(repositories.clone()),
-                ..WantedWorktree::default()
-            };
-            let plan = self.plan_of(project_id.as_str(), &wanted).await?;
-            require_some_repository(plan.as_ref())?;
-            return Ok(Some(repositories));
-        }
-        let wanted = WantedWorktree {
-            uncapped: true,
-            ..WantedWorktree::default()
-        };
-        let plan = self.plan_of(project_id.as_str(), &wanted).await?;
-        require_some_repository(plan.as_ref())?;
-        // A layout command picks its own checkouts from an empty selection.
-        let past_the_cap = plan.filter(|plan| {
-            !plan.lays_out_folder && plan.repositories.len() > DEFAULT_REPOSITORIES_MAX
-        });
-        Ok(past_the_cap.map(|plan| plan.repositories.into_iter().map(|it| it.path).collect()))
     }
 
     async fn check_worktree(
@@ -266,7 +179,8 @@ impl Services {
             && !plan.project_is_repository
         {
             if wanted.repositories.is_none() {
-                require_some_repository(Some(plan))?;
+                require_some_repository(Some(plan))
+                    .map_err(|message| refusal("TaskFolderError", message))?;
             }
             return Ok(());
         }
@@ -409,12 +323,12 @@ impl WorktreeLaunches for Shared {
         }
     }
 
-    async fn child_worktree(
+    async fn base_of_child(
         &self,
         project_id: &ProjectId,
         worktree: Option<&str>,
         branch: Option<&str>,
-    ) -> Result<ChildWorktree, WorktreeRefusal> {
+    ) -> Result<String, WorktreeRefusal> {
         let refuse = |message: String| refusal("OrchestratorMcpFailure", message);
         let services = self.get();
         let Some(project) = services.project(project_id).await else {
@@ -422,20 +336,11 @@ impl WorktreeLaunches for Shared {
         };
         let git = &services.workflow.git;
         let root = Path::new(&project.workspace_root);
+        // A plain project folder has no commit of its own: each repository
+        // starts from the parent's branch where it has it, and `HEAD` leaves
+        // it on its default branch.
         if self.is_plain_folder(project_id).await {
-            // Upstream makes a folder with a worktree of each repository in it.
-            // Each starts from the parent's branch where it has it, and `HEAD`
-            // leaves it on its default branch.
-            let repositories = services.child_repositories(project_id, worktree).await;
-            let repositories = repositories.map_err(for_agent)?;
-            let wanted = WantedWorktree {
-                base_ref: branch.unwrap_or("HEAD").to_owned(),
-                discovered_optional: repositories.is_some() && worktree.is_none(),
-                repositories,
-                ..WantedWorktree::default()
-            };
-            { services.check_worktree(&project, &wanted).await }.map_err(for_agent)?;
-            return Ok(child(wanted));
+            return Ok(branch.unwrap_or("HEAD").to_owned());
         }
         let folder = worktree.map_or(root, Path::new);
         let Some(base) = commit(git, folder, "HEAD").await else {
@@ -457,23 +362,25 @@ impl WorktreeLaunches for Shared {
                 base_ref = branch.to_owned();
             }
         }
-        // Past its cap the launch's default selection takes no nested
-        // repository. A parent in a worktree keeps that default: its saved
-        // selection may name untracked folders.
-        let repositories = match worktree {
-            None => services.child_repositories(project_id, None).await,
-            Some(_) => Ok(None),
-        };
-        let repositories = repositories.map_err(for_agent)?;
         let wanted = WantedWorktree {
             base_ref,
-            discovered_optional: repositories.is_some(),
-            repositories,
             ..WantedWorktree::default()
         };
         // What this server cannot make is refused before there is a child.
         { services.check_worktree(&project, &wanted).await }.map_err(for_agent)?;
-        Ok(child(wanted))
+        Ok(wanted.base_ref)
+    }
+
+    async fn child_repositories(
+        &self,
+        project_id: &ProjectId,
+        worktree: Option<&str>,
+    ) -> Result<Option<Vec<String>>, WorktreeRefusal> {
+        let services = self.get();
+        let chosen = services.child_repositories(project_id.as_str(), worktree);
+        chosen
+            .await
+            .map_err(|detail| for_agent(refusal("OrchestratorMcpFailure", detail)))
     }
 
     fn hold(&self, thread_id: &ThreadId) -> WorkspaceHold {
@@ -879,6 +786,7 @@ impl Attempt {
                 asker: self.asker(),
                 cancel: self.cancel.asked.clone(),
                 progress: Some(self.progress(&branch)),
+                hooks: true,
                 on_claimed: Some(Arc::new(move |folder: &Folder, branch: &str| {
                     *lock(&claimed) = Some((folder.clone(), Vec::new()));
                     *lock(&made) = Some(MadeWorktree {
@@ -904,16 +812,7 @@ impl Attempt {
                 return Err(cause(error));
             }
         };
-        if created.skipped.is_empty() {
-            self.stage(StageId::Checkout, Status::Done);
-        } else {
-            let details: Vec<&str> = created
-                .skipped
-                .iter()
-                .map(|(_, detail)| detail.trim_end_matches('.'))
-                .collect();
-            let without = if details.len() == 1 { "it" } else { "them" };
-            let detail = format!("{}. Continued without {without}.", details.join("; "));
+        if let Some(detail) = left_out_detail(&created.skipped) {
             let setups = &services.setups;
             setups.status(
                 &self.thread,
@@ -921,6 +820,8 @@ impl Attempt {
                 Status::Warning,
                 Some(&detail),
             );
+        } else {
+            self.stage(StageId::Checkout, Status::Done);
         }
         let path = created.folder.project_path.clone();
         *lock(&self.task) = Some((created.folder, created.made_in));
@@ -955,7 +856,7 @@ impl Attempt {
             if let Some(now) = now.map_err(cause)? {
                 let asker = self.asker();
                 services
-                    .discard_created(&now, &made.branch, &made_in, Some(&asker))
+                    .discard_created(&now, &made.branch, &made_in, true, Some(&asker))
                     .await;
             }
             return match Path::new(&made.path).exists() {

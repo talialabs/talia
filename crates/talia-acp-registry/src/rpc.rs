@@ -3,13 +3,14 @@
 use std::sync::Arc;
 
 use serde::de::DeserializeOwned;
-use serde_json::Value;
+use serde_json::{Value, json};
 use talia_app::{Registry as App, RpcError, RpcRequest};
 use talia_claude_cli::process_env;
 use talia_contracts_rpc::{
-    AcpRegistryManagedBinaryUninstallInput, AcpRegistryPrepareInput, AcpRegistrySearchInput,
+    AcpRegistryAcceptUrlAuthInput, AcpRegistryManagedBinaryUninstallInput, AcpRegistryPrepareInput,
+    AcpRegistrySearchInput,
 };
-use talia_kernel::SettingsReader;
+use talia_kernel::{Env, SettingsReader};
 
 use crate::agents::{Agents, Shared};
 use crate::refusal::Refusal;
@@ -45,6 +46,21 @@ fn referenced(settings: &dyn SettingsReader, id: &str) -> bool {
 }
 
 pub fn register(app: &mut App, shared: &Arc<Shared>) {
+    let env = app.needs::<Env>();
+    let own = Arc::clone(shared);
+    app.unary(
+        "server.acceptAcpRegistryUrlAuth",
+        move |request: RpcRequest| {
+            let (own, env) = (Arc::clone(&own), env.clone());
+            async move {
+                let input: AcpRegistryAcceptUrlAuthInput = read(request.payload)?;
+                let now = env.get().clock.now_millis();
+                let id = input.elicitation_id.as_str();
+                let accepted = own.accept_page(input.instance_id.as_str(), id, now);
+                Ok(json!({"accepted": accepted}))
+            }
+        },
+    );
     let settings = app.needs::<dyn SettingsReader>();
     let own = Arc::clone(shared);
     app.unary(

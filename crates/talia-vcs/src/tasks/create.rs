@@ -37,6 +37,8 @@ pub(crate) struct Creation {
     pub base_branch: Option<String>,
     pub start_from_origin: bool,
     pub asker: Asker,
+    /// Whether git may run the repositories' own hooks.
+    pub hooks: bool,
     pub cancel: CancellationToken,
     pub progress: Option<WorktreeProgress>,
     pub on_claimed: Option<OnClaimed>,
@@ -52,6 +54,14 @@ struct Made {
     laid_out: bool,
 }
 
+/// How the checkouts went.
+#[derive(Default)]
+struct Built {
+    skipped: Vec<(String, String)>,
+    laid_out_by_project: bool,
+    from_origin: bool,
+}
+
 #[derive(Debug)]
 pub(crate) struct Created {
     pub folder: Folder,
@@ -60,6 +70,21 @@ pub(crate) struct Created {
     pub made_in: Vec<String>,
     /// Found repositories that could not get a worktree, and why.
     pub skipped: Vec<(String, String)>,
+    /// The project's own command made the checkouts.
+    pub laid_out_by_project: bool,
+    /// A repository starts at what its remote has.
+    pub repositories_started_from_origin: bool,
+}
+
+/// What a person or an agent reads of the repositories that were left out
+/// (`leftOutRepositoriesDetail`).
+pub(crate) fn left_out_detail(skipped: &[(String, String)]) -> Option<String> {
+    let details: Vec<&str> = skipped
+        .iter()
+        .map(|(_, detail)| detail.trim_end_matches('.'))
+        .collect();
+    let without = if details.len() == 1 { "it" } else { "them" };
+    (!details.is_empty()).then(|| format!("{}. Continued without {without}.", details.join("; ")))
 }
 
 /// `HEAD` as a chosen base is no base.
@@ -272,11 +297,13 @@ impl Services {
         let built = built.await;
         let Made { made_in, laid_out } = taken;
         match built {
-            Ok(skipped) => Ok(Created {
+            Ok(built) => Ok(Created {
                 folder,
                 branch,
                 made_in,
-                skipped,
+                skipped: built.skipped,
+                laid_out_by_project: built.laid_out_by_project,
+                repositories_started_from_origin: built.from_origin,
             }),
             Err(error) => {
                 // Recorded first: a checkout that cannot be removed stays
@@ -286,14 +313,14 @@ impl Services {
                     tracing::warn!(%error, "could not record a failed task folder");
                 }
                 let laid_out = laid_out.then_some(&creation.asker);
-                self.discard_created(&folder, &branch, &made_in, laid_out)
+                self.discard_created(&folder, &branch, &made_in, creation.hooks, laid_out)
                     .await;
                 Err(error)
             }
         }
     }
 
-    /// The checkouts and links. Returns the repositories left out.
+    /// The checkouts and links.
     async fn build(
         &self,
         creation: &Creation,
@@ -301,7 +328,7 @@ impl Services {
         branch: &str,
         missing_in: &[String],
         taken: &mut Made,
-    ) -> Result<Vec<(String, String)>, TaskError> {
+    ) -> Result<Built, TaskError> {
         let plan = &creation.plan;
         let go_on = || match creation.cancel.is_cancelled() {
             true => Err(create_failed("cancelled")),
@@ -317,11 +344,19 @@ impl Services {
                 return self
                     .lay_out(creation, folder, branch, &command, taken)
                     .await
-                    .map(|()| Vec::new());
+                    .map(|()| Built {
+                        laid_out_by_project: true,
+                        ..Built::default()
+                    });
             }
             None => {}
         }
         let git = self.workflow.git.with_cancel(creation.cancel.clone());
+        let git = if creation.hooks {
+            git
+        } else {
+            git.without_hooks()
+        };
         if plan.project_is_repository {
             if let Some(parent) = Path::new(&folder.project_path).parent() {
                 std::fs::create_dir_all(parent).map_err(create_failed)?;
@@ -364,6 +399,7 @@ impl Services {
         let mut skipped_paths: Vec<String> = Vec::new();
         let mut left_out: Vec<(String, String)> = Vec::new();
         let mut first_failure = None;
+        let mut from_origin = false;
         for (done, repository) in repositories.iter().enumerate() {
             let outer = |it: &String| Path::new(&repository.path).starts_with(it);
             if skipped_paths.iter().any(outer) {
@@ -379,7 +415,8 @@ impl Services {
                 .add_checkout(&git, creation, &repository.path, &worktree, branch)
                 .await;
             match made {
-                Ok(()) => {
+                Ok(started_at_origin) => {
+                    from_origin |= started_at_origin;
                     if missing_in.contains(&repository.path) {
                         taken.made_in.push(repository.path.clone());
                     }
@@ -433,11 +470,15 @@ impl Services {
             return Err(TaskError::new(Operation::Create, detail));
         }
         store::put(&self.store, folder, self.env.now().to_string()).await?;
-        Ok(left_out)
+        Ok(Built {
+            skipped: left_out,
+            laid_out_by_project: false,
+            from_origin,
+        })
     }
 
-    /// One repository's worktree. An error says whether git may have made the
-    /// branch before it failed.
+    /// One repository's worktree, and whether it starts at what the remote has.
+    /// An error says whether git may have made the branch before it failed.
     async fn add_checkout(
         &self,
         git: &GitDriver,
@@ -445,7 +486,7 @@ impl Services {
         repository: &str,
         worktree: &str,
         branch: &str,
-    ) -> Result<(), (talia_git::Error, bool)> {
+    ) -> Result<bool, (talia_git::Error, bool)> {
         let start = self
             .repository_start(
                 git,
@@ -459,6 +500,8 @@ impl Services {
             // A failure shows when git makes the worktree.
             let _ = std::fs::create_dir_all(parent);
         }
+        // Only a fetched start is a commit beside the name it is recorded as.
+        let from_origin = start.0 != start.1;
         let request = NewWorktree {
             cwd: repository.into(),
             ref_name: start.0,
@@ -469,7 +512,7 @@ impl Services {
         let settings = self.worktree_settings(repository).await;
         let made = git.create_worktree(&request, &settings, None).await;
         let ours = !refused_branch(&made);
-        made.map(drop).map_err(|error| (error, ours))
+        made.map(|_| from_origin).map_err(|error| (error, ours))
     }
 
     /// The project's own command makes the checkouts; what it made where a

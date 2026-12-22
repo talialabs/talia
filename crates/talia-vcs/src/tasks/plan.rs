@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use super::repositories::{is_repository, is_submodule, project_file, project_folders};
-use super::{Operation, TaskError, absolute, failed};
+use super::{Operation, TaskError, absolute, failed, store};
 use crate::feature::Services;
 use crate::records;
 
@@ -53,7 +53,79 @@ fn anchor<'a>(project_root: &Path, repositories: impl Iterator<Item = &'a str>) 
     anchor
 }
 
+/// Refuses a worktree of a plain folder that would hold none of its
+/// repositories (`requireSomeRepository`).
+pub(crate) fn require_some_repository(plan: Option<&Plan>) -> Result<(), String> {
+    let Some(plan) = plan else { return Ok(()) };
+    let fine = plan.project_is_repository
+        || plan.lays_out_folder
+        || !plan.repositories.is_empty()
+        || plan.tracked.is_empty();
+    if fine {
+        return Ok(());
+    }
+    let tracked = plan.tracked.len();
+    Err(if tracked > DEFAULT_REPOSITORIES_MAX {
+        format!(
+            "The project tracks {tracked} repositories, more than the {DEFAULT_REPOSITORIES_MAX} a worktree gets by default, so the worktree would hold none of them."
+        )
+    } else {
+        "None of the project's repositories can get a worktree, so the worktree would hold none of them.".to_owned()
+    })
+}
+
 impl Services {
+    /// The plan with every repository, for an agent that cannot name them.
+    pub(crate) async fn plan_every_repository(
+        &self,
+        project_id: &str,
+    ) -> Result<Option<Plan>, TaskError> {
+        let every = Chosen {
+            uncapped: true,
+            ..Chosen::default()
+        };
+        self.plan_task_folder(project_id, every).await
+    }
+
+    /// The repositories that the worktree of a delegated task names
+    /// (`childWorktreeRepositories`): those of the parent's task folder, else
+    /// all of them when the launch would take none. An error is what to say.
+    pub(crate) async fn child_repositories(
+        &self,
+        project_id: &str,
+        worktree: Option<&str>,
+    ) -> Result<Option<Vec<String>>, String> {
+        let detail = |error: TaskError| error.detail;
+        let parent = match worktree {
+            Some(path) => store::find_containing(&self.store, path)
+                .await
+                .map_err(detail)?,
+            None => None,
+        };
+        if let Some(parent) = parent {
+            let paths: Vec<String> = parent
+                .repositories
+                .into_iter()
+                .map(|it| it.repository_path)
+                .collect();
+            let asked = Chosen {
+                repositories: Some(&paths),
+                ..Chosen::default()
+            };
+            let plan = self.plan_task_folder(project_id, asked).await;
+            require_some_repository(plan.map_err(detail)?.as_ref())?;
+            return Ok(Some(paths));
+        }
+        let plan = self.plan_every_repository(project_id).await;
+        let plan = plan.map_err(detail)?;
+        require_some_repository(plan.as_ref())?;
+        // A layout command picks its own checkouts from an empty selection.
+        let past = plan.filter(|plan| {
+            !plan.lays_out_folder && plan.repositories.len() > DEFAULT_REPOSITORIES_MAX
+        });
+        Ok(past.map(|plan| plan.repositories.into_iter().map(|it| it.path).collect()))
+    }
+
     /// `None` when the project has no repositories beside its own: its
     /// worktree is then a single checkout.
     pub(crate) async fn plan_task_folder(

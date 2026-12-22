@@ -4,14 +4,17 @@
 
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Result};
 use serde_json::{Value, json};
+use talia_app::Feature;
 use talia_kernel::{WantedWorktree, WorktreeAttempt};
 use talia_model::{ProjectId, ThreadId};
 use talia_store::Query as _;
 
+use crate::agent_folders::Agent;
 use crate::fixture::{Server, add_thread};
 
 pub(crate) const PROJECT: &str = "project:shop";
@@ -75,6 +78,16 @@ pub(crate) async fn lay_out(
     project: &str,
     commands: &[(&str, &str)],
 ) -> Result<()> {
+    lay_out_for(server, PROJECT, project, commands).await
+}
+
+/// [`lay_out`] for the project `id`, in the folder `project`.
+pub(crate) async fn lay_out_for(
+    server: &Server,
+    id: &str,
+    project: &str,
+    commands: &[(&str, &str)],
+) -> Result<()> {
     let mut layout = serde_json::Map::new();
     let mut approvals = Vec::new();
     for (kind, command) in commands {
@@ -86,7 +99,7 @@ pub(crate) async fn lay_out(
     layout.entry("create").or_insert_with(|| "exit 1".into());
     let file = json!({ "worktreeLayout": layout }).to_string();
     std::fs::write(format!("{project}/t3.json"), file)?;
-    let payload = json!({ "projectId": PROJECT, "approvals": approvals });
+    let payload = json!({ "projectId": id, "approvals": approvals });
     let exit = server
         .call("workspace.approveLayoutCommands", payload)
         .await;
@@ -96,7 +109,16 @@ pub(crate) async fn lay_out(
 
 /// The project folder is a repository itself, or `plain`.
 pub(crate) async fn shop(plain: bool, commands: &[(&str, &str)]) -> Result<Shop> {
-    let server = Server::new(json!({})).await?;
+    shop_beside(plain, commands, &[]).await
+}
+
+/// [`shop`] next to features of the test's own.
+async fn shop_beside(
+    plain: bool,
+    commands: &[(&str, &str)],
+    others: &[&dyn Feature],
+) -> Result<Shop> {
+    let server = Server::beside(json!({}), &[], others).await?;
     if plain {
         server.sh("mkdir shop")?;
     } else {
@@ -443,7 +465,7 @@ async fn a_repository_that_the_project_holds_as_a_gitlink_goes_with_its_folder()
 }
 
 /// Checks out each repository where the thread's branch belongs.
-const CHECK_OUT: &str = "for of in . api; do \
+pub(crate) const CHECK_OUT: &str = "for of in . api; do \
     git -C \"$T3_PROJECT_ROOT/$of\" worktree add -q -b \"$T3_WORKTREE_BRANCH\" \
       \"$T3_WORKTREE_PROJECT_PATH/$of\" || exit 1; done";
 
@@ -465,7 +487,10 @@ fn wanted(branch: &str) -> WantedWorktree {
 
 #[tokio::test]
 async fn a_folder_that_is_taken_back_gets_the_projects_remove_command() -> Result<()> {
-    let shop = shop(false, &[("create", "exit 1"), ("remove", "true")]).await?;
+    // A launch reads its thread before it runs a command of the project.
+    let agent = Agent::default();
+    let commands = [("create", "exit 1"), ("remove", "true")];
+    let shop = shop_beside(false, &commands, &[&agent]).await?;
     let server = &shop.server;
     let ran = Path::new(&server.root).join("ran");
 
@@ -492,42 +517,17 @@ async fn a_folder_that_is_taken_back_gets_the_projects_remove_command() -> Resul
     Ok(())
 }
 
-/// A thread of an agent as the permission check reads it.
-async fn agent(server: &Server, id: &str, runtime_mode: &str) -> Result<()> {
-    let at = "2026-01-01T00:00:00.000Z";
-    let payload = json!({
-        "createdBy": "user", "creationSource": "web", "id": id, "projectId": PROJECT,
-        "title": id, "providerInstanceId": "claudeAgent",
-        "modelSelection": { "instanceId": "claudeAgent", "model": "claude-sonnet-4-6" },
-        "runtimeMode": runtime_mode, "interactionMode": "default",
-        "branch": null, "worktreePath": null, "activeProviderThreadId": null,
-        "lineage": { "parentThreadId": null, "relationshipToParent": null, "rootThreadId": id },
-        "forkedFrom": null, "createdAt": at, "updatedAt": at, "archivedAt": null,
-        "deletedAt": null,
-    });
-    let (id, mode, payload) = (id.to_owned(), runtime_mode.to_owned(), payload.to_string());
-    let made = server.store.write(move |tx| {
-        tx.run(
-            "INSERT OR REPLACE INTO orchestration_v2_projection_threads
-               (thread_id, project_id, title, default_provider, runtime_mode,
-                interaction_mode, created_at, updated_at, payload_json)
-             VALUES (?1, ?2, ?1, 'claudeAgent', ?3, 'default', 'x', 'x', ?4)",
-            [id, PROJECT.to_owned(), mode, payload],
-        )
-    });
-    made.await
-        .map_err(|error: talia_store::Error| error.into())
-        .map(drop)
-}
-
 #[tokio::test]
 async fn an_agent_that_lost_full_access_while_its_launch_waited_starts_nothing() -> Result<()> {
     let command = format!("{WAIT_ONCE}; {CHECK_OUT}");
-    let shop = shop(false, &[]).await?;
-    let server = &shop.server;
-    lay_out(server, &shop.project, &[("create", &command)]).await?;
+    let agent = Agent::default();
+    let server = &Server::beside(json!({}), &[], &[&agent]).await?;
+    repository(server, "shop")?;
+    repository(server, "shop/api")?;
+    server.project(PROJECT, "shop", &json!([])).await?;
+    let project = format!("{}/shop", server.root);
+    lay_out(server, &project, &[("create", &command)]).await?;
     pipes(server)?;
-    agent(server, "thread:asker", "full-access").await?;
     let asked = WantedWorktree {
         asked_by: Some(ThreadId::new("thread:asker")?),
         ..wanted("second")
@@ -538,14 +538,15 @@ async fn an_agent_that_lost_full_access_while_its_launch_waited_starts_nothing()
         started(server).await?;
         let release = async {
             let_the_others_wait(server).await?;
-            agent(server, "thread:asker", "approval-required").await?;
+            agent.demoted.store(true, Ordering::Relaxed);
             go_on(server).await
         };
         let (made, released) = tokio::join!(attempt.create(), release);
         released?;
         anyhow::Ok(made)
     };
-    let (first, second) = tokio::join!(shop.create("first"), meanwhile);
+    let first = server.call("vcs.createWorktree", create(&project, "first"));
+    let (first, second) = tokio::join!(first, meanwhile);
     assert_eq!(first["_tag"], "Success", "{first}");
     let refused = second?.err().context("the command ran")?.to_string();
     assert!(refused.contains("Full access"), "{refused}");

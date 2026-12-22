@@ -22,9 +22,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use talia_app::RpcError;
 
-pub(crate) use create::Creation;
+pub(crate) use create::{Created, Creation, left_out_detail};
 pub(crate) use layout::{Asker, Commands};
-pub(crate) use plan::{Chosen, DEFAULT_REPOSITORIES_MAX, Plan};
+pub(crate) use plan::{Chosen, Plan, require_some_repository};
 pub(crate) use remove::{ELSEWHERE, lies_in};
 pub use repositories::{discover_folders, merge_project_folders, project_folders};
 

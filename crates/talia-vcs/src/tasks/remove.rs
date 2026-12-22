@@ -283,21 +283,27 @@ impl Services {
 
     /// Takes back a creation that failed or was cancelled, before any thread
     /// worked in it. `made_in` are the repositories where this attempt made
-    /// `branch`. `laid_out` is whoever asked, when the project's command made
-    /// the folder: its remove command goes first (`layoutStarted`).
+    /// `branch`, and `hooks` says whether git may run theirs. `laid_out` is
+    /// whoever asked, when the project's command made the folder: its remove
+    /// command goes first (`layoutStarted`).
     pub(crate) async fn discard_created(
         &self,
         folder: &Folder,
         branch: &str,
         made_in: &[String],
+        hooks: bool,
         laid_out: Option<&Asker>,
     ) {
-        let git = &self.workflow.git;
         if let Some(asker) = laid_out
             && !self.run_discard_command(folder, branch, asker).await
         {
             return;
         }
+        let git = match hooks {
+            true => self.workflow.git.clone(),
+            false => self.workflow.git.without_hooks(),
+        };
+        let git = &git;
         let mut kept = false;
         for (repository, worktree) in checkouts(folder) {
             // What holds links only now, such as a linked project folder, is

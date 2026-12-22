@@ -11,7 +11,7 @@ An agent hands work to a child thread and hears of its result.
 - **Follow-ups** (`followup.rs`, `DelegationHooks::message_sent`): a message to a child that has given its result, from a person or an agent, is a new task of the parent, which is woken by the answer.
 - **Stop** (`disposal.rs`, `stop.rs`): `DelegationHooks::parent_stopped` drops the results a stopped thread waits for, in the same commit. The effect `delegated-tasks.stop` then stops the children.
 - **The agents' tools** (`tools/`): the kernel's `DelegatedTasks`, which talia-mcp serves as `delegate_task`, `task_status` and `task_cancel`, and what `create_threads` asks for each new thread (`created_thread`).
-- **A worktree for the child** (`isolation: "worktree"`): `WorktreeLaunches::child_worktree` (`talia-vcs`) says what to start from and which repositories the child gets, the command commits the child's run as "preparing", and `RunPreparations::prepare_run` (`talia-launch`) makes the worktree and starts the run.
+- **A worktree for the child** (`isolation: "worktree"`): `WorktreeLaunches::base_of_child` (`talia-vcs`) says what to start from and `child_repositories` which repositories to name past the eight a worktree gets by default, the command commits the child's run as "preparing", and `RunPreparations::prepare_run` (`talia-launch`) makes the worktree and starts the run.
 
 - **A task in a linked environment** (`tools/remote.rs`): `target.environmentId` launches the thread there and records the task here with `remoteChild` instead of a child thread. `RemoteTasks` (`talia-peers`) follows it; `task_status` and `task_cancel` ask it.
 
@@ -21,10 +21,10 @@ An agent hands work to a child thread and hears of its result.
 
 ## Missing
 
-- Not built: a result shared by several environments is not handed on when a wake is stopped.
+- A result shared by several environments is not handed on when a wake is stopped.
 - Models that a folder's own config adds are not offered: there are no snapshots by folder (`withWorkspaceModels`).
 - Groups of tasks (T30b).
-- The two refusals of `child_worktree` about the parent's commit were read in upstream's code, not compared with a recording. No test has a parent that is itself in a worktree.
+- The two refusals of `base_of_child` about the parent's commit were read in upstream's code, not compared with a recording. No test has a parent that is itself in a worktree.
 
 ## What surprised
 

@@ -39,7 +39,6 @@ url.workspace = true
 [dev-dependencies]
 anyhow.workspace = true
 talia-kernel = { path = "../talia-kernel", features = ["testing"] }
-talia-reads = { path = "../talia-reads" }
 tempfile.workspace = true
 
 [[test]]

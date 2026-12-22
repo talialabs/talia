@@ -1,5 +1,6 @@
-//! What launches ask of task folders: names that do not clash, and which
-//! repositories a delegated child gets.
+//! What launches ask of task folders: names that do not clash, the
+//! repositories of a parent's folder for its child, and all of them for a run
+//! that nobody is there to choose for.
 
 use std::path::Path;
 
@@ -59,14 +60,15 @@ async fn a_child_takes_the_repositories_its_parent_chose() -> Result<()> {
     let parent = attempt.create().await;
     let parent = parent.map_err(|it| anyhow::anyhow!("{it}"))?.path;
 
-    let child = server
-        .launches
-        .child_worktree(&project, Some(&parent), Some("task"));
-    let child = child.await.map_err(|it| anyhow::anyhow!("{it}"))?;
-    assert_eq!(child.repositories, Some(vec![format!("{shop}/r2")]));
+    let chosen = server.launches.child_repositories(&project, Some(&parent));
+    let chosen = chosen.await.map_err(|it| anyhow::anyhow!("{it}"))?;
+    assert_eq!(chosen, Some(vec![format!("{shop}/r2")]));
     // Each starts from the parent's branch where it has it.
-    assert_eq!(child.base_ref, "task");
-    assert!(!child.discovered_optional);
+    let base = server
+        .launches
+        .base_of_child(&project, Some(&parent), Some("task"));
+    let base = base.await.map_err(|it| anyhow::anyhow!("{it}"))?;
+    assert_eq!(base, "task");
     Ok(())
 }
 
@@ -74,11 +76,6 @@ async fn a_child_takes_the_repositories_its_parent_chose() -> Result<()> {
 async fn nobody_is_there_to_choose_so_all_repositories_are_taken() -> Result<()> {
     let (server, _) = plain_folder(9).await?;
     let project = ProjectId::new(PROJECT)?;
-    let child = server.launches.child_worktree(&project, None, None);
-    let child = child.await.map_err(|it| anyhow::anyhow!("{it}"))?;
-    assert_eq!(child.repositories.map(|it| it.len()), Some(9));
-    assert!(child.discovered_optional);
-
     let wanted = WantedWorktree {
         base_ref: "HEAD".to_owned(),
         branch: Some("nightly".to_owned()),

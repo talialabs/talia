@@ -125,6 +125,7 @@ impl Services {
                 branch: branch.to_string(),
                 project_start: (reference, base.clone()),
                 base_branch: Some(base),
+                hooks: true,
                 asker: Asker::Request(commands),
                 cancel: CancellationToken::new(),
                 progress: None,
