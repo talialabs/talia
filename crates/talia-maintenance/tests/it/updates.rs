@@ -596,8 +596,10 @@ async fn codex_s_own_installer_is_behind_its_channel() {
         before: "1.0.0",
         ..Machine::default()
     };
-    let channel = "https://releases.openai.com/codex/channels/latest";
-    let fetch = Arc::new(Answers(channel, r#"{"tag_name":"rust-v1.0.1"}"#));
+    let fetch = Arc::new(Answers(&[(
+        "https://releases.openai.com/codex/channels/latest",
+        r#"{"tag_name":"rust-v1.0.1"}"#,
+    )]));
     let maintenance = Maintenance::new(fetch, Arc::new(ManualClock::at(0)));
     let program = machine.program("codex").unwrap();
     let advisory = maintenance.advise(&program, true, AT).await;

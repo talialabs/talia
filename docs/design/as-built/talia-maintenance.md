@@ -1,8 +1,9 @@
 # talia-maintenance
 
 Which newer release of a provider's CLI is out, and the settings' one-click
-update (`server.updateProvider`), for Claude, Codex, OpenCode, fx and
-Antigravity. Kiro offers neither, as upstream (it updates itself).
+update (`server.updateProvider`), for Claude, Codex, OpenCode, fx, Pi and
+Antigravity. Kiro (it updates itself) and agents of the ACP registry offer
+neither, as upstream.
 
 ## What exists
 
@@ -15,6 +16,8 @@ Antigravity. Kiro offers neither, as upstream (it updates itself).
   `talia-install` (`AgentDownloads`): the release lands beside the old one, so
   nothing waits and no session is held. A `binaryPath` in the settings gets no
   note, as upstream.
+- Pi: as the others, and `pi update --self` where no package holds it. Pi's
+  binary release refuses that, unless Pi was told its own update command.
 - `latest.rs`: the newest release, asked of whoever installed it (`npm`,
   `pnpm`, `bun`, `brew`, Claude's, fx's or Antigravity's release channel),
   kept for an hour.
@@ -35,9 +38,10 @@ Antigravity. Kiro offers neither, as upstream (it updates itself).
 ## What is missing
 
 - Only an installation talia knows how to update is asked for a newer release,
-  except fx's and Antigravity's: upstream also says of the other providers'
-  that a newer one is out.
-- mise, Vite+, Volta, MacPorts and Windows installations are not recognised.
+  except fx's, Antigravity's and Pi's: upstream also says of the other
+  providers' that a newer one is out.
+- mise, Vite+, Volta, MacPorts and Windows installations are not recognised
+  (MacPorts is for fx and Pi, mise for fx).
 - Installing a chosen version (`targetVersion`): talia has no list of
   compatible versions. `canInstallVersion` is false.
 - Automatic updates (`autoUpdateProviders`).

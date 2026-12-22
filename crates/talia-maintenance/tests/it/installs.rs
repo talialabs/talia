@@ -39,8 +39,8 @@ impl Downloads for Channel {
     }
 }
 
-/// Answers one address.
-pub struct Answers(pub &'static str, pub &'static str);
+/// Answers these addresses.
+pub struct Answers(pub &'static [(&'static str, &'static str)]);
 
 struct Text(Option<Vec<u8>>);
 
@@ -54,8 +54,8 @@ impl Body for Text {
 #[async_trait]
 impl Fetch for Answers {
     async fn get(&self, url: &str) -> Result<Box<dyn Body>, FetchError> {
-        if url == self.0 {
-            return Ok(Box::new(Text(Some(self.1.into()))));
+        if let Some((_, text)) = self.0.iter().find(|(address, _)| *address == url) {
+            return Ok(Box::new(Text(Some((*text).into()))));
         }
         Err(FetchError::Network("no network in tests".to_owned()))
     }
@@ -72,7 +72,13 @@ async fn each_installation_is_updated_as_upstream_updates_it() {
     let layouts: Value = serde_json::from_str(include_str!("../upstream/layouts.json")).unwrap();
     let expected: Value =
         serde_json::from_str(include_str!("../upstream/expected-installs.json")).unwrap();
-    let fetch = Arc::new(Answers("https://releases.fx.sh/latest.txt", "v2.0.0\n"));
+    let fetch = Arc::new(Answers(&[
+        ("https://releases.fx.sh/latest.txt", "v2.0.0\n"),
+        (
+            "https://registry.npmjs.org/%40earendil-works%2Fpi-coding-agent/latest",
+            r#"{"version":"2.0.0"}"#,
+        ),
+    ]));
     let maintenance = Maintenance::new(fetch, Arc::new(ManualClock::at(0)));
     maintenance.downloads_from(Arc::new(Channel(Some("2.0.0"))));
     for layout in layouts.as_array().unwrap() {
@@ -132,12 +138,16 @@ async fn each_installation_is_updated_as_upstream_updates_it() {
             assert_eq!(said, expected[name], "{name}");
             continue;
         }
-        if driver == "fx" {
+        if driver == "fx" || driver == "pi" {
             // The whole note, as it reads when the newest release is 2.0.0.
             let at = "1970-01-01T00:00:00.000Z";
             let said = maintenance.advise(&program, true, at).await.to_string();
             let said: Value = serde_json::from_str(&relative(&said)).unwrap();
-            assert_eq!(said, expected[name], "{name}");
+            let mut upstream = expected[name].clone();
+            // talia installs no chosen version, which upstream offers of a
+            // package manager's installation.
+            upstream["canInstallVersion"] = false.into();
+            assert_eq!(said, upstream, "{name}");
             continue;
         }
         let found = maintenance.resolve(&program).await;

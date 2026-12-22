@@ -19,7 +19,7 @@ use crate::rpc::Source;
 pub const UPDATE: &str = "server.updateProvider";
 const ANTIGRAVITY: &str = "antigravity";
 /// The drivers whose programs talia knows how to update.
-const UPDATABLE: [&str; 5] = [CLAUDE, "codex", "opencode", "fx", ANTIGRAVITY];
+const UPDATABLE: [&str; 6] = [CLAUDE, "codex", "opencode", "fx", "pi", ANTIGRAVITY];
 
 /// The server's downloads as `talia-maintenance` asks for them.
 pub(crate) struct Downloaded(pub Want<dyn AgentDownloads>);

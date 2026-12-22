@@ -276,5 +276,95 @@
       "message": "Version 2.0.0 is out. T3 Code runs ROOT/opt/mise; update it with the app or tool that installed it."
     },
     "lockKey": null
+  },
+  "pi from npm": {
+    "status": "behind_latest",
+    "currentVersion": "1.0.0",
+    "latestVersion": "2.0.0",
+    "updateCommand": "npm install -g --prefix ROOT/prefix --allow-scripts=@earendil-works/pi-coding-agent @earendil-works/pi-coding-agent@latest",
+    "canUpdate": true,
+    "canInstallVersion": true,
+    "checkedAt": "1970-01-01T00:00:00.000Z",
+    "message": "Install the update now or review provider settings."
+  },
+  "pi that updates itself": {
+    "status": "behind_latest",
+    "currentVersion": "1.0.0",
+    "latestVersion": "2.0.0",
+    "updateCommand": "ROOT/home/.local/bin/pi update --self",
+    "canUpdate": true,
+    "canInstallVersion": false,
+    "checkedAt": "1970-01-01T00:00:00.000Z",
+    "message": "Install the update now or review provider settings."
+  },
+  "pi's binary release": {
+    "status": "behind_latest",
+    "currentVersion": "1.0.0",
+    "latestVersion": "2.0.0",
+    "updateCommand": null,
+    "canUpdate": false,
+    "canInstallVersion": false,
+    "checkedAt": "1970-01-01T00:00:00.000Z",
+    "message": "Version 2.0.0 is out. T3 Code runs ROOT/opt/pi/pi; update it with the app or tool that installed it."
+  },
+  "pi's binary release with an updater in its settings": {
+    "status": "behind_latest",
+    "currentVersion": "1.0.0",
+    "latestVersion": "2.0.0",
+    "updateCommand": "ROOT/home/.local/bin/pi update --self",
+    "canUpdate": true,
+    "canInstallVersion": false,
+    "checkedAt": "1970-01-01T00:00:00.000Z",
+    "message": "Install the update now or review provider settings."
+  },
+  "pi's binary release with an updater in its variables": {
+    "status": "behind_latest",
+    "currentVersion": "1.0.0",
+    "latestVersion": "2.0.0",
+    "updateCommand": "ROOT/home/.local/bin/pi update --self",
+    "canUpdate": true,
+    "canInstallVersion": false,
+    "checkedAt": "1970-01-01T00:00:00.000Z",
+    "message": "Install the update now or review provider settings."
+  },
+  "pi's binary release with a settings folder of its own": {
+    "status": "behind_latest",
+    "currentVersion": "1.0.0",
+    "latestVersion": "2.0.0",
+    "updateCommand": "ROOT/home/.local/bin/pi update --self",
+    "canUpdate": true,
+    "canInstallVersion": false,
+    "checkedAt": "1970-01-01T00:00:00.000Z",
+    "message": "Install the update now or review provider settings."
+  },
+  "pi's binary release behind a distribution's script": {
+    "status": "behind_latest",
+    "currentVersion": "1.0.0",
+    "latestVersion": "2.0.0",
+    "updateCommand": null,
+    "canUpdate": false,
+    "canInstallVersion": false,
+    "checkedAt": "1970-01-01T00:00:00.000Z",
+    "message": "Version 2.0.0 is out. T3 Code runs ROOT/usr/bin/pi; update it with the app or tool that installed it."
+  },
+  "a project's pi": {
+    "status": "behind_latest",
+    "currentVersion": "1.0.0",
+    "latestVersion": "2.0.0",
+    "updateCommand": null,
+    "canUpdate": false,
+    "canInstallVersion": false,
+    "checkedAt": "1970-01-01T00:00:00.000Z",
+    "message": "Version 2.0.0 is out. T3 Code runs ROOT/project/node_modules/other/pi; update it with the app or tool that installed it."
+  },
+  "pi from a keg with no brew": {
+    "status": "behind_latest",
+    "currentVersion": "1.0.0",
+    "latestVersion": "2.0.0",
+    "updateCommand": "ROOT/brew/bin/pi update --self",
+    "canUpdate": true,
+    "canInstallVersion": false,
+    "checkedAt": "1970-01-01T00:00:00.000Z",
+    "message": "Install the update now or review provider settings."
   }
 }
