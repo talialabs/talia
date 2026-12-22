@@ -3037,6 +3037,72 @@
    ]
   },
   {
+   "name": "worktree_annexed",
+   "setup": [
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "git branch feature/x"
+   ],
+   "steps": [
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "main",
+      "newRefName": "kept"
+     }
+    },
+    {
+     "op": "createWorktree",
+     "input": {
+      "refName": "main",
+      "newRefName": "removed"
+     }
+    },
+    {
+     "sh": [
+      "d=$(sed \"s/^gitdir: //\" \"$WT0/.git\") && rm \"$WT0/.git\" && ln -s \"$d\" \"$WT0/.git\"",
+      "d=$(sed \"s/^gitdir: //\" \"$WT1/.git\") && rm \"$WT1/.git\" && ln -s \"$d\" \"$WT1/.git\"",
+      "echo new > \"$WT0/untracked.txt\""
+     ]
+    },
+    {
+     "op": "removeWorktree",
+     "input": {
+      "path": "$WT0"
+     }
+    },
+    {
+     "sh": [
+      "test -L \"$WT0/.git\" && git branch still-a-link"
+     ]
+    },
+    {
+     "op": "removeWorktree",
+     "input": {
+      "path": "$WT1"
+     }
+    },
+    {
+     "op": "removeWorktree",
+     "input": {
+      "path": "$WT0",
+      "force": true
+     }
+    },
+    {
+     "op": "listWorktreePaths",
+     "input": {}
+    },
+    {
+     "op": "worktreeSnapshot",
+     "input": {}
+    }
+   ]
+  },
+  {
    "name": "worktree_force_remove",
    "setup": [
     "git init -q",

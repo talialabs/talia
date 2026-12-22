@@ -64,6 +64,9 @@ impl Play {
             scenario["background"] == true,
             hazards,
         );
+        if let Some(reset) = scenario.get("hub") {
+            world.put_behind_hub(reset);
+        }
         let (app, executor) = executor(&world);
         let events = Some(world.events());
         let text = scenario["text"].as_str().unwrap_or("Say something.");
@@ -189,7 +192,8 @@ macro_rules! scenarios {
 
 scenarios! {
     plain_answer: "text", "text-streamed", "text-whole-turns", "stopped-by-a-hook",
-        "terminal-only", "after-the-end", "records-as-built";
+        "terminal-only", "after-the-end", "records-as-built",
+        "text-with-a-picture";
     tool_calls: "tool", "tool-in-background", "subagent";
     interrupted: "interrupt", "interrupted-by-the-agent", "interrupt-with-children",
         "interrupt-settled-elsewhere", "stopped-before-the-turn", "stopped-before-the-prompt";
@@ -198,7 +202,8 @@ scenarios! {
     failed: "failure", "failure-broken-thread", "failure-children-continue", "refused-prompt",
         "refused-resume", "refused-compact", "refused-late", "write-fails", "last-write-fails";
     limits: "limit-retried", "limit-without-a-time", "limit-of-the-account", "limit-of-a-model",
-        "limit-of-both";
+        "limit-of-both", "limit-behind-a-hub", "limit-a-hub-does-not-know",
+        "limit-behind-a-hub-with-a-time", "limit-behind-a-hub-outside-a-turn";
     permission_requests: "approval", "approval-never-answered";
     outside_a_turn: "outside-a-turn";
     process_death: "died", "died-before-the-turn", "died-after-the-end", "session-closed",

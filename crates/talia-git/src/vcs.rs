@@ -19,6 +19,8 @@ pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 pub const DEFAULT_MAX_OUTPUT_BYTES: usize = 1_000_000;
 pub const OUTPUT_TRUNCATED_MARKER: &str = "\n\n[truncated]";
 const CONCURRENCY: usize = 8;
+/// Characters of [`ExitError::said`].
+const SAID_LENGTH: usize = 300;
 
 pub const CHECKPOINT_CAPTURE_OPERATION: &str = "GitVcsDriver.checkpoints.captureCheckpoint";
 
@@ -431,6 +433,7 @@ impl VcsProcess {
                 at: *at(),
                 exit_code,
                 detail: detail.to_owned(),
+                said: output.stderr.chars().take(SAID_LENGTH).collect(),
                 failure_kind: Some(kind),
                 retryable: kind == FailureKind::CommandFailed
                     && (TRANSIENT_LOCK.is_match(&output.stderr)

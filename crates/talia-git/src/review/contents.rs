@@ -15,6 +15,7 @@ use talia_contracts_rpc::{
 use crate::core::Exec;
 use crate::driver::{GitDriver, resolve_path};
 use crate::error::{Error, GitCommandError, Result};
+use crate::git_text;
 
 use super::FILE_MAX_OUTPUT_BYTES;
 
@@ -196,7 +197,7 @@ impl GitDriver {
             let detail = format!("Cannot expand binary file '{path}'.");
             return Err(stage_error(input, "fs.readFile", detail, None));
         }
-        let contents = String::from_utf8_lossy(&bytes).into_owned();
+        let contents = git_text::decode(&bytes, false);
         self.without_ident(root, path, contents).await
     }
 
