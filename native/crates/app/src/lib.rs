@@ -20,6 +20,8 @@ pub mod ask;
 pub mod choose;
 pub mod clipboard;
 pub mod composer;
+mod diff_panel;
+pub mod diff_scenes;
 mod diff_stat;
 pub mod field;
 pub mod icons;

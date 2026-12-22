@@ -1,4 +1,487 @@
-//! Changed files, their diffs, commits and pull requests: the state, and what changes it.
+//! What the Diff tab shows: which changes of the checkout or of a turn, the list of their files, and
+//! the patches of the ones that are open.
+
+use std::collections::HashMap;
+
+use rune_kit::diff::{DiffMode, DiffState, FileDiff, FileStatus};
+use talia_native_client::Call;
+use talia_native_client::changes::{self, Against, Changed, Preview, Turn};
+
+use super::Main;
+use super::right::Surface;
+
+/// Patches asked for at a time.
+const AT_ONCE: usize = 4;
+
+/// Which changes are shown.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Scope {
+    #[default]
+    Branch,
+    Uncommitted,
+    /// The turn with this number; none for the latest.
+    Turn(Option<u32>),
+}
+
+/// The list that is open over the tab.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Menu {
+    Scope,
+    More,
+}
+
+/// What a diff was asked with. Another of these is another diff.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Of {
+    thread: String,
+    cwd: String,
+    what: What,
+    spaces: bool,
+    /// Of the checkout's status when it was asked.
+    revision: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum What {
+    Checkout(Against),
+    /// None while the thread has no finished turn.
+    Turn(Option<u32>),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Phase {
+    Loading,
+    Ready,
+    Failed(String),
+}
+
+#[derive(Clone, Debug)]
+pub struct File {
+    pub entry: Changed,
+    pub open: bool,
+    /// Why its patch is not there.
+    pub failed: Option<String>,
+    patch: Option<FileDiff>,
+    /// The patch is of before the files changed again.
+    stale: bool,
+    asked: bool,
+}
+
+impl File {
+    fn new(entry: Changed) -> Self {
+        Self {
+            entry,
+            open: false,
+            failed: None,
+            patch: None,
+            stale: false,
+            asked: false,
+        }
+    }
+
+    /// Its patch, once it has been read.
+    #[must_use]
+    pub fn patch(&self) -> Option<&FileDiff> {
+        self.patch.as_ref()
+    }
+}
+
+#[derive(Debug)]
+struct Shown {
+    of: Of,
+    /// Answers to an earlier question are dropped.
+    number: u64,
+    phase: Phase,
+    preview: Preview,
+    files: Vec<File>,
+}
 
 #[derive(Default)]
-pub struct State {}
+pub struct State {
+    /// By thread.
+    scopes: HashMap<String, Scope>,
+    pub split: bool,
+    /// Long lines are cut off at the side instead of wrapped.
+    pub unwrapped: bool,
+    /// Changes of white space alone are shown.
+    pub spaces: bool,
+    pub menu: Option<Menu>,
+    shown: Option<Shown>,
+    numbers: u64,
+    /// What the view draws the files from.
+    pub diff: DiffState,
+}
+
+impl Main {
+    #[must_use]
+    pub fn diff_scope(&self) -> Scope {
+        let scope = self.thread_id().and_then(|id| self.changes.scopes.get(id));
+        scope.copied().unwrap_or_default()
+    }
+
+    /// The turns that changes can be shown of, the latest first.
+    #[must_use]
+    pub fn diff_turns(&self) -> Vec<Turn> {
+        let turns = self.thread().map(|thread| thread.turns.to_vec());
+        let mut turns = turns.unwrap_or_default();
+        turns.sort_by_key(|turn| std::cmp::Reverse(turn.ordinal));
+        turns
+    }
+
+    pub fn choose_scope(&mut self, scope: Scope) {
+        self.changes.menu = None;
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        self.changes.scopes.insert(thread, scope);
+        self.follow_diff();
+    }
+
+    pub fn open_diff_menu(&mut self, menu: Menu) {
+        self.changes.menu = (self.changes.menu != Some(menu)).then_some(menu);
+    }
+
+    /// Whether the diff shown is being read, is there, or could not be read. None: there is nothing
+    /// to ask for, as in a folder that is no repository.
+    #[must_use]
+    pub fn diff_phase(&self) -> Option<&Phase> {
+        Some(&self.changes.shown.as_ref()?.phase)
+    }
+
+    #[must_use]
+    pub fn diff_files(&self) -> &[File] {
+        let shown = self.changes.shown.as_ref();
+        shown.map_or(&[], |shown| &shown.files)
+    }
+
+    #[must_use]
+    pub fn diff_truncated(&self) -> bool {
+        let shown = self.changes.shown.as_ref();
+        shown.is_some_and(|shown| shown.preview.truncated)
+    }
+
+    /// What the branch is compared with.
+    #[must_use]
+    pub fn diff_base(&self) -> Option<&str> {
+        let shown = self.changes.shown.as_ref()?;
+        if shown.of.what != What::Checkout(Against::Base) {
+            return None;
+        }
+        shown.preview.base.as_deref()
+    }
+
+    pub fn toggle_file(&mut self, index: usize) {
+        let Some(shown) = &mut self.changes.shown else {
+            return;
+        };
+        let Some(file) = shown.files.get_mut(index) else {
+            return;
+        };
+        file.open = !file.open;
+        // One that could not be read is tried again when it is opened again.
+        file.failed = None;
+        self.changes.diff.set_collapsed(index, !file.open);
+        self.ask_patches();
+    }
+
+    /// Opens every file, or closes them all if every one is open.
+    pub fn toggle_all_files(&mut self) {
+        self.changes.menu = None;
+        let Some(shown) = &mut self.changes.shown else {
+            return;
+        };
+        let open = !shown.files.iter().all(|file| file.open);
+        for (index, file) in shown.files.iter_mut().enumerate() {
+            file.open = open;
+            file.failed = None;
+            self.changes.diff.set_collapsed(index, !open);
+        }
+        self.ask_patches();
+    }
+
+    pub fn toggle_split(&mut self) {
+        self.changes.split = !self.changes.split;
+        let mode = mode(self.changes.split);
+        self.changes.diff.set_mode(mode);
+    }
+
+    pub fn toggle_wrap(&mut self) {
+        self.changes.menu = None;
+        self.changes.unwrapped = !self.changes.unwrapped;
+        self.changes.diff.set_wrap(!self.changes.unwrapped);
+    }
+
+    pub fn toggle_spaces(&mut self) {
+        self.changes.menu = None;
+        self.changes.spaces = !self.changes.spaces;
+        self.follow_diff();
+    }
+
+    pub fn refresh_diff(&mut self) {
+        self.changes.menu = None;
+        if let Some(of) = self.wanted() {
+            self.ask_diff(of);
+        }
+    }
+
+    fn wanted(&self) -> Option<Of> {
+        let thread = self.thread_id()?.to_owned();
+        let cwd = self.thread_row()?.cwd.clone();
+        let what = match self.diff_scope() {
+            Scope::Turn(chosen) => {
+                self.thread()?;
+                let turns = self.diff_turns();
+                let turn = turns.iter().find(|turn| Some(turn.ordinal) == chosen);
+                What::Turn(turn.or_else(|| turns.first()).map(|turn| turn.ordinal))
+            }
+            Scope::Branch => What::Checkout(Against::Base),
+            Scope::Uncommitted => What::Checkout(Against::Head),
+        };
+        let revision = match what {
+            What::Turn(_) => String::new(),
+            What::Checkout(_) => self.view.changes.as_ref()?.revision.clone(),
+        };
+        Some(Of {
+            thread,
+            cwd,
+            what,
+            spaces: self.changes.spaces,
+            revision,
+        })
+    }
+
+    /// Asks for what the Diff tab shows, unless that has been asked for. To be called whenever the
+    /// view, the tab that is shown or a choice changes.
+    pub(crate) fn follow_diff(&mut self) {
+        if self.surface() != Some(&Surface::Diff) {
+            self.changes.menu = None;
+            return;
+        }
+        let Some(of) = self.wanted() else {
+            self.changes.shown = None;
+            return;
+        };
+        if { self.changes.shown.as_ref() }.is_none_or(|shown| shown.of != of) {
+            self.ask_diff(of);
+        }
+    }
+
+    fn ask_diff(&mut self, of: Of) {
+        self.changes.numbers += 1;
+        let number = self.changes.numbers;
+        // Of the same changes read again, what is there stays until the answer.
+        let before = self.changes.shown.take().filter(|shown| {
+            let shown = &shown.of;
+            (&shown.thread, &shown.cwd, shown.what, shown.spaces)
+                == (&of.thread, &of.cwd, of.what, of.spaces)
+        });
+        let (mut phase, preview, mut files) = match before {
+            Some(shown) => (shown.phase, shown.preview, shown.files),
+            None => (Phase::Loading, Preview::default(), Vec::new()),
+        };
+        if matches!(phase, Phase::Failed(_)) {
+            phase = Phase::Loading;
+        }
+        for file in &mut files {
+            file.stale = true;
+            file.asked = false;
+            file.failed = None;
+        }
+        let ignore = !of.spaces;
+        let call = match of.what {
+            What::Turn(None) => {
+                phase = Phase::Ready;
+                None
+            }
+            What::Turn(Some(ordinal)) => Some(Call::read(
+                "orchestration.getTurnDiff",
+                changes::turn(&of.thread, ordinal, ignore),
+            )),
+            What::Checkout(against) => Some(Call::read(
+                "review.getDiffPreview",
+                changes::preview(&of.cwd, against, ignore),
+            )),
+        };
+        let what = of.what;
+        self.changes.shown = Some(Shown {
+            of,
+            number,
+            phase,
+            preview,
+            files,
+        });
+        self.draw_diff();
+        let Some(call) = call else { return };
+        self.call(call, move |main, answer| {
+            let Some(shown) = &mut main.changes.shown else {
+                return;
+            };
+            if shown.number != number {
+                return;
+            }
+            let read = answer.map_err(|refusal| refusal.text).and_then(|answer| {
+                let read = match what {
+                    What::Turn(_) => changes::read_turn(&answer).map(of_patch),
+                    What::Checkout(against) => {
+                        changes::read_preview(&answer, against).map(|preview| {
+                            let files = listed(&preview, &shown.files);
+                            (preview, files)
+                        })
+                    }
+                };
+                read.ok_or_else(|| "The server's answer could not be read.".to_owned())
+            });
+            match read {
+                Ok((preview, mut files)) => {
+                    // The files of a turn come with their patches; which are open stays.
+                    for file in &mut files {
+                        let before = { shown.files.iter() }
+                            .find(|before| before.entry.path == file.entry.path);
+                        file.open |= before.is_some_and(|before| before.open);
+                    }
+                    (shown.phase, shown.preview, shown.files) = (Phase::Ready, preview, files);
+                }
+                Err(reason) => {
+                    shown.phase = Phase::Failed(reason);
+                    shown.files.clear();
+                }
+            }
+            main.draw_diff();
+            main.ask_patches();
+        });
+    }
+
+    /// Gives the view the files as they are now.
+    fn draw_diff(&mut self) {
+        let files = self.diff_files();
+        let drawn = files.iter().map(|file| {
+            let empty = || FileDiff::from_texts(file.entry.path.clone(), "", "");
+            file.patch.clone().unwrap_or_else(empty)
+        });
+        let drawn = drawn.collect();
+        let open: Vec<bool> = files.iter().map(|file| file.open).collect();
+        let (split, wrap) = (self.changes.split, !self.changes.unwrapped);
+        let diff = &mut self.changes.diff;
+        diff.set_files(drawn);
+        diff.set_mode(mode(split));
+        diff.set_wrap(wrap);
+        for (index, open) in open.into_iter().enumerate() {
+            diff.set_collapsed(index, !open);
+        }
+    }
+
+    /// Asks for the patches of open files that have none, a few at a time.
+    fn ask_patches(&mut self) {
+        loop {
+            let Some(shown) = &mut self.changes.shown else {
+                return;
+            };
+            let What::Checkout(against) = shown.of.what else {
+                return;
+            };
+            if shown.phase != Phase::Ready
+                || shown.files.iter().filter(|file| file.asked).count() >= AT_ONCE
+            {
+                return;
+            }
+            let wants = |file: &&mut File| {
+                file.open
+                    && !file.asked
+                    && file.failed.is_none()
+                    && (file.stale || file.patch.is_none())
+            };
+            let Some(file) = shown.files.iter_mut().find(wants) else {
+                return;
+            };
+            file.asked = true;
+            let payload = changes::file(
+                &shown.of.cwd,
+                against,
+                &shown.preview,
+                &file.entry,
+                !shown.of.spaces,
+            );
+            let (number, path) = (shown.number, file.entry.path.clone());
+            let call = Call::read("review.getDiffPreview", payload);
+            self.call(call, move |main, answer| {
+                let Some(shown) = &mut main.changes.shown else {
+                    return;
+                };
+                let file = shown.files.iter_mut().find(|file| file.entry.path == path);
+                let Some(file) = file.filter(|_| shown.number == number) else {
+                    return;
+                };
+                (file.asked, file.stale) = (false, false);
+                match answer {
+                    Ok(answer) => {
+                        let patch = changes::read_file(&answer, against).map(rune_kit::diff::parse);
+                        file.patch = patch.and_then(|patch| patch.into_iter().next());
+                        // Nothing in the patch: the file is as it was by now.
+                        if file.patch.is_none() {
+                            let path = file.entry.path.clone();
+                            file.patch = Some(FileDiff::from_texts(path, "", ""));
+                        }
+                    }
+                    Err(refusal) => file.failed = Some(refusal.text),
+                }
+                main.draw_diff();
+                main.ask_patches();
+            });
+        }
+    }
+}
+
+fn mode(split: bool) -> DiffMode {
+    if split {
+        DiffMode::Split
+    } else {
+        DiffMode::Unified
+    }
+}
+
+/// The files of a new list, with what was known of the ones that were there.
+fn listed(preview: &Preview, before: &[File]) -> Vec<File> {
+    let of = |entry: &Changed| {
+        let known = before
+            .iter()
+            .find(|file| file.entry.path == entry.path)
+            .cloned();
+        match known {
+            Some(mut file) => {
+                file.entry = entry.clone();
+                file
+            }
+            None => File::new(entry.clone()),
+        }
+    };
+    preview.files.iter().map(of).collect()
+}
+
+/// The files of one patch of several.
+fn of_patch(patch: &str) -> (Preview, Vec<File>) {
+    let file = |parsed: FileDiff| {
+        let change_type = match parsed.status {
+            FileStatus::Added => "new",
+            FileStatus::Deleted => "deleted",
+            FileStatus::Renamed | FileStatus::Copied => "rename-changed",
+            FileStatus::Modified => "change",
+        };
+        let entry = Changed {
+            path: parsed.path().to_owned(),
+            previous_path: parsed.old_path.clone(),
+            change_type: Some(change_type.to_owned()),
+            additions: parsed.additions() as u64,
+            deletions: parsed.deletions() as u64,
+        };
+        File {
+            patch: Some(parsed),
+            ..File::new(entry)
+        }
+    };
+    let mut files: Vec<File> = rune_kit::diff::parse(patch)
+        .into_iter()
+        .map(file)
+        .collect();
+    files.sort_by(|a, b| changes::by_path(&a.entry.path, &b.entry.path));
+    (Preview::default(), files)
+}
