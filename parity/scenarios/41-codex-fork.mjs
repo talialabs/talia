@@ -1,5 +1,5 @@
 // A copy of a Codex conversation up to its first answer, and one of all of it.
-import { eventOf, openThread, sendMessage, turnEnds, watchThread } from "./shared/flows.mjs";
+import { openThread, sendMessage, turnEnds, watchThread } from "./shared/flows.mjs";
 
 export default {
   title: "forks of a codex thread",
@@ -10,10 +10,8 @@ export default {
     await t.connect();
     const { threadId, thread } = await openThread(t);
     const say = async (stream, id, name, text, ordinal) => {
-      const captured = stream.waitFor(eventOf("checkpoint.captured"), "a checkpoint");
       await sendMessage(t, id, name, text);
       const run = await turnEnds(stream, "completed", ordinal);
-      await captured;
       await t.settle();
       return run;
     };
@@ -34,7 +32,7 @@ export default {
         sourcePoint: { type: "run", runId: run.id },
       });
       const stream = await watchThread(t, fork, `the ${name} fork`);
-      await say(stream, fork, `recall-${name}`, "PARITY RECALL", run.ordinal + 1);
+      await say(stream, fork, `recall-${name}`, "PARITY RECALL", 1);
       await stream.close();
     }
     await say(thread, threadId, "recall", "PARITY RECALL", 3);

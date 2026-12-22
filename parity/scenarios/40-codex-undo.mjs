@@ -4,10 +4,11 @@ import { eventOf, openThread, runIs, sendMessage, turnEnds, watchThread } from "
 
 /** A turn and the checkpoint after it. */
 async function say(t, stream, threadId, name, text, ordinal) {
-  const captured = stream.waitFor(eventOf("checkpoint.captured"), "a checkpoint");
   await sendMessage(t, threadId, name, text);
   await turnEnds(stream, "completed", ordinal);
-  const { payload } = (await captured).event;
+  const captured = eventOf("checkpoint.captured");
+  const after = (item) => captured(item) && item.event.payload.appRunOrdinal === ordinal;
+  const { payload } = (await stream.waitFor(after, `the checkpoint after run ${ordinal}`)).event;
   await t.settle();
   return payload;
 }
