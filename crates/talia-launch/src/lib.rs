@@ -2,7 +2,9 @@
 //! thread: upstream's `ThreadLaunchService` for a thread in the project's own
 //! folder. New worktrees are refused.
 
+mod attachments;
 mod error;
+mod intake;
 mod launch;
 mod prepare;
 mod prepared_run;
