@@ -29,8 +29,9 @@ pub struct Asking {
 }
 
 pub enum Step {
-    /// "Delete thread?" `also`: how many side chats and subagent threads go with it.
-    Thread { also: usize },
+    /// "Delete thread?" `also`: how many side chats and subagent threads go with it, once the
+    /// server has said.
+    Thread { also: Option<usize> },
     /// The thread is to go; its worktree, which only it uses, too? `along`: the threads that go
     /// with it.
     Worktree { along: Vec<String> },
@@ -46,10 +47,11 @@ impl Asking {
     }
 }
 
-/// The side chats and subagents that are deleted with the thread, as far as the server says.
-fn family(answer: &Result<Value, Refusal>, thread: &str) -> Vec<String> {
+/// The side chats and subagents that are deleted with the thread, if the server says which.
+/// Archived ones are not among them.
+fn family(answer: &Result<Value, Refusal>, thread: &str) -> Option<Vec<String>> {
     let answer = answer.as_ref().ok();
-    answer.map_or_else(Vec::new, |answer| delete::goes_along(answer, thread))
+    answer.map(|answer| delete::goes_along(answer, thread))
 }
 
 fn kept(path: &str, why: &str) -> String {
@@ -62,13 +64,13 @@ impl Main {
         if self.is_deleting(&row.id) {
             return;
         }
-        let asked = Asking::new(Arc::clone(row), Step::Thread { also: 0 });
+        let asked = Asking::new(Arc::clone(row), Step::Thread { also: None });
         self.threads.asking = Some(asked);
         // The question says what else goes, as soon as the server has said.
         let thread = row.id.clone();
         let call = Call::read("orchestration.getThreadFamily", delete::family_of(&thread));
         self.call(call, move |main, answer| {
-            let count = family(&answer, &thread).len();
+            let count = family(&answer, &thread).map(|along| along.len());
             if let Some(asking) = &mut main.threads.asking
                 && asking.row.id == thread
                 && let Step::Thread { also } = &mut asking.step
@@ -125,7 +127,8 @@ impl Main {
         self.threads.deleting.insert(row.id.clone());
         let call = Call::read("orchestration.getThreadFamily", delete::family_of(&row.id));
         self.call(call, move |main, answer| {
-            let along = family(&answer, &row.id);
+            // Not knowing them, those in the folder count as others and it stays.
+            let along = family(&answer, &row.id).unwrap_or_default();
             main.ask_about_worktree(row, along);
         });
     }
@@ -196,12 +199,18 @@ impl Main {
         self.call(Call::command(payload), move |main, answer| {
             main.threads.deleting.remove(&row.id);
             if let Err(refusal) = answer {
-                let said = if refusal.tag == NOT_REACHED {
+                let said = if refusal.tag == NOT_REACHED && !refusal.never_sent() {
                     "It is not known whether the thread was deleted."
                 } else {
                     "Failed to delete thread."
                 };
-                main.notice = Some(format!("{said} {}", refusal.text));
+                let mut said = format!("{said} {}", refusal.text);
+                // The folder was to go after the thread, so it has not.
+                if remove.is_some() {
+                    let name = delete::worktree_name(&row.cwd);
+                    said = format!("{said} The worktree {name} was kept.");
+                }
+                main.notice = Some(said);
                 return;
             }
             main.drafts.remove(&row.id);
@@ -251,7 +260,7 @@ impl Main {
             main.call(call, move |main, answer| {
                 let Err(refusal) = answer else { return };
                 let name = delete::worktree_name(&row.cwd);
-                let said = if refusal.tag == NOT_REACHED {
+                let said = if refusal.tag == NOT_REACHED && !refusal.never_sent() {
                     format!("It is not known whether the worktree {name} was removed.")
                 } else {
                     format!("Failed to delete worktree. Could not remove {name}.")

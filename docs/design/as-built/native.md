@@ -76,8 +76,10 @@ on the right (where the thread runs, its changed lines, the filled context).
   whose setup is shown above the answer.
 - Right-click on a row: pin, settle, mark unread, rename, archive, delete.
 - Side chats, subagents and workflow steps are in no list
-  (`Section::Unlisted`); a deletion takes the first two along
-  (`orchestration.getThreadFamily`), and the question says so.
+  (`Section::Unlisted`), except while one waits for an approval or an answer:
+  the parent's row does not say it yet, as it does in the web app. A deletion
+  takes side chats and subagents along (`orchestration.getThreadFamily`, which
+  does not name archived ones), and the question says so.
 - A worktree is removed only after its own question, and only if
   `orchestration.getWorktreeThreadIds` names nobody who stays, asked again
   after the thread is gone, and without force. No button of a question answers

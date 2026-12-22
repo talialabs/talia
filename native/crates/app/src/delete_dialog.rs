@@ -26,10 +26,21 @@ struct Question {
 fn question(asking: &Asking) -> Question {
     match &asking.step {
         Step::Thread { also } => {
+            // The server names only those that are not archived, and deletes them all.
             let more = match *also {
-                0 => String::new(),
-                1 => ", and the one side chat or subagent thread it has".to_owned(),
-                count => format!(", and its {count} side chats and subagent threads"),
+                None => {
+                    ", and any side chats and subagent threads it has, archived ones too".into()
+                }
+                Some(0) => ", and any archived side chats and subagent threads it has".into(),
+                Some(1) => {
+                    ", and the one side chat or subagent thread it has, and any archived ones"
+                        .into()
+                }
+                Some(count) => {
+                    format!(
+                        ", and its {count} side chats and subagent threads, and any archived ones"
+                    )
+                }
             };
             Question {
                 key: "delete-thread",

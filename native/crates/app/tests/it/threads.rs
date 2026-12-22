@@ -10,7 +10,7 @@ use talia_native::app::threads::Stage;
 use talia_native::app::{App, Main};
 use talia_native::{SIZE, host_with};
 use talia_native_client::connection::State as Connection;
-use talia_native_client::shell::{ThreadRow, ThreadState};
+use talia_native_client::shell::{Section, ThreadRow, ThreadState};
 use talia_native_client::thread::Kind;
 use talia_native_client::{Action, Call, Event, NOT_REACHED, Refusal, Session, Store};
 use talia_native_testing::{Home, PROJECT, Server};
@@ -874,10 +874,43 @@ fn two_clicks_at_one_point_delete_no_worktree() {
 #[test]
 fn the_question_says_what_else_is_deleted() {
     let mut runtime = scene("tools");
+    let unknown = "any side chats and subagent threads it has, archived ones too";
     ask_delete(&mut runtime, "t3");
-    assert!(!said(&runtime, "side chat"));
+    assert!(said(&runtime, unknown), "before the server has said");
     family_answer(&mut runtime, &["aside", "agent"]);
-    assert!(said(&runtime, "its 2 side chats and subagent threads"));
+    assert!(said(
+        &runtime,
+        "its 2 side chats and subagent threads, and any archived ones"
+    ));
+
+    for (family, words) in [
+        (Err(lost()), unknown),
+        (
+            Ok(json!({"threads": []})),
+            "and any archived side chats and subagent threads it has",
+        ),
+    ] {
+        runtime.key(KeyEvent::from(Key::Escape));
+        settle(&mut runtime);
+        ask_delete(&mut runtime, "t3");
+        answer(&mut runtime, "orchestration.getThreadFamily", family);
+        assert!(said(&runtime, words), "{words}");
+    }
+}
+
+fn lost() -> Refusal {
+    Refusal {
+        tag: NOT_REACHED.to_owned(),
+        text: "The connection broke.".into(),
+    }
+}
+
+/// What the client answers a call with while there is no connection.
+fn offline() -> Refusal {
+    Refusal {
+        tag: NOT_REACHED.to_owned(),
+        text: "Not connected.".into(),
+    }
 }
 
 #[test]
@@ -911,20 +944,44 @@ fn what_was_not_done_or_may_not_have_been_is_said() {
     assert!(runtime.find("delete-thread").is_none());
     runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut runtime);
-    let lost = Refusal {
-        tag: NOT_REACHED.to_owned(),
-        text: "The connection broke.".into(),
-    };
-    answer(
-        &mut runtime,
-        "orchestration.dispatchCommand",
-        Err(lost.clone()),
-    );
+    answer(&mut runtime, "orchestration.dispatchCommand", Err(lost()));
     assert_eq!(
         main_of(&runtime).notice.as_deref(),
         Some("It is not known whether the thread was deleted. The connection broke.")
     );
     assert!(!said(&runtime, "Deleting…"));
+
+    // Without a connection nothing is sent, and that is known.
+    ask_delete(&mut runtime, "t3");
+    say_to(&mut runtime, "delete-confirm");
+    answer(
+        &mut runtime,
+        "orchestration.dispatchCommand",
+        Err(offline()),
+    );
+    assert_eq!(
+        main_of(&runtime).notice.as_deref(),
+        Some("Failed to delete thread. Not connected.")
+    );
+
+    // The folder was to go after the thread.
+    for (refusal, notice) in [
+        (
+            lost(),
+            "It is not known whether the thread was deleted. The connection broke. The worktree lamp \
+             was kept.",
+        ),
+        (
+            offline(),
+            "Failed to delete thread. Not connected. The worktree lamp was kept.",
+        ),
+    ] {
+        let mut runtime = deleting_in_a_worktree(&["t3"]);
+        say_to(&mut runtime, "delete-confirm");
+        answer(&mut runtime, "orchestration.dispatchCommand", Err(refusal));
+        assert!(asked(&runtime, "vcs.removeWorktree").is_none());
+        assert_eq!(main_of(&runtime).notice.as_deref(), Some(notice));
+    }
 
     // The thread left the list while the question was open: the server is still asked.
     ask_delete(&mut runtime, "t3");
@@ -941,7 +998,7 @@ fn what_was_not_done_or_may_not_have_been_is_said() {
     // The second check fails, or finds somebody: the folder stays, and that is said.
     for (second, why) in [
         (
-            Err(lost.clone()),
+            Err(lost()),
             "it is not known who else uses it. The connection broke.",
         ),
         (Ok(json!({"threadIds": ["t9"]})), "another thread uses it."),
@@ -955,18 +1012,120 @@ fn what_was_not_done_or_may_not_have_been_is_said() {
         assert_eq!(main_of(&runtime).notice.as_deref(), Some(notice.as_str()));
     }
 
-    let mut runtime = deleting_in_a_worktree(&["t3"]);
+    for (refusal, notice) in [
+        (
+            lost(),
+            "It is not known whether the worktree lamp was removed. The connection broke.",
+        ),
+        (
+            offline(),
+            "Failed to delete worktree. Could not remove lamp. Not connected.",
+        ),
+    ] {
+        let mut runtime = deleting_in_a_worktree(&["t3"]);
+        say_to(&mut runtime, "delete-confirm");
+        answer(&mut runtime, "orchestration.dispatchCommand", Ok(json!({})));
+        let users = json!({"threadIds": []});
+        answer(
+            &mut runtime,
+            "orchestration.getWorktreeThreadIds",
+            Ok(users),
+        );
+        answer(&mut runtime, "vcs.removeWorktree", Err(refusal));
+        assert_eq!(main_of(&runtime).notice.as_deref(), Some(notice));
+    }
+}
+
+#[test]
+fn a_side_chat_has_a_row_only_while_it_waits_and_goes_with_its_thread_on_the_real_server() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (mut runtime, server, session) = on_a_real_server(&tokio, &home);
+    // Its side chat inherits this access, and so asks before it runs a command.
+    tokio.block_on(server.create_thread_in(&session, "one", "First thread", "approval-required"));
+    until(&mut runtime, "opening the thread", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread().is_some())
+    });
+    runtime.click("message");
+    enter(&mut runtime, "Is the lamp on?");
+    until(&mut runtime, "an answer", answered);
+    until(&mut runtime, "the end of the turn", |runtime| {
+        !runtime.state.main().is_some_and(|main| main.is_running())
+    });
+    let id = "one".to_owned();
+    let fork = json!({
+        "type": "thread.fork", "commandId": "command-aside",
+        "createdBy": "user", "creationSource": "web",
+        "sourceThreadId": id, "targetThreadId": "thread-aside",
+        "sourcePoint": {"type": "latest_stable"}, "sideChat": true, "title": "An aside",
+    });
+    tokio.block_on(talia_native_testing::call(
+        &session,
+        "orchestration.dispatchCommand",
+        &fork,
+    ));
+    let aside = |runtime: &Runtime<App>| {
+        let main = runtime.state.main()?;
+        let mut rows = main.view.shell.threads.iter();
+        rows.find(|row| row.id == "thread-aside")
+            .map(|row| row.section)
+    };
+    until(&mut runtime, "the side chat at the client", |runtime| {
+        aside(runtime).is_some()
+    });
+    settle(&mut runtime);
+    assert_eq!(aside(&runtime), Some(Section::Unlisted));
+    assert!(!said(&runtime, "An aside"), "it is in no list");
+
+    // It waits for an approval: it is in the list, where it can be opened and answered.
+    let message = json!({
+        "type": "message.dispatch", "commandId": "command-ask",
+        "createdBy": "user", "creationSource": "web",
+        "threadId": "thread-aside", "messageId": "command-ask",
+        "text": "need a permission", "attachments": [],
+        "dispatchMode": {"type": "start_immediately"},
+    });
+    tokio.block_on(talia_native_testing::call(
+        &session,
+        "orchestration.dispatchCommand",
+        &message,
+    ));
+    until(&mut runtime, "its row", |runtime| {
+        aside(runtime) == Some(Section::Active)
+    });
+    settle(&mut runtime);
+    let [x, y, w, h] = row_of(&runtime, "thread-aside");
+    press_at(&mut runtime, x + w / 2.0, y + h / 2.0);
+    until(&mut runtime, "the card", |runtime| {
+        runtime.find("approve").is_some()
+    });
+    runtime.click("approve");
+    until(&mut runtime, "the answer to be heard", |runtime| {
+        aside(runtime) == Some(Section::Unlisted)
+    });
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).thread_id(), Some("thread-aside"));
+    assert!(runtime.find("thread-aside/card").is_none());
+    let [x, y, w, h] = row_of(&runtime, &id);
+    press_at(&mut runtime, x + w / 2.0, y + h / 2.0);
+
+    ask_delete(&mut runtime, &id);
+    until(&mut runtime, "the count of what goes along", |runtime| {
+        said(runtime, "the one side chat or subagent thread it has")
+    });
     say_to(&mut runtime, "delete-confirm");
-    answer(&mut runtime, "orchestration.dispatchCommand", Ok(json!({})));
-    let users = json!({"threadIds": []});
-    answer(
-        &mut runtime,
-        "orchestration.getWorktreeThreadIds",
-        Ok(users),
-    );
-    answer(&mut runtime, "vcs.removeWorktree", Err(lost));
-    assert_eq!(
-        main_of(&runtime).notice.as_deref(),
-        Some("It is not known whether the worktree lamp was removed. The connection broke.")
-    );
+    until(&mut runtime, "both gone", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| {
+            let listed = main.view.shell.threads.iter();
+            listed
+                .clone()
+                .all(|row| row.id != id && row.id != "thread-aside")
+                && main.new_draft().is_some()
+        })
+    });
+    assert_eq!(main_of(&runtime).notice, None);
+    drop(runtime);
+    tokio.block_on(server.kill());
 }

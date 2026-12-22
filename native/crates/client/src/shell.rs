@@ -199,7 +199,7 @@ pub enum Section {
     /// A run goes on and needs nothing from the user.
     Working,
     Settled,
-    /// In no list: it is shown inside another thread's view.
+    /// In no list: it is shown inside another thread's view. Not while it waits for the user.
     Unlisted,
 }
 
@@ -276,7 +276,9 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
     let settled = thread.settled_override.as_deref() == Some("settled")
         || (thread.settled_at.is_some() && thread.settled_override.is_none());
     let pinned = thread.pinned_at.is_some() && !settled;
-    let section = if thread.lineage.is_listed() {
+    // One that waits for the user has a row all the same, or nobody could answer it.
+    let waits = matches!(state, ThreadState::NeedsApproval | ThreadState::NeedsInput);
+    let section = if thread.lineage.is_listed() || waits {
         Section::of(state, settled, pinned)
     } else {
         Section::Unlisted
@@ -602,6 +604,30 @@ mod tests {
         }
         assert_eq!(of("fork"), Section::Working);
         assert_eq!(of("a"), Section::Active);
+    }
+
+    #[test]
+    fn one_that_waits_for_the_user_is_in_the_list_until_it_is_answered() {
+        let aside = |waits: Option<&str>| {
+            let mut aside = thread("aside", 1, "running");
+            aside["lineage"] = json!({"parentThreadId": "a", "sideChat": true});
+            if let Some(kind) = waits {
+                aside["pendingRuntimeRequest"] = json!({"kind": kind});
+            }
+            serde_json::from_value::<Thread>(aside).expect("a thread")
+        };
+        let mut fold = ShellFold::default();
+        for (waits, section) in [
+            (None, Section::Unlisted),
+            (Some("command"), Section::Active),
+            (Some("user_input"), Section::Active),
+            (None, Section::Unlisted),
+        ] {
+            fold.keep(aside(waits));
+            let view = fold.view();
+            assert_eq!(view.threads[0].section, section, "{waits:?}");
+            assert!(!view.threads[0].listed, "it is still no thread of its own");
+        }
     }
 
     #[test]

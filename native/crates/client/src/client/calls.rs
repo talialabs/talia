@@ -16,6 +16,18 @@ pub const NOT_REACHED: &str = "NotReached";
 
 const DISPATCH: &str = "orchestration.dispatchCommand";
 
+/// What a refusal says when there was no connection to send on.
+const NOT_CONNECTED: &str = "Not connected.";
+
+impl Refusal {
+    /// There was no connection: nothing was sent, so nothing was done. [`NOT_REACHED`] alone also
+    /// means that it may have been.
+    #[must_use]
+    pub fn never_sent(&self) -> bool {
+        self.tag == NOT_REACHED && self.text == NOT_CONNECTED
+    }
+}
+
 /// One request with one answer.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Call {
@@ -134,7 +146,7 @@ impl Worker {
     pub(super) fn call_offline(&self, number: u64) {
         self.tell(Event::Answered {
             number,
-            answer: Err(not_reached("Not connected.")),
+            answer: Err(not_reached(NOT_CONNECTED)),
         });
     }
 
@@ -147,7 +159,7 @@ impl Worker {
                 asked: false,
             });
         } else {
-            let news = News::Ended(Some(not_reached("Not connected.")));
+            let news = News::Ended(Some(not_reached(NOT_CONNECTED)));
             self.tell(Event::Streamed { number, news });
         }
     }
