@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use rune::TextEdit;
+use talia_native_client::Refusal;
 use talia_native_client::catalog::{Branch, Catalog};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::output::{Color as Ink, Detail, Fetch, Style, Styled};
@@ -69,6 +70,8 @@ pub const ALL: &[(&str, Scene)] = &[
     ("files-dark", |app| mentions(app, true, "Look at @sig")),
     ("commands", |app| mentions(app, false, "/")),
     ("skills", |app| mentions(app, false, "$")),
+    ("attached", |app| attached(app, false)),
+    ("attached-dark", |app| attached(app, true)),
     ("actions", |app| actions(app, false)),
     ("streaming", |app| streaming(app, false)),
     ("streaming-dark", |app| streaming(app, true)),
@@ -468,6 +471,73 @@ fn mentions(app: &mut App, dark: bool, written: &str) {
         ]}));
         main.heard(Event::Answered { number, answer });
     }
+}
+
+/// Two pictures and three files: one stored, one under way, one the server refused.
+fn attached(app: &mut App, dark: bool) {
+    tools(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    for (name, hue) in [("lamp-room.png", 0), ("harbour.png", 120)] {
+        if let Some(picture) = Picture::new(name, gradient(hue)) {
+            main.attach(picture);
+        }
+    }
+    main.attach_file("signal-log.csv", vec![b'x'; 18_432]);
+    answer_call(
+        main,
+        "attachments.createUploadUrl",
+        serde_json::json!({"attachmentId": "a1", "relativeUrl": "/api/attachments/upload/a.b"}),
+    );
+    let sent = match &main.server {
+        Server::Scripted(actions) => match actions.last() {
+            Some(Action::Upload { number, .. }) => Some(*number),
+            _ => None,
+        },
+        Server::Live(_) => None,
+    };
+    if let Some(number) = sent {
+        let answer = Ok(serde_json::Value::Null);
+        main.heard(Event::Answered { number, answer });
+    }
+    main.attach_file("tide-tables.pdf", vec![b'x'; 240_000]);
+    answer_call(
+        main,
+        "attachments.createUploadUrl",
+        serde_json::json!({"attachmentId": "a2", "relativeUrl": "/api/attachments/upload/c.d"}),
+    );
+    main.attach_file("notes.md", b"# Notes".to_vec());
+    if let Server::Scripted(actions) = &main.server
+        && let Some(Action::Call { number, .. }) = actions.last()
+    {
+        let number = *number;
+        let answer = Err(Refusal {
+            tag: String::new(),
+            text: "This server does not support file attachments.".into(),
+        });
+        main.heard(Event::Answered { number, answer });
+    }
+}
+
+/// A picture of 96 by 64 points in shades of one colour.
+fn gradient(hue: u8) -> Vec<u8> {
+    let (width, height) = (96_u8, 64_u8);
+    let pixels = (0..height).flat_map(|y| {
+        (0..width).flat_map(move |x| [x.wrapping_mul(2), y.wrapping_add(hue), 200 - y, 255])
+    });
+    let pixels: Vec<u8> = pixels.collect();
+    let mut file = Vec::new();
+    let mut png = png::Encoder::new(&mut file, width.into(), height.into());
+    png.set_color(png::ColorType::Rgba);
+    png.set_depth(png::BitDepth::Eight);
+    let written = png
+        .write_header()
+        .and_then(|mut writer| writer.write_image_data(&pixels));
+    if written.is_err() {
+        file.clear();
+    }
+    file
 }
 
 /// The card with the project's actions, one of them run.

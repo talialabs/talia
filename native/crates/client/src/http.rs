@@ -124,7 +124,12 @@ const UPLOAD_PATIENCE: Duration = Duration::from_secs(10 * 60);
 ///
 /// # Errors
 /// When the server is not there or does not take the file.
-pub async fn send_file(origin: &str, path: &str, mime: &str, bytes: &[u8]) -> Result<(), HttpError> {
+pub async fn send_file(
+    origin: &str,
+    path: &str,
+    mime: &str,
+    bytes: &[u8],
+) -> Result<(), HttpError> {
     let request = Request::builder()
         .method(Method::POST)
         .uri(path)

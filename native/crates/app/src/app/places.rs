@@ -7,10 +7,10 @@ use std::sync::Arc;
 use rune::image::ImageLimits;
 use rune::{Key, KeyEvent, Pixels, Tx};
 use serde_json::Value;
+use talia_native_client::places::files::{self, File, Kind as FileKind, LARGEST_FILE, Upload};
 use talia_native_client::places::{
     self, Abilities, Found, Kind, Offer, Pick, Project, Provided, Row, Trigger, detect, trigger,
 };
-use talia_native_client::places::files::{self, File, Kind as FileKind, LARGEST_FILE, Upload};
 use talia_native_client::send::{LARGEST_PICTURE, MOST_PICTURES, Picture};
 use talia_native_client::thread::Kind as ItemKind;
 use talia_native_client::time::Millis;
@@ -461,7 +461,8 @@ impl Main {
         let (ask, mime, bytes) = (file.ask(), file.mime, Arc::clone(&file.bytes));
         self.call(ask, move |main, answer| {
             let address = answer.as_ref().ok().and_then(files::address);
-            let Some((id, path)) = address.map(|(id, path)| (id.to_owned(), path.to_owned())) else {
+            let Some((id, path)) = address.map(|(id, path)| (id.to_owned(), path.to_owned()))
+            else {
                 let why = answer.map_or_else(|refusal| refusal.text, |_| "Upload failed.".into());
                 main.uploaded(&thread, tag, Upload::Failed(why));
                 return;

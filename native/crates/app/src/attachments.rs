@@ -109,13 +109,16 @@ fn line(look: &Look, file: &File) -> El {
             }
         })
     });
-    let remove = small(format!("remove-file-{tag}"), format!("Remove {}", file.name))
-        .child(icon(&icons::CLOSE, 12.0).color(look.muted))
-        .on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.remove_file(tag);
-            }
-        });
+    let remove = small(
+        format!("remove-file-{tag}"),
+        format!("Remove {}", file.name),
+    )
+    .child(icon(&icons::CLOSE, 12.0).color(look.muted))
+    .on_press(move |app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            main.remove_file(tag);
+        }
+    });
     row()
         .key(format!("file-{tag}"))
         .role("listitem")
