@@ -3376,6 +3376,66 @@ async function issueTrackers(walk) {
   }
 }
 
+/** A pull request linked to a thread is watched, and its merge wakes the agent. */
+async function watchedPullRequest(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  const git = (...args) => execFileSync("git", args, { cwd: sandbox.project, env: sandbox.env, encoding: "utf8" });
+  const github = join(sandbox.dir, "github-watch");
+  mkdirSync(github);
+  const socket = join(github, "api.sock");
+  writeGh(sandbox.bin, github, socket);
+  writeNoSsh(sandbox.bin);
+  if (git("remote").includes("origin")) git("remote", "remove", "origin");
+  git("remote", "add", "origin", "git@github.com:Acme/App.git");
+  const pull = node({ number: 7, repo: "Acme/App", title: PAGE.title, head: "feature/one", base: "main" });
+  const core = replies("detail", "an open one with checks, reviewers and labels").get("PullRequestCore");
+  // Merged from the moment the watch is asked for, which its first read finds.
+  let merged = false;
+  const fake = await servePage(socket, (name) => {
+    if (name === "PullRequestByNumber") return { data: { rateLimit: { cost: 1 }, repository: { pullRequest: pull } } };
+    if (name !== "PullRequestCore" || !merged) return undefined;
+    const found = structuredClone(core);
+    const at = "2026-01-03T00:00:00Z";
+    Object.assign(found.data.repository.pullRequest, { state: "MERGED", mergedAt: at, closedAt: at });
+    return found;
+  });
+  try {
+    // Upstream asks `gh` for its socket once, as it starts.
+    await walk.restart();
+    await page.reload();
+    await composer(page).waitFor();
+    await newThread(walk);
+    await send(page, "A pull request to watch");
+    await said(page, HELLO).waitFor();
+    await settle();
+    // With nothing linked, the panel beside the conversation is not offered.
+    const command = async (name) => {
+      await page.keyboard.press("ControlOrMeta+k");
+      await LOOKS[walk.look].commandSearch(page).fill(name);
+      await page.getByRole("option", { name }).click();
+    };
+    await command("Link pull request to thread");
+    await page.getByPlaceholder("Pull request URL or #42").fill("https://github.com/Acme/App/pull/7");
+    await page.getByRole("button", { name: "Link", exact: true }).click();
+    await page.getByPlaceholder("Pull request URL or #42").waitFor({ state: "hidden" });
+    await command("Show linked items");
+    // The row shows its menu when pointed at.
+    await page.locator('a[href="https://github.com/Acme/App/pull/7"]').filter({ hasText: PAGE.title }).hover();
+    await page.getByRole("button", { name: "Actions for #7" }).click();
+    await shoot("pull-request-watch-offered");
+    merged = true;
+    await page.getByRole("menuitem", { name: "Watch for changes" }).click();
+    // The notice of the wake, and the turn it starts.
+    await said(page, /merged/i).waitFor();
+    await said(page, HELLO).waitFor();
+    await settle();
+    await shoot("pull-request-watch-woke");
+  } finally {
+    fake.close();
+    git("remote", "remove", "origin");
+  }
+}
+
 /**
  * A pull request is opened as a thread: from its page in a worktree and with a
  * task for the agent, and from the branch list of a new thread in the folder.
@@ -4737,6 +4797,7 @@ const STEPS = [
   { name: "a merge request from the git menu", run: mergeRequest, needs: ["add a project"] },
   { name: "the pull requests page", run: pullRequestsPage, needs: ["add a project"] },
   { name: "a pull request as a thread", run: pullRequestThreads, needs: ["add a project"] },
+  { name: "a watched pull request", run: watchedPullRequest, needs: ["add a project"] },
   { name: "another machine linked", run: linkMachine, needs: ["add a project"] },
   { name: "a thread moved to another machine", run: moveThread, needs: ["add a project"] },
   { name: "a workflow file", run: workflows, needs: ["add a project"] },
