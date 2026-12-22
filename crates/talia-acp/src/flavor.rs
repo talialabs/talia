@@ -155,6 +155,9 @@ pub trait Flavor: Send + Sync {
 
     /// A session is open, and says what the account offers.
     fn opened(&self, _runtime: &Runtime) {}
+    /// The agent changed what its session offers: a config option, its mode or
+    /// its commands. `update` is the `update` of its notification.
+    fn reconfigured(&self, _runtime: &Runtime, _update: &Value) {}
 
     /// Whether another message can be sent while a prompt runs.
     fn steers_with_prompt(&self, _initialized: &Value) -> bool {
@@ -193,6 +196,11 @@ pub trait Flavor: Send + Sync {
         _offered: &[String],
     ) -> Option<&'static str> {
         None
+    }
+    /// Whether a mode picked beside the model is applied: the agent's own
+    /// option of the category, or the list of its session modes.
+    fn mode_choices_allowed(&self, _policy: &RuntimePolicy) -> bool {
+        false
     }
     fn permission(&self, policy: &Policy, request: &Object) -> Disposition {
         policy.permission(request)
