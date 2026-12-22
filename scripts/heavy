@@ -43,6 +43,15 @@ def acquire():
             told = why
         time.sleep(1)
 
+def share_cores(env):
+    """Each build would start 8 compilers and each test run 16 tests, whatever else runs: six at once
+    are then three times what the cores can do, and all of them slow down. So the more slots are busy,
+    the fewer each takes. What the caller set itself stays."""
+    busy = sum(name.endswith(".pgid") for name in os.listdir(SLOTS))  # without this one
+    each = max(3, min(8, (os.cpu_count() or 8) // (busy + 1)))
+    env.setdefault("CARGO_BUILD_JOBS", str(each))
+    env.setdefault("NEXTEST_TEST_THREADS", str(min(2 * each, os.cpu_count() or 8)))
+
 def keep_cache_server(env):
     """The compile cache's server outlives the command that starts it, so its temporary folder must
     too: started from a build whose TMPDIR is removed later, it fails every compile after that."""
@@ -66,6 +75,7 @@ def main():
     waited = time.time() - asked
     started = time.time()
     env = dict(os.environ, TALIA_HEAVY="1")
+    share_cores(env)
     keep_cache_server(env)
     prefix = ["nice", "-n", "10"]
     try:
