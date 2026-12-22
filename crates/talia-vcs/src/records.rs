@@ -151,6 +151,35 @@ pub(crate) async fn folder_of_project(
     Ok(found.map(|Folder(folder)| folder))
 }
 
+/// The project of a thread with a branch that works in the folder.
+pub(crate) async fn project_of_worktree(
+    store: &Store,
+    path: &str,
+) -> talia_store::Result<Option<String>> {
+    struct Project(String);
+    impl FromRow for Project {
+        fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
+            row.get(0).map(Self)
+        }
+    }
+    let path = path.to_owned();
+    let found: Option<Project> = store
+        .read(move |conn| {
+            conn.first(
+                "SELECT json_extract(payload_json, '$.projectId')
+                 FROM orchestration_v2_projection_threads
+                 WHERE deleted_at IS NULL
+                   AND CASE WHEN json_valid(payload_json) THEN
+                     json_extract(payload_json, '$.worktreePath') = ?1
+                     AND json_extract(payload_json, '$.branch') IS NOT NULL END
+                 LIMIT 1",
+                [path],
+            )
+        })
+        .await?;
+    Ok(found.map(|Project(project)| project))
+}
+
 /// The oldest active project in exactly this folder.
 pub(crate) async fn project_at(
     store: &Store,

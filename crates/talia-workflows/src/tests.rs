@@ -10,6 +10,7 @@ use serde_json::{Map, Value, json};
 use talia_kernel::testing::CountingUuids;
 use talia_kernel::{Env, SettingsReader, WorkflowFilter};
 use talia_prims::ManualClock;
+use talia_prims::Zone;
 use talia_store::{Options, StateDir, Store};
 use tempfile::TempDir;
 use tokio::sync::broadcast;
@@ -24,6 +25,7 @@ use crate::{runs, store};
 mod pools;
 mod prune;
 mod steps;
+mod triggers;
 mod waiting;
 
 /// A step that holds the whole host until the file `gate` is there.
@@ -147,6 +149,7 @@ async fn serve(
         definitions.clone(),
         broadcast::channel(256).0,
         settings,
+        Zone::utc(),
     );
     definitions.reload().await;
     assert!(engine.registered().latest("t").is_some(), "t is not loaded");
