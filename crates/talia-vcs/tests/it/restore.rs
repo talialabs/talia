@@ -366,3 +366,39 @@ async fn a_plain_folder_whose_repository_failed_is_still_set_up() -> Result<()> 
     assert!(set_up.map_err(|error| anyhow!("{error}"))?);
     Ok(())
 }
+
+/// `ProjectService.workspaceScanDirectory`.
+#[tokio::test]
+async fn a_gone_worktree_of_a_thread_is_scanned_as_its_project() -> Result<()> {
+    let server = server().await?;
+    let gone = format!("{}/other/worktrees/repo/one", server.root);
+    let project = format!("{}/repo", server.root);
+    let scanned = async |cwd: &str| server.restores.scan_directory(cwd).await;
+
+    // No thread works there.
+    assert_eq!(scanned(&gone).await, gone);
+    server
+        .thread("t", "project", Some(&gone), "completed")
+        .await?;
+    // Nor does one with a branch yet.
+    assert_eq!(scanned(&gone).await, gone);
+    let branch = server.store.write(|tx| {
+        tx.run(
+            "UPDATE orchestration_v2_projection_threads
+             SET payload_json = json_set(payload_json, '$.branch', 'one')",
+            [],
+        )
+    });
+    branch
+        .await
+        .map_err(|error: talia_store::Error| anyhow!("{error}"))?;
+    assert_eq!(scanned(&gone).await, project);
+
+    // A folder that is there is scanned itself, and so is one that is no
+    // folder for worktrees.
+    std::fs::create_dir_all(&gone)?;
+    assert_eq!(scanned(&gone).await, gone);
+    let elsewhere = format!("{}/mine", server.root);
+    assert_eq!(scanned(&elsewhere).await, elsewhere);
+    Ok(())
+}

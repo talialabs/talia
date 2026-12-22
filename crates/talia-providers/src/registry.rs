@@ -2,6 +2,7 @@
 //! (upstream's `ProviderRegistry.ts`).
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 use std::time::Duration;
@@ -10,7 +11,7 @@ use futures_util::StreamExt;
 use futures_util::future::join_all;
 use serde_json::Value;
 use talia_contracts::ServerProvidersItem;
-use talia_kernel::{ProviderStatus, SettingsReader};
+use talia_kernel::{ProviderStatus, SettingsReader, WorktreeRestore};
 use talia_maintenance::{Maintenance, Program, installed_version};
 use talia_prims::{Clock, collate};
 use tokio::sync::watch;
@@ -18,6 +19,7 @@ use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 
 use crate::adapters::{Drivers, Settings};
+use crate::cache;
 use crate::claude;
 use crate::config::{self, CLAUDE, Instance};
 use crate::folders::Folders;
@@ -170,6 +172,10 @@ pub struct Providers {
     updates: Mutex<HashMap<String, Value>>,
     /// When the manifest of the last check of everything was written.
     probed: Mutex<Option<String>>,
+    /// Where each instance's last entry is kept, once set.
+    kept: OnceLock<PathBuf>,
+    /// Knows the worktrees that are gone.
+    worktrees: OnceLock<Arc<dyn WorktreeRestore>>,
 }
 
 impl Providers {
@@ -193,7 +199,49 @@ impl Providers {
             me: me.clone(),
             maintenance: OnceLock::new(),
             updates: Mutex::default(),
+            kept: OnceLock::new(),
+            worktrees: OnceLock::new(),
         })
+    }
+
+    /// Scans the project's folder for a worktree that is gone.
+    pub fn know_worktrees(&self, worktrees: Arc<dyn WorktreeRestore>) {
+        let _ = self.worktrees.set(worktrees);
+    }
+
+    /// Keeps each instance's entry in `folder`, and starts from what is there.
+    /// Set before anybody reads the list.
+    pub fn keep_in(&self, folder: PathBuf) {
+        let _ = self.kept.set(folder);
+    }
+
+    /// Writes what the instance shows. The caller holds `slot.checking` or
+    /// `slot.reading`.
+    async fn keep(&self, slot: &Slot) {
+        let Some(folder) = self.kept.get().cloned() else {
+            return;
+        };
+        if !matches!(slot.answers, Answers::Status(_)) {
+            return;
+        }
+        let instance = slot.instance.id.clone();
+        let entry = lock(&slot.snapshot).clone();
+        let write = move || cache::write(&folder, instance.as_str(), &entry);
+        let _ = tokio::task::spawn_blocking(write).await;
+    }
+
+    /// What an instance shows at the start of the server: what it showed last,
+    /// until it has been checked.
+    fn at_start(&self, instance: &Instance, answers: &Answers) -> Value {
+        let fresh = self.unchecked(instance, answers);
+        let cached = self
+            .kept
+            .get()
+            .filter(|_| matches!(answers, Answers::Status(_)));
+        match cached.and_then(|folder| cache::read(folder, instance.id.as_str())) {
+            Some(cached) => encoded(cache::hydrated(&cached, fresh)),
+            None => fresh,
+        }
     }
 
     /// Has checked snapshots say whether a newer release is out, and offer the
@@ -355,6 +403,8 @@ impl Providers {
     fn slots(&self) -> Vec<Arc<Slot>> {
         let instances = config::instances(&(self.settings)());
         let mut slots = lock(&self.slots);
+        // Only the start of the server reads what was kept.
+        let starting = slots.is_empty();
         let mut next: Vec<Arc<Slot>> = instances
             .into_iter()
             .map(|instance| {
@@ -362,8 +412,12 @@ impl Providers {
                     return Arc::clone(kept);
                 }
                 let answers = self.answers(&instance);
+                let snapshot = match starting {
+                    true => self.at_start(&instance, &answers),
+                    false => self.unchecked(&instance, &answers),
+                };
                 Arc::new(Slot {
-                    snapshot: Mutex::new(self.unchecked(&instance, &answers)),
+                    snapshot: Mutex::new(snapshot),
                     instance,
                     answers,
                     checking: tokio::sync::Mutex::new(()),
@@ -464,6 +518,7 @@ impl Providers {
         } else {
             *lock(&slot.snapshot) = self.unchecked(instance, &slot.answers);
         }
+        self.keep(slot).await;
         slot.checks.fetch_add(1, Ordering::Release);
         self.changed();
         if matches!(slot.answers, Answers::Status(_)) {
@@ -574,6 +629,11 @@ impl Providers {
         let Answers::Status(status) = &slot.answers else {
             return;
         };
+        let directory = match self.worktrees.get() {
+            Some(known) => known.scan_directory(cwd).await,
+            None => cwd.to_owned(),
+        };
+        let fallback = Some(directory.as_str()).filter(|directory| *directory != cwd);
         let scan = Arc::clone(lock(&slot.scans).entry(cwd.to_owned()).or_default());
         {
             let mut scans = match scan.try_lock() {
@@ -589,15 +649,15 @@ impl Providers {
                 }
             };
             let now = self.now();
-            if !fresh && lock(&slot.folders).is_current(cwd, now) {
+            if !fresh && lock(&slot.folders).is_current(cwd, fallback, now) {
                 return;
             }
             if fresh {
                 self.check(slot).await;
             }
             let machine = lock(&slot.snapshot).clone();
-            if let Some(found) = status.folder(cwd, &machine).await {
-                lock(&slot.folders).insert(cwd, found, now);
+            if let Some(found) = status.folder(&directory, &machine).await {
+                lock(&slot.folders).insert(cwd, fallback, found, now);
             }
             *scans += 1;
         }
@@ -643,6 +703,7 @@ impl Providers {
             }
             *snapshot = next;
         }
+        self.keep(slot).await;
         slot.readings.fetch_add(1, Ordering::Release);
         self.changed();
     }

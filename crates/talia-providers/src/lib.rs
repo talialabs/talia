@@ -2,6 +2,7 @@
 //! one runs on, and what the web app is told about them.
 
 mod adapters;
+pub mod cache;
 mod claude;
 pub mod config;
 mod disabled;
@@ -29,7 +30,7 @@ use talia_claude::ClaudeModels;
 use talia_contracts::{DateTimeUtc, ProviderInstanceId};
 use talia_kernel::{
     DriverList, Env, ProviderSnapshot, ProviderSnapshots, RateLimitReports, Sessions,
-    SettingsReader,
+    SettingsReader, WorktreeRestore,
 };
 use talia_maintenance::Maintenance;
 use talia_provider::{AdapterCatalog, McpSessions};
@@ -120,6 +121,7 @@ impl Feature for ProvidersFeature {
         let options = app.needs::<ServerOptions>();
         let models = app.wants::<ClaudeModels>();
         let reader = app.wants::<dyn SettingsReader>();
+        let worktrees = app.wants::<dyn WorktreeRestore>();
         let settings: Settings = {
             let reader = reader.clone();
             Arc::new(move || match reader.get() {
@@ -148,6 +150,10 @@ impl Feature for ProvidersFeature {
                 });
                 let registry = Arc::new(Https::default());
                 providers.look_for_releases(Arc::new(Maintenance::new(registry, clock)));
+                providers.keep_in(options.get().base_dir.join("caches"));
+                if let Some(worktrees) = worktrees.get() {
+                    providers.know_worktrees(Arc::clone(worktrees));
+                }
                 providers
             }))
         });
