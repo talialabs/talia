@@ -4,8 +4,11 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::{Arc, LazyLock};
 
-use talia_app::{Feature, Need, Registry, ServerOptions};
-use talia_kernel::{Env, OrchestrationRegistry, ScriptTerminals, SettingsReader, TerminalActivity};
+use talia_app::{Feature, Need, Registry, ServerOptions, Want};
+use talia_kernel::{
+    Env, OrchestrationRegistry, Reads, ScriptTerminals, SettingsReader, TerminalActivity,
+    WorktreeRestore,
+};
 
 use crate::lifecycle::{Cleanup, Settlement};
 use crate::manager::{Config, Terminals};
@@ -17,6 +20,9 @@ pub(crate) struct Services {
     pub terminals: Terminals,
     pub settings: Arc<dyn SettingsReader>,
     pub home: PathBuf,
+    pub reads: Want<dyn Reads>,
+    /// Without it no terminal opens in a worktree that is gone.
+    pub worktrees: Want<dyn WorktreeRestore>,
 }
 
 /// Made at its first use: features get their services only after all have
@@ -35,6 +41,8 @@ struct Needs {
     options: Need<ServerOptions>,
     env: Need<Env>,
     settings: Need<dyn SettingsReader>,
+    reads: Want<dyn Reads>,
+    worktrees: Want<dyn WorktreeRestore>,
 }
 
 impl Needs {
@@ -47,6 +55,8 @@ impl Needs {
             terminals: Terminals::new(self.env.get().as_ref().clone(), config),
             settings: Arc::clone(self.settings.get()),
             home,
+            reads: self.reads,
+            worktrees: self.worktrees,
         }
     }
 }
@@ -76,6 +86,8 @@ impl Feature for TerminalFeature {
             options: app.needs(),
             env: app.needs(),
             settings: app.needs(),
+            reads: app.wants(),
+            worktrees: app.wants(),
         };
         let build: Box<dyn FnOnce() -> Services + Send> = Box::new(move || needs.build());
         let services = Shared(Arc::new(LazyLock::new(build)));

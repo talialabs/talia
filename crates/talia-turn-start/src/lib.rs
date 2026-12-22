@@ -10,6 +10,7 @@
 //!   its parent.
 //! - `dropped`: stopped turns that the agent did not keep.
 //! - `checks`: what is refused before that.
+//! - `worktree`: brings back a folder that is gone.
 //! - `context`, `prompt`, `notes`: what is sent.
 //! - `handoff`, `history`: what the agent missed of earlier turns.
 //! - `delivery`: puts what the agent must be told before the user's words.
@@ -41,13 +42,14 @@ mod records;
 mod rewound;
 mod settle;
 mod starter;
+mod worktree;
 
 use std::sync::Arc;
 
 use talia_app::{Feature, Need, Registry, Want};
 use talia_kernel::{
     ContextHandoffs, Env, EventSink, OrchestrationRegistry, PolicyResolver, Reads, RunExecutor,
-    Sessions, TurnStarter,
+    Sessions, TurnStarter, WorktreeRestore,
 };
 
 pub use effects::{RestartTurn, StartTurnEffect};
@@ -64,6 +66,8 @@ pub struct Services {
     pub runs: Need<dyn RunExecutor>,
     /// Without it a fork's agent must have its native conversation.
     pub handoffs: Want<dyn ContextHandoffs>,
+    /// Without it a thread whose worktree is gone cannot start.
+    pub worktrees: Want<dyn WorktreeRestore>,
 }
 
 /// Provides [`TurnStarter`] and handles the two effects that start turns.
@@ -83,6 +87,7 @@ impl Feature for TurnStartFeature {
             policy: app.needs::<dyn PolicyResolver>(),
             runs: app.needs::<dyn RunExecutor>(),
             handoffs: app.wants::<dyn ContextHandoffs>(),
+            worktrees: app.wants::<dyn WorktreeRestore>(),
         };
         let starter = Arc::new(Starter::new(services.clone()));
         app.provides::<dyn TurnStarter>(starter.clone());

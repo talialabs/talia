@@ -19,6 +19,7 @@ use crate::error::GitCommandError;
 
 pub use commit::{CommitOptions, Committed, Stage};
 pub use context::CommitContext;
+pub(crate) use push::publish_name;
 pub use push::{PushTarget, Pushed, PushedStatus};
 pub use watch::{GitProgress, ProgressSink};
 

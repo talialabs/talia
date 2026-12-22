@@ -1,6 +1,7 @@
 //! The methods, as `ws.ts` answers them.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 
 use async_trait::async_trait;
 use serde::Serialize;
@@ -9,7 +10,9 @@ use serde_json::Value;
 use talia_app::{Registry, RpcError, RpcRequest, RpcSink, Streaming};
 use talia_contracts::ProviderInstanceId;
 use talia_contracts_rpc as wire;
+use talia_model::ThreadId;
 
+use crate::error::TerminalError;
 use crate::feature::{Services, Shared};
 use crate::manager::{
     AttachRequest, CloseRequest, Cursor, ObserveRequest, OpenRequest, OutputStream, WritePhase,
@@ -67,23 +70,51 @@ impl Services {
         Ok((env, unset))
     }
 
+    /// Brings the thread's worktree back when the terminal's folder is missing
+    /// in it (`makePrepareTerminalLaunch`). Its setup runs with the next turn.
+    async fn restored(&self, thread_id: &str, error: &TerminalError) -> bool {
+        let (TerminalError::CwdNotFound { cwd }, Some(reads), Some(worktrees)) =
+            (error, self.reads.get(), self.worktrees.get())
+        else {
+            return false;
+        };
+        let Ok(id) = ThreadId::try_from(thread_id.to_owned()) else {
+            return false;
+        };
+        let Ok(Some(thread)) = reads.find_thread(&id).await else {
+            return false;
+        };
+        let worktree = thread.worktree_path.as_ref();
+        if !worktree.is_some_and(|worktree| Path::new(cwd).starts_with(worktree.as_str())) {
+            return false;
+        }
+        let restored = worktrees.restore(&thread).await;
+        if let Err(error) = &restored {
+            tracing::warn!(%error, thread = thread_id, "could not recreate a worktree");
+        }
+        restored.is_ok()
+    }
+
     async fn open(&self, input: wire::TerminalOpenInput) -> Result<Value, RpcError> {
         let (env, unset_env) = self.launch_environment(input.env, input.provider_instance_id)?;
-        let snapshot = self
-            .terminals
-            .open(OpenRequest {
-                thread_id: input.thread_id.into(),
-                terminal_id: input.terminal_id.into(),
-                cwd: input.cwd.into(),
-                worktree_path: input.worktree_path,
-                cols: input.cols.flatten().map(size),
-                rows: input.rows.flatten().map(size),
-                env,
-                unset_env,
-                stop_on_settle: input.stop_on_settle.flatten(),
-            })
-            .await?;
-        encode(snapshot)
+        let request = OpenRequest {
+            thread_id: input.thread_id.into(),
+            terminal_id: input.terminal_id.into(),
+            cwd: input.cwd.into(),
+            worktree_path: input.worktree_path,
+            cols: input.cols.flatten().map(size),
+            rows: input.rows.flatten().map(size),
+            env,
+            unset_env,
+            stop_on_settle: input.stop_on_settle.flatten(),
+        };
+        let opened = match self.terminals.open(request.clone()).await {
+            Err(error) if self.restored(&request.thread_id, &error).await => {
+                self.terminals.open(request).await
+            }
+            opened => opened,
+        };
+        encode(opened?)
     }
 
     async fn attach(
@@ -112,7 +143,13 @@ impl Services {
                 input.supports_snapshot_sequence_state,
             ),
         };
-        Ok(self.terminals.attach(request, viewer).await?)
+        let attached = match self.terminals.attach(request.clone(), viewer).await {
+            Err(error) if self.restored(&request.thread_id, &error).await => {
+                self.terminals.attach(request, viewer).await
+            }
+            attached => attached,
+        };
+        Ok(attached?)
     }
 
     async fn observe(
