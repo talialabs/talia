@@ -507,7 +507,8 @@ impl GitDriver {
             }
         } else {
             let only = file.map(|file| file.path.as_str());
-            self.untracked_review_index(cwd, &path_args, only).await?
+            self.untracked_review_index(cwd, &path_args, only, &[])
+                .await?
         };
         // Untracked files left out make the file list partial.
         let complete = matches!(untracked, Untracked::Ready { omitted: false, .. });
