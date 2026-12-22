@@ -63,7 +63,7 @@ fn required<'a>(arguments: &'a Map<String, Value>, name: &str) -> Result<&'a Val
 
 /// `cutQueuedText`: whole graphemes, at most `limit` code points, and never a
 /// letter without the mark that follows it.
-fn cut(text: &str, limit: usize) -> (&str, bool) {
+pub(in crate::tools) fn cut(text: &str, limit: usize) -> (&str, bool) {
     static MARK: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new(r"^\p{M}").ok());
     let marked = |at: usize| MARK.as_ref().is_some_and(|it| it.is_match(&text[at..]));
     let mut starts = Vec::new();

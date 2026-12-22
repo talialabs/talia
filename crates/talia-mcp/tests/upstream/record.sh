@@ -34,7 +34,7 @@ cd "$upstream/apps/server"
 unset XDG_RUNTIME_DIR
 home="$(mktemp -d)"
 trap 'rm -rf "$home"' EXIT
-env HOME="$home" TALIA_DUMP_DIR="$out" CI=1 \
+env HOME="$home" TALIA_DUMP_DIR="$out" TALIA_MCP_HERE="$here" CI=1 \
   TALIA_UPSTREAM_COMMIT="$(git -C "$upstream" rev-parse HEAD)" \
   node "$upstream/node_modules/vite-plus/bin/vp" test run ${TALIA_MCP_ONLY:-src/mcp/Talia}
 

@@ -602,6 +602,7 @@ impl ClaudeEvents {
                 .map(|retry| after(retry.last_attempt_at)),
             turn.and_then(|turn| turn.wake_deadline)
                 .map(Timestamp::epoch_millis),
+            self.subagents.workflows.due(),
         ]
         .into_iter()
         .flatten()
@@ -643,6 +644,7 @@ impl ClaudeEvents {
             }
         }
         self.put_back(turn);
+        self.run_workflow_timers();
     }
 
     // ---- For `canUseTool`, which the process side answers ----

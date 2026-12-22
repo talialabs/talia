@@ -27,12 +27,13 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use futures_util::stream::BoxStream;
+use serde_json::{Value, json};
 use talia_app::{
     ConfigParts, EnvironmentCapabilities, Feature, Phase, Registry, RpcError, RpcRequest,
     ServerOptions,
 };
 use talia_contracts::{ProjectId, ServerSettings};
-use talia_kernel::{Cause, ProjectSettings, ProjectSettingsChange, SettingsReader};
+use talia_kernel::{Cause, ProjectSettings, ProjectSettingsChange, SettingsReader, SettingsWriter};
 use talia_store::Store;
 
 use config_part::SettingsPart;
@@ -72,6 +73,7 @@ impl Feature for Settings {
         });
         app.provides::<dyn SettingsReader>(service.clone());
         app.provides::<dyn ProjectSettings>(service.clone());
+        app.provides::<dyn SettingsWriter>(service.clone());
         let part = service.clone();
         app.slot::<ConfigParts>()
             .0
@@ -179,6 +181,21 @@ impl SettingsReader for Lazy {
 
     fn changes(&self) -> BoxStream<'static, ()> {
         self.get().changes()
+    }
+}
+
+#[async_trait]
+impl SettingsWriter for Lazy {
+    async fn update(&self, patch: Value) -> Result<Arc<ServerSettings>, Cause> {
+        // The answer is read below; which form the call gives does not matter.
+        let client = SettingsClient {
+            secret_references: true,
+            http_usage_limit_sources: true,
+        };
+        let payload = json!({ "patch": patch });
+        let updated = self.get().update(&payload, client).await;
+        updated.map_err(talia_kernel::cause)?;
+        Ok(self.get().settings())
     }
 }
 
