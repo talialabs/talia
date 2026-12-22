@@ -14,6 +14,7 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::time::Duration;
 
 use serde_json::{Value, json};
 use talia_prims::{Clock, UuidSource};
@@ -25,7 +26,7 @@ use crate::cdp::{self, BROWSER, CdpError};
 use crate::chrome::install::{Archives, Installer, Release, WAIT};
 use crate::chrome::launch::{Launch, LaunchError, Running, launch, sandbox_wanted};
 use crate::chrome::{self, BrowserError};
-use crate::model::{Adjustment, Clear, Event, EventBody, Runtime, Snapshot};
+use crate::model::{Adjustment, Clear, Event, EventBody, PreviewError, Runtime, Snapshot};
 use crate::sessions::{Open, Sessions};
 
 /// Where the browser is found and where it keeps what it keeps.
@@ -114,8 +115,13 @@ struct Adopted {
     target: String,
 }
 
-/// How many server tabs there may be before a pop-up is closed instead.
-const MOST_TABS: usize = 32;
+/// How many tabs one agent session, and the whole server, may have open
+/// before an agent's next one, or a pop-up, is refused.
+const AGENT_TAB_LIMIT: usize = 8;
+const SERVER_TAB_LIMIT: usize = 32;
+/// An agent's tab that nobody watches is closed this long after its last use.
+const AGENT_TAB_IDLE_MS: i64 = 30 * 60_000;
+const IDLE_SWEEP: Duration = Duration::from_secs(60);
 
 /// What a browser says of its pages; `None` when it has ended.
 type Heard = (Weak<Running>, Option<cdp::Event>);
@@ -132,6 +138,8 @@ pub struct ServerBrowser {
     pages: mpsc::UnboundedSender<Heard>,
     heard: Mutex<Option<mpsc::UnboundedReceiver<Heard>>>,
     adopted: Mutex<HashMap<Key, Adopted>>,
+    /// Held from counting the tabs to opening one more.
+    opening: Mutex<()>,
     /// No browser starts once the server stops.
     stopped: AtomicBool,
     me: Weak<Self>,
@@ -162,6 +170,7 @@ impl ServerBrowser {
             pages,
             heard: Mutex::new(Some(heard)),
             adopted: Mutex::default(),
+            opening: Mutex::default(),
             stopped: AtomicBool::new(false),
             installer,
             config,
@@ -186,6 +195,7 @@ impl ServerBrowser {
 
     /// Follows the sessions until the server stops.
     pub fn start(self: &Arc<Self>) {
+        self.sweep();
         let events = self
             .events
             .lock()
@@ -213,6 +223,64 @@ impl ServerBrowser {
                 }
             }
         });
+    }
+
+    /// Closes idle agent tabs, every minute, until the server stops.
+    fn sweep(&self) {
+        let (server, clock) = (self.me.clone(), Arc::clone(&self.clock));
+        tokio::spawn(async move {
+            loop {
+                clock.sleep(IDLE_SWEEP).await;
+                let Some(server) = server.upgrade() else {
+                    return;
+                };
+                if server.stopped.load(Ordering::SeqCst) {
+                    return;
+                }
+                server.close_idle(server.clock.now_millis()).await;
+            }
+        });
+    }
+
+    /// Closes the agents' tabs that nobody watches and that were last used
+    /// too long before `now`.
+    pub async fn close_idle(&self, now: i64) {
+        let idle: Vec<Key> = self
+            .tabs()
+            .iter()
+            .filter(|(_, slot)| {
+                slot.tab.get().is_some_and(|(tab, _)| {
+                    tab.control.agent_id().is_some()
+                        && tab.viewers().is_empty()
+                        && tab.used_at() < now - AGENT_TAB_IDLE_MS
+                })
+            })
+            .map(|(key, _)| key.clone())
+            .collect();
+        for key in idle {
+            self.sessions.close(&key.0, Some(&key.1));
+            self.drop_tab(&key).await;
+        }
+    }
+
+    /// Opens a session for one more page, unless there are too many; then
+    /// `None`.
+    fn open_one_more(
+        &self,
+        open: Open,
+        made: impl FnOnce(&Snapshot),
+    ) -> Option<Result<Snapshot, PreviewError>> {
+        let _turn = self.opening.lock().unwrap_or_else(PoisonError::into_inner);
+        let owners = self.sessions.server_tab_owners();
+        let agent = open.automation_owner.as_deref();
+        let full = agent.is_some_and(|agent| {
+            let own = owners.iter().filter(|o| o.as_deref() == Some(agent));
+            own.count() >= AGENT_TAB_LIMIT
+        });
+        if full || owners.len() >= SERVER_TAB_LIMIT {
+            return None;
+        }
+        Some(self.sessions.open_with(open, made))
     }
 
     async fn hear(self: &Arc<Self>, browser: Arc<Running>, event: Option<cdp::Event>) {
@@ -588,7 +656,7 @@ impl ServerBrowser {
             return;
         };
         let opener = self.tab_of(&browser, opener);
-        let Some((opener, home)) = opener.filter(|_| self.tabs().len() < MOST_TABS) else {
+        let Some((opener, home)) = opener else {
             Self::close_target(&browser, target).await;
             return;
         };
@@ -614,11 +682,11 @@ impl ServerBrowser {
             home,
             target: target.to_owned(),
         };
-        let opened = self.sessions.open_with(asked, |snapshot| {
+        let opened = self.open_one_more(asked, |snapshot| {
             let key = (snapshot.thread_id.clone(), snapshot.tab_id.clone());
             self.adopted().insert(key, waiting);
         });
-        let Ok(snapshot) = opened else {
+        let Some(Ok(snapshot)) = opened else {
             Self::close_target(&browser, target).await;
             return;
         };

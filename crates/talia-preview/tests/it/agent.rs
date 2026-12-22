@@ -2,11 +2,15 @@
 
 use std::sync::Arc;
 
+use axum::Router;
+use axum::response::Html;
+use axum::routing::get;
 use serde_json::{Value, json};
 use talia_preview::browser::{Config, ServerBrowser};
 use talia_preview::sessions::Sessions;
 use talia_preview::tools::broker::{Ask, Broker, Failure, Host, Operation, Scope};
-use talia_prims::{SeededRandom, SystemClock, Uuids};
+use talia_prims::{Clock as _, SeededRandom, SystemClock, Uuids};
+use tokio::sync::Notify;
 
 use crate::support::{environment, install, installed_browser, processes_under, site};
 
@@ -43,39 +47,145 @@ impl Agents {
     }
 }
 
+/// A browser and the agents' way to it.
+struct World {
+    agents: Agents,
+    server: Arc<ServerBrowser>,
+    clock: Arc<SystemClock>,
+    home: tempfile::TempDir,
+}
+
+impl World {
+    async fn start(browser: &std::path::Path) -> anyhow::Result<Self> {
+        let home = tempfile::tempdir()?;
+        install(home.path(), browser)?;
+        let clock = Arc::new(SystemClock::new());
+        let random = Arc::new(SeededRandom::from_text("agent"));
+        let uuids = Arc::new(Uuids::new(random, clock.clone()));
+        let sessions = Arc::new(Sessions::new(clock.clone(), uuids.clone()));
+        let config = Config {
+            base_dir: home.path().to_owned(),
+            state_dir: home.path().join("userdata"),
+            environment: environment(home.path()),
+        };
+        let server = ServerBrowser::new(
+            config,
+            sessions.clone(),
+            clock.clone(),
+            uuids,
+            Arc::new(crate::support::Offline),
+        );
+        server.start();
+        let agents = Agents {
+            broker: Broker::new(
+                Arc::clone(&server) as Arc<dyn Host>,
+                clock.clone(),
+                "connection".to_owned(),
+            ),
+            sessions,
+        };
+        Ok(Self {
+            agents,
+            server,
+            clock,
+            home,
+        })
+    }
+}
+
+#[tokio::test]
+async fn an_agent_has_a_limit_of_tabs_and_names_the_one_it_means() -> anyhow::Result<()> {
+    let Some(browser) = installed_browser() else {
+        eprintln!("no headless shell of Playwright's: skipped");
+        return Ok(());
+    };
+    let world = World::start(&browser).await?;
+    let agents = &world.agents;
+    let another = json!({ "reuseExistingTab": false, "show": false });
+    for _ in 0..8 {
+        let opened = agents
+            .call("one", Operation::Open, another.clone(), None)
+            .await;
+        assert!(opened.is_ok(), "{opened:?}");
+    }
+    let ninth = agents
+        .call("one", Operation::Open, another.clone(), None)
+        .await;
+    assert_eq!(
+        ninth.err().map(|failure| failure.message),
+        Some("Too many server browser tabs are open. Close one with t3_preview_close, or reuse a tabId from preview_status tabs.".to_owned())
+    );
+    assert_eq!(agents.sessions.list("thread").sessions.len(), 8);
+    let guessed = agents.value("1").await;
+    assert_eq!(
+        guessed.err().map(|failure| failure.message),
+        Some("Multiple browser tabs belong to this session. Pass a tabId from preview_open or from the tabs listed by preview_status.".to_owned())
+    );
+    // Another session has tabs of its own to open.
+    let other = agents.call("two", Operation::Open, another, None).await;
+    assert!(other.is_ok(), "{other:?}");
+
+    // Not yet idle long enough, then idle too long.
+    let now = world.clock.now_millis();
+    world.server.close_idle(now + 29 * 60_000).await;
+    assert_eq!(agents.sessions.list("thread").sessions.len(), 9);
+    world.server.close_idle(now + 31 * 60_000).await;
+    assert_eq!(agents.sessions.list("thread").sessions.len(), 0);
+    world.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn what_follows_a_navigation_not_waited_for_reads_the_new_page() -> anyhow::Result<()> {
+    let Some(browser) = installed_browser() else {
+        eprintln!("no headless shell of Playwright's: skipped");
+        return Ok(());
+    };
+    // Its second page is answered when the test says so.
+    let gate = Arc::new(Notify::new());
+    let held = Arc::clone(&gate);
+    let router = Router::new()
+        .route("/", get(|| async { Html("<title>quick</title>") }))
+        .route(
+            "/slow",
+            get(move || async move {
+                held.notified().await;
+                Html("<title>slow</title>")
+            }),
+        );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+    let page = format!("http://{}/", listener.local_addr()?);
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, router).await;
+    });
+    let world = World::start(&browser).await?;
+    let agents = &world.agents;
+    let opened = agents
+        .call("one", Operation::Open, json!({ "url": page }), None)
+        .await;
+    assert!(opened.is_ok(), "{opened:?}");
+    let slow = json!({ "url": format!("{page}slow"), "readiness": "none" });
+    let sent = agents.call("one", Operation::Navigate, slow, None).await;
+    assert!(sent.is_ok(), "{sent:?}");
+    let (read, ()) = tokio::join!(agents.value("location.pathname"), async {
+        for _ in 0..100 {
+            tokio::task::yield_now().await;
+        }
+        gate.notify_one();
+    });
+    assert_eq!(read, Ok(json!("/slow")));
+    world.server.shutdown().await;
+    Ok(())
+}
+
 #[tokio::test]
 async fn an_agent_opens_reads_and_drives_a_tab() -> anyhow::Result<()> {
     let Some(browser) = installed_browser() else {
         eprintln!("no headless shell of Playwright's: skipped");
         return Ok(());
     };
-    let home = tempfile::tempdir()?;
-    install(home.path(), &browser)?;
-    let clock = Arc::new(SystemClock::new());
-    let random = Arc::new(SeededRandom::from_text("agent"));
-    let uuids = Arc::new(Uuids::new(random, clock.clone()));
-    let sessions = Arc::new(Sessions::new(clock.clone(), uuids.clone()));
-    let config = Config {
-        base_dir: home.path().to_owned(),
-        state_dir: home.path().join("userdata"),
-        environment: environment(home.path()),
-    };
-    let server = ServerBrowser::new(
-        config,
-        sessions.clone(),
-        clock.clone(),
-        uuids,
-        Arc::new(crate::support::Offline),
-    );
-    server.start();
-    let agents = Agents {
-        broker: Broker::new(
-            Arc::clone(&server) as Arc<dyn Host>,
-            clock,
-            "connection".to_owned(),
-        ),
-        sessions,
-    };
+    let world = World::start(&browser).await?;
+    let (agents, server, home) = (&world.agents, &world.server, &world.home);
     let page = site().await?;
 
     let opened = agents

@@ -89,6 +89,8 @@ fn read<T: DeserializeOwned>(input: &Value) -> Result<T, HostError> {
     T::deserialize(input).map_err(HostError::execution)
 }
 
+const TAB_LIMIT: &str = "Too many server browser tabs are open (8 per agent session, 32 per server). Close one with t3_preview_close or reuse one from preview_status tabs.";
+
 fn interrupted(error: Interrupted) -> HostError {
     HostError::interrupted(error.reason, error.message)
 }
@@ -327,8 +329,35 @@ impl ServerBrowser {
         status.into()
     }
 
+    /// An action that waited for its turn past what its caller waits is not
+    /// started.
+    fn in_time(&self, deadline: Duration, timeout_ms: u64) -> Result<(), HostError> {
+        if self.clock.monotonic() < deadline {
+            return Ok(());
+        }
+        Err(HostError::timed_out(
+            "This browser request expired before it could start.".to_owned(),
+            timeout_ms,
+        ))
+    }
+
+    /// How many tabs of a thread are this agent session's.
+    fn owned(&self, thread_id: &str, agent: &str) -> usize {
+        let tabs = self.tabs_of(thread_id);
+        tabs.iter()
+            .filter(|tab| tab.control.agent_id() == Some(agent))
+            .count()
+    }
+
     /// The tab a call acts on. Only reading is open to another agent's tab.
     async fn require(&self, request: &Request) -> Result<Arc<Tab>, HostError> {
+        let own = self.owned(&request.thread_id, &request.agent_session_id);
+        if !request.tab_id_explicit && own > 1 {
+            return Err(HostError::interrupted(
+                "tabRequired",
+                "Multiple tabs belong to this agent session. Pass a tabId from preview_open or preview_status tabs.",
+            ));
+        }
         let tab = match &request.tab_id {
             None => self.latest(&request.thread_id, &request.agent_session_id),
             Some(tab_id) => self.find(&request.thread_id, tab_id).await.ok(),
@@ -365,9 +394,11 @@ impl ServerBrowser {
         let limit_time = Duration::from_millis(limit);
         tab.leave_busy_page(limit_time / 2).await;
         let Some(stage) = stage else {
-            let (tab, url) = (Arc::clone(tab), url.to_owned());
-            tokio::spawn(async move {
-                if let Err(error) = tab.navigate(&url).await {
+            // Answered at once; what comes next waits until it is under way.
+            let (page, url) = (Arc::clone(tab), url.to_owned());
+            tab.control.track(async move {
+                let sent = timeout(&*page.clock, limit_time, page.navigate(&url)).await;
+                if let Some(Err(error)) = sent {
                     tracing::debug!(%error, "a preview tab could not be sent to its address");
                 }
             });
@@ -424,12 +455,7 @@ impl ServerBrowser {
             .transpose()
             .map_err(HostError::execution)?;
         let reuse = input.reuse_existing_tab.unwrap_or(true);
-        let own = self
-            .tabs_of(thread)
-            .iter()
-            .filter(|tab| tab.control.agent_id() == Some(agent))
-            .count();
-        if reuse && !request.tab_id_explicit && own > 1 {
+        if reuse && !request.tab_id_explicit && self.owned(thread, agent) > 1 {
             return Err(HostError::interrupted(
                 "tabRequired",
                 "Multiple tabs are open. Pass tabId or reuseExistingTab=false.",
@@ -472,6 +498,7 @@ impl ServerBrowser {
         }
         let reveal = input.open.or(input.show);
         let opening = async {
+            self.in_time(deadline, request.timeout_ms)?;
             if tab.dialog().is_some() {
                 return Err(pending_dialog());
             }
@@ -511,18 +538,20 @@ impl ServerBrowser {
         profile_id: Option<String>,
         agent: &str,
     ) -> Result<Arc<Tab>, HostError> {
-        let snapshot = self
-            .sessions
-            .open(Open {
-                thread_id: thread_id.to_owned(),
-                url,
-                profile_id,
-                runtime: Some(Runtime::Server),
-                reveal: Some(false),
-                automation_owner: Some(agent.to_owned()),
-                ..Open::default()
-            })
-            .map_err(HostError::execution)?;
+        self.close_idle(self.clock.now_millis()).await;
+        let asked = Open {
+            thread_id: thread_id.to_owned(),
+            url,
+            profile_id,
+            runtime: Some(Runtime::Server),
+            reveal: Some(false),
+            automation_owner: Some(agent.to_owned()),
+            ..Open::default()
+        };
+        let Some(opened) = self.open_one_more(asked, |_| {}) else {
+            return Err(HostError::interrupted("tabLimit", TAB_LIMIT));
+        };
+        let snapshot = opened.map_err(HostError::execution)?;
         match self.ensure(&snapshot).await {
             Ok(tab) => Ok(tab),
             Err(error) => {
@@ -650,6 +679,7 @@ impl ServerBrowser {
             _ => {
                 let tab = self.require(request).await?;
                 let acting = async {
+                    self.in_time(deadline, request.timeout_ms)?;
                     if tab.dialog().is_some() {
                         return Err(pending_dialog());
                     }
