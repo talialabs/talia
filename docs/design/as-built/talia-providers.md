@@ -6,7 +6,7 @@ The configured provider instances: the `AdapterCatalog` built from the driver li
 
 - **Instances** as upstream derives them: those in the settings, a built-in one for each driver they do not name, and those a project turns on. Ordered as upstream orders them.
 - **Claude**: `claude --version` and a session asked `initialize` and `get_settings`, then closed. Version, sign-in state and its wording, subscription label, custom endpoint, models (bundled ones the version can run, ones the CLI reports, custom ones, effort caps, "new" badge), slash commands, upgrade message, compatibility rating. Missing, too old, signed out, failing and hanging CLIs.
-- **Other drivers** are listed as upstream lists them while off, whatever the settings say. Unknown drivers and unreadable Claude configs are "unavailable".
+- **Other drivers** are listed as upstream lists them while off. One the settings have on (Codex by default) is listed on, with status `error` and "not available on this server yet": the web app decides from the settings what is on and starts a new thread with the first such agent that has no error. Unknown drivers and unreadable Claude configs are "unavailable".
 - **Refresh**: all at once, requests made during a check share it; a failed check after a ready one keeps the models. Checks run at start, when settings change and, while a client watches the list, every `providerHealthRefreshInterval`.
 
 ## Proof
@@ -28,7 +28,6 @@ An instance's environment and Claude home are `talia_claude::settings::Instance`
 
 - A `claude --version` that exits with a failure gives no version, even if it printed one.
 - A missing CLI still lists every model: the models of the "not checked" snapshot survive the failed check.
-- Upstream's default settings leave Codex on; talia lists it off because it cannot run it.
 
 ## Changes outside the crate
 

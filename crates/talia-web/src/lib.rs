@@ -219,6 +219,15 @@ pub async fn around_routes(request: Request, next: Next) -> Response {
     reply.send(&method, &headers, &Kept::default()).await
 }
 
+/// Upstream's response compression for a route of another feature, with the
+/// CORS headers. A body of unknown length stays one and goes out in chunks.
+pub async fn compression(request: Request, next: Next) -> Response {
+    let method = request.method().clone();
+    let headers = request.headers().clone();
+    let response = next.run(request).await;
+    reply::around(response, &method, &headers).await
+}
+
 impl Feature for WebFeature {
     fn name(&self) -> &'static str {
         "web"

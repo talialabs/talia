@@ -58,7 +58,7 @@ struct Captured {
     checkpoint: Checkpoint,
 }
 
-fn has_settled(status: RunStatus) -> bool {
+pub(crate) fn has_settled(status: RunStatus) -> bool {
     matches!(
         status,
         RunStatus::Completed | RunStatus::Interrupted | RunStatus::Cancelled | RunStatus::Failed

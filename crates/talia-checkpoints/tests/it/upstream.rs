@@ -4,6 +4,8 @@
 use std::path::Path;
 
 use serde_json::{Value, json};
+use sha2::{Digest as _, Sha256};
+use talia_app::RpcError;
 use talia_contracts::stored;
 use talia_kernel::testing::id;
 use talia_kernel::{BaselineInput, CheckpointScopes, CommandCommit, RootScopeInput};
@@ -111,9 +113,43 @@ async fn replay(name: &str) {
             let commit = commits.first().map_or(Value::Null, committed);
             assert_eq!(commit, answer["committed"], "{what}");
             compare_files(&place, &cwd, answer, &what);
+        } else if step.get("diffs").is_some() {
+            let answer = answers.next().unwrap();
+            let server = Server::new(
+                env.clone(),
+                checkpoints.clone(),
+                records(&answer["records"]),
+            );
+            for asked in answer["diffs"].as_array().unwrap() {
+                let input = &asked["input"];
+                let answered = match server.diff(input.clone()).await {
+                    Ok(mut success) => {
+                        shorten(&mut success["diff"]);
+                        json!({"input": input, "success": success})
+                    }
+                    Err(RpcError::Fail(failure)) => json!({"input": input, "failure": failure}),
+                    Err(other) => panic!("{what}: {other}"),
+                };
+                assert_eq!(answered, *asked, "{what}");
+            }
         }
     }
     assert!(answers.next().is_none());
+}
+
+/// A long patch is recorded by its hash (`short` in the recorder).
+fn shorten(diff: &mut Value) {
+    let text = diff.as_str().unwrap();
+    let units: Vec<u16> = text.encode_utf16().collect();
+    if units.len() > 6000 {
+        let hash = Sha256::digest(text);
+        let hash: String = hash.iter().map(|byte| format!("{byte:02x}")).collect();
+        *diff = json!({
+            "bytes": text.len(),
+            "end": String::from_utf16_lossy(&units[units.len() - 60..]),
+            "sha256": hash,
+        });
+    }
 }
 
 fn compare_files(place: &Place, cwd: &Path, answer: &Value, what: &str) {
@@ -143,6 +179,19 @@ macro_rules! cases {
 
 cases!(
     copied_baseline,
+    diffs_around_a_failed_checkpoint,
+    diffs_below_the_repository,
+    diffs_by_how_the_run_ended,
+    diffs_of_binary_files,
+    diffs_of_many_files,
+    diffs_of_turns,
+    diffs_too_large,
+    diffs_with_edits_between_the_turns,
+    diffs_with_refs_gone,
+    diffs_with_the_folder_gone,
+    diffs_without_a_baseline,
+    diffs_without_git,
+    diffs_without_what_git_brought,
     edited_added_deleted_renamed_ignored,
     edits_between_the_runs,
     empty_repository,
