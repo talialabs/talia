@@ -32,7 +32,7 @@ use tokio::sync::{Notify, mpsc};
 use tokio_util::sync::CancellationToken;
 
 use crate::error::AcpError;
-use crate::flavor::SharedFlavor;
+use crate::flavor::{Rewrite, SharedFlavor};
 use crate::js::{Object, text as text_of};
 use crate::prompt::Instructions;
 use crate::runtime::{Listener, Runtime};
@@ -176,6 +176,8 @@ struct Shared {
     state: Mutex<State>,
     /// Serialises what starts, stops or reconfigures the agent.
     transitions: tokio::sync::Mutex<()>,
+    /// Never locked while `state` is.
+    rewrite: Mutex<Option<Box<dyn Rewrite>>>,
     /// The timer has to look again.
     changed: Arc<Notify>,
     ended: CancellationToken,
@@ -187,7 +189,7 @@ struct Ear(Weak<Shared>);
 impl Listener for Ear {
     fn update(&self, runtime: &Arc<Runtime>, mut params: Object) {
         if let Some(shared) = self.0.upgrade()
-            && shared.adapter.flavor.normalize_update(&mut params)
+            && shared.rewritten(|rewrite| rewrite.update(&mut params)).unwrap_or(true)
         {
             shared.receive(runtime, &params);
         }
@@ -263,6 +265,11 @@ impl Shared {
 
     fn runtime(&self) -> Option<Arc<Runtime>> {
         self.lock().runtime.clone()
+    }
+
+    fn rewritten<T>(&self, change: impl FnOnce(&mut dyn Rewrite) -> T) -> Option<T> {
+        let mut rewrite = self.rewrite.lock().unwrap_or_else(PoisonError::into_inner);
+        rewrite.as_deref_mut().map(|it| change(it))
     }
 
     /// A `session/update` of the agent, already in the general form.

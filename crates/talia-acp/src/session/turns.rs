@@ -362,6 +362,7 @@ impl Shared {
             running.prompts += 1;
             running.prompts
         };
+        self.rewritten(|rewrite| rewrite.prompted());
         let answer = runtime.prompt(prompt.blocks.clone());
         let shared = Arc::clone(self);
         let runtime = Arc::clone(runtime);

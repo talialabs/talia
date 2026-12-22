@@ -1,1 +1,18 @@
-//! What is special about Antigravity among the ACP agents.
+//! The adapter for Google's Antigravity (`agy acp`): what is special about it,
+//! on top of `talia-acp`.
+
+mod bounds;
+pub mod catalog;
+pub mod edit;
+mod feature;
+pub mod files;
+pub mod flavor;
+pub mod launch;
+pub mod normalize;
+pub mod prompt;
+pub mod questions;
+pub mod status;
+pub mod steer;
+pub mod version;
+
+pub use feature::AntigravityFeature;

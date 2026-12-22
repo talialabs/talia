@@ -83,6 +83,19 @@ pub trait SteerBoundary: Send {
     }
 }
 
+/// Rewrites the reports of one agent process into what other agents send.
+pub trait Rewrite: Send {
+    /// The parameters of a `session/update`. `false` drops it.
+    fn update(&mut self, params: &mut Object) -> bool;
+    /// The agent read a file through its client, or was refused. The update
+    /// that says so, if the agent will not send one.
+    fn read(&mut self, _path: &str, _served: bool) -> Option<Object> {
+        None
+    }
+    /// The next prompt is about to be sent.
+    fn prompted(&mut self) {}
+}
+
 #[async_trait]
 pub trait Flavor: Send + Sync {
     fn driver(&self) -> &'static str;
@@ -109,6 +122,9 @@ pub trait Flavor: Send + Sync {
     fn session_meta(&self, _initialized: &Value) -> Option<Value> {
         None
     }
+
+    /// A session is open, and says what the account offers.
+    fn opened(&self, _runtime: &Runtime) {}
 
     /// Whether another message can be sent while a prompt runs.
     fn steers_with_prompt(&self, _initialized: &Value) -> bool {
@@ -140,7 +156,8 @@ pub trait Flavor: Send + Sync {
         runtime.set_config_option(&id, &json!(model)).await
     }
     /// The agent's mode for the thread's permission level.
-    fn mode_for_policy(&self, _policy: &RuntimePolicy) -> Option<&'static str> {
+    /// `offered`: the modes of the open session.
+    fn mode_for_policy(&self, _policy: &RuntimePolicy, _offered: &[String]) -> Option<&'static str> {
         None
     }
     fn permission(&self, policy: &Policy, request: &Object) -> Disposition {
@@ -178,9 +195,9 @@ pub trait Flavor: Send + Sync {
         false
     }
 
-    /// Rewrites a `session/update` into what other agents send. `false` drops it.
-    fn normalize_update(&self, _params: &mut Object) -> bool {
-        true
+    /// What rewrites the updates, made anew for each process.
+    fn rewrite(&self) -> Option<Box<dyn Rewrite>> {
+        None
     }
     fn normalize_call(&self, call: ToolCall) -> ToolCall {
         call

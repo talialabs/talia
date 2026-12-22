@@ -1,7 +1,7 @@
 //! Starting the agent, opening its sessions and setting them up.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use indexmap::IndexMap;
 use serde_json::{Value, json};
@@ -86,6 +86,7 @@ pub(super) async fn open(
         state: Mutex::new(state),
         transitions: tokio::sync::Mutex::new(()),
         changed: Arc::new(Notify::new()),
+        rewrite: Mutex::new(None),
         ended: CancellationToken::new(),
         input,
         adapter,
@@ -204,6 +205,7 @@ impl Shared {
         };
         let ear = Arc::new(Ear(Arc::downgrade(self)));
         let clock = Arc::clone(&host.env.clock);
+        *self.rewrite.lock().unwrap_or_else(PoisonError::into_inner) = flavor.rewrite();
         let runtime = Runtime::start(&*host.spawner, launch, clock, ear).await?;
         let mut state = self.lock();
         state.runtime = Some(runtime);
@@ -228,6 +230,9 @@ impl Shared {
         let meta = self.adapter.flavor.session_meta(&runtime.initialized());
         let opened = runtime.open(native, meta).await;
         self.lock().active = opened.as_ref().ok().cloned();
+        if opened.is_ok() {
+            self.adapter.flavor.opened(&runtime);
+        }
         opened
     }
 
@@ -275,7 +280,7 @@ impl Shared {
                 set => set?,
             }
         }
-        if let Some(mode) = flavor.mode_for_policy(policy) {
+        if let Some(mode) = flavor.mode_for_policy(policy, &runtime.modes()) {
             runtime.set_mode(mode).await?;
         }
         if policy.interaction_mode == ProviderInteractionMode::Plan

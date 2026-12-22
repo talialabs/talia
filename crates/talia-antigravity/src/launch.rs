@@ -1,0 +1,385 @@
+//! How `agy acp` is started: its private profile and its environment
+//! (`antigravityAuthSupport.ts`).
+
+use std::ffi::OsStr;
+use std::io::ErrorKind;
+use std::os::unix::fs::{DirBuilderExt, PermissionsExt, symlink};
+use std::path::{Path, PathBuf};
+
+use serde::Deserialize;
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use talia_acp::js::Object;
+use talia_claude::launch::expand_home;
+use talia_claude::settings::{Variable, set, var};
+use talia_claude_cli::executable::find_on_path;
+use talia_claude_cli::{Command, Env};
+use talia_prims::js::trim;
+
+/// Folder below the profile; `agy` joins it to `--gemini-dir`.
+const APP_DATA: &str = "antigravity-acp";
+
+const NOT_INSTALLED: &str = "Antigravity ACP runtime is not installed. Install it in this environment's provider settings or set a custom ACP executable path. The Antigravity app, IDE, and CLI are separate installations.";
+const NOT_THERE: &str = "The custom Antigravity executable is missing or not executable, or it is not the agy CLI.";
+
+/// Variables of this server that would change which account or profile is used.
+const REMOVED: [&str; 19] = [
+    "GEMINI_API_KEY",
+    "GOOGLE_API_KEY",
+    "GOOGLE_APPLICATION_CREDENTIALS",
+    "GOOGLE_CLOUD_PROJECT",
+    "GOOGLE_CLOUD_LOCATION",
+    "GOOGLE_CLOUD_QUOTA_PROJECT",
+    "GOOGLE_GENAI_USE_VERTEXAI",
+    "GCLOUD_PROJECT",
+    "CLOUDSDK_CORE_PROJECT",
+    "AGY_ACP_CCPA_PROJECT",
+    "AGY_ACP_ENABLE_OAUTH",
+    "GEMINI_HOME",
+    "AGY_ACP_FORCE_FILE_STORAGE",
+    "AGY_CLI_FORCE_FILE_TOKEN_STORAGE",
+    "AGY_CLI_DISABLE_AUTO_UPDATE",
+    "BROWSER",
+    "PYTHONUNBUFFERED",
+    "ELECTRON_RUN_AS_NODE",
+    "CHROME_CRASHPAD_PIPE_NAME",
+];
+
+#[derive(Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct Config {
+    binary_path: Option<String>,
+    auth_method: Option<String>,
+    api_key: Option<String>,
+    gcp_project: Option<String>,
+    gcp_location: Option<String>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Entry {
+    enabled: Option<bool>,
+    environment: Option<Vec<Variable>>,
+    config: Option<Config>,
+}
+
+/// One instance: its settings, environment and profile.
+#[derive(Clone)]
+pub struct Instance {
+    pub enabled: bool,
+    pub binary: String,
+    pub auth_method: String,
+    api_key: String,
+    gcp_project: String,
+    gcp_location: String,
+    env: Env,
+    home: PathBuf,
+    pub profile: PathBuf,
+}
+
+impl Instance {
+    pub fn read(
+        id: &str,
+        entry: &Value,
+        host: &Env,
+        home: &Path,
+        state_dir: &Path,
+    ) -> Result<Self, serde_json::Error> {
+        let entry = if entry.is_null() { Entry::default() } else { Entry::deserialize(entry)? };
+        let config = entry.config.unwrap_or_default();
+        let trimmed = |text: Option<String>| trim(text.as_deref().unwrap_or("")).to_owned();
+        let mut env = host.clone();
+        for variable in entry.environment.unwrap_or_default() {
+            match variable.value {
+                Some(value) => set(&mut env, &variable.name, value),
+                None => {
+                    env.remove(OsStr::new(&variable.name));
+                }
+            }
+        }
+        let home = var(&env, "HOME").filter(|home| !home.is_empty()).map_or(home.into(), PathBuf::from);
+        let key: String =
+            Sha256::digest(id.as_bytes()).iter().map(|byte| format!("{byte:02x}")).collect();
+        let method = trimmed(config.auth_method);
+        Ok(Self {
+            enabled: entry.enabled.unwrap_or(false),
+            binary: expand_home(&trimmed(config.binary_path), &home),
+            auth_method: if method.is_empty() { "oauth-personal".to_owned() } else { method },
+            api_key: trimmed(config.api_key),
+            gcp_project: trimmed(config.gcp_project),
+            gcp_location: trimmed(config.gcp_location),
+            env,
+            home,
+            profile: state_dir.join("providers/antigravity").join(key),
+        })
+    }
+
+    /// What the settings lack for their way to sign in.
+    pub fn issue(&self) -> Option<&'static str> {
+        let project = !self.gcp_project.is_empty() && !self.gcp_location.is_empty();
+        let key = !self.api_key.is_empty();
+        match self.auth_method.as_str() {
+            "oauth-business" if !project => Some(
+                "Gemini Enterprise needs a GCP project and location in the Antigravity provider settings.",
+            ),
+            "gemini-api-key" if !key => {
+                Some("Enter a Gemini API key in the Antigravity provider settings.")
+            }
+            "agent-platform" if !key && !project => Some(
+                "Agent Platform needs an API key, or a GCP project and location, in the Antigravity provider settings.",
+            ),
+            _ => None,
+        }
+    }
+
+    /// The program to run.
+    pub fn executable(&self) -> Result<PathBuf, &'static str> {
+        if self.binary.is_empty() {
+            return find_on_path("agy", &self.env).ok_or(NOT_INSTALLED);
+        }
+        let found = find_on_path(&self.binary, &self.env).ok_or(NOT_THERE)?;
+        let is_agy = |path: &Path| {
+            let name = path.file_name().and_then(OsStr::to_str).unwrap_or("").to_lowercase();
+            matches!(name.as_str(), "agy" | "antigravity")
+        };
+        let real = found.canonicalize();
+        let known = is_agy(&found) || real.is_ok_and(|real| is_agy(&real));
+        known.then_some(found).ok_or(NOT_THERE)
+    }
+
+    fn environment(&self, extra: &[(String, String)]) -> Env {
+        let mut env = self.env.clone();
+        for (name, value) in extra {
+            set(&mut env, name, value.as_str());
+        }
+        for name in REMOVED {
+            env.remove(OsStr::new(name));
+        }
+        match self.auth_method.as_str() {
+            "gemini-api-key" => set(&mut env, "GEMINI_API_KEY", self.api_key.as_str()),
+            "agent-platform" if !self.api_key.is_empty() => {
+                set(&mut env, "GOOGLE_API_KEY", self.api_key.as_str());
+            }
+            // Keeps the sign-in in the profile, not in the keyring all profiles share.
+            "oauth-personal" => {
+                if var(&env, "SSH_CONNECTION").is_none_or(str::is_empty) {
+                    set(&mut env, "SSH_CONNECTION", "127.0.0.1 0 127.0.0.1 0");
+                }
+                set(&mut env, "AGY_CLI_FORCE_FILE_TOKEN_STORAGE", "1");
+            }
+            _ => {}
+        }
+        if var(&env, "SSL_CERT_FILE").is_none()
+            && var(&env, "SSL_CERT_DIR").is_none()
+            && let Some(bundle) = certificates(&env)
+        {
+            set(&mut env, "SSL_CERT_FILE", bundle);
+        }
+        set(&mut env, "GEMINI_HOME", self.profile.display().to_string());
+        set(&mut env, "AGY_ACP_FORCE_FILE_STORAGE", "1");
+        set(&mut env, "AGY_CLI_DISABLE_AUTO_UPDATE", "true");
+        // No browser opens on the server's machine. Upstream's helper also
+        // prints the address, for its own sign-in.
+        set(&mut env, "BROWSER", "'/bin/sh' '-c' 'exit 0' '--' '%s'");
+        set(&mut env, "PYTHONUNBUFFERED", "1");
+        env
+    }
+
+    /// Prepares the profile and says how to start the agent. Reads and writes
+    /// files. `log`: the name of the agent's own log, in the profile.
+    pub fn command(
+        &self,
+        cwd: &Path,
+        extra: &[(String, String)],
+        log: Option<&str>,
+    ) -> Result<Command, String> {
+        if let Some(issue) = self.issue() {
+            return Err(issue.to_owned());
+        }
+        let program = self.executable()?;
+        self.prepare().map_err(|error| {
+            tracing::warn!(%error, "could not prepare Antigravity's profile");
+            "The Antigravity profile directory could not be created.".to_owned()
+        })?;
+        let mut args = vec![
+            "acp".to_owned(),
+            "--gemini-dir".to_owned(),
+            self.profile.display().to_string(),
+            "--app-data-dir".to_owned(),
+            APP_DATA.to_owned(),
+        ];
+        let logs = self.profile.join(APP_DATA).join("log");
+        if let Some(log) = log
+            && std::fs::create_dir_all(&logs).is_ok()
+        {
+            args.push("--log-file".to_owned());
+            args.push(logs.join(log).display().to_string());
+        }
+        Ok(Command {
+            program: program.display().to_string(),
+            args,
+            env: self.environment(extra),
+            cwd: Some(cwd.to_owned()),
+        })
+    }
+
+    /// `agy --version`
+    pub fn version_command(&self, program: &Path) -> Command {
+        Command {
+            program: program.display().to_string(),
+            args: vec!["--version".to_owned()],
+            env: self.environment(&[]),
+            cwd: None,
+        }
+    }
+
+    fn prepare(&self) -> std::io::Result<()> {
+        let data = self.profile.join(APP_DATA);
+        std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&data)?;
+        for directory in [&self.profile, &data] {
+            std::fs::set_permissions(directory, std::fs::Permissions::from_mode(0o700))?;
+        }
+        let mut settings = Object::new();
+        settings.insert("auth".to_owned(), json!({"type": self.auth_method}));
+        let mut gcp = Object::new();
+        for (key, value) in [("project", &self.gcp_project), ("location", &self.gcp_location)] {
+            if !value.is_empty() {
+                gcp.insert(key.to_owned(), json!(value));
+            }
+        }
+        if !gcp.is_empty() {
+            settings.insert("gcp".to_owned(), Value::Object(gcp));
+        }
+        let settings = talia_json::stringify(&Value::Object(settings));
+        std::fs::write(data.join("settings.json"), format!("{settings}\n"))?;
+        let user = self.home.join(".gemini");
+        let referenced = refer_to_skills(&self.profile, &user).unwrap_or_else(|error| {
+            tracing::warn!(%error, "Antigravity's profile does not refer to the user's skills");
+            false
+        });
+        for (name, is_skills) in LINKED {
+            let wanted = !(is_skills && referenced);
+            if let Err(error) = link(&self.profile, &user, name, wanted) {
+                tracing::warn!(name, %error, "Antigravity's profile does not link the user's file");
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The user's rules, MCP servers and skills, which the private profile shares.
+const LINKED: [(&str, bool); 6] = [
+    ("config/skills", true),
+    ("antigravity-cli/skills", true),
+    ("config/rules", false),
+    ("AGENTS.md", false),
+    ("GEMINI.md", false),
+    ("config/mcp_config.json", false),
+];
+
+fn is_link(path: &Path) -> bool {
+    path.symlink_metadata().is_ok_and(|info| info.file_type().is_symlink())
+}
+
+/// `linkAntigravityUserConfig` for one entry. What the profile has itself stays.
+fn link(profile: &Path, user: &Path, name: &str, wanted: bool) -> std::io::Result<()> {
+    let (link, target) = (profile.join(name), user.join(name));
+    let parent = link.parent().unwrap_or(profile);
+    if parent != profile && is_link(parent) {
+        return Ok(());
+    }
+    let present = link.read_link();
+    if !wanted || !target.exists() {
+        if present.is_ok_and(|present| present == target) {
+            std::fs::remove_file(&link)?;
+        }
+        return Ok(());
+    }
+    if present.is_ok() {
+        return Ok(());
+    }
+    // The agent leaves an empty file or folder where it found nothing.
+    match link.symlink_metadata() {
+        Ok(info) if info.is_file() && info.len() == 0 => std::fs::remove_file(&link)?,
+        Ok(info) if info.is_dir() => match std::fs::remove_dir(&link) {
+            Err(error) if error.kind() == ErrorKind::DirectoryNotEmpty => return Ok(()),
+            removed => removed?,
+        },
+        Ok(_) => return Ok(()),
+        Err(_) => {}
+    }
+    std::fs::create_dir_all(parent)?;
+    symlink(target, link)
+}
+
+/// `syncAntigravityUserSkillsConfig`: names the user's skill folders in the
+/// profile's `skills.json`. A linked folder would give each skill a long path,
+/// which counts against the agent's budget. `false`: the file is the user's.
+fn refer_to_skills(profile: &Path, user: &Path) -> std::io::Result<bool> {
+    let file = profile.join("config/skills.json");
+    let parent = profile.join("config");
+    if is_link(&parent) {
+        return Ok(false);
+    }
+    let folders = [user.join("config/skills"), user.join("antigravity-cli/skills")];
+    let own = user.join("config/skills.json");
+    let path = |path: &PathBuf| json!({"path": path.display().to_string()});
+    let entries: Vec<Value> = folders.iter().filter(|folder| folder.is_dir()).map(path).collect();
+    let mut wanted = Object::new();
+    if own.is_file() {
+        wanted.insert("inherits".to_owned(), json!([path(&own)]));
+    }
+    if !entries.is_empty() {
+        wanted.insert("entries".to_owned(), json!(entries));
+    }
+    if is_link(&file) {
+        if file.read_link()? != own {
+            return Ok(false);
+        }
+        std::fs::remove_file(&file)?;
+    }
+    let present = match std::fs::read_to_string(&file) {
+        Ok(text) => text,
+        Err(error) if error.kind() == ErrorKind::NotFound => String::new(),
+        Err(error) => return Err(error),
+    };
+    let text = format!("{}\n", talia_json::stringify(&Value::Object(wanted.clone())));
+    let known: Vec<Value> = folders.iter().chain([&own]).map(path).collect();
+    // Only a list of the user's own places was written by this function.
+    let is_ours = |text: &str| {
+        let Ok(Value::Object(list)) = serde_json::from_str::<Value>(text) else {
+            return false;
+        };
+        let places = |value: &Value| {
+            value.as_array().is_some_and(|list| list.iter().all(|place| known.contains(place)))
+        };
+        !list.is_empty()
+            && list.iter().all(|(key, value)| matches!(key.as_str(), "inherits" | "entries") && places(value))
+    };
+    if !present.is_empty() && present != text && !is_ours(&present) {
+        return Ok(false);
+    }
+    if wanted.is_empty() {
+        if !present.is_empty() {
+            std::fs::remove_file(&file)?;
+        }
+    } else if present != text {
+        std::fs::create_dir_all(&parent)?;
+        let next = parent.join(".skills.json.next");
+        std::fs::write(&next, text)?;
+        std::fs::rename(next, file)?;
+    }
+    Ok(true)
+}
+
+fn certificates(env: &Env) -> Option<String> {
+    let places = [
+        var(env, "NIX_SSL_CERT_FILE").unwrap_or(""),
+        "/etc/ssl/certs/ca-bundle.crt",
+        "/etc/ssl/certs/ca-certificates.crt",
+        "/etc/pki/tls/certs/ca-bundle.crt",
+        "/etc/ssl/cert.pem",
+    ];
+    let found = places.iter().find(|path| path.starts_with('/') && Path::new(path).exists());
+    found.map(|path| (*path).to_owned())
+}

@@ -195,7 +195,7 @@ impl Shared {
     }
 
     /// A request of the agent.
-    pub(super) fn asked(&self, runtime: &Arc<Runtime>, id: Value, method: &str, params: Object) {
+    pub(super) fn asked(self: &Arc<Self>, runtime: &Arc<Runtime>, id: Value, method: &str, params: Object) {
         match method {
             "session/request_permission" => self.permission(runtime, id, &params),
             "elicitation/create" | "session/elicitation" => self.elicitation(runtime, id, &params),
@@ -207,7 +207,8 @@ impl Shared {
         }
     }
 
-    fn read_file(&self, runtime: &Arc<Runtime>, id: Value, params: Object) {
+    fn read_file(self: &Arc<Self>, runtime: &Arc<Runtime>, id: Value, params: Object) {
+        let shared = Arc::clone(self);
         let flavor = Arc::clone(&self.adapter.flavor);
         let runtime = Arc::clone(runtime);
         let policy = self.lock().policy.clone();
@@ -217,6 +218,12 @@ impl Shared {
                 Err(AcpError::request(METHOD_NOT_FOUND, text))
             };
             let answer = flavor.read_file(&params, &policy).unwrap_or_else(refused);
+            let path = text_of(&params, "path").unwrap_or("");
+            let served = answer.is_ok();
+            let report = shared.rewritten(|rewrite| rewrite.read(path, served)).flatten();
+            if let Some(report) = report {
+                shared.receive(&runtime, &report);
+            }
             runtime.respond(id, answer);
         });
     }

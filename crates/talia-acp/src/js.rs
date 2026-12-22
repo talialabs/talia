@@ -5,13 +5,16 @@ use talia_prims::js::{slice, trim, utf16_len};
 
 pub type Object = Map<String, Value>;
 
+#[macro_export]
 macro_rules! regex {
     ($name:ident, $pattern:expr) => {
-        static $name: std::sync::LazyLock<regex::Regex> =
-            std::sync::LazyLock::new(|| regex::Regex::new($pattern).expect("a constant pattern"));
+        static $name: std::sync::LazyLock<$crate::js::Regex> = std::sync::LazyLock::new(|| {
+            $crate::js::Regex::new($pattern).expect("a constant pattern")
+        });
     };
 }
-pub(crate) use regex;
+pub use crate::regex;
+pub use ::regex::Regex;
 
 /// The object `value` is, if it is one.
 #[must_use]
