@@ -31,7 +31,9 @@ impl Main {
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             return;
         };
-        if text.is_empty() && self.pictures().is_empty() {
+        let attached = !self.pictures().is_empty() || !self.files().is_empty();
+        // A message waits until the server has its files.
+        if text.is_empty() && !attached || !self.files_ready() {
             return;
         }
         if self.new_draft().is_some() {
@@ -49,7 +51,7 @@ impl Main {
             .map(|approval| (approval.request.clone(), approval.waiting.reply))
             .collect();
         if let Some((request, Reply::LiveFeedback)) = waiting.first()
-            && self.pictures().is_empty()
+            && !attached
         {
             let request = request.clone();
             self.decide_with(&request, Decision::Decline, Some(text));
@@ -65,6 +67,7 @@ impl Main {
             text,
             queue,
             pictures: self.field.take(&thread),
+            files: self.take_files(&thread),
             model,
             access,
         };

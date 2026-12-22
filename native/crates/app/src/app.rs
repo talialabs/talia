@@ -42,6 +42,8 @@ use crate::thread::SCROLL;
 
 /// The one timer of the window.
 const TIME: WakeKey = WakeKey::new(1);
+/// When the server is next to hear that the open thread is looked at.
+const VISIT: WakeKey = WakeKey::new(2);
 /// How long a chosen answer is shown before the next question, as in the web app.
 const ADVANCE_AFTER: Millis = 200;
 
@@ -237,7 +239,7 @@ impl App {
             clipboard: crate::clipboard::picture,
             downloads: None,
             looks: [Look::new(false), Look::new(true)],
-            dark: None,
+            dark: store.appearance().dark(),
             nowhere: TextEdit::new(""),
             no_diff: rune_kit::diff::DiffState::default(),
             now: clock(),
@@ -390,6 +392,11 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         main.advance();
         changed = true;
     }
+    if let Some(main) = app.main_mut()
+        && let Some(due) = main.visit(now)
+    {
+        tx.wake_at_unix_key(VISIT, due);
+    }
     changed |= app.next_change().is_some_and(|due| due <= now);
     if changed {
         app.now = now;
@@ -489,6 +496,7 @@ impl Main {
         {
             let first = first.id.clone();
             self.open_thread(&first);
+            crate::composer::focus(tx);
         }
     }
 
@@ -496,6 +504,7 @@ impl Main {
     pub fn show_at_once(&mut self, view: View) {
         self.view = view;
         self.forget_started();
+        self.launch_again();
         self.settle_requests();
         self.load_pictures();
         self.refold();
@@ -520,12 +529,13 @@ impl Main {
             } => {
                 self.notice = Some(format!("Not sent. {reason}"));
                 self.field.give_back(&thread, message.pictures);
+                self.give_files_back(&thread, message.files);
                 self.put_back(&thread, message.text);
             }
             Event::Failed { reason } => self.notice = Some(reason),
             Event::Answered { number, answer } => self.answered(number, answer),
             Event::Streamed { number, news } => self.streamed(number, news),
-            Event::Fetched { number, bytes } => self.fetched(number, bytes),
+            Event::Fetched { number, file } => self.fetched(number, file),
             Event::NotAnswered {
                 thread,
                 request,

@@ -146,8 +146,21 @@ impl Worker {
                 Ok(())
             }
             Action::RetryNow => Ok(()),
-            Action::Fetch { number, path } => {
-                self.get(number, path);
+            Action::Fetch {
+                number,
+                source,
+                decode,
+            } => {
+                self.get(number, source, decode);
+                Ok(())
+            }
+            Action::Upload {
+                number,
+                path,
+                mime,
+                bytes,
+            } => {
+                self.put(number, path, mime, bytes);
                 Ok(())
             }
             Action::Call { number, call } => {
