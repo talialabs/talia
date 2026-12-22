@@ -827,6 +827,7 @@ impl World {
             settings: Want::absent(),
             session_events: Want::ready(Arc::clone(&session_events) as _),
             mcp: Want::ready(Arc::clone(&credentials) as _),
+            command_output: Want::absent(),
         });
         Self {
             clock,
