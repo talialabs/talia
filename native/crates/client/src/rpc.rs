@@ -1,0 +1,241 @@
+//! One socket's conversation, as upstream's `rpc/session.ts` holds it: what goes out for a request,
+//! and what an incoming frame means. No I/O and no clock.
+
+use std::collections::HashMap;
+
+use serde::Deserialize;
+use serde_json::value::RawValue;
+use serde_json::{Value, json};
+
+/// Named in the server's list of signed-in devices, which reads the system from it.
+pub(crate) const AGENT: &str = if cfg!(target_os = "macos") {
+    "talia-desktop (Macintosh)"
+} else {
+    "talia-desktop (Linux)"
+};
+
+/// The most chunks one `Ack` may stand for (`DEFAULT_SOCKET_ACK_WINDOW`).
+const LARGEST_WINDOW: u32 = 4;
+/// Every part of a frame but the last starts with it.
+const PART: char = '\u{1e}';
+
+pub type RequestId = u64;
+
+/// `/ws` with what this client can do. The session goes into a header.
+pub(crate) fn socket_url(origin: &str) -> String {
+    let origin = origin.replacen("http", "ws", 1);
+    let protocol = crate::http::PROTOCOL;
+    format!("{origin}/ws?orchestrationProtocol={protocol}&frameParts=1&ackWindow={LARGEST_WINDOW}")
+}
+
+pub enum Message {
+    /// Items of a stream.
+    Chunk(RequestId, Vec<Box<RawValue>>),
+    /// The answer to a call, or the end of a stream.
+    Exit(RequestId, Result<(), Refusal>),
+    /// The server gave up on the whole socket.
+    Defect(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Refusal {
+    /// `_tag` of the contract's error, or empty for a defect.
+    pub tag: String,
+    pub text: String,
+}
+
+/// What came in, and the `Ack` to send for it.
+#[derive(Default)]
+pub struct Received {
+    pub message: Option<Message>,
+    pub reply: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct Envelope {
+    #[serde(rename = "_tag")]
+    tag: String,
+    /// The server writes an id back as it came, a number or its text.
+    #[serde(default, rename = "requestId")]
+    request: Value,
+    #[serde(default)]
+    values: Vec<Box<RawValue>>,
+    #[serde(default)]
+    exit: Option<Exit>,
+    #[serde(default)]
+    defect: Value,
+}
+
+#[derive(Deserialize)]
+struct Exit {
+    #[serde(rename = "_tag")]
+    tag: String,
+    #[serde(default)]
+    cause: Vec<Value>,
+}
+
+pub struct Conversation {
+    next: RequestId,
+    window: u32,
+    /// Open streams: chunks since the last `Ack`.
+    streams: HashMap<RequestId, u32>,
+    parts: String,
+}
+
+impl Conversation {
+    /// `window` is what the server says it can do (`wsAckWindow`).
+    #[must_use]
+    pub fn new(window: Option<u32>) -> Self {
+        Self {
+            next: 0,
+            window: window.unwrap_or(1).clamp(1, LARGEST_WINDOW),
+            streams: HashMap::new(),
+            parts: String::new(),
+        }
+    }
+
+    pub fn request(&mut self, method: &str, payload: &Value) -> (RequestId, String) {
+        let id = self.next;
+        self.next += 1;
+        self.streams.insert(id, 0);
+        let text = talia_json::stringify(&json!({
+            "_tag": "Request", "id": id.to_string(), "tag": method, "payload": payload,
+            "headers": [],
+        }));
+        (id, text)
+    }
+
+    /// Ends a stream. Chunks that were under way are dropped by [`Self::receive`].
+    pub fn interrupt(&mut self, id: RequestId) -> Option<String> {
+        self.streams.remove(&id)?;
+        Some(talia_json::stringify(&json!({
+            "_tag": "Interrupt", "requestId": id.to_string(), "interruptors": [],
+        })))
+    }
+
+    #[must_use]
+    pub fn ping() -> String {
+        r#"{"_tag":"Ping"}"#.to_owned()
+    }
+
+    /// # Errors
+    /// When the frame is not one of the protocol: the socket is of no more use.
+    pub fn receive(&mut self, frame: &str) -> Result<Received, String> {
+        if let Some(part) = frame.strip_prefix(PART) {
+            self.parts.push_str(part);
+            return Ok(Received::default());
+        }
+        if self.parts.is_empty() {
+            return self.whole(frame);
+        }
+        let mut whole = std::mem::take(&mut self.parts);
+        whole.push_str(frame);
+        self.whole(&whole)
+    }
+
+    fn whole(&mut self, text: &str) -> Result<Received, String> {
+        let envelope: Envelope = serde_json::from_str(text).map_err(|error| error.to_string())?;
+        let id = match &envelope.request {
+            Value::String(id) => id.parse().ok(),
+            Value::Number(id) => id.as_u64(),
+            _ => None,
+        };
+        let mut received = Received::default();
+        match (envelope.tag.as_str(), id) {
+            ("Chunk", Some(id)) => {
+                let Some(chunks) = self.streams.get_mut(&id) else {
+                    return Ok(received);
+                };
+                *chunks += 1;
+                if *chunks >= self.window {
+                    *chunks = 0;
+                    received.reply = Some(talia_json::stringify(
+                        &json!({"_tag": "Ack", "requestId": id.to_string()}),
+                    ));
+                }
+                received.message = Some(Message::Chunk(id, envelope.values));
+            }
+            ("Exit", Some(id)) => {
+                if self.streams.remove(&id).is_some() {
+                    let exit = envelope.exit.ok_or("an Exit without an exit")?;
+                    received.message = Some(Message::Exit(id, answer(&exit)));
+                }
+            }
+            ("Defect", _) => {
+                received.message = Some(Message::Defect(said(&envelope.defect)));
+            }
+            _ => {}
+        }
+        Ok(received)
+    }
+}
+
+fn said(value: &Value) -> String {
+    let text = value.as_str().or_else(|| value["message"].as_str());
+    text.map_or_else(|| talia_json::stringify(value), str::to_owned)
+}
+
+fn answer(exit: &Exit) -> Result<(), Refusal> {
+    if exit.tag == "Success" {
+        return Ok(());
+    }
+    let error = exit.cause.iter().find_map(|cause| cause.get("error"));
+    let defect = exit.cause.iter().find_map(|cause| cause.get("defect"));
+    Err(match (error, defect) {
+        (Some(error), _) => Refusal {
+            tag: error["_tag"].as_str().unwrap_or_default().to_owned(),
+            text: said(error),
+        },
+        (None, Some(defect)) => Refusal {
+            tag: String::new(),
+            text: said(defect),
+        },
+        (None, None) => Refusal {
+            tag: String::new(),
+            text: "The server interrupted the request.".to_owned(),
+        },
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn reply(conversation: &mut Conversation, frame: &str) -> Option<String> {
+        conversation.receive(frame).unwrap().reply
+    }
+
+    #[test]
+    fn a_window_of_chunks_gets_one_ack_and_a_closed_stream_none() {
+        let mut conversation = Conversation::new(Some(9));
+        let (id, text) = conversation.request("orchestration.subscribeShell", &json!({}));
+        assert_eq!(
+            text,
+            r#"{"_tag":"Request","id":"0","tag":"orchestration.subscribeShell","payload":{},"headers":[]}"#
+        );
+        let chunk = r#"{"_tag":"Chunk","requestId":"0","values":[{"kind":"x"}]}"#;
+        for _ in 0..3 {
+            assert_eq!(reply(&mut conversation, chunk), None);
+        }
+        let ack = r#"{"_tag":"Ack","requestId":"0"}"#;
+        assert_eq!(reply(&mut conversation, chunk).as_deref(), Some(ack));
+
+        assert!(conversation.interrupt(id).is_some());
+        assert!(conversation.receive(chunk).unwrap().message.is_none());
+    }
+
+    #[test]
+    fn a_frame_in_parts_is_joined() {
+        let mut conversation = Conversation::new(None);
+        conversation.request("orchestration.dispatchCommand", &json!({}));
+        let first = "\u{1e}{\"_tag\":\"Exit\",\"requestId\":0,\"exit\":";
+        assert!(conversation.receive(first).unwrap().message.is_none());
+        let rest =
+            r#"{"_tag":"Failure","cause":[{"_tag":"Fail","error":{"_tag":"E","message":"no"}}]}}"#;
+        let received = conversation.receive(rest).unwrap();
+        let Some(Message::Exit(0, Err(refusal))) = received.message else {
+            panic!("not an exit");
+        };
+        assert_eq!((refusal.tag.as_str(), refusal.text.as_str()), ("E", "no"));
+    }
+}

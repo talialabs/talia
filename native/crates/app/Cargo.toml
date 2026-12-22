@@ -1,0 +1,33 @@
+[package]
+name = "talia-native"
+version = "0.0.0"
+description = "The native desktop app of talia, on Rune"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "talia-native"
+path = "src/main.rs"
+
+[features]
+default = ["tooling"]
+# Scenes, pictures and scripts without a window (`--snap`, `--list-scenes`, `--script`). A release
+# build leaves them out with `--no-default-features`.
+tooling = ["rune/devtools", "rune/tooling"]
+
+[dependencies]
+anyhow.workspace = true
+rune.workspace = true
+rune-kit.workspace = true
+talia-native-client = { path = "../client" }
+tokio.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

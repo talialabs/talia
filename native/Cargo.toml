@@ -1,0 +1,84 @@
+# The native desktop client. A workspace of its own, with its own lockfile and target folder, so that
+# no check of the server ever compiles Rune. Cargo has to be run from inside this folder.
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+repository = "https://github.com/talialabs/talia"
+homepage = "https://talialabs.dev"
+
+[workspace.dependencies]
+anyhow = "1.0.105"
+futures-util = { version = "0.3.34", default-features = false, features = ["std", "sink"] }
+getrandom = "0.4.4"
+http-body-util = "0.1.5"
+hyper = { version = "1.13.1", features = ["client", "http1"] }
+hyper-util = { version = "0.1.21", features = ["tokio"] }
+jiff = "1.1.0"
+# Rune is a pre-release and changes its interface without notice: all of its crates are pinned to one
+# commit. No default features: they add media players, spelling dictionaries and image formats that
+# this app does not use, and each of them is compiled.
+rune = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", default-features = false, features = [
+    "accessibility",
+    "aat",
+    "autohint",
+    "cpu-boot",
+    "css-grid",
+    "desktop-shell",
+    "embedded-fonts",
+    "icons",
+    "layer-effects",
+    "macos-standard-menus",
+    "metal-backend",
+    "partial-damage",
+    "png",
+    "retained-paint",
+    "svg",
+    "text-edit",
+    "text-full",
+    "tt-hinting",
+    "uber-shaders",
+    "virtual-list",
+    "x11",
+] }
+rune-kit = { package = "rune-kit-core", git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", features = ["markdown", "syntax"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = { version = "1.0.157", features = ["preserve_order", "float_roundtrip", "raw_value"] }
+talia-contracts-rpc = { path = "../crates/talia-contracts-rpc" }
+talia-json = { path = "../crates/talia-json" }
+tempfile = "3.27.0"
+thiserror = "2.0.21"
+tokio = { version = "1.54.1", features = ["fs", "io-util", "macros", "net", "process", "rt-multi-thread", "sync", "time"] }
+tokio-tungstenite = "0.29.0"
+url = "2.5.9"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"
+unwrap_used = "warn"
+
+[profile.dev]
+debug = false
+
+[profile.dev.package."*"]
+debug = false
+
+# Only the two crates here are compiled again and again.
+[profile.dev.package.talia-native-client]
+incremental = true
+
+[profile.dev.package.talia-native]
+incremental = true
+
+[profile.release]
+debug = false
+strip = "symbols"
