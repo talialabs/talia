@@ -8,20 +8,24 @@
 //! - [`requests`] are approvals and questions; [`output`] is what a command or a tool printed.
 //! - [`client`] runs all of that on a thread of its own and publishes the newest [`View`]s.
 
+pub mod catalog;
 pub mod client;
 pub mod commands;
 pub mod connection;
 pub mod http;
+pub mod model_names;
 pub mod output;
 pub mod pairing;
 pub mod requests;
 pub mod rpc;
+pub mod send;
 pub mod shell;
 pub mod store;
 mod term;
 pub mod thread;
 pub mod time;
 pub mod timeline;
+pub mod titles;
 pub mod vcs;
 pub mod wire;
 

@@ -297,6 +297,11 @@ impl Events {
         self.reports_model(thread, model);
     }
 
+    /// Codex forgot turns of a thread, and counts from there.
+    pub fn reverted(&mut self, thread: &str) {
+        self.usage.remove(thread);
+    }
+
     /// The model a finished turn ran on, if Codex said so.
     fn executed_model(&mut self, thread: &str, turn: &str) -> Option<String> {
         if let Some(model) = self.rerouted_turns.remove(turn) {

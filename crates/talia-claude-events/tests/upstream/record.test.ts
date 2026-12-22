@@ -151,12 +151,14 @@ const record = Effect.fn("record")(function* (
   let opened: Array<unknown> = [];
   let closed: Array<number> = [];
   const offers: Array<any> = [];
+  let stopHook: any;
   const fake = yield* makeFakeClaudeQueryRunner({
     sessionId: session,
     manual: true,
     onOpen: (input) =>
       Effect.sync(() => {
         const options = input.options;
+        stopHook = options.hooks?.Stop?.[0]?.hooks?.[0];
         opened.push({
           nativeThreadId: options.resume ?? options.sessionId,
           resumed: options.resume !== undefined,
@@ -324,6 +326,9 @@ const record = Effect.fn("record")(function* (
           promptUuid: fake.controller.offers()[offered]!.uuid,
         },
       };
+    } else if ("stop" in step) {
+      const input = { hook_event_name: "Stop", session_id: session, stop_hook_active: false, session_crons: step.stop };
+      yield* Effect.promise(() => stopHook(input, undefined, { signal: new AbortController().signal }));
     } else if ("permission" in step) {
       yield* fake.controller.requestToolPermission(step.permission).pipe(Effect.forkScoped);
     } else if ("exit" in step) {

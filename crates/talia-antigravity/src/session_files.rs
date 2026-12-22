@@ -11,6 +11,8 @@ use serde_json::Value;
 use talia_acp::regex;
 use talia_prims::js::trim;
 
+use crate::records::managed;
+
 /// The longest record of a session's folders that is read.
 const MAX_METADATA: i64 = 1024 * 1024;
 
@@ -41,29 +43,11 @@ pub fn belongs_to_other_workspace(profile: &Path, session: &str, cwd: &str) -> b
     !folders.iter().any(|folder| key(folder) == wanted)
 }
 
-/// A file below `root` that is reached through no link.
-fn managed_file(root: &Path, parts: [&str; 3]) -> Option<PathBuf> {
-    let mut path = root.to_owned();
-    for (index, part) in parts.iter().enumerate() {
-        path.push(part);
-        let kind = std::fs::symlink_metadata(&path).ok()?;
-        let wanted = if index + 1 == parts.len() {
-            kind.is_file()
-        } else {
-            kind.is_dir()
-        };
-        if !wanted {
-            return None;
-        }
-    }
-    (std::fs::canonicalize(&path).ok()? == path).then_some(path)
-}
-
 /// The folders in the session's database, when it has any that can be read.
 fn recorded(profile: &Path, session: &str) -> Option<Vec<PathBuf>> {
     let root = std::fs::canonicalize(profile).ok()?;
     let name = format!("{session}.db");
-    let file = managed_file(&root, ["antigravity-acp", "conversations", &name])?;
+    let (file, _) = managed(&root, &["antigravity-acp", "conversations", &name], true)?;
     let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
     let database = Connection::open_with_flags(file, flags).ok()?;
     database.busy_timeout(Duration::from_millis(100)).ok()?;

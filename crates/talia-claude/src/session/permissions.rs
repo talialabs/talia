@@ -18,10 +18,12 @@ use tokio_util::sync::CancellationToken;
 use super::{Shared, State, record};
 use crate::adapter::{DRIVER, driver, protocol};
 use crate::approvals;
+use crate::elicitation;
 use crate::policy::never_asks;
 
 const QUESTION: &str = "AskUserQuestion";
 const PLAN: &str = "ExitPlanMode";
+const ELICITATION: &str = "mcp-elicitation";
 
 /// A question somebody has to answer.
 pub(super) enum Pending {
@@ -249,6 +251,80 @@ impl Shared {
         answered
     }
 
+    /// `onElicitation`: an MCP server asks the person something.
+    async fn elicitation(
+        self: &Arc<Self>,
+        request: &ElicitationRequest,
+        request_id: &str,
+        cancel: &CancellationToken,
+    ) -> Result<ElicitationResult, AdapterError> {
+        let answer = |action| ElicitationResult {
+            action,
+            content: None,
+        };
+        if cancel.is_cancelled() {
+            return Ok(answer(ElicitationAction::Cancel));
+        }
+        let accepted = elicitation::acceptance(request);
+        let offered = elicitation::offers_session(request);
+        let grant = (request.server_name.clone(), request.message.clone());
+        let (running, granted) = {
+            let state = self.lock();
+            (
+                state.events.active_turn().is_some(),
+                state.allowed_servers.contains(&grant),
+            )
+        };
+        let (Some(content), true) = (accepted, running) else {
+            // No card was shown, so nobody chose: `decline` would be a
+            // person's no, `cancel` says it may be asked another way.
+            tracing::warn!(
+                server = %request.server_name,
+                mode = request.mode.as_deref(),
+                running,
+                "Cancelled an MCP elicitation the approval card cannot answer"
+            );
+            return Ok(answer(ElicitationAction::Cancel));
+        };
+        let accept = || ElicitationResult {
+            action: ElicitationAction::Accept,
+            content: Some(content.clone()),
+        };
+        if offered && granted {
+            return Ok(accept());
+        }
+        // Claude waits for this answer, so what was held for the echo of the
+        // prompt has to show now.
+        if self.lock().events.holds_output() {
+            self.update(|state, now| state.events.release_held(now));
+        }
+        let (send, receive) = oneshot::channel();
+        let ask = Ask::Approval {
+            kind: ELICITATION,
+            prompt: request.message.clone(),
+            presentation: elicitation::presentation(request, offered),
+        };
+        let native = format!("{ELICITATION}:{request_id}");
+        let card = self.show(&native, ask, |_| Pending::Approval {
+            kind: ELICITATION,
+            answer: send,
+        })?;
+        let decision = self.wait(card, receive, cancel).await;
+        Ok(match decision.map(|(decision, _)| decision) {
+            Some(ProviderApprovalDecision::AcceptForSession) => {
+                // Nobody checks the decision against the card, so it is here.
+                if offered {
+                    self.lock().allowed_servers.insert(grant);
+                }
+                accept()
+            }
+            Some(ProviderApprovalDecision::Accept) => accept(),
+            // Never nothing: the server would be left waiting.
+            Some(ProviderApprovalDecision::Cancel) | None => answer(ElicitationAction::Cancel),
+            Some(_) => answer(ElicitationAction::Decline),
+        })
+    }
+
     /// `respondToRuntimeRequest`.
     pub(super) fn respond(&self, input: RequestResponse) -> Result<(), AdapterError> {
         let failed = |detail: String| AdapterError::RespondToRequest {
@@ -401,7 +477,7 @@ fn card(
         "completedAt": null,
     }))?;
     let mut capability = json!({ "type": "live", "providerSessionId": session });
-    if matches!(ask, Ask::Approval { .. }) {
+    if matches!(ask, Ask::Approval { kind, .. } if kind != ELICITATION) {
         capability["supportsFeedback"] = true.into();
     }
     let request = record(json!({
@@ -469,13 +545,26 @@ fn item_event(item: TurnItem) -> AdapterEvent {
 impl Card {
     /// Closes the card: nobody waits for an answer.
     fn cancel(self, state: &State, now: Timestamp) {
+        let asks_for_a_server = matches!(
+            &self.item,
+            TurnItem::ApprovalRequest(item) if json!(item.request_kind) == ELICITATION
+        );
         if let Ok(card) = self.cancelled(now) {
-            state.emit(AdapterEvent::RuntimeRequestUpdated {
+            let request = AdapterEvent::RuntimeRequestUpdated {
                 thread: None,
                 request: Box::new(card.request),
-            });
-            state.emit(AdapterEvent::NodeUpdated(Box::new(card.node)));
-            state.emit(item_event(card.item));
+            };
+            let node = AdapterEvent::NodeUpdated(Box::new(card.node));
+            let item = item_event(card.item);
+            // Upstream closes the card of a server's question in another order.
+            let events = if asks_for_a_server {
+                [node, item, request]
+            } else {
+                [request, node, item]
+            };
+            for event in events {
+                state.emit(event);
+            }
         }
     }
 
@@ -549,34 +638,37 @@ impl UserDialogHandler for Handler {
     }
 }
 
-/// Forms of MCP servers are not shown yet. `cancel` says that nobody chose;
-/// `decline` would be a person's no.
 #[async_trait]
 impl ElicitationHandler for Handler {
     async fn elicit(
         &self,
         request: ElicitationRequest,
-        _request_id: String,
-        _cancel: CancellationToken,
+        request_id: String,
+        cancel: CancellationToken,
     ) -> Result<Option<ElicitationResult>, HandlerError> {
-        tracing::warn!(server = %request.server_name, "Cancelled a form of an MCP server");
-        Ok(Some(ElicitationResult {
-            action: ElicitationAction::Cancel,
-            content: None,
-        }))
+        let session = self.session()?;
+        let result = session.elicitation(&request, &request_id, &cancel).await;
+        result.map(Some).map_err(failed)
     }
 }
 
-/// The `Stop` hook. Upstream ends the turn there when a goal is active and work
-/// of its own will wake the thread; talia has no such work yet.
+/// The `Stop` hook. It lists the jobs Claude has scheduled, which no other line
+/// does. Upstream also ends the turn there when a goal is active and work of its
+/// own will wake the thread; talia has no such work yet.
 #[async_trait]
 impl HookCallback for Handler {
     async fn call(
         &self,
-        _input: HookInput,
+        input: HookInput,
         _tool_use_id: Option<String>,
         _cancel: CancellationToken,
     ) -> Result<Option<Value>, HandlerError> {
+        if input.event() == "Stop"
+            && let Some(crons) = input.session_crons()
+            && let Some(shared) = self.0.upgrade()
+        {
+            shared.lock().events.session_crons(crons);
+        }
         Ok(Some(json!({})))
     }
 }

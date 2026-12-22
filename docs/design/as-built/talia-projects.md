@@ -64,7 +64,10 @@ server asks about them.
   (`remove_staging` in `clones/staging.rs`). So the files appear at the end, a
   clone fails if the destination got files meanwhile, a hook that writes
   absolute paths sees the staging path, and a killed server leaves the folder
-  until the next clone there.
+  until the next clone there. A move never replaces a file (`renameat2`
+  `NOREPLACE`; where a file system has none, a look first). A killed server
+  also leaves a git that waits on the network running until it gives up
+  (`talia-server/tests/it/clone_killed.rs`).
 
 ## What others have to do
 
