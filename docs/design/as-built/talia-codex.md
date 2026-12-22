@@ -64,8 +64,8 @@ It differs from upstream where upstream removes something real or could:
 
 An account signed in from the provider settings (`setupMode: "managed"`, what
 "add account" in the web app makes) is refused with a sentence. Its login is with
-T3 Code's server, and `codex` would run with the user's own instead. It comes
-with signing in.
+T3 Code's server, and `codex` would run with the user's own instead. All other
+accounts sign in through `talia-sign-ins`; this kind is still missing there.
 
 Codex lets one app-server write to a thread, for as long as it is loaded there
 (`thread-writer-locks`, which the homes share). So the first account lets go of a
@@ -110,8 +110,7 @@ Codex (`archive`) is missing; they are only unloaded.
   as messages only. The old `execCommandApproval` and `applyPatchApproval`
   requests are answered with "method not found".
 - Usage limits and version advice in the provider list, the skills of one folder, the configured defaults
-  of service tier and Cyber Access, signing in and installing (`canInstall` and
-  `canAuthenticate` are false).
+  of service tier and Cyber Access, installing (`canInstall` is false).
 - A second try for a turn refused because Codex is overloaded, or because the
   thread is just closing. Reading the config again after servers were removed.
   Giving the context back after a compaction by Codex before 0.171. MCP apps.
