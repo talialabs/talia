@@ -238,11 +238,11 @@ impl PullRequestCreation for BranchLookup {
             .await;
         for selector in super::selectors(&context, None) {
             if gitlab {
-                // A base is filtered after the host's limit.
-                let limit = if base.is_some() { 20 } else { 1 };
+                // A whole page: GitLab lists a branch's name in every fork, and
+                // the head and the base are told apart here.
                 let listed = self
                     .glab
-                    .merge_requests(cwd, &selector, Wanted::Open, limit)
+                    .merge_requests(cwd, &selector, Wanted::Open, PAGE)
                     .await
                     .map_err(|error| of_gitlab(OPERATION, Some(&selector), error))?;
                 let found = listed.into_iter().find(|pr| {

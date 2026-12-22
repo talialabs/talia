@@ -6,16 +6,20 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
+use talia_app::Want;
 use talia_kernel::{Cause, SignInStore};
 use talia_prims::Clock;
 use talia_prims::clock::Sleep;
-use talia_pull_requests::SignIn;
 use talia_pull_requests::github::{
-    AppConfig, Context, GhProcess, GitHub, GitHubConfig, HostSettings, RestRequest,
+    AppConfig, Context, GhProcess, GitHub, GitHubConfig, HostSettings, Method, RestRequest,
 };
+use talia_pull_requests::{Listing, SignIn};
+use talia_shell::ProjectShells;
 use tokio::sync::Semaphore;
 
+use crate::branch::git_driver;
 use crate::fake::{Answer, Fake};
+use crate::list::{Projects, project};
 
 /// The settings' sign-ins, held in memory.
 #[derive(Default)]
@@ -225,5 +229,71 @@ async fn signing_in_answers_as_upstream_does() -> anyhow::Result<()> {
     let session: Value = serde_json::from_str(saved["github.com"].as_str().unwrap())?;
     assert_eq!(session["accessToken"], "app-access");
     assert_eq!(session["refreshToken"], "app-refresh");
+    Ok(())
+}
+
+/// A write another server's client asks for as one account goes out as that
+/// account: the app's only where it is known to reach the repository, and
+/// never handed on to the other login when GitHub refuses it.
+#[tokio::test]
+async fn a_checked_write_is_sent_as_the_account_it_was_checked_as() -> anyhow::Result<()> {
+    let everywhere = json!([{ "account": { "login": "Acme" }, "repository_selection": "all" }]);
+    for (installed, account, other, token) in [
+        (json!([]), "2", "1", "Bearer test-token"),
+        (everywhere, "1", "2", "Bearer app-token"),
+    ] {
+        let signing = signing().await?;
+        let session = json!({ "accessToken": "app-token" }).to_string();
+        let session = Value::String(session);
+        signing
+            .store
+            .held()
+            .insert("github.com".to_owned(), session);
+        let fake = &signing.fake;
+        let shells: Arc<dyn ProjectShells> = Arc::new(Projects(vec![project("app", "Acme/App")?]));
+        let listing = Listing::new(
+            signing.github.clone(),
+            git_driver(fake.dir.path()),
+            Want::ready(shells),
+            Arc::new(fake.clock.clone()),
+        )
+        .with_sign_in(Arc::new(signing.sign_in));
+        let user = json!({ "id": account.parse::<u64>()?, "login": "octo" });
+        fake.server
+            .queue(Answer::ok(&json!({ "installations": installed })));
+        fake.server.queue(Answer::ok(&user));
+        let input = |expected: &str| {
+            json!({
+                "projectId": "app",
+                "host": "github.com",
+                "repository": "Acme/App",
+                "number": 7,
+                "expectedAccountId": expected,
+            })
+        };
+
+        assert!(listing.verify_route(&input(other)).await.is_err());
+        let route = listing.verify_route(&input(account)).await;
+        let route = route.ok().flatten().expect("the account was verified");
+        fake.server.take_seen();
+        fake.server.queue(Answer {
+            status: 404,
+            headers: Vec::new(),
+            body: json!({ "message": "Not Found" }).to_string(),
+        });
+        let context = Context::new("github.com", "addComment").repository("Acme/App");
+        let request = RestRequest::new(Method::POST, "repos/Acme/App/issues/7/comments")
+            .body(json!({ "body": "Thanks" }));
+        let sent = route.keep(signing.github.rest(&context, request)).await;
+        assert!(sent.is_err());
+
+        let sent: Vec<_> = fake
+            .server
+            .take_seen()
+            .into_iter()
+            .map(|seen| seen.header("authorization").unwrap_or_default().to_owned())
+            .collect();
+        assert_eq!(sent, [token], "{account}");
+    }
     Ok(())
 }

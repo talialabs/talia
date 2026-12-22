@@ -1,7 +1,7 @@
 //! `sourceControl.publishRepository`: a local project becomes a repository on
-//! GitHub, added as a remote and pushed (upstream
-//! `SourceControlRepositoryService.publishRepository` and the GitHub
-//! provider's `createRepository`).
+//! GitHub or GitLab, added as a remote and pushed (upstream
+//! `SourceControlRepositoryService.publishRepository` and those providers'
+//! `createRepository`).
 
 use std::path::Path;
 
@@ -16,6 +16,10 @@ use crate::repository;
 
 /// Upstream's words where no provider explains itself, which none does here.
 const UNFINISHED: &str = "The source control operation could not be completed.";
+const UNCONFIRMED: &str =
+    "The GitLab destination could not be confirmed. Reopen the publish dialog and try again.";
+const NOT_BUILT: &str = "Publishing to this provider is not built yet. Create the repository on \
+     it, then add it as a remote.";
 
 /// The repository the provider made.
 struct Created {
@@ -37,10 +41,20 @@ impl Repositories {
         }
         let cwd = Path::new(text("cwd"));
         let private = text("visibility") == "private";
-        let created = self
-            .create_repository(provider, text("repository"), private)
-            .await
-            .ok_or_else(|| failed(UNFINISHED))?;
+        let created = match provider {
+            "github" => self.create_repository(text("repository"), private).await,
+            "gitlab" => {
+                // talia names no host to publish to (`publishHost`), so the one
+                // a client expects cannot be confirmed.
+                if !text("expectedHost").is_empty() {
+                    return Err(failed(UNCONFIRMED));
+                }
+                self.create_project(cwd, text("repository"), text("visibility"))
+                    .await
+            }
+            _ => return Err(failed(NOT_BUILT)),
+        };
+        let created = created.ok_or_else(|| failed(UNFINISHED))?;
         let protocol = input["protocol"].as_str().unwrap_or("auto");
         let mut remote_url = match protocol {
             "https" => created.url.clone(),
@@ -124,17 +138,22 @@ impl Repositories {
         }
     }
 
-    /// `createRepository`. `None` for any failure: upstream tells none of them
-    /// apart to the reader.
-    async fn create_repository(
-        &self,
-        provider: &str,
-        asked: &str,
-        private: bool,
-    ) -> Option<Created> {
-        if provider != "github" {
-            return None;
-        }
+    /// GitLab's `createRepository`.
+    async fn create_project(&self, cwd: &Path, asked: &str, visibility: &str) -> Option<Created> {
+        let glab = self.glab.as_ref()?;
+        let cwd = cwd.to_string_lossy();
+        let made = glab.create_repository(&cwd, asked, visibility).await;
+        let (name_with_owner, urls) = made.ok()?;
+        Some(Created {
+            name_with_owner,
+            url: urls.https,
+            ssh_url: urls.ssh,
+        })
+    }
+
+    /// GitHub's `createRepository`. `None` for any failure: upstream tells none
+    /// of them apart to the reader.
+    async fn create_repository(&self, asked: &str, private: bool) -> Option<Created> {
         let default = self.default_host.as_deref().unwrap_or("github.com");
         let locator = repository::parse_selector(asked, &default.to_lowercase());
         let (owner, name, host) = match &locator {

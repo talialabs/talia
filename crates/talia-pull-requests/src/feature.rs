@@ -83,7 +83,7 @@ struct Services {
     discovery: Discovery,
     settlement: Settlement,
     repositories: Repositories,
-    sign_in: SignIn,
+    sign_in: Arc<SignIn>,
     listing: Listing,
     live: Arc<Live>,
 }
@@ -320,8 +320,9 @@ impl Needs {
             options.cwd.clone(),
             default_host,
         )
-        .with_clock(Arc::clone(&env.clock));
-        let sign_in = SignIn::new(github.clone());
+        .with_clock(Arc::clone(&env.clock))
+        .with_gitlab(variables.clone());
+        let sign_in = Arc::new(SignIn::new(github.clone()));
         let glab_env = variables.clone();
         let branches = Arc::new(BranchLookup::new(git.clone(), github.clone(), variables));
         let summaries = Arc::new(Summaries::new(
@@ -336,7 +337,8 @@ impl Needs {
             self.shells,
             Arc::clone(&env.clock),
         )
-        .with_gitlab(glab_env);
+        .with_gitlab(glab_env)
+        .with_sign_in(Arc::clone(&sign_in));
         let live = Arc::new(Live::new(Arc::clone(&env.clock), env.uuids.v4()));
         let settlement = Settlement::new(
             Arc::clone(&summaries),
@@ -808,8 +810,10 @@ impl<H: Unary> Unary for Guarded<H> {
     async fn call(&self, request: RpcRequest) -> Result<Value, RpcError> {
         let listing = &self.services.0.listing;
         let verified = listing.verify_route(&request.payload).await;
-        verified.map_err(RpcError::Fail)?;
-        self.handler.call(request).await
+        match verified.map_err(RpcError::Fail)? {
+            Some(route) => route.keep(self.handler.call(request)).await,
+            None => self.handler.call(request).await,
+        }
     }
 }
 

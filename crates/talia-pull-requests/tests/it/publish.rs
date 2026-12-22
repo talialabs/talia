@@ -172,3 +172,77 @@ async fn upstreams_repository_counts_as_starred() -> anyhow::Result<()> {
     assert!(fake.server.seen().is_empty());
     Ok(())
 }
+
+/// Publishing to GitLab makes the project in its group, adds it and pushes. A
+/// destination named by a client cannot be confirmed, and other providers are
+/// said not to be built.
+#[tokio::test]
+async fn a_project_is_published_to_gitlab() -> anyhow::Result<()> {
+    let fake = Fake::start().await?;
+    let dir = fake.dir.path().to_owned();
+    let remote = dir.join("made.git");
+    std::fs::create_dir(&remote)?;
+    git(&remote, &["init", "-q", "--bare"]);
+    let made = json!({
+        "path_with_namespace": "group/made",
+        "web_url": remote,
+        "ssh_url_to_repo": remote,
+    });
+    std::fs::write(dir.join("made"), made.to_string())?;
+    let glab = dir.join("glab");
+    std::fs::write(
+        &glab,
+        r#"#!/bin/sh
+here=$(dirname "$0")
+echo "$*" >> "$here/glab-calls"
+case "$*" in
+  "api namespaces/group") echo '{"id":9}' ;;
+  "api --method POST projects "*) cat "$here/made" ;;
+  *) exit 1 ;;
+esac
+"#,
+    )?;
+    std::fs::set_permissions(&glab, std::fs::Permissions::from_mode(0o755))?;
+    let path = format!("{}:/usr/bin:/bin", dir.display());
+    let env = std::collections::HashMap::from([("PATH".to_owned(), path)]);
+    let repositories = Repositories::new(
+        driver(&dir, &dir),
+        fake.github(),
+        dir.clone(),
+        dir.clone(),
+        None,
+    )
+    .with_gitlab(env);
+    let cwd = dir.join("app");
+    checkout(&cwd, &Value::Null);
+    let mut input = json!({
+        "cwd": cwd,
+        "provider": "gitlab",
+        "repository": "group/made",
+        "visibility": "private",
+    });
+
+    let done = repositories.publish(&input).await;
+    let done = done.map_err(|error| anyhow::anyhow!("{error}"))?;
+    assert_eq!(done["status"], "pushed", "{done}");
+    assert_eq!(done["repository"]["nameWithOwner"], "group/made");
+    assert_eq!(
+        std::fs::read_to_string(dir.join("glab-calls"))?,
+        "api namespaces/group\napi --method POST projects --raw-field path=made \
+         --raw-field name=made --raw-field visibility=private --raw-field namespace_id=9\n"
+    );
+
+    input["expectedHost"] = json!("gitlab.com");
+    let refused = repositories.publish(&input).await.expect_err("unconfirmed");
+    assert!(refused["detail"].as_str().is_some_and(|detail| {
+        detail.starts_with("The GitLab destination could not be confirmed.")
+    }));
+    input["provider"] = json!("bitbucket");
+    let refused = repositories.publish(&input).await.expect_err("not built");
+    assert!(
+        refused["detail"]
+            .as_str()
+            .is_some_and(|detail| detail.starts_with("Publishing to this provider is not built"))
+    );
+    Ok(())
+}

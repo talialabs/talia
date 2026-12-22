@@ -8,7 +8,7 @@ use std::sync::{Mutex, PoisonError};
 
 use serde_json::{Value, json};
 
-use crate::github::{Context, GitHub, RestRequest, SignInFailure};
+use crate::github::{Context, Credential, GitHub, GitHubError, RestRequest, SignInFailure};
 
 const COVERAGE_TTL: i64 = 2 * 60_000;
 const COVERAGE_FAILURE_TTL: i64 = 30_000;
@@ -26,6 +26,15 @@ struct Coverage {
 #[derive(Clone)]
 enum Known {
     Covers(std::sync::Arc<Coverage>),
+    SignedOut,
+    /// GitHub could not list the installations just now.
+    Unknown,
+}
+
+#[derive(PartialEq, Eq)]
+enum Reach {
+    Covered,
+    NotCovered,
     SignedOut,
     /// GitHub could not list the installations just now.
     Unknown,
@@ -150,19 +159,49 @@ impl SignIn {
     pub async fn access(&self, input: &Value) -> Value {
         let status = |status: &str| json!({ "status": status });
         let host = input["host"].as_str().unwrap_or_default().to_lowercase();
-        if input["provider"] != PROVIDER || !self.github.app_enabled() {
+        if input["provider"] != PROVIDER {
             return status("signed-out");
         }
+        let repository = input["repository"].as_str().unwrap_or_default();
+        match self.reach(&host, repository).await {
+            Reach::Covered | Reach::Unknown => status("covered"),
+            Reach::NotCovered => status("not-covered"),
+            Reach::SignedOut => status("signed-out"),
+        }
+    }
+
+    /// The credential for work kept to one repository (`credentialFor`). Kept
+    /// work is handed on to no other, so only access the app is known to have
+    /// keeps the app's sign-in.
+    pub(crate) async fn credential_for(
+        &self,
+        host: &str,
+        repository: &str,
+    ) -> Result<Credential, GitHubError> {
+        if self.reach(host, repository).await != Reach::Covered
+            && let Ok(own) = self.github.own_credential(host, Some(repository)).await
+        {
+            return Ok(own);
+        }
+        self.github.credential(host, Some(repository)).await
+    }
+
+    /// Where the app's sign-in stands with a repository (`coverageFor`).
+    async fn reach(&self, host: &str, repository: &str) -> Reach {
+        if !self.github.app_enabled() {
+            return Reach::SignedOut;
+        }
+        let host = host.to_lowercase();
         let coverage = match self.coverage(&host).await {
             Known::Covers(coverage) => coverage,
-            Known::SignedOut => return status("signed-out"),
-            Known::Unknown => return status("covered"),
+            Known::SignedOut => return Reach::SignedOut,
+            Known::Unknown => return Reach::Unknown,
         };
-        let repository = owner_and_name(input["repository"].as_str().unwrap_or_default());
+        let repository = owner_and_name(repository);
         let owner = repository.split('/').next().unwrap_or_default();
         match coverage.accounts.contains(owner) || coverage.repositories.contains(&repository) {
-            true => status("covered"),
-            false => status("not-covered"),
+            true => Reach::Covered,
+            false => Reach::NotCovered,
         }
     }
 

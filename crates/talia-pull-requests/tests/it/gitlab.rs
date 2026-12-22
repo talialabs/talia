@@ -9,7 +9,7 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 use talia_app::Want;
 use talia_git::{GitDriver, GitSettings};
-use talia_kernel::PullRequestCreation as _;
+use talia_kernel::{PullRequestCheckout as _, PullRequestCreation as _};
 use talia_prims::{SystemClock, SystemRandom, Uuids};
 use talia_pull_requests::{BranchLookup, Listing};
 use talia_shell::ProjectShells;
@@ -26,6 +26,10 @@ case "$*" in
   "mr list"*)
     if [ -f "$here/opened" ]; then cat "$here/listed"; else echo '[]'; fi ;;
   "api projects/:fullpath") echo '{"id":7,"path":"app","default_branch":"trunk"}' ;;
+  "api projects/group%2Fapp")
+    echo '{"path_with_namespace":"group/app","web_url":"https://gitlab.com/group/app",
+      "http_url_to_repo":"https://gitlab.com/group/app.git",
+      "ssh_url_to_repo":"git@gitlab.com:group/app.git"}' ;;
   "api --method POST"*)
     cat > "$here/description"; touch "$here/opened"; echo '{}' ;;
   *) echo "no such command" >&2; exit 1 ;;
@@ -141,6 +145,11 @@ async fn a_merge_request_is_opened_and_then_found() -> anyhow::Result<()> {
                   source_branch=feature --raw-field target_branch=trunk --raw-field \
                   title=Say more --field description=@-";
     assert!(calls.iter().any(|call| call == posted), "{calls:#?}");
+    // GitLab lists a branch's name in every fork: a whole page is asked for.
+    let listed = calls.iter().filter(|call| call.starts_with("mr list"));
+    for call in listed {
+        assert!(call.contains("--per-page 100 "), "{call}");
+    }
     // The token is `gitlab.com`'s, and so is the checkout.
     assert!(calls.contains(&"token=not-a-real-token".to_owned()));
     Ok(())
@@ -157,6 +166,58 @@ async fn a_token_does_not_reach_another_host() -> anyhow::Result<()> {
     checkout.lookup.default_branch(&cwd).await.unwrap();
     // An empty token, so `glab` uses that host's own login.
     assert_eq!(calls(&checkout), ["api projects/:fullpath", "token=none"]);
+    Ok(())
+}
+
+/// Upstream's cases ("keeps the environment token from the host glab picks"),
+/// and a port, which is another host.
+#[tokio::test]
+async fn a_token_goes_only_to_the_host_a_command_is_for() -> anyhow::Result<()> {
+    const OWN: &str = "git@gitlab.com:group/app.git";
+    const SELF_HOSTED: &str = "https://gitlab.example.com/group/app.git";
+    let at = |host: &str| format!("https://{host}/group/app/-/merge_requests/42");
+    let token = "not-a-real-token";
+    for (remote, reference, sent) in [
+        (OWN, "42".to_owned(), token),
+        (SELF_HOSTED, "42".to_owned(), "none"),
+        (OWN, at("gitlab.example.com"), "none"),
+        (OWN, at("gitlab.com:8443"), "none"),
+        (SELF_HOSTED, at("GitLab.com"), token),
+    ] {
+        let checkout = checkout(remote, Some(token)).await?;
+        let cwd = checkout.folder.to_string_lossy().into_owned();
+        // The scripted `glab` knows neither command; it has noted what it got.
+        let _ = checkout.lookup.pull_request(&cwd, &reference).await;
+        let _ = checkout.lookup.check_out(&cwd, &reference).await;
+        let expected = format!("token={sent}");
+        assert_eq!(
+            calls(&checkout),
+            [
+                format!("mr view --output json -- {reference}"),
+                expected.clone(),
+                format!("mr checkout -- {reference}"),
+                expected,
+            ],
+            "{remote} {reference}"
+        );
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_gitlab_merge_request_is_cloned_from_gitlab_whatever_the_checkout_is_on()
+-> anyhow::Result<()> {
+    let checkout = checkout("https://github.com/acme/other.git", None).await?;
+    let cwd = checkout.folder.to_string_lossy().into_owned();
+    let urls = checkout
+        .lookup
+        .clone_urls(&cwd, "gitlab.com", "group/app")
+        .await;
+    let urls = urls.expect("asked of GitLab");
+    // As upstream, the page is the HTTPS address.
+    assert_eq!(urls.https, "https://gitlab.com/group/app");
+    assert_eq!(urls.ssh, "git@gitlab.com:group/app.git");
+    assert_eq!(calls(&checkout)[0], "api projects/group%2Fapp");
     Ok(())
 }
 

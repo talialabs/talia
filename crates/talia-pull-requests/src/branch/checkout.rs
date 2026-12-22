@@ -496,8 +496,11 @@ impl PullRequestCheckout for BranchLookup {
     ) -> Result<CloneUrls, ForgeFailure> {
         const OPERATION: &str = "getRepositoryCloneUrls";
         let repo = Repo::new(&self.git, cwd, &self.environment, &self.ids);
-        // A URL of another forge's public host names that forge's repository.
-        if !remote::is_github_name(host) && self.of_a_gitlab(cwd, &repo, "").await {
+        // A URL of another forge's public host names that forge's repository,
+        // whatever the checkout is on.
+        if host.eq_ignore_ascii_case("gitlab.com")
+            || (!remote::is_github_name(host) && self.of_a_gitlab(cwd, &repo, "").await)
+        {
             let found = self.glab.clone_urls(cwd, repository).await;
             return found.map_err(|error| of_gitlab(OPERATION, None, error));
         }

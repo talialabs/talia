@@ -3,6 +3,7 @@
 //! `projectClone.*` with their progress. Upstream
 //! `SourceControlRepositoryService.ts` and `project/gitCloneProgress.ts`.
 
+use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
@@ -19,6 +20,7 @@ use tokio_util::sync::CancellationToken;
 use url::Url;
 
 use crate::github::{Context, GitHub, GitHubError, RestRequest};
+use crate::gitlab::Glab;
 use crate::repository::{self, Locator};
 
 const CLONE_TIMEOUT: Duration = Duration::from_secs(120);
@@ -32,6 +34,8 @@ pub struct Repositories {
     cwd: PathBuf,
     /// `GH_HOST`.
     pub(crate) default_host: Option<String>,
+    /// What makes projects on GitLab.
+    pub(crate) glab: Option<Glab>,
     /// Waits between looks at what Git LFS has downloaded.
     clock: Arc<dyn Clock>,
 }
@@ -214,8 +218,17 @@ impl Repositories {
             home,
             cwd,
             default_host,
+            glab: None,
             clock: Arc::new(SystemClock::new()),
         }
+    }
+
+    /// Publishes to GitLab too, through `glab` as `env` finds it.
+    #[must_use]
+    pub fn with_gitlab(mut self, env: HashMap<String, String>) -> Self {
+        let clock = Arc::clone(&self.clock);
+        self.glab = Some(Glab::new(env, self.git.clone(), clock));
+        self
     }
 
     #[must_use]

@@ -44,6 +44,7 @@ pub use linked::linked_threads;
 pub use links::PullRequestCommands;
 pub use list::Listing;
 pub use repository::Locator;
+pub use routing::Route;
 pub use settlement::Settlement;
 pub use sign_in::SignIn;
 pub use summary::{ReadFailure, Summaries};

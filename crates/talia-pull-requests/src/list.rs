@@ -20,6 +20,7 @@ use crate::github::{Context, GitHub, GitHubError, GraphQlRequest, RestRequest};
 use crate::gitlab::Glab;
 use crate::gitlab_page::Listed;
 use crate::routing::Identity;
+use crate::sign_in::SignIn;
 use crate::summary::{ReadFailure, Reason};
 use crate::{remote, repository};
 
@@ -117,6 +118,8 @@ pub struct Listing {
     pub(crate) refused: Refusals,
     /// What reads the projects on GitLab.
     glab: Option<Glab>,
+    /// Knows what the app's sign-in reaches.
+    pub(crate) sign_in: Option<Arc<SignIn>>,
     /// Whose each credential is, by its fingerprint.
     pub(crate) identities: Mutex<IndexMap<String, (i64, Identity)>>,
 }
@@ -462,10 +465,18 @@ impl Listing {
             coverage: Mutex::default(),
             refused: Refusals::default(),
             glab: None,
+            sign_in: None,
             identities: Mutex::default(),
             flights: Mutex::default(),
             seen: Mutex::default(),
         }
+    }
+
+    /// Keeps verified work to the app's sign-in only where it reaches.
+    #[must_use]
+    pub fn with_sign_in(mut self, sign_in: Arc<SignIn>) -> Self {
+        self.sign_in = Some(sign_in);
+        self
     }
 
     /// Also lists and shows the projects on GitLab, over a `glab` run with

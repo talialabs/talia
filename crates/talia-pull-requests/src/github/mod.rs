@@ -317,6 +317,18 @@ const VALIDATORS: usize = 512;
 #[derive(Clone)]
 pub struct GitHub(Arc<Inner>);
 
+tokio::task_local! {
+    /// The credential an operation is kept to for its whole length, and the
+    /// host it is for (`PinnedGitHubCredential`).
+    static KEPT: (String, Credential);
+}
+
+/// Runs `work` with `credential` the only one GitHub at `host` is asked under,
+/// so that what was checked as one account is not sent as another.
+pub(crate) async fn keeping<F: Future>(host: &str, credential: Credential, work: F) -> F::Output {
+    KEPT.scope((normalize_host(host), credential), work).await
+}
+
 struct Sent {
     response: RestResponse,
     credential: Credential,
@@ -419,6 +431,14 @@ impl GitHub {
         host: &str,
         repository: Option<&str>,
     ) -> Result<Credential, GitHubError> {
+        if let Ok((kept_for, kept)) = KEPT.try_with(Clone::clone) {
+            let host = normalize_host(host);
+            if kept_for != host {
+                let operation = "credential".to_owned();
+                return Err(GitHubError::Authentication { host, operation });
+            }
+            return Ok(kept);
+        }
         let credentials = &self.0.credentials;
         if self.app_for(host).is_some()
             && credentials.saved(host)?.is_none()
@@ -460,7 +480,9 @@ impl GitHub {
         url: String,
     ) -> Result<Sent, GitHubError> {
         let sent = self.send(context, resource, request, url.clone()).await?;
+        // A credential that work is kept to is never handed on to another.
         if context.pinned.is_some()
+            || KEPT.try_with(|_| ()).is_ok()
             || sent.credential.source != Source::App
             || !refused_to_app(&sent.response)
         {
