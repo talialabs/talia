@@ -627,6 +627,16 @@ impl ServerBrowser {
         Some(Arc::clone(&held.browser))
     }
 
+    /// What an agent's page is drawn with: the same install and environment,
+    /// none of the profiles.
+    pub(crate) fn installer(&self) -> &Installer {
+        &self.installer
+    }
+
+    pub(crate) fn environment(&self) -> &[(std::ffi::OsString, std::ffi::OsString)] {
+        &self.config.environment
+    }
+
     /// The running browser of a home, started if need be, counted as used by
     /// one more tab.
     async fn hold(&self, home: &Home) -> Result<Arc<Running>, TabError> {

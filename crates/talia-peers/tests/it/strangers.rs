@@ -221,7 +221,7 @@ async fn no_code_and_no_token_is_logged() {
     a.call("peerLinks.unlink", right).await;
     assert_eq!(grants.len(), 1);
     let logged = String::from_utf8(log.0.lock().unwrap().clone()).unwrap();
-    assert!(logged.contains("Approved the sign-in of a linked environment."));
+    assert!(logged.contains("Approved an MCP client sign-in."));
     let mut secrets = grants;
     secrets.push(auto.clone());
     secrets.push(code["credential"].as_str().unwrap().to_owned());
