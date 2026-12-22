@@ -15,8 +15,8 @@ upstream). **read**: looks the same in the code, no test shows it.
 | 44 | steers: unread before Stop, requeued, moving a command | same ("steer that nobody read before the stop", "…comes again", "steer during a command") |
 | 45 | a foreground command stays while its batch waits | same ("steer during a command that a later call waits on") |
 | 46 | a steer is pending until Claude starts it | same (fixture steers) |
-| 47 | model id Claude Code reported; alias custom models | read |
-| 48 | a running turn keeps its catalog for a steer | read |
+| 47 | model id Claude Code reported; alias custom models | same ("custom models named like Claude Code's own"; the ids in `it::routes`) |
+| 48 | a running turn keeps its catalog for a steer | was different, repaired: `a_steer_keeps_the_models_its_turn_began_with` |
 | 49 | live model, effort, fast beside a background shell | same ("another model and effort beside a command in the background", "thinking off beside a command in the background") |
 | 50 | project's repositories change beside background work | same ("the project's repositories change beside a command in the background"); a command that just ended read |
 | 51 | model change on a steer and before a wake turn | same for the wake turn ("the thread has another model when it wakes"); on a steer read |
@@ -31,7 +31,7 @@ upstream). **read**: looks the same in the code, no test shows it.
 | 72 | terminal reasons with steers and exits | same (tape_message_steering, steer_new_segment); the exit read |
 | 73 | API error redaction and failure classes | same (api_error_result); redaction read |
 | 74 | expired login named | same (signed_out); with its own config folder read |
-| 75 | `/compact` stopped by the limit | read |
+| 75 | `/compact` stopped by the limit | same ("a compaction that the usage limit stopped" and the three beside it) |
 | 76 | retried terminal failures: limit or not | same (limit_then_api_error, limit_then_answer_then_api_error); the other variants read |
 | 77 | cooldowns from 503 and 429 | same (seven gateway_* fixtures); the other variants read |
 | 78 | a resumed process charges its own growth | was different, repaired: `a_later_provider_session_knows_what_the_last_one_was_told` (the ledger and the windows were per session, not per adapter, as were the notices of auto mode and bypass given once) |
