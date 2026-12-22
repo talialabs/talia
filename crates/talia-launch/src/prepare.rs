@@ -1,8 +1,6 @@
 //! What happens after the launch has answered (`ThreadLaunchService.ts:689-1565`):
 //! make the worktree if one was asked for, record the folder, then release the
 //! run. A failure ends the run with the reason.
-//!
-//! The branch keeps its temporary name.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -10,8 +8,10 @@ use std::time::Duration;
 use futures_util::StreamExt as _;
 use serde_json::json;
 use talia_contracts::OrchestrationV2ThreadLaunchWorkspaceStrategy as WorkspaceStrategy;
+use talia_git::is_temporary_worktree_branch;
 use talia_kernel::{Subscription, WorkspaceHold, WorktreeAttempt, WorktreeEnd};
 use talia_model::*;
+use tokio_util::sync::CancellationToken;
 
 use crate::error::{LaunchError, Underlying};
 use crate::launch::Launcher;
@@ -32,6 +32,10 @@ pub(crate) struct Preparation {
     pub strategy: WorkspaceStrategy,
     /// The thread whose agent asked for the run; [`Launcher::resume`] finds it.
     pub asked_by: Option<ThreadId>,
+    /// The run's message, found there too. It names the branch.
+    pub message: Option<Message>,
+    /// Whether an earlier preparation made the worktree, which keeps its branch.
+    pub is_reused: bool,
     pub project_check_started_at: Option<Timestamp>,
 }
 
@@ -199,6 +203,12 @@ impl Launcher {
             true => Err(LaunchError::Cancelled),
             false => Ok(()),
         };
+        // The agent waits for this name, so it is asked for before the checkout.
+        let asked = strategy::branch(&preparation.strategy);
+        let name = match asked.is_none_or(is_temporary_worktree_branch) {
+            true => self.name_branch(preparation, None).await,
+            false => None,
+        };
         self.show_progress(preparation, "worktree").await?;
         go_on()?;
         let made = attempt.create().await;
@@ -207,12 +217,31 @@ impl Launcher {
         go_on()?;
         self.record_workspace(preparation, Some(&made.branch), Some(&made.path))
             .await?;
-        reached.recorded = Some(made.path);
+        reached.recorded = Some(made.path.clone());
         go_on()?;
-        self.show_progress(preparation, "setup").await?;
-        let script = attempt.run_setup_script().await;
+        let setup = async {
+            self.show_progress(preparation, "setup").await?;
+            let script = attempt.run_setup_script().await;
+            go_on()?;
+            script.map_err(|cause| preparation.failed("run-setup-script")(Underlying::Port(cause)))
+        };
+        let failed = CancellationToken::new();
+        let stop = async {
+            tokio::select! {
+                () = failed.cancelled() => {}
+                () = attempt.cancelled() => {}
+            }
+        };
+        // The agent must start on the branch the thread will show.
+        let (setup, renamed) = tokio::join!(
+            async { setup.await.inspect_err(|_| failed.cancel()) },
+            self.rename_branch(preparation, &made.path, &made.branch, name, stop),
+        );
+        if let Some(renamed) = renamed {
+            attempt.branch_renamed(&renamed);
+        }
+        setup?;
         go_on()?;
-        script.map_err(|cause| preparation.failed("run-setup-script")(Underlying::Port(cause)))?;
         attempt.starting_agent();
         self.release_run(preparation).await?;
         reached.released = true;
@@ -248,8 +277,48 @@ impl Launcher {
                 branch = self.current_branch(worktree.unwrap_or(&folder)) => branch,
             },
         };
+        let temporary = { branch.as_deref() }.filter(|name| is_temporary_worktree_branch(name));
+        let renaming = worktree.zip(temporary);
+        let name = match renaming {
+            Some((worktree, _)) => self.name_branch(preparation, Some(worktree)).await,
+            None => None,
+        };
         self.record_workspace(preparation, branch.as_deref(), worktree)
             .await?;
+        let failed = CancellationToken::new();
+        let rename = async {
+            let Some((worktree, branch)) = renaming else {
+                return;
+            };
+            let stop = async {
+                tokio::select! {
+                    () = failed.cancelled() => {}
+                    () = self.stopping().cancelled() => {}
+                }
+            };
+            self.rename_branch(preparation, worktree, branch, name, stop)
+                .await;
+        };
+        let (setup, ()) = tokio::join!(
+            async {
+                let done = self.set_up(preparation, worktree).await;
+                done.inspect_err(|_| failed.cancel())
+            },
+            rename,
+        );
+        setup?;
+        if renaming.is_some() && self.stopping().is_cancelled() {
+            return Ok(());
+        }
+        self.release_run(preparation).await
+    }
+
+    /// Starts the setup script of a worktree that is there already.
+    async fn set_up(
+        &self,
+        preparation: &Preparation,
+        worktree: Option<&str>,
+    ) -> Result<(), LaunchError> {
         if let Some(worktree) = worktree {
             self.show_progress(preparation, "setup").await?;
             if let Some(worktrees) = self.services().worktrees.get() {
@@ -266,7 +335,7 @@ impl Launcher {
                 })?;
             }
         }
-        self.release_run(preparation).await
+        Ok(())
     }
 
     async fn show_progress(

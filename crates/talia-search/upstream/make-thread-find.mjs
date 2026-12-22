@@ -19,6 +19,11 @@ const ProjectionStore = await load("src/orchestration-v2/ProjectionStore.ts");
 const ProjectStore = await load("src/orchestration-v2/ProjectStore.ts");
 const NodeCrypto = await load("node_modules/@effect/platform-node/dist/NodeCrypto.js");
 const Stream = await load("node_modules/effect/dist/Stream.js");
+const Option = await load("node_modules/effect/dist/Option.js");
+const Ws = await load("src/ws.ts");
+const ThreadManagement = await load("src/orchestration-v2/ThreadManagementService.ts");
+const Projects = await load("src/project/ProjectService.ts");
+const Providers = await load("src/provider/ProviderRegistry.ts");
 
 const NOW = Date.UTC(2026, 8, 28);
 const at = (minutes) => DateTime.makeUnsafe(NOW + minutes * 60_000);
@@ -287,6 +292,58 @@ requests.push(near("token", "message:run:9", "check the ", " token"));
 requests.push({ ...near("auth", "reply:1", "- auth again, ", ""), index: 1 });
 requests.push(ask("thread:absent", "auth"));
 
+// The provider a client that sends no skills gets them from.
+const skillsOf = (...names) => names.map(([name, displayName]) => ({
+  name,
+  ...(displayName === undefined ? {} : { displayName }),
+  path: `/skills/${name}`,
+  enabled: true,
+}));
+const provider = {
+  instanceId: providerInstanceId,
+  driver: "codex",
+  enabled: true,
+  installed: true,
+  version: "1.0.0",
+  status: "ready",
+  auth: { status: "authenticated" },
+  checkedAt: iso,
+  models: [],
+  slashCommands: [],
+  skills: skillsOf(["review", "General Review"], ["plain"]),
+  workspaceSnapshots: [
+    {
+      cwd: "/work/talia",
+      checkedAt: iso,
+      slashCommands: [],
+      skills: skillsOf(["review", "Workspace Review"]),
+    },
+  ],
+};
+// The threads the lookup reads, as their records hold them.
+const records = {
+  [A]: { projectId: "project:talia", providerInstanceId, worktreePath: null },
+  [B]: { projectId: "project:talia", providerInstanceId, worktreePath: "/work/fork" },
+};
+const lookup = Layer.mergeAll(
+  Layer.succeed(ThreadManagement.ThreadManagementService, {
+    getThreadRecords: (threadId) =>
+      records[threadId] === undefined
+        ? Effect.fail("no thread")
+        : Effect.succeed({ thread: records[threadId] }),
+  }),
+  Layer.succeed(Projects.ProjectService, {
+    getById: () => Effect.succeed(Option.some({ workspaceRoot: "/work/talia" })),
+  }),
+  Layer.succeed(Providers.ProviderRegistry, { getProviders: Effect.succeed([provider]) }),
+);
+for (const query of ["workspace review", "general review", "code review"]) {
+  for (const threadId of [A, B]) {
+    requests.push({ threadId, query });
+    requests.push({ threadId, query, providerInstanceId: "other" });
+  }
+}
+
 const TABLES = [
   "projection_projects",
   "orchestration_v2_projection_threads",
@@ -329,18 +386,24 @@ const program = Effect.gen(function* () {
   const cases = [];
   const seen = new Set();
   for (const request of requests) {
+    const resolved = yield* Ws.resolveSearchThreadInput(request).pipe(Effect.provide(lookup));
     // Upstream answers a query it has scanned in one frame.
-    const key = JSON.stringify([request.threadId, request.query, request.noneSelectedLabel]);
+    const key = JSON.stringify([
+      resolved.threadId,
+      resolved.query,
+      resolved.noneSelectedLabel,
+      resolved.skills,
+    ]);
     const fresh = !seen.has(key);
     seen.add(key);
-    const frames = yield* projections.searchThreadStream(request).pipe(
+    const frames = yield* projections.searchThreadStream(resolved).pipe(
       Stream.runCollect,
       Effect.map((results) => ({ frames: Array.from(results) })),
       Effect.catch((error) => Effect.succeed({ error: error._tag })),
     );
     cases.push({ request, fresh, ...frames });
   }
-  return { tables, cases };
+  return { tables, provider, cases };
 });
 
 const layer = Layer.mergeAll(

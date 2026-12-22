@@ -393,6 +393,17 @@ impl WorktreeLaunches for Shared {
         };
         setup.start(None).await.map(drop).map_err(cause)
     }
+
+    async fn rename_branch(
+        &self,
+        worktree_path: &str,
+        branch: &str,
+        wanted: &str,
+    ) -> Result<String, Cause> {
+        let git = &self.get().workflow.git;
+        let renamed = git.rename_branch(worktree_path.as_ref(), branch, wanted, false);
+        renamed.await.map_err(cause)
+    }
 }
 
 struct Attempt {
@@ -724,6 +735,16 @@ impl WorktreeAttempt for Attempt {
 
     fn is_cancelled(&self) -> bool {
         self.cancel.asked.is_cancelled()
+    }
+
+    async fn cancelled(&self) {
+        self.cancel.asked.cancelled().await;
+    }
+
+    fn branch_renamed(&self, branch: &str) {
+        if let Some(made) = lock(&self.made).as_mut() {
+            made.branch = branch.to_owned();
+        }
     }
 
     async fn create(&self) -> Result<MadeWorktree, Cause> {

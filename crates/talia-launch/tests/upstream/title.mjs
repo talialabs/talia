@@ -10,7 +10,7 @@ import * as NodePath from "node:path";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { ClaudeSettings } from "@t3tools/contracts";
-import { buildThreadTitlePrompt } from "@t3tools/provider-core/server/textGenerationPrompts";
+import { buildBranchNamePrompt, buildThreadTitlePrompt } from "@t3tools/provider-core/server/textGenerationPrompts";
 import { formatThreadTitleContext } from "@t3tools/provider-core/server/threadTitleContext";
 import { generatedThreadTitle } from "@t3tools/provider-core/server/textGenerationOperations";
 import * as Effect from "effect/Effect";
@@ -50,6 +50,19 @@ const prompts = [
   { message: "Again", previousTitle: "T", forkSource: { title: "S", history: "USER:\nx" } },
   { message: "x", linkedContext: "https://e.com\n{}" },
 ].map((input) => ({ input, prompt: buildThreadTitlePrompt(input).prompt }));
+
+// Prompts for a branch name.
+const modes = ["semantic", "static", "custom"];
+const branchPrompts = [
+  ...modes.map((mode) => ({ naming: { mode, prefix: "me", instructions: " Start with JIRA-1. " }, message: "Fix the login button" })),
+  { naming: { mode: "custom", prefix: "", instructions: "  " }, message: "Fix it" },
+  { naming: { mode: "custom", prefix: "", instructions: long("rule", 4000) }, message: long("word", 2000) },
+  {
+    naming: { mode: "semantic", prefix: "", instructions: "" },
+    message: "look",
+    attachments: [file("a.png", "image/png", 12), { ...file("b.txt", "text/plain", 9), fullSizeBytes: 99 }],
+  },
+].map((input) => ({ input, prompt: buildBranchNamePrompt(input).prompt }));
 
 // Conversations.
 const user = (text, more = {}) => ({ role: "user", text, ...more });
@@ -172,6 +185,14 @@ const runs = [
   { name: "image", selection: haiku, images: true, plan: [{ stdout: `{"type":"system"}\n${title.stdout}\n` }] },
   { name: "image-refused", selection: haiku, images: true, plan: [{ stdout: "This model does not support image input", code: 1 }, title] },
   { name: "regenerate", selection: haiku, previousTitle: "Old", instructions: "Short.", projectTitle: "shop", plan: [title] },
+  ...modes.map((mode) => ({
+    name: `branch-${mode}`,
+    selection: haiku,
+    naming: { mode, prefix: "me/you", instructions: "Short." },
+    plan: [ok({ branch: " Fix/The Login " })],
+  })),
+  { name: "branch-image", selection: haiku, images: true, naming: { mode: "semantic", prefix: "", instructions: "" }, plan: [{ stdout: JSON.stringify({ type: "result", structured_output: { branch: "fix/login" } }) }] },
+  { name: "branch-wrong-shape", selection: haiku, naming: { mode: "semantic", prefix: "", instructions: "" }, plan: [title] },
 ];
 
 const root = NodeFS.realpathSync(NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "title-")));
@@ -217,8 +238,11 @@ const recorded = await Effect.runPromise(
         ...(run.instructions ? { instructions: run.instructions } : {}),
         ...(run.projectTitle ? { projectTitle: run.projectTitle } : {}),
       };
-      const result = yield* generation.generateThreadTitle(input).pipe(
-        Effect.map((generated) => ({ title: generated.title })),
+      const generate = run.naming
+        ? generation.generateBranchName({ ...input, naming: run.naming, responseTimeout: "20 seconds" })
+        : generation.generateThreadTitle(input);
+      const result = yield* generate.pipe(
+        Effect.map((generated) => ({ title: generated.title ?? generated.branch })),
         Effect.catch((error) => Effect.succeed({ error: error.detail })),
       );
       const starts = NodeFS.readdirSync(log)
@@ -228,7 +252,7 @@ const recorded = await Effect.runPromise(
           return {
             argv: read("argv").split("\0").slice(0, -1),
             stdin: read("stdin"),
-            cwd: read("cwd").trim().replace(NodeFS.realpathSync(config.baseDir), "$BASE"),
+            cwd: read("cwd").trim().replace(NodeFS.realpathSync(config.baseDir), "$BASE").replace(root, "$ROOT"),
             configDir: read("config-dir").replace(root, "$ROOT"),
           };
         });
@@ -241,5 +265,5 @@ const recorded = await Effect.runPromise(
 NodeFS.rmSync(root, { recursive: true, force: true });
 NodeFS.writeFileSync(
   out,
-  `${JSON.stringify({ prompts, conversations, titles, runs: recorded }, null, 1)}\n`,
+  `${JSON.stringify({ prompts, branchPrompts, conversations, titles, runs: recorded }, null, 1)}\n`,
 );

@@ -80,8 +80,10 @@ async fn a_thread_launched_into_a_new_worktree() {
     let setup = setup(&mut path.client).await;
     assert_eq!(setup["phase"], "done", "{setup}");
     let worktree = setup["worktreePath"].as_str().expect("a worktree");
-    let branch = setup["branch"].as_str().expect("a branch");
-    assert!(branch.starts_with("t3/"), "{branch}");
+    let begun_as = setup["branch"].as_str().expect("a branch");
+    assert!(begun_as.starts_with("t3/"), "{begun_as}");
+    // What the model called it, before the agent started.
+    let branch = "t3/parity-branch";
     let folder = Path::new(worktree);
     assert!(
         folder.starts_with(home.base_dir().join("worktrees")),

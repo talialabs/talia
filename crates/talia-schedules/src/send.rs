@@ -15,8 +15,9 @@ use talia_model::{
     ThreadRecords, TurnItem, derive,
 };
 use talia_store::Query as _;
-use talia_store::rusqlite::{self, Row, params};
+use talia_store::rusqlite::params;
 
+use crate::rows::Text;
 use crate::service::Schedules;
 
 /// Why a prompt or a command did not go through.
@@ -73,14 +74,6 @@ pub(crate) struct Prompt<'a> {
     pub fresh_context: bool,
     pub created_by: Value,
     pub creation_source: Value,
-}
-
-struct EffectId(String);
-
-impl talia_store::FromRow for EffectId {
-    fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
-        row.get(0).map(Self)
-    }
 }
 
 impl Schedules {
@@ -266,7 +259,7 @@ impl Schedules {
             .store
             .get()
             .read(move |conn| {
-                let ids: Vec<EffectId> = conn.all(
+                let ids: Vec<Text> = conn.all(
                     "SELECT effect_id FROM orchestration_v2_effect_outbox
                      WHERE thread_id = ? AND status IN ('pending', 'running')
                        AND effect_type = 'provider-turn.steer'

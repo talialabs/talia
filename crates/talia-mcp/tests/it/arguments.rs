@@ -12,7 +12,7 @@ use crate::support::fixture;
 /// Agents are shown one merged object where upstream decodes a tagged union,
 /// and no format of an id or a colour; the tool has to check those, and what
 /// several arguments mean together.
-const KNOWN: [(&str, usize); 27] = [
+const KNOWN: [(&str, usize); 26] = [
     ("create_threads", 5),
     ("delegate_task", 6),
     ("device_screenshot", 2),
@@ -21,7 +21,6 @@ const KNOWN: [(&str, usize); 27] = [
     ("preview_open", 4),
     ("preview_snapshot", 3),
     ("preview_wait_for", 8),
-    ("request_secret", 12),
     ("schedule_task", 119),
     ("t3_attachment_prepare_upload", 18),
     ("t3_environment_preferences_update", 6),

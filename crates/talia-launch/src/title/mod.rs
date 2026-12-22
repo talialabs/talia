@@ -6,9 +6,9 @@
 pub mod claude;
 pub mod context;
 pub mod prompt;
+pub mod writer;
 
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
 use std::sync::{Arc, LazyLock, OnceLock};
 use std::time::Duration;
 
@@ -38,8 +38,6 @@ pub use prompt::ForkSource;
 const INITIAL_TIMEOUT: Duration = Duration::from_secs(45);
 const RETRIES: [Duration; 2] = [Duration::from_secs(2), Duration::from_secs(4)];
 const MAX_FAILURE: usize = 300;
-const DEFAULT_MODEL: &str = "claude-haiku-5-5";
-const NO_GENERATOR: &str = "No text generation provider is available. Enable a provider that can generate text in Settings → Providers.";
 
 /// What a title is asked from.
 #[derive(Clone, Debug)]
@@ -267,7 +265,13 @@ impl Titles {
 
         let settings = serde_json::to_value(&*self.services.settings.current())
             .map_err(|error| Failure::Other(cause(error)))?;
-        let writer = self.writer(&settings, project.as_str())?;
+        let typed = self.services.settings.current();
+        let writer = writer::choose(&typed, &settings, project.as_str(), None)?;
+        let overrides = &settings["projectSettingsOverrides"][project.as_str()];
+        let instructions = { overrides.get("threadTitleInstructions") }
+            .or_else(|| settings.get("threadTitleInstructions"))
+            .and_then(Value::as_str)
+            .map(str::to_owned);
         // Storage cleanup removes worktrees but keeps the path.
         let worktree = thread.worktree_path.as_ref().map(|p| p.as_str().to_owned());
         let cwd = match worktree {
@@ -287,7 +291,7 @@ impl Titles {
                 previous_title: previous_title.clone(),
                 fork_source,
                 attachments,
-                instructions: writer.instructions,
+                instructions,
             })
             .await?;
         let trimmed = js::trim(&title);
@@ -364,73 +368,6 @@ impl Titles {
                 history: context.message,
             }))
     }
-
-    /// Who writes the title (`resolveProjectSettings`, then the fallback of
-    /// `TextGeneration.ts`). Only Claude can be run here.
-    fn writer(&self, settings: &Value, project: &str) -> Result<Writer, TitleError> {
-        let typed = self.services.settings.current();
-        let overrides = &settings["projectSettingsOverrides"][project];
-        let text = |key: &str| {
-            let value = overrides.get(key).or_else(|| settings.get(key));
-            value.and_then(Value::as_str).map(str::to_owned)
-        };
-        let enabled = |id: &str| {
-            talia_rules::resolve_project_provider_instance_enabled(&typed, Some(project), id)
-        };
-        let instances = &settings["providerInstances"];
-        let is_claude = |id: &str| match instances.get(id) {
-            Some(instance) => instance["driver"] == "claudeAgent",
-            None => id == "claudeAgent",
-        };
-
-        let chosen = overrides
-            .get("textGenerationModelSelection")
-            .filter(|s| s["instanceId"].as_str().is_some_and(&enabled))
-            .unwrap_or(&settings["textGenerationModelSelection"]);
-        let usable = |id: &str| is_claude(id) && enabled(id);
-        let selection = if chosen["instanceId"].as_str().is_some_and(usable) {
-            chosen.clone()
-        } else {
-            let configured = instances.as_object().into_iter().flat_map(|i| i.keys());
-            let id = std::iter::once("claudeAgent")
-                .chain(configured.map(String::as_str))
-                .find(|id| usable(id))
-                .ok_or_else(|| TitleError(NO_GENERATOR.to_owned()))?;
-            // A model of the user's own, chosen for new threads, is kept.
-            let preferred = overrides
-                .get("defaultModelSelection")
-                .or_else(|| settings.get("defaultModelSelection"))
-                .filter(|s| s["instanceId"] == id && has_own_model(&instances[id], &s["model"]));
-            preferred
-                .cloned()
-                .unwrap_or_else(|| json!({ "instanceId": id, "model": DEFAULT_MODEL }))
-        };
-        let instance = selection["instanceId"]
-            .as_str()
-            .and_then(|id| instances.get(id))
-            .cloned()
-            .unwrap_or(Value::Null);
-        Ok(Writer {
-            instance,
-            selection: serde_json::from_value(selection)
-                .map_err(|error| TitleError(error.to_string()))?,
-            instructions: text("threadTitleInstructions"),
-        })
-    }
-}
-
-struct Writer {
-    instance: Value,
-    selection: ModelSelection,
-    instructions: Option<String>,
-}
-
-fn has_own_model(instance: &Value, model: &Value) -> bool {
-    let custom = instance["config"]["customModels"].as_array();
-    custom.into_iter().flatten().any(|own| {
-        let slug = own.as_str().or_else(|| own["slug"].as_str());
-        slug.is_some_and(|slug| Some(slug.trim()) == model.as_str())
-    })
 }
 
 fn conversation() -> RecordFilter {
@@ -483,24 +420,7 @@ impl Handler {
             folders: Arc::clone(self.folders.get()?),
             shells: self.shells.get().map(Arc::clone),
         };
-        let options = self.options.get();
-        let places = talia_claude::settings::Places {
-            home: std::env::home_dir().unwrap_or_default(),
-            managed: PathBuf::from("/etc/claude-code"),
-        };
-        let generator = ClaudeTitles::new(
-            talia_claude_cli::process_env(),
-            places,
-            options.state_dir.join("attachments"),
-            claude::title_dir(&options.base_dir),
-            Arc::new(|marker| {
-                Arc::new(talia_claude_cli::ProcessSpawner {
-                    marker: Some(marker),
-                    ..talia_claude_cli::ProcessSpawner::default()
-                })
-            }),
-            Arc::clone(&self.env.get().uuids),
-        );
+        let generator = claude::of_this_server(self.options.get(), self.env.get());
         Some(self.titles.get_or_init(|| Titles {
             services,
             generator: Arc::new(generator),
