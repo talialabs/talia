@@ -1371,8 +1371,9 @@ async function openCode(walk) {
   writeFileSync(file, JSON.stringify(settings));
   await walk.restart();
   await page.goto(`${origin}/settings/providers`);
-  await page.getByRole("button", { name: "Select OpenCode", exact: true }).click();
-  await page.getByText("Authenticated · opencode").first().waitFor({ timeout: 30_000 });
+  await LOOKS[walk.look].chooseProvider(page, "OpenCode");
+  // The redesigned page says it without the label.
+  await page.getByText(/^Authenticated( · opencode)?|Authenticated Limited support/).first().waitFor({ timeout: 30_000 });
   await settle();
   await shoot("opencode-settings");
   await page.goto(origin);
