@@ -58,6 +58,8 @@ const SUCCESS = {
   candidates: Contracts.IssueCandidates,
   create: Contracts.IssueCreateResult,
 };
+/** What the agents' tools ask: several arguments, and an answer with no schema. */
+const PLAIN = new Set(["projectScope", "resolveUrl"]);
 const Failure = Schema.Union([Contracts.IssueUnavailableError, Contracts.IssueOperationError]);
 
 const plain = (value) => JSON.parse(JSON.stringify(value, (key, each) => (key === "cause" ? undefined : each)));
@@ -101,10 +103,13 @@ export const record = async (name, { projects, github, steps }) => {
     const answer = await runtime.runPromise(
       Effect.gen(function* () {
         const issues = yield* Service.IssueService;
-        return yield* issues[method](input).pipe(
+        const args = PLAIN.has(method) ? input : [input];
+        return yield* issues[method](...args).pipe(
           Effect.match({
             onSuccess: (value) => ({
-              ok: SUCCESS[method] === undefined ? null : plain(Schema.encodeSync(SUCCESS[method])(value)),
+              ok: PLAIN.has(method)
+                ? plain(value)
+                : SUCCESS[method] === undefined ? null : plain(Schema.encodeSync(SUCCESS[method])(value)),
             }),
             onFailure: (error) => ({ error: plain(Schema.encodeSync(Failure)(error)) }),
           }),

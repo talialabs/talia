@@ -156,11 +156,58 @@ fn here(answer: &mut Value) {
     }
 }
 
-/// Reading aloud itself, which `synthesis` has.
-fn reads_aloud(path: &str) -> bool {
-    ["/stream", "/synthesis/audio", "/synthesis/timings"]
-        .iter()
-        .any(|part| path.contains(part))
+/// Whether this server encodes the stream's MP3 itself, with an encoder that
+/// is not upstream's: its bytes and its length differ a little.
+fn encoded(stream: &str) -> bool {
+    stream.starts_with("xai") || stream.contains("PCM")
+}
+
+/// The levels and the length of an encoded stream, where the two encoders
+/// differ: upstream's starts 48 samples later (LAME's delay, 576, against
+/// 528) and pads its end differently.
+fn allow_for_the_encoder(actual: &mut Value, wanted: &Value) {
+    let near = |a: &Value, b: &Value, by: f64| {
+        (a.as_f64().unwrap_or(f64::MIN) - b.as_f64().unwrap_or(f64::MAX)).abs() <= by
+    };
+    if near(&actual["durationSeconds"], &wanted["durationSeconds"], 0.1) {
+        actual["durationSeconds"] = wanted["durationSeconds"].clone();
+    }
+    let levels = actual.get_mut("levels").and_then(Value::as_array_mut);
+    let levels = levels.into_iter().flatten();
+    for (level, upstream) in levels.zip(wanted["levels"].as_array().into_iter().flatten()) {
+        if near(&level["seconds"], &upstream["seconds"], 0.0025) {
+            level["seconds"] = upstream["seconds"].clone();
+        }
+    }
+}
+
+/// A started sign-in's answer with what is random taken out of it, as the
+/// recording has it; returns the state.
+fn hidden_sign_in(answer: &mut Value, lengths: &Value) -> anyhow::Result<String> {
+    let state = answer["state"].as_str().unwrap_or_default().to_owned();
+    let address = answer["authorizationUrl"].as_str().unwrap_or_default();
+    let mut address = url::Url::parse(address)?;
+    let pairs = address.query_pairs().into_owned().collect::<Vec<_>>();
+    let mut shown = Vec::new();
+    for (name, value) in pairs {
+        let value = match name.as_str() {
+            "state" => {
+                assert_eq!(value, state);
+                assert_eq!(value.len(), lengths["state"]);
+                "state".to_owned()
+            }
+            "code_challenge" => {
+                assert_eq!(value.len(), lengths["challenge"]);
+                "challenge".to_owned()
+            }
+            _ => value,
+        };
+        shown.push((name, value));
+    }
+    address.query_pairs_mut().clear().extend_pairs(shown);
+    answer["authorizationUrl"] = address.to_string().into();
+    answer["state"] = "<state>".into();
+    Ok(state)
 }
 
 #[tokio::test]
@@ -176,56 +223,119 @@ async fn sends_and_answers_the_providers_as_upstream_does() -> anyhow::Result<()
     ] {
         assert_eq!(server.call("GET", path, Some("full"), None).await?.0, 200);
     }
-    let mut compared = 0;
+    let sorted = |values: &mut Vec<String>| {
+        values.sort();
+        values.join("\n")
+    };
+    // The pieces of a long text are asked for while others play, so what was
+    // sent for them is compared once all of it has been.
+    let (mut long_sent, mut long_wanted) = (Vec::new(), Vec::new());
+    let mut token = String::new();
+    let mut state_of_sign_in = String::new();
+    let mut stream = "";
     for step in steps {
         let name = step["name"].as_str().unwrap_or_default();
-        let path = step["path"].as_str().unwrap_or_default();
-        if reads_aloud(path) {
-            continue;
-        }
+        let long = name.starts_with("a long text");
         {
             let mut state = state
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
-            state.sent.clear();
+            if !long || name == "a long text" {
+                state.sent.clear();
+            }
             state.fake = step["fake"].clone();
         }
-        let kind = step["type"].as_str().unwrap_or("application/json");
-        let body = match (step["body"].as_str(), step["base64"].as_str()) {
-            (Some(text), _) => Some((kind, text.as_bytes().to_vec())),
-            (None, Some(bytes)) => {
-                let bytes = base64::engine::general_purpose::STANDARD.decode(bytes)?;
-                Some((kind, bytes))
+        let path = step["path"].as_str().unwrap_or_default();
+        let path = path.replace("<token>", &token);
+        let path = path.replace("<state>", &state_of_sign_in);
+        let answer = &step["answer"];
+        if path.contains("/synthesis/audio") {
+            let (status, kind, cache, body) = server.audio(&path).await?;
+            assert_eq!(u64::from(status), answer["status"], "{name}");
+            if status == 200 {
+                assert_eq!(kind, answer["type"].as_str().unwrap_or_default(), "{name}");
+                assert_eq!(
+                    cache,
+                    answer["cache"].as_str().unwrap_or_default(),
+                    "{name}"
+                );
+                if encoded(stream) {
+                    assert!(
+                        body.len() > 100 && body[0] == 0xff,
+                        "{name}: {}",
+                        body.len()
+                    );
+                } else {
+                    let body = base64::engine::general_purpose::STANDARD.encode(body);
+                    assert_eq!(body, answer["base64"], "{name}");
+                }
             }
-            (None, None) => None,
-        };
-        let method = step["method"].as_str().unwrap_or_default();
-        let (status, _, body) = server.call(method, path, Some("full"), body).await?;
-        compared += 1;
-        let text = String::from_utf8(body)?;
-        assert_eq!(
-            u64::from(status),
-            step["answer"]["status"],
-            "{name}: {text}"
-        );
-        let mut wanted = step["answer"]["body"].clone();
-        here(&mut wanted);
-        if let Value::String(wanted) = &wanted {
-            assert_eq!(&text, wanted, "{name}");
         } else {
-            let mut actual: Value = serde_json::from_str(&text)?;
-            if let Some(trace) = actual.get_mut("traceId") {
-                *trace = "<trace>".into();
+            let kind = step["type"].as_str().unwrap_or("application/json");
+            let body = match (step["body"].as_str(), step["base64"].as_str()) {
+                (Some(text), _) => {
+                    let text = text.replace("<token>", &token);
+                    let text = text.replace("<state>", &state_of_sign_in);
+                    Some((kind, text.into_bytes()))
+                }
+                (None, Some(bytes)) => {
+                    let bytes = base64::engine::general_purpose::STANDARD.decode(bytes)?;
+                    Some((kind, bytes))
+                }
+                (None, None) => None,
+            };
+            let method = step["method"].as_str().unwrap_or_default();
+            let session = (step["anonymous"] != true).then_some("full");
+            let (status, _, body) = server.call(method, &path, session, body).await?;
+            let text = String::from_utf8(body)?;
+            assert_eq!(u64::from(status), answer["status"], "{name}: {text}");
+            let mut wanted = answer["body"].clone();
+            here(&mut wanted);
+            if let Value::String(wanted) = &wanted {
+                assert_eq!(&text, wanted, "{name}");
+            } else {
+                let mut actual: Value = serde_json::from_str(&text)?;
+                if let Some(trace) = actual.get_mut("traceId") {
+                    *trace = "<trace>".into();
+                }
+                if actual.get("state").is_some() {
+                    state_of_sign_in = hidden_sign_in(&mut actual, &answer["random"])?;
+                }
+                if let Some(given) = actual.get_mut("token") {
+                    token = given.as_str().unwrap_or_default().to_owned();
+                    *given = "<token>".into();
+                    stream = name;
+                }
+                if path.ends_with("/timings") && encoded(stream) {
+                    allow_for_the_encoder(&mut actual, &wanted);
+                }
+                assert_eq!(actual.to_string(), wanted.to_string(), "{name}");
             }
-            assert_eq!(actual.to_string(), wanted.to_string(), "{name}");
         }
         let state = state
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let sent = Value::from(state.sent.clone());
-        assert_eq!(sent.to_string(), step["sent"].to_string(), "{name}");
+        let mut asked = state.sent.clone();
+        for one in &mut asked {
+            if let Some(verifier) = one["json"]["code_verifier"].as_str() {
+                let hidden = format!("<verifier of {}>", verifier.len());
+                one["json"]["code_verifier"] = hidden.into();
+            }
+        }
+        let sent = asked.iter().map(Value::to_string);
+        let wanted = step["sent"].as_array().into_iter().flatten();
+        if long {
+            long_wanted.extend(wanted.map(Value::to_string));
+            // Everything sent since the text was given.
+            long_sent = sent.collect();
+        } else {
+            let wanted = Value::from(wanted.cloned().collect::<Vec<_>>());
+            let sent = Value::from(asked.clone());
+            assert_eq!(sent.to_string(), wanted.to_string(), "{name}");
+        }
     }
-    assert_eq!(compared, 37);
+    assert_eq!(long_wanted.len(), 3);
+    assert_eq!(sorted(&mut long_sent), sorted(&mut long_wanted));
     Ok(())
 }
 

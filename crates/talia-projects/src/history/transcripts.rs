@@ -52,9 +52,21 @@ struct Session {
 /// The sessions one account had in one folder.
 pub(super) struct Group {
     pub source: AgentSessionSource,
+    pub instance: String,
+    /// The account's sessions folder.
+    pub home: String,
     pub cwd: String,
     pub threads: usize,
     pub last_active: i64,
+    pub transcripts: Vec<Transcript>,
+}
+
+/// One session file.
+pub(super) struct Transcript {
+    pub path: PathBuf,
+    pub modified: i64,
+    /// The folder of the Codex project its chat was moved to.
+    pub root: Option<String>,
 }
 
 #[derive(Default)]
@@ -339,18 +351,22 @@ pub(super) fn collect(source: AgentSessionSource, homes: &[Home], excluded: &Exc
         let Some(cwd) = cwd::of(source, &session.path, session.size, &mut budget) else {
             continue;
         };
-        let cwd = match session.root {
-            Some(root) if excluded.is_only_scratch(&cwd) => root,
+        let cwd = match &session.root {
+            Some(root) if excluded.is_only_scratch(&cwd) => root.clone(),
             _ => cwd,
         };
         let place = *places
-            .entry((session.instance, cwd.clone()))
+            .entry((session.instance.clone(), cwd.clone()))
             .or_insert_with(|| {
+                let home = homes.iter().find(|home| home.instance == session.instance);
                 found.groups.push(Group {
                     source,
+                    instance: session.instance.clone(),
+                    home: home.map_or_else(String::new, |home| home.path.clone()),
                     cwd,
                     threads: 0,
                     last_active: session.modified,
+                    transcripts: Vec::new(),
                 });
                 threads.push(HashSet::new());
                 found.groups.len() - 1
@@ -363,6 +379,11 @@ pub(super) fn collect(source: AgentSessionSource, homes: &[Home], excluded: &Exc
         let group = &mut found.groups[place];
         group.threads = threads[place].len();
         group.last_active = group.last_active.max(session.modified);
+        group.transcripts.push(Transcript {
+            path: session.path,
+            modified: session.modified,
+            root: session.root,
+        });
     }
     found.truncated = truncated || budget.truncated;
     found

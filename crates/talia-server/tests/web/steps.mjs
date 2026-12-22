@@ -1471,6 +1471,26 @@ async function codexLogin(walk) {
   await settle();
 }
 
+/** An account whose login the server would keep cannot run yet, and the form for it says so. */
+async function accountThatCannotRun(walk) {
+  const { page, origin, settle, shoot } = walk;
+  await page.goto(`${origin}/settings/providers`);
+  await page.getByRole("button", { name: "Add provider" }).first().click();
+  await settle();
+  await shoot("account-form");
+  await page.getByRole("button", { name: "Connect a ChatGPT account instead" }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await settle();
+  await shoot("account-that-cannot-run");
+  await page.getByText(/^This ChatGPT account cannot be used yet/).first().waitFor();
+  await page.getByRole("button", { name: "Finish later" }).click();
+  await page.goto(origin);
+  await newThread(walk);
+  await page.getByRole("button", { name: /^Claude Opus/ }).last().click();
+  await settle();
+  await shoot("account-that-cannot-run-picker");
+}
+
 /** A thread on another agent: text and a tool, a question, Stop, and a turn after it. */
 async function antigravity(walk) {
   const { page, settle, shoot } = walk;
@@ -2048,7 +2068,6 @@ const UNANSWERED = {
   "workspace.taskFolder": "no task folders, which is right for a plain project",
   "provider.install.subscribe": "nothing is installed from here: idle",
   "server.getTraceDiagnostics": "its error field says that no trace files are written",
-  "preview.reportProfiles": "the names of a client's browser profiles, which only agents' tools read",
 };
 
 /** A text of loading, and one of an error nobody can do anything with. */
@@ -3595,6 +3614,37 @@ async function mcpServer(walk) {
   await page.goto(origin);
 }
 
+/** A tool with an app: its card shows in the thread, gets the call's result and
+ * asks the server again. */
+async function mcpApp(walk) {
+  const { page, origin, settle, shoot } = walk;
+  await page.goto(`${origin}/settings/tools`);
+  await page.getByRole("button", { name: "Add server" }).first().click();
+  const dialog = page.getByRole("dialog");
+  // The fake agent has a tool with an app on a server with such a name.
+  await dialog.getByRole("textbox", { name: "Name", exact: true }).fill("app-walk");
+  await dialog.getByRole("textbox", { name: "Command", exact: true }).fill("app-walk-server");
+  await dialog.getByRole("button", { name: "Add server" }).click();
+  const edit = page.getByRole("button", { name: "Edit app-walk" });
+  await edit.waitFor();
+
+  await page.goto(origin);
+  await newThread(walk);
+  await send(page, "PARITY APP");
+  await said(page, "Shown.").waitFor({ timeout: 30_000 });
+  const app = page.frameLocator('iframe[title="app-walk app"]');
+  await app.getByText("The card, as it was called.").waitFor({ timeout: 30_000 });
+  await app.getByText("mcp__app-walk__refresh answered the app.").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("mcp-app");
+
+  await page.goto(`${origin}/settings/tools`);
+  await page.getByRole("button", { name: "Remove app-walk from T3 Code" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
+  await edit.waitFor({ state: "hidden" });
+  await page.goto(origin);
+}
+
 /** An MCP server on this machine that wants an OAuth sign-in, and hands it out. */
 async function oauthMcpServer() {
   const access = "walk-access-7d41";
@@ -3860,6 +3910,49 @@ eval "exec $last"
   git(sandbox.dir, "config", "--global", "--unset", "core.sshCommand");
 }
 
+/** A session left in another folder, brought in from the welcome page and taken up. */
+async function importedSession(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  const folder = join(sandbox.dir, "imported-project");
+  mkdirSync(folder, { recursive: true });
+  const sessionId = "0f0e0d0c-0b0a-4988-8766-554433221100";
+  const timestamp = new Date().toISOString();
+  const line = (uuid, parentUuid, type, content) =>
+    `${JSON.stringify({ type, uuid, parentUuid, sessionId, cwd: folder, timestamp, message: { role: type, content } })}\n`;
+  const transcripts = join(sandbox.home, ".claude", "projects", folder.replaceAll(/[^A-Za-z0-9]/g, "-"));
+  mkdirSync(transcripts, { recursive: true });
+  const transcript = join(transcripts, `${sessionId}.jsonl`);
+  const planted =
+    line("planted-1", null, "user", "The password is heron.") +
+    line("planted-2", "planted-1", "assistant", [{ type: "text", text: "Kept." }]);
+  writeFileSync(transcript, planted);
+
+  // The way back to the welcome page's projects.
+  await page.goto(`${origin}/settings/projects`);
+  const open = { name: "Open", exact: true };
+  await page.getByRole("link", open).or(page.getByRole("button", open)).click();
+  await page.waitForURL(/\/welcome#projects:/);
+  const environment = new URL(page.url()).hash.slice("#projects:".length);
+  // A folder that is no repository is not ticked by itself.
+  const all = page.getByRole("button", { name: "Select all" });
+  await all.waitFor();
+  await settle();
+  await shoot("import-found");
+  await all.click();
+  await page.getByRole("button", { name: /^Import \d+ projects? and start$/ }).click();
+  await page.getByText(/^Imported \d+ threads?\b/).first().waitFor();
+
+  await page.goto(`${origin}/${environment}/import:claudeAgent:${sessionId}`);
+  await page.getByText("The password is heron.").first().waitFor();
+  await page.getByText("Kept.", { exact: true }).waitFor();
+  // The agent takes up the session it left, and knows what it was told there.
+  await send(page, "PARITY RECALL");
+  await page.getByText("In .claude I recall heron.").first().waitFor();
+  await settle();
+  await shoot("import-taken-up");
+  assert.ok(readFileSync(transcript, "utf8").startsWith(planted), "the server only reads the session file");
+}
+
 /**
  * A project folder with two repositories in it: a thread in a new worktree gets
  * a worktree of each, and takes them with it when it goes.
@@ -4118,6 +4211,25 @@ async function phone(walk) {
  * narrow as a phone's, where the list of threads is not beside the conversation.
  * `ours`: about talia's gaps, so not for upstream's server.
  */
+/** "Triage an issue": the server writes the session's files and the app opens a draft that links the playbook. */
+async function triage({ page, origin, look, sandbox, settle, shoot }) {
+  await page.goto(origin);
+  await composer(page).waitFor();
+  await page.keyboard.press("ControlOrMeta+k");
+  await LOOKS[look].commandSearch(page).fill("triage");
+  await page.getByRole("option", { name: /^Triage an issue/ }).click();
+  await composer(page).getByText("triage-playbook.md").waitFor();
+  await settle(1_000);
+  await shoot("triage");
+  const sessions = join(sandbox.base, "userdata", "triage");
+  const [session] = readdirSync(sessions);
+  const context = readFileSync(join(sessions, session, "context.md"), "utf8");
+  assert.match(context, /^# talia triage context/);
+  assert.match(context, /## Source/);
+  await page.goto(origin);
+  await composer(page).waitFor();
+}
+
 const STEPS = [
   { name: "sign in", run: signIn, real: true, small: true },
   { name: "add a project", run: addProject, needs: ["sign in"], real: true, small: true },
@@ -4176,6 +4288,7 @@ const STEPS = [
   { name: "the issue trackers", run: issueTrackers, needs: ["add a project"] },
   { name: "the parts of a pull request page", run: pullRequestParts, needs: ["add a project"] },
   { name: "a tool of an added MCP server", run: mcpServer, needs: ["add a project"] },
+  { name: "an MCP app in a thread", run: mcpApp, needs: ["add a project"] },
   { name: "an MCP server signed in to", run: mcpSignIn, needs: ["add a project"] },
   { name: "an MCP server signed in to for a thread", run: mcpThreadSignIn, needs: ["add a project"] },
   // The last agents: a new thread keeps the agent of the one before it, and prefers Codex once it is there.
@@ -4190,12 +4303,15 @@ const STEPS = [
   // Late: these leave the app in a project of their own.
   { name: "a worktree of several repositories", run: taskFolder, needs: ["add a project"] },
   { name: "a repository cloned as a project", run: cloneProject, needs: ["add a project"] },
+  { name: "an agent's session brought in from the welcome page", run: importedSession, needs: ["add a project"] },
   // Late: a new thread after it would be one of the registry's agent.
   { name: "agents of the ACP Registry", run: registryAgents, needs: ["add a project"], ours: true },
   { name: "a thread on Kiro", run: kiro, needs: ["add a project"], ours: true },
+  { name: "a triage session", run: triage, needs: ["add a project"], ours: true },
   { name: "the voice settings", run: voiceSettings, needs: ["add a project"] },
   // Last: it adds accounts and MCP servers that the other steps do not expect.
   { name: "every settings page", run: everySettingsPage, needs: ["add a project"], ours: true },
+  { name: "an account that cannot run yet", run: accountThatCannotRun, needs: ["add a project"], ours: true },
 ];
 
 /** The steps to take: all, or those whose name has one of the words and what they need. */

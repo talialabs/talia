@@ -1,0 +1,33 @@
+[package]
+name = "talia-themes"
+version = "0.0.0"
+description = "The themes this environment publishes and the defaults it sends its clients (upstream's environmentTheme.ts)"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+futures-util.workspace = true
+libc.workspace = true
+notify.workspace = true
+regress.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["fs", "rt", "sync", "time", "macros"] }
+tokio-util.workspace = true
+tracing.workspace = true
+talia-app = { path = "../talia-app" }
+talia-json = { path = "../talia-json" }
+talia-kernel = { path = "../talia-kernel" }
+talia-prims = { path = "../talia-prims" }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"

@@ -6,6 +6,7 @@
 //! which tools are missing.
 
 mod agent_tools;
+mod apps;
 mod arguments;
 mod caller;
 mod catalogue;
@@ -23,6 +24,7 @@ mod notices;
 mod oauth;
 mod outbound;
 mod page;
+mod preview_themes;
 mod registry;
 mod relay;
 mod rpc;
@@ -40,6 +42,7 @@ pub use caller::{Caller, OutsideClient, Who};
 pub use catalogue::{DEFINITIONS, Definition, ListedTo};
 pub use feature::McpFeature;
 pub use gateway::McpGatewayRoutes;
+pub use preview_themes::{PreviewThemes, Viewer};
 pub use registry::{Grant, Registry as Credentials};
 pub use secrets::{SecretError, Secrets};
 pub use sign_ins::McpSignIns;

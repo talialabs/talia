@@ -15,6 +15,7 @@ mod environment;
 mod images;
 mod input;
 mod intake;
+mod mcp_app;
 mod mime;
 mod pending;
 mod persist;

@@ -105,13 +105,25 @@ const transcript = (dir, session, entries) => {
   fs.writeFileSync(path.join(folder, `${session}.jsonl`), lines.join(""));
 };
 
+/** Points `<dir>/claude` at a copy of the fake that stands for one version. */
+const install = (dir, version) => {
+  const program = path.join(dir, "versions", `${version}.mjs`);
+  fs.mkdirSync(path.dirname(program), { recursive: true });
+  fs.copyFileSync(fake, program);
+  fs.chmodSync(program, 0o755);
+  fs.rmSync(path.join(dir, "claude"), { force: true });
+  fs.symlinkSync(program, path.join(dir, "claude"));
+};
+
 /**
  * Plays the steps up to the next restart in one session. `outcome` collects,
  * for each step, the events and the error of the call if it failed.
  */
 const play = (scenario, dir, steps, outcome, state) =>
   Effect.gen(function* () {
-    const settings = Schema.decodeSync(ClaudeSettings)({ binaryPath: fake, ...scenario.settings });
+    // One that can be updated is behind a link, as installers leave it.
+    const binaryPath = scenario.installed ? path.join(dir, "claude") : fake;
+    const settings = Schema.decodeSync(ClaudeSettings)({ binaryPath, ...scenario.settings });
     const environment = yield* Home.mergeClaudeProcessEnvironment(settings, undefined, {
       PATH: process.env.PATH,
       HOME: path.join(dir, "home"),
@@ -361,6 +373,10 @@ const play = (scenario, dir, steps, outcome, state) =>
       throw new Error(`unknown step ${JSON.stringify(step)}`);
     };
     for (const step of steps) {
+      if (step.update) {
+        install(dir, "2");
+        continue;
+      }
       if (step.mcp) {
         yield* setMcp(step.mcp);
         continue;
@@ -466,6 +482,7 @@ for (const scenario of scenarios) {
       fs.writeFileSync(path.join(dir, name), content);
     }
     fs.writeFileSync(path.join(dir, "play.json"), JSON.stringify(scenario.play));
+    if (scenario.installed) install(dir, "1");
     const outcome = await run(scenario, dir);
     const runs = [];
     for (let at = 0; fs.existsSync(path.join(dir, `run-${at}.json`)); at += 1) {

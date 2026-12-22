@@ -181,17 +181,6 @@
     }
    }
   },
-  "preview.reportProfiles": {
-   "payload": {
-    "profiles": [],
-    "defaultProfileId": "default",
-    "recordingFrameRate": 30
-   },
-   "exit": {
-    "_tag": "Success",
-    "value": null
-   }
-  },
   "orchestration.getArchivedShellSnapshot": {
    "payload": {},
    "exit": {

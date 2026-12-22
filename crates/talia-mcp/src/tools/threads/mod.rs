@@ -1,5 +1,6 @@
 //! The thread tools (`OrchestratorMcpService`).
 
+mod attachments;
 mod configure;
 mod create;
 mod group;
@@ -49,6 +50,7 @@ enum Kind {
     Send,
     Wait,
     Organize,
+    Attach,
 }
 
 struct ThreadTool {
@@ -62,7 +64,7 @@ struct ThreadTool {
 impl Tool for ThreadTool {
     fn is_available(&self) -> bool {
         let services = &self.services;
-        let writes = matches!(self.kind, Kind::Send | Kind::Organize);
+        let writes = matches!(self.kind, Kind::Send | Kind::Organize | Kind::Attach);
         services.reads.get().is_some() && (!writes || services.dispatcher.get().is_some())
     }
 
@@ -79,6 +81,7 @@ impl Tool for ThreadTool {
                 services.wait_for_thread(caller, arguments, delegated).await
             }
             Kind::Organize => services.organize_thread(&call.caller, arguments).await,
+            Kind::Attach => services.send_attachments(&call.caller, arguments).await,
         }
     }
 }
@@ -90,6 +93,7 @@ pub(super) fn register(app: &mut Registry, services: &Arc<Services>) {
         ("t3_thread_send", Kind::Send, Check::Writes),
         ("t3_thread_wait", Kind::Wait, Check::Reads),
         ("t3_thread_organize", Kind::Organize, Check::Writes),
+        ("t3_thread_send_attachments", Kind::Attach, Check::Writes),
     ] {
         let delegated = app.wants();
         let tool = ThreadTool {

@@ -62,6 +62,12 @@ import {
 } from "./TaliaMcpLinkedCalls.ts";
 import { environmentId, toolHandlerServices } from "./TaliaMcpServices.ts";
 import * as Workflows from "../workflows/Workflows.ts";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as DocumentText from "../provider/DocumentText.ts";
+import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
+import * as ServerConfig from "../config.ts";
+import * as EnvironmentTheme from "../environmentTheme.ts";
 
 const instanceId = ProviderInstanceId.make("codex");
 const driver = ProviderDriverKind.make("codex");
@@ -1084,10 +1090,37 @@ const record = (
   seeded: ReadonlyArray<OrchestrationV2DomainEvent> = seed,
 ) =>
     Effect.gen(function* () {
-      const real = yield* Layer.build(services(settings));
+      const base = services(settings);
+      // The theme tools get upstream's own service, over a folder of its own.
+      const config = ServerConfig.layerTest(process.cwd(), { prefix: "talia-themes-" }).pipe(
+        Layer.provide(NodeServices.layer),
+      );
+      const themes = EnvironmentTheme.layer.pipe(
+        Layer.provideMerge(config),
+        Layer.provide(base),
+        Layer.provide(NodeServices.layer),
+      );
+      const real = yield* Layer.build(
+        file.startsWith("wire/theme-")
+          ? Layer.mergeAll(base, themes)
+          : file.startsWith("wire/attachment-")
+            ? Layer.mergeAll(
+                base,
+                config,
+                NodeCrypto.layerDigest,
+                NodeCrypto.layerSecureRandom,
+                DocumentText.layer.pipe(Layer.provide(config), Layer.provide(NodeServices.layer)),
+              )
+            : base,
+      );
       const mocked = yield* Layer.build(toolHandlerServices);
       // The real services win over the mocks of the same kind.
       const context = Context.merge(mocked, real);
+      if (file.startsWith("wire/attachment-")) {
+        const folder = Context.get(context, ServerConfig.ServerConfig).attachmentsDir;
+        NodeFS.mkdirSync(folder, { recursive: true });
+        for (const one of uploads) NodeFS.writeFileSync(NodePath.join(folder, one.file), one.text);
+      }
       const projections = Context.get(context, ProjectionStore.ProjectionStoreV2);
       for (const one of seeded) yield* projections.apply(one);
       // Search reads the project's name beside each thread's.
@@ -1197,6 +1230,10 @@ const record = (
       writeJson(file, {
         ...header(),
         environmentId,
+        ...(file.startsWith("wire/attachment-") ? { uploads } : {}),
+        ...(file.startsWith("wire/theme-")
+          ? { themesDir: Context.get(context, ServerConfig.ServerConfig).environmentThemesDir }
+          : {}),
         ...(caller.thread === undefined || caller.thread.threadId === "t-running"
           ? {}
           : { caller: caller.thread.threadId }),
@@ -1504,3 +1541,90 @@ for (const [name, level, linked, asked] of workflowCallers) {
     120_000,
   );
 }
+
+const themeSet = (label: string, args: Record<string, unknown>) =>
+  ({ tool: "t3_theme_set", label, arguments: args }) as const;
+const themeRead = (label: string, args: Record<string, unknown>) =>
+  ({ tool: "t3_theme_read", label, arguments: args }) as const;
+const deep = {
+  name: " Deep sea ",
+  appearance: "dark",
+  canvas: "#001122",
+  accent: "#36f",
+  css: ".x{color:red}",
+};
+const rows = {
+  top: ["title:wrap", "spacer", "time"],
+  middle: [],
+  bottom: ["projectIcon", "projectName", "environment:compact", "branch", "terminals"],
+  hidden: ["pullRequest", "issues", "agents", "subagents"],
+  keep: ["middle", "bottom"],
+};
+const themeCalls = [
+  themeRead("nothing published", {}),
+  themeSet("nothing to do", {}),
+  themeSet("a theme without an id", { theme: deep, appearance: "dark" }),
+  themeSet("a layout that lacks items", { sidebarRowLayout: { top: ["title"] } }),
+  themeSet("publish", { themeId: "deep-sea", theme: deep }),
+  themeRead("with its file", { themeId: "deep-sea" }),
+  themeSet("css that loads files", {
+    themeId: "deep-sea",
+    theme: { ...deep, css: "@import 'a.css';" },
+  }),
+  themeSet("no colors", { themeId: "bare", theme: { name: "Bare", appearance: "light" } }),
+  themeSet("a built-in name", { themeId: "ocean", theme: deep }),
+  themeSet("an unknown theme", { themeId: "nope" }),
+  themeSet("a built-in and a mode", { themeId: "ocean", appearance: "light" }),
+  themeRead("on the built-in", {}),
+  themeSet("the stock theme", { themeId: "t3-code" }),
+  themeSet("a mode", { appearance: "system" }),
+  themeSet("rows", { sidebarRowLayout: rows }),
+  themeRead("after them", {}),
+  themeSet("the stock rows", { sidebarRowLayout: {} }),
+  themeRead("the rows written out", {}),
+  themeRead("a theme that is not published", { themeId: "nope" }),
+];
+
+it.live("talia: themes", () => record("wire/theme-tools.json", {}, scope, themeCalls), 120_000);
+
+// Files that were uploaded and wait for a send.
+const upload = (end: string) => `pending-00000000-0000-4000-8000-00000000000${end}-txt`;
+const uploads = ["1", "2", "3"].map((end) => ({ file: `${upload(end)}.txt`, text: "hello" }));
+const attached = (id: string, sizeBytes = 5) => ({
+  type: "file",
+  id,
+  name: "a.txt",
+  mimeType: "text/plain",
+  sizeBytes,
+});
+const attach = (label: string, args: Record<string, unknown>) =>
+  ({ tool: "t3_thread_send_attachments", label, arguments: args }) as const;
+const first = { threadId: "t-done", message: "Look.", clientRequestId: "files-1" };
+const attachCalls = [
+  attach("to a finished thread", { ...first, attachments: [attached(upload("1"))] }),
+  attach("the same call again", { ...first, attachments: [attached(upload("1"))] }),
+  attach("another message under its key", {
+    ...first,
+    message: "Look again.",
+    attachments: [attached(upload("1"))],
+  }),
+  attach("a file of another thread", {
+    threadId: "t-done",
+    attachments: [attached("t-failed-00000000-0000-4000-8000-000000000009-txt")],
+  }),
+  attach("a size that does not match", {
+    threadId: "t-done",
+    attachments: [attached(upload("2"), 99)],
+  }),
+  attach("a thread that is not there", {
+    threadId: "t-none",
+    attachments: [attached(upload("2"))],
+  }),
+  attach("to its own thread", { attachments: [attached(upload("3"))] }),
+];
+
+it.live(
+  "talia: attachments",
+  () => record("wire/attachment-tools.json", {}, scope, attachCalls),
+  120_000,
+);

@@ -193,7 +193,10 @@ impl Ask<'_> {
                 body["language"] = Value::from(language);
             }
             body["provider"] = json!({ "zdr": true });
-            return ("application/json".to_owned(), body.to_string().into_bytes());
+            return (
+                "application/json".to_owned(),
+                talia_json::stringify(&body).into_bytes(),
+            );
         }
         let mut form = Form::new(self.boundary);
         match self.provider {
