@@ -168,7 +168,7 @@ copy, with talia stopped:
     cp newer/statev2.sqlite.before-<number> statev2.sqlite
 
 The higher number is from the last update. What was done since that update is not in the copy;
-it stays in `newer/`.
+it stays in `newer/`. Sessions you revoked since are good again in the copy: revoke them again.
 
 ## When something goes wrong
 
@@ -182,6 +182,8 @@ is enough to report a problem**; the times in the log are UTC.
 - The browser stays signed in for thirty days, over restarts too. To sign in another one,
   run `talia pair` while talia runs: it prints a new link and a QR code. For a phone or a
   second computer start talia (or install the service) with `--lan`; `talia serve --lan` prints the QR code too.
+  `talia auth session list` shows who is signed in, and `talia auth session revoke <id>`
+  signs one out.
 - Without `--port` it is 4773, or a free one when that is taken; the link has the real one, and
   `ssh -L` needs it too. A browser is signed in per port.
 - Only the machine itself can reach talia. `tailscale serve --https=8443 4773` in front of it
