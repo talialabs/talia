@@ -9,7 +9,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_model::ProviderThread;
-use talia_prims::clock::timeout;
+use talia_prims::clock::{Clock, timeout};
 use talia_provider::{McpSignIn, McpSignInError, oauth_callback_url};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpStream;
@@ -40,9 +40,21 @@ fn refused(detail: impl Into<String>) -> McpSignInError {
     McpSignInError::Refused(detail.into())
 }
 
-/// What Codex refused or did not answer. The person is not told what it said.
+/// What Codex refused or did not answer. Its words can hold a server's address
+/// or what an authorization server replied, so they are neither shown nor
+/// logged: only the kind of failure and Codex's code are.
 fn failed(error: &Failed) -> McpSignInError {
-    tracing::warn!(%error, "Codex did not do an MCP sign-in request");
+    let kind = match error {
+        Failed::Codex(_) => "codex",
+        Failed::Adapter(_) => "adapter",
+        Failed::Home(_) => "home",
+        Failed::Refused(_) => "refused",
+        Failed::Retired => "retired",
+        Failed::Unresponsive(_) | Failed::Late(_) => "no answer",
+        Failed::Initialize => "initialize",
+    };
+    let code = error.refusal().map(|refusal| refusal.code);
+    tracing::warn!(kind, ?code, "Codex did not do an MCP sign-in request");
     protocol("Failed to start a Codex MCP sign-in.").into()
 }
 
@@ -53,7 +65,7 @@ fn native(thread: &ProviderThread) -> Result<&str, McpSignInError> {
 
 /// Opens Codex's callback page, on this machine only; `true` when it answered.
 /// No redirect is followed.
-async fn visit(callback: &Url) -> bool {
+async fn visit(callback: &Url, clock: Arc<dyn Clock>) -> bool {
     let (Some(host), Some(port)) = (callback.host_str(), callback.port_or_known_default()) else {
         return false;
     };
@@ -97,9 +109,13 @@ async fn visit(callback: &Url) -> bool {
     if read.is_err() || !status.starts_with(b"HTTP/1.") {
         return false;
     }
-    // To its end, so that Codex is not cut off while it answers. It has the
-    // address by now, however the connection ends.
-    let _ = tokio::io::copy(&mut answer, &mut tokio::io::sink()).await;
+    // Codex has the address. The rest of the page is read on the side, so that
+    // it is not cut off while it answers.
+    tokio::spawn(async move {
+        let mut sink = tokio::io::sink();
+        let rest = tokio::io::copy(&mut answer, &mut sink);
+        let _ = timeout(&*clock, TEN_SECONDS, rest).await;
+    });
     true
 }
 
@@ -125,9 +141,9 @@ impl Shared {
 
     /// A request that reaches out to an MCP server: slow perhaps, which says
     /// nothing against the app-server.
-    async fn reaching(&self, method: &'static str, params: Value) -> Result<Value, Failed> {
+    async fn reaching(&self, method: &'static str, params: Option<Value>) -> Result<Value, Failed> {
         let clock = &self.adapter.host.env.clock;
-        let answer = self.client.request(method, Some(params));
+        let answer = self.client.request(method, params);
         match timeout(&**clock, DEADLINE, answer).await {
             Some(answer) => Ok(answer?),
             None => Err(Failed::Unresponsive(method)),
@@ -143,10 +159,10 @@ impl Shared {
         method: &'static str,
         params: Value,
     ) -> Result<Value, Failed> {
-        match self.reaching(method, params.clone()).await {
+        match self.reaching(method, Some(params.clone())).await {
             Err(error) if error.is_thread_not_found() => {
                 self.reload(thread, native).await?;
-                self.reaching(method, params).await
+                self.reaching(method, Some(params)).await
             }
             answer => answer,
         }
@@ -233,7 +249,8 @@ impl Shared {
             // Codex listens on the machine it runs on, which may not be the
             // browser's. Its listener closes once a browser reached it, so a
             // refused request can still win.
-            delivered = timeout(&**clock, TEN_SECONDS, visit(&callback)).await == Some(true);
+            let visited = visit(&callback, Arc::clone(clock));
+            delivered = timeout(&**clock, TEN_SECONDS, visited).await == Some(true);
         }
         let mut said = pending.succeeded.subscribe();
         let limit = if delivered { FINISH } else { MISSED };
@@ -299,7 +316,9 @@ impl McpSignIn for CodexSession {
         _thread: &ProviderThread,
         server: &str,
     ) -> Result<(), McpSignInError> {
-        let reloaded = self.shared().ask("config/mcpServer/reload", None).await;
+        // It connects the servers, which may take as long as a sign-in request.
+        let shared = self.shared();
+        let reloaded = shared.reaching("config/mcpServer/reload", None).await;
         reloaded.map(|_| ()).map_err(|_| {
             refused(format!(
                 "Signed in, but {server} didn't reconnect. Restart the agent session to use it."

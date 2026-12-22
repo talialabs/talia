@@ -2,16 +2,20 @@
 //! test.
 
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use serde_json::{Value, json};
+use talia_kernel::ImportedWork;
 use talia_model::ProviderThread;
+use talia_prims::ManualClock;
 use talia_provider::{McpSignInError, SessionRuntime};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 
-use crate::codex::{Codex, ensure, factory, native, session};
+use crate::codex::{Codex, ensure, factory, factory_beside, factory_with, native, session};
+use crate::history::Beside;
 
 async fn opened(codex: &mut Codex, factory: &talia_codex::CodexFactory) -> Opened {
     let runtime = session(factory, "codex", &json!({}), codex).await;
@@ -195,4 +199,102 @@ async fn a_server_that_is_connected_needs_no_sign_in_and_an_unloaded_thread_is_r
     let connected = json!({ "data": [{ "name": "logs", "runtimeStatus": "connected" }] });
     codex.answers("mcpServerStatus/list", connected).await;
     assert_eq!(started.await.unwrap().unwrap(), None);
+}
+
+/// A `thread not found` answer to the next request of `method`.
+async fn unloaded(codex: &mut Codex, method: &str) {
+    let id = codex.asked(method).await;
+    let error = json!({ "code": -32600, "message": "thread not found: native" });
+    codex.say(json!({ "id": id, "error": error })).await;
+}
+
+#[derive(Clone, Default)]
+struct Log(Arc<Mutex<Vec<u8>>>);
+
+impl std::io::Write for Log {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn what_codex_says_of_a_refused_sign_in_is_not_logged() {
+    let log = Log::default();
+    let writer = log.clone();
+    let subscriber = tracing_subscriber::fmt().with_writer(move || writer.clone());
+    let _logging = tracing::subscriber::set_default(subscriber.finish());
+    let (factory, mut codex) = factory(Path::new("/nowhere"), 1);
+    let codex = &mut codex[0];
+    let session = opened(codex, &factory).await;
+    let started = session.start();
+    codex
+        .answers("mcpServerStatus/list", json!({ "data": [] }))
+        .await;
+    let id = codex.asked("mcpServer/oauth/login").await;
+    let message = "https://id.invalid/made-up-address said made-up-reply";
+    let error = json!({ "code": -32603, "message": message });
+    codex.say(json!({ "id": id, "error": error })).await;
+    assert!(started.await.unwrap().is_err());
+    let logged = String::from_utf8(log.0.lock().unwrap().clone()).unwrap();
+    assert!(logged.contains("-32603"), "{logged}");
+    assert!(!logged.contains("made-up"), "{logged}");
+}
+
+#[tokio::test]
+async fn a_thread_another_server_goes_on_with_is_not_resumed() {
+    let imported: Arc<dyn ImportedWork> = Arc::new(Beside);
+    let (factory, mut codex) = factory_beside(Path::new("/nowhere"), 1, Some(imported));
+    let codex = &mut codex[0];
+    let session = opened(codex, &factory).await;
+    let started = session.start();
+    unloaded(codex, "mcpServerStatus/list").await;
+    // Neither read nor resumed: the next request is the sign-in's own.
+    unloaded(codex, "mcpServer/oauth/login").await;
+    assert!(matches!(
+        started.await.unwrap(),
+        Err(McpSignInError::Adapter(_))
+    ));
+}
+
+#[tokio::test]
+async fn a_slow_reload_is_waited_for_as_a_sign_in_request_is() {
+    let clock = ManualClock::at(0);
+    let held = clock.clone();
+    let (factory, mut codex) = factory_with(Path::new("/nowhere"), 1, |host| {
+        host.env.clock = Arc::new(held);
+    });
+    let codex = &mut codex[0];
+    let session = opened(codex, &factory).await;
+    let (runtime, thread) = (Arc::clone(&session.0), session.1.clone());
+    let reloading = tokio::spawn(async move {
+        let sign_in = runtime.mcp_sign_in().unwrap();
+        sign_in.reconnect(&thread, "logs").await
+    });
+    let id = codex.asked("config/mcpServer/reload").await;
+    clock.advance(Duration::from_secs(60)).await;
+    codex.say(json!({ "id": id, "result": {} })).await;
+    reloading.await.unwrap().unwrap();
+}
+
+#[tokio::test]
+async fn a_callback_page_that_stays_open_has_the_address_already() {
+    let (factory, mut codex) = factory(Path::new("/nowhere"), 1);
+    let codex = &mut codex[0];
+    let session = opened(codex, &factory).await;
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("127.0.0.1:{}", listener.local_addr().unwrap().port());
+    let started = session.start();
+    asked_to_sign_in(codex, &page(&format!("http://{address}/callback"))).await;
+    started.await.unwrap().unwrap();
+    let done = session.complete(&format!("{address}/callback?code=made-up&state=made-up"));
+    // Its status line, and then nothing more for as long as `browser` is held.
+    let (mut browser, _) = listener.accept().await.unwrap();
+    browser.write_all(b"HTTP/1.1 200 OK\r\n").await.unwrap();
+    completed(codex, true).await;
+    done.await.unwrap().unwrap();
 }

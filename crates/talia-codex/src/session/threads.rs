@@ -192,6 +192,12 @@ impl Shared {
         native: &str,
     ) -> Result<(), Failed> {
         self.check_retired()?;
+        // What another server goes on with is only copied, and only by a turn.
+        if self.adapter.host.is_shared(native) {
+            return Err(Failed::Refused(format!(
+                "Another server goes on with the Codex thread {native}."
+            )));
+        }
         // Codex resumes in the thread's saved folder, whose project config can
         // add servers.
         let asked = json!({ "threadId": native, "includeTurns": false });
