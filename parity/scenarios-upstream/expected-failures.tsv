@@ -40,18 +40,6 @@ issues-retry-keeps-pending-environment	issues not built
 issues-shortcut-toggles-right-panel	issues not built
 issues-shows-failed-refresh	issues not built
 linear-settings-name-another-team	issues not built
-acp-failed-compaction-drops-cleared-summary	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-acp-location-only-update-names-edited-file	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-acp-mode-change-keeps-literal-choice	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-acp-refresh-keeps-deleted-session-removed	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-acp-refused-model-keeps-native-session	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-acp-session-list-keeps-empty-cursor	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-acp-session-list-keeps-full-pages	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-acp-session-list-keeps-pagination-token	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-acp-side-chat-switch-keeps-parent-history	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-acp-sign-in-error-keeps-whole-characters	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-acp-titled-empty-choice-label	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-acp-title-uses-replacement-after-clear	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 action-shortcut-error-retries-same-id	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 adding-folder-keeps-current-thread	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 agent-browser-devtools-port-not-a-server	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
@@ -112,7 +100,6 @@ edit-from-here-keeps-thread-mention	no generic ACP agent: the Replay (dev) agent
 enter-during-image-compression-sends-after	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 epub-narration-reports-playback-error	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 expanding-visible-diffs-keeps-hidden-tests-folded	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-failed-acp-import-protects-native-session	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 failed-background-worktree-setup-after-follow-up	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 failed-commit-keeps-excluded-files	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 failed-commit-message-stays-in-its-repository	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
