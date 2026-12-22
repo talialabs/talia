@@ -66,7 +66,7 @@ const FAMILIES: (&str, &str) = if cfg!(target_os = "macos") {
 /// The app as it starts for the user.
 #[must_use]
 pub fn host() -> Host<App> {
-    host_with(Store::in_home(&home()), clock)
+    host_with(Store::of_user(&home()), clock)
 }
 
 /// The app with another home and another clock.

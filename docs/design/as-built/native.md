@@ -18,7 +18,7 @@ What `native/` does with a thread. The layout of the workspace is in
 | Under an answer and a table | copy, and the time | `app/src/rows.rs`, `tables.rs` |
 | Model, effort, access, branch | `server.getConfig`, `vcs.listRefs`, `vcs.switchRef` | `client/src/catalog.rs`, `app/src/choose.rs` |
 | `https` servers | the system's certificates, hosted pairing links | `client/src/transport.rs`, `pairing.rs` |
-| Several servers | a list at the foot of the sidebar: switch, "Add environment", remove | `client/src/store.rs` (all that keeps a token), `app/src/environments.rs`, `app/machines.rs` |
+| Several servers | a list at the foot of the sidebar: switch, "Add environment", remove | `client/src/store.rs` (all that keeps a token: the Keychain on a Mac, else a file for its owner), `app/src/environments.rs`, `app/machines.rs` |
 
 ## What surprised
 
