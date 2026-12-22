@@ -4,13 +4,13 @@
 use std::time::{Duration, Instant};
 
 use rune::{ClipboardContent, Env, Key, KeyEvent, Mods, Runtime, WheelEvent};
-use serde_json::Value;
+use serde_json::{Value, json};
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Server};
 use talia_native::{SIZE, host_with, terminal_scenes};
 use talia_native_client::Store;
 use talia_native_client::terminal::Color;
-use talia_native_client::{Action, Event};
+use talia_native_client::{Action, Call, Event, NOT_REACHED, News, Refusal};
 use talia_native_testing::{Home, PATIENCE, Server as Talia};
 
 use crate::{FRAME, enter, scene, settle};
@@ -143,6 +143,134 @@ fn a_terminal_is_closed_only_after_the_question() {
     assert_eq!(closed[0]["terminalId"], "term-1");
     assert_eq!(closed[0]["deleteHistory"], true);
     assert!(runtime.find("right-panel").is_none());
+}
+
+/// The server closes the shells of a settled thread itself and keeps what they printed.
+#[test]
+fn a_shell_the_server_closed_keeps_its_history() {
+    let mut runtime = scene("terminal");
+    answer(&mut runtime);
+    let main = runtime.state.main().expect("the main screen");
+    let Server::Scripted(actions) = &main.server else {
+        panic!("a scripted server");
+    };
+    let attached = actions.iter().rev().find_map(|action| match action {
+        Action::Follow { number, follow } if follow.method == "terminal.attach" => Some(*number),
+        _ => None,
+    });
+    let number = attached.expect("the terminal is followed");
+    let closed = json!({"type": "closed", "threadId": "t1", "terminalId": "term-1"});
+    runtime.update(|app, _| {
+        let news = News::Values(vec![closed]);
+        { app.main_mut().expect("main") }.heard(Event::Streamed { number, news });
+    });
+    settle(&mut runtime);
+    assert!(runtime.find(SCREEN).is_none(), "its tab goes");
+    assert!(calls(&runtime, "terminal.close").is_empty());
+}
+
+#[test]
+fn a_close_that_is_not_answered_is_not_sent_again() {
+    let mut runtime = scene("terminal");
+    answer(&mut runtime);
+    runtime.click("tab:terminal:term-1/close");
+    settle(&mut runtime);
+    runtime.click("close-confirm");
+    settle(&mut runtime);
+    let main = runtime.state.main().expect("main");
+    let Server::Scripted(actions) = &main.server else {
+        panic!("a scripted server");
+    };
+    let (number, call) = { actions.iter() }
+        .find_map(|action| match action {
+            Action::Call { number, call } if call.method == "terminal.close" => {
+                Some((*number, call.clone()))
+            }
+            _ => None,
+        })
+        .expect("the shell is told to end");
+    assert_eq!(call, Call::change("terminal.close", call.payload.clone()));
+    runtime.update(|app, _| {
+        let refusal = Refusal {
+            tag: NOT_REACHED.to_owned(),
+            text: "Not connected.".to_owned(),
+        };
+        let answer = Err(refusal);
+        let main = app.main_mut().expect("main");
+        main.heard(Event::Answered { number, answer });
+    });
+    settle(&mut runtime);
+    let main = runtime.state.main().expect("main");
+    assert_eq!(
+        main.notice.as_deref(),
+        Some("The server did not answer: the terminal's shell may still be running.")
+    );
+}
+
+#[test]
+fn a_terminal_that_is_still_opening_is_closed_only_after_the_question() {
+    let mut runtime = scene("tools");
+    runtime.update(|app, _| app.main_mut().expect("main").new_terminal());
+    settle(&mut runtime);
+    assert_eq!(calls(&runtime, "terminal.open").len(), 1);
+    let main = runtime.state.main().expect("main");
+    let tab = main.surface().map(Surface::id).expect("a tab");
+    runtime.click(&format!("tab:{tab}/close"));
+    settle(&mut runtime);
+    assert!(runtime.find("close-confirm").is_some());
+    runtime.click("close-confirm");
+    settle(&mut runtime);
+    assert!(runtime.find("right-panel").is_none());
+    // The shell that opens after all is ended.
+    assert!(calls(&runtime, "terminal.close").is_empty());
+    answer(&mut runtime);
+    assert_eq!(calls(&runtime, "terminal.close").len(), 1);
+}
+
+#[test]
+fn the_question_is_about_the_terminal_it_will_close() {
+    let mut runtime = scene("terminal");
+    answer(&mut runtime);
+    let main = runtime.state.main().expect("main");
+    let thread = main.thread_id().expect("a thread").to_owned();
+    let Server::Scripted(actions) = &main.server else {
+        panic!("a scripted server");
+    };
+    let metadata = { actions.iter() }
+        .find_map(|action| match action {
+            Action::Follow { number, follow } if follow.method == "subscribeTerminalMetadata" => {
+                Some(*number)
+            }
+            _ => None,
+        })
+        .expect("the list is followed");
+    runtime.update(|app, _| {
+        let news = News::Values(vec![json!({"type": "snapshot", "terminals": [{
+            "threadId": thread, "terminalId": "term-1", "label": "cargo",
+            "hasRunningSubprocess": true,
+        }]})]);
+        let main = app.main_mut().expect("main");
+        main.heard(Event::Streamed {
+            number: metadata,
+            news,
+        });
+    });
+    settle(&mut runtime);
+    runtime.click("tab:terminal:term-1/close");
+    settle(&mut runtime);
+    runtime.update(|app, _| app.main_mut().expect("main").open_thread("t2"));
+    settle(&mut runtime);
+    assert!(
+        runtime
+            .elements()
+            .iter()
+            .any(|one| { one.accessible_name.as_deref() == Some("Close \"cargo\"?") })
+    );
+    runtime.click("close-confirm");
+    settle(&mut runtime);
+    let closed = calls(&runtime, "terminal.close");
+    assert_eq!(closed.len(), 1);
+    assert_eq!(closed[0]["threadId"], thread.as_str());
 }
 
 /// The middle of a cell of the grid, a quarter from its left or right edge.

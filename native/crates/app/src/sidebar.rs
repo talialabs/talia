@@ -18,7 +18,8 @@ use crate::app::{App, Main, Screen};
 use crate::composer;
 use crate::icons;
 use crate::look::{BADGE, BODY, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
-use crate::settings_page;
+use crate::pages_view;
+use crate::project_menu;
 
 pub const WIDTH: f32 = 256.0;
 /// The key of the field that renames a thread.
@@ -114,7 +115,7 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
         )
         .children(shelves)
         .child(connection(look, &main.view.connection))
-        .child(settings_page::footer(look))
+        .child(pages_view::footer(look, main))
 }
 
 /// The row with the window's buttons on the left (macOS), and the way back and forth.
@@ -244,15 +245,15 @@ fn search(look: &Look, main: &Main) -> El {
             }
         },
     );
-    let add = tool(
+    let projects = tool(
         look,
-        "add-project",
-        &icons::FOLDER_PLUS,
-        "Add project",
+        project_menu::BUTTON,
+        &icons::FOLDER,
+        "Projects",
         true,
         |app, _| {
             if let Some(main) = app.main_mut() {
-                main.open_add_project();
+                main.toggle_projects();
             }
         },
     );
@@ -262,7 +263,7 @@ fn search(look: &Look, main: &Main) -> El {
         .gap(4.0)
         .items_center()
         .child(col().grow(1.0).min_w(0.0).child(field))
-        .child(add)
+        .child(projects)
         .child(new)
 }
 

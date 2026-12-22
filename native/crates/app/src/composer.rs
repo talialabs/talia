@@ -11,7 +11,7 @@ use talia_native_client::requests::Reply;
 use crate::app::{App, Main, Screen};
 use crate::field::Menu;
 use crate::look::{COLUMN, COLUMN_PAD, Look, TINY, TINY_MEDIUM};
-use crate::{ask, attachments, choose, icons, limits, mentions};
+use crate::{ask, attachments, choose, icons, keys, limits, mentions};
 
 pub const FIELD: &str = "message";
 
@@ -125,7 +125,7 @@ fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     }
     let pasted = match &event.key {
-        Key::Text(typed) if typed.eq_ignore_ascii_case("v") => (app.clipboard)(),
+        _ if keys::letter(event) == Some('v') => (app.clipboard)(),
         Key::Enter => {
             let running = app.main().is_some_and(Main::is_running);
             if let Some(main) = app.main_mut().filter(|_| running) {
