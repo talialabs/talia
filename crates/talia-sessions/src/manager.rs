@@ -983,6 +983,12 @@ impl Sessions for SessionManager {
         self.0.find(id).is_some()
     }
 
+    async fn at_work(&self, instances: &[ProviderInstanceId]) -> bool {
+        self.0.state().sessions.values().any(|entry| {
+            entry.is_busy() && instances.contains(entry.live.runtime.instance_id())
+        })
+    }
+
     async fn threads_sharing(&self, id: &ProviderSessionId, thread_id: &ThreadId) -> Vec<ThreadId> {
         let live = self.0.find(id).map(|(live, _)| live);
         let shared = live.filter(|live| live.shared);

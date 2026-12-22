@@ -1,0 +1,393 @@
+//! How the program an instance runs was installed, and so which command brings
+//! it up to date (`maintenanceResolver.ts`).
+//!
+//! What upstream knows that is not ported (mise, Vite+, Volta, MacPorts,
+//! Windows) is taken for an installation talia does not update.
+
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
+
+use talia_claude_cli::executable::find_on_path;
+use talia_claude_cli::options::Env;
+
+pub const CLAUDE: &str = "claudeAgent";
+const CODEX: &str = "codex";
+const OPENCODE: &str = "opencode";
+/// Every Homebrew installation shares one lock.
+const HOMEBREW_LOCK: &str = "homebrew";
+const CLAUDE_RELEASES: &str = "https://downloads.claude.ai/claude-code-releases";
+
+/// The command that updates an installation.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Update {
+    pub executable: String,
+    pub args: Vec<String>,
+    /// Updates under one key run one after the other.
+    pub lock_key: String,
+    /// What the settings show to be copied.
+    pub command: String,
+    /// The command's whole environment.
+    pub env: Env,
+}
+
+/// Whose word the newest version is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Source {
+    /// The npm registry's, through `npm` when there is one.
+    Registry,
+    NpmGlobal { npm: PathBuf, prefix: String },
+    Pnpm { pnpm: PathBuf },
+    Bun { bun: PathBuf },
+    Brew { brew: PathBuf, name: String, cask: bool },
+    /// Anthropic's release channel, for Claude's own installer.
+    Releases { url: String },
+}
+
+/// An installation talia knows how to update.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Install {
+    /// The package in the npm registry.
+    pub package: &'static str,
+    pub update: Update,
+    pub source: Source,
+    /// The server's and the instance's variables, for what is asked of package
+    /// managers.
+    pub env: Env,
+}
+
+/// An instance's program and what it is run with.
+#[derive(Clone, Debug)]
+pub struct Program {
+    pub driver: String,
+    /// The configured binary: a name or a path.
+    pub binary: String,
+    /// The environment of the instance's processes.
+    pub env: Env,
+    /// The server's own environment.
+    pub server: Env,
+    pub home: PathBuf,
+    /// The installed version, when the check found one.
+    pub version: Option<String>,
+}
+
+fn lower(path: &str) -> String {
+    path.to_lowercase()
+}
+
+fn package(driver: &str, version: Option<&str>) -> Option<&'static str> {
+    let major = version.and_then(|version| version.split('.').next()?.parse::<u64>().ok());
+    match driver {
+        CLAUDE => Some("@anthropic-ai/claude-code"),
+        CODEX => Some("@openai/codex"),
+        // 2.x is another package, and an update stays within its own.
+        OPENCODE if major.is_some_and(|major| major >= 2) => Some("@opencode/cli"),
+        OPENCODE => Some("opencode-ai"),
+        _ => None,
+    }
+}
+
+/// The `npm` prefix a global package's files lie under.
+fn npm_prefix(real: &str, package: &str) -> Option<String> {
+    let normalized = lower(real);
+    let segment = format!("/lib/node_modules/{}/", lower(package));
+    let at = normalized.rfind(&segment)?;
+    let before = &normalized[..at];
+    if before.contains("/node_modules/") {
+        return None;
+    }
+    // mise lays its tools out like npm globals; only its Node's are npm's.
+    if let Some((_, tool)) = before.rsplit_once("/mise/installs/")
+        && let Some((tool, version)) = tool.split_once('/')
+        && !version.contains('/')
+        && tool != "node"
+    {
+        return None;
+    }
+    Some(if at == 0 {
+        "/".to_owned()
+    } else {
+        real[..at].to_owned()
+    })
+}
+
+/// The home a standalone Codex lies in.
+fn codex_home(path: &str) -> Option<&str> {
+    let at = lower(path).rfind("/packages/standalone/")?;
+    Some(if at == 0 { "/" } else { &path[..at] })
+}
+
+/// The home OpenCode's installer put `opencode` in.
+fn opencode_home(path: &str) -> Option<&str> {
+    let normalized = lower(path);
+    let before = normalized.strip_suffix("/.opencode/bin/opencode")?;
+    Some(if before.is_empty() {
+        "/"
+    } else {
+        &path[..before.len()]
+    })
+}
+
+/// The arguments of the program's own updater, where the path proves that it
+/// installed this one.
+fn native(program: &Program, path: &str) -> Option<(&'static [&'static str], Env)> {
+    let normalized = lower(path);
+    let server = || program.server.clone();
+    match program.driver.as_str() {
+        CLAUDE => (normalized.contains("/.local/share/claude/")
+            || normalized.contains("/claude/versions/"))
+        .then(|| (&["update"][..], server())),
+        CODEX => codex_home(path).map(|home| {
+            let mut env = server();
+            env.insert("CODEX_HOME".into(), home.into());
+            (&["update"][..], env)
+        }),
+        OPENCODE => opencode_home(path).map(|home| {
+            let mut env = server();
+            env.insert("HOME".into(), home.into());
+            (&["upgrade", "--method", "curl"][..], env)
+        }),
+        _ => None,
+    }
+}
+
+/// A word of the command as a shell takes it.
+fn quoted(word: &str) -> String {
+    let safe = |c: char| c.is_ascii_alphanumeric() || "_./:@=-".contains(c);
+    if !word.is_empty() && word.chars().all(safe) {
+        word.to_owned()
+    } else {
+        format!("'{}'", word.replace('\'', "'\\''"))
+    }
+}
+
+fn update(executable: &str, args: &[&str], lock_key: &str, env: Env) -> Update {
+    let words = std::iter::once(executable).chain(args.iter().copied());
+    Update {
+        executable: executable.to_owned(),
+        args: args.iter().map(|&arg| arg.to_owned()).collect(),
+        lock_key: lock_key.to_owned(),
+        command: words.map(quoted).collect::<Vec<_>>().join(" "),
+        env,
+    }
+}
+
+/// A keg's kind, name and prefix.
+fn keg(real: &str) -> Option<(bool, &str, &str)> {
+    let normalized = lower(real);
+    for (segment, cask) in [("/cellar/", false), ("/caskroom/", true)] {
+        let Some(at) = normalized.rfind(segment) else {
+            continue;
+        };
+        let mut rest = real[at + segment.len()..].split('/');
+        let (name, version, file) = (rest.next(), rest.next(), rest.next());
+        if let (Some(name), Some(_), Some(_)) = (name, version, file) {
+            return Some((cask, name, &real[..at]));
+        }
+    }
+    None
+}
+
+fn which(name: &str, env: &Env) -> Option<PathBuf> {
+    find_on_path(name, env)
+}
+
+/// Asks a package manager one thing.
+pub(crate) type Probe<'a> = &'a (dyn Fn(PathBuf, Vec<String>, Env) -> futures_util::future::BoxFuture<'static, Option<String>>
+         + Send
+         + Sync);
+
+/// The `brew` that owns the keg: the one on `PATH` first, as wrappers make the
+/// keg's own refuse.
+async fn brew_of(prefix: &str, env: &Env, probe: Probe<'_>) -> Option<PathBuf> {
+    let own = Path::new(prefix).join("bin/brew");
+    let candidates = [which("brew", env), own.is_file().then_some(own)];
+    for brew in candidates.into_iter().flatten() {
+        let Some(said) = probe(brew.clone(), vec!["--prefix".to_owned()], env.clone()).await else {
+            continue;
+        };
+        let said = said.trim();
+        if said.is_empty() {
+            continue;
+        }
+        let real = std::fs::canonicalize(said).unwrap_or_else(|_| PathBuf::from(said));
+        if lower(&real.to_string_lossy()) == lower(prefix) {
+            return Some(brew);
+        }
+    }
+    None
+}
+
+/// The installation of `program`, when talia knows how to update it.
+pub(crate) async fn resolve(program: &Program, probe: Probe<'_>) -> Option<Install> {
+    let package = package(&program.driver, program.version.as_deref())?;
+    let env = &program.env;
+    let binary = if program.binary.trim().is_empty() {
+        match program.driver.as_str() {
+            CLAUDE => "claude",
+            other => other,
+        }
+    } else {
+        program.binary.trim()
+    };
+    let resolved = find_on_path(binary, env)?;
+    let real = std::fs::canonicalize(&resolved).ok()?;
+    let resolved = resolved.to_str()?.to_owned();
+    let real = real.to_str()?.to_owned();
+    let paths = [lower(&resolved), lower(&real)];
+    let any = |test: &dyn Fn(&str) -> bool| paths.iter().any(|path| test(path));
+    // Read-only, or owned by a manager that is not ported.
+    if any(&|path| {
+        path.starts_with("/nix/store/")
+            || path.starts_with("/opt/local/")
+            || path.contains("/mise/") && !path.contains("/mise/installs/node/")
+            || path.contains("/.vite-plus/bin/")
+            || path.contains("/.local/share/vite-plus/bin/")
+    }) {
+        return None;
+    }
+    let found = |update: Update, source: Source| {
+        Some(Install {
+            package,
+            update,
+            source,
+            env: env.clone(),
+        })
+    };
+    let prefix = npm_prefix(&real, package);
+    // The program's own updater, where its path proves it: a launcher can
+    // still hand on to an install that is npm's.
+    let own = native(program, &resolved).or_else(|| native(program, &real));
+    if let Some((args, env)) = own
+        && prefix.is_none()
+    {
+        let lock = format!("{}-native", program.driver);
+        let source = if program.driver == CLAUDE {
+            let channel = claude_channel(&program.server, &program.home);
+            Source::Releases {
+                url: format!("{CLAUDE_RELEASES}/{channel}"),
+            }
+        } else {
+            Source::Registry
+        };
+        return found(update(&resolved, args, &lock, env), source);
+    }
+    let latest = format!("{package}@latest");
+    let bun = [&resolved, &real].into_iter().find(|path| {
+        lower(path)
+            .rsplit_once("/.bun/bin/")
+            .is_some_and(|(_, name)| !name.is_empty() && !name.contains('/'))
+    });
+    if let Some(path) = bun {
+        // A service with XDG_CACHE_HOME would update another global install.
+        let mut env = env.clone();
+        let root = Path::new(path).parent()?.parent()?;
+        env.insert("BUN_INSTALL".into(), root.into());
+        let source = Source::Bun {
+            bun: which("bun", &env)?,
+        };
+        let update = update("bun", &["i", "-g", &latest], "bun-global", env.clone());
+        return Some(Install {
+            package,
+            update,
+            source,
+            env,
+        });
+    }
+    if any(&|path| {
+        [
+            "/.local/share/pnpm/",
+            "/library/pnpm/",
+            "/local/share/pnpm/",
+            "/pnpm/global/",
+        ]
+        .iter()
+        .any(|part| path.contains(part))
+    }) {
+        let pnpm = which("pnpm", env)?;
+        let version = probe(pnpm.clone(), vec!["--version".to_owned()], env.clone()).await;
+        // pnpm 10 skips scripts it was not told to run, which 10.4 learned.
+        let allow = format!("--allow-build={package}");
+        let mut args = vec!["add", "-g"];
+        if version.is_some_and(|version| crate::semver::compare(version.trim(), "10.4.0").is_ge()) {
+            args.push(&allow);
+        }
+        args.push(&latest);
+        return found(
+            update("pnpm", &args, "pnpm-global", env.clone()),
+            Source::Pnpm { pnpm },
+        );
+    }
+    if any(&|path| {
+        path.contains("/yarn/global/node_modules/")
+            || path.contains("/yarn/data/global/node_modules/")
+    }) {
+        let args = ["global", "add", &latest];
+        return found(
+            update("yarn", &args, "yarn-global", env.clone()),
+            Source::Registry,
+        );
+    }
+    // npm's proof outranks a Homebrew keg around it.
+    if let Some(prefix) = prefix {
+        let allow = format!("--allow-scripts={package}");
+        let args = ["install", "-g", "--prefix", &prefix, &allow, &latest];
+        let lock = format!("npm-global:{}", lower(&prefix));
+        let source = match which("npm", env) {
+            Some(npm) => Source::NpmGlobal { npm, prefix: prefix.clone() },
+            None => Source::Registry,
+        };
+        return found(update("npm", &args, &lock, env.clone()), source);
+    }
+    let (cask, name, keg_prefix) = keg(&real)?;
+    let brew = brew_of(keg_prefix, env, probe).await?;
+    let args: &[&str] = if cask {
+        &["upgrade", "--cask", name]
+    } else {
+        &["upgrade", name]
+    };
+    let mut update = update(brew.to_str()?, args, HOMEBREW_LOCK, env.clone());
+    update.command = format!("brew {}", args.join(" "));
+    found(
+        update,
+        Source::Brew {
+            brew,
+            name: name.to_owned(),
+            cask,
+        },
+    )
+}
+
+/// The release channel Claude's settings ask `claude update` for. It reads the
+/// server's configuration folder, not the instance's.
+fn claude_channel(server: &Env, home: &Path) -> String {
+    let config = server
+        .get(OsStr::new("CLAUDE_CONFIG_DIR"))
+        .filter(|folder| !folder.is_empty())
+        .map_or_else(|| home.join(".claude"), PathBuf::from);
+    let managed = Path::new("/etc/claude-code");
+    let mut files = vec![
+        config.join("settings.json"),
+        managed.join("managed-settings.json"),
+    ];
+    let mut drop_ins: Vec<PathBuf> = std::fs::read_dir(managed.join("managed-settings.d"))
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| Some(entry.ok()?.path()))
+        .filter(|path| {
+            let name = path.file_name().and_then(OsStr::to_str).unwrap_or_default();
+            name.ends_with(".json") && !name.starts_with('.')
+        })
+        .collect();
+    drop_ins.sort();
+    files.extend(drop_ins);
+    files
+        .iter()
+        .filter_map(|file| std::fs::read_to_string(file).ok())
+        .filter_map(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+        .filter_map(|settings| match settings["autoUpdatesChannel"].as_str()? {
+            channel @ ("latest" | "stable") => Some(channel.to_owned()),
+            _ => None,
+        })
+        .next_back()
+        .unwrap_or_else(|| "latest".to_owned())
+}

@@ -1,0 +1,146 @@
+//! What `talia-maintenance` needs of the instances: the newest release for a
+//! checked snapshot, and `server.updateProvider`.
+
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use serde_json::{Value, json};
+use talia_app::{RpcError, RpcRequest, Unary, Want};
+use talia_claude::settings::{Variable, agent_env};
+use talia_kernel::Sessions;
+use talia_maintenance::{Instances, Maintenance, Program, Runner};
+
+use crate::config::{CLAUDE, Instance};
+use crate::registry::Providers;
+use crate::rpc::Source;
+
+pub const UPDATE: &str = "server.updateProvider";
+/// The drivers whose programs talia knows how to update.
+const UPDATABLE: [&str; 3] = [CLAUDE, "codex", "opencode"];
+
+/// The instance's program, when its driver's can be updated.
+pub(crate) fn program(
+    host: &crate::Host,
+    instance: &Instance,
+    version: Option<String>,
+) -> Option<Program> {
+    if !UPDATABLE.contains(&instance.driver()) {
+        return None;
+    }
+    let variables: Vec<Variable> = serde_json::to_value(&instance.entry.environment)
+        .and_then(serde_json::from_value::<Option<Vec<Variable>>>)
+        .ok()
+        .flatten()
+        .unwrap_or_default();
+    let home = host.home();
+    let binary = instance.config("binaryPath").and_then(Value::as_str);
+    let binary = binary.unwrap_or_default().trim();
+    let binary = match binary.strip_prefix("~/") {
+        Some(rest) => home.join(rest).display().to_string(),
+        None if binary.is_empty() && instance.driver() == CLAUDE => "claude".to_owned(),
+        None if binary.is_empty() => instance.driver().to_owned(),
+        None => binary.to_owned(),
+    };
+    Some(Program {
+        driver: instance.driver().to_owned(),
+        binary,
+        env: agent_env(&host.env, &[], &variables, &home),
+        server: host.env.clone(),
+        home,
+        version,
+    })
+}
+
+struct Shown {
+    providers: Arc<Providers>,
+    sessions: Want<dyn Sessions>,
+}
+
+#[async_trait]
+impl Instances for Shown {
+    fn program(&self, instance: &str) -> Option<Program> {
+        self.providers.program(instance)
+    }
+
+    fn enabled(&self) -> Vec<String> {
+        self.providers.enabled()
+    }
+
+    fn list(&self) -> Vec<Value> {
+        self.providers.current()
+    }
+
+    fn show(&self, instances: &[String], state: Option<Value>) {
+        self.providers.show_update(instances, state.as_ref());
+    }
+
+    async fn check(&self, instance: &str) -> Option<Value> {
+        // Never a check that ran already: it saw the program before the update.
+        self.providers.account_changed(instance).await;
+        let list = self.providers.current();
+        list.into_iter()
+            .find(|snapshot| snapshot["instanceId"] == instance)
+    }
+
+    async fn working(&self, instances: &[String]) -> bool {
+        let Some(sessions) = self.sessions.get() else {
+            return false;
+        };
+        let ids: Vec<_> = instances
+            .iter()
+            .filter_map(|id| talia_contracts::ProviderInstanceId::new(id.as_str()).ok())
+            .collect();
+        sessions.at_work(&ids).await
+    }
+}
+
+/// `server.updateProvider`. Built when first called, as the providers are.
+pub(crate) struct Update {
+    pub providers: Source,
+    pub sessions: Want<dyn Sessions>,
+    pub runner: std::sync::OnceLock<Arc<Runner>>,
+}
+
+impl Update {
+    fn runner(&self, maintenance: Arc<Maintenance>, providers: Arc<Providers>) -> &Arc<Runner> {
+        self.runner.get_or_init(|| {
+            let clock = providers.clock();
+            let shown = Shown {
+                providers,
+                sessions: self.sessions.clone(),
+            };
+            Runner::new(maintenance, Arc::new(shown), clock)
+        })
+    }
+}
+
+#[async_trait]
+impl Unary for Update {
+    async fn call(&self, request: RpcRequest) -> Result<Value, RpcError> {
+        let payload = &request.payload;
+        let provider = payload["provider"].as_str().unwrap_or_default();
+        // The instance of the driver's own name is its default one.
+        let instance = payload["instanceId"].as_str().unwrap_or(provider);
+        let failed = |reason: &str| {
+            RpcError::Fail(json!({
+                "_tag": "ServerProviderUpdateError",
+                "provider": provider,
+                "reason": reason,
+            }))
+        };
+        let providers = (self.providers)();
+        let unsupported = "This provider does not support one-click updates.";
+        let maintenance = providers.maintenance().ok_or_else(|| failed(unsupported))?;
+        let of_provider = providers
+            .program(instance)
+            .is_some_and(|program| program.driver == provider);
+        if !of_provider {
+            return Err(failed(unsupported));
+        }
+        let runner = self.runner(maintenance, providers);
+        let target = payload["targetVersion"].as_str();
+        // The update goes on when the client stops waiting.
+        let providers = runner.update(instance, target).await.map_err(failed)?;
+        Ok(json!({"providers": providers}))
+    }
+}

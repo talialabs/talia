@@ -1082,6 +1082,10 @@ pub trait Sessions: Send + Sync {
     async fn is_live(&self, _id: &ProviderSessionId) -> bool {
         false
     }
+    /// Whether a turn runs on an agent of one of these instances.
+    async fn at_work(&self, _instances: &[ProviderInstanceId]) -> bool {
+        false
+    }
     /// The other threads whose agent is the same process; none when it serves
     /// one thread at a time.
     async fn threads_sharing(

@@ -3369,6 +3369,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-maintenance"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "futures-util",
+ "serde_json",
+ "talia-acp-registry",
+ "talia-claude-cli",
+ "talia-contracts",
+ "talia-prims",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "url",
+]
+
+[[package]]
 name = "talia-mcp"
 version = "0.0.0"
 dependencies = [
@@ -3667,12 +3685,14 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "talia-acp-registry",
  "talia-app",
  "talia-claude",
  "talia-claude-cli",
  "talia-contracts",
  "talia-json",
  "talia-kernel",
+ "talia-maintenance",
  "talia-model",
  "talia-prims",
  "talia-provider",

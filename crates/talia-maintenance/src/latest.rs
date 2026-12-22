@@ -1,0 +1,294 @@
+//! The newest release of an installation, asked of whoever installed it
+//! (`resolveLatestProviderVersion`), kept for an hour.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use futures_util::FutureExt as _;
+use futures_util::future::BoxFuture;
+use serde_json::Value;
+use talia_acp_registry::fetch::Fetch;
+use talia_claude_cli::executable::find_on_path;
+use talia_claude_cli::options::Env;
+use talia_prims::Clock;
+use tokio::io::AsyncReadExt as _;
+use tokio::process::Command;
+
+use crate::install::{Install, Source};
+
+const FOUND_FOR: i64 = 60 * 60 * 1000;
+const MISSING_FOR: i64 = 60 * 1000;
+const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
+/// Upstream does not limit npm's own questions; npm's fetch timeout does.
+const REGISTRY_TIMEOUT: Duration = Duration::from_secs(120);
+const FETCH_TIMEOUT: Duration = Duration::from_secs(4);
+const MOST_OUTPUT: u64 = 256 * 1024;
+
+/// A command's answer. `None` when it failed or said too much.
+pub(crate) async fn probe(
+    program: PathBuf,
+    args: Vec<String>,
+    env: Env,
+    exit_codes: &[i32],
+    limit: Duration,
+) -> Option<String> {
+    let mut command = Command::new(&program);
+    command
+        .args(&args)
+        .env_clear()
+        .envs(&env)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .process_group(0)
+        .kill_on_drop(true);
+    let answer = async {
+        let mut child = command.spawn().ok()?;
+        let mut said = Vec::new();
+        let stdout = child.stdout.take()?;
+        stdout
+            .take(MOST_OUTPUT + 1)
+            .read_to_end(&mut said)
+            .await
+            .ok()?;
+        if said.len() as u64 > MOST_OUTPUT {
+            return None;
+        }
+        let status = child.wait().await.ok()?;
+        exit_codes
+            .contains(&status.code()?)
+            .then(|| String::from_utf8_lossy(&said).into_owned())
+    };
+    tokio::time::timeout(limit, answer).await.ok().flatten()
+}
+
+/// [`probe`] as the detection asks: success only.
+pub(crate) fn simple(program: PathBuf, args: Vec<String>, env: Env) -> BoxFuture<'static, Option<String>> {
+    async move { probe(program, args, env, &[0], PROBE_TIMEOUT).await }.boxed()
+}
+
+fn words(args: &[&str]) -> Vec<String> {
+    args.iter().map(|&arg| arg.to_owned()).collect()
+}
+
+fn version(value: &Value) -> Option<String> {
+    let text = value.as_str()?.trim();
+    (!text.is_empty()).then(|| text.to_owned())
+}
+
+fn json(text: &str) -> Option<Value> {
+    serde_json::from_str(text).ok()
+}
+
+/// What `npm`/`pnpm outdated` names as the newest of `package`; `Err` when it
+/// could not tell.
+fn outdated(text: Option<String>, package: &str) -> Result<Option<String>, ()> {
+    let entries = text.as_deref().and_then(json).ok_or(())?;
+    let entries = entries.as_object().ok_or(())?;
+    // npm prints an unreachable registry as `{"error": …}`.
+    if entries.contains_key("error") {
+        return Err(());
+    }
+    let entry = entries.get(package);
+    let entry = entry.and_then(|entry| match entry {
+        Value::Array(entries) => entries.first(),
+        entry => Some(entry),
+    });
+    Ok(entry.and_then(|entry| version(&entry["latest"])))
+}
+
+async fn npm_global(npm: &Path, prefix: &str, package: &str, env: &Env) -> Option<String> {
+    let args = words(&["outdated", "-g", "--prefix", prefix, "--json", package]);
+    let said = probe(npm.to_owned(), args, env.clone(), &[0, 1], REGISTRY_TIMEOUT).await;
+    if let Some(latest) = outdated(said, package).ok()? {
+        return Some(latest);
+    }
+    // Nothing outdated: what is installed is the newest npm would take.
+    let args = words(&["ls", "-g", "--prefix", prefix, "--depth", "0", "--json", package]);
+    let listed = probe(npm.to_owned(), args, env.clone(), &[0, 1], PROBE_TIMEOUT).await?;
+    version(&json(&listed)?["dependencies"][package]["version"])
+}
+
+async fn pnpm_global(pnpm: &Path, package: &str, env: &Env) -> Option<String> {
+    let args = words(&["outdated", "-g", "--reporter=silent", "--format", "json", package]);
+    let said = probe(pnpm.to_owned(), args, env.clone(), &[0, 1], PROBE_TIMEOUT).await;
+    if let Some(latest) = outdated(said, package).ok()? {
+        return Some(latest);
+    }
+    let args = words(&["ls", "-g", "--reporter=silent", "--depth", "0", "--json", package]);
+    let listed = probe(pnpm.to_owned(), args, env.clone(), &[0], PROBE_TIMEOUT).await?;
+    version(&json(&listed)?[0]["dependencies"][package]["version"])
+}
+
+async fn bun_global(bun: &Path, package: &str, env: &Env) -> Option<String> {
+    let mut env = env.clone();
+    // With colour it draws boxes and splits versions.
+    env.insert("FORCE_COLOR".into(), "0".into());
+    let args = words(&["outdated", "-g", package]);
+    let said = probe(bun.to_owned(), args, env, &[0], PROBE_TIMEOUT).await?;
+    said.lines().find_map(|line| {
+        let cells: Vec<&str> = line.split('|').map(str::trim).collect();
+        let latest = (cells.len() == 6 && cells[1] == package).then(|| cells[4])?;
+        let latest = latest.strip_suffix(" *").unwrap_or(latest);
+        (!latest.is_empty()).then(|| latest.to_owned())
+    })
+}
+
+async fn brew_info(brew: &Path, name: &str, cask: bool, env: &Env) -> Option<String> {
+    let args = words(&["info", "--json=v2", name]);
+    let info = json(&probe(brew.to_owned(), args, env.clone(), &[0], PROBE_TIMEOUT).await?)?;
+    let raw = if cask {
+        info["casks"][0]["version"].as_str()?.split(',').next()?.to_owned()
+    } else {
+        info["formulae"][0]["versions"]["stable"].as_str()?.to_owned()
+    };
+    version(&Value::String(raw)).filter(|version| version != "latest")
+}
+
+#[derive(Default)]
+struct Kept {
+    entries: HashMap<String, (i64, Option<String>)>,
+    /// The last answer there was, past an outage.
+    known: HashMap<String, String>,
+}
+
+pub struct Latest {
+    fetch: Arc<dyn Fetch>,
+    clock: Arc<dyn Clock>,
+    kept: Mutex<Kept>,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn installer_key(install: &Install) -> String {
+    match &install.source {
+        Source::Releases { url } => url.clone(),
+        _ => {
+            let update = &install.update;
+            let mut key = vec![update.lock_key.as_str(), update.executable.as_str()];
+            key.extend(update.args.iter().map(String::as_str));
+            key.join("\0")
+        }
+    }
+}
+
+impl Latest {
+    pub fn new(fetch: Arc<dyn Fetch>, clock: Arc<dyn Clock>) -> Self {
+        Self {
+            fetch,
+            clock,
+            kept: Mutex::default(),
+        }
+    }
+
+    async fn text(&self, url: &str) -> Option<String> {
+        let read = async {
+            let mut body = self.fetch.get(url).await.ok()?;
+            let mut said = Vec::new();
+            while let Some(chunk) = body.chunk().await.ok()? {
+                said.extend(chunk);
+                if said.len() as u64 > MOST_OUTPUT {
+                    return None;
+                }
+            }
+            String::from_utf8(said).ok()
+        };
+        tokio::time::timeout(FETCH_TIMEOUT, read).await.ok().flatten()
+    }
+
+    /// What the npm registry says, asked through `npm` where there is one: it
+    /// owns the registry, its credentials and proxies.
+    async fn registry(&self, package: &str, env: &Env) -> Option<String> {
+        if let Some(npm) = find_on_path("npm", env) {
+            let latest = format!("{package}@latest");
+            let args = words(&["view", "--global", "--json", &latest, "version"]);
+            let said = probe(npm, args, env.clone(), &[0], REGISTRY_TIMEOUT).await?;
+            let said = json(said.trim())?;
+            return version(&said).or_else(|| version(&said[0]));
+        }
+        let name = package.replace('@', "%40").replace('/', "%2F");
+        let url = format!("https://registry.npmjs.org/{name}/latest");
+        version(&json(&self.text(&url).await?)?["version"])
+    }
+
+    async fn installer(&self, install: &Install) -> Option<String> {
+        let (env, package) = (&install.env, install.package);
+        match &install.source {
+            Source::Registry => None,
+            Source::NpmGlobal { npm, prefix } => npm_global(npm, prefix, package, env).await,
+            Source::Pnpm { pnpm } => pnpm_global(pnpm, package, env).await,
+            Source::Bun { bun } => bun_global(bun, package, env).await,
+            Source::Brew { brew, name, cask } => brew_info(brew, name, *cask, env).await,
+            Source::Releases { url } => {
+                let said = self.text(url).await?;
+                let said = said.trim();
+                let number = |part: &str| {
+                    !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit())
+                };
+                let fits = said.split('.').count() == 3 && said.split('.').all(number);
+                fits.then(|| said.to_owned())
+            }
+        }
+    }
+
+    fn cached(&self, key: &str) -> Option<Option<String>> {
+        let (expires, version) = lock(&self.kept).entries.get(key)?.clone();
+        (expires > self.clock.now_millis()).then_some(version)
+    }
+
+    fn keep(&self, key: &str, version: Option<String>) {
+        let kept_for = if version.is_some() { FOUND_FOR } else { MISSING_FOR };
+        let expires = self.clock.now_millis() + kept_for;
+        let mut kept = lock(&self.kept);
+        if let Some(version) = &version {
+            kept.known.insert(key.to_owned(), version.clone());
+        }
+        kept.entries.insert(key.to_owned(), (expires, version));
+    }
+
+    /// The newest release. With `fresh`, what was kept is not taken, not even
+    /// past an outage.
+    pub(crate) async fn of(&self, install: &Install, fresh: bool) -> Option<String> {
+        let falls_back = matches!(
+            install.source,
+            Source::Registry | Source::Pnpm { .. } | Source::Bun { .. }
+        );
+        let installer = installer_key(install);
+        if !matches!(install.source, Source::Registry) {
+            let found = match self.cached(&installer).filter(|_| !fresh) {
+                Some(found) => found,
+                None => {
+                    let found = self.installer(install).await;
+                    self.keep(&installer, found.clone());
+                    found
+                }
+            };
+            if found.is_some() {
+                return found;
+            }
+            if !falls_back {
+                let known = lock(&self.kept).known.get(&installer).cloned();
+                return known.filter(|_| !fresh);
+            }
+        }
+        let package = install.package;
+        let found = match self.cached(package).filter(|_| !fresh) {
+            Some(found) => found,
+            None => {
+                let found = self.registry(package, &install.env).await;
+                self.keep(package, found.clone());
+                found
+            }
+        };
+        found.or_else(|| {
+            let kept = lock(&self.kept);
+            let known = kept.known.get(&installer).or_else(|| kept.known.get(package));
+            known.cloned().filter(|_| !fresh)
+        })
+    }
+}
