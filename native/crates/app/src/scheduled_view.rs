@@ -59,6 +59,11 @@ pub fn page(look: &Look, main: &Main, layer: &mut Vec<El>, now: Millis) -> El {
                 })),
         )
         .children(main.scheduled_problem().map(|problem| alert(look, problem)))
+        // Over a list from before, which would else pass for the present one.
+        .children(
+            (main.scheduled().and(main.scheduled_lost()))
+                .map(|reason| alert(look, &format!("Could not load scheduled tasks: {reason}"))),
+        )
         .child(content)
 }
 

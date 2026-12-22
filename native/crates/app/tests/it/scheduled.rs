@@ -8,7 +8,7 @@ use talia_native::app::settings::Page;
 use talia_native::scheduled_scenes::list;
 use talia_native::{SIZE, host_with};
 use talia_native_client::scheduled::Schedule;
-use talia_native_client::{Action, Event, News, Refusal, Store};
+use talia_native_client::{Action, Event, NOT_REACHED, News, Refusal, Store};
 use talia_native_testing::{Home, PROJECT, Server, call};
 
 use crate::server::{now, until};
@@ -167,6 +167,62 @@ fn the_menu_runs_a_task_and_deletes_only_after_the_question() {
     click(&mut runtime, "task-delete-yes");
     assert_eq!(asked(&runtime)[1].1, "scheduledTasks.delete");
     assert_eq!(asked(&runtime)[1].2, json!({"id": "flaky"}));
+}
+
+#[test]
+fn a_refusal_after_the_page_closed_is_a_notice_with_the_tasks_title() {
+    let mut runtime = shown();
+    click(&mut runtime, "task-menu-flaky-trigger");
+    click(&mut runtime, "task-delete");
+    click(&mut runtime, "task-delete-yes");
+    let number = asked(&runtime)[0].0;
+    click(&mut runtime, "close-settings");
+    let answer = Err(Refusal {
+        tag: "ScheduledTaskError".to_owned(),
+        text: "The task is running.".to_owned(),
+    });
+    heard(&mut runtime, Event::Answered { number, answer });
+    assert_eq!(
+        main_of(&runtime).notice.as_deref(),
+        Some("\"Nightly flaky test run\": Could not update scheduled task: The task is running.")
+    );
+}
+
+#[test]
+fn a_change_without_an_answer_may_have_been_made() {
+    let mut runtime = shown();
+    click(&mut runtime, "task-menu-triage-trigger");
+    click(&mut runtime, "task-run");
+    let number = asked(&runtime)[0].0;
+    let answer = Err(Refusal {
+        tag: NOT_REACHED.to_owned(),
+        text: "The connection closed.".to_owned(),
+    });
+    heard(&mut runtime, Event::Answered { number, answer });
+    let said = said(&runtime);
+    assert!(
+        said.contains("No answer came; it may have been done"),
+        "{said}"
+    );
+    assert!(!said.contains("Could not update"), "{said}");
+}
+
+#[test]
+fn a_list_that_is_no_longer_followed_says_so_over_the_old_one() {
+    let mut runtime = shown();
+    let number = *follows(&runtime).last().expect("followed");
+    let refusal = Refusal {
+        tag: "Unavailable".to_owned(),
+        text: "The scheduler is off.".to_owned(),
+    };
+    let news = News::Ended(Some(refusal));
+    heard(&mut runtime, Event::Streamed { number, news });
+    let said = said(&runtime);
+    assert!(
+        said.contains("Could not load scheduled tasks: The scheduler is off."),
+        "{said}"
+    );
+    assert!(runtime.find("task-triage").is_some());
 }
 
 #[test]
