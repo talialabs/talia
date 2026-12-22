@@ -77,6 +77,10 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
   error must take the text of the cause.
 - A CLI is only replaced once the old one of the same thread is gone, or ten
   seconds have passed.
+- Going back and closing a session wait for the process too, at most as long.
+  Upstream only starts the close there. A closed CLI's lines end at once, but it
+  can still write its transcript, and a command it moved to the background is
+  only killed after it.
 
 ## What surprised us
 

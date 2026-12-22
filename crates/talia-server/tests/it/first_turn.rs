@@ -810,9 +810,10 @@ async fn a_message_sent_into_a_running_turn_is_answered() {
     let runs = { stored.events.iter() }.filter(|(kind, _)| kind == "run.created");
     assert_eq!(runs.count(), 1);
     let last = |wanted: &str, id: &str, field: &str| {
-        let of_message = { stored.events.iter() }
-            .filter(|(kind, payload)| kind == wanted && payload[id] == "message-during");
-        of_message.last().map(|(_, payload)| payload[field].clone())
+        let mut latest = stored.events.iter().rev();
+        latest
+            .find(|(kind, payload)| kind == wanted && payload[id] == "message-during")
+            .map(|(_, payload)| payload[field].clone())
     };
     let run = last("message.updated", "id", "runId");
     assert_eq!(run, Some(json!(wait)));

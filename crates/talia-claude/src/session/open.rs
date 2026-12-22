@@ -13,7 +13,7 @@ use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 use super::permissions::Handler;
-use super::{Live, Shared, TEN_SECONDS, history, required_native_id};
+use super::{Live, Shared, history, required_native_id};
 use crate::adapter::driver;
 use crate::background::Background;
 use crate::catalog::Selection;
@@ -492,8 +492,7 @@ impl Shared {
         };
         query.close();
         if same_thread {
-            let clock = &self.adapter.host.env.clock;
-            talia_prims::clock::timeout(&**clock, TEN_SECONDS, closed.cancelled()).await;
+            self.gone(&query, &closed).await;
         }
     }
 
