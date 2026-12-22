@@ -2771,7 +2771,8 @@ async function fx(walk) {
   await page.getByRole("button", { name: /^(Claude|GPT|Gemini|Default)/ }).last().click();
   const picker = page.getByRole("dialog", { name: "Choose model" });
   await picker.getByRole("button", { name: "fx", exact: true }).click();
-  await picker.getByRole("option", { name: /^Claude Opus 5\.5/ }).first().click();
+  // The other models are under their backend's name; "Default" stands on its own.
+  await picker.getByRole("option", { name: /^Default \(Claude Opus 5\.5\)/ }).click();
   await page.keyboard.press("Escape");
   await picker.waitFor({ state: "hidden" });
   await send(page, "PARITY TOOL please");
@@ -2785,7 +2786,9 @@ async function fx(walk) {
   await send(page, "PARITY HOLD please");
   await said(page, "fx is holding.").waitFor({ timeout: 30_000 });
   await page.getByRole("button", { name: "Stop generation" }).click();
-  await page.getByRole("button", { name: "Stop generation" }).waitFor({ state: "hidden" });
+  await said(page, "Run interrupted").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("fx-stopped");
   await send(page, "PARITY hello again");
   await said(page, "Hello from fx.").waitFor({ timeout: 30_000 });
   await settle();
