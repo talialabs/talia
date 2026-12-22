@@ -82,6 +82,12 @@ pub trait SessionRuntime: Send + Sync {
     fn idle_timeout_ms(&self) -> Option<u64> {
         None
     }
+    /// How long a thread that somebody looks at stays loaded in a process that
+    /// several threads share (`viewedIdlePolicy`); `None` when a viewer changes
+    /// nothing.
+    fn viewed_idle_timeout_ms(&self) -> Option<u64> {
+        None
+    }
     /// Whether the account's login is still the one the session was opened
     /// with (`isUsageLoginCurrent`); `None` when the session cannot tell.
     /// `retry` is the login the account is known to have now, by email and

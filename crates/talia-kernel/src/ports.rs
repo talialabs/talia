@@ -1995,6 +1995,12 @@ pub trait AgentServers: Send + Sync {
     async fn listening(&self, threads: &[ThreadId]) -> bool;
 }
 
+/// Who looks at a thread (`ThreadViewers.isViewed`): a client that follows it.
+/// Always `wants`: without it nobody does. `talia-thread-stream`.
+pub trait ThreadViewers: Send + Sync {
+    fn is_viewed(&self, thread_id: &ThreadId) -> bool;
+}
+
 /// Runs the settle script of a project (`ProjectSetupScriptRunner.ts`, trigger
 /// `settle`). Always `wants`: without it none runs. `talia-vcs`.
 #[async_trait]
