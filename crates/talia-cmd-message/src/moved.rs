@@ -26,8 +26,9 @@ use talia_rules::handoff::Shown;
 
 use crate::ask;
 use crate::dispatch::{Delivery, Send};
+use crate::output;
 use crate::records::NewRun;
-use crate::refuse::{handing_over, optional, value};
+use crate::refuse::{handing_over, value};
 use crate::start::{
     Left, Waiting, detach_session, new_session_id, prompt_item, refuse_during_rewind,
     wake_work_started_at,
@@ -183,10 +184,7 @@ pub(crate) async fn start(
     run.context_handoff_id = { of_fork.told.as_ref() }
         .map(|told| told.id.clone())
         .or_else(|| shown.as_ref().map(|(id, _)| id.clone()));
-    if let Some(source) = value(&new.message.manual_continuation_of_run_id) {
-        let source = records.runs.iter().find(|run| &run.id == source);
-        run.output_schema = source.and_then(|run| optional(&run.output_schema));
-    }
+    output::owe(&mut run, new.message, &records.runs);
     let tasks = send.wake_tasks().await?;
     let mut prompt = prompt_item(&send, &new, &provider_thread.id, new.ordinal * 100, &tasks);
     if let TurnItem::UserMessage(item) = &mut prompt {
