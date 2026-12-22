@@ -11,8 +11,12 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-reqwest.workspace = true
+http-body-util.workspace = true
+hyper.workspace = true
+hyper-rustls.workspace = true
+hyper-util = { workspace = true, features = ["client-legacy", "http1"] }
 rustix = { workspace = true, features = ["process"] }
+rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
