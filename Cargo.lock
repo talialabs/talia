@@ -2924,6 +2924,7 @@ version = "0.0.0"
 dependencies = [
  "encoding_rs",
  "flate2",
+ "icu_properties",
  "indexmap",
  "regex",
  "serde_json",

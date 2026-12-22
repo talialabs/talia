@@ -11,6 +11,7 @@
 mod bounds;
 mod docx;
 mod js;
+mod notebook;
 mod office_math;
 mod opendocument;
 mod output;
@@ -78,7 +79,14 @@ impl Format {
     pub fn supported(self) -> bool {
         matches!(
             self,
-            Self::Docx | Self::Xlsx | Self::Pptx | Self::Odt | Self::Ods | Self::Odp | Self::Rtf
+            Self::Docx
+                | Self::Xlsx
+                | Self::Pptx
+                | Self::Odt
+                | Self::Ods
+                | Self::Odp
+                | Self::Rtf
+                | Self::Ipynb
         )
     }
 }
@@ -98,8 +106,10 @@ fn read(data: &[u8], format: Format, cancel: &Cancel, out: &mut output::Writer) 
     if data.len() as u64 > MAX_INPUT {
         return Err(Stop::Truncated);
     }
-    if format == Format::Rtf {
-        return rtf::read(data, cancel, out);
+    match format {
+        Format::Rtf => return rtf::read(data, cancel, out),
+        Format::Ipynb => return notebook::read(data, cancel, out),
+        _ => {}
     }
     let parts = match format {
         Format::Docx => docx::read,

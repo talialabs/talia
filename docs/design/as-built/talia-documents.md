@@ -16,6 +16,8 @@ read, as upstream's `documentTextWorker.ts` and `DocumentText.ts` do.
   slides with notes.
 - `rtf`: code pages of the document and its fonts, hidden and deleted text,
   tables, footnotes, symbol fonts, drop-down form fields.
+- `ipynb`: each cell's source and outputs; saved terminal output with its
+  escapes stripped, progress bars collapsed and cursor edits replayed.
 - A ZIP reader and an XML parser of our own, so that entry checks and XML errors
   are the ones `yauzl` and `saxes` give; no DTD is processed.
 - Upstream's limits: 16 MiB a file, 2048 entries, compression ratio, 32 MiB
@@ -26,7 +28,8 @@ read, as upstream's `documentTextWorker.ts` and `DocumentText.ts` do.
   a child with a 192 MB heap: a million attributes and runs of text in a part,
   100,000 attributes on an element, 32 MiB of note bodies, one stored copy of
   a repeated string, bounded skipped-part notes and `rtf` definitions
-  (`src/bounds.rs`).
+  (`src/bounds.rs`), and a million values in a notebook. A notebook nested
+  deeper than 1000 gives no text (`talia-json`'s limit).
 - Wired at upload, claim and the answer to a question (`talia-web`), and in the
   `text extracted to:` of the prompt line (`talia-claude`, which the ACP and
   Codex prompts share).
@@ -39,7 +42,7 @@ read, as upstream's `documentTextWorker.ts` and `DocumentText.ts` do.
 - The child process with a memory limit that upstream parses in. The limits
   above bound what we know of; an allocation past them would end the server and
   every agent in it.
-- `epub`, `ipynb`.
+- `epub`.
 - Formulas in `odt` and `odp` are left out: they are MathML, which is read with
   `epub` (the two cases are named in `src/recorded.rs`).
 - Upstream also extracts when a turn starts, and for attachments made by the MCP

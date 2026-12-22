@@ -96,3 +96,8 @@ fn open_documents_read_as_upstream_reads_them() {
 fn rich_text_reads_as_upstream_reads_it() {
     check("rtf", include_bytes!("../tests/it/cases/rtf.zip"));
 }
+
+#[test]
+fn ipynb_as_upstream_reads_it() {
+    check("ipynb", include_bytes!("../tests/it/cases/ipynb.zip"));
+}
