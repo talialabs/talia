@@ -1,38 +1,9 @@
 // What `pullRequests.list` asks GitHub and answers (`PullRequestService.list`
 // over the GitHub provider). The projects and the answers are invented.
 
-import { Effect, Layer, layers, ManagedRuntime, Option } from "./harness.mjs";
-import { file, pkg, writeExpected } from "./lib.mjs";
+import { writeExpected } from "./lib.mjs";
+import { graphql, named, project, serve } from "./service.mjs";
 
-const PubSub = await pkg("effect/PubSub");
-const NodeCrypto = await pkg("@effect/platform-node/NodeCrypto");
-
-const server = "apps/server/src";
-const Service = await file(`${server}/pullRequest/PullRequestService.ts`);
-const Registry = await file(`${server}/pullRequest/PullRequestProviderRegistry.ts`);
-const ReadCache = await file(`${server}/pullRequest/PullRequestReadCache.ts`);
-const Viewed = await file(`${server}/persistence/PullRequestFilesViewed.ts`);
-const Settings = await file(`${server}/serverSettings.ts`);
-const Projects = await file(`${server}/project/ProjectService.ts`);
-const Identities = await file(`${server}/project/RepositoryIdentityResolver.ts`);
-const SourceControl = await file(`${server}/sourceControl/SourceControlProviderRegistry.ts`);
-const Contracts = await file("packages/contracts/src/settings.ts");
-const Provider = await file("packages/source-control-github/src/server/GitHubPullRequestProvider.ts");
-
-const project = (id, repository) => ({
-  id,
-  title: id,
-  workspaceRoot: `/work/${id}`,
-  repositoryIdentity: {
-    canonicalKey: `github.com/${repository}`.toLowerCase(),
-    locator: { source: "git-remote", remoteName: "origin", remoteUrl: `https://github.com/${repository}.git` },
-    provider: "github",
-    owner: repository.split("/")[0],
-    name: repository.split("/")[1],
-    displayName: repository,
-  },
-  scripts: [],
-});
 const projects = [project("app", "Acme/App"), project("tools", "acme/tools")];
 
 const row = (repository, number, over = {}) => ({
@@ -82,9 +53,6 @@ const busy = [
   }),
   row("Acme/App", 7, { author: { __typename: "User", login: "Octo", avatarUrl: "", name: null }, commits: { nodes: [] } }),
 ];
-
-const graphql = (data) => ({ body: { data: { rateLimit: { cost: 1 }, ...data } } });
-const named = (body) => /^\s*query\s+(\w+)/.exec(body?.query ?? "")?.[1] ?? null;
 
 /** What each case's GitHub answers, by the query asked. */
 const github = (over = {}) => (request) => {
@@ -174,70 +142,10 @@ const cases = [
 
 const recorded = [];
 for (const { name, input, github: answer } of cases) {
-  const exchanges = [];
-  const { layer } = layers((request) => {
-    const reply = answer(request);
-    exchanges.push({ request, reply });
-    return reply;
-  });
-  const service = Layer.unwrap(
-    Effect.gen(function* () {
-      const provider = yield* Provider.make;
-      return Service.layer.pipe(
-        Layer.provide(Layer.succeed(Registry.PullRequestProviderRegistry, Registry.fromProviders([provider]))),
-      );
-    }),
-  );
-  const listed = (filter) =>
-    projects.filter((each) => filter?.projectIds === undefined || filter.projectIds.includes(each.id));
-  const runtime = ManagedRuntime.make(
-    service.pipe(
-      Layer.provide(
-        Layer.mock(Settings.ServerSettingsService)({
-          getSettings: Effect.succeed(Contracts.DEFAULT_SERVER_SETTINGS),
-          subscribeChanges: PubSub.unbounded().pipe(Effect.flatMap(PubSub.subscribe)),
-        }),
-      ),
-      Layer.provide(
-        Layer.mock(Projects.ProjectService)({
-          listShells: (filter) => Effect.succeed(listed(filter)),
-          getShell: (id) => Effect.succeed(Option.fromNullishOr(listed({ projectIds: [id] })[0])),
-          topologyRevision: Effect.succeed(0),
-        }),
-      ),
-      Layer.provide(Layer.mock(Identities.RepositoryIdentityResolver)({ resolve: () => Effect.succeed(null) })),
-      Layer.provide(
-        Layer.mock(SourceControl.SourceControlProviderRegistry)({
-          get: () => Effect.succeed({}),
-          resolveHandle: () => Effect.die("no remote is unrecognized"),
-        }),
-      ),
-      Layer.provide(Layer.mock(Viewed.PullRequestFilesViewedRepository)({})),
-      Layer.provide(
-        Layer.succeed(ReadCache.PullRequestReadCache, {
-          get: (_key, lookup) => lookup,
-          invalidate: () => Effect.void,
-        }),
-      ),
-      Layer.provide(NodeCrypto.layerSecureRandom),
-      Layer.provideMerge(layer),
-    ),
-  );
-  const answered = await runtime.runPromise(
-    Effect.gen(function* () {
-      const pullRequests = yield* Service.PullRequestService;
-      return yield* pullRequests.list(input).pipe(
-        Effect.match({
-          onSuccess: (ok) => ({ ok }),
-          onFailure: (error) => ({ error: JSON.parse(JSON.stringify(error)) }),
-        }),
-      );
-    }),
-  );
-  // Each distinct request once, with what it was answered.
-  const asked = new Map(exchanges.map((each) => [JSON.stringify(each.request), each]));
-  recorded.push({ name, input, exchanges: [...asked.values()], answer: answered });
-  await runtime.dispose();
+  const service = serve(answer, projects);
+  const answered = await service.call((pullRequests) => pullRequests.list(input));
+  recorded.push({ name, input, exchanges: service.exchanges(), answer: answered });
+  await service.dispose();
 }
 
 // The clock is the recorder's own.

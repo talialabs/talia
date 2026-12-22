@@ -131,7 +131,7 @@ fn summary(node: &Value, host: &str) -> Option<Value> {
 }
 
 /// The author, with the avatar of the login where GitHub named none.
-pub(super) fn actor(raw: Option<&Value>, host: &str) -> Value {
+pub(crate) fn actor(raw: Option<&Value>, host: &str) -> Value {
     let Some(login) = raw.and_then(|raw| trimmed(raw.get("login"))) else {
         return Value::Null;
     };
@@ -158,7 +158,7 @@ fn is_login(login: &str) -> bool {
 }
 
 /// GitHub's summary of the reviews, or what the latest ones add up to.
-pub(super) fn review_decision(node: &Value) -> Option<&'static str> {
+pub(crate) fn review_decision(node: &Value) -> Option<&'static str> {
     let summarized = match upper(node.get("reviewDecision")).as_str() {
         "APPROVED" => Some("approved"),
         "CHANGES_REQUESTED" => Some("changes-requested"),

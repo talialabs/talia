@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use futures_util::future::BoxFuture;
 use futures_util::stream::{self, BoxStream, StreamExt};
 use serde_json::{Value, json};
 use talia_app::Want;
@@ -28,7 +29,7 @@ impl ProjectShells for Projects {
     }
 }
 
-fn project(id: &str, repository: &str) -> anyhow::Result<OrchestrationProjectShell> {
+pub fn project(id: &str, repository: &str) -> anyhow::Result<OrchestrationProjectShell> {
     let (owner, name) = repository.split_once('/').unwrap();
     Ok(serde_json::from_value(json!({
         "id": id,
@@ -53,34 +54,43 @@ fn project(id: &str, repository: &str) -> anyhow::Result<OrchestrationProjectShe
     }))?)
 }
 
-fn timeless(mut answer: Value) -> Value {
-    for at in ["/ok/entries", "/error/listResult/entries"] {
-        let entries = answer.pointer_mut(at).and_then(Value::as_array_mut);
-        for entry in entries.into_iter().flatten() {
-            entry["observedAt"] = json!(0);
-        }
-    }
-    answer
-}
-
 #[tokio::test]
 async fn pull_requests_are_listed_as_upstream_does() -> anyhow::Result<()> {
-    let recorded: Vec<Value> =
-        serde_json::from_str(include_str!("../upstream/expected/list.json"))?;
-    let projects = Arc::new(Projects(vec![
-        project("app", "Acme/App")?,
-        project("tools", "acme/tools")?,
-    ]));
+    against_recording(
+        include_str!("../upstream/expected/list.json"),
+        vec![project("app", "Acme/App")?, project("tools", "acme/tools")?],
+        |listing, input| Box::pin(async move { listing.list(&input).await }),
+        |answer| {
+            for at in ["/ok/entries", "/error/listResult/entries"] {
+                let entries = answer.pointer_mut(at).and_then(Value::as_array_mut);
+                for entry in entries.into_iter().flatten() {
+                    entry["observedAt"] = json!(0);
+                }
+            }
+        },
+    )
+    .await
+}
+
+/// Asks `listing` what each recorded case asked upstream, with GitHub answering
+/// as recorded, and compares.
+pub async fn against_recording(
+    recorded: &str,
+    projects: Vec<OrchestrationProjectShell>,
+    ask: impl Fn(Arc<Listing>, Value) -> BoxFuture<'static, Result<Value, Value>>,
+    timeless: impl Fn(&mut Value),
+) -> anyhow::Result<()> {
+    let recorded: Vec<Value> = serde_json::from_str(recorded)?;
+    let projects = Arc::new(Projects(projects));
     let mut failed = Vec::new();
     for case in recorded {
         let name = case["name"].as_str().unwrap().to_owned();
         let fake = Fake::start().await?;
         let exchanges = case["exchanges"].as_array().unwrap().clone();
         fake.server.handle(move |seen| {
-            let body = seen.body.clone();
             let found = exchanges.iter().find(|exchange| {
                 let request = &exchange["request"];
-                request["path"] == seen.path.as_str() && request["body"] == body
+                request["path"] == seen.path.as_str() && request["body"] == seen.body
             });
             Some(match found {
                 Some(exchange) => Answer {
@@ -96,17 +106,17 @@ async fn pull_requests_are_listed_as_upstream_does() -> anyhow::Result<()> {
             })
         });
         let shells: Arc<dyn ProjectShells> = projects.clone();
-        let listing = Listing::new(
+        let listing = Arc::new(Listing::new(
             fake.github(),
             git_driver(fake.dir.path()),
             Want::ready(shells),
             Arc::new(SystemClock::default()),
-        );
-        let answer = match listing.list(&case["input"]).await {
-            Ok(listed) => json!({ "ok": listed }),
+        ));
+        let mut answer = match ask(listing, case["input"].clone()).await {
+            Ok(found) => json!({ "ok": found }),
             Err(error) => json!({ "error": error }),
         };
-        let answer = timeless(answer);
+        timeless(&mut answer);
         let mut differences = Vec::new();
         differ("", &answer, &case["answer"], &mut differences);
         if !differences.is_empty() {
@@ -114,7 +124,7 @@ async fn pull_requests_are_listed_as_upstream_does() -> anyhow::Result<()> {
                 .server
                 .take_seen()
                 .iter()
-                .map(|seen| seen.body["variables"].to_string())
+                .map(|seen| format!("{} {}", seen.path, seen.body["variables"]))
                 .collect();
             failed.push(format!("{name}: {differences:#?}\nasked: {asked:#?}"));
         }

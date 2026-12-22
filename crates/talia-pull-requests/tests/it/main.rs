@@ -5,6 +5,7 @@
 
 mod branch;
 mod clone;
+mod detail;
 mod discovery;
 mod fake;
 mod github;

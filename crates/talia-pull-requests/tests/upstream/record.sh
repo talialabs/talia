@@ -9,7 +9,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 . "$here/../../../../scripts/upstream-env.sh"
 node=$(command -v node)
 names=("$@")
-[ ${#names[@]} -gt 0 ] || names=($(cd "$here" && ls *.mjs | sed 's/\.mjs$//' | grep -vxE 'lib|harness|sandbox|link-cases') links)
+[ ${#names[@]} -gt 0 ] || names=($(cd "$here" && ls *.mjs | sed 's/\.mjs$//' | grep -vxE 'lib|harness|sandbox|service|link-cases') links)
 for name in "${names[@]}"; do
   if [ "$name" = links ]; then
     out=$(mktemp -d)
