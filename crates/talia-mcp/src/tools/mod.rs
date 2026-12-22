@@ -16,6 +16,7 @@ mod routed;
 mod schedules;
 mod secret;
 mod tasks;
+mod themes;
 mod threads;
 mod workflows;
 mod worktrees;
@@ -73,6 +74,7 @@ impl Feature for AgentToolsFeature {
         projects::register(app, &services);
         handoff::register(app, &services);
         environment::register(app, &services);
+        themes::register(app, &services);
         routed::register(app, &services);
 
         let tasks = app.wants::<dyn DelegatedTasks>();

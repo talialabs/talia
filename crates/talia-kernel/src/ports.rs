@@ -360,6 +360,32 @@ pub trait ThreadShells: Send + Sync {
     }
 }
 
+/// The themes this environment publishes and the look it gives its clients
+/// (`EnvironmentThemeService`). Always `wants`. `talia-themes`.
+#[async_trait]
+pub trait EnvironmentThemes: Send + Sync {
+    /// `{current, sidebarRowLayout, builtIn, themesDir, guide, themes, theme?}`:
+    /// the layout in force written out, each published theme with its id, and
+    /// `theme` the one named `theme_id`.
+    async fn read(&self, theme_id: Option<&str>) -> Result<serde_json::Value, ThemeRefusal>;
+
+    /// `{themeId?, theme?, appearance?, sidebarRowLayout?}`: publishes `theme`
+    /// under `themeId`, then makes what was given the clients' default. A layout
+    /// that does not place every item is refused.
+    async fn apply(&self, input: serde_json::Value) -> Result<(), ThemeRefusal>;
+}
+
+/// Why [`EnvironmentThemes`] did not.
+#[derive(Debug, thiserror::Error)]
+pub enum ThemeRefusal {
+    /// In upstream's words, for the caller.
+    #[error("{0}")]
+    Refused(String),
+    /// Something went wrong here; the text is for the log.
+    #[error("{0}")]
+    Failed(String),
+}
+
 /// The folders threads without a project work in (`ManagedProjectFolders`).
 /// `talia-projects`.
 #[async_trait]

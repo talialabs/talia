@@ -70,6 +70,7 @@ talia-log = { path = "../talia-log" }
 talia-pull-requests = { path = "../talia-pull-requests" }
 talia-reads = { path = "../talia-reads" }
 talia-search = { path = "../talia-search" }
+talia-themes = { path = "../talia-themes" }
 tempfile.workspace = true
 tracing-subscriber.workspace = true
 
