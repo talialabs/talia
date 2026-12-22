@@ -251,6 +251,13 @@ const TRACE_COMMANDS: &[Spec] = &[leaf(
     ],
 )];
 
+const MCP_COMMANDS: &[Spec] = &[leaf(
+    "url",
+    "Print the MCP URL of the running server on this machine.",
+    &[],
+    &[BASE_DIR, JSON],
+)];
+
 pub(crate) static ROOT: Spec = group(
     "talia",
     "Work with talia from a terminal or a script.",
@@ -270,6 +277,11 @@ pub(crate) static ROOT: Spec = group(
             "trace",
             "Inspect the local server trace file.",
             TRACE_COMMANDS,
+        ),
+        group(
+            "mcp",
+            "Connect outside agents to this environment over MCP.",
+            MCP_COMMANDS,
         ),
     ],
 );

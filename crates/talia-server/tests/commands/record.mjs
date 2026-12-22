@@ -94,7 +94,9 @@ async function record(steps, into, serve) {
         // talia does not call itself by upstream's name.
         stderr: normalize(failure(ran.stderr))
           .replaceAll("T3 Code", "talia")
-          .replaceAll("t3 ", "talia "),
+          .replaceAll("t3 ", "talia ")
+          // talia has no T3 Connect to turn on.
+          .replace(" Turn on T3 Connect for hosted agents.", ""),
       });
       process.stderr.write(`${ran.status} ${args.join(" ")}\n`);
     }

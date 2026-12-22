@@ -8,6 +8,7 @@ mod commands;
 mod failure;
 mod http;
 mod mcp;
+mod mcp_url;
 mod paths;
 mod project;
 mod server;
@@ -99,6 +100,7 @@ async fn command(line: &Line, around: &Around) -> Result<(), Failure> {
         Some("project") => project::run(line, around).await,
         Some("browser") => browser::run(line, around).await,
         Some("trace") => trace::run(line, around),
+        Some("mcp") => mcp_url::run(line, around).await,
         _ => Err(Failure::new("This command is not available yet.")),
     }
 }
