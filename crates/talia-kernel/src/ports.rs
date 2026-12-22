@@ -1694,6 +1694,15 @@ pub trait TextGenerator: Send + Sync {
     async fn ask(&self, question: &TextQuestion) -> Result<serde_json::Value, String>;
 }
 
+/// Text generators set up in settings: model APIs that write texts and run no
+/// agents (`TextGenerators.ts`). `talia-telemetry`.
+#[async_trait]
+pub trait ModelApis: Send + Sync {
+    /// What the generator that `question.selection` names answered with, checked
+    /// against `question.schema`; `None` when it names no generator.
+    async fn ask(&self, question: &TextQuestion) -> Option<Result<serde_json::Value, String>>;
+}
+
 #[derive(Clone, Default)]
 pub struct DriverList(pub Vec<Arc<dyn DriverFactory>>);
 
