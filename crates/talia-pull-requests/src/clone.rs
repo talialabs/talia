@@ -26,20 +26,20 @@ const LFS_POLL: Duration = Duration::from_secs(2);
 
 /// How a repository is cloned and looked up.
 pub struct Repositories {
-    git: GitDriver,
-    github: GitHub,
+    pub(crate) git: GitDriver,
+    pub(crate) github: GitHub,
     home: PathBuf,
     cwd: PathBuf,
     /// `GH_HOST`.
-    default_host: Option<String>,
+    pub(crate) default_host: Option<String>,
     /// Waits between looks at what Git LFS has downloaded.
     clock: Arc<dyn Clock>,
 }
 
 /// The wire form of the error.
-type Failure = Value;
+pub(crate) type Failure = Value;
 
-fn refused(operation: &str, provider: &str, detail: impl Into<String>) -> Failure {
+pub(crate) fn refused(operation: &str, provider: &str, detail: impl Into<String>) -> Failure {
     json!({
         "_tag": "SourceControlRepositoryError",
         "provider": provider,

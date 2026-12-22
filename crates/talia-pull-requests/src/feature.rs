@@ -26,9 +26,14 @@ use talia_contracts_rpc::{
     PullRequestDiffFileContentsInput, PullRequestFilterOptionsInput, PullRequestReportStateInput,
     PullRequestRoutingIdentityInput, PullRequestThreadCommentsInput,
 };
+use talia_contracts_rpc::{
+    SourceControlAppAccessInput, SourceControlPublishHostInput,
+    SourceControlPublishRepositoryInput, SourceControlStarredInput,
+};
 use talia_git::{GitDriver, GitSettings};
 use talia_shell::ProjectShells;
 use talia_store::Store;
+use talia_vcs::GitActionHost;
 use tokio::sync::mpsc::UnboundedSender;
 use tokio_util::sync::CancellationToken;
 
@@ -579,6 +584,7 @@ fn register_methods(app: &mut Registry, services: &Shared) {
             async move { shared.act(method, request.payload).await }
         });
     }
+    register_source_control(app, services);
     register_talk(app, services);
     register_viewed(app, services);
     register_page(app, services);
@@ -621,6 +627,59 @@ fn register_methods(app: &mut Registry, services: &Shared) {
     app.unary("pullRequests.reportState", move |request: RpcRequest| {
         let shared = shared.clone();
         async move { shared.report_state(request.payload).await }
+    });
+}
+
+/// `sourceControl.*` but for finding and cloning, which the projects share.
+fn register_source_control(app: &mut Registry, services: &Shared) {
+    // GitHub's host is always github.com, so no checkout is asked for one.
+    app.unary("sourceControl.publishHost", |request: RpcRequest| async {
+        read_as::<SourceControlPublishHostInput>(request.payload)?;
+        Ok(json!({ "host": null }))
+    });
+    let shared = services.clone();
+    let shells = app.wants::<dyn ProjectShells>();
+    let checkouts = app.wants::<dyn GitActionHost>();
+    app.unary(
+        "sourceControl.publishRepository",
+        move |request: RpcRequest| {
+            let shared = shared.clone();
+            let (shells, checkouts) = (shells.clone(), checkouts.clone());
+            async move {
+                let input = read_as::<SourceControlPublishRepositoryInput>(request.payload)?;
+                let done = shared.0.repositories.publish(&input).await;
+                // A failed push still leaves the new remote added.
+                let cwd = input["cwd"].as_str().unwrap_or_default();
+                if let Some(shells) = shells.get() {
+                    shells.refresh_identity(cwd).await;
+                }
+                if let Some(checkouts) = checkouts.get() {
+                    checkouts.refresh_status(cwd).await;
+                }
+                done.map_err(RpcError::Fail)
+            }
+        },
+    );
+    // The app sign-in is not built, so nothing is signed in through it.
+    app.unary("sourceControl.appAccess", |request: RpcRequest| async {
+        read_as::<SourceControlAppAccessInput>(request.payload)?;
+        Ok(json!({ "status": "signed-out" }))
+    });
+    let shared = services.clone();
+    app.unary("sourceControl.starred", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let input = read_as::<SourceControlStarredInput>(request.payload)?;
+            Ok(Value::Bool(shared.0.repositories.starred(&input).await))
+        }
+    });
+    let shared = services.clone();
+    app.unary("sourceControl.star", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let input = read_as::<SourceControlStarredInput>(request.payload)?;
+            Ok(Value::Bool(shared.0.repositories.star(&input).await))
+        }
     });
 }
 

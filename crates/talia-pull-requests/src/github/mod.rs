@@ -439,6 +439,9 @@ impl GitHub {
         }
         if request.body.is_some() {
             put("content-type", "application/json")?;
+        } else if request.method == Method::PUT {
+            // GitHub refuses a `PUT` that does not say how long it is.
+            put("content-length", "0")?;
         }
         let body = request
             .body

@@ -244,17 +244,6 @@
     "value": {}
    }
   },
-  "sourceControl.starred": {
-   "payload": {
-    "provider": "github",
-    "host": "github.com",
-    "repository": "owner/name"
-   },
-   "exit": {
-    "_tag": "Success",
-    "value": false
-   }
-  },
   "workspace.taskFolder": {
    "payload": {
     "worktreePath": "/nowhere"

@@ -24,8 +24,6 @@ const calls = {
     limit: 0,
   },
   "orchestration.getThreadTitles": { threadIds: ["thread:none"] },
-  // The recorder's home has no sign-in.
-  "sourceControl.starred": { provider: "github", host: "github.com", repository: "owner/name" },
 };
 
 const streams = {
