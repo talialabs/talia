@@ -24,7 +24,8 @@ neither, as upstream.
   binary release refuses that, unless Pi was told its own update command.
 - `latest.rs`: the newest release, asked of whoever installed it (`npm`,
   `pnpm`, `bun`, `brew`, Claude's, fx's or Antigravity's release channel),
-  kept for an hour.
+  kept for an hour. So is how it was installed, which an update finds out
+  afresh.
 - `run.rs`: one update at a time for an installation, not while one of its
   agents works, with upstream's messages in the snapshot's `updateState`. The
   installer goes on when the client leaves. From the check for running work to
@@ -45,9 +46,18 @@ neither, as upstream.
   except fx's, Antigravity's and Pi's: upstream also says of the other
   providers' that a newer one is out.
 - mise, Vite+, Volta, MacPorts and Windows installations are not recognised
-  (MacPorts is for fx and Pi, mise for fx).
+  (MacPorts is for fx and Pi, mise for fx). A mise data folder of another name
+  with `MISE_DATA_DIR` unset is not seen: upstream asks `mise which` and
+  `mise ls`, talia takes what lies there for npm's and would update it.
 - Installing a chosen version (`targetVersion`): talia has no list of
   compatible versions. `canInstallVersion` is false.
+- Muse Code: no note and no update (`feat/provider-update-muse` holds a start
+  that was never tested).
+- The notes and updates of fx and Pi have no walk step (their lists of releases
+  are on the network), and neither was tried with the real program, brew or
+  port. Agents of the ACP registry get nothing, as upstream.
+- A release that upstream's model manifest has withdrawn is still offered for
+  fx, Pi and Antigravity.
 - Automatic updates (`autoUpdateProviders`).
 - Another server's agents on the same CLI are not seen; only its updates are,
   through the lock.
