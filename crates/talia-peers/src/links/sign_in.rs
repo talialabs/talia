@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use hyper::StatusCode;
 use serde::Deserialize;
 use serde_json::json;
 use sha2::{Digest as _, Sha256};
@@ -69,12 +70,14 @@ impl PeerLinks {
         URL_SAFE_NO_PAD.encode(bytes)
     }
 
-    /// One step. `refused` reads the refusal the step knows, a 400.
+    /// One step, which answers `done` when it went well. `refused` reads the
+    /// refusal the step knows, a 400.
     async fn step<T: serde::de::DeserializeOwned>(
         &self,
         origin: &str,
         path: &str,
         body: Body,
+        done: StatusCode,
         refused: impl FnOnce(&Reply) -> Option<Failure>,
     ) -> Result<T, Failure> {
         let gone = || {
@@ -86,7 +89,7 @@ impl PeerLinks {
         let reply = self.within(TIMEOUT, asked).await;
         let reply = reply.ok_or_else(gone)?.map_err(|_| gone())?;
         let understood = match reply.status {
-            200 => reply.json().map(Ok),
+            status if status == done.as_u16() => reply.json().map(Ok),
             400 => refused(&reply).map(Err),
             _ => return Err(gone()),
         };
@@ -110,17 +113,23 @@ impl PeerLinks {
     ) -> Result<Issued, Failure> {
         let registration = Body::Json(json!({
             "client_name": client_name,
-            "redirect_uris": [REDIRECT_URI],
             "software_id": SOFTWARE_ID,
+            "redirect_uris": [REDIRECT_URI],
         }));
         let registered: Registered = self
-            .step(origin, "/oauth/mcp/register", registration, |reply| {
-                let refusal: Refusal = reply.json()?;
-                Some(rejected(format!(
-                    "The peer refused to register this environment: {}",
-                    refusal.error_description
-                )))
-            })
+            .step(
+                origin,
+                "/oauth/mcp/register",
+                registration,
+                StatusCode::CREATED,
+                |reply| {
+                    let refusal: Refusal = reply.json()?;
+                    Some(rejected(format!(
+                        "The peer refused to register this environment: {}",
+                        refusal.error_description
+                    )))
+                },
+            )
             .await?;
         let verifier = self.random_text(32);
         let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
@@ -139,10 +148,16 @@ impl PeerLinks {
             "decision": { "_tag": "pairing-code", "access": access, "code": code },
         }));
         let decided: Decided = self
-            .step(origin, "/oauth/mcp/decision", decision, |reply| {
-                let refusal: NotApproved = reply.json()?;
-                Some(rejected(refusal.message))
-            })
+            .step(
+                origin,
+                "/oauth/mcp/decision",
+                decision,
+                StatusCode::OK,
+                |reply| {
+                    let refusal: NotApproved = reply.json()?;
+                    Some(rejected(refusal.message))
+                },
+            )
             .await?;
         let Ok(redirect) = Url::parse(&decided.redirect_to) else {
             return Err(Failure::new(
@@ -177,13 +192,19 @@ impl PeerLinks {
             ("resource", resource),
         ]);
         let token: Token = self
-            .step(origin, "/oauth/mcp/token", exchange, |reply| {
-                let refusal: Refusal = reply.json()?;
-                Some(rejected(format!(
-                    "The peer refused the sign-in: {}",
-                    refusal.error_description
-                )))
-            })
+            .step(
+                origin,
+                "/oauth/mcp/token",
+                exchange,
+                StatusCode::OK,
+                |reply| {
+                    let refusal: Refusal = reply.json()?;
+                    Some(rejected(format!(
+                        "The peer refused the sign-in: {}",
+                        refusal.error_description
+                    )))
+                },
+            )
             .await?;
         if token.token_type != "Bearer" {
             return Err(Failure::new(

@@ -151,7 +151,7 @@ async fn register(accept: Arc<Accept>, _: Parts, body: Body) -> Answer {
         )
         .map_err(|refusal| refused(&refusal))?;
     Ok(not_stored(json_answer(
-        StatusCode::OK,
+        StatusCode::CREATED,
         &json!({
             "client_id": client.client_id,
             "client_name": client.name,
