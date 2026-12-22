@@ -211,6 +211,22 @@ async fn a_later_turn_is_not_reopened_by_a_command_that_was_given_up() {
 }
 
 #[tokio::test]
+async fn stop_ends_the_row_of_a_command_given_up_in_an_earlier_turn() {
+    let (_folder, agent, mut session) = open().await;
+    given_up(&agent, &mut session).await;
+    let next = turn(&mut session, "and now", "antigravity-default");
+    let prompt = session.start(next).await;
+    let stop = session.stop();
+    agent.heard("session/cancel").await;
+    agent.reply(&prompt, json!({"stopReason": "cancelled"}));
+    let events = session
+        .until(|event| matches!(event, AdapterEvent::TurnTerminal { .. }))
+        .await;
+    stop.await.unwrap().unwrap();
+    assert_eq!(command_rows(&events), row("run-1", "interrupted"));
+}
+
+#[tokio::test]
 async fn a_command_that_was_given_up_fails_with_its_process() {
     let (_folder, agent, mut session) = open().await;
     given_up(&agent, &mut session).await;

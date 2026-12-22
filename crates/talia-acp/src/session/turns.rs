@@ -1023,7 +1023,6 @@ impl Shared {
             if state.turn.is_some() || !state.has_background_work() {
                 return None;
             }
-            state.end_released(out, now, "interrupted");
             state.quarantine(out, now);
             state.restart = true;
             state.report_phase(None, out, now);

@@ -53,6 +53,8 @@ Another ACP agent is a `Flavor`, a `ProviderStatus` and a `DriverFactory`.
 - A turn the agent asked for is refused when Stop or a lost process came between, but the
   check and the creation of its run are two steps (upstream holds a lock over both): in
   between, an empty run appears.
+- Stop ends the row of a command that an earlier turn gave up. Upstream drops what it
+  knew of it when a turn runs, and the row says "running" for good.
 - A line longer than 16 MiB ends the agent. Upstream has that limit for `agy`, here all
   agents have it.
 
