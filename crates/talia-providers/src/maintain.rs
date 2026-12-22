@@ -7,7 +7,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_app::{RpcError, RpcRequest, Unary, Want};
-use talia_claude::settings::{Variable, agent_env};
+use talia_claude::settings::{Variable, agent_env, strip_app_image};
 use talia_contracts::ProviderInstanceId;
 use talia_kernel::{AgentDownloads, RunningProgram, Sessions};
 use talia_maintenance::{Downloads, Instances, Maintenance, Program, Runner};
@@ -88,11 +88,14 @@ pub(crate) fn program(
     };
     let downloaded = running.as_ref().is_some_and(|running| running.downloaded);
     let binary = running.map_or(binary, |running| running.path.display().to_string());
+    // An agent's own updater is run in the server's environment.
+    let mut server = host.env.clone();
+    strip_app_image(&mut server);
     Some(Program {
         driver: instance.driver().to_owned(),
         binary,
         env: agent_env(&host.env, &[], &variables, &home),
-        server: host.env.clone(),
+        server,
         home,
         version,
         downloaded,
@@ -259,5 +262,30 @@ mod tests {
         };
         assert!(!updated("kept"));
         assert!(updated("mine"));
+    }
+
+    /// `providerMaintenanceRunner.test.ts`: "runs without AppImage runtime".
+    #[test]
+    fn an_updater_does_not_see_the_appimage_the_server_runs_from() {
+        let mut host = crate::Host::current("/nowhere".into());
+        host.env = [
+            ("HOME", "/nowhere"),
+            ("APPIMAGE", "/nowhere/server.AppImage"),
+            ("APPDIR", "/tmp/.mount_server"),
+            ("PATH", "/tmp/.mount_server/usr/bin:/usr/bin"),
+        ]
+        .map(|(name, value)| (name.into(), value.into()))
+        .into();
+        let settings = serde_json::from_value(json!({})).expect("settings");
+        let instances = crate::config::instances(&settings);
+        let claude = instances.iter().find(|it| it.driver() == CLAUDE);
+        let program = program(&host, claude.expect("an instance"), None, None).expect("a program");
+        for env in [&program.server, &program.env] {
+            assert_eq!(env.get(std::ffi::OsStr::new("APPIMAGE")), None);
+            assert_eq!(env.get(std::ffi::OsStr::new("APPDIR")), None);
+            let path = env[std::ffi::OsStr::new("PATH")].to_string_lossy();
+            assert!(!path.contains(".mount_server"), "{path}");
+        }
+        assert_eq!(program.server[std::ffi::OsStr::new("PATH")], "/usr/bin");
     }
 }

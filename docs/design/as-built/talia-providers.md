@@ -42,7 +42,8 @@ download when one is due and goes on with what is at hand; what the CLI listed
 is kept there for the ids a cloud backend's turns are sent.
 `server.refreshProviders` with `modelCatalogOnly` downloads a manifest that is
 five minutes old and checks everything again when it is another one;
-`refreshModels` downloads at once.
+`refreshModels` downloads at once, and asks each instance that learns its models
+in a session of its own (Antigravity) for them again (`ProviderStatus::refresh_models`).
 
 ## What surprised us
 
