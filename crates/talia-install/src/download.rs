@@ -36,6 +36,8 @@ pub enum Failed {
     Interrupted(String),
     #[error("the server answered {0}")]
     Refused(String),
+    #[error("the server answered HTTP {0}")]
+    Status(u16),
     #[error("the download is larger than allowed")]
     TooLarge,
     #[error(transparent)]
@@ -112,7 +114,7 @@ impl Http {
                 continue;
             }
             if !status.is_success() {
-                return Err(Failed::Refused(format!("HTTP {}", status.as_u16())));
+                return Err(Failed::Status(status.as_u16()));
             }
             return Ok(response);
         }
@@ -124,6 +126,15 @@ impl Http {
     /// # Errors
     /// Why it could not be had.
     pub async fn json(&self, url: &str, limit: usize) -> Result<serde_json::Value, Failed> {
+        let text = self.bytes(url, limit).await?;
+        serde_json::from_slice(&text).map_err(|error| Failed::Refused(error.to_string()))
+    }
+
+    /// A small document.
+    ///
+    /// # Errors
+    /// Why it could not be had.
+    pub async fn bytes(&self, url: &str, limit: usize) -> Result<Vec<u8>, Failed> {
         let mut body = self.get(url, 0).await?.into_body();
         let mut text = Vec::new();
         while let Some(frame) = body.frame().await {
@@ -135,7 +146,7 @@ impl Http {
                 text.extend_from_slice(&data);
             }
         }
-        serde_json::from_slice(&text).map_err(|error| Failed::Refused(error.to_string()))
+        Ok(text)
     }
 
     /// Writes what `url` holds into the new file `to`, of at most `limit`

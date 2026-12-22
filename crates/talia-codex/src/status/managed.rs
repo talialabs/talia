@@ -4,6 +4,8 @@
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use talia_claude_cli::executable::compare_versions;
+
 use super::{Status, descriptors, iso};
 use crate::managed::{Account, Managed, Program};
 
@@ -102,13 +104,45 @@ fn not_shared(account: Option<&Account>) -> Value {
     auth
 }
 
+/// What the list says of an update of the Codex the server installed
+/// (`withVersionAdvisory`).
+fn advisory(program: &Program, latest: &str, now: i64) -> Value {
+    let behind = compare_versions(&program.version, latest).is_lt();
+    json!({
+        "status": if behind { "behind_latest" } else { "current" },
+        "currentVersion": program.version,
+        "latestVersion": latest,
+        "updateCommand": null,
+        "canUpdate": true,
+        "canInstallVersion": false,
+        "checkedAt": iso(now),
+        "message": behind.then_some("Install the update now or review provider settings."),
+    })
+}
+
 impl Status {
-    pub(super) async fn check_managed(&self, managed: &Managed, now: i64) -> Value {
+    /// The snapshot, and what it says of an update where the server has one to
+    /// say.
+    pub(super) async fn check_managed(
+        &self,
+        managed: &Managed,
+        now: i64,
+    ) -> (Value, Option<Value>) {
         let Some(program) = managed.programs.acquire().await else {
             let text = "Set up Codex to get started.";
-            return self.without(None, text, json!({ "status": "unauthenticated" }));
+            let auth = json!({ "status": "unauthenticated" });
+            return (self.without(None, text, auth), None);
         };
-        let is_out = |text: &str, auth: Value| self.without(Some(&program), text, auth);
+        let snapshot = self.check_program(managed, &program, now).await;
+        let offered = managed.programs.offered(&program);
+        (
+            snapshot,
+            offered.map(|latest| advisory(&program, &latest, now)),
+        )
+    }
+
+    async fn check_program(&self, managed: &Managed, program: &Program, now: i64) -> Value {
+        let is_out = |text: &str, auth: Value| self.without(Some(program), text, auth);
         let Some(account) = managed.logins.account(&self.id).await else {
             let text = "Sign in with ChatGPT to use Codex.";
             return is_out(text, json!({ "status": "unauthenticated" }));
