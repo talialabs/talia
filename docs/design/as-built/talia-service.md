@@ -73,7 +73,10 @@ In the order in which a person would miss it:
 
 1. An update from the web app, with the way back when the new version does not start (`service update`,
    `serviceLauncher.ts`, `serverInstallation`). talia has no releases yet.
-2. macOS (launchd). There, `talia service` says that it needs systemd.
+2. macOS (launchd). There, `talia service` says that it needs systemd. Not begun, because nothing of it
+   could be tried: launchd has no word for "do not start again" (exit 78) and starts a failing server for
+   ever, a restart from inside the service is two steps of which the first ends the asker, and on macOS
+   talia does not yet end agents that left its process group (`macos.md`), so they would outlive a restart.
 3. `service protect` and the memory settings of the unit (`MemoryLow`, `OOMScoreAdjust`): the
    memory limit has another owner. Upstream reserves memory for the server alone, which needs its agents in
    a scope of their own: here they share the service's group.

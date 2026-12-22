@@ -1117,7 +1117,7 @@ mod tests {
             Ok(install(talia_service::Install {
                 host: "0.0.0.0".to_owned(),
                 lan: true,
-                ..plain
+                ..plain.clone()
             }))
         );
         assert_eq!(read("service status"), Ok(talia_service::Command::Status));
