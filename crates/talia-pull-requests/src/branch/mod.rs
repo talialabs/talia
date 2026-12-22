@@ -62,6 +62,14 @@ struct Cached {
 /// Held while it is read, so that one reads for all who ask.
 type Slot = Arc<tokio::sync::Mutex<Option<Cached>>>;
 
+/// The `pr` of a status and the head it was read at; `failed` when they are
+/// what was seen last because the forge did not answer.
+struct Status {
+    pr: Option<Value>,
+    head_sha: Option<String>,
+    failed: bool,
+}
+
 /// The last answer for a branch, to show while it cannot be read.
 #[derive(Clone, Debug)]
 struct LastKnown {
@@ -316,7 +324,8 @@ impl BranchLookup {
         if let Some(cached) = slot.as_ref()
             && cached.expires > self.now()
         {
-            let missing = cached.found.as_ref().is_some_and(|f| f.latest.is_none());
+            // A read that failed is tried again too.
+            let missing = cached.found.as_ref().is_none_or(|f| f.latest.is_none());
             if !(refresh_missing && missing) {
                 return cached.found.clone();
             }
@@ -349,12 +358,7 @@ impl BranchLookup {
     }
 
     /// The `pr` of the status and the head it was read at.
-    async fn status(
-        &self,
-        repo: &Repo<'_>,
-        head: BranchHead<'_>,
-        refresh_missing: bool,
-    ) -> (Option<Value>, Option<String>) {
+    async fn status(&self, repo: &Repo<'_>, head: BranchHead<'_>, refresh_missing: bool) -> Status {
         let branch_key = (head.cwd.to_owned(), head.branch.to_owned());
         let key = {
             let memory = self.memory();
@@ -367,7 +371,12 @@ impl BranchLookup {
             }
         };
         let Some(Found { latest, context }) = self.cached(repo, &key, refresh_missing).await else {
-            return self.fallback(repo, &branch_key, head).await;
+            let (pr, head_sha) = self.fallback(repo, &branch_key, head).await;
+            return Status {
+                pr,
+                head_sha,
+                failed: true,
+            };
         };
         // On the default branch a merged or closed match is usually history of
         // a merge the other way, not what the branch is about.
@@ -385,7 +394,11 @@ impl BranchLookup {
         let mut memory = self.memory();
         keep_within(&mut memory.last_known, &branch_key);
         memory.last_known.insert(branch_key, known);
-        (pr, head_sha)
+        Status {
+            pr,
+            head_sha,
+            failed: false,
+        }
     }
 
     /// The last answer for the branch, if it is still published in the same
@@ -472,7 +485,8 @@ fn selectors(context: &HeadContext, owner_selector: Option<String>) -> Vec<Strin
 /// The host and path of the repository a pull request is in
 /// (`pullRequestRepositoryKey`).
 fn repository_key_of(url: &str) -> Option<String> {
-    let (repository, number) = url.rsplit_once("/pull/")?;
+    let split = url.rsplit_once("/-/merge_requests/");
+    let (repository, number) = split.or_else(|| url.rsplit_once("/pull/"))?;
     number.parse::<u64>().ok()?;
     Some(crate::remote::normalize_url(repository))
 }
@@ -606,14 +620,36 @@ impl BranchPullRequests for BranchLookup {
         refresh_missing: bool,
     ) -> BranchPullRequest {
         let repo = Repo::new(&self.git, head.cwd, &self.environment, &self.ids);
-        let (pr, head_sha) = self.status(&repo, head, refresh_missing).await;
+        let Status {
+            pr,
+            head_sha,
+            failed,
+        } = self.status(&repo, head, refresh_missing).await;
         let shipped = self
             .shipped(&repo, head, pr.as_ref(), head_sha.as_deref())
             .await;
-        BranchPullRequest { pr, shipped }
+        BranchPullRequest {
+            pr,
+            shipped,
+            failed,
+        }
     }
 
     fn forget(&self, cwd: &str) {
         *self.memory().epochs.entry(cwd.to_owned()).or_default() += 1;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_repository_of_a_request_is_read_off_its_url() {
+        for url in [
+            "https://GitLab.com/group/app/-/merge_requests/4",
+            "https://gitlab.com/group/app/pull/4",
+        ] {
+            let key = super::repository_key_of(url);
+            assert_eq!(key.as_deref(), Some("gitlab.com/group/app"), "{url}");
+        }
     }
 }

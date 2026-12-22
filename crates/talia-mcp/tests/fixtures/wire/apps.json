@@ -1,0 +1,1263 @@
+{
+ "the tools an app may call": [
+  {
+   "ok": {
+    "callable": true,
+    "readOnly": true,
+    "title": "Refresh it",
+    "tool": {
+     "name": "refresh",
+     "inputSchema": {
+      "type": "object"
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "title": "Refresh it"
+     }
+    }
+   },
+   "asked": [
+    {
+     "kind": "list",
+     "providerThread": "pt-app",
+     "server": "weather"
+    }
+   ]
+  },
+  {
+   "ok": {
+    "callable": false,
+    "readOnly": false,
+    "tool": {
+     "name": "model_only",
+     "inputSchema": {
+      "type": "object"
+     },
+     "_meta": {
+      "ui": {
+       "visibility": [
+        "model"
+       ]
+      }
+     }
+    }
+   },
+   "asked": [
+    {
+     "kind": "list",
+     "providerThread": "pt-app",
+     "server": "weather"
+    }
+   ]
+  },
+  {
+   "ok": {
+    "callable": true,
+    "readOnly": false,
+    "tool": {
+     "name": "app_only",
+     "inputSchema": {
+      "type": "object"
+     },
+     "_meta": {
+      "ui": {
+       "visibility": [
+        "app"
+       ]
+      }
+     }
+    }
+   },
+   "asked": [
+    {
+     "kind": "list",
+     "providerThread": "pt-app",
+     "server": "weather"
+    }
+   ]
+  },
+  {
+   "ok": {
+    "callable": false,
+    "readOnly": false,
+    "tool": {
+     "name": "hidden",
+     "inputSchema": {
+      "type": "object"
+     },
+     "_meta": {
+      "ui": {
+       "visibility": []
+      }
+     }
+    }
+   },
+   "asked": [
+    {
+     "kind": "list",
+     "providerThread": "pt-app",
+     "server": "weather"
+    }
+   ]
+  },
+  {
+   "ok": {
+    "callable": true,
+    "readOnly": false,
+    "tool": {
+     "name": "plain",
+     "description": "Plain.",
+     "inputSchema": {
+      "type": "object"
+     }
+    }
+   },
+   "asked": [
+    {
+     "kind": "list",
+     "providerThread": "pt-app",
+     "server": "weather"
+    }
+   ]
+  },
+  {
+   "ok": {
+    "callable": true,
+    "readOnly": false,
+    "tool": {
+     "name": "odd",
+     "inputSchema": {
+      "type": "object"
+     },
+     "_meta": {
+      "ui": {
+       "visibility": "model"
+      }
+     },
+     "annotations": {
+      "readOnlyHint": "yes",
+      "title": 7
+     }
+    }
+   },
+   "asked": [
+    {
+     "kind": "list",
+     "providerThread": "pt-app",
+     "server": "weather"
+    }
+   ]
+  },
+  {
+   "ok": {
+    "callable": false,
+    "readOnly": false
+   },
+   "asked": [
+    {
+     "kind": "list",
+     "providerThread": "pt-app",
+     "server": "weather"
+    }
+   ]
+  },
+  {
+   "ok": {
+    "content": [
+     {
+      "type": "text",
+      "text": "ok"
+     }
+    ]
+   },
+   "asked": [
+    {
+     "kind": "list",
+     "providerThread": "pt-app",
+     "server": "weather"
+    },
+    {
+     "kind": "call",
+     "providerThread": "pt-app",
+     "server": "weather",
+     "tool": "refresh",
+     "arguments": {}
+    }
+   ]
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "tool-not-callable"
+   },
+   "asked": [
+    {
+     "kind": "list",
+     "providerThread": "pt-app",
+     "server": "weather"
+    }
+   ]
+  },
+  {
+   "ok": {
+    "content": [
+     {
+      "type": "text",
+      "text": "ok"
+     }
+    ]
+   },
+   "asked": [
+    {
+     "kind": "list",
+     "providerThread": "pt-app",
+     "server": "weather"
+    },
+    {
+     "kind": "call",
+     "providerThread": "pt-app",
+     "server": "weather",
+     "tool": "app_only",
+     "arguments": {}
+    }
+   ]
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "tool-not-callable"
+   },
+   "asked": [
+    {
+     "kind": "list",
+     "providerThread": "pt-app",
+     "server": "weather"
+    }
+   ]
+  },
+  {
+   "ok": {
+    "content": [
+     {
+      "type": "text",
+      "text": "ok"
+     }
+    ]
+   },
+   "asked": [
+    {
+     "kind": "list",
+     "providerThread": "pt-app",
+     "server": "weather"
+    },
+    {
+     "kind": "call",
+     "providerThread": "pt-app",
+     "server": "weather",
+     "tool": "plain",
+     "arguments": {}
+    }
+   ]
+  },
+  {
+   "ok": {
+    "content": [
+     {
+      "type": "text",
+      "text": "ok"
+     }
+    ]
+   },
+   "asked": [
+    {
+     "kind": "list",
+     "providerThread": "pt-app",
+     "server": "weather"
+    },
+    {
+     "kind": "call",
+     "providerThread": "pt-app",
+     "server": "weather",
+     "tool": "odd",
+     "arguments": {}
+    }
+   ]
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "tool-not-callable"
+   },
+   "asked": [
+    {
+     "kind": "list",
+     "providerThread": "pt-app",
+     "server": "weather"
+    }
+   ]
+  },
+  {
+   "ok": {
+    "contents": [
+     {
+      "uri": "ui://weather/data",
+      "text": "data"
+     }
+    ]
+   },
+   "asked": [
+    {
+     "kind": "read",
+     "providerThread": "pt-app",
+     "server": "weather",
+     "uri": "ui://weather/data"
+    }
+   ]
+  },
+  {
+   "ok": {
+    "contents": [
+     {
+      "uri": "file:///etc/hosts",
+      "text": "data"
+     }
+    ]
+   },
+   "asked": [
+    {
+     "kind": "read",
+     "providerThread": "pt-app",
+     "server": "weather",
+     "uri": "file:///etc/hosts"
+    }
+   ]
+  }
+ ],
+ "items that have no app": [
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "not-an-app"
+   },
+   "asked": []
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "not-an-app"
+   },
+   "asked": []
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "not-an-app"
+   },
+   "asked": []
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "not-an-app"
+   },
+   "asked": []
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "not-an-app"
+   },
+   "asked": []
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "not-an-app"
+   },
+   "asked": []
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "not-an-app"
+   },
+   "asked": []
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "not-an-app"
+   },
+   "asked": []
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "not-an-app"
+   },
+   "asked": []
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "not-an-app"
+   },
+   "asked": []
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "not-an-app"
+   },
+   "asked": []
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "not-an-app"
+   },
+   "asked": []
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "not-an-app"
+   },
+   "asked": []
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "not-an-app"
+   },
+   "asked": []
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "not-an-app"
+   },
+   "asked": []
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "not-an-app"
+   },
+   "asked": []
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "not-an-app"
+   },
+   "asked": []
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "not-an-app"
+   },
+   "asked": []
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "not-an-app"
+   },
+   "asked": []
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "not-an-app"
+   },
+   "asked": []
+  }
+ ],
+ "no session to ask": [
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "session-stopped"
+   },
+   "asked": []
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "session-stopped"
+   },
+   "asked": []
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "session-stopped"
+   },
+   "asked": []
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "session-stopped"
+   },
+   "asked": []
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "session-stopped"
+   },
+   "asked": []
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "session-stopped"
+   },
+   "asked": []
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "session-stopped"
+   },
+   "asked": []
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "session-stopped"
+   },
+   "asked": []
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "session-stopped"
+   },
+   "asked": []
+  }
+ ],
+ "a session that was never opened": [
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "session-stopped"
+   },
+   "asked": []
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "session-stopped"
+   },
+   "asked": []
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "session-stopped"
+   },
+   "asked": []
+  }
+ ],
+ "a provider without apps": [
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "provider-unsupported"
+   },
+   "asked": []
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "provider-unsupported"
+   },
+   "asked": []
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "provider-unsupported"
+   },
+   "asked": []
+  }
+ ],
+ "an agent that fails": [
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "session-stopped",
+    "cause": {
+     "name": "ProviderAdapterSessionStoppedError",
+     "message": "No running codex session owns this thread."
+    }
+   },
+   "asked": [
+    {
+     "kind": "list",
+     "providerThread": "pt-app",
+     "server": "weather"
+    }
+   ]
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "session-stopped",
+    "cause": {
+     "name": "ProviderAdapterSessionStoppedError",
+     "message": "No running codex session owns this thread."
+    }
+   },
+   "asked": [
+    {
+     "kind": "list",
+     "providerThread": "pt-app",
+     "server": "weather"
+    }
+   ]
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "session-stopped",
+    "cause": {
+     "name": "ProviderAdapterSessionStoppedError",
+     "message": "No running codex session owns this thread."
+    }
+   },
+   "asked": [
+    {
+     "kind": "read",
+     "providerThread": "pt-app",
+     "server": "weather",
+     "uri": "ui://weather/data"
+    }
+   ]
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "request-failed",
+    "cause": {
+     "name": "ProviderAdapterProtocolError",
+     "message": "codex provider protocol error: It broke.."
+    }
+   },
+   "asked": [
+    {
+     "kind": "list",
+     "providerThread": "pt-app",
+     "server": "weather"
+    }
+   ]
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "request-failed",
+    "cause": {
+     "name": "ProviderAdapterProtocolError",
+     "message": "codex provider protocol error: It broke.."
+    }
+   },
+   "asked": [
+    {
+     "kind": "list",
+     "providerThread": "pt-app",
+     "server": "weather"
+    }
+   ]
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "request-failed",
+    "cause": {
+     "name": "ProviderAdapterProtocolError",
+     "message": "codex provider protocol error: It broke.."
+    }
+   },
+   "asked": [
+    {
+     "kind": "read",
+     "providerThread": "pt-app",
+     "server": "weather",
+     "uri": "ui://weather/data"
+    }
+   ]
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "session-stopped",
+    "cause": {
+     "name": "ProviderAdapterSessionStoppedError",
+     "message": "No running codex session owns this thread."
+    }
+   },
+   "asked": [
+    {
+     "kind": "list",
+     "providerThread": "pt-app",
+     "server": "weather"
+    },
+    {
+     "kind": "call",
+     "providerThread": "pt-app",
+     "server": "weather",
+     "tool": "refresh",
+     "arguments": {}
+    }
+   ]
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "request-failed",
+    "cause": {
+     "name": "ProviderAdapterProtocolError",
+     "message": "codex provider protocol error: It broke.."
+    }
+   },
+   "asked": [
+    {
+     "kind": "list",
+     "providerThread": "pt-app",
+     "server": "weather"
+    },
+    {
+     "kind": "call",
+     "providerThread": "pt-app",
+     "server": "weather",
+     "tool": "refresh",
+     "arguments": {}
+    }
+   ]
+  }
+ ],
+ "what an app tells the model": [
+  {
+   "ok": null,
+   "asked": []
+  },
+  {
+   "entries": [
+    {
+     "itemId": "item-app",
+     "server": "weather",
+     "tool": "get_weather",
+     "text": "  indented value  ",
+     "updatedAt": "1970-01-01T00:00:01.000Z"
+    }
+   ]
+  },
+  {
+   "ok": null,
+   "asked": []
+  },
+  {
+   "entries": [
+    {
+     "itemId": "item-app",
+     "server": "weather",
+     "tool": "get_weather",
+     "text": "Filtered to overdue\n{\"filter\":\"overdue\",\"n\":1.5}",
+     "updatedAt": "1970-01-01T00:00:03.000Z"
+    }
+   ]
+  },
+  {
+   "ok": null,
+   "asked": []
+  },
+  {
+   "entries": [
+    {
+     "itemId": "item-app",
+     "server": "weather",
+     "tool": "get_weather",
+     "text": "{}",
+     "updatedAt": "1970-01-01T00:00:05.000Z"
+    }
+   ]
+  },
+  {
+   "ok": null,
+   "asked": []
+  },
+  {
+   "entries": [
+    {
+     "itemId": "item-app",
+     "server": "weather",
+     "tool": "get_weather",
+     "text": "a\nb",
+     "updatedAt": "1970-01-01T00:00:07.000Z"
+    }
+   ]
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "unsupported-content"
+   },
+   "asked": []
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "unsupported-content"
+   },
+   "asked": []
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "unsupported-content"
+   },
+   "asked": []
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "unsupported-content"
+   },
+   "asked": []
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "request-failed",
+    "cause": {
+     "name": "Error",
+     "message": "Model context is too large."
+    }
+   },
+   "asked": []
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "request-failed",
+    "cause": {
+     "name": "Error",
+     "message": "Model context is too large."
+    }
+   },
+   "asked": []
+  },
+  {
+   "entries": [
+    {
+     "itemId": "item-app",
+     "server": "weather",
+     "tool": "get_weather",
+     "text": "a\nb",
+     "updatedAt": "1970-01-01T00:00:07.000Z"
+    }
+   ]
+  },
+  {
+   "ok": null,
+   "asked": []
+  },
+  {
+   "entries": [
+    {
+     "itemId": "item-app",
+     "server": "weather",
+     "tool": "get_weather",
+     "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "updatedAt": "1970-01-01T00:00:16.000Z"
+    }
+   ]
+  },
+  {
+   "ok": null,
+   "asked": []
+  },
+  {
+   "entries": []
+  },
+  {
+   "ok": null,
+   "asked": []
+  },
+  {
+   "ok": null,
+   "asked": []
+  },
+  {
+   "entries": []
+  },
+  {
+   "ok": null,
+   "asked": []
+  },
+  {
+   "ok": null,
+   "asked": []
+  },
+  {
+   "entries": []
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-nowhere",
+    "reason": "request-failed",
+    "cause": {
+     "name": "OrchestratorProjectionError",
+     "message": "Failed to load orchestration projection for thread thread-nowhere.",
+     "cause": {
+      "name": "ProjectionStoreThreadNotFoundError",
+      "message": "No orchestration projection exists for thread thread-nowhere."
+     }
+    }
+   },
+   "asked": []
+  }
+ ],
+ "whose conversation an app may write to": [
+  {
+   "ok": null,
+   "asked": []
+  },
+  {
+   "ok": null,
+   "asked": []
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "not-an-app"
+   },
+   "asked": []
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "not-an-app"
+   },
+   "asked": []
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-app",
+    "reason": "not-an-app"
+   },
+   "asked": []
+  },
+  {
+   "entries": []
+  },
+  {
+   "entries": [
+    {
+     "itemId": "item-app",
+     "server": "weather",
+     "tool": "get_weather",
+     "text": "Seen from thread-fork",
+     "updatedAt": "1970-01-01T00:00:01.000Z"
+    }
+   ]
+  },
+  {
+   "entries": [
+    {
+     "itemId": "item-app",
+     "server": "weather",
+     "tool": "get_weather",
+     "text": "Seen from thread-deep",
+     "updatedAt": "1970-01-01T00:00:02.000Z"
+    }
+   ]
+  },
+  {
+   "entries": []
+  },
+  {
+   "entries": []
+  },
+  {
+   "error": {
+    "_tag": "McpAppRequestError",
+    "threadId": "thread-fork",
+    "reason": "not-an-app"
+   },
+   "asked": []
+  }
+ ],
+ "what is left after a clear and a rollback": [
+  {
+   "ok": null,
+   "asked": []
+  },
+  {
+   "ok": null,
+   "asked": []
+  },
+  {
+   "ok": null,
+   "asked": []
+  },
+  {
+   "ok": null,
+   "asked": []
+  },
+  {
+   "ok": null,
+   "asked": []
+  },
+  {
+   "entries": [
+    {
+     "itemId": "item-app",
+     "server": "weather",
+     "tool": "get_weather",
+     "text": "no run",
+     "updatedAt": "1970-01-01T00:00:05.000Z"
+    },
+    {
+     "itemId": "item-1",
+     "server": "weather",
+     "tool": "get_weather",
+     "text": "first",
+     "updatedAt": "1970-01-01T00:00:06.000Z"
+    },
+    {
+     "itemId": "item-2",
+     "server": "weather",
+     "tool": "get_weather",
+     "text": "second",
+     "updatedAt": "1970-01-01T00:00:07.000Z"
+    }
+   ]
+  },
+  {
+   "entries": [
+    {
+     "itemId": "item-app",
+     "server": "weather",
+     "tool": "get_weather",
+     "text": "no run",
+     "updatedAt": "1970-01-01T00:00:05.000Z"
+    },
+    {
+     "itemId": "item-1",
+     "server": "weather",
+     "tool": "get_weather",
+     "text": "first",
+     "updatedAt": "1970-01-01T00:00:06.000Z"
+    }
+   ]
+  },
+  {
+   "entries": [
+    {
+     "itemId": "item-1",
+     "server": "weather",
+     "tool": "get_weather",
+     "text": "forked first",
+     "updatedAt": "1970-01-01T00:00:08.000Z"
+    },
+    {
+     "itemId": "item-2",
+     "server": "weather",
+     "tool": "get_weather",
+     "text": "forked second",
+     "updatedAt": "1970-01-01T00:00:09.000Z"
+    }
+   ]
+  },
+  {
+   "entries": [
+    {
+     "itemId": "item-app",
+     "server": "weather",
+     "tool": "get_weather",
+     "text": "no run",
+     "updatedAt": "1970-01-01T00:00:05.000Z"
+    },
+    {
+     "itemId": "item-1",
+     "server": "weather",
+     "tool": "get_weather",
+     "text": "first",
+     "updatedAt": "1970-01-01T00:00:06.000Z"
+    }
+   ]
+  },
+  {
+   "entries": [
+    {
+     "itemId": "item-app",
+     "server": "weather",
+     "tool": "get_weather",
+     "text": "no run",
+     "updatedAt": "1970-01-01T00:00:05.000Z"
+    },
+    {
+     "itemId": "item-1",
+     "server": "weather",
+     "tool": "get_weather",
+     "text": "first",
+     "updatedAt": "1970-01-01T00:00:06.000Z"
+    }
+   ]
+  },
+  {
+   "entries": [
+    {
+     "itemId": "item-app",
+     "server": "weather",
+     "tool": "get_weather",
+     "text": "no run",
+     "updatedAt": "1970-01-01T00:00:05.000Z"
+    },
+    {
+     "itemId": "item-1",
+     "server": "weather",
+     "tool": "get_weather",
+     "text": "first",
+     "updatedAt": "1970-01-01T00:00:06.000Z"
+    }
+   ]
+  },
+  {
+   "entries": [
+    {
+     "itemId": "item-app",
+     "server": "weather",
+     "tool": "get_weather",
+     "text": "no run",
+     "updatedAt": "1970-01-01T00:00:05.000Z"
+    },
+    {
+     "itemId": "item-1",
+     "server": "weather",
+     "tool": "get_weather",
+     "text": "first",
+     "updatedAt": "1970-01-01T00:00:06.000Z"
+    }
+   ]
+  },
+  {
+   "entries": []
+  },
+  {
+   "entries": [
+    {
+     "itemId": "item-1",
+     "server": "weather",
+     "tool": "get_weather",
+     "text": "forked first",
+     "updatedAt": "1970-01-01T00:00:08.000Z"
+    },
+    {
+     "itemId": "item-2",
+     "server": "weather",
+     "tool": "get_weather",
+     "text": "forked second",
+     "updatedAt": "1970-01-01T00:00:09.000Z"
+    }
+   ]
+  },
+  {
+   "ok": null,
+   "asked": []
+  },
+  {
+   "entries": [
+    {
+     "itemId": "item-7",
+     "server": "weather",
+     "tool": "get_weather",
+     "text": "after the clear",
+     "updatedAt": "1970-01-01T00:00:27.000Z"
+    }
+   ]
+  },
+  {
+   "entries": [
+    {
+     "itemId": "item-app",
+     "server": "weather",
+     "tool": "get_weather",
+     "text": "no run",
+     "updatedAt": "1970-01-01T00:00:05.000Z"
+    },
+    {
+     "itemId": "item-1",
+     "server": "weather",
+     "tool": "get_weather",
+     "text": "first",
+     "updatedAt": "1970-01-01T00:00:06.000Z"
+    }
+   ]
+  },
+  {
+   "entries": []
+  }
+ ]
+}

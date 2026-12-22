@@ -5,6 +5,7 @@
 //! kernel. The session manager opens sessions and pumps [`AdapterEvent`]s; no
 //! other crate reads an adapter's event stream.
 
+mod apps;
 mod continuation;
 mod error;
 mod event;
@@ -13,6 +14,7 @@ mod input;
 mod mcp;
 mod session;
 
+pub use apps::{AppContextNotes, McpApps};
 pub use continuation::{ContinuationRequest, Continuations};
 pub use error::{AdapterError, KnownFailure, NativeSessionLoadFailed, OutcomeUnknown, find_cause};
 pub use event::{

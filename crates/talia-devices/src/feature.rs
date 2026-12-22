@@ -14,10 +14,15 @@ use futures_util::StreamExt as _;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use talia_app::{
-    Feature, Need, Phase, Registry, RpcError, RpcRequest, RpcSink, ServerOptions, Streaming,
+    Feature, Need, Phase, Registry, RpcError, RpcRequest, RpcSink, ServerOptions, Streaming, Want,
 };
 use talia_auth::SessionCheck;
-use talia_kernel::{Env, SettingsReader, SettingsWriter};
+use talia_kernel::OrchestrationRegistry as _;
+use talia_kernel::{
+    Cause, Env, ProjectFolders, Reactor, SettingsReader, SettingsWriter, ThreadShells,
+};
+use talia_mcp::{Tool, ToolCall, ToolError, ToolOutput, add_tool};
+use talia_model::{EventBody, StoredEvent};
 use tokio::sync::OnceCell;
 use tokio_util::sync::CancellationToken;
 
@@ -29,7 +34,9 @@ use crate::local::{LocalConfig, LocalHost, PortSource, reserve_loopback_port};
 use crate::proxy::{HubProxy, ROUTE_PREFIX};
 use crate::service::{Deps, DeviceService, LocalInstaller};
 use crate::settings::{Flags, Settings};
-use crate::toolchain::Tool;
+use crate::shim::ShimLaunchers;
+use crate::toolchain;
+use crate::tools::{self, DeviceTools};
 
 /// The server's settings as the panel's switches.
 struct Switches {
@@ -69,13 +76,13 @@ struct Needs {
 /// The service, made at its first use: features get their services only after
 /// all have registered.
 #[derive(Clone)]
-struct Devices {
+pub(crate) struct Devices {
     needs: Arc<Needs>,
     service: Arc<OnceCell<Arc<DeviceService>>>,
 }
 
 impl Devices {
-    async fn get(&self) -> &Arc<DeviceService> {
+    pub(crate) async fn get(&self) -> &Arc<DeviceService> {
         self.service
             .get_or_init(|| async {
                 let needs = &self.needs;
@@ -85,6 +92,7 @@ impl Devices {
                     vars: needs.vars.clone(),
                     cwd: needs.working_directory.clone(),
                 };
+                let launcher_env = env.clone();
                 let local: Arc<dyn DeviceHost> = Arc::new(LocalHost::new(
                     LocalConfig {
                         env: env.clone(),
@@ -105,7 +113,11 @@ impl Devices {
                         env,
                         base_dir: options.base_dir.clone(),
                     })),
-                    launchers: None,
+                    launchers: Some(Arc::new(ShimLaunchers {
+                        env: launcher_env,
+                        base_dir: options.base_dir.clone(),
+                        state_dir: options.state_dir.clone(),
+                    })),
                 })
                 .await
             })
@@ -135,6 +147,54 @@ impl Default for DeviceFeature {
             ports: Arc::new(reserve_loopback_port),
             working_directory: std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/")),
         }
+    }
+}
+
+/// A deleted or archived thread stops watching its devices (`cleanupDevices`
+/// of `terminal.cleanup`); they stay booted.
+struct Closed(Devices);
+
+#[async_trait]
+impl Reactor for Closed {
+    fn name(&self) -> &'static str {
+        "device-thread-closed"
+    }
+
+    fn wants(&self, event: &StoredEvent) -> bool {
+        matches!(
+            event.event.body,
+            EventBody::ThreadDeleted(_) | EventBody::ThreadArchived(_)
+        )
+    }
+
+    async fn handle(&self, event: &StoredEvent) -> Result<(), Cause> {
+        // A server that never used devices has nothing to close.
+        let Some(service) = self.0.service.get() else {
+            return Ok(());
+        };
+        let closed = service.close_thread(event.event.thread_id.as_str()).await;
+        closed.map_err(talia_kernel::cause)
+    }
+}
+
+/// One of the agents' device tools.
+struct AgentTool {
+    name: &'static str,
+    devices: Devices,
+    shells: Want<dyn ThreadShells>,
+    folders: Want<dyn ProjectFolders>,
+}
+
+#[async_trait]
+impl Tool for AgentTool {
+    async fn call(&self, call: ToolCall) -> Result<ToolOutput, ToolError> {
+        let tools = DeviceTools {
+            service: self.devices.get().await.clone(),
+            shells: self.shells.get().cloned(),
+            folders: self.folders.get().cloned(),
+        };
+        let grant = call.caller.agent()?;
+        tools.call(self.name, grant, &call.arguments).await
     }
 }
 
@@ -187,7 +247,7 @@ impl Streaming for Watch {
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct ListInput {
-    update_tool: Option<Tool>,
+    update_tool: Option<toolchain::Tool>,
     inspect_only: Option<bool>,
     retry_host_id: Option<String>,
 }
@@ -327,6 +387,18 @@ impl Feature for DeviceFeature {
         );
 
         hub_routes(app, &devices);
+        app.reactor(Arc::new(Closed(devices.clone())));
+        let shells = app.wants::<dyn ThreadShells>();
+        let folders = app.wants::<dyn ProjectFolders>();
+        for name in tools::NAMES {
+            let tool = AgentTool {
+                name,
+                devices: devices.clone(),
+                shells: shells.clone(),
+                folders: folders.clone(),
+            };
+            add_tool(app, name, tool);
+        }
 
         let watched = devices.clone();
         app.on_start(Phase::Background, move |stop: CancellationToken| {

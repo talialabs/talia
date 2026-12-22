@@ -26,8 +26,7 @@ The environment and home are handed in (`Machine`), so tests use a temporary one
   `parity/scenarios/39-server-cannot.mjs`): `server.updateServer`, its stream and
   `commitDesktopUpdate` refuse as a server started by hand (talia never replaces
   a binary); the relay client is `missing` and is not installed, for only T3
-  Connect would run it; `server.checkSecretSource` says it cannot read the
-  secret, as upstream does when no driver answers.
+  Connect would run it.
 - `HostMachine`: how loaded the computer is, for `t3_environment_read`.
 
 ## Missing

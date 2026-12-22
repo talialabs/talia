@@ -65,11 +65,13 @@ pub fn features() -> Vec<Box<dyn Feature>> {
         Box::new(talia_usage::UsageFeature::default()),
         Box::new(talia_host::HostFeature::default()),
         Box::new(talia_telemetry::TelemetryFeature::default()),
+        Box::new(talia_themes::ThemesFeature),
         Box::new(talia_workflows::WorkflowsFeature),
         Box::new(talia_devices::DeviceFeature::default()),
         Box::new(talia_preview::PreviewFeature::default()),
         Box::new(talia_speech::SpeechFeature::default()),
         Box::new(talia_widgets::WidgetsFeature),
+        Box::new(talia_triage::TriageFeature::default()),
         // Only for methods none of the others has; the log names each one used.
         Box::new(talia_placeholders::PlaceholdersFeature),
     ]

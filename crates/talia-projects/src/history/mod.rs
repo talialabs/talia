@@ -6,6 +6,7 @@
 mod cwd;
 mod folders;
 mod homes;
+pub(crate) mod import;
 mod transcripts;
 
 use std::collections::BTreeMap;

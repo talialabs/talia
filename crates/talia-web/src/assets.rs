@@ -35,6 +35,7 @@ const EXTERNAL_FAVICON: &str = "project-favicon-external";
 const NO_FAVICON: &str = "project-favicon-missing";
 /// Icon URLs last to the end of the next half hour, so reloads hit the cache.
 const FAVICON_BUCKET_MILLIS: i64 = 30 * 60_000;
+const MCP_APP: &str = "mcp-app";
 const MEDIA_FILE: &str = "media-file";
 const WORKSPACE_FILE: &str = "workspace-file";
 const DRAFT_FILE: &str = "draft-workspace-file";
@@ -60,6 +61,11 @@ pub(crate) struct Claims {
     pub(crate) file_name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) mime_type: Option<String>,
+    /// `mcp-app`: the document of an MCP app, served with what it runs on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) render_intent: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) mcp_app_document_id: Option<String>,
     expires_at: i64,
 }
 
@@ -276,6 +282,8 @@ pub(crate) async fn create_url(web: &Web, payload: &Value) -> Result<Value, RpcE
         expires_at = (expires_at + HTML_BUCKET_MILLIS - 1).div_euclid(HTML_BUCKET_MILLIS)
             * HTML_BUCKET_MILLIS;
     }
+    let app = resource.optional("renderIntent")? == Some(MCP_APP) && inline == Some("text/html");
+    let document = resource.optional("mcpAppDocumentId")?.filter(|_| app);
     let claims = talia_json::to_vec(&Claims {
         version: 1,
         kind: KIND.to_owned(),
@@ -283,6 +291,8 @@ pub(crate) async fn create_url(web: &Web, payload: &Value) -> Result<Value, RpcE
         download: download.then_some(true),
         file_name: file_name.map(str::to_owned),
         mime_type: mime_type.map(str::to_owned),
+        render_intent: app.then(|| MCP_APP.to_owned()),
+        mcp_app_document_id: document.map(str::to_owned),
         expires_at,
     })
     .map_err(internal)?;
@@ -298,6 +308,9 @@ pub(crate) async fn create_url(web: &Web, payload: &Value) -> Result<Value, RpcE
         "relativeUrl": format!("{ROUTE}{token}/{}", encode(&name)),
         "expiresAt": expires_at,
     });
+    if document.is_some() {
+        result["mcpAppDocumentProof"] = document_proof(web, &token).await.map_err(internal)?.into();
+    }
     if let Some((width, height)) = dimensions {
         result["imageDimensions"] = json!({ "width": width, "height": height });
     }
@@ -571,6 +584,14 @@ async fn tool_image_url(web: &Web, resource: &Fields<'_>) -> Result<Value, RpcEr
         result["imageDimensions"] = json!({ "width": width, "height": height });
     }
     Ok(result)
+}
+
+/// What the frame's host and the document it frames both know: the host asked
+/// for this document.
+pub(crate) async fn document_proof(web: &Web, token: &str) -> std::io::Result<String> {
+    let payload = token.split('.').next().unwrap_or_default();
+    let text = format!("mcp-app-document:{payload}");
+    web.signer.sign(&text).await
 }
 
 /// What a token was signed for.

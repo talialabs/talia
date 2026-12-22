@@ -27,7 +27,7 @@ use talia_kernel::{
     OrchestrationRegistry, PolicyResolver, ProjectFolders, Reads, Sessions, SettingsReader,
     ThreadFolders, TurnStarter,
 };
-use talia_provider::Continuations;
+use talia_provider::{AppContextNotes, Continuations};
 
 pub use continuations::ContinuationService;
 pub use effects::Effects;
@@ -44,6 +44,8 @@ pub struct Services {
     pub settings: Need<dyn SettingsReader>,
     pub turns: Need<dyn TurnStarter>,
     pub credentials: Want<dyn McpCredentials>,
+    /// What MCP apps told the model, which goes with each steer.
+    pub app_notes: Want<dyn AppContextNotes>,
 }
 
 /// Provides [`PolicyResolver`] and handles the effects of [`Effects::TYPES`].
@@ -73,6 +75,7 @@ impl Feature for SessionEffects {
             settings: app.needs::<dyn SettingsReader>(),
             turns: app.needs::<dyn TurnStarter>(),
             credentials: app.wants::<dyn McpCredentials>(),
+            app_notes: app.wants::<dyn AppContextNotes>(),
         };
         let requests = Arc::new(Continuations::default());
         app.provides::<Continuations>(Arc::clone(&requests));

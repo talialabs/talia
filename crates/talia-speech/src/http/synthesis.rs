@@ -3,16 +3,18 @@
 
 use std::sync::Arc;
 
-use axum::http::{Method, StatusCode};
+use axum::body::Body;
+use axum::http::{Method, StatusCode, header};
 use axum::response::IntoResponse;
 use axum::routing::MethodFilter;
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 use talia_app::Registry;
 use talia_contracts::AuthEnvironmentScope as Scope;
 use talia_prims::js;
 
 use super::{Answered, Call, Refusal, Speech, no_content, ok, require, route};
+use crate::cloud::synthesize::{self, Request};
 use crate::cloud::{self, Provider};
 use crate::local;
 
@@ -77,79 +79,90 @@ async fn local_catalog(speech: Arc<Speech>, call: Call) -> Answered {
     ok(&local::catalog())
 }
 
-#[derive(Deserialize)]
-struct SynthesisRequest {
-    text: String,
-    model: String,
-    voice: String,
-    speed: f64,
-    language: String,
+/// The checks of `SpeechSynthesisRequest`.
+fn valid(request: &Request) -> bool {
+    let length =
+        |text: &str, least: usize, most: usize| (least..=most).contains(&js::utf16_len(text));
+    length(&request.text, 1, MAX_TEXT)
+        && length(&request.model, 0, 160)
+        && length(&request.voice, 0, 160)
+        && (0.7..=1.5).contains(&request.speed)
+        && length(&request.language, 2, 16)
 }
 
-impl SynthesisRequest {
-    fn valid(&self) -> bool {
-        let length =
-            |text: &str, least: usize, most: usize| (least..=most).contains(&js::utf16_len(text));
-        length(&self.text, 1, MAX_TEXT)
-            && length(&self.model, 0, 160)
-            && length(&self.voice, 0, 160)
-            && (0.7..=1.5).contains(&self.speed)
-            && length(&self.language, 2, 16)
-    }
-}
-
-/// Starts reading a text. Nothing here can speak yet.
+/// Starts reading a text, and answers with the token of its audio.
 async fn stream(speech: Arc<Speech>, call: Call) -> Answered {
     let session = speech.session(&call.parts).await?;
     let voice = Voice::named(&call.provider)?;
-    let request = call.json::<SynthesisRequest>().await?;
-    if !request.valid() {
+    let request = call.json::<Request>().await?;
+    if !valid(&request) {
         return Err(Refusal::Undecodable);
     }
     require(&session, Scope::OrchestrationOperate)?;
-    let refusal = match voice {
-        Voice::Local => Refusal::Synthesis("local", "missing-model"),
-        Voice::Cloud(provider) => {
-            let settings = speech.settings.get().current();
-            let reason = if provider == Provider::Openrouter && request.model.is_empty() {
-                "model-unavailable"
-            } else if cloud::credential(&settings, provider).is_none() {
-                "missing-key"
-            } else {
-                "unavailable"
-            };
-            Refusal::Synthesis(provider.as_str(), reason)
-        }
+    let provider = match voice {
+        Voice::Local => return Err(Refusal::Synthesis("local", "missing-model")),
+        Voice::Cloud(provider) => provider,
     };
-    Err(refusal)
+    let env = speech.env.get();
+    // Speech from the middle of a text, when the text goes that far.
+    let from = request.from.and_then(|from| usize::try_from(from).ok());
+    let from = from.filter(|from| *from > 0 && *from < js::utf16_len(&request.text));
+    let reading = Arc::clone(&speech);
+    let token = speech
+        .streams
+        .start(env.uuids.v4(), Arc::clone(&env.clock), from, |out| {
+            synthesize::read(reading, provider, request, out)
+        })
+        .await
+        .map_err(|reason| Refusal::Synthesis(provider.as_str(), reason))?;
+    ok(&json!({ "token": token }))
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct TimingsRequest {
     token: String,
-    after: u64,
+    after: usize,
     #[serde(default)]
-    levels_after: Option<u64>,
+    levels_after: Option<usize>,
 }
 
-/// No stream exists, so every token's has ended.
 async fn timings(speech: Arc<Speech>, call: Call) -> Answered {
     let session = speech.session(&call.parts).await?;
     let request = call.json::<TimingsRequest>().await?;
     require(&session, Scope::OrchestrationOperate)?;
-    tracing::trace!(
-        token = request.token.len(),
-        after = request.after,
-        levels_after = request.levels_after,
-        "timings of a stream that is gone"
+    let clock = Arc::clone(&speech.env.get().clock);
+    let timings = speech.streams.timings(
+        &request.token,
+        request.after,
+        request.levels_after,
+        clock.as_ref(),
     );
-    ok(&serde_json::json!({ "words": [], "done": true }))
+    ok(&timings.await)
 }
 
-/// The audio of a stream, which its token opens without a session.
-async fn audio(_: Arc<Speech>, _: Call) -> Answered {
-    Ok(StatusCode::NOT_FOUND.into_response())
+/// The audio of a stream. Its token opens it without a session: an audio
+/// element cannot send one.
+async fn audio(speech: Arc<Speech>, call: Call) -> Answered {
+    // `at`, in seconds, starts the audio there for players that cannot seek.
+    let at = call.query("at").and_then(|at| {
+        let at = js::trim(&at);
+        let at = if at.is_empty() { Ok(0.0) } else { at.parse() };
+        at.ok().filter(|at: &f64| at.is_finite() && *at >= 0.0)
+    });
+    let clock = Arc::clone(&speech.env.get().clock);
+    let stream = call
+        .query("token")
+        .and_then(|token| speech.streams.read(&token, at, clock));
+    let Some(stream) = stream else {
+        return Ok(StatusCode::NOT_FOUND.into_response());
+    };
+    // `no-transform` keeps proxies from holding the live stream back.
+    let headers = [
+        (header::CONTENT_TYPE, "audio/mpeg"),
+        (header::CACHE_CONTROL, "no-store, no-transform"),
+    ];
+    Ok((headers, Body::from_stream(stream)).into_response())
 }
 
 #[derive(Deserialize)]
@@ -195,6 +208,36 @@ async fn download(speech: Arc<Speech>, call: Call) -> Answered {
     }))
 }
 
+/// The words of formulas, for clients that cannot say them themselves (the web
+/// app can). There is no rule engine here, so each is read as its TeX, which
+/// is what upstream answers when its engine fails.
+async fn math(speech: Arc<Speech>, call: Call) -> Answered {
+    #[derive(Deserialize)]
+    struct Formula {
+        tex: String,
+        #[expect(dead_code, reason = "only a rule engine says one differently")]
+        display: bool,
+    }
+    #[derive(Deserialize)]
+    struct Request {
+        formulas: Vec<Formula>,
+        language: String,
+    }
+    let session = speech.session(&call.parts).await?;
+    let request = call.json::<Request>().await?;
+    let formulas = &request.formulas;
+    if formulas.len() > 1000
+        || formulas
+            .iter()
+            .any(|formula| js::utf16_len(&formula.tex) > 32_000)
+        || !(2..=16).contains(&js::utf16_len(&request.language))
+    {
+        return Err(Refusal::Undecodable);
+    }
+    require(&session, Scope::OrchestrationOperate)?;
+    ok(&json!({ "words": vec![(); formulas.len()] }))
+}
+
 /// Nothing downloads, so there is nothing to stop.
 async fn cancel(speech: Arc<Speech>, call: Call) -> Answered {
     named(&speech, call).await?;
@@ -228,6 +271,7 @@ pub(super) fn register(app: &mut Registry, speech: &Arc<Speech>) {
         "/api/voice/synthesis/{provider}/stream",
         route(speech, post, stream),
     );
+    write("/api/voice/synthesis/math", route(speech, post, math));
     write("/api/voice/synthesis/timings", route(speech, post, timings));
     write(
         "/api/voice/synthesis/local/prepare",

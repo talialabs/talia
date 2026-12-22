@@ -22,8 +22,10 @@ mod process;
 mod proxy;
 mod service;
 mod settings;
+mod shim;
 mod still_frame;
 mod toolchain;
+mod tools;
 
 pub use env::{HostEnv, Os, Ran, RunOptions};
 pub use error::{BootReason, DeviceError, OperationReason, UnavailableReason};
@@ -44,3 +46,4 @@ pub use service::operations::{ActionInput, CloseInput, OpenInput, ShutdownInput,
 pub use service::{Deps, DeviceService, Launchers, LocalInstaller, ReadyHost, ToolInstaller};
 pub use settings::{Flags, Settings};
 pub use toolchain::Tool;
+pub use tools::DeviceTools;

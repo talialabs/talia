@@ -145,6 +145,9 @@ impl SessionRuntime for Exposed {
     fn idle_timeout_ms(&self) -> Option<u64> {
         self.runtime().idle_timeout_ms()
     }
+    fn mcp_apps(&self) -> Option<&dyn McpApps> {
+        self.runtime().mcp_apps()
+    }
 
     async fn ensure_thread(&self, input: EnsureThread) -> Result<ProviderThread, AdapterError> {
         self.attach(&input.thread_id).await;
