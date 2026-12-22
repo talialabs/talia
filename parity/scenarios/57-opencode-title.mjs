@@ -1,6 +1,6 @@
 // The first title of a thread, written by OpenCode in a session of its own that
 // may only read and is removed again, and what OpenCode was asked for it.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { createProject, turnEnds, watchThread } from "./shared/flows.mjs";
 
@@ -29,7 +29,10 @@ function asked(t) {
 export default {
   title: "a title written by opencode",
   priority: 2,
-  racing: { "thread.metadata-updated": "the title is written beside the first turn" },
+  racing: {
+    "thread.metadata-updated": "the title is written beside the first turn",
+    "provider-session.updated": "written by the session's own writer beside the events of the run",
+  },
   agent: "opencode",
   model,
   settings: {
@@ -40,7 +43,8 @@ export default {
     await t.connect();
     const projectId = await createProject(t);
     const threadId = t.id("titled");
-    const text = "PARITY say hello";
+    // The turn is held until the title is there, so that their order is one.
+    const text = "PARITY WAIT, say hello";
     await t.call("launch", "orchestration.launchThread", {
       commandId: t.id("launch-titled"),
       creationSource: "web",
@@ -54,9 +58,16 @@ export default {
       workspaceStrategy: { type: "root" },
       initialMessage: { messageId: t.id("message-titled"), text, attachments: [] },
     });
+    // Watched once the title's session is gone: it is written right after.
+    for (let left = 600; left > 0 && !asked(t).some((entry) => entry.method === "DELETE"); left--) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    await t.settle();
     const thread = await watchThread(t, threadId);
-    await turnEnds(thread, "completed", 1);
     await thread.waitFor((item) => JSON.stringify(item).includes(TITLE), "the title");
+    await t.settle();
+    writeFileSync(join(dirname(t.project), "opencode.go"), "");
+    await turnEnds(thread, "completed", 1);
     await t.settle();
     t.record("how opencode is asked for a title", asked(t));
     await thread.close();

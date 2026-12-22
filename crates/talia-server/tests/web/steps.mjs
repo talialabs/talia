@@ -125,6 +125,8 @@ const LOOKS = {
     closeWorkflows: async () => {},
     /** An account in the settings of the providers. */
     chooseProvider: (page, name) => page.getByRole("button", { name: `Select ${name}`, exact: true }).click(),
+    /** What the settings show of an OpenCode that a check found signed in. */
+    openCodeReady: (page) => page.getByText("Authenticated · opencode").first().waitFor({ timeout: 30_000 }),
     /** Where a sign-in that runs shows its link and its fields. */
     signInPart: (page) => accountRow(page),
     startSignIn: async (page, action, method) => {
@@ -150,6 +152,7 @@ const LOOKS = {
       if (await close.isVisible()) await close.click();
     },
     chooseProvider: (page, name) => page.getByRole("button", { name: `Configure ${name}`, exact: true }).click(),
+    openCodeReady: (page) => page.getByRole("dialog").getByText("Limited support").first().waitFor({ timeout: 30_000 }),
     signInPart: (page) => page.getByRole("dialog", { name: /^(Sign in to|Connect) / }),
     /** In a dialog, which stays open when a sign-in fails. */
     startSignIn: async (page, action, method) => {
@@ -1371,8 +1374,8 @@ async function openCode(walk) {
   writeFileSync(file, JSON.stringify(settings));
   await walk.restart();
   await page.goto(`${origin}/settings/providers`);
-  await page.getByRole("button", { name: "Select OpenCode", exact: true }).click();
-  await page.getByText("Authenticated · opencode").first().waitFor({ timeout: 30_000 });
+  await LOOKS[walk.look].chooseProvider(page, "OpenCode");
+  await LOOKS[walk.look].openCodeReady(page);
   await settle();
   await shoot("opencode-settings");
   await page.goto(origin);

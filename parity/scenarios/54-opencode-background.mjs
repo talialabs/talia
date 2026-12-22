@@ -8,6 +8,7 @@ import { openThread, sendMessage, turnEnds } from "./shared/flows.mjs";
 export default {
   title: "a background task of opencode ends",
   priority: 2,
+  racing: { "provider-session.updated": "written by the session's own writer beside the events of the run" },
   agent: "opencode",
   model: { instanceId: "opencode", model: "anthropic/claude-parity" },
   settings: { providerInstances: { opencode: { driver: "opencode", enabled: true, config: {} } } },

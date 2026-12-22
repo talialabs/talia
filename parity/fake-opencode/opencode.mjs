@@ -275,6 +275,8 @@ async function background(sessionID, body, { child, says }) {
   await says.text("CHILD_OK");
   says.finish();
   idle(child.id);
+  // Well past the time either server takes to end the subagent.
+  await delay(500);
   running.set(sessionID, { aborted: false, more: [], abort() {} });
   const id = nextId("msg");
   const asked = { id, sessionID, role: "user", time: { created: time() }, agent: body.agent ?? "build", model: body.model };

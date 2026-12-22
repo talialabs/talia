@@ -275,7 +275,6 @@ long-pr-description-keeps-video-preview	not looked into
 pr-video-url-inside-inline-code	not looked into
 returning-to-draft-finds-new-tracked-repository	not looked into
 volta-script-shim-offers-volta-update	not looked into
-opencode-background-result-wakes-thread	OpenCode and Pi providers not built
 pi-catalog-gap-keeps-chosen-model	OpenCode and Pi providers not built
 failed-pr-checkout-keeps-unsent-prompt	pull requests: the scenario's forge login or list is not picked up (GitLab, Forgejo, GitHub)
 pr-checkout-keeps-moved-draft-branch	pull requests: the scenario's forge login or list is not picked up (GitLab, Forgejo, GitHub)

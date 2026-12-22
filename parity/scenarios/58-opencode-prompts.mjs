@@ -26,7 +26,7 @@ const placed = (value) =>
 /** The prompts and commands, without the instructions beside them. */
 const sent = (t) =>
   entries(t)
-    .filter((entry) => /\/(prompt_async|command)$/.test(entry.path ?? ""))
+    .filter((entry) => entry.method === "POST" && /\/(prompt_async|command)$/.test(entry.path ?? ""))
     .map(({ path, body: { system: _system, messageID: _id, ...body } }) =>
       placed({ to: path.split("/").at(-1), ...body }),
     );
@@ -47,6 +47,7 @@ const variable = (name, value) => ({ name, value });
 export default {
   title: "attachments, commands and MCP servers of opencode",
   priority: 2,
+  racing: { "provider-session.updated": "written by the session's own writer beside the events of the run" },
   agent: "opencode",
   model: { instanceId: "opencode", model: "anthropic/claude-parity" },
   settings: { providerInstances: { opencode: { driver: "opencode", enabled: true, config: {} } } },
@@ -62,11 +63,12 @@ export default {
       },
     });
     const { threadId, thread } = await openThread(t);
-    const { attachments } = await t.call("keep the image", "assets.persistChatAttachments", {
+    const kept = await t.call("keep the image", "assets.persistChatAttachments", {
       threadId,
       messageId: t.id("message-look"),
       attachments: [{ type: "image", name: "dot.png", mimeType: "image/png", sizeBytes: Buffer.from(PNG, "base64").length, dataUrl: `data:image/png;base64,${PNG}` }],
     });
+    const { attachments } = kept.exit.value;
     await sendMessage(t, threadId, "look", "PARITY look at it", { attachments });
     await turnEnds(thread, "completed", 1);
     await t.settle();
