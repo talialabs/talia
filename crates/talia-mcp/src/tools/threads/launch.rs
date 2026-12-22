@@ -9,8 +9,8 @@ use sha2::{Digest as _, Sha256};
 use talia_app::Want;
 use talia_contracts::{OrchestrationProjectShell, OrchestrationV2ThreadLaunchInput, ThreadEnvMode};
 use talia_kernel::{
-    AgentLaunch, AgentLaunchError, DelegatedTasks, InstanceModes, LinkedLaunch, ServerLaunches,
-    WorktreeRefusal,
+    AgentLaunch, AgentLaunchError, DelegatedTasks, InstanceModes, LinkedLaunch, ScratchFolders,
+    ServerLaunches, WorktreeRefusal,
 };
 use talia_model::{ModelSelection, ProviderInstanceId, RunId, RuntimeMode, ThreadId};
 use talia_prims::js;
@@ -39,6 +39,8 @@ pub(super) struct Launch {
     /// Checks a selection the caller names.
     pub delegated: Want<dyn DelegatedTasks>,
     pub modes: Want<dyn InstanceModes>,
+    /// Where `scratch` threads work.
+    pub scratch: Want<dyn ScratchFolders>,
 }
 
 #[async_trait]
@@ -356,14 +358,23 @@ impl Launch {
                     "scratch:true picks its own project and folder; omit projectId and workspaceStrategy.",
                 ));
             }
-            return Err(unbuilt("scratch"));
         }
         // The notice waits for the delegated work too.
         let notify = flag("notifyOnCompletion")
             .then(|| self.delegated.get().cloned())
             .map(|delegated| delegated.ok_or_else(|| unbuilt("notifyOnCompletion")))
             .transpose()?;
-        let project_id = calling.project(project_named)?;
+        let scratch;
+        let project_id = if flag("scratch") {
+            let folders = self.scratch.get().ok_or_else(|| unbuilt("scratch"))?;
+            scratch = folders.ensure_scratch().await;
+            let scratch = scratch.as_ref();
+            scratch
+                .map_err(|error| refused("orchestration_error", error.to_string()))?
+                .as_str()
+        } else {
+            calling.project(project_named)?
+        };
 
         // A retry replays the accepted launch: it keeps the model it started
         // with and skips what only a new launch needs.

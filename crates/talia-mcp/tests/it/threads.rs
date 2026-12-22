@@ -20,11 +20,11 @@ use talia_contracts::OrchestrationProjectShell;
 use talia_fold::Fold;
 use talia_kernel::{
     AgentLaunch, AgentLaunchError, Cause, EventSink, PolicyResolver, ProviderSnapshot,
-    ProviderSnapshots, ServerLaunch, ServerLaunches, WorkflowFilter, WorkflowRefusal, WorkflowRuns,
-    WorktreeRestore, Write, cause,
+    ProviderSnapshots, ScratchFolders, ServerLaunch, ServerLaunches, WorkflowFilter,
+    WorkflowRefusal, WorkflowRuns, WorktreeRestore, Write, cause,
 };
 use talia_log::LogFeature;
-use talia_model::{Event, ModelSelection, ProviderInstanceId, Thread, ThreadId};
+use talia_model::{Event, ModelSelection, ProjectId, ProviderInstanceId, Thread, ThreadId};
 use talia_provider::RuntimePolicy;
 use talia_reads::ReadsFeature;
 use talia_shell::{ProjectChange, ProjectShells};
@@ -46,11 +46,38 @@ impl ProjectShells for Projects {
             }))
             .expect("a project")
         };
-        Ok(vec![project("project:one"), project("project:two")])
+        Ok(["project:one", "project:two", "project:scratch"]
+            .map(project)
+            .to_vec())
     }
 
     fn changes(&self, _after: i64) -> BoxStream<'static, Result<ProjectChange, Cause>> {
         Box::pin(futures_util::stream::empty())
+    }
+}
+
+/// The No project project, noted among the launches as upstream's recorder
+/// notes it.
+struct Scratch(Arc<Launches>);
+
+#[async_trait]
+impl ScratchFolders for Scratch {
+    async fn is_scratch_project(&self, project_id: &ProjectId) -> bool {
+        project_id.as_str() == "project:scratch"
+    }
+
+    async fn ensure_scratch(&self) -> Result<ProjectId, Cause> {
+        self.0.0.lock().unwrap().push(json!(["scratch"]));
+        Ok(ProjectId::new("project:scratch").unwrap())
+    }
+
+    async fn folder_for_thread(
+        &self,
+        _: &ProjectId,
+        _: &ThreadId,
+        _: &str,
+    ) -> Result<Option<String>, Cause> {
+        unreachable!("the launch is faked")
     }
 }
 
@@ -293,6 +320,7 @@ impl Feature for Stack {
         app.provides::<dyn ProjectShells>(Arc::new(Projects));
         app.provides::<dyn PolicyResolver>(Arc::new(Folders));
         app.provides::<dyn LinkSessions>(self.links.clone());
+        app.provides::<dyn ScratchFolders>(Arc::new(Scratch(Arc::clone(&self.launches))));
         app.provides::<dyn WorktreeRestore>(self.workspaces.clone());
         LogFeature.register(app);
         ReadsFeature.register(app);
@@ -730,6 +758,11 @@ async fn feedback_is_answered_as_upstream_answers_it() {
     let auto = json!({ "agentFeedback": { "mode": "auto" } });
     replay("wire/feedback-tools.json", auto).await;
     replay("wire/feedback-on-request.json", json!({})).await;
+}
+
+#[tokio::test]
+async fn a_provider_is_switched_and_a_scratch_thread_started_as_upstream_does() {
+    replay("wire/configure-tools.json", json!({})).await;
 }
 
 #[tokio::test]
