@@ -23,6 +23,7 @@ use talia_prims::DateTimeUtc;
 use self::head::{Forge, HeadContext, Query, forge_of};
 use self::ids::RepositoryIds;
 use self::repo::Repo;
+use crate::forgejo::Gt;
 use crate::github::{GitHub, GitHubError, HeadPullRequest, State, Wanted};
 use crate::gitlab::Glab;
 
@@ -94,6 +95,7 @@ pub struct BranchLookup {
     git: GitDriver,
     github: GitHub,
     glab: Glab,
+    gt: Gt,
     ids: RepositoryIds,
     environment: HashMap<String, String>,
     memory: Mutex<Memory>,
@@ -134,6 +136,7 @@ impl BranchLookup {
     pub fn new(git: GitDriver, github: GitHub, environment: HashMap<String, String>) -> Self {
         let clock = Arc::clone(github.clock());
         Self {
+            gt: Gt::new(environment.clone(), Arc::clone(&clock)),
             glab: Glab::new(environment.clone(), git.clone(), clock),
             git,
             ids: RepositoryIds::new(github.clone()),
@@ -198,6 +201,18 @@ impl BranchLookup {
             return listed.await.map_err(|error| GitHubError::Request {
                 host: "gitlab".to_owned(),
                 operation: "listMergeRequests".to_owned(),
+                cause: error.to_string(),
+            });
+        }
+        if forge.kind == "forgejo" {
+            let cwd = repo.folder().to_string_lossy();
+            let open_only = matches!(wanted, Wanted::Open);
+            let listed =
+                self.gt
+                    .pull_requests(&cwd, &forge.remote_url, selector, open_only, PAGE as usize);
+            return listed.await.map_err(|error| GitHubError::Request {
+                host: "forgejo".to_owned(),
+                operation: "listPullRequests".to_owned(),
                 cause: error.to_string(),
             });
         }
@@ -303,8 +318,8 @@ impl BranchLookup {
             .forge(&key.cwd, repo, context.remote_name.as_deref())
             .await;
         // Other forges have no login here, so they have nothing to say.
-        let Some(forge) = forge.filter(|forge| matches!(forge.kind.as_str(), "github" | "gitlab"))
-        else {
+        let spoken = ["github", "gitlab", "forgejo"];
+        let Some(forge) = forge.filter(|forge| spoken.contains(&forge.kind.as_str())) else {
             return Ok(none(context));
         };
         let latest = self
@@ -486,6 +501,7 @@ fn selectors(context: &HeadContext, owner_selector: Option<String>) -> Vec<Strin
 /// (`pullRequestRepositoryKey`).
 fn repository_key_of(url: &str) -> Option<String> {
     let split = url.rsplit_once("/-/merge_requests/");
+    let split = split.or_else(|| url.rsplit_once("/pulls/"));
     let (repository, number) = split.or_else(|| url.rsplit_once("/pull/"))?;
     number.parse::<u64>().ok()?;
     Some(crate::remote::normalize_url(repository))
@@ -647,6 +663,7 @@ mod tests {
         for url in [
             "https://GitLab.com/group/app/-/merge_requests/4",
             "https://gitlab.com/group/app/pull/4",
+            "https://gitlab.com/group/app/pulls/4",
         ] {
             let key = super::repository_key_of(url);
             assert_eq!(key.as_deref(), Some("gitlab.com/group/app"), "{url}");
