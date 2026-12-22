@@ -1,0 +1,370 @@
+//! `agy` as an ACP agent (`makeAntigravityAcpAdapterFlavor`).
+
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, OnceLock};
+
+use async_trait::async_trait;
+use serde_json::{Value, json};
+use talia_acp::error::{AUTH_REQUIRED, AcpError, INTERNAL_ERROR, INVALID_PARAMS};
+use talia_acp::flavor::{Card, Flavor, Form, Rewrite, Start, SteerBoundary};
+use talia_acp::js::{Object, object, text, trimmed};
+use talia_acp::mcp::own_tool;
+use talia_acp::model::ToolCall;
+use talia_acp::permission;
+use talia_acp::policy::{Disposition, Policy};
+use talia_acp::prompt::linking_instructions;
+use talia_acp::regex;
+use talia_acp::runtime::{Runtime, choices, offers};
+use talia_contracts::ChatAttachment;
+use talia_model::*;
+use talia_prims::{Random, uuid};
+use talia_provider::{MCP_SERVER, OpenSession, RuntimePolicy};
+
+use crate::catalog::{Catalog, DEFAULT_MODEL};
+use crate::launch::Instance;
+use crate::normalize::{self, Reports};
+use crate::steer::ReplyBoundary;
+use crate::{files, prompt, questions, version};
+
+pub const DRIVER: &str = "antigravity";
+
+/// Upstream's version, which `agy` is told with its client's name.
+const CLIENT_VERSION: &str = "0.1.17";
+const IDLE_MS: u64 = 30 * 60 * 1000;
+const NO_BROWSER: &str = "No browser is available here";
+const SIGN_IN: &str = "Sign in to Antigravity in Settings before you continue.";
+
+regex!(OWN_TITLE, r"^Run mcp_t3-code_([A-Za-z0-9_]+)\??$");
+regex!(PROXIED_TITLE, r"^MCP Tool ([A-Za-z0-9_]+)\??$");
+
+/// `AntigravityProviderCapabilities`
+pub fn capabilities() -> &'static ProviderCapabilities {
+    static CAPABILITIES: OnceLock<ProviderCapabilities> = OnceLock::new();
+    CAPABILITIES.get_or_init(|| {
+        serde_json::from_str(include_str!("../data/capabilities.json"))
+            .expect("the embedded capabilities are generated and tested")
+    })
+}
+
+pub struct Antigravity {
+    pub instance: Arc<Instance>,
+    pub catalog: Arc<Catalog>,
+    pub attachments_dir: PathBuf,
+    pub random: Arc<dyn Random>,
+}
+
+pub fn client_info() -> Value {
+    json!({"name": "t3-code", "title": "T3 Code", "version": CLIENT_VERSION})
+}
+
+pub fn needs_sign_in(error: &AcpError) -> bool {
+    match error {
+        AcpError::Request {
+            code: AUTH_REQUIRED,
+            ..
+        } => true,
+        AcpError::Request {
+            code: INTERNAL_ERROR,
+            message,
+            ..
+        } => message.starts_with(NO_BROWSER),
+        _ => false,
+    }
+}
+
+fn appends(initialized: &Value) -> bool {
+    initialized["agentCapabilities"]["_meta"]["antigravity"]["systemPrompt"]["append"] == true
+}
+
+/// The server's own tools, and its tool that calls another one of them.
+fn is_own_tool(tool: &str, arguments: Option<&Object>) -> bool {
+    let known = |tool: &str| own_tool(&format!("{MCP_SERVER}.{tool}")).is_some();
+    match tool {
+        "tool_search" => true,
+        "tool_call" => {
+            let target = arguments.and_then(|it| trimmed(it.get("name")));
+            target.is_some_and(|it| !matches!(it, "tool_call" | "tool_search") && known(it))
+        }
+        tool => known(tool),
+    }
+}
+
+/// `isAntigravityT3McpRequest`: only calls that name this server.
+fn is_own_request(request: &Object) -> bool {
+    let call = object(request.get("toolCall"));
+    let title = call
+        .and_then(|call| trimmed(call.get("title")))
+        .unwrap_or("");
+    let input = call.and_then(|call| object(call.get("rawInput")));
+    if let Some(found) = PROXIED_TITLE.captures(title) {
+        let tool = &found[1];
+        return input.is_some_and(|input| {
+            text(input, "ServerName") == Some(MCP_SERVER)
+                && text(input, "ToolName") == Some(tool)
+                && is_own_tool(tool, object(input.get("Arguments")))
+        });
+    }
+    if input.is_some_and(|input| text(input, "CommandLine").is_some()) {
+        return false;
+    }
+    OWN_TITLE
+        .captures(title)
+        .is_some_and(|found| is_own_tool(&found[1], input))
+}
+
+/// The listed model an id of an older release belongs to.
+fn family<'a>(listed: &[&'a str], model: &str) -> Option<&'a str> {
+    let of = |family: &&&str| {
+        model
+            .strip_prefix(**family)
+            .is_some_and(|rest| rest.starts_with('-'))
+    };
+    listed
+        .iter()
+        .filter(of)
+        .max_by_key(|family| family.len())
+        .copied()
+}
+
+#[async_trait]
+impl Flavor for Antigravity {
+    fn driver(&self) -> &'static str {
+        DRIVER
+    }
+
+    fn harness(&self) -> &'static str {
+        "Antigravity"
+    }
+
+    fn capabilities(&self) -> ProviderCapabilities {
+        let mut capabilities = capabilities().clone();
+        let known = self.catalog.known();
+        let goals = known
+            .commands
+            .iter()
+            .any(|command| command["name"] == "goal");
+        capabilities.turns.supports_native_goals = Some(Some(goals));
+        capabilities
+    }
+
+    fn idle_timeout_ms(&self) -> Option<u64> {
+        Some(IDLE_MS)
+    }
+
+    async fn start(&self, session: &OpenSession, cwd: &str) -> Result<Start, AcpError> {
+        let environment = &session.runtime_policy.environment;
+        let mut extra: Vec<(String, String)> = environment
+            .iter()
+            .map(|(name, value)| (name.clone(), value.reveal().to_owned()))
+            .collect();
+        extra.push(("T3CODE_THREAD_ID".to_owned(), session.thread_id.to_string()));
+        let log = format!("acp-server-t3-{}.log", uuid::v4(&*self.random));
+        let (instance, cwd) = (Arc::clone(&self.instance), PathBuf::from(cwd));
+        let command =
+            tokio::task::spawn_blocking(move || instance.command(&cwd, &extra, Some(&log)))
+                .await
+                .map_err(|error| error.to_string())
+                .and_then(|command| command)
+                .map_err(|detail| AcpError::Spawn {
+                    command: "agy".to_owned(),
+                    detail,
+                })?;
+        Ok(Start {
+            command,
+            auth_method: Some(self.instance.auth_method.clone()),
+            authenticate_eagerly: true,
+            client_info: client_info(),
+            client_capabilities: json!({
+                "fs": {"readTextFile": true, "writeTextFile": false},
+                "terminal": false,
+                "session": {"notices": {}, "compaction": {}},
+                "elicitation": {"form": {}},
+            }),
+        })
+    }
+
+    fn prefer_resume(&self) -> bool {
+        true
+    }
+
+    fn accepts_http_mcp(&self) -> bool {
+        true
+    }
+
+    /// `antigravitySessionMeta`
+    fn session_meta(&self, initialized: &Value) -> Option<Value> {
+        let mut own = Object::new();
+        if appends(initialized) {
+            own.insert(
+                "systemPrompt".to_owned(),
+                json!({"append": linking_instructions()}),
+            );
+        }
+        if version::is_at_least(version::of_agent(initialized), version::EAGER_MCP_SERVERS) {
+            own.insert("eagerMcpServers".to_owned(), json!([MCP_SERVER]));
+        }
+        (!own.is_empty()).then(|| json!({"antigravity": own}))
+    }
+
+    fn opened(&self, runtime: &Runtime) {
+        self.catalog
+            .learn(&runtime.config_options(), &runtime.modes(), false);
+    }
+
+    fn steers_with_prompt(&self, initialized: &Value) -> bool {
+        version::is_at_least(version::of_agent(initialized), version::PROMPT_STEERING)
+    }
+
+    fn steer_boundary(&self) -> Option<Box<dyn SteerBoundary>> {
+        Some(Box::new(ReplyBoundary::default()))
+    }
+
+    fn compacts(&self) -> bool {
+        true
+    }
+
+    fn restarts_after_interrupt(&self) -> bool {
+        true
+    }
+
+    /// `applyAntigravityAcpModelSelection`
+    async fn select_model(
+        &self,
+        runtime: &Runtime,
+        selection: &ModelSelection,
+    ) -> Result<(), AcpError> {
+        let model = selection.model.as_str();
+        if model == DEFAULT_MODEL {
+            return Ok(());
+        }
+        let options = runtime.config_options();
+        let option = options.iter().find(|option| option["id"] == "model");
+        if option.is_some_and(|option| offers(option, model)) {
+            return runtime.set_config_option("model", &json!(model)).await;
+        }
+        let listed = option.map(choices).unwrap_or_default();
+        let listed: Vec<&str> = listed
+            .iter()
+            .filter_map(|it| it["value"].as_str())
+            .collect();
+        if family(&listed, model).is_some() {
+            let params =
+                json!({"sessionId": runtime.session(), "configId": "model", "value": model});
+            return runtime
+                .request("session/set_config_option", params)
+                .await
+                .map(|_| ());
+        }
+        let text = format!(
+            "Antigravity model '{model}' is unavailable for this Google account. Select an available model."
+        );
+        Err(AcpError::request(INVALID_PARAMS, text))
+    }
+
+    /// `agy` refuses its modes `yolo` and `auto_edit`. It stays in the one
+    /// where it asks, and gets its answers from the thread's settings.
+    fn mode_for_policy(&self, policy: &RuntimePolicy, offered: &[String]) -> Option<&'static str> {
+        let auto =
+            policy.runtime_mode == RuntimeMode::Auto && offered.iter().any(|it| it == "auto");
+        Some(if auto { "auto" } else { "default" })
+    }
+
+    /// `antigravityPermissionDisposition`
+    fn permission(&self, policy: &Policy, request: &Object) -> Disposition {
+        let general = policy.permission(request);
+        let auto = policy.runtime_mode == "auto";
+        let by_default = policy
+            .approval_policy
+            .as_ref()
+            .is_none_or(|it| it == "never");
+        if general == Disposition::Deny {
+            general
+        } else if (auto || policy.runtime_mode == "auto-accept-edits")
+            && by_default
+            && is_own_request(request)
+        {
+            Disposition::Allow
+        } else if auto {
+            // What its own review passes on is for the user.
+            Disposition::Ask
+        } else {
+            general
+        }
+    }
+
+    fn card(&self, request: &Object, _detail: Option<&str>, tracked: Option<&ToolCall>) -> Card {
+        normalize::card(request, &permission::parse(request).kind, tracked)
+    }
+
+    fn card_options(&self, request: &Object) -> Option<Vec<Value>> {
+        Some(questions::card_options(request))
+    }
+
+    fn question(&self, request: &Object) -> Option<Form> {
+        questions::permission_question(request)
+    }
+
+    fn elicitation(&self, params: &Object) -> Option<Form> {
+        questions::form(params)
+    }
+
+    fn read_file(&self, params: &Object, policy: &Policy) -> Option<Result<Value, AcpError>> {
+        let roots = policy
+            .cwd
+            .iter()
+            .chain(&policy.extra_roots)
+            .map(PathBuf::from);
+        let roots: Vec<PathBuf> = roots.chain([self.attachments_dir.clone()]).collect();
+        Some(files::read(params, policy.cwd.as_deref(), &roots))
+    }
+
+    fn tool_exposure(&self) -> Option<&'static str> {
+        Some("deferred-proxy")
+    }
+
+    fn session_carries_linking(&self, initialized: &Value) -> bool {
+        appends(initialized)
+    }
+
+    fn rewrite(&self) -> Option<Box<dyn Rewrite>> {
+        Some(Box::new(Reports::new(Arc::clone(&self.catalog))))
+    }
+
+    fn normalize_call(&self, call: ToolCall) -> ToolCall {
+        normalize::call(call)
+    }
+
+    fn prompt_with_files(
+        &self,
+        text: &str,
+        files: &[(ChatAttachment, PathBuf)],
+        initialized: &Value,
+    ) -> Option<Result<Vec<Value>, AcpError>> {
+        let offers = &initialized["agentCapabilities"]["promptCapabilities"];
+        (!files.is_empty()).then(|| prompt::build(text, files, offers))
+    }
+
+    fn failure(&self, error: &AcpError) -> Option<String> {
+        if self.requires_sign_in(error) {
+            self.catalog.signed_out();
+            return Some(SIGN_IN.to_owned());
+        }
+        match error {
+            AcpError::Spawn { detail, .. } => Some(detail.clone()),
+            _ => None,
+        }
+    }
+
+    fn requires_sign_in(&self, error: &AcpError) -> bool {
+        needs_sign_in(error)
+    }
+
+    fn gemini_usage(&self) -> bool {
+        true
+    }
+}
+
+/// Where the catalogue of an instance is kept.
+pub fn catalog_file(profile: &Path) -> PathBuf {
+    profile.join("talia-catalog.json")
+}

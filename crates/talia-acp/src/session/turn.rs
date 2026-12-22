@@ -1,0 +1,526 @@
+//! A running turn (`ActiveAcpTurn`): what the agent said so far and the
+//! records made of it.
+
+use std::collections::HashMap;
+
+use indexmap::IndexMap;
+use serde_json::{Value, json};
+use talia_model::*;
+use talia_provider::StartTurn;
+use tokio_util::sync::CancellationToken;
+
+use super::emit::Emit;
+use super::text::Texts;
+use crate::flavor::SteerBoundary;
+use crate::item;
+use crate::js::{Object, object};
+use crate::model::{CallStatus, ToolCall, mcp_identity, merge_tool_call, visible_output_changed};
+use crate::update::Plan;
+
+/// How a turn ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Ending {
+    Completed,
+    Interrupted,
+    Cancelled,
+    Failed,
+}
+
+impl Ending {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Completed => "completed",
+            Self::Interrupted => "interrupted",
+            Self::Cancelled => "cancelled",
+            Self::Failed => "failed",
+        }
+    }
+}
+
+/// A message sent into the turn that the agent may not have read.
+#[derive(Debug, Clone)]
+pub(crate) struct PendingSteer {
+    pub message: MessageId,
+    pub announced: bool,
+    pub sent: bool,
+}
+
+pub(crate) struct PlanState {
+    pub id: PlanId,
+    started: Timestamp,
+    native: String,
+    ordinal: i64,
+    run: RunId,
+    root: NodeId,
+    provider_thread: ProviderThreadId,
+    provider_turn: ProviderTurnId,
+    latest: Option<Value>,
+}
+
+pub(crate) struct Turn {
+    pub input: StartTurn,
+    pub id: ProviderTurnId,
+    /// The native session.
+    pub session: String,
+    /// `<session>:turn:<ordinal>`
+    pub native: String,
+    pub started: Timestamp,
+    ordinals: HashMap<String, i64>,
+    pub texts: Texts,
+    pub tools: IndexMap<String, ToolCall>,
+    tool_started: HashMap<String, Timestamp>,
+    skipped: HashMap<String, usize>,
+    pub interrupted: bool,
+    pub usage: Option<Object>,
+    /// How many prompts were sent, and how many said what they used.
+    pub prompts: usize,
+    pub counted_prompts: usize,
+    /// The newest prompt, and whether its answer was dealt with.
+    pub newest: Option<(i64, CancellationToken)>,
+    pub steers: Vec<PendingSteer>,
+    pub boundary: Option<Box<dyn SteerBoundary>>,
+    /// The step before a steer is over; holds the reply it ended with.
+    pub completed_step: Option<Option<String>>,
+    /// Finished messages, for the snapshot of the thread.
+    pub messages: Vec<Message>,
+}
+
+/// `TOOL_UPDATE_PERSIST_EVERY`
+const SHOW_EVERY: usize = 10;
+
+fn status_name(status: Option<CallStatus>) -> &'static str {
+    match status {
+        Some(CallStatus::Completed) => "completed",
+        Some(CallStatus::Failed) => "failed",
+        Some(CallStatus::Pending) => "pending",
+        Some(CallStatus::RequiresAction) => "waiting",
+        Some(CallStatus::InProgress) | None => "running",
+    }
+}
+
+impl Turn {
+    pub fn new(
+        input: StartTurn,
+        id: ProviderTurnId,
+        session: String,
+        started: Timestamp,
+        boundary: Option<Box<dyn SteerBoundary>>,
+    ) -> Self {
+        Self {
+            native: native_turn(&session, input.provider_turn_ordinal),
+            input,
+            id,
+            session,
+            started,
+            ordinals: HashMap::new(),
+            texts: Texts::default(),
+            tools: IndexMap::new(),
+            tool_started: HashMap::new(),
+            skipped: HashMap::new(),
+            interrupted: false,
+            usage: None,
+            prompts: 0,
+            counted_prompts: 0,
+            newest: None,
+            steers: Vec::new(),
+            boundary,
+            completed_step: None,
+            messages: Vec::new(),
+        }
+    }
+
+    /// The place of an item in the timeline; the same for all its updates.
+    pub fn ordinal(&mut self, native: &str) -> i64 {
+        let next = i64::try_from(self.ordinals.len()).unwrap_or(i64::MAX);
+        let next = self.input.provider_turn_ordinal * 100 + next + 1;
+        *self.ordinals.entry(native.to_owned()).or_insert(next)
+    }
+
+    /// Takes in an update of a tool call (`emitTool`). `forced` is the state it
+    /// is shown in when that is not the agent's word.
+    pub fn tool(
+        &mut self,
+        emit: &mut Emit<'_>,
+        incoming: &ToolCall,
+        forced: Option<&'static str>,
+        normalize: impl FnOnce(ToolCall) -> ToolCall,
+        usage: &mut Option<Value>,
+    ) {
+        let previous = self.tools.get(&incoming.id).cloned();
+        let merged = merge_tool_call(previous.as_ref(), incoming);
+        let reported = merged.status;
+        let call = normalize(merged);
+        self.tools.insert(call.id.clone(), call.clone());
+        if forced.is_none() && !self.shows(previous.as_ref(), &call, reported) {
+            return;
+        }
+        // Some agents answer Stop by failing what was running.
+        let stopped = self.interrupted && call.status == Some(CallStatus::Failed);
+        let status = forced
+            .or(stopped.then_some("interrupted"))
+            .unwrap_or_else(|| status_name(call.status));
+        let native = format!("{}:tool:{}", self.session, call.id);
+        if !self.ordinals.contains_key(&native) {
+            self.close_texts_for_tool(emit);
+        }
+        let ordinal = self.ordinal(&native);
+        let node = emit.names.node(&native);
+        let native_ref = emit.names.native(&call.id, "strong");
+        let started = *self.tool_started.entry(call.id.clone()).or_insert(emit.now);
+        let over = matches!(status, "completed" | "failed" | "interrupted");
+        let completed = over.then_some(emit.now);
+        emit.node(json!({
+            "id": node,
+            "threadId": self.input.thread_id,
+            "runId": self.input.run_id,
+            "parentNodeId": self.input.root_node_id,
+            "rootNodeId": self.input.root_node_id,
+            "kind": "tool_call",
+            "status": if status == "pending" { "running" } else { status },
+            "countsForRun": true,
+            "providerThreadId": self.input.provider_thread.id,
+            "providerTurnId": self.id,
+            "nativeItemRef": native_ref,
+            "runtimeRequestId": null,
+            "checkpointScopeId": null,
+            "startedAt": started,
+            "completedAt": completed,
+        }));
+        let mut item = json!({
+            "id": emit.names.item(&native),
+            "threadId": self.input.thread_id,
+            "runId": self.input.run_id,
+            "nodeId": node,
+            "providerThreadId": self.input.provider_thread.id,
+            "providerTurnId": self.id,
+            "nativeItemRef": native_ref,
+            "parentItemId": null,
+            "ordinal": ordinal,
+            "status": status,
+            "title": call.title,
+            "startedAt": started,
+            "completedAt": completed,
+            "updatedAt": emit.now,
+        });
+        let fields = if call.id.starts_with("acp-compaction:") {
+            self.compaction_fields(emit, &call, status, usage)
+        } else if let Some(identity) = mcp_identity(&call) {
+            item::mcp_fields(&call, &identity)
+        } else {
+            let cwd = self.input.runtime_policy.cwd.clone().unwrap_or_default();
+            item::fields(&call, status, |path| {
+                std::path::Path::new(&cwd).join(path).is_file()
+            })
+        };
+        if let Value::Object(item) = &mut item {
+            item.extend(fields);
+        }
+        emit.item(item);
+    }
+
+    fn compaction_fields(
+        &self,
+        emit: &Emit<'_>,
+        call: &ToolCall,
+        status: &str,
+        usage: &mut Option<Value>,
+    ) -> Object {
+        let error = call
+            .data
+            .get("compactionError")
+            .filter(|_| status == "failed");
+        let summary = error
+            .and_then(item::any_text)
+            .filter(|text| !text.is_empty())
+            .or_else(|| call.data.get("rawOutput").and_then(item::any_text));
+        let mut item = Object::new();
+        item.insert("type".to_owned(), json!("compaction"));
+        item.insert("driver".to_owned(), json!(emit.names.driver));
+        crate::js::put(&mut item, "summary", summary);
+        let before = usage.as_ref().and_then(|usage| usage.get("usedTokens"));
+        crate::js::put(&mut item, "beforeTokenCount", before.cloned());
+        if status == "completed" {
+            *usage = None;
+        }
+        item
+    }
+
+    /// Whether an update changes what is seen (`shouldPersistToolUpdate`).
+    fn shows(
+        &mut self,
+        previous: Option<&ToolCall>,
+        next: &ToolCall,
+        reported: Option<CallStatus>,
+    ) -> bool {
+        let skipped = self.skipped.entry(next.id.clone()).or_insert(0);
+        let shows = reported.is_some_and(CallStatus::is_terminal)
+            || previous.is_none_or(|previous| {
+                previous.status != next.status
+                    || previous.title != next.title
+                    || visible_output_changed(previous, next)
+            })
+            || *skipped + 1 >= SHOW_EVERY;
+        *skipped = if shows { 0 } else { *skipped + 1 };
+        shows
+    }
+
+    /// Ends the calls the agent left open.
+    pub fn end_tools(&mut self, emit: &mut Emit<'_>, status: &'static str, unstarted_only: bool) {
+        let open = |call: &&ToolCall| match status_name(call.status) {
+            "pending" => true,
+            "running" => !unstarted_only,
+            "waiting" => status == "interrupted",
+            _ => false,
+        };
+        let calls: Vec<ToolCall> = self.tools.values().filter(open).cloned().collect();
+        for call in calls {
+            self.tool(emit, &call, Some(status), |call| call, &mut None);
+        }
+    }
+
+    /// `emitNotice`
+    pub fn notice(
+        &mut self,
+        emit: &mut Emit<'_>,
+        severity: &str,
+        title: &str,
+        description: Option<&str>,
+    ) {
+        let native = format!("{}:notice:{}", self.native, self.ordinals.len());
+        let ordinal = self.ordinal(&native);
+        let level = if matches!(severity, "warning" | "error") {
+            severity
+        } else {
+            "info"
+        };
+        let message =
+            description.map_or_else(|| title.to_owned(), |more| format!("{title}\n\n{more}"));
+        emit.item(json!({
+            "id": emit.names.item(&native),
+            "threadId": self.input.thread_id,
+            "runId": self.input.run_id,
+            "nodeId": self.input.root_node_id,
+            "providerThreadId": self.input.provider_thread.id,
+            "providerTurnId": self.id,
+            "nativeItemRef": emit.names.native(&native, "weak"),
+            "parentItemId": null,
+            "ordinal": ordinal,
+            "type": "system_notice",
+            "status": "completed",
+            "level": level,
+            "title": title,
+            "message": message,
+            "startedAt": emit.now,
+            "completedAt": emit.now,
+            "updatedAt": emit.now,
+        }));
+    }
+
+    /// `emitPlan`; `state` is the plan's entry among the known ones.
+    pub fn plan(
+        &mut self,
+        emit: &mut Emit<'_>,
+        native_plan: &str,
+        plan: &Plan,
+        existing: Option<PlanState>,
+        new_id: impl FnOnce() -> PlanId,
+    ) -> Option<PlanState> {
+        self.close_texts(emit);
+        if matches!(plan, Plan::Removed) && existing.is_none() {
+            return None;
+        }
+        let mut state = existing.unwrap_or_else(|| {
+            let plan = talia_prims::js::encode_uri_component(native_plan);
+            let plan = plan.unwrap_or_else(|_| native_plan.to_owned());
+            let native = format!("{}:plan:{plan}", self.native);
+            PlanState {
+                id: new_id(),
+                started: emit.now,
+                ordinal: self.ordinal(&native),
+                native,
+                run: self.input.run_id.clone(),
+                root: self.input.root_node_id.clone(),
+                provider_thread: self.input.provider_thread.id.clone(),
+                provider_turn: self.id.clone(),
+                latest: None,
+            }
+        });
+        let node = emit.names.node(&state.native);
+        let mut record = json!({
+            "id": state.id,
+            "threadId": self.input.thread_id,
+            "runId": state.run,
+            "nodeId": node,
+        });
+        match plan {
+            Plan::Removed => {
+                let Some(latest) = &state.latest else {
+                    return Some(state);
+                };
+                record = latest.clone();
+                record["status"] = json!("superseded");
+            }
+            Plan::Items(items) => {
+                let steps: Vec<Value> = items
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, (_, status))| *status != "cancelled")
+                    .map(|(index, (step, status))| {
+                        let status = if *status == "inProgress" { "running" } else { status };
+                        json!({"id": format!("acp-step-{}", index + 1), "text": step, "status": status})
+                    })
+                    .collect();
+                let done =
+                    !items.is_empty() && steps.iter().all(|step| step["status"] == "completed");
+                record["status"] = json!(if done { "completed" } else { "active" });
+                record["kind"] = json!("todo_list");
+                record["steps"] = Value::Array(steps);
+            }
+            Plan::Markdown(_) | Plan::File(_) | Plan::Unknown(_) => {
+                record["status"] = json!("active");
+                record["kind"] = json!("proposed_plan");
+                record["markdown"] = json!(match plan {
+                    Plan::Markdown(text) => text.clone(),
+                    Plan::File(uri) => format!("Plan file: {uri}"),
+                    Plan::Unknown(kind) => format!("[Unsupported ACP plan content: {kind}]"),
+                    Plan::Items(_) | Plan::Removed => String::new(),
+                });
+            }
+        }
+        state.latest = Some(record.clone());
+        let done = matches!(record["status"].as_str(), Some("completed" | "superseded"));
+        let todo = record["kind"] == "todo_list";
+        let status = if done { "completed" } else { "running" };
+        let completed = done.then_some(emit.now);
+        let native = emit.names.native(&state.native, "weak");
+        emit.node(json!({
+            "id": node,
+            "threadId": self.input.thread_id,
+            "runId": state.run,
+            "parentNodeId": state.root,
+            "rootNodeId": state.root,
+            "kind": if todo { "todo_list" } else { "plan" },
+            "status": status,
+            "countsForRun": false,
+            "providerThreadId": state.provider_thread,
+            "providerTurnId": state.provider_turn,
+            "nativeItemRef": native,
+            "runtimeRequestId": null,
+            "checkpointScopeId": null,
+            "startedAt": state.started,
+            "completedAt": completed,
+        }));
+        emit.plan(record.clone());
+        let mut item = json!({
+            "id": emit.names.item(&state.native),
+            "threadId": self.input.thread_id,
+            "runId": state.run,
+            "nodeId": node,
+            "providerThreadId": state.provider_thread,
+            "providerTurnId": state.provider_turn,
+            "nativeItemRef": native,
+            "parentItemId": null,
+            "ordinal": state.ordinal,
+            "status": status,
+            "title": null,
+            "startedAt": state.started,
+            "completedAt": completed,
+            "updatedAt": emit.now,
+            "type": if todo { "todo_list" } else { "proposed_plan" },
+            "planId": state.id,
+        });
+        if todo {
+            item["steps"] = record["steps"].clone();
+        } else {
+            item["markdown"] = record["markdown"].clone();
+            item["streaming"] = json!(!done);
+        }
+        emit.item(item);
+        Some(state)
+    }
+
+    /// Adds what one prompt used (`addAcpUsage`).
+    pub fn add_usage(&mut self, usage: Option<&Value>) {
+        let Some(usage) = object(usage) else { return };
+        self.counted_prompts += 1;
+        let Some(total) = &mut self.usage else {
+            self.usage = Some(usage.clone());
+            return;
+        };
+        for key in [
+            "totalTokens",
+            "inputTokens",
+            "outputTokens",
+            "thoughtTokens",
+            "cachedReadTokens",
+            "cachedWriteTokens",
+        ] {
+            let of = |usage: &Object| usage.get(key).and_then(Value::as_i64);
+            if let (left, Some(right)) = (of(total), of(usage)) {
+                total.insert(key.to_owned(), json!(left.unwrap_or(0) + right));
+            }
+        }
+    }
+
+    /// `providerTurnPayload`
+    pub fn record(
+        &self,
+        names: &super::emit::Names,
+        ending: Option<(Ending, Timestamp)>,
+        gemini: bool,
+    ) -> Value {
+        let mut turn = json!({
+            "id": self.id,
+            "providerThreadId": self.input.provider_thread.id,
+            "nodeId": self.input.root_node_id,
+            "runAttemptId": self.input.attempt_id,
+            "nativeTurnRef": names.native(&self.native, "weak"),
+            "ordinal": self.input.provider_turn_ordinal,
+            "status": ending.map_or("running", |(ending, _)| ending.name()),
+            "startedAt": self.started,
+            "completedAt": ending.map(|(_, at)| at),
+        });
+        if let Some((ending, _)) = ending {
+            let partial = ending != Ending::Completed || self.counted_prompts < self.prompts;
+            turn["turnTokenUsage"] = token_usage(self.usage.as_ref(), partial, gemini);
+        }
+        turn
+    }
+}
+
+/// `acpPerTurnPromptUsage`
+fn token_usage(usage: Option<&Object>, partial: bool, gemini: bool) -> Value {
+    let Some(usage) = usage else {
+        return json!({"usageScope": "main_agent", "usageStatus": "unavailable", "hasSubagents": false});
+    };
+    let of = |key: &str| usage.get(key).and_then(Value::as_i64);
+    let cached = of("cachedReadTokens");
+    let input = of("inputTokens").unwrap_or(0) + if gemini { cached.unwrap_or(0) } else { 0 };
+    let output = of("outputTokens").unwrap_or(0);
+    let cached = cached.map(|tokens| tokens.min(input));
+    let written = of("cachedWriteTokens").map(|tokens| tokens.min(input - cached.unwrap_or(0)));
+    let mut shown = json!({
+        "usageScope": "main_agent",
+        "usageStatus": if partial { "partial" } else { "complete" },
+        "hasSubagents": false,
+        "inputTokens": input,
+        "outputTokens": output,
+    });
+    for (key, tokens) in [
+        ("cachedInputTokens", cached),
+        ("cacheCreationTokens", written),
+        (
+            "reasoningTokens",
+            of("thoughtTokens").map(|tokens| tokens.min(output)),
+        ),
+    ] {
+        if let Some(tokens) = tokens {
+            shown[key] = json!(tokens);
+        }
+    }
+    shown
+}
+
+pub(crate) fn native_turn(session: &str, ordinal: i64) -> String {
+    format!("{session}:turn:{ordinal}")
+}
