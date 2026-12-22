@@ -106,6 +106,14 @@ impl Server {
             let text = text.as_str().context("no text")?;
             write(&root.join(name), zstd::encode_all(text.as_bytes(), 0)?)?;
         }
+        for (name, statements) in recorded["databases"].as_object().into_iter().flatten() {
+            let file = root.join(name);
+            std::fs::create_dir_all(file.parent().context("no folder")?)?;
+            let database = rusqlite::Connection::open(&file)?;
+            for statement in statements.as_array().into_iter().flatten() {
+                database.execute(statement.as_str().context("no statement")?, [])?;
+            }
+        }
         std::os::unix::fs::symlink("second", root.join("home/linked"))?;
         std::fs::create_dir_all(root.join("base/userdata"))?;
 

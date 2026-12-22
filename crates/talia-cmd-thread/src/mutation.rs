@@ -341,6 +341,7 @@ async fn sessions_to_detach(
         (_, Some(selection)) => {
             let plan = model::plan(services, cx, command, &records, selection).await?;
             if plan.instance_changed || !plan.releases.is_empty() {
+                refuse_during_rewind(cx, command).await?;
                 let runs = cx
                     .records(id, &[RecordField::Runs], Default::default())
                     .await?;
@@ -410,6 +411,20 @@ async fn sessions_to_detach(
         .await?;
     }
     Ok(detach)
+}
+
+/// A rewind works on the thread's provider thread (`ensureProviderCanChange`).
+async fn refuse_during_rewind(cx: &Decide<'_>, command: &Command) -> Result<(), DispatchError> {
+    let thread = load_thread(cx, command.thread_id()).await?;
+    let Some(rollback) = value(&thread.rollback_request_id) else {
+        return Ok(());
+    };
+    let rewinding = cx.reads.command_has_unsettled_effects(rollback).await;
+    if rewinding.map_err(|error| cx.fail(command, talia_kernel::cause(error)))? {
+        let why = "Wait for the thread to finish rewinding before changing providers.";
+        return Err(refuse(cx, command, why));
+    }
+    Ok(())
 }
 
 pub(crate) async fn refuse_background_work(

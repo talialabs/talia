@@ -874,6 +874,49 @@ const links = [
   { name: "link-notice-behind-queue", prepare: [...thread, ...running(1), send(2, queue)], command: linked(3) },
 ];
 
+// What the server says of work the agent left behind: a command that ended, or
+// news of a watched pull request. A turn that pursues a goal hears it.
+const notice = (n, source, over = {}) =>
+  message(n, {
+    commandId: `provider-continuation:message:${n}`,
+    text: "Background command completed (exit 0): make all",
+    notification: { source, outcome: "completed", summary: 'Command "make all" completed', detail: "make all" },
+    createdBy: "agent",
+    creationSource: "server",
+    ...queue,
+    ...over,
+  });
+const command = { kind: "background_command" };
+const stamp = {
+  host: "github.com",
+  repository: "acme/app",
+  number: 7,
+  watchStartedAt: "1970-01-01T00:00:01.000Z",
+  headSha: "abc123",
+};
+const watched = { kind: "monitor", pullRequest: stamp };
+const goal = (status) => ({
+  sql: `UPDATE orchestration_v2_projection_provider_threads SET payload_json = json_set(payload_json, '$.goal', json('{"objective":"Ship","status":"${status}"}'))`,
+});
+const pursuing = [...thread, ...running(1), goal("active")];
+const notices = [
+  { name: "notice-command", prepare: [...thread, ...finished(1)], command: notice(2, command) },
+  { name: "notice-command-running", prepare: [...thread, ...running(1)], command: notice(2, command) },
+  { name: "notice-command-goal", prepare: pursuing, command: notice(2, command) },
+  { name: "notice-command-goal-paused", prepare: [...thread, ...running(1), goal("paused")], command: notice(2, command) },
+  { name: "notice-command-goal-slash", prepare: pursuing, command: notice(2, command, { text: "/ship it" }) },
+  { name: "notice-watch", prepare: [...thread, ...finished(1)], command: notice(2, watched) },
+  { name: "notice-watch-running", prepare: [...thread, ...running(1)], command: notice(2, watched) },
+  { name: "notice-watch-goal", prepare: pursuing, command: notice(2, watched) },
+  { name: "notice-monitor-goal", prepare: pursuing, command: notice(2, { kind: "monitor" }) },
+  { name: "notice-task-goal", prepare: pursuing, command: notice(2, { kind: "background_task" }) },
+  {
+    name: "notice-delegated-running",
+    prepare: [...thread, ...running(1)],
+    command: notice(2, { kind: "delegated_task", taskIds: ["node:task"] }),
+  },
+];
+
 // A turn that declares a result, and the command that keeps what was handed in.
 const schema = {
   type: "object",
@@ -945,6 +988,7 @@ export default [
   ...continued,
   ...launches,
   ...links,
+  ...notices,
   ...outputs,
 ];
 
