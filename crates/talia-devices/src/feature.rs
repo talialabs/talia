@@ -35,7 +35,7 @@ use crate::local::{LocalConfig, LocalHost, PortSource, reserve_loopback_port};
 use crate::proxy::{HubProxy, ROUTE_PREFIX};
 use crate::service::{Deps, DeviceService, Launchers, LocalInstaller};
 use crate::settings::{Flags, Settings};
-use crate::shim::ShimLaunchers;
+use crate::shim::{self, ShimLaunchers};
 use crate::ssh::hosts::SshHosts;
 use crate::ssh::{SshContext, assigned_here};
 use crate::toolchain;
@@ -461,6 +461,15 @@ impl Feature for DeviceFeature {
             };
             add_tool(app, name, tool);
         }
+
+        let started = devices.clone();
+        app.on_start(Phase::Recover, move |_stop: CancellationToken| {
+            let devices = started.clone();
+            async move {
+                shim::clear_launchers(&devices.needs.options.get().state_dir);
+                Ok(())
+            }
+        });
 
         let watched = devices.clone();
         app.on_start(Phase::Background, move |stop: CancellationToken| {

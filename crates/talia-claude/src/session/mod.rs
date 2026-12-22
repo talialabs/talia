@@ -5,6 +5,7 @@
 //! does what they ask for. A session runs at most one CLI at a time; its lines
 //! are read by a task of their own ([`Shared::pump`]).
 
+mod apps;
 mod change;
 mod fork;
 mod history;
@@ -59,6 +60,9 @@ struct Live {
     policy: QueryPolicy,
     key: PolicyKey,
     selection: Selection,
+    /// The program file it was started from and the model it started with.
+    program: Option<PathBuf>,
+    started_model: String,
     /// Another model, for when the running turn is over.
     pending_selection: Option<Selection>,
     launch_settings: Option<Map<String, Value>>,
@@ -66,6 +70,8 @@ struct Live {
     /// Where it keeps what running commands print.
     output_root: PathBuf,
     prompt_suggestions: bool,
+    /// Whether it said it can serve MCP apps.
+    serves_apps: bool,
     /// The permission mode it runs in now, and the one it started in.
     mode: String,
     opened_mode: String,
@@ -501,11 +507,15 @@ impl Shared {
     ) {
         let (mut answered, mut missing) = (false, false);
         let mut failure = None;
+        let mut calls = crate::apps::Calls::default();
         while let Some(message) = messages.next().await {
             match message {
                 Ok(message) => {
                     answered = true;
                     missing |= is_conversation_not_found(&message);
+                    for (id, name) in calls.observe(&message.raw) {
+                        self.capture_app(process, &id, &name).await;
+                    }
                     self.receive(process, &message);
                     if message.raw.get("type").and_then(Value::as_str) == Some("result")
                         && let Some(live) = &self.lock().live
@@ -574,6 +584,9 @@ impl Live {
         let subtype = text("subtype");
         if text("type") != Some("system") || !matches!(subtype, Some("init" | "status")) {
             return;
+        }
+        if let Some(capabilities) = message.raw.get("capabilities").and_then(Value::as_array) {
+            self.serves_apps = crate::apps::supported(capabilities);
         }
         let mode = text("permissionMode");
         if let Some(mode) = mode {

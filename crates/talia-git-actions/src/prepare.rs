@@ -364,6 +364,14 @@ fn host_of(url: &str) -> String {
     }
 }
 
+/// The URL of the repository a pull request or merge request is in.
+fn repository_url_of(url: &str) -> Option<&str> {
+    let split = url.rsplit_once("/-/merge_requests/");
+    split
+        .or_else(|| url.rsplit_once("/pull/"))
+        .map(|(url, _)| url)
+}
+
 /// `owner/name` of a pull request's URL, in lower case; a GitLab project can
 /// be in groups of groups, and its path ends at `/-/`.
 fn repository_of(url: &str) -> String {
@@ -914,7 +922,7 @@ impl Preparation {
         let provider = self.checkouts.provider(cwd, &pull.url).await?;
         let remote = self.git().primary_remote_name(cwd).await?;
         let url = provider.remote_url(&self.checkouts.cwd, &remote).await;
-        let theirs = pull.url.rsplit_once("/pull/").map(|(url, _)| url);
+        let theirs = repository_url_of(&pull.url);
         let same = match (url, theirs) {
             (Some(ours), Some(theirs)) => {
                 provider.repository_key(&ours) == provider.repository_key(theirs)
@@ -935,7 +943,21 @@ impl Preparation {
 mod tests {
     use talia_kernel::NamedPullRequest;
 
-    use super::{normalized, repository_of, worktree_branch};
+    use super::{normalized, repository_of, repository_url_of, worktree_branch};
+
+    #[test]
+    fn a_requests_repository_is_read_off_its_url() {
+        for url in [
+            "https://gitlab.com/group/sub/app/-/merge_requests/4",
+            "https://github.com/group/sub/app/pull/4",
+        ] {
+            let repository = repository_url_of(url).expect("a repository");
+            assert!(
+                repository.ends_with("/group/sub/app"),
+                "{url}: {repository}"
+            );
+        }
+    }
 
     #[test]
     fn references() {

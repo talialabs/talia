@@ -1,0 +1,19 @@
+{
+  "folders": [
+    "plain",
+    "with space (1)",
+    "amp & hash # query?",
+    "ümlaut é 日本",
+    "brack[et]_under*score",
+    "per%cent $;,:@=+!~'.",
+    "quote\"<angle>|^`{}",
+    "back\\slash"
+  ],
+  "clients": [
+    {},
+    { "label": "Brave on the desk" },
+    { "label": "  Safari  ", "appVersion": "1.2.3", "os": "macOS", "browser": "Safari", "webDeployment": "hosted" },
+    { "os": "Linux", "webDeployment": "server", "deviceType": "desktop" },
+    { "appVersion": "0.0.9", "browser": "Chrome" }
+  ]
+}

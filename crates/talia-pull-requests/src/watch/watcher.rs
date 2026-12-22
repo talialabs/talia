@@ -1,7 +1,7 @@
 //! What reads watched pull requests and tells their threads the news
-//! (`PullRequestWatchReactor.ts`). GitHub only: upstream also polls the checks
-//! of hosts without a change feed, and follows GitHub's feed where the account
-//! has one; here the two-minute sweep is all.
+//! (`PullRequestWatchReactor.ts`). Upstream also polls the checks of hosts
+//! without a change feed, and follows GitHub's feed where the account has one;
+//! here the two-minute sweep is all.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};

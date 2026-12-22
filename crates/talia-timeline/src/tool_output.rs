@@ -141,8 +141,20 @@ pub fn tool_attachment_id(tool_name: Option<&str>, output: Option<&Value>) -> Op
     None
 }
 
+/// The app a tool call shows (`mcpAppFromToolItem`): its reference, when the
+/// tool's name is that of the server and tool the reference names.
+pub fn mcp_app_of_tool(tool_name: Option<&str>, output: &Value) -> Option<Value> {
+    let name = tool_name.filter(|name| name.contains('.') || name.starts_with("mcp__"))?;
+    let mut compact = compact_dynamic_output(output, None)?;
+    let app = compact.as_object_mut()?.remove(MCP_APP_OUTPUT_KEY)?;
+    let text = |key: &str| app.get(key).and_then(Value::as_str);
+    let (server, tool) = (text("server")?, text("tool")?);
+    let named = name == format!("{server}.{tool}") || name == claude_tool_name(server, tool);
+    named.then_some(app)
+}
+
 /// How Claude Code names an MCP tool (`claudeMcpToolName`).
-fn claude_tool_name(server: &str, tool: &str) -> String {
+pub fn claude_tool_name(server: &str, tool: &str) -> String {
     // One `_` per UTF-16 unit, as JavaScript replaces them.
     let part = |name: &str| -> String {
         let mut out = String::new();

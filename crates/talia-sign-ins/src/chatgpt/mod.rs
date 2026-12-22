@@ -941,7 +941,10 @@ impl ChatGptSignIn {
         let mut listener = if attempt.callback.mode == Some(CallbackMode::Client) {
             None
         } else {
-            let open = Listener::open(state.clone(), Arc::clone(&used)).await;
+            let open = {
+                let clock = Arc::clone(&account.env.clock);
+                Listener::open(state.clone(), Arc::clone(&used), clock).await
+            };
             let failed = |_| {
                 refused(
                     "callback",

@@ -215,6 +215,33 @@ async fn a_token_goes_only_to_the_host_a_command_is_for() -> anyhow::Result<()> 
     Ok(())
 }
 
+/// Only a merge request that was asked for by name is one that was not found.
+#[tokio::test]
+async fn a_missing_merge_request_is_named_and_another_404_is_a_failed_command() -> anyhow::Result<()>
+{
+    let checkout = checkout("git@gitlab.com:group/app.git", None).await?;
+    let cwd = checkout.folder.to_string_lossy().into_owned();
+    let glab = checkout.fake.dir.path().join("glab");
+    std::fs::write(
+        &glab,
+        "#!/bin/sh\necho '404 Not Found (HTTP 404)' >&2\nexit 1\n",
+    )?;
+    let named = checkout.lookup.pull_request(&cwd, "42").await;
+    assert_eq!(
+        named.expect_err("not there").detail,
+        "Merge request 42 was not found. Check the MR number or URL and try again."
+    );
+    let cloned = checkout
+        .lookup
+        .clone_urls(&cwd, "gitlab.com", "group/gone")
+        .await;
+    assert_eq!(
+        cloned.expect_err("not there").detail,
+        "GitLab CLI command failed."
+    );
+    Ok(())
+}
+
 #[tokio::test]
 async fn a_gitlab_merge_request_is_cloned_from_gitlab_whatever_the_checkout_is_on()
 -> anyhow::Result<()> {
