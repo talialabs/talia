@@ -86,6 +86,7 @@ pub(super) async fn open(
         plans: HashMap::new(),
         history: super::history::History::default(),
         told: HashMap::new(),
+        skipped_servers: HashMap::new(),
         requests: IndexMap::new(),
         grants: Grants::default(),
         elicitations: 0,
