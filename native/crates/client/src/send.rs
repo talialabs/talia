@@ -1,0 +1,207 @@
+//! What leaves the message field, in the steps the web app takes: the access mode first, then the
+//! pictures, then the message.
+
+use std::sync::Arc;
+
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
+use serde_json::{Value, json};
+
+use crate::commands::{self, Delivery};
+
+/// The largest picture the server takes, and how many go with one message.
+pub const LARGEST_PICTURE: usize = 10 * 1024 * 1024;
+pub const MOST_PICTURES: usize = 100;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Picture {
+    pub name: String,
+    /// `image/png`, `image/jpeg`, `image/gif` or `image/webp`.
+    pub mime: &'static str,
+    pub bytes: Arc<[u8]>,
+}
+
+impl Picture {
+    /// None for what is not a picture the server takes: it is read from the first bytes.
+    #[must_use]
+    pub fn new(name: &str, bytes: Vec<u8>) -> Option<Self> {
+        let mime = match bytes.as_slice() {
+            [0x89, b'P', b'N', b'G', ..] => "image/png",
+            [0xFF, 0xD8, 0xFF, ..] => "image/jpeg",
+            [b'G', b'I', b'F', b'8', ..] => "image/gif",
+            [
+                b'R',
+                b'I',
+                b'F',
+                b'F',
+                _,
+                _,
+                _,
+                _,
+                b'W',
+                b'E',
+                b'B',
+                b'P',
+                ..,
+            ] => "image/webp",
+            _ => return None,
+        };
+        (bytes.len() <= LARGEST_PICTURE).then(|| Self {
+            name: name.to_owned(),
+            mime,
+            bytes: bytes.into(),
+        })
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Outgoing {
+    pub text: String,
+    /// Waits for the running turn to end instead of going into it.
+    pub queue: bool,
+    pub pictures: Vec<Picture>,
+    /// The model selection, if another than the thread's was chosen.
+    pub model: Option<Value>,
+    /// The runtime mode, if another than the thread's was chosen.
+    pub access: Option<&'static str>,
+}
+
+/// A message on its way.
+pub(crate) struct Sending {
+    pub thread: String,
+    pub message: Outgoing,
+    /// The command's and the message's id.
+    pub id: String,
+    pub running: bool,
+    /// The pictures as the server stored them.
+    stored: Option<Value>,
+    access_set: bool,
+    step: Step,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Step {
+    Access,
+    Pictures,
+    Message,
+}
+
+impl Sending {
+    pub fn new(thread: String, message: Outgoing, id: String, running: bool) -> Self {
+        Self {
+            thread,
+            message,
+            id,
+            running,
+            stored: None,
+            access_set: false,
+            step: Step::Message,
+        }
+    }
+
+    /// The next request: its method and payload. `id` is for a step that is its own command.
+    pub fn next(&mut self, id: &str) -> (&'static str, Value) {
+        let dispatch = "orchestration.dispatchCommand";
+        if let Some(mode) = self.message.access
+            && !self.access_set
+        {
+            self.step = Step::Access;
+            return (dispatch, commands::access(id, &self.thread, mode));
+        }
+        if !self.message.pictures.is_empty() && self.stored.is_none() {
+            self.step = Step::Pictures;
+            let pictures: Vec<Value> = self.message.pictures.iter().map(upload).collect();
+            let payload = json!({
+                "threadId": self.thread,
+                "messageId": self.id,
+                "attachments": pictures,
+            });
+            return ("assets.persistChatAttachments", payload);
+        }
+        self.step = Step::Message;
+        let delivery = match (self.running, self.message.queue) {
+            (false, _) => Delivery::Auto,
+            (true, false) => Delivery::Steer,
+            (true, true) => Delivery::Queue,
+        };
+        let mut payload = commands::message(&self.id, &self.thread, &self.message.text, delivery);
+        if let Some(stored) = &self.stored {
+            payload["attachments"] = stored.clone();
+        }
+        if let Some(model) = &self.message.model {
+            payload["modelSelection"] = model.clone();
+        }
+        (dispatch, payload)
+    }
+
+    /// Takes the answer to the last request. False when the message itself was taken.
+    pub fn goes_on(&mut self, answer: Option<Value>) -> bool {
+        match self.step {
+            Step::Access => self.access_set = true,
+            Step::Pictures => {
+                let stored =
+                    answer.and_then(|mut answer| answer.get_mut("attachments").map(Value::take));
+                self.stored = Some(stored.unwrap_or_else(|| json!([])));
+            }
+            Step::Message => return false,
+        }
+        true
+    }
+}
+
+fn upload(picture: &Picture) -> Value {
+    let data = STANDARD.encode(&picture.bytes);
+    json!({
+        "type": "image",
+        "name": picture.name,
+        "mimeType": picture.mime,
+        "sizeBytes": picture.bytes.len(),
+        "dataUrl": format!("data:{};base64,{data}", picture.mime),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_message_with_pictures_and_another_access_takes_three_steps() {
+        let picture = Picture::new("shot.png", b"\x89PNG\r\n".to_vec()).expect("a picture");
+        let message = Outgoing {
+            text: "look".into(),
+            queue: true,
+            pictures: vec![picture],
+            model: Some(json!({"instanceId": "claudeAgent", "model": "claude-opus-5-5"})),
+            access: Some("full-access"),
+        };
+        let mut sending = Sending::new("t".into(), message, "command:1".into(), true);
+
+        let (_, access) = sending.next("command:2");
+        assert_eq!(access["type"], "thread.runtime-mode.set");
+        assert!(sending.goes_on(None));
+
+        let (method, upload) = sending.next("command:3");
+        assert_eq!(method, "assets.persistChatAttachments");
+        assert_eq!(upload["attachments"][0]["mimeType"], "image/png");
+        assert_eq!(
+            upload["attachments"][0]["dataUrl"],
+            "data:image/png;base64,iVBORw0K"
+        );
+        assert!(sending.goes_on(Some(json!({"attachments": [{"id": "a"}]}))));
+
+        let (_, dispatch) = sending.next("command:4");
+        assert_eq!(dispatch["commandId"], "command:1");
+        assert_eq!(dispatch["dispatchMode"]["type"], "queue_after_active");
+        assert_eq!(dispatch.get("deliveryIntent"), None);
+        assert_eq!(dispatch["attachments"], json!([{"id": "a"}]));
+        assert_eq!(dispatch["modelSelection"]["model"], "claude-opus-5-5");
+        assert!(!sending.goes_on(None));
+    }
+
+    #[test]
+    fn only_pictures_the_server_takes_are_attached() {
+        assert!(Picture::new("notes.txt", b"hello".to_vec()).is_none());
+        let jpeg = Picture::new("a.jpg", vec![0xFF, 0xD8, 0xFF, 0]).expect("a picture");
+        assert_eq!(jpeg.mime, "image/jpeg");
+    }
+}

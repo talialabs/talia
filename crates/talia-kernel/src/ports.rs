@@ -1320,6 +1320,23 @@ pub struct LinkedEnvironment {
     pub access: talia_contracts::AuthMcpClientAccess,
 }
 
+/// The workflows Claude runs in its own session, for `t3_workflow_stop`.
+/// `talia-claude`. Always `wants`.
+#[async_trait]
+pub trait ClaudeWorkflows: Send + Sync {
+    /// `stopWorkflow`: tells the session's CLI to stop the workflow.
+    async fn stop(&self, thread: &ThreadId, subagent: &NodeId) -> Result<(), WorkflowStopRefusal>;
+}
+
+/// Why a workflow was not stopped: upstream's `reason`s.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WorkflowStopRefusal {
+    NotRunning,
+    Unsupported,
+    Unavailable,
+    StopFailed,
+}
+
 /// The other environments of the user that this one is linked to. Always
 /// `wants`: without it agents reach only this one. `talia-peers`.
 #[async_trait]
@@ -2284,4 +2301,16 @@ pub trait RepositoryCloner: Send + Sync {
 pub trait ProjectClones: Send + Sync {
     /// Why no thread may start in the project yet: its repository is not there.
     fn refusal(&self, project_id: &ProjectId) -> Option<&'static str>;
+}
+
+/// `PullRequestService` as the agents' tools ask it: a method of the web app's
+/// `pullRequests.*` by name, with that method's payload, answered or refused as
+/// there. Implemented by `talia-pull-requests`.
+#[async_trait]
+pub trait PullRequestActions: Send + Sync {
+    async fn pull_requests(
+        &self,
+        method: &str,
+        input: serde_json::Value,
+    ) -> Result<serde_json::Value, serde_json::Value>;
 }
