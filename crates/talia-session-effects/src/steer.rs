@@ -291,6 +291,10 @@ impl Services {
         // Chips and quoted answers become text for the agent.
         let text = project_composer_context_for_provider(text, records);
         let text = with_message_sender_note(Sender::of_message(&message), &text).into_owned();
+        let app_context = match self.app_notes.get() {
+            Some(notes) => notes.for_provider(target.thread_id).await,
+            None => Vec::new(),
+        };
         let steered = session.steer_turn(SteerTurn {
             thread_id: target.thread_id.clone(),
             run_id: run.id,
@@ -308,7 +312,7 @@ impl Services {
                 carried_steers: Vec::new(),
             },
             model_selection: selection.cloned(),
-            app_context: Vec::new(),
+            app_context,
         });
         let Err(error) = steered.await else {
             return Ok(());

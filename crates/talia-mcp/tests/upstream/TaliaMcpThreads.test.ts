@@ -43,6 +43,10 @@ import * as LegacyV1ThreadImporter from "../orchestration-v2/legacy/LegacyV1Thre
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
+import * as FeedbackStore from "../feedback/FeedbackStore.ts";
+import * as Providers from "../provider/ProviderRegistry.ts";
+import * as Analytics from "../telemetry/AnalyticsService.ts";
+import * as ToolFailures from "./ToolFailures.ts";
 import * as ThreadSearch from "../orchestration-v2/ThreadSearch.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import { ProjectService } from "../project/ProjectService.ts";
@@ -63,6 +67,9 @@ import {
 import { environmentId, toolHandlerServices } from "./TaliaMcpServices.ts";
 import * as Workflows from "../workflows/Workflows.ts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as DocumentText from "../provider/DocumentText.ts";
+import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
 import * as ServerConfig from "../config.ts";
 import * as EnvironmentTheme from "../environmentTheme.ts";
 
@@ -497,6 +504,41 @@ const update = (label: string, args: Record<string, unknown>) =>
   ({ tool: "t3_thread_update", label, arguments: args }) as const;
 const interrupt = (label: string, args: Record<string, unknown>) =>
   ({ tool: "t3_thread_interrupt", label, arguments: args }) as const;
+
+const force = (label: string, threadId: string, runId: string) =>
+  ({ tool: "t3_thread_force_stop", label, arguments: { threadId, runId } }) as const;
+const forceCalls = [
+  force("a thread that is not there", "t-none", "run:none"),
+  force("a thread without a run", "t-idle", "run:t-idle:1"),
+  force("a run that is not the newest", "t-done", "run:t-done:1"),
+  force("a finished run", "t-done", "run:t-done:2"),
+  force("a running run", "t-running", "run:t-running:1"),
+];
+
+const report = (label: string, args: Record<string, unknown>) =>
+  ({
+    tool: "t3_feedback",
+    label,
+    arguments: {
+      kind: "bug",
+      subject: "t3_thread_read",
+      expected: "The thread.",
+      actual: "Nothing came back.",
+      workaround: "",
+      ...args,
+    },
+  }) as const;
+const reportCalls = [
+  report("with what no report may hold", {
+    expected: "project:one, Project one and t-running stay here",
+    actual: "mail a.person@example.com, key ghp_abcdefgh12345678 and /srv/deep/er/file.ts broke",
+    workaround: 'read "/srv/a b/c.txt" by\nhand with 0123456789abcdef0123456789abcdef',
+  }),
+  report("a harness's name for a tool", { subject: "mcp__t3-code__t3_thread_list" }),
+  report("a command", { subject: " t3 thread list " }),
+  report("a fourth in one turn", { subject: "something else" }),
+  report("one the user asked for", { userRequested: true, turns: 2 }),
+];
 
 const PROJECTS = ["one", "two"].map(
   (name) => `INSERT INTO projection_projects
@@ -1076,7 +1118,7 @@ const services = (settings: Parameters<typeof ServerSettings.layerTest>[0] = {})
 const record = (
   file: string,
   settings: Parameters<typeof ServerSettings.layerTest>[0],
-  caller: McpInvocationContext.McpThreadInvocationScope,
+  caller: McpInvocationContext.McpInvocationScope,
   calls: ReadonlyArray<{
     readonly tool: string;
     readonly label: string;
@@ -1097,12 +1139,51 @@ const record = (
         Layer.provide(base),
         Layer.provide(NodeServices.layer),
       );
+      // Upstream's own store of reports, with telemetry off.
+      const feedback = FeedbackStore.layer.pipe(
+        Layer.provide(base),
+        Layer.provide(
+          Layer.succeed(
+            Analytics.AnalyticsService,
+            Analytics.AnalyticsService.of({
+              record: () => Effect.succeed(false),
+              flush: Effect.void,
+              recordOwners: () => Effect.void,
+            }),
+          ),
+        ),
+        Layer.provide(Providers.layerEmpty),
+        Layer.provide(NodeServices.layer),
+      );
       const real = yield* Layer.build(
-        file.startsWith("wire/theme-") ? Layer.mergeAll(base, themes) : base,
+        file.startsWith("wire/feedback-")
+          ? Layer.mergeAll(
+              base,
+              feedback,
+              Providers.layerEmpty,
+              ToolFailures.layer,
+              NodeCrypto.layerSecureRandom,
+            )
+          : file.startsWith("wire/theme-")
+          ? Layer.mergeAll(base, themes)
+          : file.startsWith("wire/attachment-")
+            ? Layer.mergeAll(
+                base,
+                config,
+                NodeCrypto.layerDigest,
+                NodeCrypto.layerSecureRandom,
+                DocumentText.layer.pipe(Layer.provide(config), Layer.provide(NodeServices.layer)),
+              )
+            : base,
       );
       const mocked = yield* Layer.build(toolHandlerServices);
       // The real services win over the mocks of the same kind.
       const context = Context.merge(mocked, real);
+      if (file.startsWith("wire/attachment-")) {
+        const folder = Context.get(context, ServerConfig.ServerConfig).attachmentsDir;
+        NodeFS.mkdirSync(folder, { recursive: true });
+        for (const one of uploads) NodeFS.writeFileSync(NodePath.join(folder, one.file), one.text);
+      }
       const projections = Context.get(context, ProjectionStore.ProjectionStoreV2);
       for (const one of seeded) yield* projections.apply(one);
       // Search reads the project's name beside each thread's.
@@ -1212,6 +1293,7 @@ const record = (
       writeJson(file, {
         ...header(),
         environmentId,
+        ...(file.startsWith("wire/attachment-") ? { uploads } : {}),
         ...(file.startsWith("wire/theme-")
           ? { themesDir: Context.get(context, ServerConfig.ServerConfig).environmentThemesDir }
           : {}),
@@ -1566,4 +1648,69 @@ const themeCalls = [
   themeRead("a theme that is not published", { themeId: "nope" }),
 ];
 
+it.live(
+  "talia: feedback",
+  () => record("wire/feedback-tools.json", { agentFeedback: { mode: "auto" } }, scope, reportCalls),
+  120_000,
+);
+it.live(
+  "talia: feedback when asked only",
+  () =>
+    record("wire/feedback-on-request.json", { agentFeedback: { mode: "on-request" } }, scope, [
+      report("nobody asked", {}),
+    ]),
+  120_000,
+);
+it.live(
+  "talia: force stop",
+  () => record("wire/force-stop.json", {}, clientScope(environmentId, "full-access", false), forceCalls),
+  120_000,
+);
+it.live(
+  "talia: force stop by an agent",
+  () => record("wire/force-stop-agent.json", {}, scope, [force("an agent", "t-done", "run:t-done:2")]),
+  120_000,
+);
 it.live("talia: themes", () => record("wire/theme-tools.json", {}, scope, themeCalls), 120_000);
+
+// Files that were uploaded and wait for a send.
+const upload = (end: string) => `pending-00000000-0000-4000-8000-00000000000${end}-txt`;
+const uploads = ["1", "2", "3"].map((end) => ({ file: `${upload(end)}.txt`, text: "hello" }));
+const attached = (id: string, sizeBytes = 5) => ({
+  type: "file",
+  id,
+  name: "a.txt",
+  mimeType: "text/plain",
+  sizeBytes,
+});
+const attach = (label: string, args: Record<string, unknown>) =>
+  ({ tool: "t3_thread_send_attachments", label, arguments: args }) as const;
+const first = { threadId: "t-done", message: "Look.", clientRequestId: "files-1" };
+const attachCalls = [
+  attach("to a finished thread", { ...first, attachments: [attached(upload("1"))] }),
+  attach("the same call again", { ...first, attachments: [attached(upload("1"))] }),
+  attach("another message under its key", {
+    ...first,
+    message: "Look again.",
+    attachments: [attached(upload("1"))],
+  }),
+  attach("a file of another thread", {
+    threadId: "t-done",
+    attachments: [attached("t-failed-00000000-0000-4000-8000-000000000009-txt")],
+  }),
+  attach("a size that does not match", {
+    threadId: "t-done",
+    attachments: [attached(upload("2"), 99)],
+  }),
+  attach("a thread that is not there", {
+    threadId: "t-none",
+    attachments: [attached(upload("2"))],
+  }),
+  attach("to its own thread", { attachments: [attached(upload("3"))] }),
+];
+
+it.live(
+  "talia: attachments",
+  () => record("wire/attachment-tools.json", {}, scope, attachCalls),
+  120_000,
+);

@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use async_trait::async_trait;
 use base64::Engine as _;
@@ -10,8 +11,8 @@ use serde_json::{Map, Value, json};
 use talia_devices::{
     AgentBinding, AgentEndpoint, AgentReady, Availability, Deps, DeviceError, DeviceHost,
     DeviceOperations, DeviceService, DeviceTools, Flags, Helpers, HostDevice, HostError, HostKind,
-    HostRun, HostSummary, HubEndpoint, Launchers, Listing, OnPhase, OpenContext, Platform, Ran,
-    Ready, RunOptions, Settings,
+    HostRun, HostSummary, HubEndpoint, Launchers, Listing, OnPhase, OpenContext, OpenInput,
+    Platform, Ran, Ready, RunOptions, Settings,
 };
 use talia_kernel::{Cause, ThreadShells};
 use talia_mcp::{Grant, ToolError, ToolOutput};
@@ -306,5 +307,93 @@ async fn the_tools_answer_as_upstream_does() -> anyhow::Result<()> {
             .await;
         assert_eq!(wire(answered), case["result"], "{name}");
     }
+    Ok(())
+}
+
+/// An SSH host beside [`Host`], whose connection can be lost.
+struct Remote {
+    host: Host,
+    lost: Arc<AtomicBool>,
+}
+
+#[async_trait]
+impl DeviceHost for Remote {
+    fn id(&self) -> &str {
+        "remote"
+    }
+
+    fn label(&self) -> &str {
+        "Remote"
+    }
+
+    async fn summary(&self) -> HostSummary {
+        HostSummary {
+            id: "remote".to_owned(),
+            label: "Remote".to_owned(),
+            kind: HostKind::Ssh,
+            ..self.host.summary().await
+        }
+    }
+
+    async fn platform_availability(&self, platform: Platform) -> Availability {
+        self.host.platform_availability(platform).await
+    }
+
+    async fn ensure_ready(&self, on_phase: OnPhase) -> Result<Ready, HostError> {
+        self.host.ensure_ready(on_phase).await
+    }
+
+    async fn ensure_agent_ready(&self, on_phase: OnPhase) -> Result<AgentReady, HostError> {
+        self.host.ensure_agent_ready(on_phase).await
+    }
+
+    async fn current(&self) -> Option<Ready> {
+        if self.lost.load(Ordering::Relaxed) {
+            return None;
+        }
+        self.host.current().await
+    }
+
+    async fn stop_agent(&self) {}
+
+    async fn stop(&self) {}
+}
+
+#[tokio::test]
+async fn a_thread_that_goes_closes_what_can_be_closed() -> anyhow::Result<()> {
+    let lost = Arc::new(AtomicBool::new(false));
+    let remote = Remote {
+        host: Host { short: false },
+        lost: lost.clone(),
+    };
+    let service = DeviceService::new(Deps {
+        settings: Arc::new(Switched(true)),
+        clock: Arc::new(SystemClock::new()),
+        hosts: vec![Arc::new(remote), Arc::new(Host { short: false })],
+        installer: None,
+        launchers: Some(Arc::new(Shims)),
+    })
+    .await;
+    // The host that will be lost is opened first, so that its close comes first.
+    for host in ["remote", "local"] {
+        let input = OpenInput {
+            thread_id: "thread".to_owned(),
+            host_id: Some(host.to_owned()),
+            device_id: "A1".to_owned(),
+            platform: Platform::Ios,
+            boot: None,
+        };
+        let opened = service.open(input, OpenContext::default()).await;
+        opened.map_err(|error| anyhow::anyhow!(error.message()))?;
+    }
+    lost.store(true, Ordering::Relaxed);
+    assert!(service.close_thread("thread").await.is_err());
+    let left: Vec<String> = service
+        .state()
+        .sessions
+        .iter()
+        .map(|session| session.host_id.clone())
+        .collect();
+    assert_eq!(left, ["remote"]);
     Ok(())
 }

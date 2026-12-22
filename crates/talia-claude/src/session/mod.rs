@@ -5,6 +5,7 @@
 //! does what they ask for. A session runs at most one CLI at a time; its lines
 //! are read by a task of their own ([`Shared::pump`]).
 
+mod apps;
 mod change;
 mod fork;
 mod history;
@@ -27,7 +28,8 @@ use talia_claude_events::{Action, ClaudeEvents, Config, ProcessExit, ProcessId, 
 use talia_contracts::McpStartupFailureSignIn;
 use talia_model::*;
 use talia_provider::{
-    AdapterError, AdapterEvent, ContinuationRequest, MCP_SERVER, OpenAdapterSession, OpenSession,
+    AdapterError, AdapterEvent, ContinuationDelivery, ContinuationRequest, MCP_SERVER,
+    OpenAdapterSession, OpenSession,
 };
 use tokio::sync::{Notify, mpsc, watch};
 use tokio_util::sync::CancellationToken;
@@ -69,6 +71,8 @@ struct Live {
     /// Where it keeps what running commands print.
     output_root: PathBuf,
     prompt_suggestions: bool,
+    /// Whether it said it can serve MCP apps.
+    serves_apps: bool,
     /// The permission mode it runs in now, and the one it started in.
     mode: String,
     opened_mode: String,
@@ -304,6 +308,12 @@ impl Shared {
                     }
                 });
             }
+            Action::ModelSwitched { process, selection } => {
+                let mut running = self.adapter.catalog.compile(&selection);
+                // The next turn applies the thread's selection, whatever it is.
+                running.query_identity = String::new();
+                self.with_live(process, |live| live.selection = running);
+            }
             Action::TailOutput {
                 process,
                 node,
@@ -322,6 +332,7 @@ impl Shared {
             } => {
                 let shared = Arc::downgrade(self);
                 self.adapter.host.continuations.offer(ContinuationRequest {
+                    delivery: ContinuationDelivery::Buffered,
                     thread_id: thread,
                     provider_thread_id: provider_thread,
                     driver: self.adapter.driver.clone(),
@@ -504,11 +515,15 @@ impl Shared {
     ) {
         let (mut answered, mut missing) = (false, false);
         let mut failure = None;
+        let mut calls = crate::apps::Calls::default();
         while let Some(message) = messages.next().await {
             match message {
                 Ok(message) => {
                     answered = true;
                     missing |= is_conversation_not_found(&message);
+                    for (id, name) in calls.observe(&message.raw) {
+                        self.capture_app(process, &id, &name).await;
+                    }
                     self.receive(process, &message);
                     if message.raw.get("type").and_then(Value::as_str) == Some("result")
                         && let Some(live) = &self.lock().live
@@ -577,6 +592,9 @@ impl Live {
         let subtype = text("subtype");
         if text("type") != Some("system") || !matches!(subtype, Some("init" | "status")) {
             return;
+        }
+        if let Some(capabilities) = message.raw.get("capabilities").and_then(Value::as_array) {
+            self.serves_apps = crate::apps::supported(capabilities);
         }
         let mode = text("permissionMode");
         if let Some(mode) = mode {

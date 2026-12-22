@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use talia_kernel::{EffectError, EffectHandler, PendingEffect, cause};
+use talia_kernel::{Cause, DeletedContent, EffectError, EffectHandler, PendingEffect, cause};
 use talia_model::ThreadId;
 use talia_store::rusqlite::{Connection, params};
 use tokio_util::sync::CancellationToken;
@@ -320,6 +320,16 @@ impl Log {
 #[derive(Debug, thiserror::Error)]
 #[error("could not purge deleted threads")]
 pub struct PurgeError(#[source] Failure);
+
+#[async_trait]
+impl DeletedContent for Log {
+    async fn purge_deleted_thread(&self, thread_id: &ThreadId) -> Result<(), Cause> {
+        self.purge_deleted(Some(thread_id))
+            .await
+            .map(|_| ())
+            .map_err(|error| Arc::new(error) as Cause)
+    }
+}
 
 /// Handles `thread-content.purge`.
 pub(crate) struct Purge(pub Log);

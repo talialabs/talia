@@ -66,9 +66,18 @@ own (`source: "local"`). The protocol and the sessions are
   cannot switch, as upstream does, where `talia-acp` would start anew. A model the
   agent refuses fails the turn with upstream's words.
 
+## Signing in
+
+`talia-sign-ins` (`acp.rs`) runs `provider.auth.*` and `server.logoutAcpRegistry`
+for these instances. `accounts.rs` lends it the agent and keeps, as upstream
+does, that a person signed in here (`caches/acp-auth-*.json`, for the settings
+that held then): no agent says so itself. A sign-out unsays it for all instances
+of one agent.
+
 ## What differs from upstream
 
-- `setup.canAuthenticate` is always false: there is no sign-in terminal or button.
+- Ways to sign in that need a terminal are not offered: there is no sign-in
+  terminal (upstream leaves them out too where it has no PTY).
 - `TALIA_ACP_REGISTRY_URL` stands in for the registry's address, so that a test
   can run one. The walk and parity point it at a closed port by default: talia
   does not read the proxy variables that keep upstream's test servers offline.
@@ -81,10 +90,9 @@ own (`source: "local"`). The protocol and the sessions are
   `terminal/Manager.ts`), so their own sign-in commands are not found there.
 - The temporary folders of launches are not swept at the server's start, so a
   server that was killed leaves them.
-- Sign-in and sign-out (`provider.auth.*` is `talia-sign-ins`', which knows its
-  drivers by name), the sign-in through a web page
-  (`acceptAcpRegistryUrlAuth`, `logoutAcpRegistry`), providers the agent lets a
-  person set.
+- Sign-in in a terminal; a web page a test session or a thread asks to open
+  (`acceptAcpRegistryUrlAuth` and `auth.action`; a sign-in's own page is asked
+  about); providers the agent lets a person set.
 - The history of an imported session until something provides `NativeHistory`:
   the import then makes the thread and says that the history did not come.
 - The stdio bridge to the MCP server (`acp-mcp-bridge`): an agent that takes no

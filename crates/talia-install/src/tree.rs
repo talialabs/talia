@@ -6,10 +6,10 @@ use std::fs;
 use std::io;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::time::{Duration, UNIX_EPOCH};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use talia_antigravity::managed::{self, is_symlink};
+use talia_antigravity::managed::{self, Runtimes, is_symlink};
 use talia_prims::{Clock, UuidSource};
 use tokio::task::JoinHandle;
 
@@ -24,6 +24,8 @@ pub enum LockFailed {
     Held,
     #[error("Could not lock the managed Antigravity directory. Try again.")]
     Io(#[from] io::Error),
+    #[error("Lost the lock on the managed Antigravity directory. Try again.")]
+    Lost,
 }
 
 /// Keeps other servers that share the folder from changing it at the same time.
@@ -32,12 +34,53 @@ pub enum LockFailed {
 #[derive(Debug)]
 pub struct Lock {
     path: PathBuf,
+    /// When this server last changed the folder. Another that takes a lock
+    /// for stale makes a new one, which says another time.
+    mark: Mark,
     touching: JoinHandle<()>,
+}
+
+type Mark = Arc<Mutex<Option<SystemTime>>>;
+
+fn changed(path: &Path) -> Option<SystemTime> {
+    path.metadata().and_then(|info| info.modified()).ok()
+}
+
+fn is_ours(path: &Path, mark: &Mark) -> bool {
+    let mark = mark.lock().unwrap_or_else(PoisonError::into_inner);
+    mark.is_some() && changed(path) == *mark
+}
+
+/// Sets the lock's time, if it is still ours.
+fn touch(path: &Path, mark: &Mark, now: SystemTime) -> io::Result<()> {
+    let mut mark = mark.lock().unwrap_or_else(PoisonError::into_inner);
+    if changed(path) != *mark {
+        return Err(io::Error::other("another server has taken the lock"));
+    }
+    fs::File::open(path)?.set_modified(now)?;
+    *mark = changed(path);
+    Ok(())
+}
+
+impl Lock {
+    /// To be asked before each change to what the lock guards: a server that
+    /// stood still for a while may have lost it.
+    ///
+    /// # Errors
+    /// When another server has taken it.
+    pub fn held(&self) -> Result<(), LockFailed> {
+        is_ours(&self.path, &self.mark)
+            .then_some(())
+            .ok_or(LockFailed::Lost)
+    }
 }
 
 impl Drop for Lock {
     fn drop(&mut self) {
         self.touching.abort();
+        if !is_ours(&self.path, &self.mark) {
+            return;
+        }
         if let Err(error) = fs::remove_dir(&self.path) {
             tracing::warn!(%error, "could not free the lock on Antigravity's folder");
         }
@@ -63,20 +106,23 @@ pub async fn lock(managed: &Path, clock: Arc<dyn Clock>) -> Result<Lock, LockFai
     for _ in 0..=RETRIES {
         match fs::create_dir(&path) {
             Ok(()) => {
-                let (touched, clock) = (path.clone(), Arc::clone(&clock));
+                let mark = Arc::new(Mutex::new(changed(&path)));
+                let (touched, kept, clock) = (path.clone(), Arc::clone(&mark), Arc::clone(&clock));
                 let touching = tokio::spawn(async move {
                     loop {
                         clock.sleep(TOUCH).await;
                         let now = u64::try_from(clock.now_millis()).unwrap_or_default();
                         let now = UNIX_EPOCH + Duration::from_millis(now);
-                        if let Err(error) =
-                            fs::File::open(&touched).and_then(|it| it.set_modified(now))
-                        {
+                        if let Err(error) = touch(&touched, &kept, now) {
                             tracing::warn!(%error, "could not keep the lock fresh");
                         }
                     }
                 });
-                return Ok(Lock { path, touching });
+                return Ok(Lock {
+                    path,
+                    mark,
+                    touching,
+                });
             }
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
                 if age_ms(&path, clock.now_millis()).is_some_and(|age| age > STALE_MS) {
@@ -192,12 +238,13 @@ pub fn remove_release(managed: &Path, directory: &Path, uuids: &dyn UuidSource) 
     remove(directory, uuids)
 }
 
-/// Every release but the active one and those that run.
-pub fn prune(managed: &Path, active: &str, leased: &dyn Fn(&Path) -> bool, uuids: &dyn UuidSource) {
+/// Every release but the one in use and those that run. Which is in use is
+/// read here: what was activated a moment ago may not be it any more.
+pub fn prune(lock: &Lock, managed: &Path, runtimes: &Runtimes, uuids: &dyn UuidSource) {
     let versions = managed.join(managed::VERSIONS);
-    if managed::has_linked_root(managed) {
+    let Ok(Some(active)) = managed::active(managed) else {
         return;
-    }
+    };
     let Ok(entries) = fs::read_dir(&versions) else {
         return;
     };
@@ -207,8 +254,13 @@ pub fn prune(managed: &Path, active: &str, leased: &dyn Fn(&Path) -> bool, uuids
             continue;
         };
         let directory = versions.join(name);
-        if name == active || !managed::is_release_id(name) || leased(&directory) {
+        // None is chosen between the question and the removal.
+        let _gate = runtimes.gate();
+        if name == active.id || !managed::is_release_id(name) || runtimes.is_leased(&directory) {
             continue;
+        }
+        if lock.held().is_err() {
+            return;
         }
         if let Err(error) = remove_release(managed, &directory, uuids) {
             tracing::warn!(%error, "could not remove an old Antigravity release");
@@ -270,4 +322,29 @@ impl Drop for Scratch {
 /// When it cannot be removed.
 pub fn remove_file(file: &Path) -> io::Result<()> {
     fs::remove_file(file)
+}
+
+#[cfg(test)]
+mod tests {
+    use talia_prims::ManualClock;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn a_lock_that_another_server_took_is_not_used_or_freed() {
+        let temporary = tempfile::tempdir().unwrap();
+        let managed = temporary.path().join("managed");
+        let path = temporary.path().join("managed.lock");
+        let clock = Arc::new(ManualClock::default());
+        let ours = lock(&managed, clock).await.unwrap();
+        assert!(ours.held().is_ok());
+        // Another finds it stale and makes its own.
+        fs::remove_dir(&path).unwrap();
+        fs::create_dir(&path).unwrap();
+        let later = UNIX_EPOCH + Duration::from_secs(3600);
+        fs::File::open(&path).unwrap().set_modified(later).unwrap();
+        assert!(matches!(ours.held(), Err(LockFailed::Lost)));
+        drop(ours);
+        assert!(path.is_dir(), "the other server's lock stays");
+    }
 }

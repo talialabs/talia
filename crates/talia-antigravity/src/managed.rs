@@ -9,6 +9,7 @@
 use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::SystemTime;
 
@@ -235,6 +236,10 @@ pub struct Runtimes {
     leases: Mutex<HashMap<PathBuf, usize>>,
     /// What a probe told of each `agy` on PATH, by its path and time of change.
     checked: Mutex<HashMap<(PathBuf, Option<SystemTime>), Probed>>,
+    /// Held while a release is chosen and while releases are removed.
+    gate: Mutex<()>,
+    /// How many times a release has been put into use since the server started.
+    activations: AtomicU64,
 }
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -270,6 +275,22 @@ impl Drop for Lease {
 }
 
 impl Runtimes {
+    /// Keeps the choice of a release and the removal of one apart: whoever
+    /// chooses takes the lease of the choice before letting go of this.
+    pub fn gate(&self) -> MutexGuard<'_, ()> {
+        locked(&self.gate)
+    }
+
+    /// Says that another release is in use now.
+    pub fn activated(&self) {
+        self.activations.fetch_add(1, Ordering::Relaxed);
+    }
+
+    #[must_use]
+    pub fn activations(&self) -> u64 {
+        self.activations.load(Ordering::Relaxed)
+    }
+
     /// The lease of a program to be run, if it is one of a managed release:
     /// `.../versions/<release>/<program>`, however the path leads there.
     #[must_use]

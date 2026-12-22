@@ -49,6 +49,13 @@ pub enum Action {
         thread: ThreadId,
         provider_thread: ProviderThreadId,
     },
+    /// The CLI went on with another model than the thread picked, and the
+    /// thread follows it. `selection` is the thread's with that model; its
+    /// effort and settings are not yet the ones that run.
+    ModelSwitched {
+        process: ProcessId,
+        selection: Box<ModelSelection>,
+    },
     /// The raw `rate_limit_info` of a `rate_limit_event`.
     UsageLimits(serde_json::Value),
     /// The turn ended. A selection change that waited for it can be applied.

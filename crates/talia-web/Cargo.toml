@@ -18,11 +18,13 @@ brotli.workspace = true
 flate2.workspace = true
 futures-util.workspace = true
 hmac.workspace = true
+regex.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 talia-app = { path = "../talia-app" }
 talia-contracts = { path = "../talia-contracts" }
+talia-documents = { path = "../talia-documents" }
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
 talia-model = { path = "../talia-model" }

@@ -485,7 +485,7 @@ impl Moves {
             // The user here may have raised the thread's modes since.
             let options = DispatchOptions {
                 mode_limit: Some((import.runtime_mode, import.interaction_mode)),
-                also: None,
+                ..DispatchOptions::default()
             };
             let dispatcher = self.services.dispatcher.get();
             dispatcher

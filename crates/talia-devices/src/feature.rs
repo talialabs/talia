@@ -5,6 +5,7 @@ use std::ffi::OsString;
 use std::future::Future;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use axum::extract::Request;
@@ -17,6 +18,7 @@ use talia_app::{
     Feature, Need, Phase, Registry, RpcError, RpcRequest, RpcSink, ServerOptions, Streaming, Want,
 };
 use talia_auth::SessionCheck;
+use talia_contracts::SshDeviceHostConfig;
 use talia_kernel::OrchestrationRegistry as _;
 use talia_kernel::{
     Cause, Env, ProjectFolders, Reactor, SettingsReader, SettingsWriter, ThreadShells,
@@ -32,11 +34,16 @@ use crate::host::{DeviceHost, OpenContext};
 use crate::http::Http;
 use crate::local::{LocalConfig, LocalHost, PortSource, reserve_loopback_port};
 use crate::proxy::{HubProxy, ROUTE_PREFIX};
-use crate::service::{Deps, DeviceService, LocalInstaller};
+use crate::service::{Deps, DeviceService, Launchers, LocalInstaller};
 use crate::settings::{Flags, Settings};
-use crate::shim::ShimLaunchers;
+use crate::shim::{self, ShimLaunchers};
+use crate::ssh::hosts::SshHosts;
+use crate::ssh::{SshContext, assigned_here};
 use crate::toolchain;
 use crate::tools::{self, DeviceTools};
+
+/// How long stopping what devices had started may hold up the server.
+const STOP_LIMIT: Duration = Duration::from_secs(30);
 
 /// The server's settings as the panel's switches.
 struct Switches {
@@ -73,25 +80,77 @@ struct Needs {
     auth: Need<dyn SessionCheck>,
 }
 
+impl Needs {
+    /// This machine as the server sees it.
+    fn host_env(&self) -> HostEnv {
+        HostEnv {
+            os: self.os,
+            vars: self.vars.clone(),
+            cwd: self.working_directory.clone(),
+        }
+    }
+
+    fn launchers(&self, env: HostEnv) -> Arc<dyn Launchers> {
+        let options = self.options.get();
+        Arc::new(ShimLaunchers {
+            env,
+            base_dir: options.base_dir.clone(),
+            state_dir: options.state_dir.clone(),
+        })
+    }
+
+    fn ssh_hosts(&self) -> Vec<SshDeviceHostConfig> {
+        self.settings.get().current().device_hosts.clone()
+    }
+}
+
 /// The service, made at its first use: features get their services only after
 /// all have registered.
 #[derive(Clone)]
 pub(crate) struct Devices {
     needs: Arc<Needs>,
     service: Arc<OnceCell<Arc<DeviceService>>>,
+    ssh: Arc<OnceCell<Arc<SshHosts>>>,
 }
 
 impl Devices {
+    /// The service with the hosts the settings name.
     pub(crate) async fn get(&self) -> &Arc<DeviceService> {
+        self.parts().await.0
+    }
+
+    async fn parts(&self) -> (&Arc<DeviceService>, &Arc<SshHosts>) {
+        let service = self.local().await;
+        let ssh = self
+            .ssh
+            .get_or_init(|| async {
+                let needs = &self.needs;
+                let env = needs.host_env();
+                let state_dir = needs.options.get().state_dir.clone();
+                let ssh = Arc::new(SshHosts::new(
+                    SshContext {
+                        env: env.clone(),
+                        state_dir,
+                        ports: needs.ports.clone(),
+                        http: Http::default(),
+                        launchers: Some(needs.launchers(env)),
+                    },
+                    Arc::new(assigned_here),
+                ));
+                ssh.reconcile(service, needs.ssh_hosts()).await;
+                ssh
+            })
+            .await;
+        (service, ssh)
+    }
+
+    /// The service with this machine as its only host so far.
+    async fn local(&self) -> &Arc<DeviceService> {
         self.service
             .get_or_init(|| async {
                 let needs = &self.needs;
                 let options = needs.options.get();
-                let env = HostEnv {
-                    os: needs.os,
-                    vars: needs.vars.clone(),
-                    cwd: needs.working_directory.clone(),
-                };
+                let env = needs.host_env();
                 let launcher_env = env.clone();
                 let local: Arc<dyn DeviceHost> = Arc::new(LocalHost::new(
                     LocalConfig {
@@ -113,11 +172,7 @@ impl Devices {
                         env,
                         base_dir: options.base_dir.clone(),
                     })),
-                    launchers: Some(Arc::new(ShimLaunchers {
-                        env: launcher_env,
-                        base_dir: options.base_dir.clone(),
-                        state_dir: options.state_dir.clone(),
-                    })),
+                    launchers: Some(needs.launchers(launcher_env)),
                 })
                 .await
             })
@@ -337,10 +392,21 @@ impl Feature for DeviceFeature {
                 auth: app.needs(),
             }),
             service: Arc::new(OnceCell::new()),
+            ssh: Arc::new(OnceCell::new()),
         };
 
         app.stream("subscribeDeviceState", Watch(devices.clone()));
         unary(app, &devices, "device.list", list);
+        let testing = devices.clone();
+        app.unary("device.testHost", move |request: RpcRequest| {
+            let devices = testing.clone();
+            async move {
+                let config: SshDeviceHostConfig = payload(&request)?;
+                let (service, ssh) = devices.parts().await;
+                let summary = ssh.test(service, &config).await.map_err(fail)?;
+                serde_json::to_value(summary).map_err(|error| RpcError::Die(error.to_string()))
+            }
+        });
         unary(app, &devices, "device.configure", configure);
         unary(
             app,
@@ -400,6 +466,15 @@ impl Feature for DeviceFeature {
             add_tool(app, name, tool);
         }
 
+        let started = devices.clone();
+        app.on_start(Phase::Recover, move |_stop: CancellationToken| {
+            let devices = started.clone();
+            async move {
+                shim::clear_launchers(&devices.needs.options.get().state_dir);
+                Ok(())
+            }
+        });
+
         let watched = devices.clone();
         app.on_start(Phase::Background, move |stop: CancellationToken| {
             let devices = watched.clone();
@@ -413,6 +488,8 @@ impl Feature for DeviceFeature {
                         // the service reads the switches when it is made.
                         if let Some(service) = devices.service.get() {
                             service.sync_settings().await;
+                            let (service, ssh) = devices.parts().await;
+                            ssh.reconcile(service, devices.needs.ssh_hosts()).await;
                         }
                     }
                 }));
@@ -425,7 +502,15 @@ impl Feature for DeviceFeature {
                 // Made here if nothing was asked: an agent daemon that a server
                 // which crashed left behind is stopped by the next one to stop.
                 // Making it only looks at files.
-                devices.get().await.stop_local_helpers().await;
+                let service = devices.local().await;
+                // Every stop hook after this one waits for it, and a host that
+                // does not answer is not worth the server's leaving.
+                if tokio::time::timeout(STOP_LIMIT, service.stop_helpers())
+                    .await
+                    .is_err()
+                {
+                    tracing::warn!("gave up stopping what devices had started");
+                }
                 Ok(())
             }
         });

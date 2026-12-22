@@ -291,10 +291,7 @@ volta-script-shim-offers-volta-update	not looked into
 opencode-background-result-wakes-thread	OpenCode and Pi providers not built
 pi-catalog-gap-keeps-chosen-model	OpenCode and Pi providers not built
 failed-pr-checkout-keeps-unsent-prompt	pull requests: the scenario's forge login or list is not picked up (GitLab, Forgejo, GitHub)
-negated-pending-status-keeps-pull-request-results	pull requests: the scenario's forge login or list is not picked up (GitLab, Forgejo, GitHub)
-partially-removed-pull-request-labels	pull requests: the scenario's forge login or list is not picked up (GitLab, Forgejo, GitHub)
 pr-checkout-keeps-moved-draft-branch	pull requests: the scenario's forge login or list is not picked up (GitLab, Forgejo, GitHub)
-pull-requests-continue-after-repository-error	pull requests: the scenario's forge login or list is not picked up (GitLab, Forgejo, GitHub)
 slower-pull-request-reference-keeps-newer-selection	pull requests: the scenario's forge login or list is not picked up (GitLab, Forgejo, GitHub)
 cleanup-skips-dangling-log-symlink	storage cleanup and log retention not built
 orphan-worktree-cleanup-refreshes-size	storage cleanup and log retention not built
