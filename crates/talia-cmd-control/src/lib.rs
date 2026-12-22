@@ -1,4 +1,4 @@
-//! Stop and answers: `run.interrupt` (`Orchestrator.ts:16265-16746`, and the
+//! Stop and answers: `thread.stop` (`16957-17091`), `run.interrupt` (`Orchestrator.ts:16265-16746`, and the
 //! delegation part of its `case`, `19031-19049`), what the server sends itself
 //! once it has asked an agent to stop (`15949-16145`), and the commands on
 //! runtime requests (`13506-14076`).
@@ -22,6 +22,7 @@ mod respond;
 mod settle;
 mod stopped;
 mod support;
+mod thread_stop;
 
 use respond::Answer;
 use support::value;
@@ -75,6 +76,9 @@ impl CommandHandler for Control {
             Command::Client(client) => match client.as_ref() {
                 ClientCommand::RunInterrupt(interrupt) => {
                     self.interrupt(cx, command, interrupt, false).await
+                }
+                ClientCommand::ThreadStop(sent) => {
+                    thread_stop::stop(services, cx, command, sent).await
                 }
                 ClientCommand::RuntimeRequestRespond(sent) => {
                     let answer = Answer {
@@ -149,6 +153,7 @@ impl Feature for CmdControl {
         let control = Arc::new(Control::new(services));
         for kind in [
             "run.interrupt",
+            "thread.stop",
             "thread.background-work.settle",
             "thread.interrupt.unresponsive",
             "runtime-request.respond",

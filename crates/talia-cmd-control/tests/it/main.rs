@@ -6,5 +6,6 @@ mod interrupt;
 mod message;
 mod respond;
 mod run;
+mod stop;
 mod stopped;
 mod stored;
