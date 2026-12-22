@@ -401,6 +401,8 @@ pub trait ProviderSnapshots: Send + Sync {
     async fn account_changed(&self, instance: &ProviderInstanceId) {
         self.refresh(instance).await;
     }
+    /// Reads the usage limits of one instance again (`refreshUsage`).
+    async fn refresh_usage(&self, _instance: &ProviderInstanceId) {}
     /// Publishes what an instance has to add to its entry by now
     /// ([`ProviderStatus::restate`]), also while it is being checked.
     fn restate(&self, _instance: &ProviderInstanceId) {}
@@ -591,6 +593,18 @@ pub trait ThreadTasks: Send + Sync {
         thread_ids: &[ThreadId],
         project_id: &ProjectId,
     ) -> Result<(), Cause>;
+
+    /// When the task fires again in this thread, in milliseconds since the
+    /// epoch, if it is enabled, continues there and has a next time
+    /// (`IdleCompactionService.nextScheduledRunMs`). Waits out a run of the
+    /// task that is in progress (`findSettled`).
+    async fn next_run_in(
+        &self,
+        _task_id: &str,
+        _thread_id: &ThreadId,
+    ) -> Result<Option<i64>, Cause> {
+        Ok(None)
+    }
 }
 
 /// A thread an agent's search found (`ThreadSearchHit`).
@@ -636,7 +650,31 @@ pub trait VcsStatusRefresh: Send + Sync {
     /// Reads the status of `cwd` again, past every cache, and publishes it to
     /// those who watch the folder. Returns when that is done. Callers run it in
     /// the background, for one folder also several at a time.
-    async fn refresh_local_status(&self, cwd: &str) -> Result<(), Cause>;
+    async fn refresh_local_status(&self, cwd: &str) -> Result<CheckedOut, Cause>;
+
+    /// Reads what the status says of the remote and of the branch's pull
+    /// request again, without a fetch, also a remembered "there is none"
+    /// (`refreshPullRequestStatus`). Only for a folder whose status was read.
+    async fn refresh_pull_request_status(&self, _cwd: &str) -> Result<(), Cause> {
+        Ok(())
+    }
+}
+
+/// What a folder had checked out when its status was read.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CheckedOut {
+    /// `None` when HEAD names no branch, or the folder is no repository.
+    pub ref_name: Option<String>,
+    pub is_default_ref: bool,
+}
+
+/// The index of a folder's files, which search reads
+/// (`WorkspaceEntries.refresh`). Always `wants`. `talia-files`.
+#[async_trait]
+pub trait FileIndex: Send + Sync {
+    /// A run may have changed `cwd`: an index searched in the last minutes is
+    /// built again.
+    async fn refresh_after_run(&self, cwd: &str);
 }
 
 /// The queue of a thread. `talia-cmd-queue`.
@@ -1904,6 +1942,53 @@ pub trait TextGenerator: Send + Sync {
     /// The object the model answered with; whether it fits the schema is for
     /// the asker to check. The error is upstream's `TextGenerationError.detail`.
     async fn ask(&self, question: &TextQuestion) -> Result<serde_json::Value, String>;
+    /// As [`Self::ask`], by a model that may read the files and the history of
+    /// `question.cwd` and is given longer (`investigate`). `project` is the
+    /// folder the user's own relative paths resolve in. Only for drivers that
+    /// can be held to reading; the default is for those that cannot.
+    async fn investigate(
+        &self,
+        _question: &TextQuestion,
+        _project: &std::path::Path,
+    ) -> Result<serde_json::Value, String> {
+        Err("This agent cannot investigate a checkout read-only. Choose another review guide model, or source control writer model when none is set.".to_owned())
+    }
+}
+
+/// One review guide to be written from a checkout of the change.
+#[derive(Debug, Clone)]
+pub struct GuideQuestion {
+    pub project_id: String,
+    /// What [`ReviewGuideModel::chosen`] named.
+    pub selection: ModelSelection,
+    /// A checkout of the change.
+    pub cwd: PathBuf,
+    /// The project's folder.
+    pub project_cwd: PathBuf,
+    pub prompt: String,
+    /// The JSON schema of the answer.
+    pub schema: &'static str,
+}
+
+/// What the model answered with; whether it fits the schema is for the asker
+/// to check.
+#[derive(Debug, Clone)]
+pub struct GuideAnswer {
+    pub value: serde_json::Value,
+    /// Who answered, as an error about the answer names it: `Claude`, `Codex`.
+    pub by: &'static str,
+}
+
+/// The models that write review guides of pull requests (`generateReviewGuide`
+/// of `TextGeneration.ts`). `talia-launch`.
+#[async_trait]
+pub trait ReviewGuideModel: Send + Sync {
+    /// The model the settings name for the guides of this project
+    /// (`resolveReviewGuideModelSelection`).
+    async fn chosen(&self, project_id: &str) -> Result<ModelSelection, String>;
+    /// Asks that model, or the one standing in for it. The error is upstream's
+    /// `TextGenerationError.detail`. Dropping the future stops the model.
+    async fn write(&self, question: GuideQuestion) -> Result<GuideAnswer, String>;
 }
 
 /// Text generators set up in settings: model APIs that write texts and run no
@@ -1985,6 +2070,49 @@ pub struct SettleRun {
     pub written: BoxFuture<'static, bool>,
     /// Ends when the script did. The terminal of one that worked is closed.
     pub ended: BoxFuture<'static, ()>,
+}
+
+/// The canonical form of the address of a file a code host may ask a login for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HostMediaUrl {
+    pub fetch_url: String,
+    pub file_name: String,
+    /// The bytes at it never change.
+    pub immutable: bool,
+}
+
+/// One request for such a file.
+#[derive(Clone, Debug)]
+pub struct HostMediaRequest {
+    /// The `fetch_url`.
+    pub url: String,
+    /// The client's conditional and range headers.
+    pub headers: Vec<(String, String)>,
+    /// `owner/name` of the change request's repository, as the client said it.
+    pub repository: Option<String>,
+    /// The checkout, whose repository stands for an absent `repository`.
+    pub cwd: String,
+}
+
+/// What the host answered, after its redirects.
+pub struct HostMediaAnswer {
+    pub status: u16,
+    /// By lowercase name.
+    pub headers: BTreeMap<String, String>,
+    pub body: BoxStream<'static, std::io::Result<Vec<u8>>>,
+}
+
+/// Pictures and videos of pull requests that only a login gets
+/// (`sourceControlMedia`, `assets/sourceControlMediaResponse.ts`). Always
+/// `wants`: without it the client loads the address itself.
+/// `talia-pull-requests`.
+#[async_trait]
+pub trait HostMedia: Send + Sync {
+    /// `None` for an address no host here reads.
+    fn claim(&self, url: &str) -> Option<HostMediaUrl>;
+
+    /// `None` when the client is to load the address itself.
+    async fn fetch(&self, request: HostMediaRequest) -> Result<Option<HostMediaAnswer>, Cause>;
 }
 
 /// What automatic settlement asks about pull requests: the parts of
@@ -2608,6 +2736,10 @@ pub struct ForgeFailure {
 /// `talia-pull-requests`.
 #[async_trait]
 pub trait PullRequestCreation: Send + Sync {
+    /// A git action pushed: pull requests may have been opened or moved, so the
+    /// project's are read again, listings too (`refreshPushedPullRequests`).
+    async fn pushed(&self, _project: &str) {}
+
     /// Where `branch` is published (`resolveBranchHeadContext`).
     /// `remote_name` is read in place of the branch's configured remote.
     async fn published_head(

@@ -16,6 +16,7 @@ use talia_kernel::{
 use talia_model::*;
 use talia_provider::failure::{FailureInput, FailurePlace, known_message, provider_failure};
 use talia_provider::{AppContextNotes, SessionRuntime};
+use talia_rules::database_error_message;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
@@ -79,26 +80,37 @@ pub(crate) fn panicked(payload: &(dyn Any + Send)) -> Cause {
     cause(Panicked(text.unwrap_or_default()))
 }
 
-/// `userFacingDatabaseErrorMessage`. Which SQLite error it was does not reach
-/// this crate.
+/// `userFacingDatabaseErrorMessage`: what to do about a failed database
+/// request, by SQLite's result code where the error has one.
 fn database_message(error: &(dyn std::error::Error + 'static)) -> Option<&'static str> {
     let mut next = Some(error);
-    while let Some(error) = next {
-        if matches!(
-            error.downcast_ref(),
-            Some(
-                SinkError::Write { cause: Some(_), .. } | SinkError::Stream { cause: Some(_), .. }
-            )
-        ) || matches!(error.downcast_ref(), Some(ReadError::Failed { .. }))
-        {
-            return Some(
-                "The T3 Code server could not complete this database request. Retry once; if it \
-                 still fails, check the server logs for the database error.",
-            );
+    let mut database = false;
+    while let Some(mut error) = next {
+        // A cause is held in an `Arc`, which is an error of its own.
+        while let Some(shared) = error.downcast_ref::<Cause>() {
+            error = &**shared;
+        }
+        if let Some(sqlite) = error.downcast_ref::<rusqlite::ffi::Error>() {
+            return Some(database_error_message(Some(sqlite.extended_code)));
         }
         next = error.source();
+        match error.downcast_ref::<ReadError>() {
+            Some(ReadError::Failed { cause }) => {
+                database = true;
+                next = Some(&**cause);
+            }
+            _ => {
+                database |= matches!(
+                    error.downcast_ref(),
+                    Some(
+                        SinkError::Write { cause: Some(_), .. }
+                            | SinkError::Stream { cause: Some(_), .. }
+                    )
+                );
+            }
+        }
     }
-    None
+    database.then(|| database_error_message(None))
 }
 
 /// The failure row's text for an error of this server.
@@ -273,5 +285,37 @@ impl Job {
             run: self.origin.run.clone(),
             cause,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `rusqlite` behind a transparent error of its own, as the log's writes
+    /// report it.
+    #[derive(Debug, thiserror::Error)]
+    #[error(transparent)]
+    struct Wrapped(#[from] rusqlite::Error);
+
+    fn shown(cause_of_the_write: Cause) -> String {
+        let fault = Fault {
+            run: "run:1".try_into().expect("an id"),
+            cause: cause(SinkError::Write {
+                event_count: 1,
+                cause: Some(cause_of_the_write),
+            }),
+        };
+        server_failure(&fault).message.to_string()
+    }
+
+    #[test]
+    fn a_full_disk_says_what_to_do_about_it() {
+        // `SQLITE_FULL`, and an extended code of `SQLITE_IOERR`.
+        for (code, advice) in [(13, "(SQLITE_FULL)"), (3338, "(SQLITE_IOERR)")] {
+            let sqlite = rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(code), None);
+            assert!(shown(cause(Wrapped(sqlite))).contains(advice), "{advice}");
+        }
+        assert!(shown(cause("no code")).starts_with("The T3 Code server could not complete"));
     }
 }

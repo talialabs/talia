@@ -26,9 +26,11 @@ talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
 talia-model = { path = "../talia-model" }
 talia-prims = { path = "../talia-prims" }
+talia-provider = { path = "../talia-provider" }
 talia-rules = { path = "../talia-rules" }
 talia-shell = { path = "../talia-shell" }
 talia-web = { path = "../talia-web" }
+tempfile.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tokio-util = { workspace = true, features = ["rt"] }
@@ -39,7 +41,6 @@ url.workspace = true
 [dev-dependencies]
 anyhow.workspace = true
 futures-util.workspace = true
-tempfile.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 talia-kernel = { path = "../talia-kernel", features = ["testing"] }
 

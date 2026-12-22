@@ -17,7 +17,7 @@ use talia_kernel::{
     Cause, Env, EventSink, KeyedLocks, LegacyTranscripts, LifecycleNotices, Write, cause,
 };
 use talia_model::*;
-use talia_store::rusqlite::{Connection, Row, params};
+use talia_store::rusqlite::{self, Connection, ErrorCode, Row, params};
 use talia_store::{Store, WriteTx};
 
 use records::{MessageRow, PREFIX, THREAD_COLUMNS, ThreadRow, item_id};
@@ -74,6 +74,54 @@ pub enum Error {
     Id(#[from] talia_contracts::BlankStringError),
     #[error("talia-schema has no schema named {0}")]
     NoSchema(&'static str),
+}
+
+impl Error {
+    /// Whether one old row is to blame, so that the other threads can go on.
+    fn of_one_row(&self) -> bool {
+        match self {
+            Self::Record(_) | Self::Id(_) => true,
+            Self::Store(talia_store::Error::Sqlite(error)) => unreadable(error),
+            Self::Store(_) | Self::Sink(_) | Self::NoSchema(_) => false,
+        }
+    }
+}
+
+/// A value of a type that its column should not hold.
+fn unreadable(error: &rusqlite::Error) -> bool {
+    matches!(
+        error,
+        rusqlite::Error::InvalidColumnType(..)
+            | rusqlite::Error::FromSqlConversionFailure(..)
+            | rusqlite::Error::IntegralValueOutOfRange(..)
+            | rusqlite::Error::Utf8Error(..)
+    )
+}
+
+/// The old row of a thread, or why that row does not read.
+type ReadRow = Result<ThreadRow, rusqlite::Error>;
+
+fn thread_row(conn: &Connection, rowid: i64) -> Result<ReadRow, talia_store::Error> {
+    let sql = format!(
+        "SELECT {THREAD_COLUMNS} FROM projection_threads AS thread WHERE thread.rowid = ?1"
+    );
+    let mut statement = conn.prepare_cached(&sql)?;
+    match statement.query_row([rowid], ThreadRow::read) {
+        Ok(row) => Ok(Ok(row)),
+        // The statement is good, so a plain error is about what the row holds:
+        // JSON in the list of pull requests that SQLite cannot take.
+        Err(error)
+            if unreadable(&error) || error.sqlite_error_code() == Some(ErrorCode::Unknown) =>
+        {
+            Ok(Err(error))
+        }
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// An old thread that stays as it is. The next start tries it again.
+fn skipped(thread: &str, error: &dyn std::fmt::Display) {
+    tracing::warn!(thread, %error, "left out an old thread that does not read");
 }
 
 /// What one step converted.
@@ -279,27 +327,45 @@ impl LegacyImporter {
     pub async fn reconcile_shells(&self) -> Result<Converted, Error> {
         let now = self.now();
         let mut converted = self.repair(now).await?;
+        // `quote`: the id of a bad row need not be text.
         let sql = format!(
-            "SELECT {THREAD_COLUMNS} FROM projection_threads AS thread
+            "SELECT thread.rowid, quote(thread.thread_id) FROM projection_threads AS thread
              WHERE {UNSHELLED}
              ORDER BY thread.created_at ASC, thread.thread_id ASC"
         );
-        let threads = self
-            .store
-            .get()
-            .read(move |conn| rows(conn, &sql, [], ThreadRow::read))
-            .await?;
-        for row in threads {
-            converted.messages += self.shell(row, now).await?;
-            converted.threads += 1;
+        let threads = self.store.get().read(move |conn| {
+            rows(conn, &sql, [], |row| {
+                Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+            })
+        });
+        for (rowid, name) in threads.await? {
+            let shell = match self.row(rowid).await? {
+                Ok(row) => self.shell(row, now).await,
+                Err(error) => {
+                    skipped(&name, &error);
+                    continue;
+                }
+            };
+            match shell {
+                Ok(messages) => {
+                    converted.messages += messages;
+                    converted.threads += 1;
+                }
+                Err(error) if error.of_one_row() => skipped(&name, &error),
+                Err(error) => return Err(error),
+            }
         }
         Ok(converted)
     }
 
+    async fn row(&self, rowid: i64) -> Result<ReadRow, Error> {
+        let row = self.store.get().read(move |conn| thread_row(conn, rowid));
+        Ok(row.await?)
+    }
+
     async fn repair(&self, now: Timestamp) -> Result<Converted, Error> {
         // Read the marks in import order to keep the lookups near each other.
-        let sql = format!(
-            "SELECT {THREAD_COLUMNS}, projection.payload_json
+        let sql = "SELECT thread.rowid, quote(thread.thread_id), projection.payload_json
              FROM orchestration_v2_legacy_imports AS legacy_import NOT INDEXED
              CROSS JOIN orchestration_v2_projection_threads AS projection
                ON projection.thread_id = legacy_import.thread_id
@@ -314,17 +380,33 @@ impl LegacyImporter {
                 OR json_type(projection.payload_json, '$.pullRequests') IS NULL
                 OR json_type(projection.payload_json, '$.branchPullRequest') IS NULL
                 OR json_type(projection.payload_json, '$.activeOrderKey') IS NULL
-             ORDER BY thread.created_at ASC, thread.thread_id ASC"
-        );
+             ORDER BY thread.created_at ASC, thread.thread_id ASC";
         let stale = self.store.get().read(move |conn| {
-            rows(conn, &sql, [], |row| {
-                Ok((ThreadRow::read(row)?, row.get::<_, String>("payload_json")?))
+            rows(conn, sql, [], |row| {
+                Ok((
+                    row.get::<_, i64>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                ))
             })
         });
         let mut converted = Converted::default();
-        for (row, payload) in stale.await? {
-            let Some(thread) = records::repaired(&payload, &row, now)? else {
-                continue;
+        for (rowid, name, payload) in stale.await? {
+            let row = match self.row(rowid).await? {
+                Ok(row) => row,
+                Err(error) => {
+                    skipped(&name, &error);
+                    continue;
+                }
+            };
+            let thread = match records::repaired(&payload, &row, now) {
+                Ok(Some(thread)) => thread,
+                Ok(None) => continue,
+                Err(error) if error.of_one_row() => {
+                    skipped(&name, &error);
+                    continue;
+                }
+                Err(error) => return Err(error),
             };
             let id = format!(
                 "{PREFIX}:thread:{}:metadata-repair:{}",

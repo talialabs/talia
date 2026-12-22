@@ -15,6 +15,8 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use tokio::process::{Child, Command};
 use tokio_util::sync::CancellationToken;
 
+use crate::git_text;
+
 const FORCE_KILL_AFTER: Duration = Duration::from_secs(1);
 const KILL_POLL: Duration = Duration::from_millis(10);
 
@@ -143,21 +145,14 @@ struct Collected {
     invalid_utf8: bool,
 }
 
-/// Decodes as Node does, dropping a character the byte cap cut in half.
-fn decode(bytes: Vec<u8>, truncated: bool) -> (String, bool) {
-    match String::from_utf8(bytes) {
-        Ok(text) => (text, false),
-        Err(error) => {
-            let cut = error.utf8_error();
-            let bytes = error.into_bytes();
-            if truncated && cut.error_len().is_none() {
-                let kept = &bytes[..cut.valid_up_to()];
-                (String::from_utf8_lossy(kept).into_owned(), false)
-            } else {
-                (String::from_utf8_lossy(&bytes).into_owned(), true)
-            }
-        }
-    }
+/// The text of the output, and whether any of it was not UTF-8. A character the
+/// byte cap cut in half does not count.
+fn decode(bytes: &[u8], truncated: bool) -> (String, bool) {
+    let invalid = match std::str::from_utf8(bytes) {
+        Ok(_) => false,
+        Err(error) => !truncated || error.error_len().is_some(),
+    };
+    (git_text::decode(bytes, truncated), invalid)
 }
 
 async fn collect(
@@ -203,7 +198,7 @@ async fn collect(
             }
         }
     }
-    let (mut text, invalid_utf8) = decode(kept, truncated);
+    let (mut text, invalid_utf8) = decode(&kept, truncated);
     if truncated {
         text.push_str(marker);
     }

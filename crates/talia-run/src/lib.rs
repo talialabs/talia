@@ -34,7 +34,6 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
 use executor::Executor;
-use hub::Hub;
 use ingest::Ingestor;
 use job::Services;
 
@@ -54,10 +53,8 @@ impl Feature for RunFeature {
             reads: app.needs::<dyn Reads>(),
             dispatcher: app.needs::<dyn Dispatcher>(),
             env: app.needs::<Env>(),
-            hub: Hub {
-                snapshots: app.wants::<dyn ProviderSnapshots>(),
-                resets: app.wants::<dyn HubResets>(),
-            },
+            snapshots: app.wants::<dyn ProviderSnapshots>(),
+            hub_resets: app.wants::<dyn HubResets>(),
         });
         app.provides::<dyn SessionEventStore>(Arc::clone(&ingestor) as Arc<dyn SessionEventStore>);
         let services = Arc::new(Services {

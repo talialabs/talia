@@ -28,10 +28,10 @@ use serde_json::Value;
 use talia_acp_registry::fetch::Https;
 use talia_app::{ConfigParts, EnvironmentCapabilities, Feature, Phase, Registry, ServerOptions};
 use talia_claude::ClaudeModels;
-use talia_contracts::{DateTimeUtc, ProviderInstanceId};
+use talia_contracts::{DateTimeUtc, ProviderInstanceId, RuntimeMode};
 use talia_kernel::{
-    DriverList, Env, InstanceUsage, ProviderSnapshot, ProviderSnapshots, RateLimitReports,
-    Sessions, SettingsReader, UsageReading,
+    DriverList, Env, InstanceModes, InstanceUsage, ProviderSnapshot, ProviderSnapshots,
+    RateLimitReports, Sessions, SettingsReader, UsageReading,
 };
 use talia_maintenance::Maintenance;
 use talia_provider::{AdapterCatalog, McpSessions};
@@ -57,6 +57,19 @@ fn decode<T: DeserializeOwned>(value: Value) -> Option<T> {
 
 fn decoded(list: Vec<Value>) -> Vec<ProviderSnapshot> {
     list.into_iter().filter_map(decode).collect()
+}
+
+/// A thread in a mode its instance does not offer runs in the asking one.
+#[async_trait]
+impl InstanceModes for Snapshots {
+    async fn supported_runtime_modes(&self, instance: &ProviderInstanceId) -> Vec<RuntimeMode> {
+        let found = self.current().into_iter();
+        let mut found = found.filter(|snapshot| snapshot.instance_id == *instance);
+        let modes = found
+            .next()
+            .and_then(|snapshot| snapshot.supported_runtime_modes);
+        modes.flatten().map_or_else(Vec::new, |modes| modes.0)
+    }
 }
 
 #[async_trait]
@@ -96,6 +109,10 @@ impl ProviderSnapshots for Snapshots {
 
     async fn account_changed(&self, instance: &ProviderInstanceId) {
         (self.0)().account_changed(instance.as_str()).await;
+    }
+
+    async fn refresh_usage(&self, instance: &ProviderInstanceId) {
+        (self.0)().refresh_limits(Some(instance.as_str())).await;
     }
 
     fn restate(&self, instance: &ProviderInstanceId) {
@@ -188,6 +205,7 @@ impl Feature for ProvidersFeature {
             }))
         });
         app.provides::<dyn ProviderSnapshots>(Arc::new(Snapshots(Arc::clone(&providers))));
+        app.provides::<dyn InstanceModes>(Arc::new(Snapshots(Arc::clone(&providers))));
         app.provides::<dyn RateLimitReports>(Arc::new(Reports(Arc::clone(&providers))));
         app.unary(REFRESH, Refresh(Arc::clone(&providers)));
         let sessions = app.wants::<dyn Sessions>();

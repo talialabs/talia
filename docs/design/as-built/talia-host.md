@@ -11,8 +11,9 @@ The environment and home are handed in (`Machine`), so tests use a temporary one
   no agent is run.
 - `server.getProcessDiagnostics`: the processes below the server, read from `/proc`
   when asked and named as upstream's monitor names them (never by command line).
-- `server.getHostResources`: CPU since the last asking, memory, and the disk the
-  state is on.
+- `server.getHostResources`: CPU since the last asking, memory, the free room of
+  the disk with the server's files, and the local volumes (`mounts.rs`, checked
+  against upstream's parser by `tests/upstream/make-mounts.mjs`).
 - `server.getDatabaseStorage` and `server.reclaimDatabaseSpace`, with the
   `databaseStorage` capability. The app only speaks up for a database that cannot
   shrink by itself: talia's can, one that `talia import` brought may not. Upstream
@@ -37,6 +38,14 @@ The environment and home are handed in (`Machine`), so tests use a temporary one
   checksums, a restart, a rollback and a version of talia's own, where the app
   sends a T3 one; `scripts/install` updates talia. No desktop app, so no commit.
 - `HostMachine`: how loaded the computer is, for `t3_environment_read`.
+- Keep awake (`keep_awake.rs`, upstream's `KeepAwake.ts` with its query): while a
+  run goes, background work is pending or a watched pull request's checks run, and
+  the setting is on, a `systemd-inhibit` (macOS `caffeinate`, WSL a PowerShell)
+  holds sleep off, and for a minute after. It runs in a group of its own, which is
+  ended on release; if the server dies it ends by itself within 5 s. A machine
+  without an inhibitor is asked ever less often, up to every 10 minutes. Tests and
+  walks have a scripted `systemd-inhibit`; no real one was run for talia, and
+  macOS and WSL are not tried. Windows is not built: talia does not run there.
 
 ## Missing
 
@@ -45,7 +54,6 @@ The environment and home are handed in (`Machine`), so tests use a temporary one
 - Trace records hold one span for each call and no log lines, so the page's
   warnings and errors stay empty; upstream also traces what happens inside a call.
 - Linux only: elsewhere process diagnostics say so and host resources fail.
-- Only one disk is named.
 
 - Icons of servers with an address: upstream fetches them from the network.
 - A broken JSON file names no server; upstream's parser takes what it can read of one.

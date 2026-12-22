@@ -46,6 +46,8 @@ struct State {
     /// Of the items, by thread and id.
     places: HashMap<(String, String), u64>,
     log: Vec<Value>,
+    /// The instances whose usage limits were asked to be read again.
+    usage_reads: Vec<String>,
     calls: HashMap<&'static str, usize>,
     fail_writes: usize,
     /// What the hub behind the instance says, if there is one.
@@ -134,6 +136,10 @@ impl World {
 
     pub fn log(&self, entry: Value) {
         self.state().log.push(entry);
+    }
+
+    pub fn usage_reads(&self) -> Vec<String> {
+        self.state().usage_reads.clone()
     }
 
     pub fn take_log(&self) -> Vec<Value> {
@@ -578,6 +584,30 @@ impl CheckpointScopes for World {
 }
 
 #[async_trait]
+impl ProviderSnapshots for World {
+    fn current(&self) -> Vec<ProviderSnapshot> {
+        let mut auth = json!({ "status": "authenticated" });
+        if self.state().hub.is_some() {
+            auth["endpoint"] = json!("https://hub.example");
+        }
+        let snapshot = json!({
+            "instanceId": "claudeAgent", "driver": "claudeAgent", "enabled": true,
+            "installed": true, "version": null, "status": "ready", "auth": auth,
+            "checkedAt": "1970-01-01T00:00:00.000Z", "models": [], "slashCommands": [], "skills": [],
+        });
+        vec![serde_json::from_value(snapshot).unwrap()]
+    }
+
+    async fn refresh(&self, _instance: &ProviderInstanceId) -> Vec<ProviderSnapshot> {
+        ProviderSnapshots::current(self)
+    }
+
+    async fn refresh_usage(&self, instance: &ProviderInstanceId) {
+        self.state().usage_reads.push(instance.to_string());
+    }
+}
+
+#[async_trait]
 impl Sessions for World {
     async fn open(&self, _: OpenSession) -> Result<Arc<dyn SessionRuntime>, SessionError> {
         panic!("the session is open")
@@ -771,26 +801,6 @@ impl MediaSizes for World {
         let path = "/tmp/talia-run-picture/one.png";
         let size = json!({ path: { "width": 640, "height": 480 } });
         { markdown.contains(path) }.then(|| serde_json::from_value(size).unwrap())
-    }
-}
-
-#[async_trait]
-impl ProviderSnapshots for World {
-    fn current(&self) -> Vec<ProviderSnapshot> {
-        let behind_hub = self.state().hub.is_some();
-        let mut auth = json!({ "status": "authenticated" });
-        if behind_hub {
-            auth["endpoint"] = json!("https://hub.example");
-        }
-        let snapshot = json!({
-            "instanceId": "claudeAgent", "driver": "claudeAgent", "enabled": true,
-            "installed": true, "version": null, "status": "ready", "auth": auth,
-            "checkedAt": "1970-01-01T00:00:00.000Z", "models": [], "slashCommands": [], "skills": [],
-        });
-        vec![serde_json::from_value(snapshot).unwrap()]
-    }
-    async fn refresh(&self, _: &ProviderInstanceId) -> Vec<ProviderSnapshot> {
-        ProviderSnapshots::current(self)
     }
 }
 

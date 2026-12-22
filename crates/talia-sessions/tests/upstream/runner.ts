@@ -111,6 +111,7 @@ export const record = (input: any) =>
                   providerSessionId: step.session,
                   modelSelection,
                   runtimePolicy,
+                  ...(step.driver === undefined ? {} : { expectedDriver: step.driver }),
                 })
                 .pipe(Effect.tap((opened) => Effect.sync(() => runtimes.set(step.session, opened)))),
             );

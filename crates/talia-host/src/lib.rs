@@ -1,7 +1,9 @@
 //! What the app asks about the machine the server runs on.
 
 mod agent_mcp;
+mod keep_awake;
 mod load;
+mod mounts;
 mod processes;
 mod resources;
 mod storage;
@@ -13,8 +15,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use serde_json::json;
-use talia_app::{EnvironmentCapabilities, Feature, Registry, RpcError, RpcRequest, ServerOptions};
-use talia_kernel::{Env, HostMachine, SettingsReader};
+use talia_app::{
+    EnvironmentCapabilities, Feature, Phase, Registry, RpcError, RpcRequest, ServerOptions,
+};
+use talia_kernel::{Env, EventSink, HostMachine, SettingsReader};
 use talia_store::Store;
 
 /// The environment and home of the server's process, handed in so that tests
@@ -59,6 +63,33 @@ impl Default for HostFeature {
 
 fn lost(error: tokio::task::JoinError) -> RpcError {
     RpcError::Die(error.to_string())
+}
+
+impl HostFeature {
+    /// The machine does not sleep while agents work.
+    fn keep_awake(&self, app: &mut Registry) {
+        let Some(inhibitor) = keep_awake::Inhibitor::here() else {
+            return;
+        };
+        let (settings, env) = (app.needs::<dyn SettingsReader>(), app.needs::<Env>());
+        let (store, sink) = (app.needs::<Store>(), app.wants::<dyn EventSink>());
+        let path = self.0.env.get(OsStr::new("PATH")).cloned();
+        app.on_start(Phase::Background, move |stop| {
+            // Without events there is no work to stay awake for.
+            if let Some(sink) = sink.get() {
+                let keeper = keep_awake::Keeper {
+                    inhibitor: inhibitor.clone(),
+                    settings: Arc::clone(settings.get()),
+                    store: Store::clone(store.get()),
+                    sink: Arc::clone(sink),
+                    env: Env::clone(env.get()),
+                    path: path.clone(),
+                };
+                tokio::spawn(keeper.run(stop));
+            }
+            std::future::ready(Ok(()))
+        });
+    }
 }
 
 impl Feature for HostFeature {
@@ -107,7 +138,7 @@ impl Feature for HostFeature {
             let server = server.clone();
             async move {
                 let now = env.get().clock.now_millis();
-                tokio::task::spawn_blocking(move || resources.read(now, &server.get().state_dir))
+                tokio::task::spawn_blocking(move || resources.read(now, &server.get().base_dir))
                     .await
                     .map_err(lost)?
             }
@@ -136,5 +167,6 @@ impl Feature for HostFeature {
             async move { storage.reclaim().await }
         });
         unbuilt::register(app);
+        self.keep_awake(app);
     }
 }
