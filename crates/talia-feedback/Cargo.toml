@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 async-trait.workspace = true
+regress.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
@@ -22,6 +23,7 @@ talia-contracts-rpc = { path = "../talia-contracts-rpc" }
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
 talia-model = { path = "../talia-model" }
+talia-prims = { path = "../talia-prims" }
 talia-rules = { path = "../talia-rules" }
 talia-store = { path = "../talia-store" }
 

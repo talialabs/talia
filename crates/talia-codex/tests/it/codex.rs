@@ -162,6 +162,9 @@ pub fn factory_beside(
         mcp: Default::default(),
         continuations: Default::default(),
         rate_limits: None,
+        settings: None,
+        reads: None,
+        settings_writer: None,
         imported,
         spawn: Arc::new(move |_| Ok(waiting.lock().unwrap().next().expect("one start less"))),
     });

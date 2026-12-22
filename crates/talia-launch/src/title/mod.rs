@@ -17,7 +17,6 @@ use async_trait::async_trait;
 use regex::Regex;
 use serde_json::{Value, json};
 use talia_app::{Need, Registry, ServerOptions, Want};
-use talia_claude::ClaudeModels;
 use talia_contracts::{
     OrchestrationV2Actor, OrchestrationV2AppThreadForkedFrom,
     OrchestrationV2ConversationMessageRole, OrchestrationV2CreationSource,
@@ -36,7 +35,7 @@ use tokio_util::sync::CancellationToken;
 pub use claude::ClaudeTitles;
 pub use prompt::ForkSource;
 use prompt::PromptInput;
-pub(crate) use writers::{Writers, invalid};
+pub(crate) use writers::{Health, Writers, invalid};
 
 /// Bounds all attempts at a first title: runners otherwise wait minutes each.
 const INITIAL_TIMEOUT: Duration = Duration::from_secs(45);
@@ -460,7 +459,7 @@ struct Handler {
     folders: Want<dyn ProjectFolders>,
     shells: Want<dyn ProjectShells>,
     drivers: Need<DriverList>,
-    models: Want<ClaudeModels>,
+    health: Health,
     titles: OnceLock<Titles>,
 }
 
@@ -476,12 +475,8 @@ impl Handler {
             folders: Arc::clone(self.folders.get()?),
             shells: self.shells.get().map(Arc::clone),
         };
-        let generator = Writers::of_this_server(
-            self.options.get(),
-            self.env.get(),
-            self.drivers.get(),
-            self.models.get(),
-        );
+        let (options, env) = (self.options.get(), self.env.get());
+        let generator = Writers::of_this_server(options, env, self.drivers.get(), &self.health);
         Some(self.titles.get_or_init(|| Titles {
             services,
             generator: Arc::new(generator),
@@ -524,11 +519,11 @@ pub(crate) fn register(app: &mut Registry) {
         dispatcher: app.needs(),
         env: app.needs(),
         options: app.needs(),
-        models: app.wants(),
         settings: app.wants(),
         folders: app.wants(),
         shells: app.wants(),
         drivers: app.needs(),
+        health: Health::of(app),
         titles: OnceLock::new(),
     };
     app.effect("thread-title.generate", Arc::new(handler));

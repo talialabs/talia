@@ -238,7 +238,40 @@ impl ShimLaunchers {
     }
 
     fn targets(&self) -> PathBuf {
-        self.state_dir.join("device").join("targets")
+        targets_of(&self.state_dir)
+    }
+}
+
+fn targets_of(state_dir: &Path) -> PathBuf {
+    state_dir.join("device").join("targets")
+}
+
+/// Removes every launcher of a server that is starting: sessions live in
+/// memory, so each one there is belongs to a previous run.
+pub(crate) fn clear_launchers(state_dir: &Path) {
+    remove_targets(&targets_of(state_dir), &HashSet::new());
+}
+
+/// Removes what `targets` holds but for the `live` sessions. Links are removed,
+/// never followed, `targets` itself included.
+fn remove_targets(targets: &Path, live: &HashSet<String>) {
+    if !std::fs::symlink_metadata(targets).is_ok_and(|meta| meta.is_dir()) {
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(targets) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if live.contains(&*entry.file_name().to_string_lossy()) {
+            continue;
+        }
+        let removed = match entry.file_type() {
+            Ok(kind) if kind.is_dir() => std::fs::remove_dir_all(entry.path()),
+            _ => std::fs::remove_file(entry.path()),
+        };
+        if let Err(error) = removed {
+            tracing::debug!(%error, "could not remove an old agent-device launcher");
+        }
     }
 }
 
@@ -302,21 +335,7 @@ impl Launchers for ShimLaunchers {
     /// Removes the folders of sessions that are over; a link is removed, not
     /// followed.
     async fn prune(&self, live: &HashSet<String>) {
-        let Ok(entries) = std::fs::read_dir(self.targets()) else {
-            return;
-        };
-        for entry in entries.flatten() {
-            if live.contains(&*entry.file_name().to_string_lossy()) {
-                continue;
-            }
-            let removed = match entry.file_type() {
-                Ok(kind) if kind.is_dir() => std::fs::remove_dir_all(entry.path()),
-                _ => std::fs::remove_file(entry.path()),
-            };
-            if let Err(error) = removed {
-                tracing::debug!(%error, "could not remove an old agent-device launcher");
-            }
-        }
+        remove_targets(&self.targets(), live);
     }
 
     /// Best effort: an unreachable host fails fast in the launcher's connection
@@ -375,6 +394,27 @@ mod tests {
             base_dir: base.to_owned(),
             state_dir: base.join("userdata"),
         })
+    }
+
+    #[test]
+    fn a_start_removes_the_launchers_and_follows_no_link() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let device = dir.path().join("device");
+        let targets = device.join("targets");
+        let outside = dir.path().join("outside");
+        fs::create_dir_all(targets.join("t3-old"))?;
+        fs::create_dir_all(&outside)?;
+        fs::write(outside.join("kept"), "")?;
+        fs::write(device.join("kept"), "")?;
+        std::os::unix::fs::symlink(&outside, targets.join("t3-link"))?;
+        clear_launchers(dir.path());
+        assert_eq!(fs::read_dir(&targets)?.count(), 0);
+        assert!(outside.join("kept").exists() && device.join("kept").exists());
+        fs::remove_dir(&targets)?;
+        std::os::unix::fs::symlink(&outside, &targets)?;
+        clear_launchers(dir.path());
+        assert!(outside.join("kept").exists());
+        Ok(())
     }
 
     #[tokio::test]

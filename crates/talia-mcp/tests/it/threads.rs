@@ -310,6 +310,7 @@ impl Feature for Stack {
         }));
         CmdDelegation.register(app);
         talia_cmd_control::CmdControl.register(app);
+        talia_feedback::FeedbackFeature.register(app);
         talia_themes::ThemesFeature.register(app);
         talia_search::SearchFeature.register(app);
         // Who reads the members of a thread group.
@@ -666,7 +667,7 @@ async fn a_send_to_a_thread_whose_workspace_cannot_come_back_is_refused() {
 fn each_side_its_own(value: Value) -> Value {
     static GROUP: LazyLock<Regex> = LazyLock::new(|| {
         // A UUID, or what the test's source of random ids writes in its place.
-        Regex::new(r"^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|v4-\d+)$")
+        Regex::new(r"^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|v[47]-\d+)$")
             .unwrap()
     });
     static TIME: LazyLock<Regex> =
@@ -722,6 +723,13 @@ fn said(answer: &Value) -> Value {
 async fn force_stop_answers_as_upstreams_does() {
     replay("wire/force-stop.json", json!({})).await;
     replay("wire/force-stop-agent.json", json!({})).await;
+}
+
+#[tokio::test]
+async fn feedback_is_answered_as_upstream_answers_it() {
+    let auto = json!({ "agentFeedback": { "mode": "auto" } });
+    replay("wire/feedback-tools.json", auto).await;
+    replay("wire/feedback-on-request.json", json!({})).await;
 }
 
 #[tokio::test]

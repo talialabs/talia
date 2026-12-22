@@ -8,13 +8,12 @@ use std::sync::{Arc, OnceLock};
 use async_trait::async_trait;
 use serde_json::Value;
 use talia_app::{Need, Registry, ServerOptions, Want};
-use talia_claude::ClaudeModels;
 use talia_kernel::{
     DriverList, Env, ModelQuestion, SettingsReader, SourceControlModel, TextGenerator,
     TextQuestion, TranscriptCleanup,
 };
 
-use crate::title::{TitleError, Writers, invalid, writer};
+use crate::title::{Health, TitleError, Writers, invalid, writer};
 
 /// `TranscriptionPostProcessingOutput`.
 const CLEANED: &str = r#"{"type":"object","properties":{"transcription":{"type":"string"}},"required":["transcription"],"additionalProperties":false}"#;
@@ -28,7 +27,7 @@ struct Texts {
     options: Need<ServerOptions>,
     env: Need<Env>,
     drivers: Need<DriverList>,
-    models: Want<ClaudeModels>,
+    health: Health,
     writers: OnceLock<Writers>,
 }
 
@@ -44,12 +43,8 @@ impl Texts {
         let all =
             serde_json::to_value(&*settings).map_err(|error| TitleError(error.to_string()))?;
         let writers = self.writers.get_or_init(|| {
-            Writers::of_this_server(
-                self.options.get(),
-                self.env.get(),
-                self.drivers.get(),
-                self.models.get(),
-            )
+            let (options, env) = (self.options.get(), self.env.get());
+            Writers::of_this_server(options, env, self.drivers.get(), &self.health)
         });
         let writes = |driver: &str| writers.writes(driver);
         let writer = writer::choose(&settings, &all, project, Some(own), &writes)?;
@@ -115,7 +110,7 @@ pub(crate) fn register(app: &mut Registry) {
         options: app.needs(),
         env: app.needs(),
         drivers: app.needs(),
-        models: app.wants(),
+        health: crate::title::Health::of(app),
         writers: OnceLock::new(),
     };
     let texts = Arc::new(texts);

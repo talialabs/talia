@@ -26,7 +26,7 @@ The claims of uploads are `talia_web::claims`, shared with the intake of later c
 - `launch.json` has no worktree in it. Worktrees are proven through the whole server, against recordings of upstream's (`talia-server/tests/it/launches.rs`): new and existing worktrees, failures, cancels, setup scripts, branch names. A cancel while the model still looks for a name is not tested.
 - Scratch and managed folders; refusing a launch into a project that is still cloning.
 - Text extraction from uploaded documents; redaction of secrets in a preparation's failure message.
-- Titles from any provider but Claude: a thread set to another one gets `claudeAgent`'s small model, and none without an enabled Claude. No fallback for a Claude that is not installed, signed out or out of usage, no custom `textGenerators`, and no looking up of linked pull requests and issues for a title.
+- An instance whose last check found it not installed or signed out is replaced by another one that can write (`stand_in`, as `TextGeneration.ts`); one whose usage is used up is not, nor a model that writes no texts. No custom `textGenerators`, and no looking up of linked pull requests and issues for a title.
 - The answer's projection is built here from `Reads` (no port offers the client's form). Only command output is left out of it; upstream also shortens agent items, which shows only on a retry after the agent has worked.
 
 ## Surprises

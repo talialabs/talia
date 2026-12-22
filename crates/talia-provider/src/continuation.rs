@@ -9,11 +9,21 @@ use talia_contracts::OrchestrationV2Notification;
 use talia_model::{ProviderDriverKind, ProviderThreadId, ThreadId};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
+/// How the agent hears of what it is woken for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ContinuationDelivery {
+    /// It holds the news itself; the message is not sent to it.
+    Buffered,
+    /// The text of the message says it.
+    MessageText,
+}
+
 /// The agent goes on without a prompt, and its adapter holds what it says until
 /// a turn takes it. The turn is of a run whose message was created by the agent
 /// and comes from the provider.
 #[derive(Clone)]
 pub struct ContinuationRequest {
+    pub delivery: ContinuationDelivery,
     pub thread_id: ThreadId,
     pub provider_thread_id: ProviderThreadId,
     pub driver: ProviderDriverKind,

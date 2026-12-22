@@ -18,6 +18,7 @@ use talia_kernel::ProviderStatus;
 use talia_prims::{Clock, clock};
 use tokio::sync::watch;
 
+use crate::accounts::Record;
 use crate::agents::Shared;
 use crate::configuration::{self, auth_methods};
 use crate::launch;
@@ -52,9 +53,36 @@ pub struct Cache {
     looked: Option<Inspection>,
     /// The agent is another than the one that was last asked.
     runtime_changed: bool,
+    /// A person signed in here, and nothing has said otherwise since.
+    signed_in: bool,
+    /// Whose credentials the agent uses.
+    agent_key: Option<String>,
 }
 
 impl Cache {
+    pub(crate) fn of(agent_key: String, signed_in: bool) -> Self {
+        Self {
+            signed_in,
+            agent_key: Some(agent_key),
+            ..Self::default()
+        }
+    }
+
+    pub(crate) fn agent_key(&self) -> Option<&str> {
+        self.agent_key.as_deref()
+    }
+
+    /// What was found before says nothing of the account now.
+    pub(crate) fn account_changed(&mut self, signed_in: bool) {
+        self.signed_in = signed_in;
+        self.found = None;
+        if !signed_in {
+            self.live = None;
+            self.commands = None;
+            self.shown = Vec::new();
+        }
+    }
+
     /// Whether this is news.
     pub fn heard_session(&mut self, live: Live) -> bool {
         let news = self.live.as_ref() != Some(&live);
@@ -95,6 +123,8 @@ impl Cache {
 }
 
 pub struct Status {
+    /// Where a sign-in of this instance is kept.
+    pub record: Record,
     pub id: String,
     pub instance: Arc<Instance>,
     /// Where the test session is opened: the server's own folder.
@@ -233,7 +263,24 @@ impl Status {
         if self.instance.enabled && inspection.is_ready() {
             self.lay_over(&mut shown);
         }
+        self.show_sign_in(&mut shown);
         shown
+    }
+
+    /// An agent says nothing of being signed in, so what a person did here does
+    /// (`withLiveRuntimeState`).
+    fn show_sign_in(&self, shown: &mut Value) {
+        let mut cache = self.cache();
+        match shown["auth"]["status"].as_str() {
+            Some("unauthenticated") if cache.signed_in => {
+                cache.signed_in = false;
+                self.record.keep(false);
+            }
+            Some("unknown") if cache.signed_in && shown["installed"] == true => {
+                shown["auth"]["status"] = json!("authenticated");
+            }
+            _ => {}
+        }
     }
 
     /// Adds what running sessions said to an entry.
@@ -352,7 +399,7 @@ impl Status {
         let answer = runtime
             .request("session/new", params)
             .await
-            .map_err(|error| failure(&error, methods))?;
+            .map_err(|error| failure(&error, methods.clone()))?;
 
         let models = &answer["models"];
         let initial = has_catalog(configuration::options(&answer), models);
@@ -407,6 +454,7 @@ impl Status {
             can_delete: can("delete"),
             can_logout: !capabilities["auth"]["logout"].is_null(),
             configurable_providers: !capabilities["providers"].is_null(),
+            can_sign_in: !methods.is_empty(),
         })
     }
 

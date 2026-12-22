@@ -17,6 +17,8 @@ pub(crate) struct Approval<'a> {
     pub kind: &'static str,
     pub prompt: Option<String>,
     pub reason: Option<&'a str>,
+    /// Fields that only some cards have, or `null`.
+    pub more: Value,
 }
 
 type Card = Result<(RuntimeRequestId, Step), AdapterError>;
@@ -69,6 +71,11 @@ impl Events {
         Some(turn.input.runtime_policy.runtime_mode)
     }
 
+    pub fn project_of(&self, turn: &str) -> Option<ProjectId> {
+        let turn = self.turns.get(turn)?;
+        Some(turn.input.app_thread.project_id.clone())
+    }
+
     /// Full access, and nothing that narrows it.
     pub fn has_full_access(&self, turn: &str) -> bool {
         self.turns.get(turn).is_some_and(|turn| {
@@ -96,6 +103,9 @@ impl Events {
         if let Some(reason) = ask.reason.map(js::trim).filter(|it| !it.is_empty()) {
             fields["reason"] = json!(reason);
         }
+        if let (Some(fields), Value::Object(more)) = (fields.as_object_mut(), ask.more) {
+            fields.extend(more);
+        }
         let parent = derive::node_from_provider_item(&driver(), ask.item);
         let kinds = ("approval_request", ask.kind);
         self.card(
@@ -116,14 +126,47 @@ impl Events {
         questions: &[Value],
         now: Timestamp,
     ) -> Card {
-        let questions: Vec<Value> = questions
-            .iter()
-            .enumerate()
-            .map(|(index, it)| question(it, index))
-            .collect();
+        let questions = { questions.iter().enumerate() }.map(|(index, it)| question(it, index));
+        let questions: Vec<Value> = questions.collect();
         let fields = json!({ "type": "user_input_request", "questions": questions });
         let kinds = ("user_input_request", "user_input");
         self.card(turn, (item, item, item), kinds, None, fields, now)
+    }
+
+    /// A message with questions, which Codex does not wait for: the answer goes
+    /// to it as a message of its own.
+    pub(super) fn ask_in_message(
+        &mut self,
+        turn: &str,
+        item: &Value,
+        now: Timestamp,
+        step: &mut Step,
+    ) {
+        let id = item["id"].as_str().unwrap_or_default();
+        let asked = item["questions"].as_array().into_iter().flatten();
+        let questions = asked.enumerate().map(|(index, asked)| {
+            let options = asked["options"].as_array().into_iter().flatten();
+            let options = options.map(|label| json!({ "label": label, "description": "" }));
+            let options = options.collect::<Vec<_>>();
+            let asked = json!({
+                "id": index.to_string(),
+                "header": "Question",
+                "question": asked["title"],
+                "options": options,
+            });
+            question(&asked, index)
+        });
+        let fields = json!({
+            "type": "user_input_request",
+            "questions": questions.collect::<Vec<_>>(),
+            "responseMode": "message",
+        });
+        let kinds = ("user_input_request", "user_input");
+        let request = format!("async:{id}");
+        match self.card(turn, (id, &request, id), kinds, None, fields, now) {
+            Ok((_, card)) => step.events.extend(card.events),
+            Err(error) => tracing::warn!(%error, "dropped the questions of a message"),
+        }
     }
 
     /// The node, the row and the request of a card. A question's have the ids
@@ -138,9 +181,22 @@ impl Events {
         now: Timestamp,
     ) -> Card {
         let uuid = self.uuids.v4();
-        let turn = self
-            .active(turn)
-            .ok_or_else(|| protocol("The Codex turn ended"))?;
+        let by_message = fields["responseMode"] == "message";
+        // What a subagent wants to do is asked in the thread the person works
+        // in, whose turn may be over.
+        let (root, subagent) = match approval_of {
+            Some(_) => self.root_of(turn),
+            None => (turn.to_owned(), None),
+        };
+        // Questions in a message can come from a turn whose commands go on.
+        let turn = match by_message || subagent.is_some() {
+            true => { self.turns.get_mut(&root) }
+                .filter(|turn| turn.phase != Phase::Over)
+                .or(self.ended.get_mut(&root)),
+            false => self.active(&root),
+        };
+        let turn = turn.ok_or_else(|| protocol("The Codex turn ended"))?;
+        let approval_of = subagent.or(approval_of);
         let Some(session) = turn.input.provider_thread.provider_session_id.clone() else {
             return Err(protocol(format!(
                 "Provider thread {} is missing a provider session id.",
@@ -203,6 +259,10 @@ impl Events {
             row.extend(fields);
         }
         step.item(row);
+        let capability = match by_message {
+            true => json!({ "type": "message" }),
+            false => json!({ "type": "live", "providerSessionId": session }),
+        };
         let request = record(json!({
             "id": id,
             "nodeId": node_id,
@@ -210,7 +270,7 @@ impl Events {
             "nativeRequestRef": { "driver": DRIVER, "nativeId": request, "strength": "strong" },
             "kind": kind,
             "status": "pending",
-            "responseCapability": { "type": "live", "providerSessionId": session },
+            "responseCapability": capability,
             "createdAt": now,
             "resolvedAt": null,
         }))

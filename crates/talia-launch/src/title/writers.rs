@@ -5,15 +5,38 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use serde_json::Value;
-use talia_app::ServerOptions;
+use talia_app::{Registry, ServerOptions, Want};
 use talia_claude::ClaudeModels;
-use talia_kernel::{DriverList, Env, TextGenerator, TextQuestion};
+use talia_kernel::{
+    DriverList, Env, ProviderSnapshots, SettingsReader, TextGenerator, TextQuestion,
+};
 
+use super::writer::stand_in;
 use super::{ClaudeTitles, TitleError, claude};
 
 pub(crate) struct Writers {
     claude: ClaudeTitles,
     others: Vec<Arc<dyn TextGenerator>>,
+    health: Health,
+}
+
+/// What the writers ask the server for: whether an instance can write now, and
+/// the models Claude is asked with.
+#[derive(Clone)]
+pub(crate) struct Health {
+    pub settings: Want<dyn SettingsReader>,
+    pub providers: Want<dyn ProviderSnapshots>,
+    pub models: Want<ClaudeModels>,
+}
+
+impl Health {
+    pub fn of(app: &mut Registry) -> Self {
+        Self {
+            settings: app.wants(),
+            providers: app.wants(),
+            models: app.wants(),
+        }
+    }
 }
 
 impl Writers {
@@ -21,11 +44,11 @@ impl Writers {
         options: &ServerOptions,
         env: &Env,
         drivers: &DriverList,
-        models: Option<&Arc<ClaudeModels>>,
+        health: &Health,
     ) -> Self {
         let others = drivers.0.iter();
         let mut claude = claude::of_this_server(options, env);
-        if let Some(models) = models {
+        if let Some(models) = health.models.get() {
             claude = claude.with_models(Arc::clone(models));
         }
         Self {
@@ -33,7 +56,21 @@ impl Writers {
             others: others
                 .filter_map(|driver| driver.text_generator())
                 .collect(),
+            health: health.clone(),
         }
+    }
+
+    /// The same question for another instance, when this one cannot answer.
+    fn redirected(&self, question: &TextQuestion) -> Option<TextQuestion> {
+        let settings = self.health.settings.get()?.current();
+        let providers = self.health.providers.get()?.current();
+        let writes = |driver: &str| self.writes(driver);
+        let writer = stand_in(&settings, &providers, &question.selection, &writes)?;
+        Some(TextQuestion {
+            instance: writer.instance,
+            selection: writer.selection,
+            ..question.clone()
+        })
     }
 
     fn of(&self, driver: &str) -> Option<&dyn TextGenerator> {
@@ -68,6 +105,8 @@ impl TextGenerator for Writers {
     }
 
     async fn ask(&self, question: &TextQuestion) -> Result<Value, String> {
+        let redirected = self.redirected(question);
+        let question = redirected.as_ref().unwrap_or(question);
         match self.of(driver(question)) {
             Some(generator) => generator.ask(question).await,
             None => Err(super::writer::NO_GENERATOR.to_owned()),

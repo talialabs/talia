@@ -147,8 +147,10 @@ Against upstream's `ClaudeAdapter.ts`, both this crate and `talia-claude-events`
 in the order of how much a person notices it. What each line says about talia
 comes from reading the code; none of it was run.
 
-1. **Documents.** A `docx`, `xlsx`, `pptx`, OpenDocument, `rtf`, `epub` or
-   `ipynb` attachment reaches Claude as the file, not as its text.
+1. **Documents.** A `docx`, `xlsx`, `pptx`, OpenDocument or `rtf` attachment
+   comes with its text beside it (`talia-documents`), an OpenDocument one
+   without its formulas. An `epub` or `ipynb` attachment still reaches Claude
+   as the file only.
 2. **Parts of the manifest.** Its compatibility policies are only read for
    their shape: what is said about a CLI's version still comes from the
    `claude-policy.json` of this build. Upstream also reads the manifest again

@@ -156,6 +156,14 @@ impl Events {
         let Some(of) = self.live(turn) else {
             return;
         };
+        let asks = item["questions"]
+            .as_array()
+            .is_some_and(|it| !it.is_empty());
+        if item["delivery"] == "async" && asks {
+            of.final_answers.shift_remove(id);
+            self.ask_in_message(turn, item, now, step);
+            return;
+        }
         if let Some(phase) = phase {
             of.phases.insert(id.to_owned(), phase.to_owned());
         }
@@ -164,13 +172,20 @@ impl Events {
         } else if text_of(&item["text"]).is_some() {
             of.latest_message = Some(id.to_owned());
         }
-        if phase.is_none_or(|phase| phase == "final_answer") {
+        let is_final = phase.is_none_or(|phase| phase == "final_answer");
+        if is_final {
             of.final_answers.insert(id.to_owned());
         }
+        let before = of.final_texts.clone();
         let update = self.messages.complete(turn, id, Some(text));
         self.show_message(&update, now, step);
         if let Some(of) = self.live(turn) {
             of.final_answers.shift_remove(id);
+        }
+        let is_new = !update.text.is_empty()
+            && (phase != Some("final_answer") || !before.contains(&update.text));
+        if is_final && (before.is_empty() || is_new) {
+            self.answered(turn, &update.text, now, step);
         }
     }
 
