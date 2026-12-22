@@ -1825,4 +1825,25 @@ export const scenarios = (tape: (name: string) => Scenario): ReadonlyArray<Scena
       wait(1000),
     ],
   },
+  ...(
+    [
+      ["503_cooldown", 503, `API Error: 503 [claude/claude-opus-5-5] [429]: {"type":"error","error":{"type":"rate_limit_error","message":"Please try again later."}} (reset after 4m 6s).`, undefined],
+      ["503_overloaded", 503, `API Error: 503 [claude/claude-opus-5-5] [429]: {"type":"error","error":{"type":"overloaded_error","message":"Please try again later."}} (reset after 4m 6s).`, undefined],
+      ["429_beside_an_earlier_reset", 429, "API Error: Request rejected (429) · All credentials for model claude-opus-5-5 are cooling down (reset after 1h2m3s) (last error: rate_limit_error: Please try again later.)", 60],
+      ["429_short_retry_after", 429, "API Error: Request rejected (429) · This request would exceed your account's rate limit. Please try again later. (retry after 4m16s)", undefined],
+      ["429_retry_before_last_error", 429, "API Error: Request rejected (429) · All credentials for model claude-opus-5-5 are cooling down via provider anthropic (retry after 1m) (last error: rate_limit_error (retry after 1h))", undefined],
+      ["429_nested_retry", 429, "API Error: Request rejected (429) · All credentials for model claude-opus-5-5 are cooling down (last error: rate_limit_error (retry after 1h))", undefined],
+      ["429_without_cooldown", 429, "API Error: Request rejected (429) · All credentials for model claude-opus-5-5 are cooling down", undefined],
+    ] as const
+  ).map(([name, status, value, reset]) => ({
+    name: `gateway_${name}`,
+    steps: [
+      ...begin("Continue"),
+      ...(reset === undefined
+        ? []
+        : [limit({ status: "rejected", rateLimitType: "five_hour", resetsAt: START / 1000 + reset })]),
+      says("msg_1", value, { error: status === 503 ? "server_error" : "rate_limit" }),
+      result({ is_error: true, result: value, terminal_reason: "api_error", api_error_status: status }),
+    ],
+  })),
 ];

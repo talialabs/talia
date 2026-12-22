@@ -33,7 +33,7 @@ upstream). **read**: looks the same in the code, no test shows it.
 | 74 | expired login named | same (signed_out); with its own config folder read |
 | 75 | `/compact` stopped by the limit | read |
 | 76 | retried terminal failures: limit or not | same (limit_then_api_error, limit_then_answer_then_api_error); the other variants read |
-| 77 | cooldowns from 503 and 429 | read |
+| 77 | cooldowns from 503 and 429 | same (seven gateway_* fixtures); the other variants read |
 | 78 | a resumed process charges its own growth | was different, repaired: `a_later_provider_session_knows_what_the_last_one_was_told` (the ledger and the windows were per session, not per adapter, as were the notices of auto mode and bypass given once) |
 | 79 | prompt suggestions only when the query can resume | read (`same_launch`) |
 | 80 | suggestions on user-driven threads | same ("suggestion", "suggestion switched off") |

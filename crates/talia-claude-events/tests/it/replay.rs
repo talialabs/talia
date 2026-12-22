@@ -601,6 +601,13 @@ macro_rules! recordings {
 
 recordings! {
     a_long_command_ends
+    gateway_503_cooldown
+    gateway_503_overloaded
+    gateway_429_beside_an_earlier_reset
+    gateway_429_short_retry_after
+    gateway_429_retry_before_last_error
+    gateway_429_nested_retry
+    gateway_429_without_cooldown
     mod_pane_that_wants_focus
     mod_pane_beside
     late_progress_names_the_call_before
