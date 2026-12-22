@@ -40,8 +40,6 @@ impl Totals {
         self.reasoning += other.reasoning;
     }
 
-    /// Claude writes a message once for each of its blocks, with what it had
-    /// used so far.
     fn min(&self, other: &Self) -> Self {
         Self {
             input: self.input.min(other.input),
@@ -53,6 +51,8 @@ impl Totals {
         }
     }
 
+    /// Claude writes a message once for each of its blocks, with what it had
+    /// used so far.
     fn max(&self, other: &Self) -> Self {
         Self {
             input: self.input.max(other.input),
