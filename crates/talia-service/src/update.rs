@@ -187,15 +187,21 @@ impl Service<'_> {
         let state = self.manager.state().await?;
         let again = match self.start_within(&options, &state, crate::PATIENCE).await? {
             Started::Ready(_) => {
-                return Err(Refused(format!(
-                    "{failed}\n{old} runs again, as before the update.\n{told}"
-                )));
+                return Err(Refused(
+                    format!("{failed}\n{old} runs again, as before the update.\n{told}")
+                        .trim_end()
+                        .to_owned(),
+                ));
             }
             Started::Slow => {
-                return Err(Refused(format!(
-                    "{failed}\n{old} is installed again. {}\n{told}",
-                    self.slow()
-                )));
+                return Err(Refused(
+                    format!(
+                        "{failed}\n{old} is installed again. {}\n{told}",
+                        self.slow()
+                    )
+                    .trim_end()
+                    .to_owned(),
+                ));
             }
             Started::Failed(again) => again,
         };

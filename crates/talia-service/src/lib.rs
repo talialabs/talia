@@ -698,7 +698,8 @@ impl Service<'_> {
             if look == PATIENCE {
                 (self.around.progress)(
                     "Still starting, as it does when it changes a large database. This waits up to \
-                     half an hour; Ctrl+C ends only the waiting.",
+                     half an hour. Ctrl+C ends only the waiting, and then nobody goes back to the \
+                     version before if this one fails.",
                 );
             }
             let state = self.manager.state().await?;
