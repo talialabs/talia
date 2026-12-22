@@ -1,7 +1,7 @@
 // What a person does in the web app, step by step.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer as createHttpServer } from "node:http";
 import { connect, createServer } from "node:net";
 import { basename, dirname, join } from "node:path";
@@ -896,6 +896,34 @@ async function worktree(walk) {
   await remember(walk, "worktree");
 }
 
+/** A branch made by hand in a thread's worktree is the thread's branch from then on. */
+async function renamedBranch(walk) {
+  const { page, sandbox, shoot } = walk;
+  const folder = await inNewWorktree(walk, "Hello from a worktree that changes its branch", HELLO);
+  const row = page.getByRole("navigation", { name: "Threads" }).locator('[aria-current="page"]').first();
+  execFileSync("git", ["switch", "--quiet", "--create", "parity/made-by-hand"], { cwd: folder, env: sandbox.env });
+  // The card of the row shows what the thread records, not what git says now.
+  await row.hover();
+  await page.locator("[data-slot$='popup']").filter({ hasText: "made-by-hand" }).waitFor();
+  await shoot("branch-followed");
+}
+
+/** The panel's header counts what the whole branch changes, also once it is committed. */
+async function branchTotals(walk) {
+  const { page, sandbox, shoot } = walk;
+  const folder = await inNewWorktree(walk, "PARITY WRITE a file", "Wrote parity.txt.");
+  const git = (...args) => execFileSync("git", args, { cwd: folder, env: sandbox.env, encoding: "utf8" });
+  const counted = (lines) => page.getByRole("group", { name: `${lines} additions, 0 deletions` }).first();
+  await counted(1).waitFor();
+  git("add", "parity.txt");
+  git("commit", "--quiet", "-m", "Add a file");
+  appendFileSync(join(folder, "parity.txt"), "more\n");
+  git("commit", "--quiet", "--all", "-m", "Add a line");
+  // The work tree is clean, and the branch is two lines ahead of its base.
+  await counted(2).waitFor();
+  await shoot("branch-totals");
+}
+
 const WORKTREE_TOO = /Delete the worktree too\?/;
 
 /** Deletes the open thread from its menu in the list. */
@@ -1200,8 +1228,14 @@ async function branchOff(walk) {
 
 /** The composer's menu of agents and models, whichever it shows now. */
 async function modelMenu(page) {
-  await page.locator("[data-chat-provider-model-picker]").last().click();
-  return page.getByRole("dialog", { name: "Choose model" });
+  const picker = page.getByRole("dialog", { name: "Choose model" });
+  // A draft that is drawn anew just after it opened closes the menu again.
+  await waitUntil(async () => {
+    if (!(await picker.isVisible())) await page.locator("[data-chat-provider-model-picker]").last().click();
+    await delay(750);
+    return picker.isVisible();
+  }, "the model menu stays open");
+  return picker;
 }
 
 /** Codex and its first model, for a new thread. */
@@ -1487,6 +1521,71 @@ async function openCode(walk) {
   await said(page, "The background task returned CHILD_OK.").waitFor({ timeout: 30_000 });
   await settle();
   await shoot("opencode-background");
+}
+
+/** Pi is turned on, says what it found, runs, asks, is stopped and resumes. */
+async function pi(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  addAgent(sandbox, "pi");
+  const file = join(sandbox.base, "userdata", "settings.json");
+  const settings = JSON.parse(readFileSync(file, "utf8"));
+  settings.providerInstances = {
+    ...settings.providerInstances,
+    pi: { driver: "pi", enabled: true, config: {} },
+  };
+  writeFileSync(file, JSON.stringify(settings));
+  await walk.restart();
+  await page.goto(`${origin}/settings/providers`);
+  await LOOKS[walk.look].chooseProvider(page, "Pi");
+  // The redesigned page says it without the label.
+  await page.getByText(/^Authenticated( · pi)?|Authenticated Limited support/).first().waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("pi-settings");
+  await page.goto(origin);
+  await composer(page).waitFor();
+  await settle();
+  // The draft is drawn anew when the providers arrive, which closes an open menu: once more then.
+  const twice = (act) => act().catch(act);
+  await twice(() => newThread(walk));
+  await twice(async () => {
+    const picker = await modelMenu(page);
+    await picker.getByRole("button", { name: "Pi", exact: true }).click();
+    await picker.getByRole("option", { name: /^Claude Parity/ }).first().waitFor();
+    await shoot("pi-models");
+    await picker.getByRole("option", { name: /^Claude Parity/ }).first().click();
+    // The menu stays open for the options of the model.
+    await page.keyboard.press("Escape");
+    await picker.waitFor({ state: "hidden" });
+  });
+  // Chosen in the draft: an open thread does not show it in every look.
+  await choose(walk, "Supervised");
+
+  await send(page, "PARITY RUN a command");
+  await said(page, "The command printed parity.").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("pi-command");
+  await send(page, "PARITY HOLD please");
+  await said(page, "Holding until interrupted.").waitFor();
+  await page.getByRole("button", { name: "Stop generation" }).click();
+  await said(page, "Run interrupted").waitFor();
+  await settle();
+  await shoot("pi-stopped");
+
+  const address = page.url();
+  await walk.restart();
+  await page.goto(address);
+  await said(page, "The command printed parity.").waitFor();
+  await send(page, "PARITY good morning");
+  await said(page, "Reply to: PARITY good morning").waitFor({ timeout: 30_000 });
+  await send(page, "PARITY ASK first");
+  const approve = page.getByRole("button", { name: /^(Approve|Allow)/ }).first();
+  await approve.waitFor({ timeout: 30_000 });
+  await settle(800);
+  await shoot("pi-permission");
+  await approve.click();
+  await said(page, "The command was allowed.").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("pi-answered");
 }
 
 /** A second Claude account beside the default one: the same program, another config folder. */
@@ -2820,7 +2919,9 @@ async function fx(walk) {
   const { page, sandbox, origin, settle, shoot } = walk;
   const agent = fileURLToPath(new URL("../../../../parity/fake-fx/fx.mjs", import.meta.url));
   const program = join(sandbox.bin, "walk-fx");
-  writeFileSync(program, `#!/bin/sh\nexec '${process.execPath}' '${agent}' "$@"\n`, { mode: 0o755 });
+  // The stand-in keeps what it was asked in `fx.log` there.
+  const kept = `PARITY_SANDBOX='${sandbox.dir}'`;
+  writeFileSync(program, `#!/bin/sh\n${kept} exec '${process.execPath}' '${agent}' "$@"\n`, { mode: 0o755 });
   const file = join(sandbox.base, "userdata", "settings.json");
   const settings = JSON.parse(readFileSync(file, "utf8"));
   settings.providerInstances = {
@@ -2841,8 +2942,10 @@ async function fx(walk) {
   await page.getByRole("button", { name: /^(Claude|GPT|Gemini|Default)/ }).last().click();
   const picker = page.getByRole("dialog", { name: "Choose model" });
   await picker.getByRole("button", { name: "fx", exact: true }).click();
-  // The other models are under their backend's name; "Default" stands on its own.
-  await picker.getByRole("option", { name: /^Default \(Claude Opus 5\.5\)/ }).click();
+  // Models stand under the backend they run on; one that is signed out says so.
+  await picker.getByText("Signed out. Run `fx login google` on this machine.").waitFor();
+  await picker.getByText("Vercel AI Gateway", { exact: true }).click();
+  await picker.getByRole("option", { name: /Claude Sonnet 5\.5/ }).first().click();
   await page.keyboard.press("Escape");
   await picker.waitFor({ state: "hidden" });
   await send(page, "PARITY TOOL please");
@@ -2853,6 +2956,13 @@ async function fx(walk) {
   await approve.click();
   await said(page, "fx ran it.").waitFor({ timeout: 30_000 });
 
+  await send(page, "PARITY SUB please");
+  await said(page, "The subagent read two files.").waitFor({ timeout: 30_000 });
+  await page.getByRole("button", { name: /^Worked for/ }).last().click();
+  await said(page, "Two files read.").waitFor();
+  await settle();
+  await shoot("fx-subagent");
+
   await send(page, "PARITY HOLD please");
   await said(page, "fx is holding.").waitFor({ timeout: 30_000 });
   await page.getByRole("button", { name: "Stop generation" }).click();
@@ -2861,8 +2971,13 @@ async function fx(walk) {
   await shoot("fx-stopped");
   await send(page, "PARITY hello again");
   await said(page, "Hello from fx.").waitFor({ timeout: 30_000 });
+  // The process started after the Stop was given the thread's model again.
+  await said(page, "It runs anthropic/claude-sonnet-5.5 on gateway.").waitFor();
   await settle();
   await shoot("fx-thread");
+  const asked = readFileSync(join(sandbox.dir, "fx.log"), "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line));
+  const written = asked.filter((entry) => entry.method === "session/set_config_option").map((entry) => entry.params);
+  assert.ok(written.some((it) => it.configId === "mode" && it.value === "ask"), "Supervised is fx's ask mode");
 }
 
 /**
@@ -5035,6 +5150,8 @@ const STEPS = [
   { name: "a setting kept", run: settings, needs: ["add a project"] },
   { name: "undo, with and without files", run: undo, needs: ["add a project"] },
   { name: "a new worktree", run: worktree, needs: ["add a project"] },
+  { name: "a branch made in a worktree", run: renamedBranch, needs: ["add a project"] },
+  { name: "the totals of a branch", run: branchTotals, needs: ["add a project"] },
   { name: "a thread deleted with its worktree", run: deleteWithWorktree, needs: ["add a project"] },
   { name: "worktrees that a rule cleans up", run: storageCleanup, needs: ["add a project"] },
   { name: "a terminal", run: terminal, needs: ["add a project"] },
@@ -5087,6 +5204,7 @@ const STEPS = [
   { name: "a subagent of Codex", run: codexSubagents, needs: ["add a project"] },
   { name: "another login for Codex", run: codexLogin, needs: ["add a project"] },
   { name: "a thread of OpenCode", run: openCode, needs: ["add a project"] },
+  { name: "a thread of Pi", run: pi, needs: ["add a project"] },
   { name: "Antigravity installed from its settings", run: installAntigravity, ours: true },
   { name: "Claude Code installed by its own script", run: installClaude, ours: true },
   { name: "a folder opened in an editor", run: openInEditor, needs: ["add a project"] },
