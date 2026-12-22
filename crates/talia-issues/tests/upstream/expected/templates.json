@@ -1,0 +1,623 @@
+[
+ {
+  "name": "templates and forms",
+  "projects": [
+   {
+    "id": "app",
+    "title": "app",
+    "workspaceRoot": "/work/app",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/app",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/Acme/App.git"
+     },
+     "provider": "github",
+     "owner": "Acme",
+     "name": "App",
+     "displayName": "Acme/App"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  ],
+  "steps": [
+   {
+    "method": "templates",
+    "input": {
+     "projectId": "app",
+     "tracker": "github",
+     "scope": "Acme/App"
+    },
+    "answer": {
+     "ok": {
+      "templates": [
+       {
+        "key": "old.md",
+        "name": "Name of old.md",
+        "about": "About",
+        "title": "Title: ",
+        "body": "Body\n",
+        "labels": [
+         "bug"
+        ],
+        "assignees": [
+         "octo"
+        ]
+       },
+       {
+        "key": "bug.yml",
+        "name": "Bug report",
+        "about": "Something is wrong",
+        "title": "[Bug] ",
+        "body": "Thanks for the report.\n\n### Version\n\nWhich one?\n\nRequired.\n\nExample:\n> 1.2.3\n> or newer\n\n### Log\n\nFormat: shell\n\nAccepted files: .log,.txt\n\n1.5\n\n### system\n\nChoose one or more:\n\n- Linux\n- macOS (default)\n- 11\n\n### One\n\nChoose one:\n\n- yes (default)\n- no\n\n### Checks\n\n- [ ] I searched (required)\n- [ ] I am sure\n- [ ] plain\n\n### upload",
+        "labels": [
+         "bug",
+         "triage"
+        ],
+        "assignees": [
+         "octo",
+         "7",
+         "true"
+        ]
+       },
+       {
+        "key": "feature.yaml",
+        "name": "Feature",
+        "about": "New",
+        "title": "",
+        "body": "",
+        "labels": [],
+        "assignees": []
+       }
+      ],
+      "blankIssuesEnabled": false
+     }
+    }
+   }
+  ],
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query IssueTemplates($owner:String!$name:String!){rateLimit{cost} repository(owner:$owner name:$name){templateDirectory:object(expression:\"HEAD:.github/ISSUE_TEMPLATE\"){__typename...on Tree{entries{name object{__typename...on Blob{text isTruncated}}}}}issueTemplates{filename name about title body assignees(first:25){nodes{login}}labels(first:50){nodes{name}}}}}",
+      "operationName": "IssueTemplates",
+      "variables": {
+       "owner": "Acme",
+       "name": "App"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "templateDirectory": {
+         "__typename": "Tree",
+         "entries": [
+          {
+           "name": "bug.yml",
+           "object": {
+            "__typename": "Blob",
+            "text": "name: \" Bug report \"\ndescription: Something is wrong\ntitle: \"[Bug] \"\nlabels: bug, triage\nassignees:\n  - octo\n  - 7\n  - true\nbody:\n  - type: markdown\n    attributes:\n      value: Thanks for the report.\n  - type: input\n    id: version\n    attributes:\n      label: Version\n      description: Which one?\n      placeholder: |\n        1.2.3\n        or newer\n    validations:\n      required: true\n  - type: textarea\n    attributes:\n      label: Log\n      render: shell\n      value: 1.50\n    validations:\n      accept: \".log,.txt\"\n  - type: dropdown\n    id: system\n    attributes:\n      multiple: true\n      default: 1\n      options:\n        - Linux\n        - macOS\n        - 11\n  - type: dropdown\n    attributes:\n      label: One\n      default: [0]\n      options: [yes, no]\n  - type: checkboxes\n    attributes:\n      label: Checks\n      options:\n        - label: I searched\n          required: true\n        - label: I am sure\n        - plain\n  - type: upload\n",
+            "isTruncated": false
+           }
+          },
+          {
+           "name": "feature.yaml",
+           "object": {
+            "__typename": "Blob",
+            "text": "name: Feature\ndescription: New\nbody: []\ntitle:\nlabels:\n",
+            "isTruncated": false
+           }
+          },
+          {
+           "name": "broken.yml",
+           "object": {
+            "__typename": "Blob",
+            "text": "name: [unclosed\n",
+            "isTruncated": false
+           }
+          },
+          {
+           "name": "odd.yml",
+           "object": {
+            "__typename": "Blob",
+            "text": "name: Odd\ndescription: 5\nbody: []\n",
+            "isTruncated": false
+           }
+          },
+          {
+           "name": "notes.md",
+           "object": {
+            "__typename": "Blob",
+            "text": "not yaml",
+            "isTruncated": false
+           }
+          },
+          {
+           "name": "config.yml",
+           "object": {
+            "__typename": "Blob",
+            "text": "blank_issues_enabled: false\ncontact_links: []\n",
+            "isTruncated": false
+           }
+          }
+         ]
+        },
+        "issueTemplates": [
+         {
+          "filename": "old.md",
+          "name": "Name of old.md",
+          "about": "About",
+          "title": "Title: ",
+          "body": "Body\n",
+          "assignees": {
+           "nodes": [
+            {
+             "login": "octo"
+            },
+            null
+           ]
+          },
+          "labels": {
+           "nodes": [
+            {
+             "name": "bug"
+            }
+           ]
+          }
+         },
+         {
+          "filename": ".github/ISSUE_TEMPLATE/bug.yml",
+          "name": "Name of .github/ISSUE_TEMPLATE/bug.yml",
+          "about": null,
+          "title": null,
+          "body": null,
+          "assignees": {
+           "nodes": [
+            {
+             "login": "octo"
+            },
+            null
+           ]
+          },
+          "labels": {
+           "nodes": [
+            {
+             "name": "bug"
+            }
+           ]
+          }
+         },
+         {
+          "filename": "  ",
+          "name": "Name of   ",
+          "about": "About",
+          "title": "Title: ",
+          "body": "Body\n",
+          "assignees": {
+           "nodes": [
+            {
+             "login": "octo"
+            },
+            null
+           ]
+          },
+          "labels": {
+           "nodes": [
+            {
+             "name": "bug"
+            }
+           ]
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "no templates",
+  "projects": [
+   {
+    "id": "app",
+    "title": "app",
+    "workspaceRoot": "/work/app",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/app",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/Acme/App.git"
+     },
+     "provider": "github",
+     "owner": "Acme",
+     "name": "App",
+     "displayName": "Acme/App"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  ],
+  "steps": [
+   {
+    "method": "templates",
+    "input": {
+     "projectId": "app",
+     "tracker": "github",
+     "scope": "Acme/App"
+    },
+    "answer": {
+     "ok": {
+      "templates": [],
+      "blankIssuesEnabled": true
+     }
+    }
+   }
+  ],
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query IssueTemplates($owner:String!$name:String!){rateLimit{cost} repository(owner:$owner name:$name){templateDirectory:object(expression:\"HEAD:.github/ISSUE_TEMPLATE\"){__typename...on Tree{entries{name object{__typename...on Blob{text isTruncated}}}}}issueTemplates{filename name about title body assignees(first:25){nodes{login}}labels(first:50){nodes{name}}}}}",
+      "operationName": "IssueTemplates",
+      "variables": {
+       "owner": "Acme",
+       "name": "App"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "templateDirectory": null,
+        "issueTemplates": null
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "an empty configuration",
+  "projects": [
+   {
+    "id": "app",
+    "title": "app",
+    "workspaceRoot": "/work/app",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/app",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/Acme/App.git"
+     },
+     "provider": "github",
+     "owner": "Acme",
+     "name": "App",
+     "displayName": "Acme/App"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  ],
+  "steps": [
+   {
+    "method": "templates",
+    "input": {
+     "projectId": "app",
+     "tracker": "github",
+     "scope": "Acme/App"
+    },
+    "answer": {
+     "ok": {
+      "templates": [],
+      "blankIssuesEnabled": true
+     }
+    }
+   }
+  ],
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query IssueTemplates($owner:String!$name:String!){rateLimit{cost} repository(owner:$owner name:$name){templateDirectory:object(expression:\"HEAD:.github/ISSUE_TEMPLATE\"){__typename...on Tree{entries{name object{__typename...on Blob{text isTruncated}}}}}issueTemplates{filename name about title body assignees(first:25){nodes{login}}labels(first:50){nodes{name}}}}}",
+      "operationName": "IssueTemplates",
+      "variables": {
+       "owner": "Acme",
+       "name": "App"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "templateDirectory": {
+         "__typename": "Tree",
+         "entries": [
+          {
+           "name": "config.yaml",
+           "object": {
+            "__typename": "Blob",
+            "text": "",
+            "isTruncated": false
+           }
+          }
+         ]
+        },
+        "issueTemplates": []
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "a configuration nobody can read",
+  "projects": [
+   {
+    "id": "app",
+    "title": "app",
+    "workspaceRoot": "/work/app",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/app",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/Acme/App.git"
+     },
+     "provider": "github",
+     "owner": "Acme",
+     "name": "App",
+     "displayName": "Acme/App"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  ],
+  "steps": [
+   {
+    "method": "templates",
+    "input": {
+     "projectId": "app",
+     "tracker": "github",
+     "scope": "Acme/App"
+    },
+    "answer": {
+     "error": {
+      "_tag": "IssueOperationError",
+      "operation": "templates",
+      "detail": "The repository has an unreadable issue template or configuration."
+     }
+    }
+   }
+  ],
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query IssueTemplates($owner:String!$name:String!){rateLimit{cost} repository(owner:$owner name:$name){templateDirectory:object(expression:\"HEAD:.github/ISSUE_TEMPLATE\"){__typename...on Tree{entries{name object{__typename...on Blob{text isTruncated}}}}}issueTemplates{filename name about title body assignees(first:25){nodes{login}}labels(first:50){nodes{name}}}}}",
+      "operationName": "IssueTemplates",
+      "variables": {
+       "owner": "Acme",
+       "name": "App"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "templateDirectory": {
+         "__typename": "Tree",
+         "entries": [
+          {
+           "name": "config.yml",
+           "object": {
+            "__typename": "Blob",
+            "text": "blank_issues_enabled: maybe\n",
+            "isTruncated": false
+           }
+          }
+         ]
+        },
+        "issueTemplates": []
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "a template GitHub cut short",
+  "projects": [
+   {
+    "id": "app",
+    "title": "app",
+    "workspaceRoot": "/work/app",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/app",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/Acme/App.git"
+     },
+     "provider": "github",
+     "owner": "Acme",
+     "name": "App",
+     "displayName": "Acme/App"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  ],
+  "steps": [
+   {
+    "method": "templates",
+    "input": {
+     "projectId": "app",
+     "tracker": "github",
+     "scope": "Acme/App"
+    },
+    "answer": {
+     "error": {
+      "_tag": "IssueOperationError",
+      "operation": "templates",
+      "detail": "GitHub returned incomplete issue template contents."
+     }
+    }
+   }
+  ],
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query IssueTemplates($owner:String!$name:String!){rateLimit{cost} repository(owner:$owner name:$name){templateDirectory:object(expression:\"HEAD:.github/ISSUE_TEMPLATE\"){__typename...on Tree{entries{name object{__typename...on Blob{text isTruncated}}}}}issueTemplates{filename name about title body assignees(first:25){nodes{login}}labels(first:50){nodes{name}}}}}",
+      "operationName": "IssueTemplates",
+      "variables": {
+       "owner": "Acme",
+       "name": "App"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "templateDirectory": {
+         "__typename": "Tree",
+         "entries": [
+          {
+           "name": "bug.yml",
+           "object": {
+            "__typename": "Blob",
+            "text": "name:",
+            "isTruncated": true
+           }
+          }
+         ]
+        },
+        "issueTemplates": []
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "templates of no repository",
+  "projects": [
+   {
+    "id": "app",
+    "title": "app",
+    "workspaceRoot": "/work/app",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/app",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/Acme/App.git"
+     },
+     "provider": "github",
+     "owner": "Acme",
+     "name": "App",
+     "displayName": "Acme/App"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  ],
+  "steps": [
+   {
+    "method": "templates",
+    "input": {
+     "projectId": "app",
+     "tracker": "github",
+     "scope": "Acme/App"
+    },
+    "answer": {
+     "error": {
+      "_tag": "IssueOperationError",
+      "operation": "templates",
+      "detail": "GitHub could not find the requested issue.",
+      "reason": "not-found"
+     }
+    }
+   }
+  ],
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query IssueTemplates($owner:String!$name:String!){rateLimit{cost} repository(owner:$owner name:$name){templateDirectory:object(expression:\"HEAD:.github/ISSUE_TEMPLATE\"){__typename...on Tree{entries{name object{__typename...on Blob{text isTruncated}}}}}issueTemplates{filename name about title body assignees(first:25){nodes{login}}labels(first:50){nodes{name}}}}}",
+      "operationName": "IssueTemplates",
+      "variables": {
+       "owner": "Acme",
+       "name": "App"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": null
+      }
+     }
+    }
+   }
+  ]
+ }
+]

@@ -49,6 +49,7 @@ pub fn features() -> Vec<Box<dyn Feature>> {
         Box::new(talia_terminal::TerminalFeature::default()),
         Box::new(talia_git_actions::GitActionsFeature::default()),
         Box::new(talia_pull_requests::PullRequestsFeature::default()),
+        Box::new(talia_issues::IssuesFeature),
         Box::new(talia_settlement::SettlementFeature),
         Box::new(talia_usage::UsageFeature::default()),
         Box::new(talia_host::HostFeature::default()),

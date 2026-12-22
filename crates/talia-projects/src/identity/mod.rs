@@ -94,6 +94,34 @@ impl Identities {
         }
     }
 
+    /// What `root` is a checkout of, waiting for git when that is not known
+    /// yet (`RepositoryIdentityResolver.resolve`).
+    pub(crate) async fn resolve(self: &Arc<Self>, root: &str) -> Option<RepositoryIdentity> {
+        let known = self.peek(root);
+        if known.resolved {
+            return known.identity;
+        }
+        let number = {
+            let mut state = self.state();
+            if state.pending.contains_key(root) {
+                None
+            } else {
+                state.next += 1;
+                let number = state.next;
+                state.pending.insert(root.to_owned(), number);
+                Some(number)
+            }
+        };
+        match number {
+            Some(number) => {
+                self.look_up(root.to_owned(), number).await;
+                self.peek(root).identity
+            }
+            // A lookup is under way, and there is no waiting for it.
+            None => self.resolver.resolve(root).await.ok().flatten(),
+        }
+    }
+
     /// The same, and a lookup is started if one is due (`getAvailable`).
     pub(crate) fn available(self: &Arc<Self>, root: &str) -> Known {
         let known = self.peek(root);

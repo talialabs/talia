@@ -33,7 +33,7 @@ use talia_app::{
     ConfigParts, EnvironmentCapabilities, Feature, HookError, Phase, Registry, ServerOptions,
 };
 use talia_auth::SessionCheck;
-use talia_contracts::OrchestrationProjectShell;
+use talia_contracts::{OrchestrationProjectShell, RepositoryIdentity};
 use talia_kernel::{Cause, OrchestrationRegistry, ProjectFolders, ScratchFolders, SettingsReader};
 use talia_model::ProjectId;
 use talia_shell::{ProjectChange, ProjectShells};
@@ -79,6 +79,10 @@ impl ProjectShells for Projects {
 
     async fn enriched(&self) -> Result<(Vec<OrchestrationProjectShell>, Vec<String>), Cause> {
         self.resolved_shells().await
+    }
+
+    async fn identity(&self, workspace_root: &str) -> Option<RepositoryIdentity> {
+        self.identities.resolve(workspace_root).await
     }
 
     fn resolutions(&self) -> BoxStream<'static, String> {
