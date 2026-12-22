@@ -9,6 +9,7 @@ mod feature;
 pub mod files;
 pub mod flavor;
 pub mod launch;
+pub mod links;
 pub mod managed;
 pub mod normalize;
 mod on_path;

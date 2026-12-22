@@ -47,7 +47,6 @@ Nobody has signed in with the real `codex` or `agy` through talia, nor at the re
 
 ## What is missing
 
-- A link that `agy` prints without a sign-in (upstream marks the account signed out and answers "Sign in to Antigravity in Settings"); talia drops it, and the session fails by itself.
 - The other agents. Their instances answer `provider.auth.subscribe` with no methods, and every other call that they do not support it. With them come terminal forms and taking over credentials that exist.
 - Nobody provides `talia_codex::managed::Programs` yet, so no account that the server keeps can be used. When somebody does, the lines of `37-chatgpt-accounts` leave `parity/known.tsv`, and the walk step "an account that cannot run yet" goes.
 - Two servers with one state folder: upstream locks a kept login between processes, talia only within one. The counts of accounts that upstream sends to its analytics are left out.

@@ -18,6 +18,7 @@ use talia_claude_cli::{Command, Env};
 use talia_prims::Clock;
 use talia_prims::js::trim;
 
+use crate::links;
 use crate::managed::{self, Probed, Runtimes};
 
 /// Folder below the profile; `agy` joins it to `--gemini-dir`.
@@ -319,9 +320,7 @@ impl Instance {
         set(&mut env, "GEMINI_HOME", self.profile.display().to_string());
         set(&mut env, "AGY_ACP_FORCE_FILE_STORAGE", "1");
         set(&mut env, "AGY_CLI_DISABLE_AUTO_UPDATE", "true");
-        // No browser opens on the server's machine. Upstream's helper also
-        // prints the address, for its own sign-in.
-        set(&mut env, "BROWSER", "'/bin/sh' '-c' 'exit 0' '--' '%s'");
+        set(&mut env, "BROWSER", links::browser());
         set(&mut env, "PYTHONUNBUFFERED", "1");
         env
     }

@@ -26,6 +26,7 @@ use talia_provider::{MCP_SERVER, OpenSession, RuntimePolicy};
 
 use crate::catalog::{Catalog, DEFAULT_MODEL};
 use crate::launch::Instance;
+use crate::links::SIGN_IN;
 use crate::normalize::{self, Reports};
 use crate::steer::ReplyBoundary;
 use crate::subagents;
@@ -37,7 +38,6 @@ pub const DRIVER: &str = "antigravity";
 const CLIENT_VERSION: &str = "0.1.17";
 const IDLE_MS: u64 = 30 * 60 * 1000;
 const NO_BROWSER: &str = "No browser is available here";
-const SIGN_IN: &str = "Sign in to Antigravity in Settings before you continue.";
 
 regex!(OWN_TITLE, r"^Run mcp_t3-code_([A-Za-z0-9_]+)\??$");
 regex!(PROXIED_TITLE, r"^MCP Tool ([A-Za-z0-9_]+)\??$");
@@ -73,6 +73,7 @@ pub fn needs_sign_in(error: &AcpError) -> bool {
             message,
             ..
         } => message.starts_with(NO_BROWSER),
+        AcpError::Exited { stderr, .. } => stderr.ends_with(SIGN_IN),
         _ => false,
     }
 }
