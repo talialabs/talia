@@ -16,6 +16,7 @@ pub mod response;
 mod rows;
 mod text;
 mod tool_output;
+pub mod transcript;
 pub mod visibility;
 mod window;
 pub mod wire;
@@ -27,4 +28,5 @@ pub use projection::{Projection, VisibleItem};
 pub use read::{
     DetachedPrompt, Snapshot, SnapshotOptions, snapshot, snapshot_window, thread_records,
 };
+pub use records::thread as thread_record;
 pub use response::{Response, WireOptions, bounded_snapshot, full_snapshot};

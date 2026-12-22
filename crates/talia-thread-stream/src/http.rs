@@ -1,5 +1,5 @@
 //! The thread routes of upstream's `v2/http.ts`: the whole thread, its bounded
-//! window with an `ETag`, and the history before the window.
+//! window with an `ETag`, the history before the window and the transcript.
 //!
 //! Refusals come in upstream's order: sign-in, then the protocol header and
 //! the query (400 with no body), then the scope. CORS and compression are the
@@ -11,6 +11,7 @@
 use std::collections::HashMap;
 use std::convert::Infallible;
 use std::fmt::Write as _;
+use std::sync::Arc;
 
 use axum::body::{Body, Bytes};
 use axum::extract::Path;
@@ -24,17 +25,19 @@ use talia_app::{Need, Registry};
 use talia_auth::SessionCheck;
 use talia_contracts::strings::js_trim;
 use talia_kernel::Env;
-use talia_model::ThreadId;
+use talia_model::{ThreadId, TurnItem};
 use talia_store::Store;
 use talia_store::rusqlite::Connection;
 use talia_timeline::history::{HistoryRequest, history_page};
 use talia_timeline::paging::Cursor;
 use talia_timeline::{
     SnapshotOptions, WireOptions, bounded_snapshot, full_snapshot, policy, snapshot,
-    snapshot_window,
+    snapshot_window, transcript,
 };
+use tokio::sync::Semaphore;
 
 use crate::StreamError;
+use crate::command_output::CommandOutputHub;
 
 const PROTOCOL_HEADER: &str = "x-t3-orchestration-protocol";
 const PROTOCOL_VERSION: &str = "2";
@@ -69,10 +72,17 @@ struct Services {
     store: Need<Store>,
     env: Need<Env>,
     auth: Need<dyn SessionCheck>,
+    /// What running commands have printed.
+    output: Arc<CommandOutputHub>,
+    /// Two exports at a time: more could hold every SQLite reader and stall
+    /// the opening of threads.
+    exports: Arc<Semaphore>,
 }
 
-pub(crate) fn register(app: &mut Registry) {
+pub(crate) fn register(app: &mut Registry, output: Arc<CommandOutputHub>) {
     let services = Services {
+        output,
+        exports: Arc::new(Semaphore::new(2)),
         store: app.needs::<Store>(),
         env: app.needs::<Env>(),
         auth: app.needs::<dyn SessionCheck>(),
@@ -82,12 +92,15 @@ pub(crate) fn register(app: &mut Registry) {
     let full = get(move |Path(id): Path<String>, parts: Parts| full(with.clone(), id, parts));
     let with = services.clone();
     let bounded = get(move |Path(id): Path<String>, parts: Parts| bounded(with.clone(), id, parts));
-    let history =
-        get(move |Path(id): Path<String>, parts: Parts| history(services.clone(), id, parts));
+    let with = services.clone();
+    let history = get(move |Path(id): Path<String>, parts: Parts| history(with.clone(), id, parts));
+    let export =
+        get(move |Path(id): Path<String>, parts: Parts| export(services.clone(), id, parts));
     for (path, route) in [
         (base.to_owned(), full),
         (format!("{base}/bounded"), bounded),
         (format!("{base}/history"), history),
+        (format!("{base}/transcript"), export),
     ] {
         app.http(Method::GET, &path, route);
     }
@@ -236,6 +249,45 @@ async fn full(services: Services, id: String, parts: Parts) -> Response {
         >(
             Bytes::from(body),
         )]))),
+        Err(error) => trace.failed(&error, "orchestration_thread_snapshot_failed"),
+    }
+}
+
+/// The whole thread for attaching it elsewhere, with what running commands
+/// have printed.
+async fn export(services: Services, id: String, parts: Parts) -> Response {
+    let (id, trace) = match services.admit(&parts, ThreadId::new(id).ok()).await {
+        Ok(admitted) => admitted,
+        Err(refusal) => return refusal,
+    };
+    // The semaphore is never closed, so this waits and does not fail.
+    let _permit = services.exports.acquire().await;
+    let output = Arc::clone(&services.output);
+    let read = move |conn: &Connection| {
+        let Some(mut found) = transcript::transcript(conn, &id)? else {
+            return Ok(None);
+        };
+        for row in &mut found.items {
+            if matches!(&*row.item, TurnItem::CommandExecution(_)) {
+                row.item = Arc::new(output.live_output((*row.item).clone()));
+            }
+        }
+        if found.too_large() {
+            return Ok(None);
+        }
+        let body = talia_json::stringify(&serde_json::to_value(&found)?);
+        Ok::<_, StreamError>(Some(body))
+    };
+    match services.store.get().read(read).await {
+        Ok(Some(body)) => json_body(body),
+        Ok(None) => trace.refuse(
+            StatusCode::BAD_REQUEST,
+            json!({
+                "_tag": "EnvironmentRequestInvalidError",
+                "code": "invalid_request",
+                "reason": "thread_transcript_too_large",
+            }),
+        ),
         Err(error) => trace.failed(&error, "orchestration_thread_snapshot_failed"),
     }
 }

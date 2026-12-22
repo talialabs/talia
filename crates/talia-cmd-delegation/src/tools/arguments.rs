@@ -6,9 +6,10 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 use talia_contracts::{EnvironmentId, ProviderOptionSelection, TrimmedNonEmptyString};
+use talia_kernel::AgentToolFailure;
 use talia_model::*;
 
-use super::Failure;
+use super::internal;
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -23,7 +24,7 @@ pub(super) struct Target {
 
 impl Target {
     /// Written as a list, or as an object with the ids as keys.
-    pub fn options(&self) -> Result<Option<Vec<ProviderOptionSelection>>, Failure> {
+    pub fn options(&self) -> Result<Option<Vec<ProviderOptionSelection>>, AgentToolFailure> {
         let options = match &self.options {
             None | Some(Value::Null) => return Ok(None),
             Some(Value::Object(record)) => { record.iter() }
@@ -65,32 +66,30 @@ pub(super) struct DelegateTask {
 }
 
 impl DelegateTask {
-    pub fn read(arguments: Map<String, Value>) -> Result<Self, Failure> {
+    pub fn read(arguments: Map<String, Value>) -> Result<Self, AgentToolFailure> {
         decode(Value::Object(arguments))
     }
 
     /// Some providers send the whole object as JSON text.
-    pub fn target(&self) -> Result<Option<Target>, Failure> {
+    pub fn target(&self) -> Result<Option<Target>, AgentToolFailure> {
         match &self.target {
             None | Some(Value::Null) => Ok(None),
-            Some(Value::String(text)) => serde_json::from_str(text)
-                .map(Some)
-                .map_err(Failure::internal),
+            Some(Value::String(text)) => serde_json::from_str(text).map(Some).map_err(internal),
             Some(target) => decode(target.clone()).map(Some),
         }
     }
 
     /// `None` to inherit.
-    pub fn runtime_mode(&self) -> Result<Option<RuntimeMode>, Failure> {
+    pub fn runtime_mode(&self) -> Result<Option<RuntimeMode>, AgentToolFailure> {
         mode(self.runtime_mode.as_ref())
     }
 
-    pub fn interaction_mode(&self) -> Result<Option<ProviderInteractionMode>, Failure> {
+    pub fn interaction_mode(&self) -> Result<Option<ProviderInteractionMode>, AgentToolFailure> {
         mode(self.interaction_mode.as_ref())
     }
 }
 
-fn mode<T: DeserializeOwned>(sent: Option<&Value>) -> Result<Option<T>, Failure> {
+fn mode<T: DeserializeOwned>(sent: Option<&Value>) -> Result<Option<T>, AgentToolFailure> {
     match sent {
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(mode)) if mode == "inherit" => Ok(None),
@@ -98,8 +97,8 @@ fn mode<T: DeserializeOwned>(sent: Option<&Value>) -> Result<Option<T>, Failure>
     }
 }
 
-fn decode<T: DeserializeOwned>(value: Value) -> Result<T, Failure> {
-    serde_json::from_value(value).map_err(Failure::internal)
+fn decode<T: DeserializeOwned>(value: Value) -> Result<T, AgentToolFailure> {
+    serde_json::from_value(value).map_err(internal)
 }
 
 #[derive(Debug, Deserialize)]
@@ -111,11 +110,7 @@ pub(super) struct CancelTask {
 }
 
 impl CancelTask {
-    pub fn read(arguments: Map<String, Value>) -> Result<Self, Failure> {
+    pub fn read(arguments: Map<String, Value>) -> Result<Self, AgentToolFailure> {
         decode(Value::Object(arguments))
     }
-}
-
-pub(super) fn task_id(arguments: &Map<String, Value>) -> Result<NodeId, Failure> {
-    decode(arguments.get("taskId").cloned().unwrap_or_default())
 }

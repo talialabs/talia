@@ -18,7 +18,7 @@ use std::sync::Arc;
 use serde::Serialize;
 use talia_app::{ConfigParts, Feature, FixedConfig, Registry};
 use talia_kernel::{CommandOutput, EventSink};
-use talia_model::Event;
+use talia_model::{Event, ThreadId};
 use talia_store::Store;
 
 pub use command_output::{CommandOutputHub, SubscribeCommandOutput};
@@ -38,6 +38,10 @@ pub enum StreamError {
     Decode(#[from] serde_json::Error),
     #[error(transparent)]
     Json(#[from] talia_json::Error),
+    /// The thread's record says it is deleted, which `getThreadProjection`
+    /// finds itself where it reads no window.
+    #[error("Thread {0} was deleted.")]
+    Deleted(ThreadId),
 }
 
 /// An event on its way to one client, already cut for the wire.
@@ -93,10 +97,10 @@ impl Feature for ThreadStreamFeature {
         app.stream("orchestration.subscribeCommandOutput", output);
         let item = turn_item::GetTurnItem {
             store: app.needs::<Store>(),
-            output: hub,
+            output: Arc::clone(&hub),
         };
         app.unary("orchestration.getTurnItem", item);
-        http::register(app);
+        http::register(app, hub);
         let config = FixedConfig::flags(&[
             "threadResumeCompletionMarker",
             "threadSnapshotPagination",

@@ -184,6 +184,7 @@ impl Inner {
                     running_subprocess: false,
                     running_command: None,
                     quiet: None,
+                    written: None,
                     runtime_env: request.env,
                     unset_env: request.unset_env,
                     stop_on_settle: request.stop_on_settle.unwrap_or(false),
@@ -230,9 +231,12 @@ impl Inner {
                 session.history.clear();
                 session.pending.clear();
                 session.reset_generation(generation);
-                self.persist(session);
             }
-            (cols, rows, session.process.is_none())
+            let restart = session.process.is_none();
+            if changed || ended {
+                self.persist_now(&mut state, &key);
+            }
+            (cols, rows, restart)
         };
         if restart {
             self.start(&key, cols, rows).await;
@@ -379,7 +383,7 @@ impl Inner {
         session.pending.clear();
         session.omitted.clear();
         session.updated_at = self.now();
-        self.persist(session);
+        self.persist(state, key);
         write::release(state.inputs.remove(key));
         self.end(process);
     }
@@ -387,11 +391,11 @@ impl Inner {
     fn end(&self, process: Arc<PtyProcess>) {
         let clock = Arc::clone(&self.env.clock);
         let grace = self.config.kill_grace;
-        self.tasks
-            .spawn(async move { terminate(&process, &clock, grace).await });
+        let ending = async move { terminate(&process, &clock, grace).await };
+        self.tasks.spawn_on(ending, &self.runtime);
     }
 
-    fn on_output(&self, key: &Key, epoch: u64, data: String) {
+    fn on_output(self: &Arc<Self>, key: &Key, epoch: u64, data: String) {
         let mut state = self.state();
         let now = self.now();
         let limit = self.config.history_byte_limit.min(CLIENT_BUFFER_BYTES);
@@ -412,13 +416,13 @@ impl Inner {
         let kept = !visible.is_empty();
         session.deltas.record(sequence, visible, pending, limit);
         if kept {
-            self.persist(session);
+            self.persist(&mut state, key);
         }
         write::output_arrived(state.inputs.get(key));
         state.publish(key, &output(key, sequence, data));
     }
 
-    fn on_exit(&self, key: &Key, epoch: u64, code: i32, signal: i32) {
+    fn on_exit(self: &Arc<Self>, key: &Key, epoch: u64, code: i32, signal: i32) {
         let mut state = self.state();
         let now = self.now();
         let Some(session) = state.sessions.get_mut(key) else {
@@ -435,7 +439,7 @@ impl Inner {
         session.exit_code = Some(code.into());
         session.exit_signal = Some(signal.into());
         let sequence = session.advance(now);
-        self.persist(session);
+        self.persist(&mut state, key);
         write::release(state.inputs.remove(key));
         state.publish(
             key,
@@ -476,6 +480,7 @@ impl Inner {
     /// Removes a session, remembering that its id was closed.
     fn retire(&self, state: &mut State, key: &Key) -> Option<Session> {
         let session = state.sessions.remove(key)?;
+        state.leave_history(key, &session);
         state.closed.insert(key.clone());
         state.metadata_removed(key);
         Some(session)
@@ -490,6 +495,7 @@ impl Inner {
         {
             let mut state = self.state();
             self.stop(&mut state, key);
+            self.persist_now(&mut state, key);
         }
         self.flush_history(key).await;
         {
@@ -562,7 +568,7 @@ impl Terminals {
         let sequence = session.advance(now);
         session.reset_generation(generation);
         let replay = unfinished_replay(&session.pending);
-        inner.persist_now(session);
+        inner.persist_now(&mut state, &key);
         state.publish(
             &key,
             &Event::Cleared(wire::TerminalAttachStreamEventCleared {
@@ -600,9 +606,9 @@ impl Terminals {
         for process in processes {
             self.0.end(process);
         }
+        self.0.flush_all().await;
         self.0.tasks.close();
         self.0.tasks.wait().await;
-        self.0.flush_all().await;
     }
 }
 

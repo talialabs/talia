@@ -61,7 +61,7 @@ Runs commands, the effects they ask for, and the reactors. Upstream:
   are in `talia-web`'s `CommandIntake`; without it a command with an uploaded
   file is refused.
 - Usage-limit recovery when a command is repeated, `endRestartLoad` and
-  worktree retries on Stop, `awaitLatestRunCapture`, `ensureLaunchWorktree`.
+  worktree retries on Stop, `awaitLatestRunCapture`.
 - A Stop during a pending restart may change nothing whatever its type
   (`pendingRestartStop`, `Orchestrator.ts:19470`); here only the listed types may.
 - The advice sentences for SQLite failures and policy refusals in
