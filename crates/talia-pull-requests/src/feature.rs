@@ -776,9 +776,14 @@ fn register_page(app: &mut Registry, services: &Shared) {
             "detail": "Review guides cannot be written by this server yet.",
         })))
     });
-    // No split of the line counts: the answer for a host without per-file ones.
-    guarded(app, services, "changeBreakdown", |_: RpcRequest| async {
-        Ok(Value::Null)
+    let shared = services.clone();
+    guarded(app, services, "changeBreakdown", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let input = read_as::<PullRequestRef>(request.payload)?;
+            let counted = shared.0.listing.change_breakdown(&input).await;
+            counted.map_err(RpcError::Fail)
+        }
     });
     app.stream(
         "pullRequests.subscribeRefreshes",

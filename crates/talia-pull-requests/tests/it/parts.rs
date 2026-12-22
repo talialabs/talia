@@ -52,3 +52,15 @@ async fn an_account_is_named_and_verified_as_upstream_does_it() -> anyhow::Resul
     )
     .await
 }
+
+#[tokio::test]
+async fn changed_lines_are_counted_by_kind_as_upstream_counts_them() -> anyhow::Result<()> {
+    let recorded = include_str!("../upstream/expected/breakdown.json");
+    against_recording(
+        recorded,
+        vec![project("app", "Acme/App")?],
+        |listing, input| Box::pin(async move { listing.change_breakdown(&input).await }),
+        |_| {},
+    )
+    .await
+}

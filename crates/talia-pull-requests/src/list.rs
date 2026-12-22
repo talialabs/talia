@@ -804,7 +804,7 @@ impl Listing {
         Ok(login)
     }
 
-    async fn graphql(
+    pub(crate) async fn graphql(
         &self,
         host: &str,
         operation: &str,
