@@ -34,6 +34,9 @@ the folders of `trees/` under a running upstream and records into `expected/`.
 The icon scanner of pages and route files is compared case by case with
 upstream's functions (`gen-icon-hrefs.mjs`, `gen-entities.mjs`).
 
+A project's icon, or that it has none, is kept (`favicon/kept.rs`): 10 minutes
+for a hit while the file is there, 1 for a miss.
+
 ## What is missing
 
 - `shell.openInEditor`. talia lists no `availableEditors`, so the web app
@@ -41,8 +44,6 @@ upstream's functions (`gen-icon-hrefs.mjs`, `gen-entities.mjs`).
 - Nothing refreshes a search index after an agent's run, as upstream does;
   `Files::refresh` is there to call. The engine's own watcher still sees new
   files.
-- Icons are looked for on every request; upstream keeps a hit 10 minutes and a
-  miss one.
 
 ## Where talia differs
 

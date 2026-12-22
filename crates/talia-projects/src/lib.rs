@@ -14,6 +14,7 @@ mod folders;
 mod history;
 mod http;
 mod identity;
+mod input;
 mod log;
 mod managed;
 mod monogram;

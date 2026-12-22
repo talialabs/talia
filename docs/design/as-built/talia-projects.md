@@ -128,9 +128,8 @@ and the settings overrides; `tests/it/scenario.rs` compares all of them.
   until the next subscription; upstream sends a later snapshot.
 - Upstream removes a half-made folder when the client of `createNew` leaves;
   here the call runs to its end.
-- A payload that does not decode is a defect with serde's text, not upstream's
-  schema text. The contracts crate does not check upstream's monogram pattern or
-  the length limits.
+- A payload that does not decode, or breaks a limit of its schema (`input.rs`),
+  is a defect with a text of our own, not upstream's schema text.
 - Not compared with upstream: the change feed, a failing settings write, and a
   run against the web app.
 
