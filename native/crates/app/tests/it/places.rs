@@ -566,7 +566,15 @@ fn a_real_server_adds_a_folder_and_a_clone_as_projects() {
         }
         open_project(runtime) == Some("beacon-copy")
     });
-    assert!(theirs.join("beacon-copy/.git").is_dir());
+    // The project is there as soon as the clone has begun, and nothing on the screen says when it
+    // is done.
+    until(&mut runtime, "the clone", |_| {
+        let head = std::process::Command::new("git")
+            .args(["rev-parse", "--quiet", "--verify", "HEAD"])
+            .current_dir(theirs.join("beacon-copy"))
+            .output();
+        head.is_ok_and(|head| head.status.success())
+    });
 
     // It gets another name, then goes, with its threads. Its folder stays.
     let project = |runtime: &Runtime<App>, title: &str| {
