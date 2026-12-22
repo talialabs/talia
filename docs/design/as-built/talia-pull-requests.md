@@ -27,6 +27,9 @@ checkout's pull requests and pages that read and change labels.
   that this is not built), `publishHost`, `star` and `starred`
   (`account.rs`). `pingdotgg/t3code` always counts as starred, so the app never asks talia's
   users to star upstream.
+- `dyn ForgeLogins` (`discovery/claim.rs`): which forge holds a login for a host that
+  no forge's name claims, and where the pages of a Forgejo or Cursor Origin repository are.
+  Compared with upstream's server by `record.sh claim`.
 - Signing in to a GitHub App with a code (`github/app.rs`, `sign_in.rs`), on when
   `T3CODE_FEATURE_FLAGS` names `github_app_client_id`. The session is a secret kept through
   `SignInStore` (`talia-settings`), refreshed ahead of expiry, and ranks below a saved token and

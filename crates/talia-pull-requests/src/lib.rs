@@ -46,7 +46,7 @@ mod watch;
 pub use activity::reactions;
 pub use branch::BranchLookup;
 pub use clone::Repositories;
-pub use discovery::Discovery;
+pub use discovery::{Claims, Discovery};
 pub use feature::{GitHubClient, PullRequestsFeature};
 pub use linked::linked_threads;
 pub use links::PullRequestCommands;
