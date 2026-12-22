@@ -125,8 +125,11 @@ pub struct Program {
     pub downloaded: bool,
 }
 
+/// For matching, with offsets that also cut the path itself: the case of
+/// ASCII only, as every other letter's length may change with it. A lock's key
+/// lowers all of them, as upstream's does.
 fn lower(path: &str) -> String {
-    path.to_lowercase()
+    path.to_ascii_lowercase()
 }
 
 fn package(driver: &str, version: Option<&str>) -> Option<&'static str> {
@@ -522,7 +525,7 @@ fn antigravity(program: &Program) -> Option<Install> {
     }
     let mut env = program.env.clone();
     env.retain(|name, _| !name.eq_ignore_ascii_case("AGY_CLI_DISABLE_AUTO_UPDATE"));
-    let lock = format!("antigravity-path:{}", lower(real));
+    let lock = format!("antigravity-path:{}", real.to_lowercase());
     let mut update = update(real, &["update"], &lock, env);
     update.command = "agy update".to_owned();
     install(Action::Run(update), Source::Antigravity)
@@ -771,7 +774,7 @@ pub(crate) async fn resolve(program: &Program, probe: Probe<'_>) -> Option<Insta
     if let Some(prefix) = prefix {
         let allow = format!("--allow-scripts={package}");
         let args = ["install", "-g", "--prefix", &prefix, &allow, &latest];
-        let lock = format!("npm-global:{}", lower(&prefix));
+        let lock = format!("npm-global:{}", prefix.to_lowercase());
         let source = match which("npm", env) {
             Some(npm) => Source::NpmGlobal {
                 npm,
