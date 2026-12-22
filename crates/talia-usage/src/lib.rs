@@ -1,9 +1,11 @@
 //! The Usage page (`usage/UsageService.ts`): what the accounts of Claude,
-//! Codex and Pi used, read from the transcripts they keep, by day or hour and
-//! by model, with what it would cost on the API. An account is only read once
-//! the user allowed it.
+//! Codex, Pi, OpenCode and Grok used, read from the transcripts and databases
+//! they keep, by day or hour and by model, with what it would cost on the API.
+//! An account is only read once the user allowed it.
 
 mod codex;
+mod grok;
+mod opencode;
 mod pi;
 mod prices;
 mod rates;
@@ -22,7 +24,7 @@ use sha2::{Digest as _, Sha256};
 use talia_app::{
     EnvironmentCapabilities, Feature, Need, Registry, RpcError, RpcRequest, ServerOptions, Want,
 };
-use talia_claude::settings as claude;
+use talia_claude::{launch, settings as claude};
 use talia_codex::settings as codex_settings;
 use talia_contracts::{
     NonBlankString, ProviderDriverKind, ProviderInstanceId, ProviderUsageAccess, ServerSettings,
@@ -33,7 +35,7 @@ use talia_contracts_rpc::{
     UsageSource, UsageSourceFingerprint, UsageSourceStatus, UsageSummaryInput,
 };
 use talia_kernel::{Env, SettingsReader};
-use talia_prims::{DateTimeUtc, Zone};
+use talia_prims::{DateTimeUtc, Zone, js};
 use tokio::sync::OnceCell;
 
 pub use prices::PriceSource;
@@ -45,11 +47,14 @@ use summary::{Rules, Sum, Window};
 
 const VERSION: u64 = 6;
 /// The drivers whose transcripts are read, in upstream's order.
-const DRIVERS: [(&str, Provider); 3] = [
+const DRIVERS: [(&str, Provider); 4] = [
     ("claudeAgent", Provider::Claude),
     ("codex", Provider::Codex),
     ("pi", Provider::Pi),
+    ("opencode", Provider::OpenCode),
 ];
+/// Upstream no longer runs Grok, but reads what it left.
+const GROK: &str = "grok";
 const DAY: i64 = 24 * 60 * 60 * 1000;
 /// A transcript can have been written just before the first day began
 /// somewhere.
@@ -113,6 +118,8 @@ fn kind(provider: Provider) -> UsageProviderKind {
         Provider::Claude => UsageProviderKind::Claude,
         Provider::Codex => UsageProviderKind::Codex,
         Provider::Pi => UsageProviderKind::Pi,
+        Provider::Grok => UsageProviderKind::Grok,
+        Provider::OpenCode => UsageProviderKind::Opencode,
     }
 }
 
@@ -247,6 +254,7 @@ impl Reading {
                 }),
             }
         }
+        sources.sort_by_key(|source| source.provider.rank());
         sources
     }
 
@@ -270,8 +278,12 @@ impl Reading {
             .flat_map(|file| file.records.iter())
             .any(|record| {
                 let model = record.priced_as.as_deref().unwrap_or(&record.model);
+                let model = self
+                    .rules
+                    .aliases
+                    .get(&*record.model)
+                    .map_or(model, String::as_str);
                 asked.insert(model.to_owned()) && {
-                    let model = self.rules.aliases.get(model).map_or(model, String::as_str);
                     !self.rules.overrides.contains_key(model.trim()) && table.lacks(model)
                 }
             })
@@ -310,6 +322,7 @@ impl Reading {
             }
             let note = match (found.missing, found.unread, found.primary_missing) {
                 (true, ..) => Some("No transcript directory on this environment.".to_owned()),
+                _ if found.note.is_some() => found.note.map(str::to_owned),
                 (false, 0, false) => None,
                 (false, 0, true) => Some(
                     "Active transcript directory is missing; usage may be incomplete.".to_owned(),
@@ -318,7 +331,8 @@ impl Reading {
                     "{unread} transcript path(s) could not be read; usage may be incomplete."
                 )),
             };
-            let incomplete = !found.missing && (found.unread > 0 || found.primary_missing);
+            let incomplete = !found.missing
+                && (found.unread > 0 || found.primary_missing || found.note.is_some());
             let skipped = (malformed > 0).then(|| {
                 format!(
                     "{malformed} malformed or inconsistent usage record(s) were skipped; \
@@ -509,7 +523,62 @@ impl Usage {
                 })
             }));
         }
+        accounts.extend(self.grok_accounts(settings));
         accounts
+    }
+
+    /// Grok's configured instances whose use was allowed; it is off unless
+    /// someone turned it on, and asks for nothing.
+    fn grok_accounts(&self, settings: Option<&ServerSettings>) -> Vec<Account> {
+        let given = settings.map(|settings| &settings.provider_instances);
+        given
+            .into_iter()
+            .flatten()
+            .filter(|(_, instance)| {
+                let config = instance.config.as_ref();
+                let flag = config.and_then(|config| config.get("enabled")?.as_bool());
+                instance.driver.as_str() == GROK
+                    && instance.usage_access == Some(ProviderUsageAccess::Allowed)
+                    && instance.enabled != Some(false)
+                    && flag != Some(false)
+                    && (instance.enabled == Some(true) || flag == Some(true))
+            })
+            .map(|(id, instance)| {
+                let entry = serde_json::to_value(instance).unwrap_or_default();
+                let env = self.environment(&entry, |name| name.eq_ignore_ascii_case("GROK_HOME"));
+                let home = &self.machine.home;
+                let grok = env
+                    .get(std::ffi::OsStr::new("GROK_HOME"))
+                    .and_then(|value| value.to_str())
+                    .map(js::trim)
+                    .filter(|value| !value.is_empty())
+                    .map_or_else(|| home.join(".grok").display().to_string(), str::to_owned);
+                let grok = launch::expand_home(&grok, home);
+                let folder = launch::resolve(Some(&grok), "sessions");
+                Account {
+                    id: id.as_str().to_owned(),
+                    driver: GROK,
+                    folders: vec![Source::of(Provider::Grok, folder)],
+                    access: instance.usage_access,
+                }
+            })
+            .collect()
+    }
+
+    /// The server's variables with the instance's own, of those `takes`.
+    fn environment(
+        &self,
+        entry: &Value,
+        takes: impl Fn(&str) -> bool,
+    ) -> BTreeMap<OsString, OsString> {
+        let own = json!({ "environment": entry["environment"] });
+        let variables = claude::parse_instance(&own).map(|(_, variables)| variables);
+        let variables: Vec<_> = variables
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|variable| takes(&variable.name))
+            .collect();
+        claude::agent_env(&self.machine.env, &[], &variables, &self.machine.home)
     }
 
     /// Where the instance's transcripts are. Only that is of interest, not the
@@ -565,6 +634,17 @@ impl Usage {
                         .collect(),
                 )
             }
+            Provider::OpenCode => {
+                let env = self.environment(entry, |_| true);
+                let roots = opencode::folders(&env, home);
+                Some(
+                    roots
+                        .into_iter()
+                        .map(|root| Source::of(provider, root))
+                        .collect(),
+                )
+            }
+            Provider::Grok => None,
         }
     }
 
@@ -578,7 +658,9 @@ impl Usage {
                     instance_id: ProviderInstanceId::new(account.id.as_str()).ok()?,
                     driver: ProviderDriverKind::new(account.driver).ok()?,
                     provider: kind(account.folders.first()?.provider),
+                    // A database is not a list of transcripts to show.
                     paths: folders
+                        .filter(|source| source.provider != Provider::OpenCode)
                         .flat_map(|source| source.roots.iter())
                         .filter_map(|root| TrimmedNonEmptyString::new(root.to_string_lossy()).ok())
                         .collect(),

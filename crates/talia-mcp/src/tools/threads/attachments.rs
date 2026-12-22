@@ -10,7 +10,7 @@ use talia_contracts::{
     OrchestrationV2AppThreadLineageRelationshipToParent as Relationship,
     OrchestrationV2CreationSource as CreationSource,
 };
-use talia_kernel::RecordFilter;
+use talia_kernel::{DispatchError, RecordFilter};
 use talia_model::{CommandId, MessageId, RecordField, RunStatus, ThreadId};
 use talia_prims::ids;
 use talia_provider::McpCapability;
@@ -20,9 +20,7 @@ use super::send::steerable;
 use super::{Services, output};
 use crate::caller::Caller;
 use crate::tool::{ToolError, ToolOutput};
-use crate::tools::access::{
-    DispatchFailure, dispatch_failure, failed, id_argument, own_or, unavailable,
-};
+use crate::tools::access::{DispatchFailure, failed, id_argument, own_or, unavailable};
 
 fn refused(code: &str, message: impl Into<String>) -> ToolError {
     ToolError::orchestrator(code, message.into())
@@ -72,6 +70,18 @@ fn keyed_message_id(command: &str, thread: &str, message: &str, attachments: &[V
         let _ = write!(id, "{byte:02x}");
     }
     id
+}
+
+/// Whether the command is surely not committed (`dispatchWasNotAccepted`): a
+/// saved message needs its files.
+fn was_not_accepted(failure: &DispatchFailure) -> bool {
+    match failure {
+        DispatchFailure::Refused(error) => !matches!(
+            error,
+            DispatchError::Dispatch { .. } | DispatchError::EventStream { .. }
+        ),
+        DispatchFailure::Malformed(_) | DispatchFailure::Unavailable(_) => true,
+    }
 }
 
 impl Services {
@@ -250,8 +260,17 @@ impl Services {
             ..RecordFilter::default()
         };
         let fields = [RecordField::Runs, RecordField::ProviderTurns];
-        let records = self.reads()?.thread_records(id, &fields, filter).await;
-        let records = records.map_err(failed)?;
+        let records = match self.reads() {
+            Ok(reads) => { reads.thread_records(id, &fields, filter).await }.map_err(failed),
+            Err(error) => Err(error),
+        };
+        let records = match records {
+            Ok(records) => records,
+            Err(error) => {
+                claims::release(&claimed.paths).await;
+                return Err(error);
+            }
+        };
         let dispatch_mode = match steerable(&records.runs, &records.provider_turns) {
             Some(run) => json!({ "type": "steer_active", "targetRunId": run.id }),
             None => json!({ "type": "start_immediately" }),
@@ -289,12 +308,12 @@ impl Services {
         }
         match self.dispatch(calling, command).await {
             Ok(_) => Ok(()),
-            Err(DispatchFailure::Refused(error)) => {
-                claims::release(&claimed.paths).await;
-                Err(dispatch_failure(&error))
+            Err(error) => {
+                if was_not_accepted(&error) {
+                    claims::release(&claimed.paths).await;
+                }
+                Err(error.into())
             }
-            // The command may have been committed with these files.
-            Err(other) => Err(other.into()),
         }
     }
 }
@@ -302,6 +321,24 @@ impl Services {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_files_of_a_message_that_may_be_saved_are_kept() {
+        let command_id = CommandId::new("command").unwrap();
+        let command_type = "message.dispatch";
+        let after = DispatchError::Dispatch {
+            command_id: command_id.clone(),
+            command_type,
+            cause: None,
+        };
+        assert!(!was_not_accepted(&DispatchFailure::Refused(after)));
+        let before = DispatchError::Rejected {
+            command_id,
+            command_type,
+            cause: None,
+        };
+        assert!(was_not_accepted(&DispatchFailure::Refused(before)));
+    }
 
     /// Computed with upstream's `stableStringify` over the same request.
     #[test]

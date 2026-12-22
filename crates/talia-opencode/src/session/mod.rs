@@ -7,11 +7,14 @@
 
 mod children;
 mod events;
+mod history;
 mod open;
 mod records;
 mod requests;
+mod subagents;
 mod threads;
 mod turns;
+mod wake;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -20,6 +23,7 @@ use indexmap::IndexMap;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use talia_model::*;
+use talia_prims::Clock;
 use talia_provider::{AdapterError, AdapterEvent};
 use tokio::sync::{Notify, mpsc, watch};
 use tokio_util::sync::CancellationToken;
@@ -204,9 +208,18 @@ pub(crate) struct Retry {
 
 pub(crate) struct Turn {
     pub thread: ThreadId,
-    pub run: RunId,
+    /// `None` for a turn of a subagent, which no run of talia's asked for.
+    pub run: Option<RunId>,
+    /// False for such a turn.
+    pub is_root: bool,
+    /// The thread as it was: subagents' threads are made like it.
+    pub app_thread: Thread,
     pub root_node: NodeId,
+    /// The id of the session's thread record, which its rows name.
     pub provider_thread: ProviderThreadId,
+    /// The thread the turn was asked of, which its end names. A fork's record
+    /// has another id than the one talia made for it.
+    pub asked_thread: ProviderThreadId,
     pub id: ProviderTurnId,
     /// The record as it was first sent.
     pub record: serde_json::Map<String, Value>,
@@ -244,9 +257,95 @@ pub(crate) struct Turn {
     pub selection: ModelSelection,
     pub policy: talia_provider::RuntimePolicy,
     pub feedback: String,
+    /// True once what OpenCode was still doing of its own when the turn came
+    /// is over; the prompt is sent then. `None` once it was, or when there was
+    /// nothing.
+    pub prior_wake: Option<watch::Sender<bool>>,
+    /// The messages of that work: a reply to one does not say the prompt was
+    /// taken.
+    pub prior_wake_prompts: HashSet<String>,
 }
 
 impl Turn {
+    /// A turn of a subagent's session, which OpenCode began by itself.
+    #[allow(clippy::too_many_arguments)]
+    fn child(
+        app_thread: Thread,
+        root_node: NodeId,
+        provider_thread: ProviderThreadId,
+        id: ProviderTurnId,
+        record: serde_json::Map<String, Value>,
+        started_at: Timestamp,
+        run_ordinal: i64,
+        policy: talia_provider::RuntimePolicy,
+        feedback: String,
+    ) -> Self {
+        Self {
+            thread: app_thread.id.clone(),
+            run: None,
+            is_root: false,
+            selection: app_thread.model_selection.clone(),
+            app_thread,
+            root_node,
+            asked_thread: provider_thread.clone(),
+            provider_thread,
+            id,
+            record,
+            run_ordinal,
+            started_at,
+            ordinals: Default::default(),
+            next_ordinal: 1,
+            usage: Default::default(),
+            parts: Default::default(),
+            message_parts: Default::default(),
+            tool_names: Default::default(),
+            mcp_servers: None,
+            running_node: None,
+            held_text: None,
+            native_user_message: None,
+            unsent_prompt: None,
+            admission_message: None,
+            admission: Admission {
+                accepted: true,
+                observed: true,
+                ..Admission::default()
+            },
+            interrupted: false,
+            context_overflow: None,
+            plan: None,
+            retry: None,
+            cancel: CancellationToken::new(),
+            settled: watch::channel(false).0,
+            submitting: false,
+            uncertain: false,
+            policy,
+            feedback,
+            prior_wake: None,
+            prior_wake_prompts: Default::default(),
+        }
+    }
+
+    /// The node of a subagent's turn in its thread.
+    fn root_turn(&self, native: Value, status: &str, completed: Option<Timestamp>) -> Value {
+        json!({
+            "id": self.root_node,
+            "threadId": self.thread,
+            "runId": null,
+            "parentNodeId": null,
+            "rootNodeId": self.root_node,
+            "kind": "root_turn",
+            "status": status,
+            "countsForRun": false,
+            "providerThreadId": self.provider_thread,
+            "providerTurnId": self.id,
+            "nativeItemRef": native,
+            "runtimeRequestId": null,
+            "checkpointScopeId": null,
+            "startedAt": self.started_at,
+            "completedAt": completed,
+        })
+    }
+
     /// The place of an item of the turn among its items.
     pub fn ordinal(&mut self, native: &str) -> u64 {
         if let Some(ordinal) = self.ordinals.get(native) {
@@ -268,6 +367,33 @@ pub(crate) struct NativeThread {
     pub permission: Vec<Value>,
     pub requests: IndexMap<RuntimeRequestId, RuntimeRequest>,
     pub next_generation: u64,
+    /// Work OpenCode began by itself, which no run has taken.
+    pub wake: Option<wake::Wake>,
+    /// Set for the session of a subagent.
+    pub child: Option<subagents::ChildThread>,
+    /// How its latest turn ended.
+    pub last_status: Option<&'static str>,
+}
+
+impl NativeThread {
+    fn new(
+        record: ProviderThread,
+        permission: Vec<Value>,
+        child: Option<subagents::ChildThread>,
+    ) -> Self {
+        Self {
+            record,
+            turn: None,
+            roles: Default::default(),
+            user_messages: Vec::new(),
+            permission,
+            requests: Default::default(),
+            next_generation: 1,
+            wake: None,
+            child,
+            last_status: None,
+        }
+    }
 }
 
 pub(crate) struct State {
@@ -291,12 +417,54 @@ pub(crate) struct State {
     /// rules.
     pub children: HashMap<String, children::Child>,
     pub named: std::collections::HashSet<String>,
+    /// The thread's session each session below one belongs to.
+    pub related: HashMap<String, String>,
+    /// The sessions OpenCode says are at work.
+    pub busy: HashSet<String>,
+    /// The sessions made below a thread's that have said nothing yet: a
+    /// background call returns before its subagent is at work.
+    pub unstarted: HashSet<String>,
+    /// The `task` calls, by their parts.
+    pub subagents: IndexMap<String, subagents::Subagent>,
+    /// How a subagent's session failed before it had a turn.
+    pub error_outcomes: HashMap<String, &'static str>,
+    /// How many wakes there were.
+    wakes: u64,
     /// When held text is to be sent.
     pub text_due: Option<i64>,
     message_clock: (i64, u32),
 }
 
 impl State {
+    /// A session with no thread yet. `out` takes its events.
+    fn new(
+        session: ProviderSession,
+        out: Option<mpsc::UnboundedSender<Result<AdapterEvent, AdapterError>>>,
+    ) -> Self {
+        Self {
+            out,
+            session,
+            threads: Default::default(),
+            requests: Default::default(),
+            answered: Default::default(),
+            lost: None,
+            closing: false,
+            connected: false,
+            catalog: Default::default(),
+            receipts: Default::default(),
+            children: Default::default(),
+            named: Default::default(),
+            related: Default::default(),
+            busy: Default::default(),
+            unstarted: Default::default(),
+            subagents: Default::default(),
+            error_outcomes: Default::default(),
+            wakes: 0,
+            text_due: None,
+            message_clock: (-1, 0),
+        }
+    }
+
     /// `msg_`, the time, and random characters (`makeOpenCodeMessageId`): the
     /// ids of OpenCode's messages sort by when they were written.
     pub fn message_id(&mut self, now: i64, random: [u8; 28]) -> String {
@@ -355,6 +523,8 @@ pub(crate) struct Shared {
     pub session_id: ProviderSessionId,
     pub opened: ProviderSession,
     pub cwd: String,
+    /// What the session was opened with.
+    pub policy: talia_provider::RuntimePolicy,
     pub client: Client,
     pub external: bool,
     /// The server, until the session is closed.
@@ -364,6 +534,11 @@ pub(crate) struct Shared {
     pub orchestration: Option<String>,
     /// Whether talia's MCP server was added.
     pub own_tools: bool,
+    /// Orders the server's events with a turn taking what a wake holds, so
+    /// that what was held is handled before what comes after.
+    pub order: tokio::sync::Mutex<()>,
+    /// One at a time: a turn being set up, Stop, and a wake being cancelled.
+    pub lifecycle: tokio::sync::Mutex<()>,
     /// The reader has to look at the time again.
     pub changed: Notify,
     pub ended: CancellationToken,
@@ -433,27 +608,8 @@ impl Shared {
         if let Some(found) = self.lock().catalog.get(&key) {
             return found.clone();
         }
-        let asked = self.client.get("/provider");
-        let timeout = std::time::Duration::from_secs(10);
-        let body = talia_prims::timeout(&*self.instance.host.env.clock, timeout, asked)
-            .await?
-            .ok()?;
-        let entry = body["all"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .find(|it| it["id"] == provider)
-            .and_then(|it| it["models"].get(name))
-            .map(|model| CatalogModel {
-                variants: model["variants"]
-                    .as_object()
-                    .into_iter()
-                    .flat_map(|it| it.keys().cloned())
-                    .collect(),
-                window: model["limit"]["input"]
-                    .as_f64()
-                    .or_else(|| model["limit"]["context"].as_f64()),
-            });
+        let clock = &*self.instance.host.env.clock;
+        let entry = read_catalog_model(&self.client, clock, provider, name).await?;
         self.lock().catalog.insert(key, entry.clone());
         entry
     }
@@ -465,6 +621,44 @@ impl Shared {
             .get(native)
             .is_some_and(|status| status["type"] != "idle"))
     }
+}
+
+/// What `GET /provider` says of one model; the outer `None`: it did not answer.
+pub(crate) async fn read_catalog_model(
+    client: &Client,
+    clock: &dyn Clock,
+    provider: &str,
+    name: &str,
+) -> Option<Option<CatalogModel>> {
+    let asked = client.get("/provider");
+    let limit = std::time::Duration::from_secs(10);
+    let body = talia_prims::timeout(clock, limit, asked).await?.ok()?;
+    let listed = body["all"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|it| it["id"] == provider)
+        .and_then(|it| it["models"].get(name));
+    Some(listed.map(|model| {
+        CatalogModel {
+            variants: model["variants"]
+                .as_object()
+                .into_iter()
+                .flat_map(|it| it.keys().cloned())
+                .collect(),
+            window: model["limit"]["input"]
+                .as_f64()
+                .or_else(|| model["limit"]["context"].as_f64()),
+        }
+    }))
+}
+
+/// A text option of a selection.
+pub(crate) fn option_of(selection: &ModelSelection, name: &str) -> Option<String> {
+    let mut options = selection.options.iter().flat_map(|it| it.iter());
+    let found = options.find(|it| it.id.as_str() == name)?;
+    let value = serde_json::to_value(&found.value).ok()?;
+    value.as_str().map(str::to_owned)
 }
 
 /// `parseOpenCodeModelSlug`.

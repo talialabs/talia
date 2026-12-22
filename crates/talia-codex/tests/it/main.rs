@@ -7,7 +7,9 @@
 mod codex;
 mod history;
 mod managed;
+mod play;
 mod status;
+mod stops;
 mod unload;
 
 #[test]

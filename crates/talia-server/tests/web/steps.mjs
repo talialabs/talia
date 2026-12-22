@@ -1,12 +1,13 @@
 // What a person does in the web app, step by step.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer as createHttpServer } from "node:http";
 import { connect, createServer } from "node:net";
 import { basename, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
 
 import { addAgent, addCodex } from "../../../../parity/lib/run/sandbox.mjs";
 import { antigravityReleases, replaceClaudeWithItsInstaller } from "./releases.mjs";
@@ -1468,6 +1469,24 @@ async function openCode(walk) {
     .filter((list) => list?.some((rule) => rule.permission === "t3code/child-rules"));
   const bash = (list) => list.findLast((rule) => rule.permission === "bash" || rule.permission === "*").action;
   assert.deepEqual(rules.map(bash), ["allow"], "what the helper may run");
+
+  // The subagent has a thread of its own beside the conversation.
+  await LOOKS[walk.look].openLineage(page);
+  await page.getByRole("button", { name: /Look/ }).first().click();
+  const pane = page.getByTestId("side-thread-pane");
+  await pane.getByText("The helper looked.").waitFor();
+  await settle();
+  await shoot("opencode-subagent-thread");
+  await page.goto(address);
+
+  // What OpenCode does by itself once a background task ends is a turn too.
+  await send(page, "PARITY BACKGROUND task");
+  await said(page, "The helper works in the background.").waitFor({ timeout: 30_000 });
+  await settle();
+  writeFileSync(join(sandbox.dir, "opencode.wake"), "");
+  await said(page, "The background task returned CHILD_OK.").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("opencode-background");
 }
 
 /** A second Claude account beside the default one: the same program, another config folder. */
@@ -2790,6 +2809,60 @@ async function kiro(walk) {
   await said(page, "Kiro answers, supervised.").waitFor({ timeout: 30_000 });
   await settle();
   await shoot("kiro-thread");
+}
+
+/**
+ * fx is turned on with a binary of its own, which is the parity runs' scripted
+ * one: the check finds the sign-in and the models, a supervised thread asks
+ * before a command, and a thread goes on after its turn is stopped.
+ */
+async function fx(walk) {
+  const { page, sandbox, origin, settle, shoot } = walk;
+  const agent = fileURLToPath(new URL("../../../../parity/fake-fx/fx.mjs", import.meta.url));
+  const program = join(sandbox.bin, "walk-fx");
+  writeFileSync(program, `#!/bin/sh\nexec '${process.execPath}' '${agent}' "$@"\n`, { mode: 0o755 });
+  const file = join(sandbox.base, "userdata", "settings.json");
+  const settings = JSON.parse(readFileSync(file, "utf8"));
+  settings.providerInstances = {
+    ...settings.providerInstances,
+    fx: { driver: "fx", enabled: true, config: { binaryPath: program } },
+  };
+  writeFileSync(file, JSON.stringify(settings));
+  await walk.restart();
+  await page.goto(`${origin}/settings/providers`);
+  await LOOKS[walk.look].chooseProvider(page, "fx");
+  await page.getByText(/Authenticated|Claude Opus 5\.5/).first().waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("fx-settings");
+
+  await page.goto(origin);
+  await newThread(walk);
+  await choose(walk, "Supervised");
+  await page.getByRole("button", { name: /^(Claude|GPT|Gemini|Default)/ }).last().click();
+  const picker = page.getByRole("dialog", { name: "Choose model" });
+  await picker.getByRole("button", { name: "fx", exact: true }).click();
+  // The other models are under their backend's name; "Default" stands on its own.
+  await picker.getByRole("option", { name: /^Default \(Claude Opus 5\.5\)/ }).click();
+  await page.keyboard.press("Escape");
+  await picker.waitFor({ state: "hidden" });
+  await send(page, "PARITY TOOL please");
+  const approve = page.getByRole("button", { name: /^(Approve|Allow)/ }).first();
+  await approve.waitFor({ timeout: 30_000 });
+  await settle(800);
+  await shoot("fx-permission");
+  await approve.click();
+  await said(page, "fx ran it.").waitFor({ timeout: 30_000 });
+
+  await send(page, "PARITY HOLD please");
+  await said(page, "fx is holding.").waitFor({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Stop generation" }).click();
+  await said(page, "Run interrupted").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("fx-stopped");
+  await send(page, "PARITY hello again");
+  await said(page, "Hello from fx.").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("fx-thread");
 }
 
 /**
@@ -4716,6 +4789,80 @@ async function triage({ page, origin, look, sandbox, settle, shoot }) {
 }
 
 /**
+ * A Codex that npm installed, and an `npm` that knows a newer one. The settings
+ * ask about releases, which the sandbox otherwise does not.
+ */
+function installCodexWithNpm({ sandbox }) {
+  const prefix = join(sandbox.dir, "npm-global");
+  const script = join(prefix, "lib/node_modules/@openai/codex/bin/codex.js");
+  const installed = join(sandbox.dir, "codex-version");
+  const fake = new URL("../../../../parity/fake-codex/codex.mjs", import.meta.url).pathname;
+  mkdirSync(dirname(script), { recursive: true });
+  writeFileSync(installed, "0.177.0\n");
+  writeFileSync(
+    script,
+    `#!/bin/sh\nFAKE_CODEX_VERSION="$(cat '${installed}')" exec '${process.execPath}' '${fake}' "$@"\n`,
+    { mode: 0o755 },
+  );
+  const npm = join(sandbox.bin, "npm");
+  const codex = join(sandbox.bin, "codex");
+  const kept = [npm, codex].filter((path) => existsSync(path));
+  for (const path of kept) renameSync(path, `${path}.kept`);
+  writeFileSync(
+    npm,
+    `#!/bin/sh
+case "$1" in
+  view) echo '"0.178.0"' ;;
+  outdated) echo '{"@openai/codex":{"latest":"0.178.0"}}'; exit 1 ;;
+  ls) echo '{}' ;;
+  install)
+    echo 'fetching @openai/codex'
+    echo 0.178.0 > '${installed}'
+    echo 'changed 1 package' ;;
+esac
+`,
+    { mode: 0o755 },
+  );
+  symlinkSync(script, codex);
+  const settings = join(sandbox.base, "userdata", "settings.json");
+  const before = readFileSync(settings, "utf8");
+  writeFileSync(settings, JSON.stringify({ ...JSON.parse(before), enableProviderUpdateChecks: true }));
+  return () => {
+    rmSync(npm);
+    rmSync(codex);
+    for (const path of kept) renameSync(`${path}.kept`, path);
+    // What the step's own visit saved stays; only the switch goes back.
+    const after = JSON.parse(readFileSync(settings, "utf8"));
+    writeFileSync(settings, JSON.stringify({ ...after, enableProviderUpdateChecks: false }));
+  };
+}
+
+/** A provider with a newer release says so, and is updated with one click. */
+async function providerUpdate(walk) {
+  const { page, origin, settle, shoot } = walk;
+  const remove = installCodexWithNpm(walk);
+  try {
+    await walk.restart();
+    await page.goto(`${origin}/settings/providers`);
+    const offered = page.getByRole("button", { name: "Update now" }).first();
+    await offered.waitFor();
+    await shoot("update-offered");
+    const before = walk.calls.list.length;
+    await offered.click();
+    await page.getByText("0.178.0").first().waitFor({ timeout: 30_000 });
+    await settle();
+    await shoot("updated");
+    const asked = walk.calls.list.slice(before).filter(({ method }) => method === "server.updateProvider");
+    assert.deepEqual(asked.map(({ status }) => status), ["ok"], "the update is answered");
+    assert.equal(await page.getByRole("button", { name: "Update now" }).count(), 0, "nothing is left to update");
+    await page.goto(origin);
+  } finally {
+    remove();
+  }
+  await walk.restart();
+}
+
+/**
  * A model API set up in settings, here a server of the walk, writes the title of
  * a new thread.
  */
@@ -4861,10 +5008,12 @@ const STEPS = [
   // Late: a new thread after it would be one of the registry's agent.
   { name: "agents of the ACP Registry", run: registryAgents, needs: ["add a project"], ours: true },
   { name: "a thread on Kiro", run: kiro, needs: ["add a project"], ours: true },
+  { name: "a thread on fx", run: fx, needs: ["add a project"], ours: true },
   { name: "signing in to an ACP agent", run: acpSignIn, needs: ["add a project"], ours: true },
   { name: "a triage session", run: triage, needs: ["add a project"], ours: true },
   { name: "a text generator of one's own", run: textGenerator, needs: ["add a project"] },
   { name: "the voice settings", run: voiceSettings, needs: ["add a project"] },
+  { name: "a provider's update", run: providerUpdate, needs: ["add a project"], ours: true },
   // Last: it adds accounts and MCP servers that the other steps do not expect.
   { name: "every settings page", run: everySettingsPage, needs: ["add a project"], ours: true },
   { name: "an account that cannot run yet", run: accountThatCannotRun, needs: ["add a project"], ours: true },

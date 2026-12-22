@@ -86,28 +86,41 @@ impl ProviderAdapter for Adapter {
         _target: &ModelSelection,
         _session: &ProviderCapabilities,
     ) -> Result<SelectionTransition, AdapterError> {
-        unreachable!("nothing here changes a model")
+        // As upstream's recorder's adapters say.
+        Ok(SelectionTransition::ApplyOnNextTurn)
     }
     async fn open_session(&self, _input: OpenSession) -> Result<OpenAdapterSession, AdapterError> {
         unreachable!("nothing here opens a session")
     }
 }
 
-struct Catalog;
+/// The provider instances there is an adapter for: Claude's, Codex's and
+/// those a test adds, which speak Codex.
+pub struct Catalog(Arc<Mutex<Vec<String>>>);
+
+impl Catalog {
+    fn driver(&self, instance: &str) -> Option<&'static str> {
+        if instance == CLAUDE {
+            return Some(CLAUDE);
+        }
+        let added = self.0.lock().unwrap();
+        (instance == CODEX || added.iter().any(|one| one == instance)).then_some(CODEX)
+    }
+}
 
 #[async_trait]
 impl AdapterCatalog for Catalog {
     async fn get(&self, instance: &ProviderInstanceId) -> Option<Arc<dyn ProviderAdapter>> {
-        if !self.list().await.contains(instance) {
-            return None;
-        }
+        let driver = self.driver(instance.as_str())?;
         Some(Arc::new(Adapter {
             instance: instance.clone(),
-            driver: id(instance.as_str()),
+            driver: id(driver),
         }))
     }
     async fn list(&self) -> Vec<ProviderInstanceId> {
-        vec![id(CLAUDE), id(CODEX)]
+        let added = self.0.lock().unwrap();
+        let added = added.iter().map(|instance| id(instance));
+        [id(CLAUDE), id(CODEX)].into_iter().chain(added).collect()
     }
 }
 
@@ -169,6 +182,8 @@ struct Surroundings {
     /// `services` bring the settings.
     own_settings: bool,
     state_dir: PathBuf,
+    /// More instances with an adapter.
+    adapters: Arc<Mutex<Vec<String>>>,
 }
 
 struct Needs {
@@ -237,7 +252,7 @@ impl Feature for Surroundings {
         if !self.stored {
             app.provides::<dyn Reads>(Arc::new(reads));
         }
-        app.provides::<dyn AdapterCatalog>(Arc::new(Catalog));
+        app.provides::<dyn AdapterCatalog>(Arc::new(Catalog(Arc::clone(&self.adapters))));
         if !self.own_settings {
             app.provides::<dyn SettingsReader>(self.settings.clone());
             app.provides::<dyn SettingsWriter>(self.settings.clone());
@@ -272,6 +287,8 @@ impl Feature for Surroundings {
 }
 
 pub struct World {
+    /// Add an instance here to give it an adapter.
+    pub adapters: Arc<Mutex<Vec<String>>>,
     pub clock: ManualClock,
     pub settings: Arc<Settings>,
     pub credentials: Arc<dyn McpCredentials>,
@@ -346,6 +363,7 @@ impl World {
             stored,
             own_settings,
             state_dir: state_dir.to_owned(),
+            adapters: Arc::default(),
         };
         let feature = McpFeature {
             random: Arc::new(SeededRandom::from_number(1)),
@@ -361,6 +379,7 @@ impl World {
         let (handler, gateway) = (handler("/mcp"), handler("/mcp/up/{*name}"));
         let needs = around.needs.lock().unwrap().take().unwrap();
         Self {
+            adapters: Arc::clone(&around.adapters),
             clock: around.clock,
             settings: around.settings,
             credentials: Arc::clone(needs.credentials.get()),
