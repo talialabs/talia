@@ -17,6 +17,9 @@ use std::fs::{File, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
 
+use rustix::fs::{CWD, RenameFlags, renameat_with};
+use rustix::io::Errno;
+
 const PREFIX: &str = ".talia-clone-";
 const LOCK: &str = "lock";
 const REPOSITORY: &str = "repo";
@@ -68,7 +71,11 @@ impl Staging {
         // Git's own folder first: with it in place a stop halfway loses nothing.
         names.sort_by_key(|name| name != OsStr::new(".git"));
         for name in names {
-            std::fs::rename(repository.join(&name), destination.join(&name)).map_err(unread)?;
+            let moved = move_if_free(&repository.join(&name), &destination.join(&name));
+            moved.map_err(|error| match error.kind() {
+                io::ErrorKind::AlreadyExists => NOT_EMPTY.to_owned(),
+                _ => unread(error),
+            })?;
         }
         Ok(())
     }
@@ -78,6 +85,19 @@ impl Staging {
         if let Err(error) = remove_staging(&self.folder) {
             tracing::warn!(%error, folder = %self.folder.display(), "could not remove a clone's folder");
         }
+    }
+}
+
+/// Renames `from` to `to` unless something is there: what a person put there
+/// after the destination was looked at is not overwritten.
+fn move_if_free(from: &Path, to: &Path) -> io::Result<()> {
+    match renameat_with(CWD, from, CWD, to, RenameFlags::NOREPLACE) {
+        // A file system that cannot promise it (some network ones): look, then move.
+        Err(Errno::INVAL | Errno::NOSYS | Errno::NOTSUP) => match to.symlink_metadata() {
+            Ok(_) => Err(io::ErrorKind::AlreadyExists.into()),
+            Err(_) => std::fs::rename(from, to),
+        },
+        other => Ok(other?),
     }
 }
 
@@ -197,6 +217,18 @@ mod tests {
             fs::read_to_string(destination.join("README")).unwrap(),
             "mine\n"
         );
+    }
+
+    #[test]
+    fn nothing_is_overwritten_by_a_move() {
+        let dir = tempfile::tempdir().unwrap();
+        let [from, to] = ["from", "to"].map(|name| dir.path().join(name));
+        fs::write(&from, "git's\n").unwrap();
+        fs::write(&to, "mine\n").unwrap();
+        let refused = move_if_free(&from, &to).unwrap_err();
+        assert_eq!(refused.kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(fs::read_to_string(&to).unwrap(), "mine\n");
+        assert!(from.exists());
     }
 
     #[test]

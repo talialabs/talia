@@ -21,6 +21,7 @@ use crate::timer::is_sleep_timer;
 use crate::tools::{ToolKind, tool_uses};
 use crate::turn::TurnState;
 use crate::wakes::Wakes;
+use crate::wakeups::Scheduled;
 
 /// A task as upstream has it, before it takes the contract's type: later lines
 /// add fields to it.
@@ -51,6 +52,8 @@ pub(crate) struct Work {
     tombstones: HashSet<String>,
     held: IndexMap<String, Held>,
     pub wakes: Wakes,
+    /// Claude's own wakeup and scheduled jobs.
+    pub scheduled: Scheduled,
 }
 
 impl Work {
@@ -512,8 +515,11 @@ impl ClaudeEvents {
     fn show_tasks(&self, native: &str, thread: &mut ProviderThread) -> bool {
         let owed = self.owed(native);
         let owes = !owed.is_empty();
-        let running = self.work_of(native).into_iter().flat_map(Work::published);
-        thread.pending_background_tasks = typed(running.chain(owed).collect()).into();
+        let work = self.work_of(native);
+        let running = work.into_iter().flat_map(Work::published);
+        let scheduled = work.into_iter().flat_map(|work| work.scheduled.published());
+        let tasks = running.chain(scheduled).chain(owed).collect();
+        thread.pending_background_tasks = typed(tasks).into();
         owes
     }
 
@@ -542,7 +548,14 @@ impl ClaudeEvents {
         work.release_held(result.and_then(answered_run), Some(&turn.id));
         work.eligible.extend(of_turn);
         if status != Status::Completed && !keeps {
+            // A failed turn leaves the wakeup with a CLI that still runs.
+            let live = self.process.as_ref().is_some_and(|p| !p.stopping);
+            let kept = (status == Status::Failed && live)
+                .then(|| std::mem::take(&mut self.work(&native).scheduled));
             self.clear_roster(&native);
+            if let Some(scheduled) = kept {
+                self.work(&native).scheduled = scheduled;
+            }
         }
         self.show_tasks(&native, thread)
     }
@@ -643,6 +656,7 @@ impl ClaudeEvents {
     /// (`getOrOpenQuery`'s `keepsWork`).
     pub fn live_process_keeps_work(&self) -> bool {
         self.live_process_works()
+            || self.has_scheduled()
             || self.process.as_ref().is_some_and(|process| {
                 self.work_of(&process.native_thread_id)
                     .is_some_and(|work| work.wakes.holds_wake())
@@ -660,7 +674,10 @@ impl ClaudeEvents {
     pub fn has_background_work(&self) -> bool {
         self.subagents.running().next().is_some()
             || self.background.work.values().any(|work| {
-                !work.held.is_empty() || !work.roster.is_empty() || work.wakes.holds_answer()
+                !work.held.is_empty()
+                    || !work.roster.is_empty()
+                    || !work.scheduled.is_empty()
+                    || work.wakes.holds_answer()
             })
     }
 

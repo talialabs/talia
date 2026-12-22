@@ -585,3 +585,71 @@ async fn a_mode_the_agent_changed_is_taken_over_by_the_thread() {
     };
     assert_eq!(changed, Some(vec![change]));
 }
+
+/// An agent of version 2 of the protocol.
+fn second_version() -> Agent {
+    let script = usual();
+    Agent::new(move |method, params| match method {
+        "initialize" => Reply::Result(json!({
+            "protocolVersion": 2,
+            "info": {"name": "v2", "version": "1"},
+            "capabilities": {"session": {}},
+        })),
+        "session/new" => Reply::Result(json!({
+            "sessionId": "native-1",
+            "configOptions": [{
+                "configId": "mode", "category": "mode", "name": "Mode", "type": "select",
+                "currentValue": "code", "options": [{"value": "code", "name": "Code"}],
+            }],
+        })),
+        _ => script(method, params),
+    })
+}
+
+async fn ended_by(agent: Agent, state: Value) -> TerminalStatus {
+    let (mut session, prompt) = running(&agent, Plain::default(), "full-access").await;
+    // The prompt is only acknowledged; the turn goes on.
+    agent.reply(&prompt, json!({}));
+    settle().await;
+    let before = session.rest().await;
+    let over = |event: &AdapterEvent| matches!(event, AdapterEvent::TurnTerminal { .. });
+    assert!(!before.iter().any(over));
+    agent.update(0, "native-1", state);
+    session.terminal().await
+}
+
+#[tokio::test]
+async fn a_turn_of_version_2_ends_when_the_agent_goes_idle() {
+    let idle = json!({"sessionUpdate": "state_update", "state": "idle", "stopReason": "end_turn"});
+    let status = ended_by(second_version(), idle).await;
+    assert!(
+        matches!(status, TerminalStatus::Completed { .. }),
+        "{status:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_turn_of_version_2_that_goes_idle_with_an_error_fails_with_it() {
+    let idle = json!({
+        "sessionUpdate": "state_update", "state": "idle", "stopReason": "error",
+        "error": {"code": -32603, "message": "The model is gone."},
+    });
+    let status = ended_by(second_version(), idle).await;
+    let TerminalStatus::Failed(failed) = status else {
+        panic!("{status:?}");
+    };
+    assert_eq!(failed.failure.message.as_str(), "The model is gone.");
+}
+
+#[tokio::test]
+async fn a_permission_request_of_version_2_names_its_command() {
+    let agent = second_version();
+    let (_session, _prompt) = running(&agent, Plain::default(), "full-access").await;
+    let asked = json!({
+        "sessionId": "native-1", "title": "Run ls",
+        "subject": {"type": "command", "toolCallId": "c1", "command": "ls"},
+        "options": [{"optionId": "yes", "kind": "allow_once", "name": "Allow"}],
+    });
+    let answer = agent.ask(0, "session/request_permission", asked).await;
+    assert_eq!(answer["result"]["outcome"]["optionId"], "yes");
+}

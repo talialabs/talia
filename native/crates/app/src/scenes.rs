@@ -4,10 +4,13 @@
 use std::sync::Arc;
 
 use rune::TextEdit;
+use talia_native_client::catalog::{Branch, Catalog};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::output::{Color as Ink, Detail, Fetch, Style, Styled};
 use talia_native_client::requests::{Approval, Asked, Decision, File, Reply, Waiting};
+use talia_native_client::send::Picture;
 use talia_native_client::shell::{ShellView, ThreadRow, ThreadState};
+use talia_native_client::thread::Queued;
 use talia_native_client::thread::{
     Item, Kind, Older, RunStatus, RunTimes, Status, ThreadView, Tool, ToolKind,
 };
@@ -42,6 +45,8 @@ pub const ALL: &[(&str, Scene)] = &[
         );
         open(app, &["fold:first-words", "run-tests", "edit"]);
     }),
+    ("field", |app| field(app, false)),
+    ("field-dark", |app| field(app, true)),
     ("streaming", |app| streaming(app, false)),
     ("streaming-dark", |app| streaming(app, true)),
     ("stopped", stopped),
@@ -119,7 +124,10 @@ fn show(app: &mut App, dark: bool, thread: ThreadView) {
         connection: Connection::Connected { failures: 0 },
         shell: Arc::new(shell(first)),
         thread: Some(Arc::new(thread)),
+        catalog: Arc::new(catalog()),
+        branches: Arc::new(("/work/lighthouse".into(), branches())),
         changes: Some(Changes {
+            branch: Some("feat/fog-signal".into()),
             base: Some("main".into()),
             insertions: 42,
             deletions: 7,
@@ -141,6 +149,7 @@ fn shell(first: ThreadState) -> ShellView {
     let row = |id: &str, title: &str, project: &str, state, minutes: Millis| {
         let mut row = ThreadRow::sample(id, title, project, state, NOW - minutes * MINUTE);
         row.branch = Some("feat/fog-signal".into());
+        row.cwd = "/work/lighthouse".into();
         Arc::new(row)
     };
     let settled = |id: &str, title: &str, project: &str, minutes| {
@@ -218,6 +227,7 @@ fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> ThreadView {
         older: Older::None,
         loaded: true,
         problem: None,
+        queued: Arc::default(),
     }
 }
 
@@ -254,6 +264,8 @@ fn tool(kind: ToolKind, title: &str, subject: &str) -> Tool {
         title: title.into(),
         subject: subject.into(),
         output: String::new(),
+        description: String::new(),
+        declined: false,
         lines: None,
         exit_code: None,
         args: Vec::new(),
@@ -647,4 +659,66 @@ fn long(app: &mut App, turns: usize) {
         .map(|id| (id.as_str(), RunStatus::Completed))
         .collect();
     show(app, false, thread_of(items, &runs));
+}
+
+/// The field while a turn runs: a message of several lines with a picture, and one that waits.
+fn field(app: &mut App, dark: bool) {
+    let items = vec![
+        user(
+            "ask",
+            "r1",
+            "The fog signal starts a minute late. Find why.",
+        ),
+        answer(
+            "first",
+            "r1",
+            "I'll look at how the signal decides when to start.",
+        ),
+    ];
+    let mut thread = thread_of(items, &[("r1", RunStatus::Running)]);
+    thread.queued = vec![Queued {
+        run: "r2".into(),
+        text: "Then update the notes for the keeper.".into(),
+        attachments: 0,
+    }]
+    .into();
+    show(app, dark, thread);
+    if let Some(main) = app.main_mut() {
+        main.draft
+            .replace_text("Keep the two clear readings before it stops.\nThis is the screen:");
+        if let Some(picture) = Picture::new("lamp-room.png", b"\x89PNG\r\n\x1a\n".to_vec()) {
+            main.attach(picture);
+        }
+    }
+}
+
+fn catalog() -> Catalog {
+    let model = |slug: &str, name: &str| {
+        serde_json::json!({"slug": slug, "name": name, "capabilities": {"optionDescriptors": [
+            {"id": "effort", "label": "Effort", "type": "select", "options": [
+                {"id": "low", "label": "Low"},
+                {"id": "medium", "label": "Medium", "isDefault": true},
+                {"id": "high", "label": "High"}]}]}})
+    };
+    let models = [
+        model("claude-opus-5-5", "Claude Opus 5.5"),
+        model("claude-sonnet-5-5", "Claude Sonnet 5.5"),
+    ];
+    Catalog::read(&serde_json::json!({"providers": [
+        {"instanceId": "claudeAgent", "driver": "claudeAgent", "displayName": "Claude",
+         "enabled": true, "models": models}
+    ]}))
+}
+
+fn branches() -> Vec<Branch> {
+    let branch = |name: &str, current, taken| Branch {
+        name: name.into(),
+        current,
+        taken,
+    };
+    vec![
+        branch("feat/fog-signal", true, false),
+        branch("main", false, false),
+        branch("feat/tide-tables", false, true),
+    ]
 }

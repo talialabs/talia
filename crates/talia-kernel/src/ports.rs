@@ -350,6 +350,9 @@ pub trait ScratchFolders: Send + Sync {
     /// Whether this is the No project project.
     async fn is_scratch_project(&self, project_id: &ProjectId) -> bool;
 
+    /// The No project project, made if it is not there.
+    async fn ensure_scratch(&self) -> Result<ProjectId, Cause>;
+
     /// A new folder for a thread of the No project project, named after `text`;
     /// `None` for any other project.
     async fn folder_for_thread(
@@ -1317,6 +1320,23 @@ pub struct LinkedEnvironment {
     pub access: talia_contracts::AuthMcpClientAccess,
 }
 
+/// The workflows Claude runs in its own session, for `t3_workflow_stop`.
+/// `talia-claude`. Always `wants`.
+#[async_trait]
+pub trait ClaudeWorkflows: Send + Sync {
+    /// `stopWorkflow`: tells the session's CLI to stop the workflow.
+    async fn stop(&self, thread: &ThreadId, subagent: &NodeId) -> Result<(), WorkflowStopRefusal>;
+}
+
+/// Why a workflow was not stopped: upstream's `reason`s.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WorkflowStopRefusal {
+    NotRunning,
+    Unsupported,
+    Unavailable,
+    StopFailed,
+}
+
 /// The other environments of the user that this one is linked to. Always
 /// `wants`: without it agents reach only this one. `talia-peers`.
 #[async_trait]
@@ -1340,6 +1360,21 @@ pub trait LinkedEnvironments: Send + Sync {
 
     /// Forgets a link. The answer has upstream's fields.
     async fn unlink(&self, environment_id: &str) -> Result<serde_json::Value, AgentToolFailure>;
+
+    /// Sends a file to an address the environment signed
+    /// (`t3_attachment_prepare_upload`): the status and what it answered.
+    async fn upload(
+        &self,
+        _environment_id: &str,
+        _relative_url: &str,
+        _content_type: &str,
+        _bytes: Vec<u8>,
+    ) -> Result<(u16, String), AgentToolFailure> {
+        Err(AgentToolFailure {
+            code: "orchestration_error",
+            message: "No link sends files here.".to_owned(),
+        })
+    }
 
     /// `t3_environment_link`: asks the user to link a machine, in a card of the
     /// calling thread.
@@ -2266,4 +2301,16 @@ pub trait RepositoryCloner: Send + Sync {
 pub trait ProjectClones: Send + Sync {
     /// Why no thread may start in the project yet: its repository is not there.
     fn refusal(&self, project_id: &ProjectId) -> Option<&'static str>;
+}
+
+/// `PullRequestService` as the agents' tools ask it: a method of the web app's
+/// `pullRequests.*` by name, with that method's payload, answered or refused as
+/// there. Implemented by `talia-pull-requests`.
+#[async_trait]
+pub trait PullRequestActions: Send + Sync {
+    async fn pull_requests(
+        &self,
+        method: &str,
+        input: serde_json::Value,
+    ) -> Result<serde_json::Value, serde_json::Value>;
 }

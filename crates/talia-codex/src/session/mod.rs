@@ -464,7 +464,16 @@ impl Shared {
 
     async fn initialize(&self) -> Result<(), Failed> {
         let clock = &self.adapter.host.env.clock;
-        let answer = self.client.request("initialize", Some(initialize_params()));
+        let mut params = initialize_params();
+        // `CODEX_CLIENT_CAPABILITIES`
+        params["capabilities"] = json!({
+            "experimentalApi": true,
+            "optOutNotificationMethods": ["turn/diff/updated"],
+            "extensions": {
+                "io.modelcontextprotocol/ui": { "mimeTypes": ["text/html;profile=mcp-app"] },
+            },
+        });
+        let answer = self.client.request("initialize", Some(params));
         let Some(answer) = timeout(&**clock, INITIALIZE, answer).await else {
             return Err(Failed::Initialize);
         };
@@ -520,21 +529,16 @@ impl Shared {
     }
 }
 
-/// `buildCodexInitializeParams` and `CODEX_CLIENT_CAPABILITIES`.
-pub(crate) fn initialize_params() -> Value {
+/// How this server introduces itself to an app-server that runs no threads:
+/// `buildCodexInitializeParams`.
+pub fn initialize_params() -> Value {
     json!({
         "clientInfo": {
             "name": "T3 Code",
             "title": "T3 Code",
             "version": SERVER_VERSION,
         },
-        "capabilities": {
-            "experimentalApi": true,
-            "optOutNotificationMethods": ["turn/diff/updated"],
-            "extensions": {
-                "io.modelcontextprotocol/ui": { "mimeTypes": ["text/html;profile=mcp-app"] },
-            },
-        },
+        "capabilities": { "experimentalApi": true },
     })
 }
 

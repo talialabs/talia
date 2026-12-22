@@ -19,7 +19,7 @@ const align = (page) =>
 
 /** The centre of the line of a tool call that says `words`, in the native app's tree. */
 function lineOf(tree, words) {
-  const said = tree.elements.find((e) => e.text?.startsWith(words) && e.path.includes("/work/"));
+  const said = tree.elements.find((e) => e.text?.includes(words) && e.path.includes("/work/"));
   if (!said) throw new Error(`no tool call says ${words}`);
   const line = tree.elements.find((e) => e.path === said.path.slice(0, said.path.indexOf("/work/") + 5));
   const [x, y, w, h] = line.rect;
@@ -47,7 +47,7 @@ export const SCENES = [
     app: async (draw) => {
       const fold = { t: 0.3, type: "tap", key: "fold", wait_s: 15 };
       const first = await draw([fold]);
-      const call = { t: 1.2, type: "tap", ...lineOf(first.tree, "cargo test signal") };
+      const call = { t: 1.2, type: "tap", ...lineOf(first.tree, "Run the signal tests") };
       const opened = await draw([fold, call]);
       const anchor = opened.tree.elements.find((e) => e.text?.startsWith(ANCHOR));
       const dy = ANCHOR_Y - (anchor.rect[1] + anchor.rect[3] / 2);

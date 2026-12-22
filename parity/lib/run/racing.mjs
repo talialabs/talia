@@ -10,11 +10,15 @@ const LEFT_OUT = "<racing>";
 
 const last = (items, races) => [...items.filter((item) => !races(item)), ...items.filter(races)];
 
+// An event's own number in a stream, and a snapshot's number of the events before it.
+const uncounted = (item) =>
+  ["sequence", "snapshotSequence"].reduce((out, key) => (out && key in out ? { ...out, [key]: LEFT_OUT } : out), item);
+
 function settled(record, types) {
   const { value } = record;
   if (record.kind === "stream") {
     const items = last(value.items, (item) => item?.kind === "event" && types.has(item.event.type));
-    return { ...record, value: { ...value, items: items.map((item) => (item && "sequence" in item ? { ...item, sequence: LEFT_OUT } : item)) } };
+    return { ...record, value: { ...value, items: items.map(uncounted) } };
   }
   if (record.label === "event order") {
     const names = value.map((line) => line.split(" ")[1]);

@@ -1,8 +1,8 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use talia_contracts::{
-    AuthMcpClientAccess, EnvironmentId, OrchestrationV2LinkRequestStatus,
-    OrchestrationV2Notification, OrchestrationV2RemoteTaskChild,
+    AuthMcpClientAccess, EnvironmentId, OrchestrationV2HandoffRequestStatus,
+    OrchestrationV2LinkRequestStatus, OrchestrationV2Notification, OrchestrationV2RemoteTaskChild,
     OrchestrationV2SecretRequestDelivery, OrchestrationV2SecretRequestField,
     OrchestrationV2SecretRequestStatus, OrchestrationV2ThreadHandoff, TrimmedNonEmptyString,
 };
@@ -274,6 +274,21 @@ internal_commands! {
         run_id: RunId,
         server: String,
         requested: bool,
+    },
+    /// The card of `t3_thread_handoff` that asks the user to move the thread.
+    HandoffRequestRecord(thread_id) = "handoff_request.record" {
+        run_id: RunId,
+        node_id: NodeId,
+        turn_item_id: TurnItemId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        environment_id: Option<EnvironmentId>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        label: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        project_id: Option<ProjectId>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        continuation_prompt: Option<String>,
+        handoff_status: OrchestrationV2HandoffRequestStatus,
     },
     /// The card of `t3_environment_link` and how it ended. It never holds a
     /// pairing code.

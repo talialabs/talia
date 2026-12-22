@@ -56,6 +56,7 @@ url.workspace = true
 
 [dev-dependencies]
 portable-pty.workspace = true
+talia-claude = { path = "../talia-claude" }
 talia-cmd-control = { path = "../talia-cmd-control" }
 talia-cmd-delegation = { path = "../talia-cmd-delegation" }
 talia-cmd-fork = { path = "../talia-cmd-fork" }

@@ -16,7 +16,10 @@ use talia_native_client::time::Millis;
 pub mod app;
 pub mod approval;
 pub mod ask;
+pub mod choose;
+pub mod clipboard;
 pub mod composer;
+pub mod field;
 pub mod icons;
 pub mod keys;
 pub mod look;
@@ -104,7 +107,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let width = cx.window_size().0;
     let offered = width >= panel::FITS && main.thread_row().is_some();
     let details = offered && !main.details_hidden;
-    let thread = thread::view(app, main, dark);
+    let thread = thread::view(app, main, dark, details);
     row()
         .w_full()
         .h_full()
