@@ -721,9 +721,19 @@ pub trait WorktreeRestore: Send + Sync {
     /// Checks the thread's branch out again where it was, if that is gone and in
     /// a folder for worktrees. The message of an error is for the user.
     async fn restore(&self, thread: &Thread) -> Result<(), Cause>;
+    /// The same for a caller that has the folder already ([`FolderLeases`]), for
+    /// whom `restore` would wait for ever.
+    async fn restore_held(&self, thread: &Thread, _lease: Arc<FolderLease>) -> Result<(), Cause> {
+        self.restore(thread).await
+    }
+    /// Whether [`Self::set_up`] has something to do.
+    async fn needs_set_up(&self, _thread: &Thread) -> bool {
+        false
+    }
     /// Runs the project's setup script in a restored worktree, again when it
     /// failed before. False when nothing had to be done. The message of an error
-    /// is for the user.
+    /// is for the user. It opens a terminal there, so the caller must not have
+    /// the folder.
     async fn set_up(&self, thread: &Thread) -> Result<bool, Cause>;
     /// The folder to scan for what `cwd` offers: the project's own for a
     /// worktree of a thread that is gone (`workspaceScanDirectory`).
@@ -739,14 +749,25 @@ pub trait WorktreeRestore: Send + Sync {
 /// folders. `talia-vcs`.
 #[async_trait]
 pub trait FolderLeases: Send + Sync {
-    /// For an undo that puts files back, from before the agent forgets its turns
-    /// to the last file (`withCheckpointRestoreReservation`). No turn starts in
-    /// the folder, in one above it or in one below it meanwhile.
-    async fn undo(&self, worktree: &str) -> FolderLease;
+    /// For an undo, from before the agent forgets its turns to the last file
+    /// (`withWorkspaceLease`): the folder is not removed or used meanwhile. When
+    /// it `restores_files`, also no turn starts in a folder above or below it
+    /// (`withCheckpointRestoreReservation`).
+    async fn undo(&self, worktree: &str, restores_files: bool) -> FolderLease;
     /// For the start of a turn, until its run is shown as running
-    /// (`withTurnStartReservation`). Without a worktree the thread works in its
-    /// project's folder.
-    async fn start_turn(&self, project_id: &ProjectId, worktree: Option<&str>) -> FolderLease;
+    /// (`withTurnStartReservation`, `withTurnStartLeases`). No branch switch, pull
+    /// or commit meanwhile, no terminal opens and nobody removes the folder.
+    /// Without a worktree the thread works in its project's folder and in those
+    /// the project lists, as they are once this returns. When they cannot be read
+    /// nothing is kept free, so the turn must not start.
+    async fn start_turn(
+        &self,
+        project_id: &ProjectId,
+        worktree: Option<&str>,
+    ) -> Result<FolderLease, Cause>;
+    /// For opening a terminal in the folder, until its shell runs
+    /// (`withTerminalLease`).
+    async fn open_terminal(&self, folder: &str) -> FolderLease;
 }
 
 /// Gives the folder back when dropped.
@@ -3080,4 +3101,56 @@ pub enum FeedbackRefusal {
     Invalid(String),
     #[error("{0}")]
     Failed(String),
+}
+
+/// A page to draw for an agent: HTML that brings everything with it.
+#[derive(Clone, Debug)]
+pub struct PageToDraw {
+    pub html: String,
+    /// Put behind the page's address, where its bootstrap reads the theme.
+    pub fragment: String,
+}
+
+/// Something a drawn page or its browser said.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PageMessage {
+    /// `log`, `info`, `warning` or `error`.
+    pub level: &'static str,
+    pub text: String,
+}
+
+/// A screenshot of a page.
+#[derive(Clone, Debug)]
+pub struct PagePicture {
+    /// PNG, in base64.
+    pub png: String,
+    pub content_height: u32,
+    /// What the picture shows of it.
+    pub captured_height: u32,
+    pub console: Vec<PageMessage>,
+}
+
+/// Why a page was not drawn, in words for the agent.
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+pub struct PageNotDrawn(pub String);
+
+/// Draws an agent's page in a headless browser of its own (`htmlRender/`):
+/// the page gets no file of this machine, no address on it or on its
+/// networks, and no profile anyone signed in to. Every call ends by itself.
+/// `talia-preview`.
+#[async_trait]
+pub trait PageRenderer: Send + Sync {
+    /// The page `width` CSS pixels wide, for a `light` or a dark viewer.
+    /// Installs the browser first if there is none.
+    async fn picture(
+        &self,
+        page: PageToDraw,
+        width: u32,
+        light: bool,
+    ) -> Result<PagePicture, PageNotDrawn>;
+
+    /// The page's height at each of `widths`, as `(width, height)`. `None`
+    /// where there is no browser yet or the page cannot be measured in time.
+    async fn heights(&self, page: PageToDraw, widths: &[u32]) -> Option<Vec<(u32, u32)>>;
 }

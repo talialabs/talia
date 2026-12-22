@@ -63,6 +63,8 @@ nix = { version = "0.32.0", default-features = false, features = ["net", "user"]
 # Tells when HEAD or the index of a repository moves, and holds the version
 # fff-search builds against: 0.11.0 does not compile with a later one.
 notify = "=9.0.0-rc.4"
+# The machine's own addresses, which a drawn page may not reach (talia-preview).
+nix = { version = "0.32.0", default-features = false, features = ["net"] }
 p256 = { version = "0.14.0", default-features = false, features = ["ecdsa"] }
 portable-pty = "0.9.0"
 process-wrap = { version = "11.1.0", default-features = false, features = ["tokio1", "process-session"] }
