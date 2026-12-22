@@ -2143,7 +2143,9 @@ async function gitlabIssues(walk) {
       .filter(({ method, status }) => method.startsWith("issues.") && (status === "FAILS" || status === "missing"))
       .map(({ method, status, detail }) => `${status} ${method} ${detail}`);
     assert.deepEqual(failed, [], "every call of the page is answered");
-    // Away from the page: after a later restart it would be read again.
+    // The redesigned app keeps an open issue as a tab, and away from the page:
+    // after a later restart it would be read again.
+    await LOOKS[walk.look].closePanel(page);
     await page.goto(origin);
   } finally {
     git("remote", "remove", "origin");
