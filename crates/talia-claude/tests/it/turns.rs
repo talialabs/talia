@@ -6,6 +6,9 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
+use talia_claude::ClaudeModels;
+use talia_claude::models::Place;
+use talia_claude::online::ManifestSource;
 use talia_claude_cli::fake::{Script, Step};
 use talia_kernel::{ReadError, Reads, RecordFilter};
 use talia_model::{RecordField, Thread, ThreadId, ThreadRecords, TurnItem, TurnItemId};
@@ -1528,4 +1531,54 @@ async fn a_refused_model_switch_starts_a_new_cli_on_the_pick() {
     let resumed = args.iter().any(|arg| arg.starts_with("--resume="));
     let model = args.iter().any(|arg| arg.contains("claude-opus-4-6"));
     assert!(resumed && model, "{args:?}");
+}
+
+/// `keeps a running turn's catalog for a steer after a catalog refresh`.
+#[tokio::test]
+async fn a_steer_keeps_the_models_its_turn_began_with() {
+    struct NoModels;
+    #[async_trait]
+    impl ManifestSource for NoModels {
+        async fn fetch(&self) -> Option<Vec<u8>> {
+            let none = json!({"version": 1, "updatedAt": "2100-01-01T00:00:00Z",
+                "currentModels": {}, "providers": {"claudeAgent": {"profiles": {}, "models": []}}});
+            Some(none.to_string().into_bytes())
+        }
+    }
+    let models = Arc::new(ClaudeModels::new(Arc::new(NoModels), || Place {
+        cache: None,
+        clock: Arc::new(ManualClock::at(0)),
+        checks: Box::new(|| true),
+    }));
+    let temp = tempfile::tempdir().unwrap();
+    let scripts = Scripts::default();
+    let init = json!({"type": "system", "subtype": "init", "uuid": "u"});
+    let result = json!({"type": "result", "subtype": "success", "is_error": false,
+        "uuid": "r", "result": "done"});
+    let script = Script::new().initialize().expect_user().send(init);
+    let script = script.expect_user().step(Step::Wait("end".to_owned()));
+    scripts.push(script.send(result));
+    let setup = Setup {
+        models: Some(Arc::clone(&models)),
+        ..Setup::default()
+    };
+    let mut session = Session::open(temp.path(), setup, scripts).await;
+    let selection = json!({"model": "claude-sonnet-4-6",
+        "options": [{"id": "effort", "value": "ultrathink"}]});
+    session
+        .start(&json!({"text": "Hello", "selection": selection}))
+        .await;
+    session
+        .until(|event| event["providerTurn"]["id"].is_string())
+        .await;
+    assert!(models.force_refresh().await.listed().is_empty());
+    session.steer(&json!({"text": "Keep going"})).await.unwrap();
+    session.scripts.played.gates.open("end");
+    session.terminal().await;
+    let lines = session.scripts.played.lines();
+    let steered = lines
+        .iter()
+        .rfind(|line| line.contains("Keep going"))
+        .unwrap();
+    assert!(steered.contains(r"Ultrathink:\nKeep going"), "{steered}");
 }

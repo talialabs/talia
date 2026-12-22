@@ -250,6 +250,10 @@ impl Shared {
             };
             live.thread = input.thread_id.clone();
             let step = state.events.start_turn(turn, now).map_err(turn_error)?;
+            state.turn_models = state
+                .events
+                .active_turn()
+                .map(|(turn, _)| (turn.clone(), Arc::clone(&catalog)));
             if let (Some(skills), Some((turn, _))) = (skills, state.events.active_turn()) {
                 let thread = input.provider_thread.id.clone();
                 self.adapter.turn_has_skills(thread, turn.clone(), skills);

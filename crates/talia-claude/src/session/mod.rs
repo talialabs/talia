@@ -37,6 +37,7 @@ use tokio::sync::{Notify, mpsc, watch};
 use tokio_util::sync::CancellationToken;
 
 use crate::adapter::{Adapter, DRIVER, capabilities, protocol};
+use crate::catalog::Catalog;
 use crate::catalog::Selection;
 use crate::exit::{Exit, is_conversation_not_found};
 use crate::lookup::Files;
@@ -105,6 +106,9 @@ struct State {
     moving: HashSet<String>,
     /// What running commands print, by the node of the call.
     tails: HashMap<NodeId, Arc<tails::Running>>,
+    /// The models the latest turn began with (`currentTurn.modelCatalog`),
+    /// which a steer of it goes by although the manifest changed since.
+    turn_models: Option<(ProviderTurnId, Arc<Catalog>)>,
 }
 
 struct Shared {
@@ -189,6 +193,7 @@ pub(crate) fn open(
             allowed_servers: HashSet::new(),
             moving: HashSet::new(),
             tails: HashMap::new(),
+            turn_models: None,
         }),
         turns: tokio::sync::Mutex::new(()),
         changed: Arc::new(Notify::new()),
