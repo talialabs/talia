@@ -297,7 +297,8 @@ async fn a_turn_does_not_start_in_a_folder_that_goes() -> Result<()> {
         // As long as others take, who start in other folders.
         for other in 0..20 {
             let other = format!("{}/scratch/other-{other}", server.base);
-            drop(server.leases.start_turn(&project, Some(&other)).await);
+            let lease = server.leases.start_turn(&project, Some(&other)).await;
+            drop(lease.map_err(|error| anyhow::anyhow!("{error}"))?);
         }
         assert!(!turn.is_finished(), "{path}");
         go.send(()).ok();
@@ -306,7 +307,7 @@ async fn a_turn_does_not_start_in_a_folder_that_goes() -> Result<()> {
             matches!(outcome, WorktreeRemoval::Removed { .. }),
             "{outcome:?}"
         );
-        drop(turn.await?);
+        drop({ turn.await? }.map_err(|error| anyhow::anyhow!("{error}"))?);
     }
     Ok(())
 }

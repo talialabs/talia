@@ -32,6 +32,13 @@ pub trait Reads: Send + Sync {
         Err(ReadError::NotBuilt("fork_source_run_ids"))
     }
 
+    /// The turn items the thread shows, in order, with what it inherited from
+    /// the threads it was forked from (`visibleTurnItems`), without the rows
+    /// that only mark a place.
+    async fn visible_items(&self, _thread_id: &ThreadId) -> Result<Vec<TurnItem>, ReadError> {
+        Err(ReadError::NotBuilt("visible_items"))
+    }
+
     /// Whether a fork that is not deleted still shows this run of the thread,
     /// directly or through a fork of its own (`isRunShownByLiveFork`).
     async fn is_run_shown_by_live_fork(

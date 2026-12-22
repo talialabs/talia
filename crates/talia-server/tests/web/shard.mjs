@@ -40,6 +40,7 @@ const SECONDS = {
   "Claude Code installed by its own script": 20,
   "the issue trackers": 20,
   "the issues of GitLab": 14,
+  "the issues of Forgejo": 14,
   "every settings page": 130,
 };
 

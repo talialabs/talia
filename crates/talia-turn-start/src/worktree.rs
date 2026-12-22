@@ -2,11 +2,13 @@
 //! (`ProviderTurnStartService.ts:1347-1482`).
 
 use std::path::Path;
+use std::sync::Arc;
 
 use talia_contracts::{
     OrchestrationV2Actor as Actor, OrchestrationV2ConversationMessageRole as Role,
     OrchestrationV2CreationSource as Source,
 };
+use talia_kernel::FolderLease;
 use talia_model::*;
 use talia_rules::{idle_compaction_of, is_compaction_command};
 
@@ -25,9 +27,13 @@ fn is_asked_compaction(message: &Message) -> bool {
 }
 
 impl Start {
-    /// Halts with [`Halt::SetUp`] when the setup ran: what was read before is
-    /// old by then.
-    pub async fn restore_worktree(&self, message: &Message) -> Result<(), Halt> {
+    /// Halts with [`Halt::NeedsSetUp`] when the project's setup has to run there
+    /// first.
+    pub async fn restore_worktree(
+        self: &Arc<Self>,
+        message: &Message,
+        lease: Option<&Arc<FolderLease>>,
+    ) -> Result<(), Halt> {
         let Some(worktrees) = self.services.worktrees.get() else {
             return Ok(());
         };
@@ -44,7 +50,11 @@ impl Start {
             ending.provider_thread = Some(at_rest(provider_thread, self.env().now()));
             return Err(self.settle(ending).await);
         }
-        if let Err(error) = worktrees.restore(thread).await {
+        let restored = match lease {
+            Some(lease) => worktrees.restore_held(thread, Arc::clone(lease)).await,
+            None => worktrees.restore(thread).await,
+        };
+        if let Err(error) = restored {
             if self.will_retry {
                 return Err(Halt::Failed(error));
             }
@@ -67,16 +77,25 @@ impl Start {
             };
             return Err(self.settle(ending).await);
         }
-        match worktrees.set_up(thread).await {
-            Ok(false) => Ok(()),
-            Ok(true) => Err(Halt::SetUp),
-            Err(error) => {
-                let title = "Couldn't set up restored workspace";
-                let text = error.to_string();
-                let ending =
-                    Ending::message("worktree-setup-failure", title, &text, provider_thread);
-                Err(self.settle(ending).await)
-            }
+        if worktrees.needs_set_up(thread).await {
+            return Err(Halt::NeedsSetUp(Arc::clone(self)));
         }
+        Ok(())
+    }
+
+    /// Runs the setup of a worktree that was made again. The caller must have
+    /// given the folder back: the script's terminal waits for it.
+    pub async fn set_up_worktree(&self) -> Result<(), Halt> {
+        let Some(worktrees) = self.services.worktrees.get() else {
+            return Ok(());
+        };
+        let Err(error) = worktrees.set_up(self.thread()).await else {
+            return Ok(());
+        };
+        let title = "Couldn't set up restored workspace";
+        let text = error.to_string();
+        let thread = &self.provider_thread;
+        let ending = Ending::message("worktree-setup-failure", title, &text, thread);
+        Err(self.settle(ending).await)
     }
 }

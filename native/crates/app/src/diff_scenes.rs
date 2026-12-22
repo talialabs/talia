@@ -1,0 +1,113 @@
+//! Made-up diffs for pictures and tests of the Diff tab.
+
+use serde_json::{Value, json};
+use talia_native_client::Action;
+use talia_native_client::Event;
+
+use crate::app::right::Surface;
+use crate::app::{App, Main, Server};
+
+const PATCH: &str = "diff --git a/src/signal.rs b/src/signal.rs
+new file mode 100644
+--- /dev/null
++++ b/src/signal.rs
+@@ -0,0 +1,9 @@
++/// Fog thicker than this starts the signal.
++const LIMIT: u32 = 900;
++
++pub fn next(state: Signal, metres: u32) -> Signal {
++    match (state, metres < LIMIT) {
++        (_, true) => Signal::Sounding { clear: 0 },
++        (Signal::Sounding { clear: 0 }, false) => Signal::Sounding { clear: 1 },
++        _ => Signal::Silent,
++    }
+";
+
+const README: &str = "diff --git a/README.md b/README.md
+--- a/README.md
++++ b/README.md
+@@ -1,3 +1,3 @@
+ # Lighthouse
+ 
+-The signal starts after two readings of fog.
++The signal starts with the first reading of fog and stops after two clear ones.
+";
+
+/// The number of the last request of this method that the app has made.
+#[must_use]
+pub fn asked(main: &Main, method: &str) -> Option<(u64, Value)> {
+    let Server::Scripted(actions) = &main.server else {
+        return None;
+    };
+    actions.iter().rev().find_map(|action| match action {
+        Action::Call { number, call } if call.method == method => {
+            Some((*number, call.payload.clone()))
+        }
+        _ => None,
+    })
+}
+
+/// Answers the last request of this method.
+pub fn answer(main: &mut Main, method: &str, answer: Value) {
+    if let Some((number, _)) = asked(main, method) {
+        main.heard(Event::Answered {
+            number,
+            answer: Ok(answer),
+        });
+    }
+}
+
+#[must_use]
+pub fn listed() -> Value {
+    let file = |path: &str, change: &str, additions: u64, deletions: u64| {
+        json!({"path": path, "previousPath": null, "changeType": change,
+               "additions": additions, "deletions": deletions})
+    };
+    json!({"sources": [{"kind": "branch-range", "baseRef": "main", "truncated": false, "diff": "",
+    "files": [
+        file("notes.txt", "new", 1, 0),
+        file("README.md", "change", 1, 1),
+        file("src/signal.rs", "new", 9, 0),
+    ]}]})
+}
+
+/// Opens a file of the list and answers the request of its patch.
+fn open(main: &mut Main, path: &str, patch: &str) {
+    let index = main
+        .diff_files()
+        .iter()
+        .position(|file| file.entry.path == path);
+    if let Some(index) = index {
+        main.toggle_file(index);
+        answer(
+            main,
+            "review.getDiffPreview",
+            json!({"sources": [{"kind": "branch-range", "diff": patch}]}),
+        );
+    }
+}
+
+/// The Diff tab with the files of the branch.
+pub fn branch(app: &mut App) {
+    if let Some(main) = app.main_mut() {
+        main.open_surface(Surface::Diff);
+        answer(main, "review.getDiffPreview", listed());
+    }
+}
+
+/// Two of them open.
+pub fn opened(app: &mut App) {
+    branch(app);
+    if let Some(main) = app.main_mut() {
+        open(main, "README.md", README);
+        open(main, "src/signal.rs", PATCH);
+    }
+}
+
+/// Side by side.
+pub fn split(app: &mut App) {
+    opened(app);
+    if let Some(main) = app.main_mut() {
+        main.toggle_split();
+    }
+}
