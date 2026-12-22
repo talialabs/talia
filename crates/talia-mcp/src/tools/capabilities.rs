@@ -25,24 +25,24 @@ impl Tool for Capabilities {
 
     async fn call(&self, call: ToolCall) -> Result<ToolOutput, ToolError> {
         let services = &self.services;
-        services.only_here(&call.arguments).await?;
-        if !call
-            .caller
-            .grant
-            .capabilities
-            .contains(&McpCapability::Orchestration)
-        {
+        if !call.caller.may(McpCapability::Orchestration) {
             return Err(ToolError::orchestrator(
                 "capability_denied",
                 "This MCP credential does not grant orchestration capabilities.",
             ));
         }
-        let (calling, thread) = services.thread(&call.caller, None).await?;
+        let (calling, thread) = match call.caller.link() {
+            None => {
+                let (calling, thread) = services.thread(&call.caller, None).await?;
+                (calling, Some(thread))
+            }
+            Some(_) => (services.caller(&call.caller).await?, None),
+        };
         let delegated = self.delegated.get();
         let delegated = delegated.ok_or_else(|| unavailable("no delegated tasks"))?;
         let found = delegated
             .capabilities(
-                &thread,
+                thread.as_ref(),
                 calling.runtime_mode,
                 calling.interaction_mode,
                 call.arguments,

@@ -45,7 +45,7 @@ pub use outbox::{ClaimedEffect, Outbox};
 pub use ports::*;
 pub use reactor::{EventFilter, Reactor};
 pub use reads::{
-    EffectStatus, FolderUser, ItemTail, ReadError, Reads, RecentRuns, RecordFilter,
+    EffectStatus, FolderUser, ItemTail, ReadError, Reads, RecentRuns, RecordFilter, RemoteResult,
     RoutableSubagent, SettledSubagents, StoredEffect, TurnStartContext,
 };
 pub use sink::{

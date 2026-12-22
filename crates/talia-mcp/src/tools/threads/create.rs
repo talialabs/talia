@@ -21,6 +21,7 @@ use super::launch::first_line;
 use super::links::thread_link;
 use super::{Services, output};
 use crate::caller::Caller;
+use crate::registry::Grant;
 use crate::tool::{Tool, ToolCall, ToolError, ToolOutput};
 use crate::tools::access::{failed, id_argument, unavailable};
 
@@ -51,6 +52,7 @@ impl Tool for CreateThreads {
 /// What every thread of one call shares.
 struct Request<'a> {
     caller: &'a Caller,
+    agent: &'a Grant,
     parent: Thread,
     run: Run,
     key: String,
@@ -60,7 +62,7 @@ impl Request<'_> {
     /// An id a retry of the call gets again (`stableCommandId`).
     fn id(&self, kind: &str, operation: Option<&str>, index: usize) -> String {
         let index = index.to_string();
-        let namespace = self.caller.grant.credential_id.as_str();
+        let namespace = self.agent.credential_id.as_str();
         let mut parts = vec![namespace];
         parts.extend(operation);
         parts.extend([self.key.as_str(), &index]);
@@ -124,6 +126,7 @@ impl CreateThreads {
         arguments: &Map<String, Value>,
     ) -> Result<ToolOutput, ToolError> {
         let services = &self.services;
+        let agent = caller.agent()?;
         services.acting_caller(caller).await?;
         if !caller.may(McpCapability::Orchestration) {
             return Err(refused(
@@ -131,7 +134,7 @@ impl CreateThreads {
                 "This MCP credential does not grant orchestration capabilities.",
             ));
         }
-        let parent = ThreadId::new(caller.grant.thread_id.as_str()).map_err(unavailable)?;
+        let parent = ThreadId::new(agent.thread_id.as_str()).map_err(unavailable)?;
         let fields = [RecordField::Runs];
         let records = services
             .reads()?
@@ -142,7 +145,7 @@ impl CreateThreads {
             .filter(talia_rules::is_active_run)
             .max_by_key(|run| run.ordinal)
             .filter(|run| {
-                run.root_node_id.is_some() && run.provider_instance_id == caller.grant.instance_id
+                run.root_node_id.is_some() && run.provider_instance_id == agent.instance_id
             });
         let Some(run) = run else {
             return Err(refused(
@@ -156,6 +159,7 @@ impl CreateThreads {
         };
         let request = Request {
             caller,
+            agent,
             parent: records.thread,
             run,
             key,
@@ -231,7 +235,7 @@ impl CreateThreads {
         }
         let message = prompt.map(|prompt| {
             json!({
-                "senderThreadId": request.caller.grant.thread_id,
+                "senderThreadId": request.agent.thread_id,
                 "messageId": request.id("message", None, index),
                 "text": prompt,
                 "attachments": [],
@@ -265,7 +269,7 @@ impl CreateThreads {
             .iter()
             .any(|stored| matches!(stored.event.body, EventBody::RunCreated(_)));
         if let Some(mut message) = message.filter(|_| !started) {
-            let current = ThreadId::new(request.caller.grant.thread_id.as_str());
+            let current = ThreadId::new(request.agent.thread_id.as_str());
             let current = current.map_err(unavailable)?;
             let current = services.reads()?.find_thread(&current).await;
             let current = current.map_err(failed)?;
@@ -313,7 +317,7 @@ impl CreateThreads {
         let record = json!({
             "type": "thread.created.record",
             "commandId": request.command_id("record-created-thread", index)?,
-            "parentThreadId": request.caller.grant.thread_id,
+            "parentThreadId": request.agent.thread_id,
             "parentRunId": request.run.id,
             "parentNodeId": request.run.root_node_id,
             "targetThreadId": thread_id,
@@ -332,7 +336,7 @@ impl CreateThreads {
         // A retry leaves the thread's group to the user. One that raced the
         // first call only shows as a replay.
         if !resolved.is_retry && !created.replayed {
-            let parent = ThreadId::new(request.caller.grant.thread_id.as_str());
+            let parent = ThreadId::new(request.agent.thread_id.as_str());
             let parent = parent.map_err(unavailable)?;
             self.groups
                 .join(request.caller, &parent, thread_id.clone())

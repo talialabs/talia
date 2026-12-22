@@ -22,8 +22,6 @@ previews takes it over.
 | `issues.list` | no task | As above: a connected tracker's issues are not shown. |
 | `mcpGateway.servers` | no task | Only for the defaults. A home's own MCP servers are not listed, and a gateway that was on shows as off. |
 | `orchestration.subscribePromptSuggestion` | no task | True: nothing is suggested. |
-| `peerLinks.list` | T54 | Not for a home with linked machines: none are listed. |
-| `peerLinks.names` | T54 | As above. |
 | `preview.list` | no task | True: this server opens no previews. |
 | `preview.reportProfiles` | no task | True: accepted and dropped. |
 | `projectClone.start` | no task | Refuses, truly: clone with git, then add the folder. |

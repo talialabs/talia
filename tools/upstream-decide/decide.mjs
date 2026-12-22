@@ -584,7 +584,8 @@ const runCase = Effect.fn("runCase")(function* (testCase) {
             absent(GitVcsDriver.GitVcsDriver),
             absent(ScheduledTaskService.ScheduledTaskService),
             absent(SecretRequests.SecretRequests),
-            absent(RemoteDelegation.RemoteDelegation),
+            // Nobody there answers.
+            Layer.succeed(RemoteDelegation.RemoteDelegation, { runStatus: () => Effect.succeed(null) }),
           ),
         ),
       ),

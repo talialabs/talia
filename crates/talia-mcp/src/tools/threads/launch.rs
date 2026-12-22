@@ -7,11 +7,12 @@ use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 use sha2::{Digest as _, Sha256};
 use talia_app::Want;
-use talia_contracts::{OrchestrationProjectShell, OrchestrationV2ThreadLaunchInput};
+use talia_contracts::{OrchestrationProjectShell, OrchestrationV2ThreadLaunchInput, ThreadEnvMode};
 use talia_kernel::{
-    AgentLaunch, AgentLaunchError, DelegatedTasks, InstanceModes, ServerLaunches, WorktreeRefusal,
+    AgentLaunch, AgentLaunchError, DelegatedTasks, InstanceModes, LinkedLaunch, ServerLaunches,
+    WorktreeRefusal,
 };
-use talia_model::{ModelSelection, ProviderInstanceId, RunId, ThreadId};
+use talia_model::{ModelSelection, ProviderInstanceId, RunId, RuntimeMode, ThreadId};
 use talia_prims::js;
 use talia_provider::McpCapability;
 
@@ -21,7 +22,7 @@ use super::notice::Launched;
 use super::{Services, output};
 use crate::caller::Caller;
 use crate::tool::{Tool, ToolCall, ToolError, ToolOutput};
-use crate::tools::access::{id_argument, unavailable};
+use crate::tools::access::{Calling, id_argument, unavailable};
 
 /// Narrowest first.
 const RUNTIME_MODES: [&str; 4] = [
@@ -125,6 +126,26 @@ fn interaction_mode<'a>(parent: &'a str, asked: Option<&'a str>) -> Result<&'a s
         ));
     }
     Ok(resolved)
+}
+
+/// The modes a launch asks for, or the caller's own. They are never broader
+/// than the caller's (`startsThreads`).
+pub(in crate::tools) fn started_modes<'a>(
+    calling: &'a Calling,
+    arguments: &'a Map<String, Value>,
+) -> Result<(&'a str, &'a str), ToolError> {
+    let text = |key: &str| arguments.get(key).and_then(Value::as_str);
+    let runtime = runtime_mode(calling.runtime_mode.as_str(), text("runtimeMode"), "", &[])?;
+    let parent = calling.interaction_mode.as_str();
+    let interaction = interaction_mode(parent, text("interactionMode"))?;
+    Ok((runtime, interaction))
+}
+
+#[derive(Default)]
+struct Defaults {
+    selection: Option<ModelSelection>,
+    runtime_mode: Option<RuntimeMode>,
+    in_worktree: bool,
 }
 
 /// `firstLineTitle`
@@ -243,29 +264,48 @@ impl Launch {
         Ok(strategy)
     }
 
+    /// What a caller without a thread starts with: the project's defaults over
+    /// the server's (`projectSettings`).
+    fn defaults(&self, project: Option<&OrchestrationProjectShell>) -> Defaults {
+        let settings = self.services.settings.get();
+        let Some(settings) = settings.map(|settings| settings.current()) else {
+            return Defaults::default();
+        };
+        let own = project
+            .and_then(|project| settings.project_settings_overrides.get(project.id.as_str()));
+        let selection = own.and_then(|own| own.default_model_selection.clone());
+        let runtime = own.and_then(|own| own.default_runtime_mode);
+        let place = own.and_then(|own| own.default_thread_env_mode);
+        Defaults {
+            selection: selection.unwrap_or_else(|| settings.default_model_selection.clone()),
+            runtime_mode: runtime.or(Some(settings.default_runtime_mode)),
+            in_worktree: place.or(settings.default_thread_env_mode)
+                == Some(ThreadEnvMode::Worktree),
+        }
+    }
+
     async fn launch(
         &self,
         caller: &Arc<Caller>,
         arguments: &Map<String, Value>,
     ) -> Result<ToolOutput, ToolError> {
         let services = &self.services;
-        services.only_here(arguments).await?;
         let calling = services.acting_caller(caller).await?;
+        let own = caller.thread_id();
         let text = |key: &str| arguments.get(key).and_then(Value::as_str);
         let flag = |key: &str| arguments.get(key).and_then(Value::as_bool) == Some(true);
-        let parent_runtime = calling.runtime_mode.as_str();
         let asked_runtime = text("runtimeMode");
-        let started = runtime_mode(parent_runtime, asked_runtime, "", &[])?;
-        let interaction =
-            interaction_mode(calling.interaction_mode.as_str(), text("interactionMode"))?;
-        let (calling, thread) = services.thread(caller, None).await?;
+        let (started, interaction) = started_modes(&calling, arguments)?;
+        let (calling, thread) = match own {
+            Some(_) => {
+                let (calling, thread) = services.thread(caller, None).await?;
+                (calling, Some(thread))
+            }
+            None => (services.caller(caller).await?, None),
+        };
 
         if arguments.contains_key("reviewPullRequest") {
-            if !caller
-                .grant
-                .capabilities
-                .contains(&McpCapability::PullRequests)
-            {
+            if !caller.may(McpCapability::PullRequests) {
                 return Err(refused(
                     "capability_denied",
                     "A review thread requires pull request access.",
@@ -275,7 +315,7 @@ impl Launch {
         }
         let key = text("clientRequestId");
         let id = match key {
-            Some(key) => command_id(&caller.grant.credential_id, key),
+            Some(key) => command_id(caller.namespace(), key),
             None => services.new_command_id(),
         };
         let message = text("message").unwrap_or_default();
@@ -309,7 +349,7 @@ impl Launch {
             .then(|| self.delegated.get().cloned())
             .map(|delegated| delegated.ok_or_else(|| unbuilt("notifyOnCompletion")))
             .transpose()?;
-        let project_id = project_named.unwrap_or(thread.project_id.as_str());
+        let project_id = calling.project(project_named)?;
 
         // A retry replays the accepted launch: it keeps the model it started
         // with and skips what only a new launch needs.
@@ -331,6 +371,14 @@ impl Launch {
             true => None,
             false => Some(self.project(project_id).await?),
         };
+        // An outside caller that names no workspace follows the default for new
+        // threads, as the composer does.
+        let defaults = match own.is_none() && !replaying {
+            true => self.defaults(project.as_ref()),
+            false => Defaults::default(),
+        };
+        let in_worktree = json!({ "type": "worktree" });
+        let asked = asked.or_else(|| defaults.in_worktree.then_some(&in_worktree));
         let strategy = self.workspace(asked, project.as_ref(), replaying).await?;
 
         let selection = match (&launched, arguments.get("modelSelection")) {
@@ -341,12 +389,23 @@ impl Launch {
                 let delegated = self.delegated.get();
                 let delegated = delegated.ok_or_else(|| unavailable("no provider checks"))?;
                 let checked = delegated
-                    .launch_selection(&thread, calling.runtime_mode, asked)
+                    .launch_selection(thread.as_ref(), calling.runtime_mode, asked)
                     .await;
                 let checked = checked.map_err(|it| refused(it.code, it.message))?;
                 json!(checked)
             }
-            (None, None) => json!(thread.model_selection),
+            (None, None) => {
+                let inherited = thread.as_ref().map(|thread| &thread.model_selection);
+                let selection = inherited.or(defaults.selection.as_ref());
+                json!(selection.ok_or_else(|| invalid(
+                    "Pass modelSelection: the project has no default model. orchestrator_capabilities lists providers and models.",
+                ))?)
+            }
+        };
+        let default_runtime = defaults.runtime_mode.map(|mode| mode.as_str());
+        let started = match (asked_runtime, default_runtime) {
+            (None, Some(mode)) => runtime_mode(started, Some(mode), "", &[]).unwrap_or(started),
+            _ => started,
         };
         let mut runtime = started;
         let supported;
@@ -392,9 +451,14 @@ impl Launch {
         let result = launches
             .launch_for_agent(AgentLaunch {
                 input,
-                sender_thread_id: ThreadId::new(caller.grant.thread_id.as_str())
-                    .map_err(unavailable)?,
-                tool_overrides: calling.shell.get("toolOverrides").cloned(),
+                sender_thread_id: own.cloned(),
+                tool_overrides: { calling.shell.as_ref() }
+                    .and_then(|shell| shell.get("toolOverrides").cloned()),
+                link: LinkedLaunch {
+                    origin: calling.link_origin(),
+                    delegated_from: arguments.get("delegatedFrom").cloned(),
+                    sender: caller.link().and_then(|link| link.sender.clone()),
+                },
             })
             .await
             .map_err(|error| match error {
@@ -418,21 +482,22 @@ impl Launch {
         // first call only shows as resumed.
         if !replaying
             && result["resumed"] != Value::Bool(true)
+            && let Some(parent) = own
             && let Some(child) = thread["id"].as_str()
         {
-            let parent = ThreadId::new(caller.grant.thread_id.as_str()).map_err(unavailable)?;
             let child = ThreadId::new(child).map_err(unavailable)?;
-            self.groups.join(caller, &parent, child).await;
+            self.groups.join(caller, parent, child).await;
         }
         let environment = services.environment_id().await?;
         let id = thread["id"].as_str().unwrap_or_default();
         let title = thread["title"].as_str().unwrap_or_default();
         let link = thread_link(environment, id, title);
         if let Some(delegated) = notify
+            && let Some(own) = own
             && let Some(run) = run.and_then(|run| run["id"].as_str())
         {
             let launched = Launched {
-                caller: ThreadId::new(caller.grant.thread_id.as_str()).map_err(unavailable)?,
+                caller: own.clone(),
                 thread: ThreadId::new(id).map_err(unavailable)?,
                 run: RunId::new(run).map_err(unavailable)?,
                 link: link.clone(),

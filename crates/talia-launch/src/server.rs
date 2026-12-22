@@ -5,7 +5,9 @@ use async_trait::async_trait;
 use serde_json::Value;
 use talia_contracts::OrchestrationV2Actor as Actor;
 use talia_git::Invoke;
-use talia_kernel::{AgentLaunch, AgentLaunchError, DispatchError, ServerLaunch, ServerLaunches};
+use talia_kernel::{
+    AgentLaunch, AgentLaunchError, DispatchError, LinkedLaunch, ServerLaunch, ServerLaunches,
+};
 use talia_model::ThreadId;
 
 use crate::error::{LaunchError, Underlying};
@@ -24,6 +26,7 @@ impl ServerLaunches for Launcher {
             created_by,
             scheduled_task_id: Some(scheduled_task_id),
             sender_thread_id: None,
+            link: LinkedLaunch::default(),
             tool_overrides: None,
             title_renamed: true,
         };
@@ -39,11 +42,13 @@ impl ServerLaunches for Launcher {
             input,
             sender_thread_id,
             tool_overrides,
+            link,
         } = launch;
         let server = ServerFields {
             created_by: Actor::Agent,
             scheduled_task_id: None,
-            sender_thread_id: Some(sender_thread_id),
+            sender_thread_id,
+            link,
             tool_overrides,
             title_renamed: input.generate_title.flatten() != Some(true),
         };

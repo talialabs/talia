@@ -1,17 +1,14 @@
 //! Who may do what to which thread (`threadAccess.ts`, `McpToolAccess.ts`).
 
-#![allow(
-    dead_code,
-    reason = "the tools that change threads are not registered yet"
-)]
-
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use serde_json::{Map, Value};
 use talia_app::{Need, ServerOptions, Want};
+use talia_contracts::AuthMcpClientAccess as Access;
 use talia_kernel::{
-    DispatchError, DispatchOptions, Dispatched, Dispatcher, Env, Reads, SettingsReader,
+    AgentCaller, DispatchError, DispatchOptions, Dispatched, Dispatcher, Env, LinkedEnvironments,
+    Reads, SettingsReader,
 };
 use talia_model::{ClientCommand, Command, ProviderInteractionMode, RuntimeMode, Thread, ThreadId};
 use talia_prims::js;
@@ -21,7 +18,7 @@ use talia_store::Store;
 use tokio::sync::{OnceCell, Semaphore, SemaphorePermit};
 
 use super::threads::links;
-use crate::caller::Caller;
+use crate::caller::{Caller, Who};
 use crate::tool::ToolError;
 
 /// How many long reads may run at once (`historyReads`), so that agents leave
@@ -38,16 +35,114 @@ pub(crate) struct Services {
     pub dispatcher: Want<dyn Dispatcher>,
     pub settings: Want<dyn SettingsReader>,
     pub projects: Want<dyn ProjectShells>,
+    /// The other machines of the user.
+    pub linked: Want<dyn LinkedEnvironments>,
     pub environment_id: OnceCell<String>,
     pub history: Semaphore,
 }
 
-/// The calling thread as it is now.
+/// The caller as it is now.
 pub(crate) struct Calling {
     pub caller: Arc<Caller>,
-    pub shell: Value,
+    /// The calling thread. A linked environment has none here.
+    pub shell: Option<Value>,
     pub runtime_mode: RuntimeMode,
     pub interaction_mode: ProviderInteractionMode,
+}
+
+/// `linkOriginIsFenced`
+pub(crate) fn fences(origin: &Value) -> bool {
+    origin.is_object() && text(origin, "access") != Some("full-access") && origin["adopted"] != true
+}
+
+/// What a refusal says of work that a link started (`outsideLinkMessage`).
+pub(crate) fn from_link(origin: &Value, message: &str) -> String {
+    let label = text(origin, "label").unwrap_or_default();
+    format!(
+        "This work was started from {label} through a linked environment, so {message} A link paired with full access is not limited this way."
+    )
+}
+
+impl Calling {
+    /// A field of the calling thread.
+    pub fn own(&self, key: &str) -> Option<&str> {
+        text(self.shell.as_ref()?, key)
+    }
+
+    /// The link the caller acts for: its own, or the one that started its
+    /// thread (`callerLinkOrigin`).
+    pub fn link_origin(&self) -> Option<Value> {
+        let shell = self.shell.as_ref();
+        let started = shell.and_then(|shell| shell.get("linkOrigin"));
+        let started = started.filter(|origin| origin.is_object()).cloned();
+        started.or_else(|| self.caller.link().map(|link| link.origin()))
+    }
+
+    /// The link that holds the caller to its own work: one below full access
+    /// (`fencingLinkOrigin`).
+    pub fn fence(&self) -> Option<Value> {
+        self.link_origin().filter(fences)
+    }
+
+    /// `assertNotLinked`: such work never changes what the environment already
+    /// has.
+    pub fn not_linked(&self, what: &str) -> Result<(), ToolError> {
+        match self.fence() {
+            None => Ok(()),
+            Some(origin) => Err(ToolError::orchestrator(
+                "capability_denied",
+                from_link(&origin, &format!("it cannot {what}.")),
+            )),
+        }
+    }
+
+    /// `assertSameLink`: of the threads here it changes only those the same
+    /// link started.
+    pub fn same_link(&self, target: &Value) -> Result<(), ToolError> {
+        match self.fence() {
+            Some(origin) if target["linkOrigin"]["sessionId"] != origin["sessionId"] => {
+                Err(ToolError::orchestrator(
+                    "capability_denied",
+                    from_link(&origin, "it may change only threads that link started."),
+                ))
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// `assertFullAccessNamingLink`.
+    pub fn full_access(&self, message: &str, what: &str) -> Result<(), ToolError> {
+        if self.runtime_mode == RuntimeMode::FullAccess
+            && self.interaction_mode == ProviderInteractionMode::Default
+        {
+            return Ok(());
+        }
+        let message = match self.fence() {
+            None => message.to_owned(),
+            Some(origin) => {
+                let access = text(&origin, "access").map(|access| format!("{access} "));
+                let access = access.unwrap_or_default();
+                from_link(
+                    &origin,
+                    &format!(
+                        "it has that link's {access}access, which is below the full access needed to {what}."
+                    ),
+                )
+            }
+        };
+        Err(ToolError::orchestrator("capability_denied", message))
+    }
+
+    /// `resolveProjectId`.
+    pub fn project<'a>(&'a self, named: Option<&'a str>) -> Result<&'a str, ToolError> {
+        let found = named.or_else(|| self.own("projectId"));
+        found.ok_or_else(|| {
+            ToolError::orchestrator(
+                "target_required",
+                "Pass projectId: this MCP client is not running inside a T3 thread.",
+            )
+        })
+    }
 }
 
 pub(crate) fn text<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
@@ -98,6 +193,14 @@ fn within_limits(calling: &Calling, target: &Value) -> Result<(), ToolError> {
         return Ok(());
     };
     let id = text(target, "id").unwrap_or_default();
+    if { calling.caller.link() }.is_some_and(|link| link.refuses(target_runtime)) {
+        return Err(ToolError::orchestrator(
+            code,
+            format!(
+                "Thread \"{id}\" runs in {target_runtime}/{target_interaction}, above the environment link's approved {runtime} access, not the caller's own mode. Link the environments again with broader access to allow this. This call does not create an approval request. Have the user act directly in the target thread through an authorized client."
+            ),
+        ));
+    }
     Err(ToolError::orchestrator(
         code,
         format!(
@@ -246,7 +349,18 @@ impl Services {
 
     /// `loadCaller`.
     pub async fn load_caller(&self, caller: &Arc<Caller>) -> Result<Calling, ToolError> {
-        let id = caller.grant.thread_id.as_str();
+        let id = match &caller.who {
+            Who::Agent(grant) => grant.thread_id.as_str(),
+            Who::Link(link) => {
+                let (runtime_mode, interaction_mode) = link.modes();
+                return Ok(Calling {
+                    caller: Arc::clone(caller),
+                    shell: None,
+                    runtime_mode,
+                    interaction_mode,
+                });
+            }
+        };
         let shell = self.shell(id).await.map_err(unavailable)?;
         let Some(shell) = shell else {
             return Err(ToolError::orchestrator(
@@ -260,14 +374,27 @@ impl Services {
             runtime_mode: serde_json::from_value(mode("runtimeMode")).map_err(unavailable)?,
             interaction_mode: serde_json::from_value(mode("interactionMode"))
                 .map_err(unavailable)?,
-            shell,
+            shell: Some(shell),
         })
     }
 
-    /// `actsAsCaller`: only an agent that works may act.
+    /// `writingCaller`: only an agent that works may act, and only a link that
+    /// may change something here.
     pub async fn acting_caller(&self, caller: &Arc<Caller>) -> Result<Calling, ToolError> {
+        if caller
+            .link()
+            .is_some_and(|it| it.access == Access::ReadOnly)
+        {
+            return Err(ToolError::orchestrator(
+                "capability_denied",
+                "This tool changes the environment, and this MCP client was approved for read-only access.",
+            ));
+        }
         let calling = self.load_caller(caller).await?;
-        if is_live(&calling.shell, caller.grant.instance_id.as_str()) {
+        let (Some(shell), Who::Agent(grant)) = (&calling.shell, &caller.who) else {
+            return Ok(calling);
+        };
+        if is_live(shell, grant.instance_id.as_str()) {
             return Ok(calling);
         }
         Err(ToolError::orchestrator(
@@ -277,19 +404,20 @@ impl Services {
     }
 
     /// `writesThreads`: the agent works, and the thread it changes may not do
-    /// more than itself. A thread that does not exist is for the tool to
-    /// report.
+    /// more than itself and is of the same link, if the caller's work is a
+    /// link's. A thread that does not exist is for the tool to report.
     pub async fn writing_caller(
         &self,
         caller: &Arc<Caller>,
         target: Option<&str>,
     ) -> Result<Calling, ToolError> {
         let calling = self.acting_caller(caller).await?;
-        let own = caller.grant.thread_id.as_str();
-        if let Some(target) = target.filter(|target| *target != own)
+        let own = caller.thread_id().map(ThreadId::as_str);
+        if let Some(target) = target.filter(|target| Some(*target) != own)
             && let Some(shell) = self.shell(target).await.map_err(unavailable)?
         {
             within_limits(&calling, &shell)?;
+            calling.same_link(&shell)?;
         }
         Ok(calling)
     }
@@ -313,7 +441,7 @@ impl Services {
     }
 
     /// `threadNotFound`: says which thread the caller may have meant.
-    pub async fn not_found(&self, thread_id: &str, message: &str) -> ToolError {
+    pub async fn not_found(&self, caller: &Caller, thread_id: &str, message: &str) -> ToolError {
         let environment = match self.environment_id().await {
             Ok(id) => id,
             Err(error) => return error,
@@ -322,6 +450,16 @@ impl Services {
         if thread_id == environment {
             return failure(format!(
                 "`{thread_id}` is this environment's id, not a thread id. In `t3-thread://v2/<environmentId>/<threadId>`, pass the final segment as `threadId`."
+            ));
+        }
+        if let Some(linked) = self.linked.get()
+            && linked
+                .find(thread_id)
+                .await
+                .is_ok_and(|link| link.is_some())
+        {
+            return failure(format!(
+                "`{thread_id}` is a linked environment's id, not a thread id. Pass it as `environmentId`, and pass the final segment of `t3-thread://v2/<environmentId>/<threadId>` as `threadId`."
             ));
         }
         let mut suggested = None;
@@ -339,7 +477,17 @@ impl Services {
             ));
         }
         let hint = suggested.map_or_else(String::new, |meant| format!(" Did you mean `{meant}`?"));
-        failure(format!("{message}{hint}{LINKED_THREADS_HINT}"))
+        // Work of a link would be pointed at links it may not use.
+        let own = match caller.thread_id() {
+            Some(id) => self.shell(id.as_str()).await.ok().flatten(),
+            None => None,
+        };
+        let fenced = own.is_some_and(|shell| fences(&shell["linkOrigin"]));
+        let links_hint = match caller.link().is_some() || fenced {
+            true => "",
+            false => LINKED_THREADS_HINT,
+        };
+        failure(format!("{message}{hint}{links_hint}"))
     }
 
     /// `readThread` without records: the calling thread when none is named.
@@ -349,31 +497,33 @@ impl Services {
         thread_id: Option<&str>,
     ) -> Result<(Calling, Thread), ToolError> {
         let calling = self.caller(caller).await?;
-        let id = thread_id.unwrap_or(caller.grant.thread_id.as_str());
+        let id = own_or(caller, thread_id)?;
         let found = match ThreadId::try_from(id.to_owned()) {
             Ok(id) => self.reads()?.find_thread(&id).await,
             Err(_) => Ok(None),
         };
         match found.map_err(unavailable)? {
             Some(thread) if thread.deleted_at.is_none() => Ok((calling, thread)),
-            _ => Err(self.not_found(id, "The thread was not found.").await),
+            _ => Err(self
+                .not_found(caller, id, "The thread was not found.")
+                .await),
         }
     }
 
-    /// Every environment but this one needs a link, and links are not built.
-    pub async fn only_here(&self, arguments: &Map<String, Value>) -> Result<(), ToolError> {
-        let Some(named) = id_argument(arguments, "environmentId") else {
-            return Ok(());
-        };
-        if named == self.environment_id().await? {
-            return Ok(());
-        }
-        Err(ToolError::orchestrator(
-            "orchestration_error",
-            format!(
-                "This environment is not linked to {named}. t3_environment_links lists the linked ones."
-            ),
-        ))
+    /// The agent as the services behind the tools know it.
+    pub async fn agent_caller(
+        &self,
+        caller: &Caller,
+        operation: &str,
+    ) -> Result<AgentCaller, ToolError> {
+        let grant = caller.agent_for(operation)?;
+        Ok(AgentCaller {
+            thread_id: grant.thread_id.clone(),
+            instance_id: grant.instance_id.clone(),
+            request_namespace: grant.credential_id.clone(),
+            may_orchestrate: caller.may(McpCapability::Orchestration),
+            environment_id: self.environment_id().await?.to_owned(),
+        })
     }
 
     /// A part that makes a command's and a message's id new.
@@ -401,6 +551,17 @@ impl From<DispatchFailure> for ToolError {
             DispatchFailure::Refused(error) => dispatch_failure(&error),
         }
     }
+}
+
+/// The thread named, or the caller's own (`resolveThreadId`).
+pub(crate) fn own_or<'a>(caller: &'a Caller, named: Option<&'a str>) -> Result<&'a str, ToolError> {
+    let id = named.or_else(|| caller.thread_id().map(ThreadId::as_str));
+    id.ok_or_else(|| {
+        ToolError::orchestrator(
+            "target_required",
+            "Pass threadId: this MCP client is not running inside a T3 thread.",
+        )
+    })
 }
 
 /// An id as upstream decodes it: without the space around it.

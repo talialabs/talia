@@ -7,8 +7,10 @@ use axum::http::Method;
 use axum::routing::any;
 use futures_util::StreamExt;
 use talia_app::{
-    ConfigParts, Feature, FixedConfig, Phase, Registry, RpcRequest, ServerOptions, Want,
+    ConfigParts, EnvironmentCapabilities, Feature, FixedConfig, Phase, Registry, RpcRequest,
+    ServerOptions, Want,
 };
+use talia_auth::LinkSessions;
 use talia_kernel::{
     Dispatcher, Env, McpCredentials, OrchestrationRegistry as _, ProjectFolders, Reads,
     SettingsReader,
@@ -81,6 +83,7 @@ impl Feature for McpFeature {
             settings,
             tools: app.needs::<Tools>(),
             credentials,
+            links: app.wants::<dyn LinkSessions>(),
             sessions: Arc::default(),
             loaded: Loaded::default(),
             list_changed: broadcast::Sender::new(16),
@@ -93,6 +96,11 @@ impl Feature for McpFeature {
             async move { endpoint.handle(request).await }
         });
         app.http(Method::POST, "/mcp", handler);
+        // Others link here only when it keeps an agent of theirs to the modes it
+        // has there, and its work within the link (`tools/access.rs`), and
+        // follows a task here by its run only when a wait keeps to that run.
+        let kept = ["mcpModeLimitHeader", "linkFence", "runScopedThreadWait"];
+        app.slot::<EnvironmentCapabilities>().announce(&kept);
         app.on_stop(move || {
             stop.cancel();
             async { Ok(()) }

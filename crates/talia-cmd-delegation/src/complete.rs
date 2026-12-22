@@ -57,13 +57,13 @@ pub(crate) async fn child_controls(
 }
 
 /// The parent's record of one task: the row, its node and its card.
-struct TaskRecords {
-    task: Option<Subagent>,
-    node: Option<Node>,
-    item: Option<TurnItem>,
+pub(crate) struct TaskRecords {
+    pub task: Option<Subagent>,
+    pub node: Option<Node>,
+    pub item: Option<TurnItem>,
 }
 
-async fn task_records(
+pub(crate) async fn task_records(
     records: &Records<'_>,
     parent_id: &ThreadId,
     task_id: &NodeId,
@@ -537,7 +537,7 @@ pub(crate) async fn awaits_follow_up(
     Ok(false)
 }
 
-fn node_status(status: TaskStatus) -> NodeStatus {
+pub(crate) fn node_status(status: TaskStatus) -> NodeStatus {
     match status {
         TaskStatus::Pending => NodeStatus::Pending,
         TaskStatus::Running => NodeStatus::Running,
@@ -550,7 +550,7 @@ fn node_status(status: TaskStatus) -> NodeStatus {
     }
 }
 
-fn item_status(status: TaskStatus) -> ItemStatus {
+pub(crate) fn item_status(status: TaskStatus) -> ItemStatus {
     match status {
         TaskStatus::Pending => ItemStatus::Pending,
         TaskStatus::Running => ItemStatus::Running,
