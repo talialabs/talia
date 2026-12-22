@@ -26,8 +26,8 @@ How bad: **blocks** work, **annoying**, **cosmetic**.
 | 11 | The app offered no side chat, `/clear` was Claude's own, no "Turn into project", no price of one's own, and more. | A server names in its descriptor what it can do (`capabilities`); talia named 17 of about 75. | blocks what is hidden | see "Capabilities" |
 | 12 | "Enjoying T3 Code? Star on GitHub" after some minutes; the button's method is not built. | Asks too, unless the account has starred it. | cosmetic | fixed: the placeholder says it is starred |
 | 13 | Claude calls `html_preview` before `html_render`, as the instructions say, and is told that no headless browser is available. The picture then comes anyway. | Has a browser of its own. | cosmetic | open (talia-mcp) |
-| 14 | Pull request, Artifacts: "Could not load artifacts"; "Retry stack lookup" on every pull request; a warning sign beside "viewed" | `pullRequests.artifacts`, `.stack`, `.filesViewed` were missing in that build | annoying | talia-pull-requests has `filesViewed`, builds the other two |
-| 15 | Claude's `t3_thread_wait` with `untilDelegatedWorkSettled` fails: "is not built on this server yet" | the flag is refused | cosmetic: Claude tries it first, then waits without it | open, talia-mcp |
+| 14 | Pull request, Artifacts: "Could not load artifacts"; "Retry stack lookup" on every pull request; a warning sign beside "viewed" | `pullRequests.artifacts`, `.stack`, `.filesViewed` were missing in that build | annoying | built; the stack button is gone in `b98501d4`. The fake GitHub had no answers for artifacts and viewed files, so those two were not seen filled |
+| 15 | Claude's `t3_thread_wait` with `untilDelegatedWorkSettled` fails: "is not built on this server yet" | the flag is refused | cosmetic: Claude tries it first, then waits without it | fixed, seen; so is renaming a thread (`t3_thread_update`) |
 | 16 | The pull requests page stays empty after a project with pull requests is added, until "Refresh" | the app shows the answer it had; `pullRequests.subscribeRefreshes` is silent | cosmetic; seen once, not compared with upstream | open |
 
 ## Capabilities
