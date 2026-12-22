@@ -175,6 +175,18 @@ pub trait SettingsReader: Send + Sync {
 #[async_trait]
 pub trait SettingsWriter: Send + Sync {
     async fn update(&self, patch: Value) -> Result<Arc<ServerSettings>, Cause>;
+
+    /// `updateProjectMcpServer`: one server of a project's own is added,
+    /// replaced or, with `None`, removed, on the settings as they are then.
+    async fn update_project_mcp_server(
+        &self,
+        project: &str,
+        name: &str,
+        server: Option<Value>,
+    ) -> Result<Arc<ServerSettings>, Cause> {
+        let _ = (project, name, server);
+        Err(crate::cause("these settings have no project servers"))
+    }
 }
 
 /// `machine` of `t3_environment_read`: how loaded this computer is. Always

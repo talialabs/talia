@@ -241,11 +241,11 @@ impl SessionRuntime for ClaudeSession {
         }
     }
 
-    /// Stops a workflow; other background work is stopped another way.
     fn mcp_apps(&self) -> Option<&dyn McpApps> {
         Some(self)
     }
 
+    /// Stops a workflow; other background work is stopped another way.
     async fn stop_task(&self, thread: &ProviderThread, task: String) -> Result<(), AdapterError> {
         let unknown = || protocol("No running workflow task belongs to this provider thread");
         let app_thread = thread.app_thread_id.as_ref().ok_or_else(unknown)?;
