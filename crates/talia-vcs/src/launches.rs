@@ -169,6 +169,7 @@ impl Services {
         wanted: &WantedWorktree,
     ) -> Result<Option<Plan>, WorktreeRefusal> {
         let chosen = Chosen {
+            uncapped: wanted.uncapped,
             repositories: wanted.repositories.as_deref(),
             discovered_optional: wanted.discovered_optional,
         };

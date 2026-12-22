@@ -753,6 +753,9 @@ pub struct WantedWorktree {
     /// The chosen ones were picked for an agent that could not name them, so a
     /// found one that fails is left out.
     pub discovered_optional: bool,
+    /// The default repositories are all of them, past the usual number: a
+    /// scheduled run has nobody to choose.
+    pub uncapped: bool,
     /// When the launch began to look for the base the client did not name.
     pub project_check_started_at: Option<Timestamp>,
     /// The thread of the agent that asked for it, if one did. The project's own
