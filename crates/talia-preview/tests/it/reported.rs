@@ -42,14 +42,19 @@ fn agents_choose_among_the_profiles_of_the_clients_connected() -> anyhow::Result
     let laptop = client("laptop");
     let phone = client("phone");
     // An id that only claims to keep nothing keeps its data.
+    assert_eq!(reported.frame_rate(), 30);
     reported.report(
         &laptop,
         catalog(&[("work", "Work", Kind::Incognito)], "work"),
+        Some(60),
     );
+    // A client that says no rate leaves the last one said.
     reported.report(
         &phone,
         catalog(&[("home", "Home", Kind::Persistent)], "gone"),
+        None,
     );
+    assert_eq!(reported.frame_rate(), 60);
     let (listed, default) = reported.status();
     assert_eq!(
         listed,

@@ -1,0 +1,979 @@
+{
+ "native": [
+  {
+   "slug": "known",
+   "name": "Known to Codex",
+   "isCustom": false,
+   "isDefault": true,
+   "supportsAudioInput": true,
+   "capabilities": {
+    "optionDescriptors": [
+     {
+      "id": "reasoningEffort",
+      "label": "reasoningEffort",
+      "type": "select",
+      "options": [
+       {
+        "id": "one",
+        "label": "One",
+        "isDefault": true
+       }
+      ],
+      "currentValue": "one"
+     }
+    ]
+   }
+  },
+  {
+   "slug": "bare",
+   "name": "Bare",
+   "isCustom": false,
+   "capabilities": null
+  },
+  {
+   "slug": "not-listed",
+   "name": "Gone",
+   "isCustom": false,
+   "capabilities": null
+  }
+ ],
+ "models": [
+  {
+   "catalog": {
+    "models": []
+   },
+   "models": []
+  },
+  {
+   "catalog": {
+    "models": [
+     {
+      "slug": "newer",
+      "display_name": "newer of the account",
+      "visibility": "list",
+      "default_reasoning_level": "high",
+      "supported_reasoning_levels": [
+       {
+        "effort": "low",
+        "description": "low!"
+       },
+       {
+        "effort": "high",
+        "description": "high!"
+       }
+      ]
+     },
+     {
+      "slug": "hidden",
+      "display_name": "hidden of the account",
+      "visibility": "hide",
+      "default_reasoning_level": "high",
+      "supported_reasoning_levels": [
+       {
+        "effort": "low",
+        "description": "low!"
+       },
+       {
+        "effort": "high",
+        "description": "high!"
+       }
+      ]
+     },
+     {
+      "slug": "known",
+      "display_name": "known of the account",
+      "visibility": "list",
+      "default_reasoning_level": "high",
+      "supported_reasoning_levels": [
+       {
+        "effort": "low",
+        "description": "low!"
+       },
+       {
+        "effort": "high",
+        "description": "high!"
+       }
+      ]
+     },
+     {
+      "slug": "bare",
+      "display_name": "bare of the account",
+      "visibility": "list",
+      "default_reasoning_level": "high",
+      "supported_reasoning_levels": [
+       {
+        "effort": "low",
+        "description": "low!"
+       },
+       {
+        "effort": "high",
+        "description": "high!"
+       }
+      ]
+     },
+     {
+      "slug": "plain",
+      "display_name": "plain of the account",
+      "visibility": "list",
+      "default_reasoning_level": null,
+      "supported_reasoning_levels": null
+     },
+     {
+      "slug": "half",
+      "display_name": "half of the account",
+      "visibility": "list",
+      "supported_reasoning_levels": [
+       {
+        "effort": "low",
+        "description": "low!"
+       },
+       {
+        "effort": "high",
+        "description": "high!"
+       }
+      ]
+     },
+     {
+      "slug": "gpt-6-astra",
+      "display_name": "gpt-6-astra of the account",
+      "visibility": "list",
+      "default_reasoning_level": "high",
+      "supported_reasoning_levels": [
+       {
+        "effort": "medium",
+        "description": "medium!"
+       },
+       {
+        "effort": "high",
+        "description": "high!"
+       },
+       {
+        "effort": "xhigh",
+        "description": "xhigh!"
+       }
+      ]
+     },
+     {
+      "slug": "none",
+      "display_name": "none of the account",
+      "visibility": "list",
+      "default_reasoning_level": "high",
+      "supported_reasoning_levels": []
+     }
+    ],
+    "more": 1
+   },
+   "models": [
+    {
+     "supportsAudioInput": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "reasoningEffort",
+        "label": "Reasoning",
+        "type": "select",
+        "options": [
+         {
+          "id": "low",
+          "label": "Low"
+         },
+         {
+          "id": "high",
+          "label": "High",
+          "isDefault": true
+         }
+        ],
+        "currentValue": "high"
+       }
+      ]
+     },
+     "slug": "newer",
+     "name": "newer of the account",
+     "isCustom": false
+    },
+    {
+     "slug": "known",
+     "name": "known of the account",
+     "isCustom": false,
+     "isDefault": true,
+     "supportsAudioInput": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "reasoningEffort",
+        "label": "reasoningEffort",
+        "type": "select",
+        "options": [
+         {
+          "id": "one",
+          "label": "One",
+          "isDefault": true
+         }
+        ],
+        "currentValue": "one"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "bare",
+     "name": "bare of the account",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "reasoningEffort",
+        "label": "Reasoning",
+        "type": "select",
+        "options": [
+         {
+          "id": "low",
+          "label": "Low"
+         },
+         {
+          "id": "high",
+          "label": "High",
+          "isDefault": true
+         }
+        ],
+        "currentValue": "high"
+       }
+      ]
+     },
+     "supportsAudioInput": false
+    },
+    {
+     "supportsAudioInput": false,
+     "capabilities": null,
+     "slug": "plain",
+     "name": "plain of the account",
+     "isCustom": false
+    },
+    {
+     "supportsAudioInput": false,
+     "capabilities": null,
+     "slug": "half",
+     "name": "half of the account",
+     "isCustom": false
+    },
+    {
+     "supportsAudioInput": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "reasoningEffort",
+        "label": "Reasoning",
+        "type": "select",
+        "options": [
+         {
+          "id": "medium",
+          "label": "Medium",
+          "isDefault": true
+         },
+         {
+          "id": "high",
+          "label": "High"
+         },
+         {
+          "id": "xhigh",
+          "label": "Extra High"
+         }
+        ],
+        "currentValue": "medium"
+       }
+      ]
+     },
+     "slug": "gpt-6-astra",
+     "name": "gpt-6-astra of the account",
+     "isCustom": false
+    },
+    {
+     "supportsAudioInput": false,
+     "capabilities": {
+      "optionDescriptors": []
+     },
+     "slug": "none",
+     "name": "none of the account",
+     "isCustom": false
+    }
+   ]
+  },
+  {
+   "catalog": {
+    "models": [
+     {
+      "slug": "hidden",
+      "display_name": "",
+      "visibility": "hide",
+      "default_reasoning_level": "high",
+      "supported_reasoning_levels": [
+       {
+        "effort": "low",
+        "description": "low!"
+       },
+       {
+        "effort": "high",
+        "description": "high!"
+       }
+      ]
+     }
+    ]
+   },
+   "models": null
+  },
+  {
+   "catalog": {
+    "models": [
+     {
+      "slug": "known",
+      "display_name": "known of the account",
+      "visibility": "list",
+      "default_reasoning_level": "high",
+      "supported_reasoning_levels": [
+       {
+        "effort": "low",
+        "description": "low!"
+       },
+       {
+        "effort": "high",
+        "description": "high!"
+       }
+      ]
+     },
+     {
+      "slug": "known"
+     }
+    ]
+   },
+   "models": null
+  },
+  {
+   "catalog": {
+    "models": [
+     {
+      "slug": "known",
+      "display_name": "known of the account",
+      "visibility": "list",
+      "default_reasoning_level": "",
+      "supported_reasoning_levels": [
+       {
+        "effort": "low",
+        "description": "low!"
+       },
+       {
+        "effort": "high",
+        "description": "high!"
+       }
+      ]
+     }
+    ]
+   },
+   "models": null
+  },
+  {
+   "catalog": {
+    "models": [
+     {
+      "slug": "known",
+      "display_name": "known of the account",
+      "visibility": "list",
+      "default_reasoning_level": "high",
+      "supported_reasoning_levels": [
+       {
+        "effort": ""
+       }
+      ]
+     }
+    ]
+   },
+   "models": null
+  },
+  {
+   "catalog": {
+    "data": []
+   },
+   "models": null
+  }
+ ],
+ "listing": {
+  "models": [
+   {
+    "slug": "newer",
+    "display_name": "newer of the account",
+    "visibility": "list",
+    "default_reasoning_level": "high",
+    "supported_reasoning_levels": [
+     {
+      "effort": "low",
+      "description": "low!"
+     },
+     {
+      "effort": "high",
+      "description": "high!"
+     }
+    ]
+   }
+  ]
+ },
+ "statuses": [
+  {
+   "name": "nothing installed",
+   "version": null,
+   "login": {
+    "clientId": "oaiapp_test",
+    "accessToken": "kept-access",
+    "refreshToken": "kept-refresh",
+    "expiresAt": 4102444800000,
+    "earliestRefreshAt": null,
+    "scopes": [
+     "chatgpt.tokens.use.direct"
+    ],
+    "subject": "user-1",
+    "email": "someone@example.test"
+   },
+   "enabled": true,
+   "snapshot": {
+    "displayName": "Codex",
+    "showInteractionModeToggle": true,
+    "reportsContextWindow": true,
+    "enabled": true,
+    "installed": false,
+    "version": null,
+    "status": "warning",
+    "auth": {
+     "status": "unauthenticated"
+    },
+    "setup": {
+     "canAuthenticate": true,
+     "canInstall": true
+    },
+    "checkedAt": "2026-12-22T17:01:53.004Z",
+    "message": "Set up Codex to get started.",
+    "models": [],
+    "slashCommands": [
+     {
+      "name": "compact",
+      "description": "Summarize the conversation and reduce context usage"
+     },
+     {
+      "name": "goal",
+      "description": "Set a goal Codex keeps working toward until it is done",
+      "input": {
+       "hint": "Objective, or pause, resume, clear"
+      }
+     }
+    ],
+    "skills": [],
+    "runtimePaths": {
+     "homePath": "$STATE/shared",
+     "shadowHomePath": "$STATE/providers/codex/codex-work/shadow"
+    },
+    "instanceId": "codex-work",
+    "driver": "codex",
+    "continuation": {
+     "groupKey": "codex:home:$STATE/shared"
+    }
+   }
+  },
+  {
+   "name": "signed out",
+   "version": "0.156.1",
+   "login": null,
+   "enabled": true,
+   "snapshot": {
+    "displayName": "Codex",
+    "showInteractionModeToggle": true,
+    "reportsContextWindow": true,
+    "enabled": true,
+    "installed": true,
+    "version": "0.156.1",
+    "status": "warning",
+    "auth": {
+     "status": "unauthenticated"
+    },
+    "setup": {
+     "canAuthenticate": true,
+     "canInstall": true
+    },
+    "checkedAt": "2026-12-22T17:01:53.037Z",
+    "message": "Sign in with ChatGPT to use Codex.",
+    "models": [],
+    "slashCommands": [
+     {
+      "name": "compact",
+      "description": "Summarize the conversation and reduce context usage"
+     },
+     {
+      "name": "goal",
+      "description": "Set a goal Codex keeps working toward until it is done",
+      "input": {
+       "hint": "Objective, or pause, resume, clear"
+      }
+     }
+    ],
+    "skills": [],
+    "runtimePaths": {
+     "homePath": "$STATE/shared",
+     "shadowHomePath": "$STATE/providers/codex/codex-work/shadow"
+    },
+    "instanceId": "codex-work",
+    "driver": "codex",
+    "continuation": {
+     "groupKey": "codex:home:$STATE/shared"
+    }
+   }
+  },
+  {
+   "name": "not shared",
+   "version": "0.156.1",
+   "login": {
+    "clientId": "oaiapp_test",
+    "accessToken": "kept-access",
+    "refreshToken": "kept-refresh",
+    "expiresAt": 4102444800000,
+    "earliestRefreshAt": null,
+    "scopes": [
+     "openid"
+    ],
+    "subject": "user-1",
+    "email": "someone@example.test"
+   },
+   "enabled": true,
+   "snapshot": {
+    "displayName": "Codex",
+    "showInteractionModeToggle": true,
+    "reportsContextWindow": true,
+    "enabled": true,
+    "installed": true,
+    "version": "0.156.1",
+    "status": "warning",
+    "auth": {
+     "status": "unauthenticated",
+     "label": "ChatGPT",
+     "email": "someone@example.test"
+    },
+    "setup": {
+     "canAuthenticate": true,
+     "canInstall": true
+    },
+    "checkedAt": "2026-12-22T17:01:53.065Z",
+    "message": "Signed in with ChatGPT, but token sharing is disabled. Sign in again and enable token sharing, or use another provider.",
+    "models": [],
+    "slashCommands": [
+     {
+      "name": "compact",
+      "description": "Summarize the conversation and reduce context usage"
+     },
+     {
+      "name": "goal",
+      "description": "Set a goal Codex keeps working toward until it is done",
+      "input": {
+       "hint": "Objective, or pause, resume, clear"
+      }
+     }
+    ],
+    "skills": [],
+    "runtimePaths": {
+     "homePath": "$STATE/shared",
+     "shadowHomePath": "$STATE/providers/codex/codex-work/shadow"
+    },
+    "instanceId": "codex-work",
+    "driver": "codex",
+    "continuation": {
+     "groupKey": "codex:home:$STATE/shared"
+    }
+   }
+  },
+  {
+   "name": "not shared, without an email",
+   "version": "0.156.1",
+   "login": {
+    "clientId": "oaiapp_test",
+    "accessToken": "kept-access",
+    "refreshToken": "kept-refresh",
+    "expiresAt": 4102444800000,
+    "earliestRefreshAt": null,
+    "scopes": [],
+    "subject": "user-1",
+    "email": null
+   },
+   "enabled": true,
+   "snapshot": {
+    "displayName": "Codex",
+    "showInteractionModeToggle": true,
+    "reportsContextWindow": true,
+    "enabled": true,
+    "installed": true,
+    "version": "0.156.1",
+    "status": "warning",
+    "auth": {
+     "status": "unauthenticated",
+     "label": "ChatGPT"
+    },
+    "setup": {
+     "canAuthenticate": true,
+     "canInstall": true
+    },
+    "checkedAt": "2026-12-22T17:01:53.082Z",
+    "message": "Signed in with ChatGPT, but token sharing is disabled. Sign in again and enable token sharing, or use another provider.",
+    "models": [],
+    "slashCommands": [
+     {
+      "name": "compact",
+      "description": "Summarize the conversation and reduce context usage"
+     },
+     {
+      "name": "goal",
+      "description": "Set a goal Codex keeps working toward until it is done",
+      "input": {
+       "hint": "Objective, or pause, resume, clear"
+      }
+     }
+    ],
+    "skills": [],
+    "runtimePaths": {
+     "homePath": "$STATE/shared",
+     "shadowHomePath": "$STATE/providers/codex/codex-work/shadow"
+    },
+    "instanceId": "codex-work",
+    "driver": "codex",
+    "continuation": {
+     "groupKey": "codex:home:$STATE/shared"
+    }
+   }
+  },
+  {
+   "name": "no list of models",
+   "version": "0.156.1",
+   "login": {
+    "clientId": "oaiapp_test",
+    "accessToken": "kept-access",
+    "refreshToken": "kept-refresh",
+    "expiresAt": 4102444800000,
+    "earliestRefreshAt": null,
+    "scopes": [
+     "chatgpt.tokens.use.direct"
+    ],
+    "subject": "user-1",
+    "email": "someone@example.test"
+   },
+   "status": 500,
+   "enabled": true,
+   "snapshot": {
+    "displayName": "Codex",
+    "showInteractionModeToggle": true,
+    "reportsContextWindow": true,
+    "enabled": true,
+    "installed": true,
+    "version": "0.156.1",
+    "status": "warning",
+    "auth": {
+     "status": "authenticated",
+     "label": "ChatGPT",
+     "subscriptionSharing": true,
+     "profileId": "oaiapp_test",
+     "email": "someone@example.test"
+    },
+    "setup": {
+     "canAuthenticate": true,
+     "canInstall": true
+    },
+    "checkedAt": "2026-12-22T17:01:53.098Z",
+    "message": "Could not check Codex right now. Retry, or reconnect in provider settings.",
+    "models": [],
+    "slashCommands": [
+     {
+      "name": "compact",
+      "description": "Summarize the conversation and reduce context usage"
+     },
+     {
+      "name": "goal",
+      "description": "Set a goal Codex keeps working toward until it is done",
+      "input": {
+       "hint": "Objective, or pause, resume, clear"
+      }
+     }
+    ],
+    "skills": [],
+    "runtimePaths": {
+     "homePath": "$STATE/shared",
+     "shadowHomePath": "$STATE/providers/codex/codex-work/shadow"
+    },
+    "instanceId": "codex-work",
+    "driver": "codex",
+    "continuation": {
+     "groupKey": "codex:home:$STATE/shared"
+    },
+    "usageLimits": {
+     "checkedAt": "2026-12-22T17:01:53.098Z",
+     "windows": [],
+     "unavailable": {
+      "reason": "unsupported",
+      "message": "T3 Code cannot show limits for ChatGPT connections. View your usage in ChatGPT, or use a Codex CLI subscription login to see limits here."
+     },
+     "externalUsage": {
+      "label": "ChatGPT usage",
+      "url": "https://chatgpt.com/#settings/Usage"
+     }
+    }
+   }
+  },
+  {
+   "name": "codex does not start",
+   "version": "0.156.1",
+   "login": {
+    "clientId": "oaiapp_test",
+    "accessToken": "kept-access",
+    "refreshToken": "kept-refresh",
+    "expiresAt": 4102444800000,
+    "earliestRefreshAt": null,
+    "scopes": [
+     "chatgpt.tokens.use.direct"
+    ],
+    "subject": "user-1",
+    "email": "someone@example.test"
+   },
+   "status": 200,
+   "enabled": true,
+   "snapshot": {
+    "displayName": "Codex",
+    "showInteractionModeToggle": true,
+    "reportsContextWindow": true,
+    "enabled": true,
+    "installed": false,
+    "version": "0.156.1",
+    "status": "error",
+    "auth": {
+     "subscriptionSharing": true,
+     "profileId": "oaiapp_test",
+     "status": "authenticated",
+     "type": "chatgpt",
+     "label": "ChatGPT",
+     "email": "someone@example.test"
+    },
+    "setup": {
+     "canAuthenticate": true,
+     "canInstall": true
+    },
+    "checkedAt": "2026-12-22T17:01:53.359Z",
+    "message": "Could not start Codex CLI (`/opt/codex`). Check Settings → Providers → Codex → Binary path on the server. Make sure the configured executable exists and can be run.",
+    "models": [
+     {
+      "supportsAudioInput": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "label": "Reasoning",
+         "type": "select",
+         "options": [
+          {
+           "id": "low",
+           "label": "Low"
+          },
+          {
+           "id": "high",
+           "label": "High",
+           "isDefault": true
+          }
+         ],
+         "currentValue": "high"
+        }
+       ]
+      },
+      "slug": "newer",
+      "name": "newer of the account",
+      "isCustom": false
+     }
+    ],
+    "slashCommands": [
+     {
+      "name": "compact",
+      "description": "Summarize the conversation and reduce context usage"
+     },
+     {
+      "name": "goal",
+      "description": "Set a goal Codex keeps working toward until it is done",
+      "input": {
+       "hint": "Objective, or pause, resume, clear"
+      }
+     }
+    ],
+    "skills": [],
+    "usageLimits": {
+     "checkedAt": "2026-12-22T17:01:53.350Z",
+     "windows": [],
+     "unavailable": {
+      "reason": "unsupported",
+      "message": "T3 Code cannot show limits for ChatGPT connections. View your usage in ChatGPT, or use a Codex CLI subscription login to see limits here."
+     },
+     "externalUsage": {
+      "label": "ChatGPT usage",
+      "url": "https://chatgpt.com/#settings/Usage"
+     }
+    },
+    "runtimePaths": {
+     "homePath": "$STATE/shared",
+     "shadowHomePath": "$STATE/providers/codex/codex-work/shadow"
+    },
+    "instanceId": "codex-work",
+    "driver": "codex",
+    "continuation": {
+     "groupKey": "codex:home:$STATE/shared"
+    }
+   }
+  },
+  {
+   "name": "without an email",
+   "version": "0.156.1",
+   "login": {
+    "clientId": "oaiapp_test",
+    "accessToken": "kept-access",
+    "refreshToken": "kept-refresh",
+    "expiresAt": 4102444800000,
+    "earliestRefreshAt": null,
+    "scopes": [
+     "chatgpt.tokens.use.direct"
+    ],
+    "subject": "user-1",
+    "email": " "
+   },
+   "status": 200,
+   "enabled": true,
+   "snapshot": {
+    "displayName": "Codex",
+    "showInteractionModeToggle": true,
+    "reportsContextWindow": true,
+    "enabled": true,
+    "installed": false,
+    "version": "0.156.1",
+    "status": "error",
+    "auth": {
+     "subscriptionSharing": true,
+     "profileId": "oaiapp_test",
+     "status": "authenticated",
+     "type": "chatgpt",
+     "label": "ChatGPT"
+    },
+    "setup": {
+     "canAuthenticate": true,
+     "canInstall": true
+    },
+    "checkedAt": "2026-12-22T17:01:53.397Z",
+    "message": "Could not start Codex CLI (`/opt/codex`). Check Settings → Providers → Codex → Binary path on the server. Make sure the configured executable exists and can be run.",
+    "models": [
+     {
+      "supportsAudioInput": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "label": "Reasoning",
+         "type": "select",
+         "options": [
+          {
+           "id": "low",
+           "label": "Low"
+          },
+          {
+           "id": "high",
+           "label": "High",
+           "isDefault": true
+          }
+         ],
+         "currentValue": "high"
+        }
+       ]
+      },
+      "slug": "newer",
+      "name": "newer of the account",
+      "isCustom": false
+     }
+    ],
+    "slashCommands": [
+     {
+      "name": "compact",
+      "description": "Summarize the conversation and reduce context usage"
+     },
+     {
+      "name": "goal",
+      "description": "Set a goal Codex keeps working toward until it is done",
+      "input": {
+       "hint": "Objective, or pause, resume, clear"
+      }
+     }
+    ],
+    "skills": [],
+    "usageLimits": {
+     "checkedAt": "2026-12-22T17:01:53.388Z",
+     "windows": [],
+     "unavailable": {
+      "reason": "unsupported",
+      "message": "T3 Code cannot show limits for ChatGPT connections. View your usage in ChatGPT, or use a Codex CLI subscription login to see limits here."
+     },
+     "externalUsage": {
+      "label": "ChatGPT usage",
+      "url": "https://chatgpt.com/#settings/Usage"
+     }
+    },
+    "runtimePaths": {
+     "homePath": "$STATE/shared",
+     "shadowHomePath": "$STATE/providers/codex/codex-work/shadow"
+    },
+    "instanceId": "codex-work",
+    "driver": "codex",
+    "continuation": {
+     "groupKey": "codex:home:$STATE/shared"
+    }
+   }
+  },
+  {
+   "name": "disabled",
+   "version": "0.156.1",
+   "login": {
+    "clientId": "oaiapp_test",
+    "accessToken": "kept-access",
+    "refreshToken": "kept-refresh",
+    "expiresAt": 4102444800000,
+    "earliestRefreshAt": null,
+    "scopes": [
+     "chatgpt.tokens.use.direct"
+    ],
+    "subject": "user-1",
+    "email": "someone@example.test"
+   },
+   "enabled": false,
+   "snapshot": {
+    "displayName": "Codex",
+    "showInteractionModeToggle": true,
+    "reportsContextWindow": true,
+    "enabled": false,
+    "installed": false,
+    "version": null,
+    "status": "disabled",
+    "auth": {
+     "status": "unknown",
+     "subscriptionSharing": true
+    },
+    "setup": {
+     "canAuthenticate": true,
+     "canInstall": true
+    },
+    "checkedAt": "2026-12-22T17:01:53.416Z",
+    "message": "Codex is disabled in T3 Code settings.",
+    "models": [],
+    "slashCommands": [],
+    "skills": [],
+    "runtimePaths": {
+     "homePath": "$STATE/shared",
+     "shadowHomePath": "$STATE/providers/codex/codex-work/shadow"
+    },
+    "instanceId": "codex-work",
+    "driver": "codex",
+    "continuation": {
+     "groupKey": "codex:home:$STATE/shared"
+    }
+   }
+  }
+ ]
+}

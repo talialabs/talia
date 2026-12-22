@@ -13,7 +13,7 @@ use talia_provider::{
 
 use crate::host::Host;
 use crate::session;
-use crate::settings::{Instance, parse_instance};
+use crate::settings::{Instance, NOT_YET, parse_instance};
 use crate::status::{Catalog, Models, Status};
 
 pub(crate) const DRIVER: &str = "codex";
@@ -64,12 +64,23 @@ impl CodexFactory {
         &self.host
     }
 
-    pub(crate) fn instance(&self, config: &Value) -> Result<Instance, Cause> {
+    pub(crate) fn instance(
+        &self,
+        id: &ProviderInstanceId,
+        config: &Value,
+    ) -> Result<Instance, Cause> {
         let (settings, variables) = parse_instance(config).map_err(talia_kernel::cause)?;
         let Host {
-            process_env, home, ..
+            process_env: env,
+            home,
+            state_dir,
+            ..
         } = &self.host;
-        Ok(Instance::new(settings, &variables, process_env, home))
+        Ok(if settings.managed {
+            Instance::managed(id, settings, &variables, env, home, state_dir)
+        } else {
+            Instance::new(settings, &variables, env, home)
+        })
     }
 
     pub fn new(host: Host) -> Self {
@@ -90,9 +101,11 @@ impl DriverFactory for CodexFactory {
         instance: &ProviderInstanceId,
         config: &Value,
     ) -> Result<Arc<dyn ProviderAdapter>, Cause> {
-        let settings = self.instance(config)?;
-        if let Some(reason) = settings.refused() {
-            return Err(talia_kernel::cause(reason));
+        let settings = self.instance(instance, config)?;
+        // It would run with whatever login `codex` has by itself, which can be
+        // another account's.
+        if settings.settings.managed && self.host.managed.is_none() {
+            return Err(talia_kernel::cause(NOT_YET));
         }
         Ok(Arc::new(CodexAdapter(Arc::new(Adapter {
             id: instance.clone(),
@@ -110,7 +123,8 @@ impl DriverFactory for CodexFactory {
     ) -> Result<Option<Arc<dyn ProviderStatus>>, Cause> {
         Ok(Some(Arc::new(Status {
             host: self.host.clone(),
-            instance: self.instance(config)?,
+            id: instance.clone(),
+            instance: self.instance(instance, config)?,
             models: self.models(instance),
         })))
     }
@@ -127,6 +141,12 @@ pub(crate) struct Adapter {
 }
 
 impl Adapter {
+    /// Whether its login is a ChatGPT subscription that is shared with this
+    /// app. OpenAI refuses some of what Codex can do with one.
+    pub fn shares(&self) -> bool {
+        self.instance.settings.managed
+    }
+
     pub fn models(&self) -> Arc<Vec<Value>> {
         let models = self.models.read().unwrap_or_else(PoisonError::into_inner);
         Arc::clone(&models.models)
@@ -192,6 +212,8 @@ mod tests {
             reads: None,
             settings_writer: None,
             imported: None,
+            managed: None,
+            state_dir: home.join("state"),
             spawn,
         })
     }

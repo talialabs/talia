@@ -7,10 +7,12 @@
 //! nowhere but to OpenAI and to the `codex` that runs with them. None of the
 //! types that hold one has a `Debug`.
 
+pub mod broker;
 mod callback;
 mod oauth;
 mod page;
 pub mod secrets;
+pub mod token;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -448,10 +450,20 @@ impl Account {
         let this = Arc::clone(self);
         let renewed = self.unfinished.spawn(async move {
             let _turn = this.turn().await;
+            // The process may end before what replaces the token is saved.
+            if this.unfinished.is_closed() {
+                return Err(refused("refresh", "The server is stopping."));
+            }
             this.renewed(key).await
         });
         let failed = |_| refused("refresh", COULD_NOT_RENEW);
         renewed.await.map_err(failed)?
+    }
+
+    /// The models of who is signed in, if that is still the sign-in `key`.
+    pub async fn catalog(self: &Arc<Self>, key: &str) -> Option<Value> {
+        let credentials = self.access(Some(key.to_owned())).await.ok()?;
+        self.oauth.catalog(&credentials.access_token).await
     }
 
     async fn renewed(&self, key: Option<String>) -> Result<Credentials, Refused> {
@@ -1101,10 +1113,13 @@ impl SignIn for ChatGptSignIn {
     }
 
     async fn authenticate(&self, method: &str, attempt: &Attempt) -> Result<(), Refused> {
-        let result = self.go(method, attempt).await;
-        // Nobody waits for the check of the instance.
+        self.go(method, attempt).await
+    }
+
+    /// The check of the instance asks for the login, which nobody gets while it
+    /// may be changing.
+    fn settled(&self) {
         tokio::spawn((self.on_changed)());
-        result
     }
 
     /// A registration that never led to an account.
@@ -1158,10 +1173,7 @@ impl SignIn for ChatGptSignIn {
                 clock.sleep(wait).await;
             }
         }
-        let removed = account.remove().await;
-        // Nobody waits for the check of the instance.
-        tokio::spawn((self.on_changed)());
-        removed?;
+        account.remove().await?;
         Ok((!confirmed).then(|| {
             "Signed out locally. Remote revocation could not be confirmed. Disconnect the app in ChatGPT Settings.".to_owned()
         }))

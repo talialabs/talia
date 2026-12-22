@@ -17,9 +17,9 @@ use talia_model::{ClientCommand, Command, EventBody, ProjectId, ThreadId};
 
 use crate::feature::Shared;
 use crate::handoff::{
-    HandoffHost, HandoffProject, HandoffThread, Setup, handoff, load_project, load_thread,
+    HandoffHost, HandoffProject, HandoffThread, Setup, handoff_in, load_project, load_thread,
 };
-use crate::launches::{SetupOf, has_more_repositories};
+use crate::launches::SetupOf;
 use crate::records;
 use crate::scripts;
 
@@ -108,7 +108,6 @@ impl HandoffHost for Worktrees {
             return Ok(None);
         };
         Ok(Some(HandoffProject {
-            several_repositories: has_more_repositories(&found).await,
             workspace_root: found.workspace_root,
         }))
     }
@@ -206,7 +205,7 @@ impl ThreadWorktrees for Worktrees {
         // Moving the thread ends the agent's session, and with it the call.
         let work = tokio::spawn(async move {
             let _place = place;
-            handoff(&host, host.git(), &request).await
+            handoff_in(&host, Some(host.shared.get()), host.git(), &request).await
         });
         work.await.unwrap_or_else(|_| {
             Err(WorktreeToolError {

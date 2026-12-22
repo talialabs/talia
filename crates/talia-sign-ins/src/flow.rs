@@ -197,6 +197,9 @@ pub trait SignIn: Send + Sync {
     async fn remove_method(&self, _method: &str) -> Result<(), Refused> {
         Err(refused("removeMethod", NO_REMOVAL))
     }
+    /// The credentials can be used again, changed or not: something that began
+    /// to change them is over. Not to be waited for.
+    fn settled(&self) {}
 }
 
 /// For a driver whose ways to sign in are always the same.
@@ -583,6 +586,8 @@ impl Inner {
         // After it was told: upstream's other clients read "in progress in
         // another client" beside how it ended.
         shared.active = None;
+        drop(shared);
+        self.sign_in.settled();
     }
 }
 
@@ -872,6 +877,7 @@ impl Controls for Flow {
         attempt.ended.cancelled().await;
         let _deciding = self.inner.deciding.lock().await;
         self.shared().settle();
+        self.inner.sign_in.settled();
         Ok(self.state())
     }
 
@@ -921,6 +927,8 @@ impl Controls for Flow {
             shared.set(state);
             shared.settle();
         }
+        drop(shared);
+        self.inner.sign_in.settled();
         result.map(|_| wire)
     }
 
