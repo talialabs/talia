@@ -723,6 +723,8 @@ async fn a_commit_that_comes_and_goes_in_a_submodule_keeps_it() -> Result<()> {
             &["reset", "-q", "--hard", "HEAD~1"],
         ] {
             let mut git = std::process::Command::new("git");
+            // Not the user's own name, which not every machine has.
+            git.args(["-c", "user.name=Test", "-c", "user.email=test@example.com"]);
             let made = git.current_dir(&sub).args(args).output();
             assert!(made.expect("git").status.success(), "{args:?}");
         }
