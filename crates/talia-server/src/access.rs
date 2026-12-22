@@ -8,6 +8,7 @@ use std::process::Stdio;
 
 use talia_app::HookError;
 use talia_auth::StartupPairing;
+use talia_cli::qr;
 use tokio::process::Command;
 
 use crate::options::{is_loopback, is_wildcard};
@@ -26,6 +27,12 @@ impl<'a> Reach<'a> {
     pub fn of(host: Option<&'a str>, lan: bool) -> Self {
         if lan { Self::Lan } else { Self::Host(host) }
     }
+}
+
+/// [`connection_string`] for `talia pair`, which reads what a server wrote of
+/// itself.
+pub(crate) fn address(host: Option<&str>, port: u16, lan: bool) -> String {
+    connection_string(Reach::of(host, lan), port)
 }
 
 /// The address another device uses.
@@ -63,11 +70,18 @@ fn headless_text(reach: Reach<'_>, address: &str, pairing_url: &str) -> Option<S
         "talia server is ready.\n\
          Connection string: {address}\n\
          Token: {token}\n\
-         Pairing URL: {pairing_url}\n"
+         Pairing URL: {pairing_url}\n\
+         App link: {}\n",
+        qr::app_link(pairing_url)
     );
     if let Some(warning) = beyond_this_machine(reach) {
         text.push('\n');
         text.push_str(&warning);
+    }
+    if let Some(code) = qr::terminal(pairing_url) {
+        text.push('\n');
+        text.push_str(&code);
+        text.push('\n');
     }
     Some(text)
 }

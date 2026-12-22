@@ -2,14 +2,18 @@
 //! `cli/*.ts`). Each is a client of the running server with the rights of the
 //! user who owns its data, and no more; [`server`] says how it gets in.
 
+mod access_text;
+mod auth;
 mod browser;
 mod change;
 mod commands;
 mod failure;
 mod http;
 mod mcp;
+mod pair;
 mod paths;
 mod project;
+pub mod qr;
 mod server;
 mod spec;
 mod thread;
@@ -29,6 +33,10 @@ use crate::spec::Line;
 /// reads it.
 pub type DataDir = dyn Fn(Option<&str>) -> Result<PathBuf, String> + Send + Sync;
 
+/// The address another device uses for a server with this `--host`, port and
+/// `--lan`.
+pub type Address = dyn Fn(Option<&str>, u16, bool) -> String + Send + Sync;
+
 /// What a command is run in.
 pub struct Around {
     pub cwd: PathBuf,
@@ -36,6 +44,7 @@ pub struct Around {
     pub env: Env,
     pub random: Arc<dyn Random>,
     pub data_dir: Box<DataDir>,
+    pub address: Box<Address>,
     /// The thread whose terminal or agent runs this (`T3CODE_THREAD_ID`).
     pub thread: Option<String>,
     /// The API over data that no server runs on.
@@ -94,6 +103,8 @@ pub async fn run(arguments: &[String], around: Around) -> u8 {
 
 async fn command(line: &Line, around: &Around) -> Result<(), Failure> {
     match line.path.first().copied() {
+        Some("auth") => auth::run(line, around).await,
+        Some("pair") => pair::run(line, around).await,
         Some("thread") => thread::run(line, around).await,
         Some("project") => project::run(line, around).await,
         Some("browser") => browser::run(line, around).await,

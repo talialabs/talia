@@ -1,0 +1,238 @@
+//! `talia auth pairing …` and `talia auth session …` (upstream's `cli/auth.ts`,
+//! without its T3 Connect devices).
+//!
+//! **What gives access**: `pairing create` and `session issue` print a
+//! credential to standard output, which is the only place it goes; nothing
+//! takes one as an argument. **What takes it away**: the two `revoke`s. They go
+//! through the running server, which closes what the client has open; without
+//! one, the same HTTP API runs here over the data.
+
+use std::path::Path;
+
+use axum::http::{Method, header};
+use serde_json::{Value, json};
+use talia_auth::CommandSessions;
+use talia_contracts::AuthEnvironmentScope as Scope;
+use talia_prims::Duration;
+
+use crate::failure::Failure;
+use crate::spec::Line;
+use crate::{Around, access_text, change, print, server};
+
+/// The scopes of `--scope`, or the standard ones of a client.
+pub(crate) fn scopes(line: &Line) -> Result<Vec<Scope>, Failure> {
+    let mut scopes = Vec::new();
+    for name in line.all("scope") {
+        // `review:write` is only read from old data.
+        let scope = serde_json::from_value::<Scope>(name.into())
+            .ok()
+            .filter(|scope| *scope != Scope::ReviewWrite)
+            .ok_or_else(|| {
+                Failure::new(format!("Invalid value for flag --scope: \"{name}\"."))
+            })?;
+        if !scopes.contains(&scope) {
+            scopes.push(scope);
+        }
+    }
+    if scopes.is_empty() {
+        return Ok(talia_auth::standard_client_scopes());
+    }
+    Ok(scopes)
+}
+
+/// Some thousand years; a time further off is no date.
+const FARTHEST: f64 = 1e14;
+
+/// `parseDurationInput`, in milliseconds: `5m` and its kin, or Effect's
+/// `15 minutes`.
+fn duration(text: &str) -> Option<i64> {
+    let text = text.trim();
+    let digits = text.find(|c: char| !c.is_ascii_digit()).unwrap_or(0);
+    let (amount, unit) = text.split_at(digits);
+    let unit = match unit.to_ascii_lowercase().as_str() {
+        "ms" => Some("millis"),
+        "s" => Some("seconds"),
+        "m" => Some("minutes"),
+        "h" => Some("hours"),
+        "d" => Some("days"),
+        "w" => Some("weeks"),
+        _ => None,
+    };
+    let long = match unit {
+        Some(unit) if !amount.is_empty() => format!("{amount} {unit}"),
+        _ => text.to_owned(),
+    };
+    let millis = Duration::parse(&long)?.as_millis();
+    #[allow(clippy::cast_possible_truncation)]
+    (millis.abs() < FARTHEST).then_some(millis as i64)
+}
+
+/// `--ttl`, in milliseconds.
+pub(crate) fn ttl(line: &Line) -> Result<Option<i64>, Failure> {
+    let Some(text) = line.get("ttl") else {
+        return Ok(None);
+    };
+    duration(text).map(Some).ok_or_else(|| {
+        Failure::new("Invalid duration. Use values like 5m, 1h, 30d, or 15 minutes.")
+    })
+}
+
+pub(crate) fn label(line: &Line) -> Option<String> {
+    let label = line.get("label").filter(|label| !label.is_empty());
+    label.map(str::to_owned)
+}
+
+/// The `/pair` address of `base` that carries `code`.
+pub(crate) fn pairing_url(base: &str, code: &str) -> Option<String> {
+    let mut url = url::Url::parse(base).ok()?.join("/pair").ok()?;
+    let fragment = url::form_urlencoded::Serializer::new(String::new())
+        .append_pair("token", code)
+        .finish();
+    url.set_fragment(Some(&fragment));
+    Some(url.into())
+}
+
+/// `--base-url`: where others reach the server.
+fn base_url(line: &Line) -> Result<Option<&str>, Failure> {
+    let Some(base) = line.get("base-url") else {
+        return Ok(None);
+    };
+    let web = url::Url::parse(base).is_ok_and(|url| ["http", "https"].contains(&url.scheme()));
+    if !web {
+        return Err(Failure::new(
+            "Invalid value for flag --base-url: expected an http:// or https:// URL.",
+        ));
+    }
+    Ok(Some(base))
+}
+
+async fn data(around: &Around, base_dir: &Path) -> Result<CommandSessions, Failure> {
+    server::sessions(around, base_dir).await
+}
+
+async fn create_pairing(line: &Line, around: &Around, base_dir: &Path) -> Result<(), Failure> {
+    let (scopes, ttl, base) = (scopes(line)?, ttl(line)?, base_url(line)?);
+    let link = data(around, base_dir)
+        .await?
+        .create_pairing_link(scopes, label(line), ttl)
+        .await
+        .map_err(|error| server::failed(&error))?;
+    let url = base.and_then(|base| pairing_url(base, &link.credential));
+    print(&access_text::new_pairing_link(
+        &link,
+        url.as_deref(),
+        line.switch("json"),
+    ));
+    Ok(())
+}
+
+async fn issue_session(line: &Line, around: &Around, base_dir: &Path) -> Result<(), Failure> {
+    let (scopes, ttl) = (scopes(line)?, ttl(line)?);
+    let subject = line.get("subject").map(str::to_owned);
+    let session = data(around, base_dir)
+        .await?
+        .issue_session(scopes, subject, label(line), ttl)
+        .await
+        .map_err(|error| server::failed(&error))?;
+    let (json, token_only) = (line.switch("json"), line.switch("token-only"));
+    print(&access_text::new_session(&session, json, token_only));
+    Ok(())
+}
+
+/// Takes back what `id` names, through the running server or over the data.
+/// Says whether there was anything to take.
+async fn revoke(
+    around: &Around,
+    base_dir: &Path,
+    path: &str,
+    field: &str,
+    id: &str,
+) -> Result<bool, Failure> {
+    let body = talia_json::to_vec(&json!({ field: id }))
+        .map_err(|error| Failure::new(error.to_string()))?;
+    let scopes = [Scope::AccessWrite];
+    change::change(
+        around,
+        base_dir,
+        "talia auth",
+        &scopes,
+        |mut change, token| async move {
+            let authorization = format!("Bearer {token}");
+            let headers = [
+                (header::AUTHORIZATION.as_str(), authorization.as_str()),
+                (header::CONTENT_TYPE.as_str(), "application/json"),
+            ];
+            let answer = change
+                .request(around, Method::POST, path, &headers, Some(body))
+                .await?;
+            let said: Option<Value> = serde_json::from_slice(&answer.body).ok();
+            said.filter(|_| answer.status.is_success())
+                .and_then(|said| said.get("revoked")?.as_bool())
+                .ok_or_else(|| {
+                    Failure::new(format!(
+                        "The server did not revoke it: {} {}",
+                        answer.status,
+                        String::from_utf8_lossy(&answer.body)
+                    ))
+                })
+        },
+    )
+    .await
+}
+
+/// The argument, as the server reads an id.
+fn id(line: &Line) -> Result<&str, Failure> {
+    let id = line.argument(0).trim();
+    if id.is_empty() {
+        return Err(Failure::new("The id is empty."));
+    }
+    Ok(id)
+}
+
+pub(crate) async fn run(line: &Line, around: &Around) -> Result<(), Failure> {
+    let base_dir = server::data_dir(around, line.get("base-dir"))?;
+    let json = line.switch("json");
+    match (line.path.get(1).copied(), line.path.get(2).copied()) {
+        (Some("pairing"), Some("create")) => create_pairing(line, around, &base_dir).await,
+        (Some("pairing"), Some("list")) => {
+            let links = data(around, &base_dir)
+                .await?
+                .pairing_links()
+                .await
+                .map_err(|error| server::failed(&error))?;
+            print(&access_text::pairing_links(&links, json));
+            Ok(())
+        }
+        (Some("pairing"), Some("revoke")) => {
+            let id = id(line)?;
+            let path = "/api/auth/pairing-links/revoke";
+            if revoke(around, &base_dir, path, "id", id).await? {
+                print(&format!("Revoked pairing credential {id}.\n"));
+            } else {
+                print(&format!("No active pairing credential found for {id}.\n"));
+            }
+            Ok(())
+        }
+        (Some("session"), Some("issue")) => issue_session(line, around, &base_dir).await,
+        (Some("session"), Some("list")) => {
+            let sessions = data(around, &base_dir)
+                .await?
+                .sessions()
+                .await
+                .map_err(|error| server::failed(&error))?;
+            print(&access_text::sessions(&sessions, json));
+            Ok(())
+        }
+        (Some("session"), Some("revoke")) => {
+            let id = id(line)?;
+            let path = "/api/auth/clients/revoke";
+            if revoke(around, &base_dir, path, "sessionId", id).await? {
+                print(&format!("Revoked session {id}.\n"));
+            } else {
+                print(&format!("No active session found for {id}.\n"));
+            }
+            Ok(())
+        }
+        _ => Err(Failure::new("This command is not available yet.")),
+    }
+}

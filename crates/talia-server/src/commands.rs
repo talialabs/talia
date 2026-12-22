@@ -7,7 +7,7 @@ use std::sync::Arc;
 use talia_cli::Around;
 use talia_prims::SystemRandom;
 
-use crate::offline;
+use crate::{access, offline};
 use crate::options::Surroundings;
 
 /// Runs the command the words say.
@@ -37,6 +37,7 @@ pub fn run(words: &[String]) -> ExitCode {
             };
             around.base_dir(named).map_err(|error| error.to_string())
         }),
+        address: Box::new(access::address),
         thread: std::env::var("T3CODE_THREAD_ID").ok(),
         local: Box::new(|options| Box::pin(offline::open(options))),
     };
