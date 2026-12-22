@@ -25,7 +25,11 @@ mkdir -p apps/web/node_modules
 mv "$keep/playwright" "$keep/playwright-core" apps/web/node_modules/
 rmdir "$keep"
 
-# Only the program is run from here on.
+# Only the server, what it imports and Node's program are run from here on: the vendored sources of
+# other projects, the other apps and the speech library's builds for other systems go.
+rm -rf .repos apps/desktop apps/docs apps/marketing apps/mobile apps/mobile-nitro
+rm -rf node_modules/.pnpm/onnxruntime-node@*/node_modules/onnxruntime-node/bin/napi-v6/{darwin,win32,linux/arm64}
 rm -rf "${TALIA_NODE_DIR:?}/include" "${TALIA_NODE_DIR:?}/share" "${TALIA_NODE_DIR:?}/lib/node_modules"
 
 du -sh "$TALIA_UPSTREAM" "$TALIA_NODE_DIR" "$HOME/.cache/talia/web"
+du -sm node_modules/.pnpm/* | sort -rn | awk 'NR <= 12'
