@@ -63,9 +63,6 @@ fn invalid(message: impl Into<String>) -> ToolError {
 /// Refuses an argument and says how to go on without it.
 fn unbuilt(what: &str) -> ToolError {
     let instead = match what {
-        "outputSchema" => {
-            "Ask in the message for the answer in the form you need, and read it with t3_thread_wait or t3_thread_read."
-        }
         "notifyOnCompletion" => {
             "Wait for the new thread with t3_thread_wait, or read it later with t3_thread_read."
         }
@@ -338,8 +335,14 @@ impl Launch {
                 "Title generation requires a message or attachments. No thread was created.",
             ));
         }
-        if arguments.contains_key("outputSchema") {
-            return Err(unbuilt("outputSchema"));
+        let output_schema = arguments.get("outputSchema");
+        if let Some(schema) = output_schema {
+            let problem =
+                talia_run_output::request_problem(schema, message, !attachments.is_empty());
+            if problem.is_some() || js::trim(message).is_empty() {
+                let without = "outputSchema needs a message that asks for the result.";
+                return Err(invalid(problem.unwrap_or(without)));
+            }
         }
         if !attachments.iter().all(talia_web::claims::is_pending) {
             return Err(invalid(
@@ -470,6 +473,7 @@ impl Launch {
                     delegated_from: arguments.get("delegatedFrom").cloned(),
                     sender: caller.link().and_then(|link| link.sender.clone()),
                 },
+                output_schema: output_schema.cloned(),
             })
             .await
             .map_err(|error| match error {

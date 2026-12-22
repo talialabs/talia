@@ -2015,6 +2015,9 @@ pub struct AgentLaunch {
     /// The caller's tool switches, which the new thread starts with.
     pub tool_overrides: Option<serde_json::Value>,
     pub link: LinkedLaunch,
+    /// The schema of the result the first message asks for. A client's launch
+    /// cannot name one.
+    pub output_schema: Option<serde_json::Value>,
 }
 
 /// What a launch for a linked environment stores with the thread. The values

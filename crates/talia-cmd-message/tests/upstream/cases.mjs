@@ -874,7 +874,79 @@ const links = [
   { name: "link-notice-behind-queue", prepare: [...thread, ...running(1), send(2, queue)], command: linked(3) },
 ];
 
-export default [...start, ...queued, ...steered, ...declined, ...wakes, ...continued, ...launches, ...links];
+// A turn that declares a result, and the command that keeps what was handed in.
+const schema = {
+  type: "object",
+  properties: { answer: { type: "string" } },
+  required: ["answer"],
+  additionalProperties: false,
+};
+const asked = { outputSchema: schema };
+const submit = (n, over = {}) => ({
+  type: "run.output.submit",
+  commandId: "command:submit",
+  threadId,
+  runId: run(n),
+  value: { answer: "yes" },
+  ...over,
+});
+const interrupted = (n, over) => [
+  ...running(n, over),
+  other("run.interrupt", { runId: run(n) }),
+  { emit: ["turnInterrupted", threadId] },
+  { work: true },
+  { advance: 1000 },
+];
+const outputs = [
+  { name: "output-asked", prepare: thread, command: message(1, asked) },
+  { name: "output-asked-busy", prepare: [...thread, ...running(1)], command: message(2, { ...auto, ...asked }) },
+  {
+    name: "output-asked-steer",
+    prepare: [...thread, ...running(1)],
+    command: message(2, { dispatchMode: { type: "steer_active", targetRunId: run(1) }, ...asked }),
+  },
+  { name: "output-asked-command", prepare: thread, command: message(1, { text: "/compact", ...asked }) },
+  {
+    name: "output-asked-bad-schema",
+    prepare: thread,
+    command: message(1, { outputSchema: { if: {}, then: {} } }),
+  },
+  {
+    name: "output-resumed",
+    prepare: [...thread, ...interrupted(1, asked)],
+    command: message(2, { text: "Continue", manualContinuationOfRunId: run(1) }),
+  },
+  { name: "output-submit", prepare: [...thread, ...running(1, asked)], command: submit(1) },
+  { name: "output-submit-owed", prepare: [...thread, ...finished(1, asked)], command: submit(1) },
+  { name: "output-submit-not-asked", prepare: [...thread, ...running(1)], command: submit(1) },
+  {
+    name: "output-submit-queued",
+    prepare: [...thread, ...running(1), send(2, { ...queue, ...asked })],
+    command: submit(2),
+  },
+  {
+    name: "output-submit-stopped",
+    prepare: [...thread, ...running(1, asked), other("run.interrupt", { runId: run(1) })],
+    command: submit(1),
+  },
+  {
+    name: "output-submit-interrupted",
+    prepare: [...thread, ...interrupted(1, asked)],
+    command: submit(1),
+  },
+];
+
+export default [
+  ...start,
+  ...queued,
+  ...steered,
+  ...declined,
+  ...wakes,
+  ...continued,
+  ...launches,
+  ...links,
+  ...outputs,
+];
 
 /** `queued.mjs` starts from the same threads. */
 export {

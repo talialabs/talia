@@ -36,6 +36,7 @@ import * as TestClock from "effect/testing/TestClock";
 
 import {
   BUNDLED_CLAUDE_MODEL_CATALOG,
+  getClaudeCatalogModelCapabilities,
   resolveClaudeCatalogContextWindowTokens,
   resolveClaudeModelSlug,
   resolveClaudeReportedModelSlug,
@@ -400,6 +401,15 @@ const record = Effect.fn("record")(function* (
           reported: resolveClaudeReportedModelSlug(catalog, name),
           contextWindow:
             resolveClaudeCatalogContextWindowTokens(catalog, { ...modelSelection, model: name }) ?? null,
+          ...(scenario.files
+            ? {
+                efforts: (
+                  getClaudeCatalogModelCapabilities(catalog, name).optionDescriptors?.find(
+                    (candidate) => candidate.id === "effort" && candidate.type === "select",
+                  ) as { options: ReadonlyArray<{ id: string }> } | undefined
+                )?.options.map((option) => option.id) ?? [],
+              }
+            : {}),
         },
       ]),
     ),
