@@ -9,7 +9,7 @@ use talia_model::ThreadId;
 use talia_prims::DateTimeUtc;
 use talia_schedules::TaskError;
 
-use crate::support::{Bench, difference, payload, thread};
+use crate::support::{Bench, SCRATCH, difference, payload, thread};
 
 fn millis(text: &Value) -> i64 {
     DateTimeUtc::parse(text.as_str().expect("a time"))
@@ -87,5 +87,42 @@ async fn saves_pauses_and_deletes_are_upstreams() {
                 panic!("{name}, step {index} {}: rows {difference}", step["op"]);
             }
         }
+    }
+}
+
+/// `resolveWorkspaceStrategy`: the No project folder, and a plain folder with no
+/// repository under it, cannot hold a worktree.
+#[tokio::test]
+async fn a_worktree_is_saved_only_where_one_can_be_made() {
+    let bench = Bench::new("UTC", 0).await;
+    let mut named = json!({ "type": "worktree", "baseRef": "main" });
+    let plain = named.clone();
+    named["repositories"] = json!([{ "path": "app" }]);
+    let cases = [
+        (SCRATCH, &plain, "root"),
+        (SCRATCH, &named, "root"),
+        ("project-repository", &plain, "worktree"),
+        ("project-plain", &plain, "root"),
+        ("project-plain", &named, "worktree"),
+        ("project-plain-with-repositories", &plain, "worktree"),
+    ];
+    for (index, (project, strategy, saved)) in cases.into_iter().enumerate() {
+        let input = json!({
+            "commandId": format!("save {index}"), "title": "Report", "prompt": "Report.",
+            "enabled": true, "schedule": { "type": "interval", "everyMs": 3_600_000 },
+            "projectId": project, "workspaceStrategy": strategy,
+            "modelSelection": { "instanceId": "codex", "model": "gpt-5" },
+            "runtimeMode": "full-access", "interactionMode": "default",
+        });
+        let task = bench
+            .schedules
+            .upsert(payload("scheduledTasks.upsert", &input))
+            .await
+            .expect("saved");
+        let task = serde_json::to_value(task).expect("JSON");
+        assert_eq!(
+            task["workspaceStrategy"]["type"], saved,
+            "{project} {strategy}"
+        );
     }
 }
