@@ -30,5 +30,11 @@ Found in review and being fixed. Tests passing doesn’t cover them.
 - Google Antigravity: a permission can still be answered after Stop, a session can resume in the wrong folder, and child processes can outlive it. Don’t use it yet.
 - “Delete the worktree too?” can miss work in three rare cases: a submodule that was never checked out, a repository inside an ignored folder, and changes that Git keeps aside during an unfinished rebase or merge. Answer No if unsure.
 
-<sub>Updated every half hour while work goes on. Last change: 22 December 2026, 10:31 UTC. Created in [T3 Code](https://t3.codes).</sub>
-<!-- 127/13/1933/812//496 -->
+## The native app
+
+<img src="progress/app-a-thread-dark.png" width="760" alt="a thread dark">
+
+<img src="progress/app-a-thread-light.png" width="760" alt="a thread light">
+
+<sub>Updated every half hour while work goes on. Last change: 22 December 2026, 11:16 UTC. Created in [T3 Code](https://t3.codes).</sub>
+<!-- 127/14/1933/826/app-a-thread-dark.png,app-a-thread-light.png/496 -->
