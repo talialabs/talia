@@ -3903,6 +3903,22 @@ async function issueTrackers(walk) {
   }
 }
 
+/** The subagent Claude starts works until its Stop is clicked, and the turn goes on. */
+async function stoppedSubagent(walk) {
+  const { page, settle, shoot } = walk;
+  await newThread(walk);
+  await send(page, "PARITY AGENT, PARITY HOLD");
+  const stop = page.getByRole("button", { name: /^Stop subagent/ }).first();
+  await stop.waitFor({ state: "attached", timeout: 30_000 });
+  await settle();
+  await shoot("subagent-at-work");
+  // Shown while the row is under the pointer.
+  await stop.focus();
+  await stop.click();
+  await said(page, "The agent was stopped.").waitFor({ timeout: 30_000 });
+  await settle();
+}
+
 /** A pull request linked to a thread is watched, and its merge wakes the agent. */
 async function watchedPullRequest(walk) {
   const { page, sandbox, settle, shoot } = walk;
@@ -5516,6 +5532,7 @@ const STEPS = [
   { name: "the pull requests page", run: pullRequestsPage, needs: ["add a project"] },
   { name: "a pull request as a thread", run: pullRequestThreads, needs: ["add a project"] },
   { name: "a watched pull request", run: watchedPullRequest, needs: ["add a project"] },
+  { name: "a subagent stopped", run: stoppedSubagent, needs: ["add a project"] },
   { name: "another machine linked", run: linkMachine, needs: ["add a project"] },
   { name: "a thread moved to another machine", run: moveThread, needs: ["add a project"] },
   { name: "a workflow file", run: workflows, needs: ["add a project"] },
