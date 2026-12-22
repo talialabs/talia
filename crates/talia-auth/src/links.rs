@@ -1,6 +1,7 @@
 //! Sessions and codes of linked environments: another server signs in here
 //! once and calls `/mcp` and `/api/links/` from then on. `talia-peers` holds
-//! the sign-in itself (OAuth); what is a rule of access is here.
+//! the sign-in itself (OAuth); what is a rule of access is here. `/mcp` also
+//! takes the session of a client that is no link, such as `t3 thread`'s.
 //! Upstream: `EnvironmentAuth.ts` 1475-1514, 1708-1830.
 
 use std::sync::Arc;
@@ -31,7 +32,8 @@ const RENEWAL_STEP: i64 = DAY;
 /// Long enough for a client to redeem a code this server handed to a link.
 const CLIENT_CODE_TTL: i64 = 3 * 60 * 1000;
 
-/// Another environment, signed in with its link (`McpClientSession`).
+/// Another environment, signed in with its link (`McpClientSession`). In an
+/// [`McpClient`] that is no link, the session of that client.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LinkedCaller {
     pub session_id: String,
@@ -42,11 +44,21 @@ pub struct LinkedCaller {
     pub expires_at: DateTimeUtc,
 }
 
-/// Why a request does not come from a linked environment. No text repeats a
+/// Anyone signed in to call `/mcp`: a linked environment, or a client such as
+/// `t3 thread` that acts for the user (`McpClientSession`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct McpClient {
+    /// Its session. Only a link's end moves with use.
+    pub caller: LinkedCaller,
+    /// Whether it is a link (`peerLink`).
+    pub linked: bool,
+}
+
+/// Why a request does not come from a signed-in client. No text repeats a
 /// credential.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum LinkRefused {
-    #[error("no link's session")]
+    #[error("no session of a signed-in client")]
     Credential,
     #[error("the session could not be checked")]
     Internal,
@@ -85,6 +97,17 @@ pub trait LinkSessions: Send + Sync {
     /// The linked environment a request comes from, by its bearer token alone:
     /// cookies and tickets do not count. Each use keeps the link for longer.
     async fn authenticate(&self, parts: &Parts) -> Result<LinkedCaller, LinkRefused>;
+
+    /// Whoever a request to `/mcp` comes from, a link or not, by its bearer
+    /// token alone (`authenticateMcpClient`). Only `/mcp` lets in one that is
+    /// no link: all else a link may do asks [`authenticate`](Self::authenticate).
+    async fn authenticate_mcp(&self, parts: &Parts) -> Result<McpClient, LinkRefused> {
+        let caller = self.authenticate(parts).await?;
+        Ok(McpClient {
+            caller,
+            linked: true,
+        })
+    }
 
     /// Completes once the session of a [`LinkedCaller`] is revoked or expires,
     /// also if it already has (`awaitInvalidation`).
@@ -172,25 +195,28 @@ fn code_subject(access: Access) -> String {
 }
 
 impl Core {
-    /// The link a token belongs to. The end written in the token is not the
-    /// last word: its row's is.
-    fn linked(&self, conn: &Connection, token: &str) -> Result<LinkedCaller> {
+    /// The client a token of `/mcp` belongs to. The end written in a link's
+    /// token is not the last word: its row's is.
+    fn mcp_client(&self, conn: &Connection, token: &str) -> Result<McpClient> {
         let claims = self.signer.session(token)?;
         let session = self.check_claims(conn, &claims)?;
         if session.subject != AGENT_SUBJECT
             || session.method != Method::BearerAccessToken
-            || claims.plk != Some(1)
             || session.bound
         {
-            return Err(AuthError::Invalid("only a link's session is accepted here"));
+            return Err(AuthError::Invalid(
+                "only an MCP client's session is accepted here",
+            ));
         }
         let label = live(conn, &session.id, self.now())?.client.label;
-        Ok(LinkedCaller {
+        let caller = LinkedCaller {
             session_id: session.id,
             label: label.unwrap_or_else(|| "MCP client".to_owned()),
             access: access_of(&session.scopes, claims.rtc),
             expires_at: session.expires_at,
-        })
+        };
+        let linked = claims.plk == Some(1);
+        Ok(McpClient { caller, linked })
     }
 
     /// Where the end of a link used now belongs, if it is worth moving there.
@@ -268,19 +294,30 @@ impl Service {
 #[async_trait]
 impl LinkSessions for Service {
     async fn authenticate(&self, parts: &Parts) -> Result<LinkedCaller, LinkRefused> {
+        let client = self.authenticate_mcp(parts).await?;
+        match client.linked {
+            true => Ok(client.caller),
+            false => Err(LinkRefused::Credential),
+        }
+    }
+
+    async fn authenticate_mcp(&self, parts: &Parts) -> Result<McpClient, LinkRefused> {
         let token = request::bearer(parts).ok_or(LinkRefused::Credential)?;
         let auth = self.auth().map_err(refused)?;
-        let mut caller = auth
-            .read(move |core, conn| core.linked(conn, &token))
+        let mut client = auth
+            .read(move |core, conn| core.mcp_client(conn, &token))
             .await
             .map_err(refused)?;
-        if let Some(expires_at) = auth.core.renewed(&caller) {
-            let id = caller.session_id.clone();
-            caller.expires_at = self
+        // Another client's session ends when it was made to, used or not.
+        if client.linked
+            && let Some(expires_at) = auth.core.renewed(&client.caller)
+        {
+            let id = client.caller.session_id.clone();
+            client.caller.expires_at = self
                 .link_write(move |core, tx| core.renew(tx, &id, expires_at))
                 .await?;
         }
-        Ok(caller)
+        Ok(client)
     }
 
     async fn ended(&self, session: &str) {

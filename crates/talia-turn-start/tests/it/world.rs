@@ -269,6 +269,12 @@ impl World {
                 requires_sign_in: name == "sign-in",
                 cause,
             },
+            "explained" => AdapterError::OpenSession {
+                driver,
+                session,
+                requires_sign_in: false,
+                cause: Some(Arc::new(failure::UserFacing("Try again later.".into()))),
+            },
             "resume" => AdapterError::ResumeThread {
                 driver,
                 session,

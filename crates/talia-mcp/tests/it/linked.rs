@@ -1,5 +1,6 @@
-//! What a linked environment may do: every tool, for links of every access, as
-//! upstream answered them (`tests/upstream/TaliaMcpLinkedCalls.ts`).
+//! What a client outside a thread may do: every tool, for links of every
+//! access and for clients that are no link, as upstream answered them
+//! (`tests/upstream/TaliaMcpLinkedCalls.ts`).
 
 use std::collections::BTreeSet;
 use std::time::Duration;
@@ -10,7 +11,9 @@ use axum::http::Request;
 use axum::http::request::Parts;
 use futures_util::StreamExt as _;
 use serde_json::{Value, json};
-use talia_auth::{CodeRefused, LinkCode, LinkRefused, LinkSession, LinkSessions, LinkedCaller};
+use talia_auth::{
+    CodeRefused, LinkCode, LinkRefused, LinkSession, LinkSessions, LinkedCaller, McpClient,
+};
 use talia_contracts::{AuthEnvironmentScope as Scope, AuthMcpClientAccess as Access};
 use talia_mcp::DEFINITIONS;
 use talia_prims::DateTimeUtc;
@@ -21,7 +24,9 @@ use crate::threads::{Stage, stage};
 
 const UNTIL: &str = "2026-03-03T00:00:00.000Z";
 
-/// Knows one link of each access: its token is `link-<access>`.
+/// Knows one link of each access, its token `link-<access>`, and of each also a
+/// client that is no link, `client-<access>`. `outsideClient.signature` is the
+/// one of the recordings in `wire/`.
 #[derive(Default)]
 pub struct Links {
     /// The sessions that were revoked.
@@ -38,16 +43,37 @@ impl Links {
 #[async_trait]
 impl LinkSessions for Links {
     async fn authenticate(&self, parts: &Parts) -> Result<LinkedCaller, LinkRefused> {
+        let client = self.authenticate_mcp(parts).await?;
+        client
+            .linked
+            .then_some(client.caller)
+            .ok_or(LinkRefused::Credential)
+    }
+    async fn authenticate_mcp(&self, parts: &Parts) -> Result<McpClient, LinkRefused> {
         let token = parts.headers.get("authorization");
-        let token = token.and_then(|token| token.to_str().ok()?.strip_prefix("Bearer link-"));
-        let level = token.ok_or(LinkRefused::Credential)?;
+        let token = token.and_then(|token| token.to_str().ok()?.strip_prefix("Bearer "));
+        let token = token.ok_or(LinkRefused::Credential)?;
+        let (linked, level, session_id, label) = if token == "outsideClient.signature" {
+            let label = "Outside client".to_owned();
+            (false, "auto", "session-talia".to_owned(), label)
+        } else {
+            let (kind, level) = token.split_once('-').ok_or(LinkRefused::Credential)?;
+            let linked = match kind {
+                "link" => true,
+                "client" => false,
+                _ => return Err(LinkRefused::Credential),
+            };
+            let label = format!("T3 Code · {level}");
+            (linked, level, format!("session-{level}"), label)
+        };
         let access = serde_json::from_value(level.into()).map_err(|_| LinkRefused::Credential)?;
-        Ok(LinkedCaller {
-            session_id: format!("session-{level}"),
-            label: format!("T3 Code · {level}"),
+        let caller = LinkedCaller {
+            session_id,
+            label,
             access,
             expires_at: DateTimeUtc::parse(UNTIL).unwrap(),
-        })
+        };
+        Ok(McpClient { caller, linked })
     }
     async fn ended(&self, session: &str) {
         let mut ended = self.ended.subscribe();
@@ -131,7 +157,12 @@ async fn every_tool_is_as_closed_to_a_link_as_upstreams() {
     for call in calls {
         let tool = call["tool"].as_str().unwrap();
         called.insert(tool);
-        let authorization = format!("Bearer link-{}", call["as"].as_str().unwrap());
+        let kind = if call["outside"] == true {
+            "client"
+        } else {
+            "link"
+        };
+        let authorization = format!("Bearer {kind}-{}", call["as"].as_str().unwrap());
         let params = json!({ "name": tool, "arguments": call["arguments"] });
         let asked = stage.world.ask_as(&authorization, "tools/call", params);
         let answer = stage.passing_time(asked).await;
@@ -205,6 +236,8 @@ impl Stage {
 
 const FULL: (&str, &str) = ("authorization", "Bearer link-full-access");
 const READ_ONLY: (&str, &str) = ("authorization", "Bearer link-read-only");
+/// A client that is no link.
+const CLIENT: (&str, &str) = ("authorization", "Bearer client-full-access");
 const HELLO: &str = "initialize";
 
 fn hello() -> Value {
@@ -216,13 +249,22 @@ fn hello() -> Value {
     })
 }
 
-/// `endWithSession`: at once, so the clock of this server never moves.
 #[tokio::test]
 async fn an_open_stream_ends_when_its_link_is_revoked() {
+    a_stream_ends_with_the_session(FULL).await;
+}
+
+#[tokio::test]
+async fn an_open_stream_ends_when_the_session_of_a_client_is_revoked() {
+    a_stream_ends_with_the_session(CLIENT).await;
+}
+
+/// `endWithSession`: at once, so the clock of this server never moves.
+async fn a_stream_ends_with_the_session(who: (&str, &str)) {
     const VERSION: &str = "2026-07-28";
     let stage = linked_stage().await;
     let headers = [
-        FULL,
+        who,
         ("mcp-protocol-version", VERSION),
         ("mcp-method", "subscriptions/listen"),
     ];
@@ -311,6 +353,32 @@ async fn a_link_hears_until_when_it_lasts() {
     // A page in a browser is no environment, whatever it holds.
     let answer = stage.post(&[FULL, ("origin", "http://localhost")], hello());
     assert_eq!(answer.await.status, 403);
+}
+
+/// What it may call is compared with upstream's above.
+#[tokio::test]
+async fn a_client_that_is_no_link_is_not_renewed_but_is_limited() {
+    let stage = linked_stage().await;
+    let answer = stage.post(&[CLIENT], hello()).await;
+    assert_eq!(answer.status, 200);
+    assert!(!answer.headers.contains_key("t3-link-expires-at"));
+
+    // It has no thread of its own, as a link has none.
+    let capabilities = async |who| {
+        stage
+            .call(&[who], "orchestrator_capabilities", json!({}))
+            .await
+    };
+    assert_eq!(capabilities(CLIENT).await, capabilities(FULL).await);
+
+    let headers = [CLIENT, ("t3-mode-limit", "approval-required/default")];
+    let thread = json!({ "threadId": "t-users-broad", "action": "unpin" });
+    let answer = stage.call(&headers, "t3_thread_organize", thread).await;
+    let (_, failed) = outcome(&answer);
+    assert!(
+        failed.is_some_and(|it| it.contains("runtime_mode_escalation_denied")),
+        "{answer}"
+    );
 }
 
 #[tokio::test]

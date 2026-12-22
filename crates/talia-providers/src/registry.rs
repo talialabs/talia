@@ -255,6 +255,11 @@ impl Providers {
         if slot.checks.load(Ordering::Acquire) != seen {
             return;
         }
+        self.check_now(slot).await;
+    }
+
+    /// Asks the agent. The caller holds `slot.checking`.
+    async fn check_now(&self, slot: &Slot) {
         let instance = &slot.instance;
         if let Answers::Status(status) = &slot.answers {
             let now = self.now();
@@ -297,6 +302,19 @@ impl Providers {
             .filter(|slot| instance.is_none_or(|id| slot.instance.id.as_str() == id));
         join_all(wanted.map(|slot| self.check(slot))).await;
         self.current()
+    }
+
+    /// Checks an instance after a sign-in or sign-out. Never shares a check that
+    /// runs already: it may have asked who is signed in before that changed.
+    pub async fn account_changed(&self, instance: &str) {
+        let slots = self.slots();
+        let slot = slots
+            .iter()
+            .find(|slot| slot.instance.id.as_str() == instance);
+        if let Some(slot) = slot {
+            let _checking = slot.checking.lock().await;
+            self.check_now(slot).await;
+        }
     }
 
     /// Finds out what `instance` offers in a folder, unless that is known

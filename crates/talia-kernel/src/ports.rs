@@ -20,6 +20,7 @@ use talia_provider::{
     TurnMessage, Workspace,
 };
 use tokio::sync::OwnedMutexGuard;
+use tokio_util::sync::CancellationToken;
 
 use crate::decide::Decide;
 use crate::effect::EffectError;
@@ -279,6 +280,11 @@ pub trait ProviderSnapshots: Send + Sync {
     fn current(&self) -> Vec<ProviderSnapshot>;
     /// Checks one instance first (`refreshInstance`).
     async fn refresh(&self, instance: &ProviderInstanceId) -> Vec<ProviderSnapshot>;
+    /// Checks one instance whose account has just changed. A check that runs
+    /// already may have asked before the change, so it does not count.
+    async fn account_changed(&self, instance: &ProviderInstanceId) {
+        self.refresh(instance).await;
+    }
     /// Finds out what an instance offers in one folder first, unless that is
     /// known (`refreshWorkspaceSnapshot`).
     async fn refresh_folder(
@@ -287,6 +293,29 @@ pub trait ProviderSnapshots: Send + Sync {
         _cwd: &str,
     ) -> Vec<ProviderSnapshot> {
         self.current()
+    }
+}
+
+/// Keeps sessions from opening while the credentials they would use are being
+/// changed (`ProviderAdapterRegistry.ts`, `withAccess`). Always `wants`.
+/// `talia-sign-ins`; `talia-sessions` asks before it opens one.
+pub trait SignInGate: Send + Sync {
+    /// The error is written for the user.
+    fn admit(&self, instance: &ProviderInstanceId) -> Result<SignInPass, Cause>;
+}
+
+/// Lets a session open until the credentials change.
+#[derive(Clone, Debug, Default)]
+pub struct SignInPass(pub Vec<CancellationToken>);
+
+impl SignInPass {
+    /// Ends when a session that is still opening must not go on.
+    pub async fn withdrawn(&self) {
+        if self.0.is_empty() {
+            return std::future::pending().await;
+        }
+        let tokens = self.0.iter().map(|token| Box::pin(token.cancelled()));
+        futures_util::future::select_all(tokens).await;
     }
 }
 
@@ -320,6 +349,9 @@ pub trait ThreadShells: Send + Sync {
 pub trait ScratchFolders: Send + Sync {
     /// Whether this is the No project project.
     async fn is_scratch_project(&self, project_id: &ProjectId) -> bool;
+
+    /// The No project project, made if it is not there.
+    async fn ensure_scratch(&self) -> Result<ProjectId, Cause>;
 
     /// A new folder for a thread of the No project project, named after `text`;
     /// `None` for any other project.
@@ -1328,6 +1360,21 @@ pub trait LinkedEnvironments: Send + Sync {
 
     /// Forgets a link. The answer has upstream's fields.
     async fn unlink(&self, environment_id: &str) -> Result<serde_json::Value, AgentToolFailure>;
+
+    /// Sends a file to an address the environment signed
+    /// (`t3_attachment_prepare_upload`): the status and what it answered.
+    async fn upload(
+        &self,
+        _environment_id: &str,
+        _relative_url: &str,
+        _content_type: &str,
+        _bytes: Vec<u8>,
+    ) -> Result<(u16, String), AgentToolFailure> {
+        Err(AgentToolFailure {
+            code: "orchestration_error",
+            message: "No link sends files here.".to_owned(),
+        })
+    }
 
     /// `t3_environment_link`: asks the user to link a machine, in a card of the
     /// calling thread.
