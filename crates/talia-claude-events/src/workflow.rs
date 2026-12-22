@@ -1,10 +1,11 @@
 //! A workflow Claude runs in its own session: a script of phases whose agents
 //! each get a thread of their own. What the CLI reports of it
-//! (`claudeWorkflowProgress.ts`) and what the adapter makes of that
-//! (`projectClaudeWorkflowMembers`, without the agents' transcript files).
+//! (`claudeWorkflowProgress.ts`) and what the adapter makes of that and of the
+//! agents' transcript files (`projectClaudeWorkflowMembers`).
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+use indexmap::IndexMap;
 use serde_json::Value;
 use talia_contracts::{
     OrchestrationV2Actor, OrchestrationV2ExecutionNodeKind, OrchestrationV2ExecutionNodeStatus,
@@ -16,10 +17,12 @@ use talia_model::*;
 use talia_prims::js;
 use talia_provider::AdapterEvent;
 
-use crate::api::{Action, ProcessId};
+use crate::api::{Action, ProcessId, TranscriptCursor};
 use crate::items::{Status, Strong, driver, native_ref, non_blank};
 use crate::session::ClaudeEvents;
 use crate::subagents::{Change, Said, child_thread};
+use crate::tools::ToolCall;
+use crate::transcript::{self, FLUSH_MS, Metadata, POLL_MS, Reply, Target};
 use crate::turn::TurnState;
 
 pub(crate) const TASK_TYPE: &str = "local_workflow";
@@ -42,12 +45,34 @@ pub(crate) struct Shown {
     completed_at: Option<Timestamp>,
     next_ordinal: u64,
     result_shown: bool,
+    transcript: Transcript,
+}
+
+/// What was read of an agent's transcript file.
+#[derive(Clone, Default)]
+struct Transcript {
+    agent: Option<String>,
+    cursor: TranscriptCursor,
+    metadata: Metadata,
+    /// The closing reply of an answer reused from an earlier run, and what
+    /// of it was shown.
+    reply: Option<Reply>,
+    said: Option<String>,
+    /// The calls that still wait for a result.
+    calls: IndexMap<String, ToolCall>,
+    text_shown: bool,
+    turn_ended: bool,
+    /// Reads of the agent while it was settled and the run went on.
+    reads: u32,
+    /// Read to the end after the run ended.
+    done: bool,
 }
 
 /// A Stop the user asked for. Older Claude versions report the agents it ended
 /// as plain failures, so which had failed before it is the only evidence.
 pub(crate) struct Stop {
     failed_before: HashSet<String>,
+    requested_at: Timestamp,
     accepted: bool,
 }
 
@@ -56,9 +81,28 @@ pub(crate) struct Stop {
 pub(crate) struct Workflows {
     stops: HashMap<String, Stop>,
     shown: HashMap<String, Shown>,
+    /// The running workflows whose agents' transcripts are read between their
+    /// reports, and when next.
+    follow: HashMap<String, i64>,
+    /// The ended workflows with an agent whose last lines may still be on
+    /// their way to its file, and when to look again.
+    flush: HashMap<String, i64>,
 }
 
 impl Workflows {
+    pub fn follow(&mut self, task: &str, now: Timestamp) {
+        let due = now.epoch_millis() + POLL_MS;
+        self.follow.entry(task.to_owned()).or_insert(due);
+    }
+
+    pub fn due(&self) -> Option<i64> {
+        self.follow
+            .values()
+            .chain(self.flush.values())
+            .copied()
+            .min()
+    }
+
     /// A rejected Stop ends nothing: it counts once Claude took it, or once
     /// the run ended stopped.
     pub fn failed_before_stop(&self, task: &str, ended_stopped: bool) -> Option<&HashSet<String>> {
@@ -393,6 +437,8 @@ fn node_status(status: OrchestrationV2SubagentStatus) -> OrchestrationV2Executio
 
 /// The workflow's own subagent, as its agents are made from it.
 pub(crate) struct Coordinator<'a> {
+    /// The task id of the run.
+    pub id: &'a str,
     pub task: &'a Subagent,
     /// Its thread, which the agents' threads hang under.
     pub thread: &'a Thread,
@@ -419,10 +465,27 @@ impl ClaudeEvents {
     }
 
     /// `projectClaudeWorkflowMembers`: each agent as a subagent of the
-    /// workflow's thread, with a thread of its own.
-    pub(crate) fn project_members(&mut self, coordinator: &Coordinator<'_>, workflow: &Workflow) {
+    /// workflow's thread, with a thread of its own and in it what its
+    /// transcript holds. The workflow, where the transcripts told more of its
+    /// agents.
+    pub(crate) fn project_members(
+        &mut self,
+        coordinator: &Coordinator<'_>,
+        workflow: &Workflow,
+        running_only: bool,
+    ) -> Option<Workflow> {
         let parent = coordinator.thread;
-        for member in &workflow.agents {
+        let folder = workflow
+            .run_handles
+            .as_ref()
+            .and_then(Option::as_ref)
+            .and_then(|handles| handles.transcript_dir.as_ref()?.as_ref())
+            .map(ToString::to_string);
+        let stops = &self.subagents.workflows.stops;
+        let stopped_at = stops.get(coordinator.id).map(|stop| stop.requested_at);
+        let mut told = workflow.clone();
+        let mut flush: Option<i64> = None;
+        for (index, member) in workflow.agents.iter().enumerate() {
             let Some(Some(thread)) = member.child_thread_id.clone() else {
                 continue;
             };
@@ -440,6 +503,9 @@ impl ClaudeEvents {
                 State::Failed => Shows::Failed,
             };
             let settled = !matches!(status, Shows::Pending | Shows::Running);
+            if running_only && status != Shows::Running {
+                continue;
+            }
             let label = member.label.to_string();
             let prompt = member.prompt.clone().flatten().unwrap_or(label.clone());
             let model = member.model.clone().flatten().map_or_else(
@@ -477,7 +543,21 @@ impl ClaudeEvents {
                         || it.prompt != prompt
                         || it.model != model
                 });
-            if !changed {
+            let agent = member.agent_id.clone().flatten().map(|it| it.to_string());
+            // A reused answer's transcript is the earlier run's: its lines
+            // derive that run's item ids, so only the closing reply is taken.
+            let owns = member.cached != Some(Some(true));
+            let whole_runs = whole == Shows::Running;
+            let located = folder.as_deref().zip(agent.as_deref());
+            let read_settled = settled
+                && located.is_some()
+                && if whole_runs {
+                    same.map_or(0, |it| it.transcript.reads) < 3
+                } else {
+                    restarted || !previous.as_ref().is_some_and(|it| it.transcript.done)
+                };
+            let read_live = owns && status == Shows::Running && located.is_some();
+            if !changed && !read_settled && !read_live {
                 continue;
             }
             let node = derive::node_from_provider_item(&driver(), &key);
@@ -519,91 +599,200 @@ impl ClaudeEvents {
                 };
                 self.say(&thread, &own_root, said);
             }
-            let native = native_ref(&key, Strong);
-            let task = Subagent {
-                id: node.clone(),
-                thread_id: parent.id.clone(),
-                run_id: None,
-                parent_node_id: coordinator.root.clone(),
-                origin: OrchestrationV2SubagentOrigin::ProviderNative,
-                created_by: OrchestrationV2Actor::Agent,
-                driver: driver(),
-                provider_instance_id: parent.provider_instance_id.clone(),
-                provider_thread_id: None,
-                child_thread_id: Some(thread.clone()),
-                remote_child: None,
-                remote_result_run_id: None,
-                native_task_ref: Some(native.clone()),
-                prompt: prompt.clone(),
-                title: Some(label.clone()),
-                model: Some(model.clone()),
-                model_selection: None,
-                executed_model: None,
-                completion_wake: None,
-                completion_delivery: None,
-                cancelled_run_id: None,
-                status,
-                parked: None,
-                progress: None,
-                workflow: None,
-                result: result.clone(),
-                started_at,
-                completed_at,
-                updated_at: now,
-                prompt_omitted: None,
-                result_omitted: None,
-            };
-            let in_parent = Node {
-                id: node,
-                thread_id: parent.id.clone(),
-                run_id: None,
-                parent_node_id: Some(coordinator.root.clone()),
-                root_node_id: coordinator.root.clone(),
-                kind: OrchestrationV2ExecutionNodeKind::Subagent,
-                status: node_status(status),
-                counts_for_run: false,
-                provider_thread_id: None,
-                provider_turn_id: None,
-                native_item_ref: Some(native),
-                runtime_request_id: None,
-                checkpoint_scope_id: None,
-                started_at,
-                completed_at,
-            };
-            let own = Node {
-                id: own_root.clone(),
-                thread_id: thread.clone(),
-                parent_node_id: None,
-                root_node_id: own_root.clone(),
-                kind: OrchestrationV2ExecutionNodeKind::RootTurn,
-                ..in_parent.clone()
-            };
-            self.emit(AdapterEvent::NodeUpdated(Box::new(in_parent)));
-            self.emit(AdapterEvent::NodeUpdated(Box::new(own)));
-            self.emit(AdapterEvent::SubagentUpdated {
-                subagent: Box::new(task),
-                session_scoped: false,
-            });
+            if changed {
+                let native = native_ref(&key, Strong);
+                let task = Subagent {
+                    id: node.clone(),
+                    thread_id: parent.id.clone(),
+                    run_id: None,
+                    parent_node_id: coordinator.root.clone(),
+                    origin: OrchestrationV2SubagentOrigin::ProviderNative,
+                    created_by: OrchestrationV2Actor::Agent,
+                    driver: driver(),
+                    provider_instance_id: parent.provider_instance_id.clone(),
+                    provider_thread_id: None,
+                    child_thread_id: Some(thread.clone()),
+                    remote_child: None,
+                    remote_result_run_id: None,
+                    native_task_ref: Some(native.clone()),
+                    prompt: prompt.clone(),
+                    title: Some(label.clone()),
+                    model: Some(model.clone()),
+                    model_selection: None,
+                    executed_model: None,
+                    completion_wake: None,
+                    completion_delivery: None,
+                    cancelled_run_id: None,
+                    status,
+                    parked: None,
+                    progress: None,
+                    workflow: None,
+                    result: result.clone(),
+                    started_at,
+                    completed_at,
+                    updated_at: now,
+                    prompt_omitted: None,
+                    result_omitted: None,
+                };
+                let in_parent = Node {
+                    id: node,
+                    thread_id: parent.id.clone(),
+                    run_id: None,
+                    parent_node_id: Some(coordinator.root.clone()),
+                    root_node_id: coordinator.root.clone(),
+                    kind: OrchestrationV2ExecutionNodeKind::Subagent,
+                    status: node_status(status),
+                    counts_for_run: false,
+                    provider_thread_id: None,
+                    provider_turn_id: None,
+                    native_item_ref: Some(native),
+                    runtime_request_id: None,
+                    checkpoint_scope_id: None,
+                    started_at,
+                    completed_at,
+                };
+                let own = Node {
+                    id: own_root.clone(),
+                    thread_id: thread.clone(),
+                    parent_node_id: None,
+                    root_node_id: own_root.clone(),
+                    kind: OrchestrationV2ExecutionNodeKind::RootTurn,
+                    ..in_parent.clone()
+                };
+                self.emit(AdapterEvent::NodeUpdated(Box::new(in_parent)));
+                self.emit(AdapterEvent::NodeUpdated(Box::new(own)));
+                self.emit(AdapterEvent::SubagentUpdated {
+                    subagent: Box::new(task),
+                    session_scoped: false,
+                });
+            }
             let mut next_ordinal = previous.as_ref().map_or(100, |it| it.next_ordinal);
             let mut result_shown = same.is_some_and(|it| it.result_shown);
-            // The transcript that has the whole answer is not read; progress
-            // carries its beginning.
-            if settled
-                && !result_shown
-                && let Some(result) = &result
-            {
-                next_ordinal += 1;
-                result_shown = true;
-                let said = Said {
-                    native_item: &format!("{key}:result:{attempt}"),
-                    prompt: false,
-                    sender: None,
-                    workflow_script: None,
-                    text: &format!("Partial answer from workflow progress:\n\n{result}"),
-                    ordinal: next_ordinal,
-                };
-                self.say(&thread, &own_root, said);
+            let mut file = previous
+                .as_ref()
+                .map(|it| it.transcript.clone())
+                .unwrap_or_default();
+            if restarted {
+                self.end_calls_of(&mut file.calls);
+                file.reads = 0;
+                file.done = false;
             }
+            // A retry may rewrite its transcript past the cursor; reading it
+            // from the start repeats only what is shown already.
+            if restarted || previous.is_none() || file.agent != agent {
+                let calls = std::mem::take(&mut file.calls);
+                file = Transcript {
+                    calls,
+                    agent: agent.clone(),
+                    reads: file.reads,
+                    done: file.done,
+                    text_shown: file.text_shown && !restarted,
+                    turn_ended: file.turn_ended && !restarted,
+                    ..Transcript::default()
+                };
+            }
+            let mut read = None;
+            if (read_settled || read_live)
+                && let Some((folder, agent)) = located
+            {
+                let Transcript {
+                    cursor,
+                    metadata,
+                    reply,
+                    calls,
+                    text_shown,
+                    turn_ended,
+                    ..
+                } = &mut file;
+                read = self.read_transcript(folder, agent, cursor, |events, line| {
+                    let Some(line) = line else {
+                        *reply = None;
+                        return;
+                    };
+                    transcript::metadata(metadata, &line);
+                    if owns {
+                        let mut target = Target {
+                            thread: &thread,
+                            root: &own_root,
+                            ordinal: &mut next_ordinal,
+                            calls: &mut *calls,
+                            stopped_at,
+                        };
+                        *text_shown |= events.project_line(&mut target, &line);
+                    } else {
+                        *reply = transcript::reply(reply.take(), &line);
+                    }
+                    *turn_ended = transcript::ends_turn(&line);
+                });
+            }
+            let was_read = read.is_some();
+            let effort = file.metadata.effort.as_deref().and_then(non_blank);
+            let speed = file.metadata.speed.as_deref().and_then(non_blank);
+            if was_read
+                && (effort != member.effort.clone().flatten()
+                    || speed != member.speed.clone().flatten())
+            {
+                // Both are said, the one not known as `null`, as upstream.
+                told.agents[index].effort = Some(effort);
+                told.agents[index].speed = Some(speed);
+            }
+            // Claude may still be writing the last lines of an agent that
+            // ended. Text before a tool call is not the reply: wait for the
+            // end of its turn before the excerpt of the progress stands in.
+            let left = completed_at.map_or(0, |done| {
+                FLUSH_MS - (now.epoch_millis() - done.epoch_millis())
+            });
+            let waiting = !whole_runs
+                && settled
+                && was_read
+                && !file.turn_ended
+                && !result_shown
+                && (result.is_some() || !owns)
+                && left > 0;
+            if waiting {
+                let due = now.epoch_millis() + left;
+                flush = Some(flush.map_or(due, |it| it.min(due)));
+            }
+            if settled {
+                self.end_calls_of(&mut file.calls);
+                let reply = file
+                    .reply
+                    .as_ref()
+                    .map(|it| it.text.clone())
+                    .filter(|text| file.said.as_deref() != Some(text.as_str()));
+                let excerpt = result
+                    .as_ref()
+                    .filter(|_| !file.text_shown && !result_shown)
+                    .map(|result| format!("Partial answer from workflow progress:\n\n{result}"));
+                let reused = reply.is_some();
+                if !waiting && let Some(text) = reply.or(excerpt) {
+                    next_ordinal += 1;
+                    let said = Said {
+                        native_item: &format!("{key}:result:{attempt}"),
+                        prompt: false,
+                        sender: None,
+                        workflow_script: None,
+                        text: &text,
+                        ordinal: next_ordinal,
+                    };
+                    self.say(&thread, &own_root, said);
+                    if reused {
+                        file.text_shown = true;
+                        file.said = Some(text);
+                    } else {
+                        result_shown = true;
+                    }
+                }
+            }
+            // A reused reply is final only at its turn's end, so that a block
+            // written after this read is still taken.
+            file.done |= read_settled
+                && read == Some(true)
+                && file.text_shown
+                && (owns || file.turn_ended)
+                && !whole_runs
+                && !waiting;
+            file.reads += u32::from(read_settled);
             let shown = Shown {
                 status,
                 attempt,
@@ -616,8 +805,74 @@ impl ClaudeEvents {
                 completed_at,
                 next_ordinal,
                 result_shown,
+                transcript: file,
             };
             self.subagents.workflows.shown.insert(key, shown);
+        }
+        if !running_only {
+            match flush {
+                Some(due) => {
+                    let task = coordinator.id.to_owned();
+                    self.subagents.workflows.flush.insert(task, due);
+                }
+                None => {
+                    self.subagents.workflows.flush.remove(coordinator.id);
+                }
+            }
+        }
+        (told.agents != workflow.agents).then_some(told)
+    }
+
+    /// Looks at the agents of the run `task` again.
+    fn look_again(&mut self, task: &str, running_only: bool) {
+        let Some((subagent, thread, root)) = self.subagents.coordinator(task) else {
+            return;
+        };
+        let Some(Some(workflow)) = &subagent.workflow else {
+            return;
+        };
+        let coordinator = Coordinator {
+            id: task,
+            task: &subagent,
+            thread: &thread,
+            root: &root,
+        };
+        let told = self.project_members(&coordinator, workflow, running_only);
+        if let Some(subagent) = told.and_then(|told| self.subagents.told_workflow(task, told)) {
+            self.emit(AdapterEvent::SubagentUpdated {
+                subagent: Box::new(subagent),
+                session_scoped: false,
+            });
+        }
+    }
+
+    /// `followWorkflowMemberTranscripts`, as Claude reports a run's progress
+    /// only now and then, and the last look at agents whose files were late.
+    pub(crate) fn run_workflow_timers(&mut self) {
+        let now = self.now.epoch_millis();
+        let due = |timers: &HashMap<String, i64>| {
+            let mut due: Vec<_> = timers
+                .iter()
+                .filter(|(_, at)| **at <= now)
+                .map(|(task, _)| task.clone())
+                .collect();
+            due.sort();
+            due
+        };
+        for task in due(&self.subagents.workflows.flush) {
+            self.subagents.workflows.flush.remove(&task);
+            self.look_again(&task, false);
+        }
+        for task in due(&self.subagents.workflows.follow) {
+            if self.subagents.running_workflow(&task).is_none() {
+                self.subagents.workflows.follow.remove(&task);
+                continue;
+            }
+            self.subagents
+                .workflows
+                .follow
+                .insert(task.clone(), now + POLL_MS);
+            self.look_again(&task, true);
         }
     }
 
@@ -627,11 +882,11 @@ impl ClaudeEvents {
         if !has_snapshot(message) {
             return;
         }
-        let Some(task) = message.get("task_id").and_then(Value::as_str) else {
+        let Some(id) = message.get("task_id").and_then(Value::as_str) else {
             return;
         };
-        let failed_before = self.subagents.workflows.failed_before_stop(task, false);
-        let Some((previous, thread)) = self.subagents.running_workflow(task) else {
+        let failed_before = self.subagents.workflows.failed_before_stop(id, false);
+        let Some((previous, thread)) = self.subagents.running_workflow(id) else {
             return;
         };
         let report = Report {
@@ -648,7 +903,7 @@ impl ClaudeEvents {
         let workflow = self.with_member_threads(workflow, &thread.id);
         let progress = text(message, "description").map(str::to_owned);
         let now = self.now;
-        let Some((task, root)) = self.subagents.set_workflow(task, &workflow, progress, now) else {
+        let Some((task, root)) = self.subagents.set_workflow(id, &workflow, progress, now) else {
             return;
         };
         self.emit(AdapterEvent::SubagentUpdated {
@@ -656,11 +911,18 @@ impl ClaudeEvents {
             session_scoped: false,
         });
         let coordinator = Coordinator {
+            id,
             task: &task,
             thread: &thread,
             root: &root,
         };
-        self.project_members(&coordinator, &workflow);
+        let told = self.project_members(&coordinator, &workflow, false);
+        if let Some(task) = told.and_then(|told| self.subagents.told_workflow(id, told)) {
+            self.emit(AdapterEvent::SubagentUpdated {
+                subagent: Box::new(task),
+                session_scoped: false,
+            });
+        }
     }
 
     /// The end of a turn that did not complete ends the workflows it started.
@@ -690,7 +952,13 @@ impl ClaudeEvents {
 
     /// The user asks to stop a workflow of this thread: the CLI to tell, or
     /// `None` where no such workflow runs.
-    pub fn request_workflow_stop(&mut self, thread: &ThreadId, task: &str) -> Option<ProcessId> {
+    pub fn request_workflow_stop(
+        &mut self,
+        thread: &ThreadId,
+        task: &str,
+        now: Timestamp,
+    ) -> Option<ProcessId> {
+        self.now = now;
         let live = self.process.as_ref().filter(|live| !live.stopping)?;
         let id = live.id;
         if live.earlier_subagents.contains(task) {
@@ -705,6 +973,7 @@ impl ClaudeEvents {
         }
         let stop = Stop {
             failed_before: failed_attempts(workflow),
+            requested_at: now,
             accepted: false,
         };
         self.subagents

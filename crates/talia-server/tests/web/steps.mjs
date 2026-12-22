@@ -1373,6 +1373,8 @@ async function claudeWorkflow(walk) {
   await shoot("workflow-agents");
   await pane.getByRole("button", { name: /read the sources/ }).click();
   await pane.getByText("Subagent of").waitFor();
+  // What its transcript file holds, which Claude does not send.
+  await pane.getByText("The sources read well.").waitFor();
   await settle();
   await shoot("workflow-agent");
   // Closing the agent's tab leaves the workflow's, which has the Stop.
