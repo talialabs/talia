@@ -166,7 +166,9 @@ fn toggle(app: &mut App, tx: &mut Tx, key: &str) {
 fn item_row(item: &Item, shown: &Shown) -> El {
     let look = shown.look;
     match &item.kind {
-        Kind::User { text, attachments } => user(look, text, *attachments),
+        Kind::User {
+            text, attachments, ..
+        } => user(look, text, attachments.len()),
         Kind::Assistant { text, streaming } => said(look, &item.id, text, *streaming).pb(10.0),
         Kind::Plan { text, streaming } => col().py(6.0).child(
             col()
