@@ -106,16 +106,21 @@ are not tabs, and they close with its tab.
 The browser's own picker is never shown (`browser/chooser.rs`). The viewer who holds the tab is
 offered each one and answers it at `POST /api/preview-stream/upload` (`stream/files.rs`,
 `preview:operate`, 20 files, 100 MB in all); an agent's `upload` without a locator answers it with
-files of the server. As upstream, the person's files go into the page as bytes, never onto the
-server's disk, and 50 MB or more is refused (409): Playwright takes no more.
+files of the server. The person's files go into the page as bytes, and 50 MB or more is refused
+(409): Playwright takes no more. Unlike upstream, which writes the parts to temporary files and reads
+them back, talia keeps them in memory, so they never reach the server's disk. The offer is looked at
+before the body is read, and two answers to one offer are read at a time.
 
 ## HTTP sign-in
 
 A document that asks for a user name and password shows as a dialog of type `auth`
 (`browser/sign_in.rs`). The viewer who holds the tab answers it with the credentials, which go to
-Chromium and are not kept, logged or said in a status; an agent may only turn it down. A navigation
-waited for ends with the prompt, and the next navigation gives the prompt up. As upstream, only
-documents are held for this: what a page loads besides is refused without a word.
+Chromium; talia does not keep, log or say them in a status, and an agent may only turn the prompt
+down. Chromium does keep them, as upstream's does: every tab of the profile, another thread's and an
+agent's too, is signed in to that site until the profile's browser closes. A navigation waited for
+ends with the prompt, and the next navigation gives the prompt up. Only documents are held for this,
+as upstream: what a page loads besides is refused without a word. A held document must not wait for
+a busy page, so those events are answered as they arrive (`Tab::at_once`).
 
 ## The browser's download
 

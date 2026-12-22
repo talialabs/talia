@@ -24,10 +24,17 @@ const MOST_SENT: usize = 50 * 1024 * 1024;
 const ACCEPT_LIMIT: usize = 1024;
 /// Playwright's time for `setFiles`: a page in a loop takes nothing.
 const SET_TIMEOUT: Duration = Duration::from_secs(30);
+/// How many answers to one offer may be read into memory at a time: an upload
+/// and the cancel of it.
+const MOST_READ: usize = 2;
 
 /// What the engine says of the picker's input, unless its document is gone.
 const ACCEPTS: &str = "function(node) {
   return node.ownerDocument === document ? node.getAttribute('accept') ?? '' : null;
+}";
+/// A folder picker takes no loose files (Playwright's `_setInputFiles`).
+const TAKES_FILES: &str = "function(node) {
+  return !this.retarget(node, 'follow-label')?.webkitdirectory;
 }";
 /// Playwright's own way of giving an input files that are not on disk.
 const SET_FILES: &str = "function(node, payloads) {
@@ -70,12 +77,39 @@ impl Chooser {
 
 #[derive(Debug, Default)]
 pub(crate) struct Choosers {
-    /// How many pickers the page has opened, and the latest still open.
-    state: Mutex<(u64, Option<Chooser>)>,
+    state: Mutex<State>,
+}
+
+#[derive(Debug, Default)]
+struct State {
+    /// How many pickers the page has opened.
+    opened: u64,
+    /// The pickers whose input is being looked at, each with its frame: one
+    /// whose document goes meanwhile is struck off.
+    looking: Vec<(u64, String)>,
+    /// The latest still open.
+    open: Option<Chooser>,
+    /// The offers whose answers are being read.
+    reading: Vec<String>,
+}
+
+/// One answer to an offer, being read.
+pub(crate) struct Reading {
+    tab: Arc<Tab>,
+    id: String,
+}
+
+impl Drop for Reading {
+    fn drop(&mut self) {
+        let reading = &mut self.tab.chooser_state().reading;
+        if let Some(at) = reading.iter().position(|id| *id == self.id) {
+            reading.swap_remove(at);
+        }
+    }
 }
 
 impl Tab {
-    fn chooser_state(&self) -> MutexGuard<'_, (u64, Option<Chooser>)> {
+    fn chooser_state(&self) -> MutexGuard<'_, State> {
         self.choosers
             .state
             .lock()
@@ -83,7 +117,31 @@ impl Tab {
     }
 
     pub(crate) fn chooser(&self) -> Option<Chooser> {
-        self.chooser_state().1.clone()
+        self.chooser_state().open.clone()
+    }
+
+    /// The offer `id`, while it is the holder's to answer.
+    fn offered(&self, id: &str) -> Option<Chooser> {
+        let holder = self.control.viewer();
+        self.chooser()
+            .filter(|open| open.id == id && open.offered_to.is_some() && open.offered_to == holder)
+    }
+
+    /// Asked before an answer to the offer `id` is read, which may be a
+    /// hundred megabytes: none if it is no longer to be answered, or enough
+    /// are being read.
+    pub(crate) fn read_answer(self: &Arc<Self>, id: &str) -> Option<Reading> {
+        self.offered(id)?;
+        let mut state = self.chooser_state();
+        if state.reading.iter().filter(|read| *read == id).count() >= MOST_READ {
+            return None;
+        }
+        state.reading.push(id.to_owned());
+        drop(state);
+        Some(Reading {
+            tab: Arc::clone(self),
+            id: id.to_owned(),
+        })
     }
 
     fn release_input(&self, input: &str) {
@@ -110,8 +168,10 @@ impl Tab {
         };
         let number = {
             let mut state = self.chooser_state();
-            state.0 += 1;
-            state.0
+            state.opened += 1;
+            let number = state.opened;
+            state.looking.push((number, frame.to_owned()));
+            number
         };
         let (tab, frame) = (Arc::clone(self), frame.to_owned());
         let multiple = event["mode"] == "selectMultiple";
@@ -119,6 +179,9 @@ impl Tab {
             if let Err(error) = tab.offer_chooser(frame, node, multiple, number).await {
                 tracing::debug!(%error, "a page's file picker was not offered");
             }
+            tab.chooser_state()
+                .looking
+                .retain(|(looked, _)| *looked != number);
         });
     }
 
@@ -152,13 +215,15 @@ impl Tab {
         };
         let previous = {
             let mut state = self.chooser_state();
-            // A later one may have been looked at first.
-            if state.1.as_ref().is_some_and(|open| open.number > number) {
+            // Its document may be gone, and a later one may have been looked
+            // at first.
+            let gone = !state.looking.iter().any(|(looked, _)| *looked == number);
+            if gone || state.open.as_ref().is_some_and(|open| open.number > number) {
                 drop(state);
                 self.release_input(&chooser.input);
                 return Ok(());
             }
-            state.1.replace(chooser)
+            state.open.replace(chooser)
         };
         if let Some(previous) = previous {
             self.say_closed(&previous);
@@ -178,7 +243,7 @@ impl Tab {
         };
         let (message, before) = {
             let mut state = self.chooser_state();
-            let Some(open) = state.1.as_mut() else {
+            let Some(open) = state.open.as_mut() else {
                 return;
             };
             let mut before = None;
@@ -198,11 +263,14 @@ impl Tab {
     pub(crate) fn close_chooser(&self, frame: Option<&str>) {
         let open = {
             let mut state = self.chooser_state();
+            state
+                .looking
+                .retain(|(_, of)| frame.is_some_and(|frame| of != frame));
             let here = state
-                .1
+                .open
                 .as_ref()
                 .is_some_and(|open| frame.is_none_or(|frame| open.frame == frame));
-            if here { state.1.take() } else { None }
+            if here { state.open.take() } else { None }
         };
         if let Some(open) = open {
             self.say_closed(&open);
@@ -213,8 +281,11 @@ impl Tab {
     pub(crate) fn close_answered(&self, number: u64) {
         let open = {
             let mut state = self.chooser_state();
-            let same = state.1.as_ref().is_some_and(|open| open.number == number);
-            if same { state.1.take() } else { None }
+            let same = state
+                .open
+                .as_ref()
+                .is_some_and(|open| open.number == number);
+            if same { state.open.take() } else { None }
         };
         if let Some(open) = open {
             self.say_closed(&open);
@@ -225,11 +296,7 @@ impl Tab {
     /// that offer is no longer theirs to answer, or the page would not take
     /// them.
     pub(crate) async fn answer_chooser(&self, id: &str, mut files: Vec<Sent>) -> bool {
-        let holder = self.control.viewer();
-        let Some(open) = self
-            .chooser()
-            .filter(|open| open.id == id && open.offered_to.is_some() && open.offered_to == holder)
-        else {
+        let Some(open) = self.offered(id) else {
             return false;
         };
         if !open.multiple {
@@ -237,6 +304,11 @@ impl Tab {
         }
         if !files.is_empty() {
             if files.iter().map(|file| file.bytes.len()).sum::<usize>() >= MOST_SENT {
+                return false;
+            }
+            let takes = self.ask_about(&open.engine, TAKES_FILES, &open.input, &[]);
+            let takes = timeout(&*self.clock, SET_TIMEOUT, takes).await;
+            if !takes.is_some_and(|takes| takes.is_ok_and(|takes| takes == true)) {
                 return false;
             }
             let payloads: Vec<Value> = files

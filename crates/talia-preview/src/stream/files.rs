@@ -156,19 +156,25 @@ pub(crate) async fn upload(services: &Services, mut request: Request) -> Respons
     }
     let query = query(&parts);
     let value = |name: &str| query.get(name).map_or("", String::as_str);
+    let gone = || {
+        let said = "The page's file picker is no longer open.";
+        (StatusCode::CONFLICT, said).into_response()
+    };
+    // Looked at before the files are taken in, and again when they are given.
+    let tab = services.browser.existing(value("threadId"), value("tabId"));
+    let Some(tab) = tab else {
+        return gone();
+    };
+    let Some(_reading) = tab.read_answer(value("chooser")) else {
+        return gone();
+    };
     let files = match files(Request::from_parts(parts.clone(), body)).await {
         Ok(files) => files,
         Err(refusal) => return refusal,
     };
-    let tab = services.browser.existing(value("threadId"), value("tabId"));
-    let answered = match tab {
-        Some(tab) => tab.answer_chooser(value("chooser"), files).await,
-        None => false,
-    };
-    if answered {
+    if tab.answer_chooser(value("chooser"), files).await {
         StatusCode::NO_CONTENT.into_response()
     } else {
-        let gone = "The page's file picker is no longer open.";
-        (StatusCode::CONFLICT, gone).into_response()
+        gone()
     }
 }
