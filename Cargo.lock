@@ -4599,6 +4599,7 @@ dependencies = [
 name = "talia-tailscale"
 version = "0.0.0"
 dependencies = [
+ "futures-util",
  "http-body-util",
  "hyper",
  "hyper-rustls",
