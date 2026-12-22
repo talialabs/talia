@@ -85,6 +85,7 @@ pub(crate) fn invalid(question: &TextQuestion) -> TitleError {
     let name = match driver(question) {
         "codex" => "Codex",
         "antigravity" => "Antigravity",
+        "opencode" => "OpenCode",
         _ => "Claude",
     };
     TitleError(format!("{name} returned invalid structured output."))

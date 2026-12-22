@@ -12,8 +12,8 @@ use talia_contracts::OrchestrationV2ProviderFailureClass as FailureClass;
 use talia_model::*;
 use talia_provider::{
     AdapterError, EnsureThread, ForkThread, InterruptTurn, RequestResponse, ResumeThread,
-    RollbackTarget, RollbackThread, SessionFeatures, SessionRuntime, StartTurn, SteerTurn, ThreadSnapshot,
-    TurnMessage,
+    RollbackTarget, RollbackThread, SessionFeatures, SessionRuntime, StartTurn, SteerTurn,
+    ThreadSnapshot, TurnMessage,
 };
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
@@ -21,7 +21,7 @@ use tokio_util::sync::CancellationToken;
 use super::records::{self, Ending};
 use super::requests::{Asked, question_answers};
 use super::threads::ThreadError;
-use super::{Action, Admission, Shared, Signal, State, Turn, parse_model};
+use super::{Action, Admission, Shared, Signal, State, Turn, option_of, parse_model};
 use crate::client::ClientError;
 use crate::permissions;
 
@@ -175,15 +175,11 @@ impl Shared {
             let state = self.lock();
             let turn = state.threads.get(native).and_then(|it| it.turn.as_ref());
             turn.map(|turn| {
-                let option = |name: &str| {
-                    let mut options = turn.selection.options.iter().flat_map(|it| it.iter());
-                    let found = options.find(|it| it.id.as_str() == name)?;
-                    let value = serde_json::to_value(&found.value).ok()?;
-                    value.as_str().map(str::to_owned)
-                };
                 let plan = turn.policy.interaction_mode == ProviderInteractionMode::Plan;
-                let agent = option("agent").or_else(|| plan.then(|| "plan".to_owned()));
-                let variant = option("variant").filter(|it| it != crate::catalog::DEFAULT_VARIANT);
+                let agent =
+                    option_of(&turn.selection, "agent").or_else(|| plan.then(|| "plan".to_owned()));
+                let variant = option_of(&turn.selection, "variant")
+                    .filter(|it| it != crate::catalog::DEFAULT_VARIANT);
                 (
                     turn.selection.model.to_string(),
                     agent,
@@ -847,9 +843,9 @@ impl Shared {
             let idle = {
                 let state = self.lock();
                 let thread = state.threads.get(&native);
-                thread.filter(|it| it.turn.is_none()).and_then(|it| {
-                    it.wake.as_ref().map(|wake| wake.id)
-                })
+                thread
+                    .filter(|it| it.turn.is_none())
+                    .and_then(|it| it.wake.as_ref().map(|wake| wake.id))
             };
             if let Some(wake) = idle {
                 self.cancel_wake(&native, wake).await;

@@ -90,12 +90,7 @@ async fn connect(
             .map_err(&refuse)?;
         (Server::External, client, version)
     };
-    let broken = if crate::version::is_second_generation(&version) {
-        Some("OpenCode 2 is not supported by this server yet. Use OpenCode 1.x.".to_owned())
-    } else {
-        crate::version::refusal(Some(&version))
-    };
-    if let Some(broken) = broken {
+    if let Some(broken) = crate::version::unusable(&version) {
         server.close().await;
         return Err(failed(instance, input, UserFacing(broken)));
     }

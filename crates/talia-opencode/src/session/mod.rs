@@ -23,6 +23,7 @@ use indexmap::IndexMap;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use talia_model::*;
+use talia_prims::Clock;
 use talia_provider::{AdapterError, AdapterEvent};
 use tokio::sync::{Notify, mpsc, watch};
 use tokio_util::sync::CancellationToken;
@@ -602,27 +603,8 @@ impl Shared {
         if let Some(found) = self.lock().catalog.get(&key) {
             return found.clone();
         }
-        let asked = self.client.get("/provider");
-        let timeout = std::time::Duration::from_secs(10);
-        let body = talia_prims::timeout(&*self.instance.host.env.clock, timeout, asked)
-            .await?
-            .ok()?;
-        let entry = body["all"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .find(|it| it["id"] == provider)
-            .and_then(|it| it["models"].get(name))
-            .map(|model| CatalogModel {
-                variants: model["variants"]
-                    .as_object()
-                    .into_iter()
-                    .flat_map(|it| it.keys().cloned())
-                    .collect(),
-                window: model["limit"]["input"]
-                    .as_f64()
-                    .or_else(|| model["limit"]["context"].as_f64()),
-            });
+        let clock = &*self.instance.host.env.clock;
+        let entry = read_catalog_model(&self.client, clock, provider, name).await?;
         self.lock().catalog.insert(key, entry.clone());
         entry
     }
@@ -634,6 +616,44 @@ impl Shared {
             .get(native)
             .is_some_and(|status| status["type"] != "idle"))
     }
+}
+
+/// What `GET /provider` says of one model; the outer `None`: it did not answer.
+pub(crate) async fn read_catalog_model(
+    client: &Client,
+    clock: &dyn Clock,
+    provider: &str,
+    name: &str,
+) -> Option<Option<CatalogModel>> {
+    let asked = client.get("/provider");
+    let limit = std::time::Duration::from_secs(10);
+    let body = talia_prims::timeout(clock, limit, asked).await?.ok()?;
+    let listed = body["all"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|it| it["id"] == provider)
+        .and_then(|it| it["models"].get(name));
+    Some(listed.map(|model| {
+        CatalogModel {
+            variants: model["variants"]
+                .as_object()
+                .into_iter()
+                .flat_map(|it| it.keys().cloned())
+                .collect(),
+            window: model["limit"]["input"]
+                .as_f64()
+                .or_else(|| model["limit"]["context"].as_f64()),
+        }
+    }))
+}
+
+/// A text option of a selection.
+pub(crate) fn option_of(selection: &ModelSelection, name: &str) -> Option<String> {
+    let mut options = selection.options.iter().flat_map(|it| it.iter());
+    let found = options.find(|it| it.id.as_str() == name)?;
+    let value = serde_json::to_value(&found.value).ok()?;
+    value.as_str().map(str::to_owned)
 }
 
 /// `parseOpenCodeModelSlug`.
