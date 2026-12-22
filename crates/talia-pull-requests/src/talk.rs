@@ -10,7 +10,8 @@ use crate::github::Method;
 use crate::list::Listing;
 use crate::remote::encode_component;
 
-const LABEL_REFUSAL: &str = "You need triage access on this repository to change its labels.";
+pub(crate) const LABEL_REFUSAL: &str =
+    "You need triage access on this repository to change its labels.";
 const REVIEWER_REFUSAL: &str = "You need write access on this repository to ask for a review.";
 
 impl Listing {

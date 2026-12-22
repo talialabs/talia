@@ -133,15 +133,20 @@ pub(crate) fn read(package: &mut Package<'_>, out: &mut Writer) -> Flow {
     let presentation = tree.elements(ROOT).next();
     let slide_list = tree.named_opt(presentation, "sldIdLst");
     let first = first_slide_number(presentation.and_then(|it| tree.attr(it, "firstSlideNum")));
-    let slides = slide_list.map_or_else(Vec::new, |list| {
+    let slides: Vec<Option<String>> = slide_list.map_or_else(Vec::new, |list| {
         tree.elements(list)
             .filter(|&it| tree.name(it) == "sldId")
+            .map(|slide| {
+                relationship_id(&tree, slide, &[slide_list, presentation]).map(str::to_owned)
+            })
             .collect()
     });
-    for (index, slide) in (1_i64..).zip(slides) {
+    // Not kept beside the trees of each slide.
+    drop(tree);
+    for (index, id) in (1_i64..).zip(slides) {
+        package.cancel.check()?;
         out.push(Part::Text(format!("\n\n## Slide {index}\n").into()))?;
-        let id = relationship_id(&tree, slide, &[slide_list, presentation]);
-        let Some(target) = Relationship::target_of(&relations, id) else {
+        let Some(target) = Relationship::target_of(&relations, id.as_deref()) else {
             package.skip(&format!("slide relationship {index}"));
             continue;
         };

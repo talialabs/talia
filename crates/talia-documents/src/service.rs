@@ -22,6 +22,8 @@ const TIME_LIMIT: Duration = Duration::from_secs(15);
 /// A failure of the machine is tried again after this.
 const RETRY_AFTER: Duration = Duration::from_secs(1);
 const REMEMBERED_FAILURES: usize = 1024;
+/// Makes the unfinished files distinct, among all the extractors there are.
+static ATTEMPTS: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Default)]
 struct State {
@@ -42,8 +44,6 @@ enum Failure {
 pub struct DocumentText {
     clock: Arc<dyn Clock>,
     state: Mutex<State>,
-    /// Makes the unfinished files distinct.
-    attempt: AtomicU64,
 }
 
 /// A caller's hold on the one parse of a path. The last one out takes the
@@ -98,7 +98,6 @@ impl DocumentText {
         Self {
             clock,
             state: Mutex::default(),
-            attempt: AtomicU64::new(0),
         }
     }
 
@@ -127,7 +126,9 @@ impl DocumentText {
     }
 
     async fn make(&self, path: &Path, format: Format, sidecar: &Path) -> Option<PathBuf> {
-        let permit = SLOTS.acquire().await.ok()?;
+        // A message is not held up for good by documents that do not end.
+        let slot = timeout(self.clock.as_ref(), TIME_LIMIT, SLOTS.acquire()).await;
+        let permit = slot?.ok()?;
         if exists(sidecar).await {
             return Some(sidecar.to_owned());
         }
@@ -142,7 +143,7 @@ impl DocumentText {
         }
         let pending = {
             let mut name = sidecar.as_os_str().to_owned();
-            let attempt = self.attempt.fetch_add(1, Ordering::Relaxed);
+            let attempt = ATTEMPTS.fetch_add(1, Ordering::Relaxed);
             name.push(format!(".{attempt}.part"));
             PathBuf::from(name)
         };
@@ -217,16 +218,25 @@ mod tests {
     async fn a_caller_that_goes_away_leaves_nothing_behind() {
         let service = DocumentText::new(Arc::new(ManualClock::default()));
         let path = Path::new("/nonexistent/talia-documents/a.docx");
+        // Another caller has the path, so this one waits.
+        let held = Arc::new(tokio::sync::Mutex::new(()));
+        service
+            .state()
+            .running
+            .insert(path.to_owned(), Arc::clone(&held));
+        let other = Arc::clone(&held).lock_owned().await;
         {
             let mut gone = std::pin::pin!(service.ensure(path));
-            // Polled until it has its entry, and dropped there.
-            while service.state().running.is_empty() {
+            // The map, this test's two and the waiting caller's.
+            while Arc::strong_count(&held) < 4 {
                 tokio::select! {
                     biased;
-                    _ = &mut gone => panic!("it ended before it was seen waiting"),
+                    _ = &mut gone => panic!("it did not wait for the other caller"),
                     () = tokio::task::yield_now() => {}
                 }
             }
+            drop(other);
+            drop(held);
         }
         assert_eq!(service.state().running.len(), 0);
     }

@@ -265,6 +265,12 @@ pub trait Flavor: Send + Sync {
         false
     }
 
+    /// Refuses a turn whose model the session no longer offers
+    /// (`validateModelSelection`). Asked before every turn.
+    fn check_model(&self, _runtime: &Runtime, _selection: &ModelSelection) -> Result<(), AcpError> {
+        Ok(())
+    }
+
     async fn select_model(
         &self,
         runtime: &Runtime,

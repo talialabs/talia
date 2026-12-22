@@ -2239,7 +2239,6 @@ const UNANSWERED = {
   // Comes from a thread an earlier step left open behind the settings.
   "workspace.taskFolder": "no task folders, which is right for a plain project",
   "provider.install.subscribe": "nothing is installed from here: idle",
-  "server.getTraceDiagnostics": "its error field says that no trace files are written",
 };
 
 /** A text of loading, and one of an error nobody can do anything with. */
@@ -2247,6 +2246,13 @@ const LOADING =
   /\b(Loading|Checking|Discovering|Collecting|Fetching|Scanning|Connecting|Detecting)\b[^|]{0,60}(…|\.\.\.)|\bWaiting for\b|^(\.\.\.|…)$/;
 const BROKEN =
   /\w+\.\w+ is not available on this server yet|Defect|SchemaError|_tag|\[object |\bundefined\b|\bNaN\b|An error occurred|went wrong|Unknown request|Failed to|Could not/;
+
+/** What the calls that failed said, from the server's trace file. */
+function tracedFailures(sandbox) {
+  const file = join(sandbox.base, "userdata", "logs", "server.trace.ndjson");
+  const records = readFileSync(file, "utf8").split("\n").filter(Boolean);
+  return records.map((line) => JSON.parse(line).exit).flatMap((exit) => (exit._tag === "Failure" ? [exit.cause] : []));
+}
 
 /**
  * Every page of the settings, with a second Claude account and MCP servers of
@@ -2287,8 +2293,11 @@ async function everySettingsPage(walk) {
     while (Date.now() - since < 30_000 && (await loading())) await delay(500);
     if (Date.now() - since > 500) detail(`${name}: was loading for ${Date.now() - since} ms after it was quiet`);
     const body = (await shown.allInnerTexts()).join("\n");
+    // The diagnostics page quotes what failed, as the trace file says it.
+    const quoted = name === "diagnostics" ? tracedFailures(sandbox) : [];
     for (const line of body.split("\n").map((line) => line.trim())) {
-      if (LOADING.test(line) || BROKEN.test(line)) wrong.push(`${name}: ${line.slice(0, 200)}`);
+      const broken = BROKEN.test(line) && !quoted.some((cause) => cause.includes(line));
+      if (LOADING.test(line) || broken) wrong.push(`${name}: ${line.slice(0, 200)}`);
     }
     const spinning = await spinners.count();
     if (spinning > 0) {
@@ -2307,6 +2316,8 @@ async function everySettingsPage(walk) {
   // The redesigned app has one page more.
   for (const name of walk.look === "redesign" ? [...SETTINGS, "layout"] : SETTINGS) {
     await visit(name);
+    // The calls made so far are in the server's trace file, which the page reads.
+    if (name === "diagnostics") await page.getByText(/ws\.rpc\./).first().waitFor();
     await check(name);
     if (name === "tools") {
       await page.getByText("walk-server").first().waitFor();
@@ -2363,13 +2374,20 @@ const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", 
 for await (const line of createInterface({ input: process.stdin })) {
   const { id, method, params } = JSON.parse(line);
   if (method === "initialize") {
-    const agentCapabilities = { sessionCapabilities: { list: {}, delete: {} } };
+    const agentCapabilities = { loadSession: true, sessionCapabilities: { list: {}, delete: {} } };
     send({ id, result: { protocolVersion: 1, agentCapabilities, authMethods: [] } });
   } else if (method === "session/new") {
     send({ id, result: { sessionId: "walk-session" } });
   } else if (method === "session/list") {
     const kept = { sessionId: "kept-session", cwd: params.cwd, title: "A talk the agent kept" };
-    send({ id, result: { sessions: [kept] } });
+    const older = { sessionId: "older-session", cwd: params.cwd, title: "An older talk" };
+    send({ id, result: { sessions: [kept, older] } });
+  } else if (method === "session/load") {
+    for (const [sessionUpdate, text] of [["user_message_chunk", "What did we decide?"], ["agent_message_chunk", "We decided to keep it."]]) {
+      const update = { sessionUpdate, content: { type: "text", text } };
+      send({ method: "session/update", params: { sessionId: params.sessionId, update } });
+    }
+    send({ id, result: {} });
   } else if (method === "session/prompt") {
     const content = { type: "text", text: "The registry agent answers." };
     const update = { sessionUpdate: "agent_message_chunk", content };
@@ -2380,6 +2398,88 @@ for await (const line of createInterface({ input: process.stdin })) {
   }
 }
 `;
+
+/** An agent over ACP that is signed in to: its first try fails. */
+const WALK_SIGN_IN = String.raw`
+import { existsSync, rmSync, writeFileSync } from "node:fs";
+import { createInterface } from "node:readline";
+
+const [state] = process.argv.slice(2);
+for await (const line of createInterface({ input: process.stdin })) {
+  const { id, method } = JSON.parse(line);
+  if (id === undefined) continue;
+  let answer = { error: { code: -32601, message: "Method not found" } };
+  if (method === "initialize") answer = { result: {
+    protocolVersion: 1,
+    agentInfo: { name: "walk-sign-in", version: "1.0.0" },
+    agentCapabilities: { auth: { logout: {} } },
+    authMethods: [{ id: "web", name: "Walk account" }],
+  } };
+  if (method === "authenticate") {
+    if (existsSync(state + ".tried")) {
+      writeFileSync(state, "");
+      answer = { result: {} };
+    } else {
+      writeFileSync(state + ".tried", "");
+      answer = { error: { code: -32603, message: "The walk's sign-in server said no." } };
+    }
+  }
+  if (method === "logout") {
+    rmSync(state, { force: true });
+    answer = { result: {} };
+  }
+  if (method === "session/new") answer = existsSync(state)
+    ? { result: { sessionId: "walk" } }
+    : { error: { code: -32000, message: "Authentication required" } };
+  process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id, ...answer }) + "\n");
+}
+`;
+
+/** A person signs in to an agent they added by a command, and out again. */
+async function acpSignIn(walk) {
+  const { page, sandbox, origin, settle, shoot } = walk;
+  const look = LOOKS[walk.look];
+  const agent = join(sandbox.dir, "walk-sign-in.mjs");
+  writeFileSync(agent, WALK_SIGN_IN);
+  const file = join(sandbox.base, "userdata", "settings.json");
+  const settings = JSON.parse(readFileSync(file, "utf8"));
+  settings.providerInstances = {
+    ...settings.providerInstances,
+    "walk-sign-in": {
+      driver: "acpRegistry",
+      displayName: "Walk Sign-in",
+      enabled: true,
+      config: {
+        source: "local",
+        commandPath: process.execPath,
+        commandArgs: [agent, join(sandbox.dir, "walk-sign-in.state")],
+      },
+    },
+  };
+  writeFileSync(file, JSON.stringify(settings));
+  await walk.restart();
+  await page.goto(`${origin}/settings/providers`);
+  await look.chooseProvider(page, "Walk Sign-in");
+  await page.getByText(/Sign in in provider settings using .Walk account./).first().waitFor({ timeout: 30_000 });
+  await look.startSignIn(page, "Sign in", null);
+  const refused = "The ACP agent could not complete sign-in. The walk's sign-in server said no.";
+  await page.getByText(refused).first().waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("acp-sign-in-failed");
+  await look.startSignIn(page, "Retry sign-in", null);
+  await look.signedIn(page);
+  const signOut = accountRow(page).getByRole("button", { name: "Sign out", exact: true });
+  await signOut.waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("acp-signed-in");
+  await signOut.click();
+  await page.getByText("This stops running threads that share this sign-in.").waitFor();
+  await page.getByRole("alertdialog").getByRole("button").last().click();
+  await accountRow(page).getByRole("button", { name: /^(Sign in|Retry sign-in)$/ }).waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("acp-signed-out");
+  await page.goto(origin);
+}
 
 /**
  * The ACP Registry on this computer, and an `npm` that installs its first agent
@@ -2474,14 +2574,28 @@ async function registryAgents(walk) {
     await kept.waitFor({ timeout: 30_000 });
     await settle();
     await shoot("registry-sessions");
-    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    const row = (title) => page
+      .locator("div")
+      .filter({ has: page.getByText(title, { exact: true }) })
+      .filter({ has: page.getByRole("button", { name: "Delete", exact: true }) })
+      .last();
+    await row("A talk the agent kept").getByRole("button", { name: "Delete", exact: true }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Confirm" }).click();
     await kept.waitFor({ state: "hidden", timeout: 30_000 });
+    await row("An older talk").getByRole("button", { name: "Import", exact: true }).click();
+    await page.getByRole("button", { name: "Imported", exact: true }).waitFor({ timeout: 30_000 });
     const sessions = walk.calls.list
       .slice(listing)
       .filter(({ method }) => /AcpRegistrySession/.test(method));
     assert.ok(sessions.length >= 2, "the page lists and deletes");
     assert.deepEqual(sessions.filter(({ status }) => status !== "ok"), [], "every call is answered");
+    await page.goto(origin);
+    // The list is drawn anew while the app loads, and a click into that is lost.
+    await settle();
+    await page.getByText("An older talk").first().click();
+    await said(page, "We decided to keep it.").waitFor({ timeout: 30_000 });
+    await settle();
+    await shoot("registry-imported");
   } finally {
     registry.close();
   }
@@ -2795,6 +2909,9 @@ async function publishProject(walk) {
   const ssh = `#!/bin/sh\nfor last; do :; done\nexec \${last%% *} '${bare}'\n`;
   writeFileSync(join(sandbox.bin, "ssh"), ssh, { mode: 0o755 });
   for (const remote of git("remote").split("\n").filter(Boolean)) git("remote", "remove", remote);
+  // What a step before wrote and left would still be there to commit at the end.
+  git("reset", "-q", "--hard");
+  git("clean", "-qfd");
   const fake = await servePage(socket, publishing);
   try {
     // Upstream asks `gh` for its socket once, as it starts.
@@ -3406,8 +3523,16 @@ function sharedCheckout({ dir, env }) {
  * A thread goes to another machine from its menu: the app follows it there, and
  * over there a worktree holds the file that was not committed.
  */
-async function moveThread(walk) {
-  const { page, settle, shoot, origin } = walk;
+async function moveThread(main) {
+  // On two servers of its own: the thread's project stays behind, and with a second project the
+  // new-thread button of the steps after would ask which.
+  const mine = await main.another("first machine");
+  const page = await main.open(undefined, mine.origin);
+  const walk = { ...main, page, origin: mine.origin, token: mine.token, sandbox: mine.sandbox };
+  walk.shoot = (name) => main.shoot(name, page);
+  await signIn(walk);
+  await addProject({ ...walk, sandbox: { project: mine.sandbox.project } });
+  const { settle, shoot, origin } = walk;
   const other = await walk.another("second machine");
   // A project there, added as its own user would.
   const there = await walk.open(undefined, other.origin);
@@ -3491,6 +3616,7 @@ async function moveThread(walk) {
   await page.getByRole("button", { name: "List", exact: true }).click();
   await forgetLink(walk, "second machine");
   await closeSettings(walk);
+  await page.close();
 }
 
 /** Turns the Labs switch of workflows, which warns at the first visit. */
@@ -4485,6 +4611,7 @@ const STEPS = [
   // Late: a new thread after it would be one of the registry's agent.
   { name: "agents of the ACP Registry", run: registryAgents, needs: ["add a project"], ours: true },
   { name: "a thread on Kiro", run: kiro, needs: ["add a project"], ours: true },
+  { name: "signing in to an ACP agent", run: acpSignIn, needs: ["add a project"], ours: true },
   { name: "a triage session", run: triage, needs: ["add a project"], ours: true },
   { name: "the voice settings", run: voiceSettings, needs: ["add a project"] },
   // Last: it adds accounts and MCP servers that the other steps do not expect.

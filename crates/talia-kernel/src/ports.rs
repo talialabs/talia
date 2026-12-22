@@ -175,6 +175,18 @@ pub trait SettingsReader: Send + Sync {
 #[async_trait]
 pub trait SettingsWriter: Send + Sync {
     async fn update(&self, patch: Value) -> Result<Arc<ServerSettings>, Cause>;
+
+    /// `updateProjectMcpServer`: one server of a project's own is added,
+    /// replaced or, with `None`, removed, on the settings as they are then.
+    async fn update_project_mcp_server(
+        &self,
+        project: &str,
+        name: &str,
+        server: Option<Value>,
+    ) -> Result<Arc<ServerSettings>, Cause> {
+        let _ = (project, name, server);
+        Err(crate::cause("these settings have no project servers"))
+    }
 }
 
 /// `machine` of `t3_environment_read`: how loaded this computer is. Always
@@ -367,6 +379,14 @@ pub trait ProviderSnapshots: Send + Sync {
     ) -> Vec<ProviderSnapshot> {
         self.current()
     }
+}
+
+/// The text of the documents among a message's files, made before the agent
+/// is told where they are (`makeAttachmentTextPreparer`). Always `wants`.
+/// `talia-web`; `talia-sessions` asks before a turn starts or is steered.
+#[async_trait]
+pub trait AttachmentTexts: Send + Sync {
+    async fn prepare(&self, attachments: &[ChatAttachment]);
 }
 
 /// Keeps sessions from opening while the credentials they would use are being
@@ -2665,6 +2685,45 @@ pub trait ThreadForceStop: Send + Sync {
 pub enum ForceStopRefusal {
     #[error("{0}")]
     Superseded(String),
+    #[error("{0}")]
+    Failed(String),
+}
+
+/// Reports about the app that an agent writes (`FeedbackService.submit`), for
+/// `t3_feedback`. Implemented by `talia-feedback`.
+#[async_trait]
+pub trait AgentFeedback: Send + Sync {
+    /// Upstream's answer: a stored report, or that a card waits for the user.
+    async fn submit(&self, draft: FeedbackDraft) -> Result<serde_json::Value, FeedbackRefusal>;
+}
+
+/// One call of [`AgentFeedback::submit`].
+#[derive(Debug, Clone)]
+pub struct FeedbackDraft {
+    /// The tool's arguments.
+    pub input: serde_json::Value,
+    /// The thread of the calling agent.
+    pub thread: Option<FeedbackThread>,
+    /// `t3 feedback` asks.
+    pub from_cli: bool,
+    /// Every tool this server has, which a report may name.
+    pub tool_names: Vec<String>,
+}
+
+/// What a report needs to know of its thread.
+#[derive(Debug, Clone)]
+pub struct FeedbackThread {
+    pub id: ThreadId,
+    pub active_run_id: Option<RunId>,
+    /// Words that no report may hold: the project's and thread's names and places.
+    pub private: Vec<String>,
+}
+
+/// Why no report was made, in upstream's words.
+#[derive(Debug, thiserror::Error)]
+pub enum FeedbackRefusal {
+    #[error("{0}")]
+    Invalid(String),
     #[error("{0}")]
     Failed(String),
 }

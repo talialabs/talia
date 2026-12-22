@@ -13,20 +13,34 @@ The environment and home are handed in (`Machine`), so tests use a temporary one
   when asked and named as upstream's monitor names them (never by command line).
 - `server.getHostResources`: CPU since the last asking, memory, and the disk the
   state is on.
-- `server.getDatabaseStorage`, with the `databaseStorage` capability. The app only
-  speaks up for a database that cannot shrink by itself, and talia's can.
-- The trace section of the diagnostics page as a placeholder: what upstream says
-  when it has no trace files, with talia's own reason in the error fields. The
-  resource monitor and `server.signalProcess` are `talia-telemetry`'s.
+- `server.getDatabaseStorage` and `server.reclaimDatabaseSpace`, with the
+  `databaseStorage` capability. The app only speaks up for a database that cannot
+  shrink by itself: talia's can, one that `talia import` brought may not. Upstream
+  stops the server, repairs and starts it again; talia has nothing that would start
+  it, so it rewrites while running (`talia-store`) and writes wait; it is refused
+  while an agent works. The answer comes first, the status follows, and a failure is
+  kept in `<state>/reclaim-failed`. The app's dialog still says that the server
+  restarts and agents stop: neither happens.
+- `server.getTraceDiagnostics` (`traces.rs`, a port of `TraceDiagnostics.ts`):
+  what `logs/server.trace.ndjson` and its ten backups add up to.
+  `tests/upstream/make-traces.mjs` records upstream's answer for made-up files,
+  an unreadable one and none. `talia-server` writes the files. The resource
+  monitor and `server.signalProcess` are `talia-telemetry`'s.
 - `guestShare.create` answers as upstream without T3 Connect: `disabled` while
   the Labs setting is off, else `connect_unavailable`.
+- What talia cannot do, in upstream's form (`unbuilt.rs`,
+  `parity/scenarios/39-server-cannot.mjs`): `server.updateServer`, its stream and
+  `commitDesktopUpdate` refuse as a server started by hand (talia never replaces
+  a binary); the relay client is `missing` and is not installed, for only T3
+  Connect would run it.
 - `HostMachine`: how loaded the computer is, for `t3_environment_read`.
 
 ## Missing
 
 - Guest links, on purpose: they live on the host T3 Connect serves, which talia
   does not have, so nothing of `apps/server/src/guest` is built.
-- Trace files, so the trace section is empty.
+- Trace records hold one span for each call and no log lines, so the page's
+  warnings and errors stay empty; upstream also traces what happens inside a call.
 - Linux only: elsewhere process diagnostics say so and host resources fail.
 - Only one disk is named.
 
