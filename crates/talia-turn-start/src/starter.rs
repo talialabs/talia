@@ -16,7 +16,7 @@ use talia_contracts::{
     OrchestrationV2UserMessageInputIntent as Intent, ThreadTokenUsageSnapshot,
 };
 use talia_kernel::{
-    BaselineInput, Cause, ContextHandoffs, EffectError, Env, EventSink, FolderLease,
+    Admission, BaselineInput, Cause, ContextHandoffs, EffectError, Env, EventSink, FolderLease,
     PolicyAboveCeiling, ReadError, Reads, RecordFilter, RootRun, RunControls, SessionError,
     SinkError, StartingRun, TurnStartContext, TurnStarter, Write, cause,
 };
@@ -49,6 +49,8 @@ pub(crate) enum Halt {
     Again,
     /// The worktree was made and set up again, which can have taken long.
     SetUp,
+    /// A delegated task lost its launch slot and waits for another.
+    NotAdmitted,
     /// The thread got another folder while this waited for the one it had.
     Moved,
     Failed(Cause),
@@ -77,12 +79,15 @@ pub(crate) enum StartError {
 
 /// [`TurnStarter`] over the services around it.
 pub struct Starter {
-    services: Services,
+    pub(crate) services: Services,
+    /// Of the one start of a delegated task this was made for.
+    pub(crate) admission: Option<Arc<dyn Admission>>,
 }
 
 /// One start: the run, what was read about it and whom to call.
 pub(crate) struct Start {
     pub services: Services,
+    pub admission: Option<Arc<dyn Admission>>,
     pub context: TurnStartContext,
     pub starting: Starting,
     pub provider_thread: ProviderThread,
@@ -99,6 +104,8 @@ pub(crate) struct Start {
     pub fork: Option<ContextTransfer>,
     pub side_chat: SideChat,
     pub recovery: tokio::sync::OnceCell<Option<Recovery>>,
+    /// The session of this start, once it is open.
+    session: std::sync::OnceLock<Arc<dyn SessionRuntime>>,
 }
 
 /// What [`Start::hand_over`] needs beyond the start itself.
@@ -113,7 +120,10 @@ struct Ready {
 
 impl Starter {
     pub fn new(services: Services) -> Self {
-        Self { services }
+        Self {
+            services,
+            admission: None,
+        }
     }
 
     async fn run(
@@ -148,8 +158,9 @@ impl Starter {
         if folder.is_some_and(|folder| folder != folder_of(&context.records.thread)) {
             return Err(Halt::Moved);
         }
-        let start = Start::new(self.services.clone(), context, run_id, will_retry)
+        let mut start = Start::new(self.services.clone(), context, run_id, will_retry)
             .ok_or_else(|| StartError::Incomplete(run_id.clone()))?;
+        start.admission.clone_from(&self.admission);
         let start = Arc::new(start);
         let ready = start.prepare().await?;
         // From the write on the run must have an owner, also when the caller
@@ -201,13 +212,18 @@ impl TurnStarter for Starter {
         let started = loop {
             match self.run(thread_id, run_id, will_retry, &captured).await {
                 Err(Halt::SetUp) => again = 0,
+                Err(Halt::NotAdmitted) => match self.wait_again().await {
+                    Ok(()) => again = 0,
+                    ended => break ended,
+                },
                 Err(Halt::Moved) => {}
                 Err(Halt::Again) if again < 2 => again += 1,
                 started => break started,
             }
         };
         let error = match started {
-            Ok(()) | Err(Halt::Settled | Halt::Again | Halt::SetUp | Halt::Moved) => {
+            Ok(())
+            | Err(Halt::Settled | Halt::Again | Halt::SetUp | Halt::NotAdmitted | Halt::Moved) => {
                 return Ok(());
             }
             Err(Halt::Failed(error)) => error,
@@ -259,13 +275,16 @@ impl TurnStarter for Starter {
         let services = &self.services;
         let (env, sink) = (services.env.get(), services.sink.get());
         match settle(env, &**sink, &state, &records.turn_items, ending).await {
-            Ok(()) | Err(Halt::Settled | Halt::Again | Halt::SetUp | Halt::Moved) => Ok(()),
+            Ok(())
+            | Err(Halt::Settled | Halt::Again | Halt::SetUp | Halt::NotAdmitted | Halt::Moved) => {
+                Ok(())
+            }
             Err(Halt::Failed(error)) => Err(failed(run_id, error, true)),
         }
     }
 }
 
-fn failed(run: &RunId, cause: Cause, retry: bool) -> EffectError {
+pub(crate) fn failed(run: &RunId, cause: Cause, retry: bool) -> EffectError {
     EffectError {
         message: format!("Failed to start provider turn for run {run}."),
         retry,
@@ -297,11 +316,13 @@ impl Start {
         let commands = commands.map(|message| message.id.clone()).collect();
         let rewound = Rewound::of(records, run, &provider_thread, &commands);
         Some(Self {
+            admission: None,
             fork: fork::pending_native_fork(records, run),
             side_chat: SideChat::of(records, run, &commands),
             carried: checks::pending_handoffs(records, run, &provider_thread, &commands, &rewound),
             rewound,
             recovery: tokio::sync::OnceCell::new(),
+            session: std::sync::OnceLock::new(),
             commands,
             session_id: provider_thread.provider_session_id.clone()?,
             message: message.clone(),
@@ -405,7 +426,14 @@ impl Start {
     }
 
     pub fn context_usage(&self, loaded: &ProviderThread) -> Option<ThreadTokenUsageSnapshot> {
-        records::known_usage(self.records(), self.run(), &self.provider_thread, loaded).usage
+        self.known_usage(loaded).usage
+    }
+
+    /// How full `loaded` is, with what its session knows of the chosen model.
+    pub fn known_usage(&self, loaded: &ProviderThread) -> records::KnownUsage {
+        let session = self.session.get().map(AsRef::as_ref);
+        let stored = &self.provider_thread;
+        records::known_usage(self.records(), self.run(), stored, loaded, session)
     }
 
     /// Everything before the run is shown as running.
@@ -435,6 +463,7 @@ impl Start {
         let policy = self.policy().await?;
         self.still_starting().await?;
         self.end_abandoned_turns().await?;
+        self.still_admitted().await?;
         let baseline = self.baseline().await;
         let broken = self.provider_thread.status == ProviderThreadStatus::Error;
         // Opened without the broken native id, a session that was not live
@@ -443,7 +472,9 @@ impl Start {
             && self.provider_thread.native_thread_ref.is_some()
             && self.sessions().get(&self.session_id).await.is_none();
         let session = self.open(&policy, manual).await?;
+        let _ = self.session.set(Arc::clone(&session));
         self.still_starting().await?;
+        self.check_compaction(message, &session).await?;
         if self.settle_dropped_turns(&session).await? {
             // The start that follows takes the same baseline; the two must not
             // write at once.

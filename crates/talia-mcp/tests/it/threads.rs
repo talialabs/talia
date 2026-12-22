@@ -467,6 +467,8 @@ async fn staged(name: &str, settings: Value, signing: bool) -> Stage {
         .lock()
         .unwrap()
         .extend(adapters.into_iter().flatten());
+    let off: Option<Vec<String>> = serde_json::from_value(recorded["off"].clone()).unwrap();
+    world.off.lock().unwrap().extend(off.into_iter().flatten());
     // The seeded threads are of the start of 2026; what the calls make is later.
     let february = Duration::from_millis(1_769_904_000_000);
     world.clock.advance(february).await;
@@ -678,6 +680,13 @@ async fn a_new_thread_passes_over_an_account_that_is_used_up() {
 #[tokio::test]
 async fn a_wait_on_the_callers_own_task_says_what_upstream_says() {
     replay("wire/thread-waits.json", json!({})).await;
+}
+
+#[tokio::test]
+async fn what_stands_before_another_provider_is_upstreams() {
+    for name in ["narrow", "refusals"] {
+        replay(&format!("wire/configure-{name}.json"), json!({})).await;
+    }
 }
 
 #[tokio::test]

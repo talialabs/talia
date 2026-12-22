@@ -33,6 +33,9 @@ commands! {
     stop_running: "remote-stop-running",
     stopped: "remote-stopped",
     stopped_late: "remote-stopped-late",
+    shared_wake_interrupted: "remote-shared-wake-interrupted",
+    shared_wake_deleted: "remote-shared-wake-deleted",
+    shared_wake_deleted_other_run: "remote-shared-wake-deleted-other-run",
 }
 
 #[tokio::test]
