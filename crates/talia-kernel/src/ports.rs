@@ -18,7 +18,7 @@ use tokio::sync::OwnedMutexGuard;
 
 use crate::decide::Decide;
 use crate::effect::EffectError;
-use crate::error::{Cause, DispatchError};
+use crate::error::{Cause, DispatchError, cause};
 use crate::lock::ThreadGuard;
 
 /// Applies events to records in memory by the same rules as the stored
@@ -36,6 +36,17 @@ pub trait Dispatcher: Send + Sync {
         command: Command,
         options: DispatchOptions,
     ) -> Result<Dispatched, DispatchError>;
+
+    /// The same for a caller that already holds the lock of the command's
+    /// thread. Only for a command that needs no other lock.
+    async fn dispatch_held(
+        &self,
+        _lock: &ThreadGuard,
+        command: Command,
+    ) -> Result<Dispatched, DispatchError> {
+        let why = "this dispatcher takes no command under a held lock";
+        Err(DispatchError::failed(&command, cause(why)))
+    }
 
     /// The lock every decision about a thread holds. For work that must not
     /// overlap a decision and is not a command itself.
@@ -212,16 +223,6 @@ pub trait VcsStatusRefresh: Send + Sync {
 /// The queue of a thread. `talia-cmd-queue`.
 #[async_trait]
 pub trait QueueControl: Send + Sync {
-    /// Puts messages the agent never read back into the queue, as part of a
-    /// decision that ends `run_id` (`requeueUnreadSteers`,
-    /// `Orchestrator.ts:4229-4393`).
-    async fn requeue_unread_steers(
-        &self,
-        cx: &mut Decide<'_>,
-        command: &Command,
-        run_id: &RunId,
-    ) -> Result<(), DispatchError>;
-
     /// Starts the next queued run if nothing holds the queue
     /// (`startNextQueuedRunOnce`, `Orchestrator.ts:2922-3933`). True when one
     /// started.
@@ -237,8 +238,9 @@ pub trait QueueControl: Send + Sync {
         self.start_next(lock).await
     }
 
-    /// Puts every unread message of the thread back into the queue, as a write
-    /// of its own (`requeueUnreadSteers` without run ids).
+    /// Puts the messages that the thread's ended turns took and never read back
+    /// into the queue, each with a command of its own (`requeueUnreadSteers`,
+    /// `Orchestrator.ts:4229-4392`).
     async fn requeue_all_unread_steers(&self, _lock: &ThreadGuard) -> Result<(), DispatchError> {
         Ok(())
     }

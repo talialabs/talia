@@ -13,6 +13,7 @@ import {
   recording,
   recoveryScenario,
   turnStartScenario,
+  unreadSteersScenario,
 } from "./scenarios.mjs";
 
 const read = (name, rest) => ({ read: name, ...rest });
@@ -95,6 +96,7 @@ const scenarios = [
   ].map(([name, path]) => scenario(name, recording(path), [])),
   { name: "turn-start", events: turnStart.events, calls: turnStart.calls },
   { name: "recovery", ...recovery },
+  { name: "unread-steers", ...unreadSteersScenario() },
 ];
 
 const directory = NodeURL.fileURLToPath(new URL("../tests/fixtures/", import.meta.url));

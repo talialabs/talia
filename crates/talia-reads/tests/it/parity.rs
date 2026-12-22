@@ -42,6 +42,8 @@ struct Call {
     #[serde(default)]
     provider_thread_id: Option<String>,
     #[serde(default)]
+    message_ids: Vec<String>,
+    #[serde(default)]
     fields: Vec<String>,
     #[serde(default)]
     filter: Option<Value>,
@@ -158,6 +160,22 @@ async fn answer(reads: &SqlReads, call: &Call) -> Result<Value> {
             .map(|id| id.as_str())
             .collect::<Vec<_>>()
             .into(),
+        "threadsWithUnreadSteers" => reads
+            .threads_with_unread_steers()
+            .await?
+            .iter()
+            .map(|id| id.as_str())
+            .collect::<Vec<_>>()
+            .into(),
+        "firstSteers" => {
+            let message_ids = { call.message_ids.iter() }
+                .map(MessageId::new)
+                .collect::<Result<Vec<_>, _>>()?;
+            let steers = reads.first_steers(&thread_id, &message_ids).await?;
+            { steers.iter().map(stored_effect) }
+                .collect::<Result<Vec<_>>>()?
+                .into()
+        }
         "effectCreatedAt" => {
             let effect_id = call.effect_id.as_deref().context("effectId")?;
             match reads.effect_created_at(effect_id).await {
