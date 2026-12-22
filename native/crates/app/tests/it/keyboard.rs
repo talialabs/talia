@@ -136,7 +136,8 @@ fn the_search_key_goes_to_the_search_and_the_arrows_choose_a_result() {
     press(&mut runtime, Key::Down, Mods::default());
     press(&mut runtime, Key::Enter, Mods::default());
     assert_eq!(open(&runtime), second);
-    assert_eq!(&*main_of(&runtime).search.text, "");
+    // The search stays, as in the web app.
+    assert_eq!(&*main_of(&runtime).search.text, "harbour");
     assert!(
         focused(&runtime).contains("/message/"),
         "{}",

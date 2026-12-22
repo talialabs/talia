@@ -30,6 +30,8 @@ mod diff_tree;
 pub mod failed;
 pub mod field;
 mod file_view;
+mod find_scenes;
+pub mod find_view;
 mod forks_scenes;
 mod forks_view;
 pub mod git_actions;
@@ -192,7 +194,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(plan::overlays(app, main, dark))
         .children(media::preview(look, main))
         .children(add_project::overlay(look, main))
-        .children(project_menu::menu(look, main))
+        .children(find_view::scope_menu(app, main, dark))
         .children(project_menu::dialog(look, main))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))
         .children(menus)
