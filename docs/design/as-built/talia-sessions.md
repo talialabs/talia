@@ -32,7 +32,8 @@ session (interrupt, steer, respond, detach) and `PolicyResolver` are in `talia-s
   keeps the process: without a limit when it would end with the process, else for 4 hours after the agent
   last said something. In a shared process it also unloads each native thread after the same time, and
   the thread leaves the session. The thread of a finished delegated task is archived instead, once the
-  parent has the result.
+  parent has the result. A server that the agent started and that listens on a port (`AgentServers`,
+  talia-telemetry) keeps the process and its thread without a limit, because closing would kill it.
 - `suggestions.rs`: `orchestration.subscribePromptSuggestion`. The last suggested message of each
   thread is kept in memory, past the session that said it, for the 256 threads updated last; it is
   sent to a new subscriber and again when it changes. An empty one from the adapter takes it back.
@@ -59,9 +60,8 @@ failing store.
 
 ## Missing
 
-- What else keeps an idle process upstream: a server the agent started that listens on a port (needs agent
-  scopes and the port check), a compaction in the background, and for Codex a user who looks at the thread
-  (`viewedIdlePolicy`). An update of the agent that waits for the process to become idle.
+- What else keeps an idle process upstream: a compaction in the background, and for Codex a user who looks
+  at the thread (`viewedIdlePolicy`). An update of the agent that waits for the process to become idle.
 - Agent scopes. MCP credentials are prepared by `talia-session-effects`; here they are kept valid while a
   turn runs, and end with the session.
 - Live command output: these events are dropped.

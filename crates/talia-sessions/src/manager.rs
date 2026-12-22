@@ -61,6 +61,7 @@ pub struct SessionDeps {
     pub command_output: Want<dyn CommandOutput>,
     pub sign_ins: Want<dyn SignInGate>,
     pub attachment_texts: Want<dyn AttachmentTexts>,
+    pub agent_servers: Want<dyn AgentServers>,
 }
 
 /// `busyTurnKey`: provider thread and run ordinal.
@@ -174,6 +175,14 @@ pub(crate) struct Inner {
 /// The others keep what they loaded, and whatever they run for the user.
 fn reads_its_program(driver: &ProviderDriverKind) -> bool {
     driver.as_str() == "codex"
+}
+
+/// A process that an update would end, and whose work it has to ask about.
+struct Closed {
+    live: Arc<Live>,
+    attached: Vec<ThreadId>,
+    /// The threads it may still have to archive.
+    idle: Vec<ThreadId>,
 }
 
 fn includes(own: &OwnTurns, (thread, ordinal): &TurnKey) -> bool {
@@ -651,11 +660,8 @@ impl Inner {
     }
 
     /// The processes of these instances that an update ends when they are
-    /// idle, with the threads each may still have to archive.
-    fn closed_by_an_update(
-        &self,
-        instances: &[ProviderInstanceId],
-    ) -> Vec<(Arc<Live>, Vec<ThreadId>)> {
+    /// idle.
+    fn closed_by_an_update(&self, instances: &[ProviderInstanceId]) -> Vec<Closed> {
         let state = self.state();
         let closed = state.sessions.values().filter(|entry| {
             !entry.is_busy()
@@ -664,9 +670,12 @@ impl Inner {
         });
         closed
             .map(|entry| {
-                let threads = entry.idle_threads.values();
-                let threads = threads.map(|idle| idle.thread_id.clone()).collect();
-                (Arc::clone(&entry.live), threads)
+                let idle = entry.idle_threads.values();
+                Closed {
+                    live: Arc::clone(&entry.live),
+                    attached: entry.attached.iter().cloned().collect(),
+                    idle: idle.map(|idle| idle.thread_id.clone()).collect(),
+                }
             })
             .collect()
     }
@@ -1032,15 +1041,20 @@ impl Sessions for SessionManager {
     }
 
     async fn release_idle(&self, instances: &[ProviderInstanceId]) {
-        for (live, threads) in self.0.closed_by_an_update(instances) {
+        for Closed {
+            live,
+            attached,
+            idle,
+        } in self.0.closed_by_an_update(instances)
+        {
             let detail = "The provider's program is being updated.".to_owned();
             let mut release = Release::new(ReleaseReason::ManualShutdown, Some(detail));
             let (inner, kept) = (Arc::clone(&self.0), Arc::clone(&live));
             release.only = Some(live.generation);
             release.keep_if = Some(Arc::new(move || {
-                let (inner, live, threads) =
-                    (Arc::clone(&inner), Arc::clone(&kept), threads.clone());
-                async move { inner.works_on(&live, &threads).await }.boxed()
+                let (inner, live) = (Arc::clone(&inner), Arc::clone(&kept));
+                let (attached, idle) = (attached.clone(), idle.clone());
+                async move { inner.works_on(&live, &attached, &idle).await }.boxed()
             }));
             // Not one that a turn has taken since.
             release.unless_busy = Some(OwnTurns {
@@ -1062,8 +1076,8 @@ impl Sessions for SessionManager {
         if self.0.holds.opening(instances) || busy() {
             return true;
         }
-        for (live, threads) in self.0.closed_by_an_update(instances) {
-            if self.0.works_on(&live, &threads).await {
+        for it in self.0.closed_by_an_update(instances) {
+            if self.0.works_on(&it.live, &it.attached, &it.idle).await {
                 return true;
             }
         }

@@ -1035,6 +1035,17 @@ async fn an_idle_session_with_a_background_command_survives_an_update() {
     assert!(!world.is_live(S).await);
 }
 
+#[tokio::test]
+async fn an_idle_session_whose_agent_has_a_server_survives_an_update() {
+    let world = World::new();
+    world.behave(|behaviour| behaviour.servers = vec![id("thread:1")]);
+    world.open("thread:1", S).await;
+    let instances = [id("codex")];
+    assert!(world.manager.at_work(&instances).await);
+    world.manager.release_idle(&instances).await;
+    assert!(world.is_live(S).await);
+}
+
 /// Claude, like the others but Codex, keeps the program it loaded, so that an
 /// update need not end it, nor wait for what it left running.
 #[tokio::test]
