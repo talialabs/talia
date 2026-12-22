@@ -3041,6 +3041,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-memory"
+version = "0.1.0"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "talia-model"
 version = "0.0.0"
 dependencies = [
@@ -3420,6 +3427,7 @@ dependencies = [
  "talia-launch",
  "talia-log",
  "talia-mcp",
+ "talia-memory",
  "talia-placeholders",
  "talia-prims",
  "talia-projects",

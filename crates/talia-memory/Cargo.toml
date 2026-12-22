@@ -1,0 +1,21 @@
+[package]
+name = "talia-memory"
+version = "0.1.0"
+description = "Tells the C library to give freed memory back to the system"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+# Not the workspace's lints: they forbid `unsafe`, and `mallopt` cannot be
+# called without it. This crate is that call and nothing else.
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+undocumented_unsafe_blocks = "warn"
+
+[target.'cfg(all(target_os = "linux", target_env = "gnu"))'.dependencies]
+libc.workspace = true

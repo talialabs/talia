@@ -1,0 +1,161 @@
+//! When to connect, and how long to wait after a failure. A state machine without a clock or a
+//! socket: [`step`] says what to do, [`crate::client`] does it. The times are those of upstream's
+//! `connection/supervisor.ts`.
+
+use std::time::Duration;
+
+/// A connection that held this long starts the waiting times from the beginning.
+const STABLE_AFTER: Duration = Duration::from_secs(30);
+const FIRST_LOSS: Duration = Duration::from_millis(250);
+const BASE: Duration = Duration::from_secs(1);
+const LONGEST: Duration = Duration::from_secs(300);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum State {
+    Connecting {
+        failures: u32,
+    },
+    Connected {
+        failures: u32,
+    },
+    /// A failed attempt; the next one starts by itself.
+    Waiting {
+        failures: u32,
+        reason: String,
+    },
+    /// Trying again would fail again: the user has to do something.
+    Blocked {
+        reason: String,
+        /// The way out is another pairing link.
+        pair_again: bool,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Event {
+    Opened,
+    /// The attempt failed, or the open socket ended. `held` is how long it was open.
+    Failed {
+        reason: String,
+        held: Option<Duration>,
+    },
+    Refused {
+        reason: String,
+        pair_again: bool,
+    },
+    /// The waiting time is over.
+    Due,
+    /// The user asked, or the machine woke up.
+    RetryNow,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Effect {
+    Connect,
+    Wait(Duration),
+}
+
+impl State {
+    pub const START: Self = Self::Connecting { failures: 0 };
+}
+
+/// `random` is between 0 and 1.
+pub fn step(state: &mut State, event: Event, random: f64) -> Option<Effect> {
+    let failures = match state {
+        State::Connecting { failures }
+        | State::Connected { failures }
+        | State::Waiting { failures, .. } => *failures,
+        State::Blocked { .. } => 0,
+    };
+    match event {
+        Event::Opened => {
+            *state = State::Connected { failures };
+            None
+        }
+        Event::Refused { reason, pair_again } => {
+            *state = State::Blocked { reason, pair_again };
+            None
+        }
+        Event::Failed { reason, held } => {
+            let failures = match held {
+                Some(held) if held >= STABLE_AFTER => 0,
+                _ => failures,
+            };
+            let delay = if held.is_some() && failures == 0 {
+                FIRST_LOSS.mul_f64(0.5 + random / 2.0)
+            } else {
+                let ceiling = BASE * 2_u32.saturating_pow(failures + 1);
+                ceiling.min(LONGEST).mul_f64(0.5 + random / 2.0)
+            };
+            *state = State::Waiting {
+                failures: failures + 1,
+                reason,
+            };
+            Some(Effect::Wait(delay))
+        }
+        Event::Due | Event::RetryNow => {
+            // A timer that comes late changes nothing.
+            let waits = matches!(state, State::Waiting { .. });
+            let asked = event == Event::RetryNow && matches!(state, State::Blocked { .. });
+            if !waits && !asked {
+                return None;
+            }
+            let failures = if event == Event::Due { failures } else { 0 };
+            *state = State::Connecting { failures };
+            Some(Effect::Connect)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn failed(held: Option<u64>) -> Event {
+        Event::Failed {
+            reason: "gone".into(),
+            held: held.map(Duration::from_secs),
+        }
+    }
+
+    fn wait(state: &mut State, event: Event) -> Duration {
+        match step(state, event, 1.0) {
+            Some(Effect::Wait(delay)) => delay,
+            other => panic!("no wait: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn waits_grow_until_a_connection_holds() {
+        let mut state = State::START;
+        let mut waits = Vec::new();
+        for _ in 0..10 {
+            waits.push(wait(&mut state, failed(None)).as_secs());
+            assert_eq!(step(&mut state, Event::Due, 1.0), Some(Effect::Connect));
+        }
+        assert_eq!(waits, [2, 4, 8, 16, 32, 64, 128, 256, 300, 300]);
+
+        // Open for a moment only: the server is not well, so the waits go on growing.
+        step(&mut state, Event::Opened, 1.0);
+        assert_eq!(wait(&mut state, failed(Some(1))).as_secs(), 300);
+        step(&mut state, Event::Due, 1.0);
+        step(&mut state, Event::Opened, 1.0);
+        assert_eq!(wait(&mut state, failed(Some(30))).as_millis(), 250);
+    }
+
+    #[test]
+    fn a_refusal_waits_for_the_user() {
+        let mut state = State::START;
+        let refused = Event::Refused {
+            reason: "sign in".into(),
+            pair_again: true,
+        };
+        assert_eq!(step(&mut state, refused, 0.0), None);
+        assert_eq!(step(&mut state, Event::Due, 0.0), None);
+        assert_eq!(
+            step(&mut state, Event::RetryNow, 0.0),
+            Some(Effect::Connect)
+        );
+        assert_eq!(step(&mut state, Event::RetryNow, 0.0), None);
+    }
+}
