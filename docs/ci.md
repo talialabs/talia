@@ -9,6 +9,10 @@ On `ci-ui/**` only the walk and `parity` run: lint and the tests of that commit 
 (`~/talia-restart/bin/final`). On `ci-test/**` only lint and the tests run: when that machine had no room after all,
 so that the walk and `parity` do not run twice. A test, scenario or walk step that fails is tried once more and named as `FLAKY`.
 
+A finished slice of a branch is checked by `slice.yml` on one machine: the crates it changed, and the walk steps and
+scenarios it names (`~/talia-restart/bin/final --walk "<step>" --parity <scenario>`). `ci.yml` runs all of it for
+`rewrite` after each batch of merges, so a slice can pass and the batch still fail: then the batch is repaired at once.
+
 | job | what | warm | cold |
 | --- | ---- | ---- | ---- |
 | `lint` | `cargo fmt --check`, clippy | 2 | 2.5 |

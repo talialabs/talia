@@ -1,5 +1,6 @@
 //! `agy` as an ACP agent (`makeAntigravityAcpAdapterFlavor`).
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
@@ -25,7 +26,7 @@ use crate::launch::Instance;
 use crate::normalize::{self, Reports};
 use crate::steer::ReplyBoundary;
 use crate::subagents;
-use crate::{files, prompt, questions, session_files, version};
+use crate::{files, profile_mcp, prompt, questions, session_files, version};
 
 pub const DRIVER: &str = "antigravity";
 
@@ -338,6 +339,13 @@ impl Flavor for Antigravity {
             .map(PathBuf::from);
         let roots: Vec<PathBuf> = roots.chain([self.attachments_dir.clone()]).collect();
         Some(files::read(params, policy.cwd.as_deref(), &roots))
+    }
+
+    async fn loaded_mcp_servers(&self) -> BTreeSet<String> {
+        let profile = self.instance.profile.clone();
+        tokio::task::spawn_blocking(move || profile_mcp::names(&profile))
+            .await
+            .unwrap_or_default()
     }
 
     fn tool_exposure(&self) -> Option<&'static str> {

@@ -32,10 +32,6 @@ fn values() -> Vec<(&'static str, Value)> {
             json!({ "sessions": [], "serverEpoch": NO_EPOCH, "revision": 0 }),
         ),
         (
-            "mcpGateway.servers",
-            json!({ "enabled": false, "servers": [] }),
-        ),
-        (
             "orchestration.getArchivedShellSnapshot",
             json!({ "schemaVersion": 2, "snapshotSequence": 0, "projects": [], "threads": [] }),
         ),

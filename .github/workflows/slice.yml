@@ -1,0 +1,70 @@
+# The check of one finished slice on one machine: format, lint and tests of the crates it changed, and the
+# walk steps and scenarios it names. Started by `~/talia-restart/bin/final` for a branch ci-one/<n>. All of it
+# (ci.yml) runs for `rewrite` after each batch of merges.
+name: Slice
+
+on:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: The commit the slice is compared with
+        required: true
+      walk:
+        description: Words in the names of walk steps, one a line
+        default: ""
+      parity:
+        description: Scenarios, one a line
+        default: ""
+
+concurrency:
+  group: slice-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  TALIA_HEAVY: "1" # the runner is ours: nothing to take turns with
+
+jobs:
+  slice:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - run: rustup show
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: test
+          save-if: false
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+      - run: scripts/check-changed.sh --base "$BASE" -- --profile ci
+        env:
+          BASE: ${{ inputs.base }}
+      - if: inputs.walk != '' || inputs.parity != ''
+        uses: ./.github/actions/upstream
+      - if: inputs.walk != '' || inputs.parity != ''
+        run: cargo build --locked -p talia-server
+      - if: inputs.walk != ''
+        run: |
+          only=(); while read -r step; do [ -z "$step" ] || only+=(--only "$step"); done <<<"$STEPS"
+          crates/talia-server/tests/web/walk --binary target/debug/talia --out "$RUNNER_TEMP/walk" "${only[@]}"
+        env:
+          STEPS: ${{ inputs.walk }}
+      - if: inputs.parity != ''
+        run: xargs -r parity/run --known --talia target/debug/talia --no-write --verbose --keep <<<"$SCENARIOS"
+        env:
+          SCENARIOS: ${{ inputs.parity }}
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: walk
+          path: ${{ runner.temp }}/walk
+          if-no-files-found: ignore
+          retention-days: 3

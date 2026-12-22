@@ -346,6 +346,7 @@ impl Inner {
             if leaves {
                 entry.attached.shift_remove(thread_id);
                 entry.last_detached = Some(thread_id.clone());
+                entry.end_routes(thread_id);
             }
             leaves
         });
