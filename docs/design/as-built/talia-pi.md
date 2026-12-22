@@ -5,6 +5,8 @@ Pi as a provider: `packages/provider-pi/src/server` (`driver.ts`, `adapter.ts`,
 record a line. `PiFeature` registers it. The scripted agent is `parity/fake-pi`;
 scenarios 57 (turns), 58 (title, tools, a command of an extension) and 59 (undo
 and fork), and the walk step "a thread of Pi".
+Upstream's two browser scenarios about Pi (`parity/scenarios-upstream`, a chosen
+model while Pi lists none, and usage of a session directory) pass on talia.
 
 ## What exists
 
