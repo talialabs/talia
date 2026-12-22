@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { connect, createServer } from "node:net";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -60,8 +60,31 @@ const LOOKS = {
     openBranches: (page) => page.getByRole("combobox", { name: /^Branch: / }).first().click(),
     /** Shows the lines of a file above its first hunk. */
     expandAbove: (page) => page.locator("[data-expand-button]").first().click(),
+    /** An issue's page has the box for a comment at its end. */
+    openIssueComment: async () => {},
+    /** The terminal is below the conversation, so both are in sight. */
+    conversationTab: async () => {},
+    showConversation: async () => {},
+    showTerminal: async () => {},
+    /** The rows of a process in the diagnostics page's lists. */
+    processRows: (page, pid) => page.getByRole("row").filter({ has: page.getByRole("cell", { name: pid, exact: true }) }),
   },
   redesign: {
+    /** The box for a comment on an issue opens from a button that floats over its page. */
+    openIssueComment: (page) => page.getByRole("button", { name: "Add a comment" }).click(),
+    /** The process id is part of the name's cell. */
+    processRows: (page, pid) =>
+      page.getByRole("row").filter({ has: page.getByRole("cell", { name: new RegExp(`PID ${pid}$`) }) }),
+    /**
+     * A terminal tab in front hides the conversation and what is beside it. Its tab
+     * has no name of its own, so it is remembered while it is in front.
+     */
+    conversationTab: (page) =>
+      page.getByRole("button", { name: /^Thread actions for / }).getAttribute("data-layout-pane-tab"),
+    showConversation: (page, tab) =>
+      page.locator(`button[data-layout-pane-tab="${tab}"]`).filter({ visible: true }).click(),
+    showTerminal: (page) =>
+      page.locator("button[data-layout-pane-tab]").filter({ has: page.locator("svg.lucide-square-terminal") }).click(),
     expandAbove: (page) => page.getByText("19 unmodified lines").first().click(),
     openLineage: (page) => page.getByRole("button", { name: /Previous agents/ }).click(),
     /** The panel is a pane with tabs and goes with the last of them. */
@@ -1364,6 +1387,7 @@ async function diagnostics(walk) {
   await newThread(walk);
   await send(page, "A thread with a server and a long command");
   await said(page, HELLO).waitFor();
+  const tab = await LOOKS[walk.look].conversationTab(page);
   await LOOKS[walk.look].openTerminal(page);
   const input = page.getByRole("textbox", { name: "Terminal input" });
   const type = async (line) => {
@@ -1392,6 +1416,7 @@ async function diagnostics(walk) {
     );
   await waitUntil(reached, "the server answers");
 
+  await LOOKS[walk.look].showConversation(page, tab);
   const stop = page.getByRole("button", { name: `Stop localhost:${port}` });
   await stop.waitFor({ timeout: 30_000 });
   await shoot("local-server");
@@ -1400,6 +1425,7 @@ async function diagnostics(walk) {
   await stop.click();
   await waitUntil(async () => !(await reached()), "the server is stopped");
   await stop.waitFor({ state: "detached" });
+  await LOOKS[walk.look].showTerminal(page);
 
   // The page lists each process twice: in the monitor's tree and among the
   // live processes, which another call reads. A command is ended from each.
@@ -1421,7 +1447,7 @@ async function diagnostics(walk) {
 
     const thread = page.url();
     await page.goto(`${origin}/settings/diagnostics`);
-    const row = page.getByRole("row").filter({ has: page.getByRole("cell", { name: pid, exact: true }) });
+    const row = LOOKS[walk.look].processRows(page, pid);
     const interrupt = row.getByRole("button", { name: "Send SIGINT" });
     await waitUntil(async () => (await interrupt.count()) === 2, "both lists show the command", 30_000);
     // The monitor sends every second, so the sockets are never quiet.
@@ -1433,6 +1459,7 @@ async function diagnostics(walk) {
     // tree does not make the other list do so.
     await waitUntil(async () => (await interrupt.count()) < 2, "the command has left the list", 30_000);
     await page.goto(thread);
+    await LOOKS[walk.look].showTerminal(page);
     await prompt(page);
   }
   const calls = walk.calls.lines().filter((line) => /signalProcess|stopLocalServer|ResourceTelemetry|DiscoveredLocal/.test(line));
@@ -1471,7 +1498,6 @@ const SETTINGS = [
  * harm. Any other one fails the step.
  */
 const UNANSWERED = {
-  "mcpGateway.servers": "the gateway is off, which is what the answer says",
   // Comes from a thread an earlier step left open behind the settings.
   "workspace.taskFolder": "no task folders, which is right for a plain project",
   "provider.auth.subscribe": "no sign-in from here yet: idle, with no way to sign in",
@@ -1909,6 +1935,7 @@ async function issuesPage(walk) {
     await page.getByText(ISSUES.remark, { exact: true }).first().waitFor();
     await settle();
     await shoot("issue");
+    await LOOKS[walk.look].openIssueComment(page);
     await page.getByPlaceholder("Leave a comment").fill(ISSUES.said);
     await page.getByRole("button", { name: "Comment", exact: true }).last().click();
     await waitUntil(() => fake.asked.includes("POST /repos/Acme/App/issues/7/comments"), "the comment reaches GitHub");
@@ -1964,6 +1991,7 @@ async function gitlabIssues(walk) {
     await page.getByText(GITLAB.remark, { exact: true }).first().waitFor();
     await settle();
     await shoot("gitlab-issue");
+    await LOOKS[walk.look].openIssueComment(page);
     await page.getByPlaceholder("Leave a comment").fill(GITLAB.said);
     await page.getByRole("button", { name: "Comment", exact: true }).last().click();
     const posted = "POST projects/acme%2Fgroup%2Fapp/issues/7/notes";
@@ -2030,6 +2058,7 @@ async function issueTrackers(walk) {
     await page.getByText(LINEAR.body, { exact: true }).first().waitFor();
     await settle();
     await shoot("linear-issue");
+    await LOOKS[walk.look].openIssueComment(page);
     await page.getByPlaceholder("Leave a comment").fill(LINEAR.said);
     await page.getByRole("button", { name: "Comment", exact: true }).last().click();
     await waitUntil(() => fake.asked.includes("T3CommentCreate"), "the comment reaches Linear");
@@ -2485,6 +2514,58 @@ async function pullRequestParts(walk) {
   }
 }
 
+/** An MCP server of one tool, named after the word its variable holds. */
+const WALK_SERVER = `
+import { createInterface } from "node:readline";
+const say = (id, result) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id, result }) + "\\n");
+for await (const line of createInterface({ input: process.stdin })) {
+  const { id, method, params } = JSON.parse(line);
+  if (method === "initialize") {
+    say(id, { protocolVersion: params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "walk", version: "1" } });
+  }
+  if (method === "tools/list") say(id, { tools: [{ name: "walk_" + process.env.WALK_WORD, inputSchema: { type: "object" } }] });
+}
+`;
+
+/** A server added on the Tools page, with a secret, whose tool the agent of a new thread has. */
+async function mcpServer(walk) {
+  const { page, origin, settle, shoot, sandbox } = walk;
+  const program = join(sandbox.dir, "walk-mcp.mjs");
+  writeFileSync(program, WALK_SERVER);
+  await page.goto(`${origin}/settings/tools`);
+  await page.getByRole("button", { name: "Add server" }).first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox", { name: "Name", exact: true }).fill("walk-tools");
+  await dialog.getByRole("textbox", { name: "Command", exact: true }).fill(process.execPath);
+  await dialog.getByRole("textbox", { name: "Arguments, one per line" }).fill(program);
+  await dialog.getByRole("button", { name: "Add variable" }).click();
+  await dialog.getByRole("textbox", { name: "Variable name" }).fill("WALK_WORD");
+  await dialog.getByLabel("Value of WALK_WORD").fill("apricot");
+  await dialog.getByRole("checkbox", { name: "Secret" }).check();
+  await shoot("mcp-server-new");
+  await dialog.getByRole("button", { name: "Add server" }).click();
+  const edit = page.getByRole("button", { name: "Edit walk-tools" });
+  await edit.waitFor();
+  await settle();
+  await shoot("mcp-server-added");
+
+  await page.goto(origin);
+  await newThread(walk);
+  await send(page, "PARITY SERVERS, what can they do?");
+  await said(page, "walk-tools has walk_apricot.").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("mcp-server-tool");
+  for (const file of [sandbox.serverLog, join(sandbox.base, "userdata", "settings.json")]) {
+    assert.ok(!readFileSync(file, "utf8").includes("apricot"), `the secret is not in ${basename(file)}`);
+  }
+
+  await page.goto(`${origin}/settings/tools`);
+  await page.getByRole("button", { name: "Remove walk-tools from T3 Code" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
+  await edit.waitFor({ state: "hidden" });
+  await page.goto(origin);
+}
+
 /**
  * Clones a repository as a new project. The repository is the sandbox's own,
  * reached through an "ssh" that answers only once it is let through, or fails:
@@ -2616,6 +2697,7 @@ const STEPS = [
   { name: "the issues of GitLab", run: gitlabIssues, needs: ["add a project"] },
   { name: "the issue trackers", run: issueTrackers, needs: ["add a project"] },
   { name: "the parts of a pull request page", run: pullRequestParts, needs: ["add a project"] },
+  { name: "a tool of an added MCP server", run: mcpServer, needs: ["add a project"] },
   // The last agents: a new thread keeps the agent of the one before it, and prefers Codex once it is there.
   { name: "a thread on Antigravity", run: antigravity, needs: ["add a project"] },
   { name: "a thread of Codex", run: codex, needs: ["add a project"] },

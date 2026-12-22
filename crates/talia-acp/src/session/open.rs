@@ -7,19 +7,19 @@ use indexmap::IndexMap;
 use serde_json::{Value, json};
 use talia_model::*;
 use talia_provider::failure::UserFacing;
-use talia_provider::{
-    AdapterError, McpServer, McpSession, OpenAdapterSession, OpenSession, RuntimePolicy,
-};
+use talia_provider::{AdapterError, OpenAdapterSession, OpenSession, RuntimePolicy};
 use tokio::sync::{Notify, mpsc};
 use tokio_util::sync::CancellationToken;
 
 use super::emit::{Names, record};
 use super::requests::Grants;
+use super::selection::read_modes;
 use super::{AcpAdapter, Configured, Ear, Shared, State, Undo, timer, turns};
 use crate::error::{AcpError, INVALID_PARAMS};
 use crate::flavor::Flavor;
 use crate::policy::Policy;
 use crate::runtime::{Launch, Runtime, model_option};
+use crate::servers;
 
 pub(super) async fn open(
     adapter: Arc<AcpAdapter>,
@@ -75,6 +75,7 @@ pub(super) async fn open(
         unprompted: None,
         lost: None,
         configured: None,
+        configured_modes: HashMap::new(),
         policy: policy_of(&input.runtime_policy),
         turn: None,
         background: Default::default(),
@@ -154,7 +155,7 @@ fn negotiate(can: &mut ProviderCapabilities, runtime: &Runtime, flavor: &dyn Fla
     let initialized = runtime.initialized();
     let loads = initialized["agentCapabilities"]["loadSession"] == true;
     can.sessions.supports_model_switch_in_session =
-        model_option(&runtime.config_options()).is_some();
+        model_option(&runtime.config_options()).is_some() || runtime.models().is_some();
     can.threads.can_read_thread_snapshot = loads;
     can.threads.can_fork_thread = runtime.session_can("fork");
     can.threads.can_fork_from_turn = false;
@@ -177,49 +178,6 @@ pub(super) fn policy_of(policy: &RuntimePolicy) -> Policy {
     }
 }
 
-/// The MCP servers of a thread as the protocol lists them.
-fn mcp_servers(session: Option<&McpSession>, exposure: Option<&str>) -> Vec<Value> {
-    let Some(session) = session else {
-        return Vec::new();
-    };
-    let mut headers =
-        vec![json!({"name": "Authorization", "value": session.authorization.reveal()})];
-    headers.extend(exposure.map(|mode| json!({"name": "t3-tool-exposure", "value": mode})));
-    let own = json!({
-        "type": "http",
-        "name": talia_provider::MCP_SERVER,
-        "url": session.endpoint,
-        "headers": headers,
-    });
-    let users = session
-        .tools
-        .servers
-        .iter()
-        .map(|McpServer { name, transport }| {
-            let pairs = |list: &[talia_contracts::McpServerVariable]| {
-                let pairs = list
-                    .iter()
-                    .map(|pair| json!({"name": pair.name, "value": pair.value}));
-                Value::Array(pairs.collect())
-            };
-            match transport {
-                talia_contracts::McpServerTransport::McpStdioTransport(stdio) => json!({
-                    "name": name,
-                    "command": stdio.command,
-                    "args": stdio.args,
-                    "env": pairs(&stdio.env),
-                }),
-                talia_contracts::McpServerTransport::McpHttpTransport(http) => json!({
-                    "type": "http",
-                    "name": name,
-                    "url": http.url,
-                    "headers": pairs(&http.headers),
-                }),
-            }
-        });
-    [own].into_iter().chain(users).collect()
-}
-
 impl Shared {
     /// An error of the agent in words for the user, when there are any.
     pub(super) fn cause(&self, error: AcpError) -> Arc<dyn std::error::Error + Send + Sync> {
@@ -234,7 +192,7 @@ impl Shared {
         let flavor = &self.adapter.flavor;
         let host = &self.adapter.host;
         let start = flavor.start(&self.input, &self.cwd).await?;
-        let session = host.mcp.read(&self.input.thread_id);
+        let mcp_servers = self.mcp_servers().await?;
         let workspace = self.input.runtime_policy.workspace.as_ref();
         let launch = Launch {
             command: start.command,
@@ -244,7 +202,7 @@ impl Shared {
             authenticate_eagerly: start.authenticate_eagerly,
             prefer_resume: flavor.prefer_resume(),
             cwd: self.cwd.clone(),
-            mcp_servers: mcp_servers(session.as_deref(), flavor.tool_exposure()),
+            mcp_servers,
             additional_directories: workspace
                 .map(|it| it.extra_roots.clone())
                 .unwrap_or_default(),
@@ -253,6 +211,9 @@ impl Shared {
         let clock = Arc::clone(&host.env.clock);
         *self.rewrite.lock().unwrap_or_else(PoisonError::into_inner) = flavor.rewrite();
         let runtime = Runtime::start(&*host.spawner, launch, clock, ear).await?;
+        if !flavor.accepts_http_mcp() {
+            runtime.require_advertised_http_mcp();
+        }
         {
             let mut state = self.lock();
             // Looked at under the lock `end` cancels under: it either finds
@@ -296,6 +257,20 @@ impl Shared {
         state.lost = Some((native.to_owned(), error));
         state.names.scoped = true;
         Ok(())
+    }
+
+    /// What the agent is told of the thread's MCP servers.
+    async fn mcp_servers(&self) -> Result<Vec<Value>, AcpError> {
+        let flavor = &self.adapter.flavor;
+        let session = self.adapter.host.mcp.read(&self.input.thread_id);
+        let given = servers::Given {
+            exposure: flavor.tool_exposure(),
+            loaded_already: flavor.loaded_mcp_servers().await,
+            path: std::env::var("PATH").ok(),
+        };
+        tokio::task::spawn_blocking(move || servers::list(session.as_deref(), &given))
+            .await
+            .map_err(|_| AcpError::Ended)
     }
 
     /// Opens a native session, or a new one, and makes it the active one.
@@ -364,19 +339,26 @@ impl Shared {
             .select_model(&runtime, selection)
             .await
             .map_err(rejected)?;
+        let modes_allowed = flavor.mode_choices_allowed(policy);
+        let mut picked_mode = None;
         for option in selection.options.iter().flat_map(|options| options.iter()) {
             let option = serde_json::to_value(option).unwrap_or_default();
             let (Some(id), Some(value)) = (option["id"].as_str(), option.get("value")) else {
                 continue;
             };
+            let value = &offered_value(value);
             let live = runtime.config_options();
             let live = live.iter().find(|live| live["id"] == id);
+            if id == SESSION_MODE_OPTION && live.is_none() {
+                picked_mode = value.as_str().map(str::to_owned);
+            }
             // An option of another model is left as the agent has it.
             let fits = live.is_some_and(|live| {
-                let own = matches!(
-                    live["category"].as_str(),
-                    Some("mode" | "collaboration_mode")
-                );
+                let own = !modes_allowed
+                    && matches!(
+                        live["category"].as_str(),
+                        Some("mode" | "collaboration_mode")
+                    );
                 let offered = value
                     .as_str()
                     .is_none_or(|value| crate::runtime::offers(live, value));
@@ -395,17 +377,42 @@ impl Shared {
         if let Some(mode) = flavor.mode_for_policy(policy, &runtime.modes()) {
             runtime.set_mode(mode).await?;
         }
+        if let Some(mode) = picked_mode
+            && modes_allowed
+            && runtime.modes().contains(&mode)
+        {
+            runtime.set_mode(&mode).await?;
+        }
         if policy.interaction_mode == ProviderInteractionMode::Plan
             && let Some(mode) = runtime.modes().iter().find(|mode| is_plan_mode(mode))
         {
             runtime.set_mode(mode).await?;
         }
-        self.lock().configured = Some(Configured {
+        let modes = read_modes(&runtime);
+        let mut state = self.lock();
+        state.configured_modes = modes;
+        state.configured = Some(Configured {
             selection: selection.clone(),
             interaction: policy.interaction_mode,
             runtime_mode: policy.runtime_mode,
         });
         Ok(())
+    }
+}
+
+/// The id of the option that lists an agent's session modes
+/// (`ACP_SESSION_MODE_OPTION_ID`).
+pub(super) const SESSION_MODE_OPTION: &str = "_t3/session-mode";
+
+/// The value the agent means by the id the app has for it: an empty value has
+/// an id of its own (`ACP_EMPTY_OPTION_VALUE`).
+fn offered_value(value: &Value) -> Value {
+    const EMPTY: &str = "_t3/empty";
+    let literal = format!("{:_<257}", format!("{EMPTY}/"));
+    match value.as_str() {
+        Some(EMPTY) => json!(""),
+        Some(text) if text == literal => json!(EMPTY),
+        _ => value.clone(),
     }
 }
 

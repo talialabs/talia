@@ -10,6 +10,7 @@ pub mod files;
 pub mod flavor;
 pub mod launch;
 pub mod normalize;
+mod profile_mcp;
 pub mod prompt;
 pub mod questions;
 mod records;

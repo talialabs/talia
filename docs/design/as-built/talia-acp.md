@@ -2,14 +2,16 @@
 
 The Agent Client Protocol: agents that run as a process and speak JSON-RPC over
 its standard streams (T49). Upstream: `packages/provider-acp/src/server/adapter.ts`
-and what it stands on. What is special about one agent is a `Flavor`; the first is
-`talia-antigravity`.
+and what it stands on. What is special about one agent is a `Flavor`:
+`talia-antigravity`, and `talia-acp-registry` for agents a person added.
 
 ## What exists
 
 - `wire.rs`: the connection. `runtime.rs`: one process with one session at a time:
   handshake, sign-in, `session/new`, `load`, `resume`, `fork`, `close`, prompts,
-  `cancel`, options and modes. An agent that does not stop in time is killed.
+  `cancel`, options and modes, and models that a session lists beside its options
+  (`session/set_model`). HTTP MCP servers go only to an agent that says it takes them,
+  unless the flavor says it does. An agent that does not stop in time is killed.
 - `update.rs`, `model.rs`, `item.rs`, `activity.rs`, `diff.rs`, `grep.rs`: what the
   agent's updates mean, and the timeline items they become.
 - `permission.rs`, `policy.rs`, `form.rs`: what the user is asked, what the thread's
@@ -19,7 +21,8 @@ and what it stands on. What is special about one agent is a `Flavor`; the first 
 - `session/`: the adapter. One lock around the state (`mod.rs`), opening and
   configuring (`open.rs`), turns, steering, Stop, fork (`turns.rs`), one turn's
   record (`turn.rs`), text streams (`text.rs`), requests (`requests.rs`), the
-  agent's repeated history (`history.rs`).
+  agent's repeated history (`history.rs`). A mode or model the agent changed by
+  the end of a turn is taken over by the thread's selection (`selection.rs`).
 - Subagents (`session/subagents.rs`): a call that the flavor reads as one is a thread
   and a task of its own instead of a tool row. They are idle when the turn ends, and
   interrupted after Stop.
@@ -32,6 +35,10 @@ and what it stands on. What is special about one agent is a `Flavor`; the first 
 - `Flavor`: how the agent is started, which mode a policy means, how a model is
   chosen, what a message sent into a turn does, and a `Rewrite` that puts the
   agent's updates into the general form before they are read.
+
+- `servers.rs`: the MCP servers a session is given. A stdio command is named by its
+  absolute path, and `Flavor::loaded_mcp_servers` names what the agent's own
+  configuration has already, which is not given again.
 
 Another ACP agent is a `Flavor`, a `ProviderStatus` and a `DriverFactory`.
 
@@ -56,8 +63,7 @@ Another ACP agent is a `Flavor`, a `ProviderStatus` and a `DriverFactory`.
 - `terminal/*` is not offered. Prompt suggestions are not asked for. A question that
   opens a web page is declined.
 - `acp-mcp-call` (tools for agents without MCP over HTTP) and the text about it.
-- Audio in the general prompt; a change of mode or option by the agent is not shown;
-  `/compact` has no item of its own.
+- Audio in the general prompt; `/compact` has no item of its own.
 
 ## What surprised us
 

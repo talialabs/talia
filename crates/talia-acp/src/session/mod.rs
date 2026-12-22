@@ -10,6 +10,7 @@ mod emit;
 mod history;
 mod open;
 mod requests;
+mod selection;
 mod subagents;
 mod text;
 mod turn;
@@ -154,6 +155,8 @@ struct State {
     /// the thread's next resume of it fails with that, once.
     lost: Option<(String, AcpError)>,
     configured: Option<Configured>,
+    /// What the modes stood at when the session was last set, or last reported.
+    configured_modes: HashMap<String, String>,
     policy: crate::policy::Policy,
     turn: Option<Turn>,
     /// What the agent does beside and between the turns.
@@ -233,6 +236,14 @@ impl Listener for Ear {
             .unwrap_or(true);
         if !kept {
             return None;
+        }
+        if let Some(update) = params.get("update")
+            && matches!(
+                update["sessionUpdate"].as_str(),
+                Some("config_option_update" | "current_mode_update" | "available_commands_update")
+            )
+        {
+            shared.adapter.flavor.reconfigured(runtime, update);
         }
         shared.receive(runtime, &params)
     }

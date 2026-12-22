@@ -205,16 +205,6 @@
     }
    }
   },
-  "mcpGateway.servers": {
-   "payload": {},
-   "exit": {
-    "_tag": "Success",
-    "value": {
-     "enabled": false,
-     "servers": []
-    }
-   }
-  },
   "orchestration.getArchivedShellSnapshot": {
    "payload": {},
    "exit": {
