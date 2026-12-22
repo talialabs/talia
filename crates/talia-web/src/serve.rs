@@ -264,7 +264,9 @@ async fn app_document(
         }
         Err(error) => return read_failed(&error),
     };
-    let html = mcp_app::page(&String::from_utf8_lossy(&bytes));
+    // As upstream decodes the file: one byte order mark is not text.
+    let text = String::from_utf8_lossy(&bytes);
+    let html = mcp_app::page(text.strip_prefix('\u{feff}').unwrap_or(&text));
     if proof.is_some() {
         reply.set(header::CACHE_CONTROL, "private, no-store");
     }
