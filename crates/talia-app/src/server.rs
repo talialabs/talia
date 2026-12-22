@@ -6,7 +6,7 @@ use futures_util::stream::BoxStream;
 use serde_json::{Map, Value};
 
 use crate::lifecycle::HookError;
-use crate::rpc::ClientSession;
+use crate::rpc::{ClientSession, RpcError};
 
 /// How this server was started (part of upstream's `ServerConfig`,
 /// `config.ts`). A service `talia-server` provides.
@@ -33,6 +33,11 @@ pub struct ServerOptions {
 pub trait ConfigPart: Send + Sync {
     /// Keys of the `ServerConfig` object, for example `settings`.
     fn current(&self, session: &ClientSession, input: &Value) -> Map<String, Value>;
+    /// Why the client gets no config at all: `server.getConfig` and
+    /// `subscribeServerConfig` fail when a file behind it cannot be read.
+    fn refusal(&self, _session: &ClientSession, _input: &Value) -> Option<RpcError> {
+        None
+    }
     /// Later events (`{ version, type, payload }`). Called before `current`, so
     /// a change between the two is sent rather than lost.
     fn events(&self, _session: &ClientSession, _input: &Value) -> BoxStream<'static, Value> {

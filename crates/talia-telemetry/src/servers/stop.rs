@@ -97,6 +97,25 @@ pub fn stoppable_process_group(
     (!shared).then_some(group)
 }
 
+/// The first value of `name` among `name=value` entries.
+fn value_of<'a>(mut entries: impl Iterator<Item = &'a str>, name: &str) -> Option<String> {
+    let value = entries.find_map(|entry| entry.strip_prefix(name)?.strip_prefix('='));
+    value.map(str::to_owned)
+}
+
+/// What the leader names that its parent does not. `values` holds the
+/// processes that could be read.
+fn own_command(
+    mut values: BTreeMap<u32, Option<String>>,
+    leader: u32,
+    parent: u32,
+) -> Option<String> {
+    // An unreadable parent cannot rule out an inherited name.
+    let inherited = values.remove(&parent)?;
+    let command = values.remove(&leader)??;
+    (!command.is_empty() && inherited.as_ref() != Some(&command)).then_some(command)
+}
+
 impl LocalServers {
     /// Every process with its parent and group. Fails when it cannot be read,
     /// so an empty table never reads as every process having exited.
@@ -125,6 +144,53 @@ impl LocalServers {
                 .collect()
         };
         (!table.is_empty()).then_some(table)
+    }
+
+    /// Each process's launch values for one variable; a process that cannot
+    /// be read is left out (`readEnvironmentVariables`).
+    async fn variable_of(&self, pids: [u32; 2], name: &str) -> BTreeMap<u32, Option<String>> {
+        if self.machine.linux {
+            let environ = |pid| {
+                let environ = self.machine.proc.text(pid, "environ")?;
+                Some((pid, value_of(environ.split('\0'), name)))
+            };
+            return pids.into_iter().filter_map(environ).collect();
+        }
+        let listed = format!("{},{}", pids[0], pids[1]);
+        let lines = async |environment: &[&str]| {
+            let args = [environment, &["-ww", "-o", "pid=,command=", "-p", &listed]].concat();
+            let ran = run(self.env.get(), "ps", &args, PS_MAX_OUTPUT).await;
+            let out = ran.map(|ran| ran.stdout).unwrap_or_default();
+            let line = |line: &str| {
+                let (pid, command) = line.trim().split_once(char::is_whitespace)?;
+                Some((pid.parse::<u32>().ok()?, command.trim_start().to_owned()))
+            };
+            out.lines().filter_map(line).collect::<BTreeMap<_, _>>()
+        };
+        // `ps -E` prints the environment after the arguments, so the arguments
+        // alone are read too and only what follows them counts as environment.
+        let (with, arguments) = tokio::join!(lines(&["-E"]), lines(&[]));
+        let after = |(pid, line): (u32, String)| {
+            let environment = line.strip_prefix(arguments.get(&pid)?.as_str())?;
+            Some((pid, value_of(environment.split_whitespace(), name)))
+        };
+        with.into_iter().filter_map(after).collect()
+    }
+
+    /// The command of an agent that signaling this group stops
+    /// (`agentCommandsInGroup`): a CLI starts a command as a group leader and
+    /// names it in the command's environment, which the CLI itself does not
+    /// carry. A job the command moved to its own group inherits the name, and
+    /// stopping that job does not end the command.
+    async fn command_of(
+        &self,
+        table: &BTreeMap<u32, Row>,
+        group: u32,
+        variable: &str,
+    ) -> Option<String> {
+        let parent = table.get(&group)?.parent;
+        let values = self.variable_of([group, parent], variable).await;
+        own_command(values, group, parent)
     }
 
     /// Ends the server `pid` listens with on `port`, and returns once it has
@@ -170,8 +236,22 @@ impl LocalServers {
             }
             Err(_) => Err(failed),
         };
-        if !signal(GroupSignal::Terminate)? {
-            return Ok(());
+        // Told before the signal, since the CLI can report the exit at once.
+        let stops = self.stops.get();
+        let command = match stops {
+            Some(stops) => self.command_of(&table, group, stops.variable()).await,
+            None => None,
+        };
+        let told = stops.zip(command);
+        if let Some((stops, command)) = &told {
+            stops.stopping(command);
+        }
+        let terminated = signal(GroupSignal::Terminate);
+        if terminated != Ok(true) {
+            if let Some((stops, command)) = &told {
+                stops.abandoned(command);
+            }
+            return terminated.map(drop);
         }
         // While one of the group's original members is still in it, the group
         // has not been reused, so the kill goes only to the job that ignored
@@ -280,5 +360,25 @@ mod tests {
                 signal(group, GroupSignal::Terminate).map_err(|error| error.raw_os_error());
             assert_eq!(refused, Err(Some(rustix::io::Errno::SRCH.raw_os_error())));
         }
+    }
+
+    /// `agentCommandsInGroup`.
+    #[test]
+    fn a_group_stops_the_command_its_leader_names_and_did_not_inherit() {
+        let call = |text: &str| Some(text.to_owned());
+        let read = |values: &[(u32, Option<String>)]| {
+            own_command(values.iter().cloned().collect(), 20, 10)
+        };
+        assert_eq!(read(&[(10, None), (20, call("a"))]), call("a"));
+        assert_eq!(read(&[(10, call("b")), (20, call("a"))]), call("a"));
+        // A job the command moved to its own group.
+        assert_eq!(read(&[(10, call("a")), (20, call("a"))]), None);
+        assert_eq!(read(&[(20, call("a"))]), None);
+        assert_eq!(read(&[(10, None), (20, call(""))]), None);
+        assert_eq!(read(&[(10, None), (20, None)]), None);
+        assert_eq!(
+            value_of("A=1\0CALL=x=y\0CALL=z".split('\0'), "CALL"),
+            call("x=y")
+        );
     }
 }

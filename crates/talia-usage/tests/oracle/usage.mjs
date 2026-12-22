@@ -560,14 +560,16 @@ write("base/userdata/usage-model-rates.json", JSON.stringify({ fetchedAtMs: Date
 const env = { PATH: `${path.dirname(process.execPath)}:/usr/bin:/bin`, HOME: path.join(root, "home"), T3CODE_HOST_ID: "this-machine" };
 const bin = path.join(upstream, "apps/server/src/bin.ts");
 const log = fs.openSync(path.join(root, "server.log"), "w");
-const server = spawn(process.execPath, [bin, "serve", "--port", port, "--host", "127.0.0.1", "--base-dir", base], {
-  cwd,
-  env,
-  stdio: ["ignore", log, log],
-});
 const sleep = (millis) => new Promise((resolve) => setTimeout(resolve, millis));
+let server;
 
-async function main() {
+/** Starts upstream's server on the home as it is now, and connects to it. */
+async function start() {
+  server = spawn(process.execPath, [bin, "serve", "--port", port, "--host", "127.0.0.1", "--base-dir", base], {
+    cwd,
+    env,
+    stdio: ["ignore", log, log],
+  });
   const origin = `127.0.0.1:${port}`;
   for (let tries = 0; ; tries++) {
     const up = await fetch(`http://${origin}/.well-known/t3/environment`).then((r) => r.ok, () => false);
@@ -593,12 +595,88 @@ async function main() {
     socket.addEventListener("error", () => reject(new Error("the socket did not open")));
   });
   let id = 0;
-  const call = async (tag, payload) => {
+  return async (tag, payload) => {
     const requestId = String(++id);
     const exit = new Promise((resolve) => pending.set(requestId, resolve));
     socket.send(JSON.stringify({ _tag: "Request", id: requestId, tag, payload, headers: [] }));
     return await exit;
   };
+}
+
+async function stop() {
+  if (server === undefined || server.exitCode !== null) return;
+  server.kill("SIGINT");
+  await Promise.race([new Promise((resolve) => server.once("exit", resolve)), sleep(10_000)]);
+  if (server.exitCode === null) server.kill("SIGKILL");
+}
+
+// What is kept over a restart. Two transcripts are older than any retention
+// that is tried; one of them is deleted with others.
+const DAY = 86_400_000;
+const NOW = Date.parse("2026-12-22T00:00:00.000Z");
+/** How old the old transcripts are on the clock of the test, which stands. */
+const OLD = 100;
+const RETAIN = 60;
+const old = {
+  "home/.claude/projects/kept/old-gone.jsonl": lines(used("2026-09-15T12:00:00.000Z", HAIKU, tokens(1000, 1), { sessionId: "old-gone" })),
+  "home/.claude/projects/kept/old-stays.jsonl": lines(used("2026-09-16T12:00:00.000Z", HAIKU, tokens(2000, 2), { sessionId: "old-stays" })),
+};
+const deleted = [
+  "home/.claude/projects/kept/old-gone.jsonl",
+  "home/.claude/projects/a/s1/subagents/agent.jsonl",
+  "home/second",
+  "home/codex/sessions",
+  "home/muse-home/sessions/ms-2/session.jsonl",
+  "home/.gemini/antigravity-cli/conversations/s2.db",
+];
+const keptAccounts = Object.fromEntries(["claudeAgent", "second", "codex", "pi", "grok", "muse", "antigravity"].map((name) => [name, accounts[name]]));
+const year = { sinceDay: "2026-08-01", untilDay: "2026-12-31", timeZone: "UTC" };
+
+/** `days` of retention on the test's clock, on this one. */
+const retention = (days) => (days === "unlimited" ? days : Math.round((Date.now() - NOW) / DAY) + days);
+
+async function restarted(days, input) {
+  write("base/userdata/settings.json", JSON.stringify({ enableProviderUpdateChecks: false, providerInstances: fill(keptAccounts), ...settings, usageHistoryRetentionDays: retention(days) }));
+  const call = await start();
+  const exit = await call("server.getUsageSummary", input);
+  if (exit._tag !== "Success") throw new Error(`restart: ${JSON.stringify(exit)}`);
+  await stop();
+  return exit;
+}
+
+async function kept() {
+  for (const [name, text] of Object.entries(old)) {
+    write(name, text);
+    fs.utimesSync(path.join(root, name), new Date(NOW - OLD * DAY), new Date(NOW - OLD * DAY));
+  }
+  const all = await restarted("unlimited", { ...year, awaitRefresh: true });
+  const saved = {};
+  // What changed since the last full write is in a second file.
+  for (const name of ["usage-scan-cache-v21.json", "usage-scan-cache-v21.json.changes", "usage-antigravity-cache-v1.json"]) {
+    const file = path.join(base, "userdata", name);
+    if (fs.existsSync(file)) saved[name] = blank(JSON.parse(fs.readFileSync(file, "utf8")));
+  }
+  if (!JSON.stringify(saved).includes("old-gone")) throw new Error("upstream did not save the old transcript");
+  for (const name of deleted) fs.rmSync(path.join(root, name), { recursive: true });
+  const steps = [
+    ["after deleting", "unlimited", { ...year, awaitRefresh: true }],
+    // A window nobody asked for yet, so that it is added up from what was read.
+    ["for the moment", "unlimited", { ...year, sinceDay: "2026-08-02", provisional: true }],
+    ["with a retention", RETAIN, { ...year, awaitRefresh: true }],
+    ["without it again", "unlimited", { ...year, awaitRefresh: true }],
+  ];
+  const answers = { "before deleting": { input: { ...year, awaitRefresh: true }, days: "unlimited", exit: settled(blank(all)) } };
+  const volumes = (exit) => JSON.stringify(exit.value.sources.map((source) => [source.fingerprint.resolvedHomePath, source.fingerprint.volumeId]));
+  for (const [name, days, input] of steps) {
+    const exit = await restarted(days, input);
+    if (name === "after deleting" && volumes(exit) !== volumes(all)) throw new Error(`volumes: ${volumes(exit)} ${volumes(all)}`);
+    answers[name] = { input, days, exit: settled(blank(exit)) };
+  }
+  return { files: old, oldDays: OLD, deleted, accounts: keptAccounts, saved, answers };
+}
+
+async function main() {
+  const call = await start();
 
   const answers = {};
   for (const [name, input] of Object.entries(inputs)) {
@@ -608,8 +686,8 @@ async function main() {
     const again = await call("server.getUsageSummary", { ...input, ifRevision: exit.value.revision });
     if (again.value.notModified !== true || again.value.buckets.length > 0) throw new Error(`${name}: no revision`);
   }
-  socket.close();
-  const recorded = { files, programs, compressed, databases, prices, accounts, settings, answers };
+  await stop();
+  const recorded = { files, programs, compressed, databases, prices, accounts, settings, answers, kept: await kept() };
   fs.writeFileSync(path.join(import.meta.dirname, "../fixtures/usage.json"), `${JSON.stringify(recorded, null, 1)}\n`);
 }
 
@@ -620,7 +698,5 @@ try {
   console.error(error);
   code = 1;
 }
-server.kill("SIGINT");
-await Promise.race([new Promise((resolve) => server.once("exit", resolve)), sleep(10_000)]);
-if (server.exitCode === null) server.kill("SIGKILL");
+await stop();
 process.exit(code);

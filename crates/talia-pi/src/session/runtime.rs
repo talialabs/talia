@@ -225,6 +225,8 @@ impl Shared {
         let thread = turn.thread.clone();
         let mut fields = turn.record.clone();
         state.put_turn(turn);
+        // A run of the thread holds it open again.
+        state.release_wake_holds(None);
         let sent = if let Some(instructions) = compact {
             state
                 .compactions_awaiting
@@ -361,6 +363,7 @@ impl Shared {
             message_usage: None::<Map<String, Value>>,
             usage: Usage::default(),
             used_subagents: false,
+            over: false,
             settle_generation: 0,
             settle_when_idle: false,
             compaction_cancelled: false,
@@ -373,6 +376,10 @@ impl Shared {
             reported_model: None,
             adopted_wake: false,
             rejected: None,
+            input: Box::new(input.clone()),
+            has_model_prompt: false,
+            steers: Vec::new(),
+            last_steer: None,
         })
     }
 
@@ -422,6 +429,7 @@ impl Shared {
         };
         sent.map_err(|error| self.rpc_failed(error))?;
         if let Some(turn) = state.thread.as_mut().and_then(|it| it.turn.as_mut()) {
+            turn.steers.push(input.message.clone());
             turn.settle_generation += 1;
         }
         Ok(())
@@ -629,6 +637,7 @@ impl Shared {
             state.barrier = None;
             state.out = None;
             state.open_tools.clear();
+            state.subagents = Default::default();
             self.drop_wake(&mut state);
         }
         self.drained.notify_waiters();

@@ -66,6 +66,7 @@ impl Writer {
         let clock = ManualClock::at(NOW);
         let settings = serde_json::from_value(json!({ "textGenerators": generators }))?;
         let around = Around {
+            told: Default::default(),
             clock: clock.clone(),
             settings: Arc::new(settings),
             shells: Arc::default(),
