@@ -20,7 +20,8 @@ process. talia runs the files in a `node` child process (Node 22.18 or newer on 
 in one sentence, and it is looked for again every 15 seconds. For a review before a merge:
 
 - `src/exec.rs` and the script it starts, `host/host.mjs`: runs and writes code.
-- `src/hooks.rs`: a route without sign-in; the URL's token is the key.
+- `src/hooks.rs`: a route without sign-in; the URL's token is the key. It also takes a scheduled task's hook
+  and hands it to `talia-schedules` (`TaskHooks`), which checks the token there.
 - `src/runs.rs`: deletes a run's waits, preview, pool places and journal when it ends.
 
 ## What works
@@ -28,6 +29,9 @@ in one sentence, and it is looked for again every 15 seconds. For a review befor
 - The switch, the folder (watched; `TALIA_WORKFLOWS` names another folder or one file),
   `workflows.subscribe`, `.counts`, `.get`, `.about`, `.getDefinition`, `.saveDefinition`,
   `.deleteDefinition`, `.resume`, `.cancel`.
+- The MCP tool `t3_workflow` (`src/agent.rs`, the kernel's `WorkflowRuns`): runs with filters and
+  paging, start, resume, cancel, hooks with their secret paths, and the key-value store (its table
+  is read and written; a definition's `store` is still not built).
 - `POST /api/hooks/wf-<workflow>.<name>/<token>`: upstream's ids, answers, delivery keys,
   60 runs a minute, 1 MiB.
 - Runs: `step` (retries) and `step.try`, `title`, `tags`, `subject` (a URL), `stop`, `skip`,
@@ -61,15 +65,15 @@ Agent steps have no events of their own: they are ordinary threads and turns.
 ## Missing
 
 - Left for later (decided 2026-12-22): triggers, waits and signals; and `workflow start` with
-  the session it would make, so only a webhook starts a run.
+  the session it would make, so only a webhook or `t3_workflow` starts a run.
 - `workflows.answer` is registered and only refuses: no run can ask yet.
 - In a definition: `sleep`, `wait`, `signal`, `signalAll`, `ask`, `agent`, `invoke`, `start`,
   `cancel`, `runs`, `withdraw`, `within`, `concurrency`, `store`; subjects other than a URL;
   the Issue and PullRequest payload schemas. Each fails with "not built".
 - Triggers `every`, `daily`, `issues.opened`, `pullRequests.opened`.
-- The `t3_workflow` tool and the `workflow` CLI.
+- The `workflow` CLI.
 - No 403 for upstream's managed policy `webhookTasks`: talia has no managed policy.
-- For the rest: `talia-schedules` (next times; its webhooks will share `/api/hooks/…`),
+- For the rest: `talia-schedules` (next times),
   `ServerLaunches` and `CommandIntake` for an agent step's thread, `run.output.submit`.
 
 ## Compared with upstream

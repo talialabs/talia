@@ -1,0 +1,194 @@
+//! The panel's socket: who may watch and drive a tab, what a viewer gets, and
+//! what its input does on the page.
+
+use serde_json::{Value, json};
+
+use crate::support::{Server, installed_browser, processes_under, site};
+
+fn controller(said: &Value) -> Option<&str> {
+    (said["type"] == "control")
+        .then(|| said["controller"].as_str())
+        .flatten()
+}
+
+fn title(tab: &Value) -> &str {
+    tab["navStatus"]["title"].as_str().unwrap_or_default()
+}
+
+async fn click(viewer: &mut crate::support::Viewer, x: u32, y: u32) -> anyhow::Result<()> {
+    for action in ["down", "up"] {
+        viewer
+            .send(json!({
+                "type": "mouse", "action": action, "x": x, "y": y,
+                "button": "left", "buttons": u32::from(action == "down"),
+                "clickCount": 1, "modifiers": 0,
+            }))
+            .await?;
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_socket_needs_a_session_that_may_read() -> anyhow::Result<()> {
+    let server = Server::start(None).await?;
+    let tab = server.open_tab("localhost:1").await?;
+    let refused = |ticket: &str| format!("threadId=t1&tabId={tab}&wsTicket={ticket}");
+    assert_eq!(server.connect(&refused("nobody")).await.err(), Some(401));
+    assert_eq!(server.connect(&refused("stranger")).await.err(), Some(403));
+    assert_eq!(
+        server.connect("threadId=t1&wsTicket=operator").await.err(),
+        Some(404)
+    );
+    server.stop().await
+}
+
+#[tokio::test]
+async fn a_tab_that_is_not_there_is_a_close_code() -> anyhow::Result<()> {
+    let server = Server::start(None).await?;
+    let mut viewer = server.watch("tab_9", "operator").await?;
+    assert_eq!(viewer.until_closed().await?, (4404, "tab closed".into()));
+    server.stop().await
+}
+
+#[tokio::test]
+async fn without_a_browser_the_viewer_is_told_why() -> anyhow::Result<()> {
+    let server = Server::start(None).await?;
+    let tab = server.open_tab("localhost:1").await?;
+    let mut viewer = server.watch(&tab, "operator").await?;
+    let said = viewer
+        .until_said(|said| said["type"] == "unavailable")
+        .await?;
+    let message = said["message"].as_str().unwrap_or_default();
+    assert!(message.contains("not installed"), "{message}");
+    assert_eq!(viewer.until_closed().await?.0, 4500);
+    server.stop().await
+}
+
+#[tokio::test]
+async fn a_viewer_sees_the_page_and_drives_it() -> anyhow::Result<()> {
+    let Some(browser) = installed_browser() else {
+        eprintln!("skipped: no headless browser in Playwright's cache");
+        return Ok(());
+    };
+    let site = site().await?;
+    let server = Server::start(Some(&browser)).await?;
+    let tab = server.open_tab(&site).await?;
+    let loaded = server
+        .until(|tab| tab["navStatus"]["_tag"] == "Success" && title(tab) == "first")
+        .await?;
+    assert_eq!(loaded["headless"], true);
+    assert_eq!(loaded["canGoBack"], false);
+
+    let mut viewer = server.watch(&tab, "operator").await?;
+    viewer
+        .until_said(|said| controller(said) == Some("you"))
+        .await?;
+    viewer.until_said(|said| said["type"] == "viewport").await?;
+    viewer.until_pictures(1).await?;
+    assert_eq!(viewer.said[0], json!({ "type": "frameCapSupported" }));
+
+    click(&mut viewer, 100, 50).await?;
+    server.until(|tab| title(tab) == "clicked").await?;
+    viewer.until_pictures(2).await?;
+
+    click(&mut viewer, 100, 140).await?;
+    viewer
+        .send(json!({ "type": "probe", "x": 100, "y": 140 }))
+        .await?;
+    let probed = viewer.until_said(|said| said["type"] == "probe").await?;
+    assert_eq!(probed["editable"], true);
+    for (key, code) in [("h", "KeyH"), ("i", "KeyI")] {
+        for action in ["down", "up"] {
+            let text = (action == "down").then_some(key);
+            viewer
+                .send(json!({
+                    "type": "key", "action": action, "key": key, "code": code,
+                    "text": text, "modifiers": 0,
+                }))
+                .await?;
+        }
+    }
+    viewer
+        .send(json!({ "type": "text", "text": " there" }))
+        .await?;
+    server.until(|tab| title(tab) == "typed hi there").await?;
+
+    let second = format!("{site}second");
+    viewer
+        .send(json!({ "type": "navigate", "url": second }))
+        .await?;
+    let moved = server
+        .until(|tab| title(tab) == "second" && tab["navStatus"]["_tag"] == "Success")
+        .await?;
+    assert_eq!(moved["canGoBack"], true);
+    viewer
+        .send(json!({ "type": "history", "delta": -1 }))
+        .await?;
+    server
+        .until(|tab| title(tab) == "first" && tab["canGoForward"] == true)
+        .await?;
+
+    // Nothing but web addresses, whatever the viewer asks for.
+    viewer
+        .send(json!({ "type": "navigate", "url": "file:///etc/passwd" }))
+        .await?;
+    viewer
+        .send(json!({ "type": "navigate", "url": second }))
+        .await?;
+    server.until(|tab| title(tab) == "second").await?;
+
+    server
+        .call("preview.close", json!({ "threadId": "t1", "tabId": tab }))
+        .await
+        .map_err(|error| anyhow::anyhow!("{error:?}"))?;
+    assert_eq!(viewer.until_closed().await?.0, 4404);
+    let home = server.home.path().to_owned();
+    server.stop().await?;
+    assert_eq!(processes_under(&home), Vec::<u32>::new());
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_viewer_that_may_only_read_changes_nothing() -> anyhow::Result<()> {
+    let Some(browser) = installed_browser() else {
+        eprintln!("skipped: no headless browser in Playwright's cache");
+        return Ok(());
+    };
+    let site = site().await?;
+    let server = Server::start(Some(&browser)).await?;
+    let tab = server.open_tab(&site).await?;
+    server.until(|tab| title(tab) == "first").await?;
+
+    let mut reader = server.watch(&tab, "reader").await?;
+    let control = reader.until_said(|said| said["type"] == "control").await?;
+    assert_eq!(control["canOperate"], false);
+    assert_eq!(control["controller"], "unclaimed");
+    reader.until_pictures(1).await?;
+    reader.send(json!({ "type": "takeControl" })).await?;
+    click(&mut reader, 100, 50).await?;
+    reader
+        .send(json!({ "type": "navigate", "url": format!("{site}second") }))
+        .await?;
+
+    // The one who may operate finds the page untouched and takes it.
+    let mut operator = server.watch(&tab, "operator").await?;
+    operator
+        .until_said(|said| controller(said) == Some("you"))
+        .await?;
+    reader
+        .until_said(|said| controller(said) == Some("another-viewer"))
+        .await?;
+    assert_eq!(title(&server.tab().await?), "first");
+
+    // A session that is revoked loses its socket.
+    let open = server
+        .open
+        .lock()
+        .map(|open| open.clone())
+        .unwrap_or_default();
+    open.iter()
+        .for_each(tokio_util::sync::CancellationToken::cancel);
+    assert_eq!(operator.until_closed().await?.0, 1000);
+    assert_eq!(reader.until_closed().await?.0, 1000);
+    server.stop().await
+}

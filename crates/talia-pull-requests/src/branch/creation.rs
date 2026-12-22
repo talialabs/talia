@@ -309,6 +309,31 @@ impl PullRequestCreation for BranchLookup {
         title: &str,
         body: &str,
     ) -> Result<(), ForgeFailure> {
+        self.open(cwd, head, base, title, body, false).await
+    }
+
+    async fn create_draft_pull_request(
+        &self,
+        cwd: &str,
+        head: &PublishedHead,
+        base: &str,
+        title: &str,
+        body: &str,
+    ) -> Result<(), ForgeFailure> {
+        self.open(cwd, head, base, title, body, true).await
+    }
+}
+
+impl BranchLookup {
+    async fn open(
+        &self,
+        cwd: &str,
+        head: &PublishedHead,
+        base: &str,
+        title: &str,
+        body: &str,
+        draft: bool,
+    ) -> Result<(), ForgeFailure> {
         const OPERATION: &str = "createChangeRequest";
         let selector = match &head.owner {
             Some(owner) if head.cross_repository && !head.head_branch.is_empty() => {
@@ -318,7 +343,7 @@ impl PullRequestCreation for BranchLookup {
         };
         let repo = Repo::new(&self.git, cwd, &self.environment, &self.ids);
         if self.on_gitlab(cwd, &repo, None).await {
-            let done = self.glab.create(cwd, head, base, title, body).await;
+            let done = self.glab.create(cwd, head, base, title, body, draft).await;
             return done.map_err(|error| of_gitlab(OPERATION, Some(&selector), error));
         }
         let (_, locator) = self
@@ -329,14 +354,18 @@ impl PullRequestCreation for BranchLookup {
         let context = Context::new(&locator.host, "createPullRequest")
             .repository(&name)
             .interactive(true);
-        let request = RestRequest::new(Method::POST, format!("repos/{name}/pulls")).body(json!({
+        let mut fields = json!({
             "base": base,
             "head": selector,
             "title": title,
             "body": body,
             // As `gh` does; the API's default is not documented.
             "maintainer_can_modify": true,
-        }));
+        });
+        if draft {
+            fields["draft"] = true.into();
+        }
+        let request = RestRequest::new(Method::POST, format!("repos/{name}/pulls")).body(fields);
         self.github
             .rest(&context, request)
             .await

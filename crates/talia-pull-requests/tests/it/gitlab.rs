@@ -152,6 +152,17 @@ async fn a_merge_request_is_opened_and_then_found() -> anyhow::Result<()> {
     }
     // The token is `gitlab.com`'s, and so is the checkout.
     assert!(calls.contains(&"token=not-a-real-token".to_owned()));
+
+    // GitLab reads a draft off the title.
+    lookup
+        .create_draft_pull_request(&cwd, &head, "trunk", "Say more", "")
+        .await
+        .unwrap();
+    let posted = self::calls(&checkout);
+    let drafted = posted
+        .iter()
+        .any(|call| call.contains("title=Draft: Say more "));
+    assert!(drafted, "{posted:#?}");
     Ok(())
 }
 

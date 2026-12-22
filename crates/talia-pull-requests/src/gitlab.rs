@@ -465,6 +465,7 @@ impl Glab {
         base: &str,
         title: &str,
         body: &str,
+        draft: bool,
     ) -> Result<(), GlabError> {
         let mut project = ":fullpath".to_owned();
         let mut target = None;
@@ -482,7 +483,15 @@ impl Glab {
         let path = format!("projects/{project}/merge_requests");
         let source_branch = format!("source_branch={}", head.head_branch);
         let target_branch = format!("target_branch={base}");
-        let title = format!("title={title}");
+        // The endpoint has no draft attribute: GitLab reads the mark off the title.
+        let start = title.trim_start().to_lowercase();
+        let marked = ["[draft]", "(draft)", "draft:"]
+            .iter()
+            .any(|mark| start.starts_with(mark));
+        let title = match draft && !marked {
+            true => format!("title=Draft: {title}"),
+            false => format!("title={title}"),
+        };
         let mut args = vec![
             "api",
             "--method",

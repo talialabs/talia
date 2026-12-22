@@ -6,19 +6,10 @@
 //! A feature that registers one of these methods replaces the answer here
 //! without any change to this crate. Streams not listed stay open and silent.
 
-use std::sync::Arc;
-
-use async_trait::async_trait;
 use axum::http::{Method, StatusCode, header};
 use serde_json::{Value, json};
 use talia_app::{Answer, Feature, Items, Placeholder, Registry, RpcError, Want};
-use talia_kernel::{
-    EffectError, EffectHandler, OrchestrationRegistry as _, PendingEffect, SettingsReader,
-};
-use tokio_util::sync::CancellationToken;
-
-/// Stands where upstream has the id of a running manager.
-const NO_EPOCH: &str = "00000000-0000-0000-0000-000000000000";
+use talia_kernel::SettingsReader;
 
 const TRACES: &str = "/api/observability/v1/traces";
 
@@ -27,10 +18,6 @@ fn values() -> Vec<(&'static str, Value)> {
     let mut values = vec![
         ("server.refreshProviders", json!({ "providers": [] })),
         ("preview.reportProfiles", Value::Null),
-        (
-            "preview.list",
-            json!({ "sessions": [], "serverEpoch": NO_EPOCH, "revision": 0 }),
-        ),
         (
             "orchestration.getArchivedShellSnapshot",
             json!({ "schemaVersion": 2, "snapshotSequence": 0, "projects": [], "threads": [] }),
@@ -126,16 +113,6 @@ fn no_history_import() -> RpcError {
     )
 }
 
-/// `server.searchAcpRegistry`, which "Add provider" asks as it opens. The app
-/// shows the message where the agents of the registry would be.
-fn no_registry() -> RpcError {
-    RpcError::Fail(json!({
-        "_tag": "AcpRegistryOperationError",
-        "reason": "registry_unavailable",
-        "message": "The ACP Registry is not built into this server yet.",
-    }))
-}
-
 /// The web app posts its traces whether or not anything collects them.
 async fn drop_traces() -> impl axum::response::IntoResponse {
     (
@@ -150,22 +127,6 @@ async fn drop_traces() -> impl axum::response::IntoResponse {
     )
 }
 
-/// `preview.cleanup` closes the browser previews of a deleted thread. There are
-/// none here, so there is nothing to close.
-struct NoPreviews;
-
-#[async_trait]
-impl EffectHandler for NoPreviews {
-    async fn execute(
-        &self,
-        _effect: &PendingEffect,
-        _will_retry: bool,
-        _cancelled: CancellationToken,
-    ) -> Result<(), EffectError> {
-        Ok(())
-    }
-}
-
 pub struct PlaceholdersFeature;
 
 impl Feature for PlaceholdersFeature {
@@ -174,7 +135,6 @@ impl Feature for PlaceholdersFeature {
     }
 
     fn register(&self, app: &mut Registry) {
-        app.effect("preview.cleanup", Arc::new(NoPreviews));
         for (method, value) in values() {
             app.placeholder(method, Placeholder::Value(value));
         }
@@ -187,7 +147,6 @@ impl Feature for PlaceholdersFeature {
             "provider.install.subscribe",
             per_instance(move |instance| installation(&settings, instance)),
         );
-        app.placeholder("server.searchAcpRegistry", refuse(no_registry));
         app.placeholder("agentSessions.import", refuse(no_history_import));
         app.http(Method::POST, TRACES, axum::routing::post(drop_traces));
     }

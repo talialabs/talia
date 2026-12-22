@@ -312,6 +312,25 @@ impl Turn {
         self.publish(emit, kind, segment);
     }
 
+    /// Puts a whole message in the place of what its id has said (`replaceText`).
+    pub fn replace_text(&mut self, emit: &mut Emit<'_>, kind: Kind, text: &str, message_id: &str) {
+        for other in KINDS {
+            if other != kind {
+                self.close_text(emit, other);
+            }
+        }
+        let current = self.texts.streams[kind as usize].current.as_ref();
+        if current.and_then(|segment| segment.source.as_deref()) != Some(message_id) {
+            self.close_text(emit, kind);
+        }
+        let mut segment = match self.texts.streams[kind as usize].current.take() {
+            Some(segment) => segment,
+            None => self.open_segment(emit.now, kind, Some(message_id)),
+        };
+        text.clone_into(&mut segment.text);
+        self.publish(emit, kind, segment);
+    }
+
     fn publish(&mut self, emit: &mut Emit<'_>, kind: Kind, mut segment: Segment) {
         if !segment.emitted {
             self.write_segment(emit, kind, &mut segment, false);

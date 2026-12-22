@@ -86,6 +86,7 @@ struct Services {
     sign_in: Arc<SignIn>,
     listing: Listing,
     live: Arc<Live>,
+    settings: Arc<dyn SettingsReader>,
 }
 
 /// Made at its first use: features get their services only after all have
@@ -94,18 +95,43 @@ struct Services {
 struct Shared(Arc<LazyLock<Services, Box<dyn FnOnce() -> Services + Send>>>);
 
 impl Shared {
-    /// A write on a pull request.
-    async fn act(&self, method: &str, input: Value) -> Result<Value, RpcError> {
-        let done = self.0.listing.act(method, &input).await;
-        // A refusal means readers hold what is no longer so.
+    /// The setting `removeAgentCreditsOnMerge` of the project `input` names.
+    fn removes_agent_credits(&self, input: &Value) -> bool {
+        let settings = self.0.settings.current();
+        let own = input["projectId"].as_str().and_then(|wanted| {
+            let mut overrides = settings.project_settings_overrides.iter();
+            let (_, own) = overrides.find(|(id, _)| id.as_str() == wanted)?;
+            own.remove_agent_credits_on_merge
+        });
+        own.unwrap_or(settings.remove_agent_credits_on_merge)
+    }
+
+    /// Readers hold what is no longer so of the pull request `input` names.
+    async fn changed(&self, input: &Value, reason: &'static str) {
         let reference = serde_json::from_value::<PullRequestRef>(input.clone()).ok();
         self.0.summaries.invalidate(reference.as_ref());
         self.0.listing.invalidate();
         let scope = match reference {
-            Some(_) => Some(self.0.listing.scope_of_reference(&input).await),
+            Some(_) => Some(self.0.listing.scope_of_reference(input).await),
             None => None,
         };
-        self.refresh(scope, "mutation");
+        self.refresh(scope, reason);
+    }
+
+    /// A write on a pull request.
+    async fn act(&self, method: &str, mut input: Value) -> Result<Value, RpcError> {
+        if method == "runAction"
+            && matches!(
+                input["action"].as_str(),
+                Some("merge" | "enable-auto-merge")
+            )
+        {
+            // The server's to decide, whatever a client sent.
+            input["removeAgentCreditsOnMerge"] = self.removes_agent_credits(&input).into();
+        }
+        let done = self.0.listing.act(method, &input).await;
+        // A refusal means readers hold what is no longer so.
+        self.changed(&input, "mutation").await;
         let root = done.map_err(RpcError::Fail)?;
         self.0.branches.forget(&root);
         if method == "runAction" && input["action"] == "merge" {
@@ -356,6 +382,7 @@ impl Needs {
             sign_in,
             listing,
             live,
+            settings: Arc::clone(self.settings.get()),
         }
     }
 }
@@ -455,6 +482,20 @@ impl PullRequestCreation for Shared {
             .create_pull_request(cwd, head, base, title, body)
             .await
     }
+
+    async fn create_draft_pull_request(
+        &self,
+        cwd: &str,
+        head: &PublishedHead,
+        base: &str,
+        title: &str,
+        body: &str,
+    ) -> Result<(), ForgeFailure> {
+        let branches = &self.0.branches;
+        branches
+            .create_draft_pull_request(cwd, head, base, title, body)
+            .await
+    }
 }
 
 #[async_trait]
@@ -530,6 +571,23 @@ impl PullRequestActions for Shared {
             "artifacts" => listing.artifacts(&input).await,
             "threadComments" => listing.thread_comments(&input).await,
             "reviewerCandidates" => listing.choices(method, &input).await,
+            "checkLogs" => {
+                let detail = listing.detail(&input).await?;
+                let checks = detail["checks"].as_array().map(Vec::as_slice);
+                listing.check_logs(&input, checks.unwrap_or_default()).await
+            }
+            "rerunChecks" => {
+                // A failed job read a while ago may have run again since.
+                listing.invalidate();
+                let detail = listing.detail(&input).await?;
+                let checks = detail["checks"].as_array().map(Vec::as_slice);
+                let done = listing
+                    .rerun_checks(&input, checks.unwrap_or_default())
+                    .await;
+                // A failure can follow a run that already started again.
+                self.changed(&input, "checks-rerun").await;
+                done
+            }
             "summary" => {
                 let reference: PullRequestRef = serde_json::from_value(input)
                     .map_err(|error| operation_failed(method, &error.to_string()))?;

@@ -11,11 +11,13 @@ mod html;
 mod pending;
 mod projects;
 mod pull_requests;
+mod review_position;
 mod routed;
 mod schedules;
 mod secret;
 mod tasks;
 mod threads;
+mod workflows;
 mod worktrees;
 
 use std::sync::Arc;
@@ -23,8 +25,8 @@ use std::sync::Arc;
 use serde_json::{Map, Value, json};
 use talia_app::{Feature, Registry};
 use talia_kernel::{
-    DelegatedTasks, Dispatcher, LinkedEnvironments, Reads, Sessions, SettingsReader,
-    ThreadWorktrees,
+    DelegatedTasks, Dispatcher, EventSink, LinkedEnvironments, Reads, Sessions, SettingsReader,
+    ThreadWorktrees, WorkflowRuns, WorktreeRestore,
 };
 use talia_shell::ProjectShells;
 use tokio::sync::OnceCell;
@@ -36,7 +38,7 @@ use self::tasks::{Task, TaskTool};
 use self::worktrees::{Worktree, WorktreeTool};
 use crate::catalogue::DEFINITIONS;
 use crate::secrets::Secrets;
-use crate::tool::{ToolCall, ToolError, ToolOutput, add_tool};
+use crate::tool::{ToolCall, ToolError, ToolOutput, add_open_tool, add_tool};
 
 /// The tools that act on this server's threads. Those of a service nobody
 /// brought are not offered.
@@ -54,6 +56,8 @@ impl Feature for AgentToolsFeature {
             options: app.needs(),
             reads: app.wants::<dyn Reads>(),
             dispatcher: app.wants::<dyn Dispatcher>(),
+            sink: app.wants::<dyn EventSink>(),
+            restore: app.wants::<dyn WorktreeRestore>(),
             settings: app.wants::<dyn SettingsReader>(),
             projects: app.wants::<dyn ProjectShells>(),
             linked: app.wants::<dyn LinkedEnvironments>(),
@@ -127,6 +131,13 @@ impl Feature for AgentToolsFeature {
             secrets: app.wants::<Secrets>(),
         };
         add_tool(app, "request_secret", request_secret);
+
+        let workflow = workflows::Workflows {
+            services: Arc::clone(&services),
+            runs: app.wants::<dyn WorkflowRuns>(),
+        };
+        // It checks every caller itself.
+        add_open_tool(app, "t3_workflow", workflow);
 
         add_tool(app, "html_render", html::Render(Arc::clone(&services)));
         add_tool(app, "html_preview", html::Preview(Arc::clone(&services)));

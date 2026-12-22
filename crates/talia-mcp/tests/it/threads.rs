@@ -2,7 +2,7 @@
 //! (`tests/upstream/TaliaMcpThreads.test.ts`), with the real log and engine.
 
 use std::fs;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
@@ -20,7 +20,8 @@ use talia_contracts::OrchestrationProjectShell;
 use talia_fold::Fold;
 use talia_kernel::{
     AgentLaunch, AgentLaunchError, Cause, EventSink, PolicyResolver, ProviderSnapshot,
-    ProviderSnapshots, ServerLaunch, ServerLaunches, Write,
+    ProviderSnapshots, ServerLaunch, ServerLaunches, WorkflowFilter, WorkflowRefusal, WorkflowRuns,
+    WorktreeRestore, Write, cause,
 };
 use talia_log::LogFeature;
 use talia_model::{Event, ModelSelection, ProviderInstanceId, Thread, ThreadId};
@@ -149,6 +150,98 @@ impl ServerLaunches for Launches {
     }
 }
 
+/// Answers as the recorder's `Workflows` did, and keeps what it was asked
+/// beside the launches, as the recorder does.
+struct Workflows {
+    held: Value,
+    asked: Arc<Launches>,
+}
+
+impl Workflows {
+    /// None in a recording without workflows.
+    fn list(&self, what: &str) -> Vec<Value> {
+        self.held[what].as_array().cloned().unwrap_or_default()
+    }
+
+    fn ask(&self, what: Value) {
+        self.asked.0.lock().unwrap().push(what);
+    }
+}
+
+#[async_trait]
+impl WorkflowRuns for Workflows {
+    async fn runs(&self, filter: WorkflowFilter) -> Result<Vec<Value>, WorkflowRefusal> {
+        let mut asked = serde_json::Map::new();
+        for (key, value) in [
+            ("status", json!(filter.status)),
+            ("tag", json!(filter.tag)),
+            ("subject", json!(filter.subject)),
+            ("before", json!(filter.before)),
+            ("limit", json!(filter.limit)),
+        ] {
+            if !value.is_null() {
+                asked.insert(key.to_owned(), value);
+            }
+        }
+        self.ask(json!(["list", asked]));
+        let limit = filter.limit.map_or(usize::MAX, |limit| limit as usize);
+        let runs = self.list("runs").into_iter();
+        Ok(runs.take(limit).collect())
+    }
+
+    async fn run(&self, run_id: &str) -> Result<Value, WorkflowRefusal> {
+        self.ask(json!(["get", run_id]));
+        if run_id == "wf:none" {
+            let problem = format!("Workflow run {run_id} was not found.");
+            return Err(WorkflowRefusal::Refused(problem));
+        }
+        let mut detail = self.held["detail"].clone();
+        detail["run"]["runId"] = json!(run_id);
+        detail["run"]["title"] = json!(format!("Nightly {run_id}"));
+        Ok(detail)
+    }
+
+    async fn questions(&self) -> Result<Vec<Value>, WorkflowRefusal> {
+        self.ask(json!(["questions"]));
+        Ok(self.list("questions"))
+    }
+
+    async fn hooks(&self) -> Result<Vec<Value>, WorkflowRefusal> {
+        self.ask(json!(["hooks"]));
+        Ok(self.list("hooks"))
+    }
+
+    async fn start(&self, name: &str, input: Value, key: &str) -> Result<String, WorkflowRefusal> {
+        self.ask(json!(["start", name, input, key]));
+        match name {
+            "nobody" => Err(WorkflowRefusal::Refused(
+                "Nothing is called nobody.".to_owned(),
+            )),
+            _ => Ok("wf:started".to_owned()),
+        }
+    }
+
+    async fn resume(&self, run_id: &str) -> Result<(), WorkflowRefusal> {
+        self.ask(json!(["resume", run_id]));
+        Ok(())
+    }
+
+    async fn cancel(&self, run_id: &str, reason: Option<String>) -> Result<(), WorkflowRefusal> {
+        self.ask(json!(["cancel", run_id, reason]));
+        Ok(())
+    }
+
+    async fn stored(&self, prefix: &str) -> Result<Vec<Value>, WorkflowRefusal> {
+        self.ask(json!(["stored", prefix]));
+        Ok(vec![json!({ "key": format!("{prefix}a"), "value": 1 })])
+    }
+
+    async fn store(&self, key: &str, value: Option<Value>) -> Result<(), WorkflowRefusal> {
+        self.ask(json!(["store", key, value]));
+        Ok(())
+    }
+}
+
 /// The id a launch with a request id gets.
 fn launch_id(namespace: &str, key: &str) -> String {
     let pair = talia_json::stringify(&json!([namespace, key]));
@@ -181,10 +274,13 @@ impl SessionCheck for NoClients {
 }
 
 struct Stack {
+    /// What a recording's workflows hold.
+    workflows: Value,
     store: Arc<Store>,
     providers: Arc<Providers>,
     launches: Arc<Launches>,
     links: Arc<Links>,
+    workspaces: Arc<Workspaces>,
     sink: Mutex<Option<Need<dyn EventSink>>>,
 }
 
@@ -197,6 +293,7 @@ impl Feature for Stack {
         app.provides::<dyn ProjectShells>(Arc::new(Projects));
         app.provides::<dyn PolicyResolver>(Arc::new(Folders));
         app.provides::<dyn LinkSessions>(self.links.clone());
+        app.provides::<dyn WorktreeRestore>(self.workspaces.clone());
         LogFeature.register(app);
         ReadsFeature.register(app);
         Fold.register(app);
@@ -207,6 +304,10 @@ impl Feature for Stack {
         talia_cmd_fork::CmdFork.register(app);
         app.provides::<dyn ProviderSnapshots>(Arc::clone(&self.providers) as _);
         app.provides::<dyn ServerLaunches>(Arc::clone(&self.launches) as _);
+        app.provides::<dyn WorkflowRuns>(Arc::new(Workflows {
+            held: self.workflows.clone(),
+            asked: Arc::clone(&self.launches),
+        }));
         CmdDelegation.register(app);
         talia_cmd_control::CmdControl.register(app);
         talia_search::SearchFeature.register(app);
@@ -248,6 +349,8 @@ pub async fn stage(name: &str, settings: Value) -> Stage {
         providers: Arc::new(Providers(providers)),
         launches: Arc::default(),
         links: Arc::default(),
+        workflows: recorded["workflows"].clone(),
+        workspaces: Arc::default(),
         store: Arc::new(store.await.unwrap()),
         sink: Mutex::default(),
     };
@@ -301,7 +404,39 @@ async fn passing_time<T>(world: &World, asked: impl Future<Output = T>) -> T {
     tokio::join!(asked, time).0
 }
 
+/// The workspaces of the threads. All are there until `gone` is set.
+#[derive(Default)]
+pub struct Workspaces {
+    pub gone: AtomicBool,
+    pub asked: AtomicUsize,
+}
+
+#[async_trait]
+impl WorktreeRestore for Workspaces {
+    async fn removed(&self, _thread: &Thread) -> Option<String> {
+        None
+    }
+
+    async fn restore(&self, _thread: &Thread) -> Result<(), Cause> {
+        self.asked.fetch_add(1, Ordering::SeqCst);
+        match self.gone.load(Ordering::SeqCst) {
+            true => Err(cause(
+                "Could not recreate the worktree for branch 'b' at /w.",
+            )),
+            false => Ok(()),
+        }
+    }
+
+    async fn set_up(&self, _thread: &Thread) -> Result<bool, Cause> {
+        Ok(false)
+    }
+}
+
 impl Stage {
+    pub fn workspaces(&self) -> &Workspaces {
+        &self.stack.workspaces
+    }
+
     pub fn links(&self) -> &Links {
         &self.stack.links
     }
@@ -328,7 +463,12 @@ async fn replay(name: &str, settings: Value) -> Replay {
         // Threads made one after another are listed in that order.
         world.clock.advance(Duration::from_secs(1)).await;
         let params = json!({ "name": call["tool"], "arguments": call["arguments"] });
-        let asked = world.ask(&session, "tools/call", params);
+        // A recording of a client outside a thread names its token.
+        let authorization = match recorded["client"].as_str() {
+            Some(client) => format!("Bearer {client}"),
+            None => session.authorization.reveal().to_owned(),
+        };
+        let asked = world.ask_as(&authorization, "tools/call", params);
         let answer = passing_time(&world, asked).await;
         // The caller's part of the ids is its own on each side.
         let key = call["arguments"]["clientRequestId"].as_str();
@@ -402,6 +542,13 @@ async fn the_queue_tool_answers_as_upstreams_does() {
 }
 
 #[tokio::test]
+async fn the_workflow_tool_answers_as_upstreams_does() {
+    for name in ["tools", "auto", "read-only", "linked", "linked-narrow"] {
+        replay(&format!("wire/workflow-{name}.json"), json!({})).await;
+    }
+}
+
+#[tokio::test]
 async fn results_under_a_schema_are_upstreams() {
     for name in ["tools", "owed", "forgotten", "not-asked"] {
         replay(&format!("wire/output-{name}.json"), json!({})).await;
@@ -456,6 +603,45 @@ async fn lists_reads_sends_waits_and_launches_are_upstreams() {
         world.clock.advance(Duration::from_secs(1)).await;
         tokio::task::yield_now().await;
     }
+}
+
+#[tokio::test]
+async fn a_send_to_a_thread_whose_workspace_cannot_come_back_is_refused() {
+    let stage = stage("wire/thread-tools.json", json!({})).await;
+    let (session, _lease) = stage.world.sign_in("t-running").await;
+    let send = async |message: &str, key: &str| {
+        let arguments = json!({ "threadId": "t-idle", "message": message, "clientRequestId": key });
+        let params = json!({ "name": "t3_thread_send", "arguments": arguments });
+        let asked = stage.world.ask(&session, "tools/call", params);
+        stage.passing_time(asked).await["result"].clone()
+    };
+    let workspaces = stage.workspaces();
+
+    workspaces.gone.store(true, Ordering::SeqCst);
+    let refused = send("Go.", "gone").await;
+    assert_eq!(refused["isError"], json!(true), "{refused}");
+    let said = refused["content"][0]["text"].as_str().unwrap();
+    assert!(said.contains("thread_not_sendable"), "{said}");
+    assert!(
+        said.contains(
+            "Couldn't recreate the missing workspace of thread t-idle, so the message was not sent. Could not recreate the worktree for branch"
+        ),
+        "{said}"
+    );
+
+    // Nothing was stored under the refused send: the same key starts the turn.
+    workspaces.gone.store(false, Ordering::SeqCst);
+    let sent = send("Go.", "gone").await;
+    let said = sent["content"][0]["text"].as_str().unwrap();
+    assert!(said.contains(r#""delivery":"started""#), "{said}");
+
+    // A replay keeps its answer, and compacting needs no workspace.
+    workspaces.gone.store(true, Ordering::SeqCst);
+    let again = send("Go.", "gone").await;
+    assert_eq!(again["isError"], json!(false), "{again}");
+    let asked = workspaces.asked.load(Ordering::SeqCst);
+    send("/compact", "compact").await;
+    assert_eq!(workspaces.asked.load(Ordering::SeqCst), asked);
 }
 
 /// Leaves out what each side makes up: the ids of new groups and the times of
