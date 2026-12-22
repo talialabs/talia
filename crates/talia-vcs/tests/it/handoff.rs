@@ -1,0 +1,220 @@
+//! A thread moved into a new worktree, against upstream's answers for the same
+//! scripted repositories (`tests/upstream/handoff.sh`): what is said, what is
+//! committed, and what is left in the folders afterwards.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+
+use anyhow::Result;
+use async_trait::async_trait;
+use serde_json::{Value, json};
+use talia_git::{Env, GitDriver, GitSettings, WorktreeSettings};
+use talia_kernel::WorktreeHandoff;
+use talia_model::{ProjectId, ThreadId};
+use talia_prims::UuidSource;
+use talia_vcs::{HandoffHost, HandoffProject, HandoffThread, Setup, handoff};
+
+#[derive(Debug, Default)]
+struct Counter(AtomicU64);
+
+impl UuidSource for Counter {
+    fn v4(&self) -> String {
+        format!("test-{}", self.0.fetch_add(1, Ordering::Relaxed))
+    }
+
+    fn v7(&self) -> String {
+        self.v4()
+    }
+}
+
+/// The recorder's stand-ins.
+struct Stubs {
+    root: PathBuf,
+    case: Value,
+    reads: AtomicUsize,
+    command: Mutex<Value>,
+}
+
+impl Stubs {
+    fn full_access(&self) -> bool {
+        self.case["runtimeMode"].is_null()
+    }
+}
+
+#[async_trait]
+impl HandoffHost for Stubs {
+    async fn thread(&self, _: &ThreadId) -> Result<Option<HandoffThread>, String> {
+        let mut change = self.case["thread"].clone();
+        if self.reads.fetch_add(1, Ordering::Relaxed) > 0 && !self.case["meanwhile"].is_null() {
+            change = self.case["meanwhile"].clone();
+        }
+        Ok(Some(HandoffThread {
+            project_id: talia_kernel::testing::id("project:handoff"),
+            worktree_path: change["worktreePath"].as_str().map(str::to_owned),
+            branch: None,
+            archived: change["archived"] == true,
+        }))
+    }
+
+    async fn project(&self, _: &ProjectId) -> Result<Option<HandoffProject>, String> {
+        Ok(Some(HandoffProject {
+            workspace_root: self.root.join("project").to_string_lossy().into_owned(),
+            several_repositories: false,
+        }))
+    }
+
+    async fn start_from_origin(&self, _: &ProjectId) -> bool {
+        false
+    }
+
+    async fn worktree_settings(&self, _: &str) -> WorktreeSettings {
+        WorktreeSettings {
+            default_directory: self.root.join("t3/worktrees"),
+            directory: String::new(),
+            home: self.root.join("home"),
+            submodules: None,
+            refresh_index_before_returning: false,
+        }
+    }
+
+    async fn may_run_project_commands(&self, _: &ThreadId) -> bool {
+        self.full_access()
+    }
+
+    async fn bind(
+        &self,
+        command: Value,
+        _message_id: &str,
+    ) -> Result<Option<&'static str>, String> {
+        let follows = !command["continuation"].is_null();
+        *self.command.lock().expect("the lock") = command;
+        match self.case["refuses"].as_str() {
+            Some(reason) => Err(reason.to_owned()),
+            None => Ok(follows.then_some("queued")),
+        }
+    }
+
+    async fn set_up(&self, _: &ThreadId, _: &ProjectId, _: &str) -> Setup {
+        Setup::NoScript
+    }
+
+    fn refresh(&self, _: &str) {}
+}
+
+fn environment(home: &Path) -> Env {
+    let mut env = Env::new();
+    let config = home.join(".gitconfig");
+    let path = std::env::var("PATH").unwrap_or_else(|_| "/usr/bin:/bin".into());
+    for (key, value) in [
+        ("PATH", path.as_str()),
+        ("HOME", &home.to_string_lossy()),
+        ("GIT_CONFIG_GLOBAL", &config.to_string_lossy()),
+        ("GIT_CONFIG_NOSYSTEM", "1"),
+        ("GIT_AUTHOR_DATE", "2026-01-01T00:00:00Z"),
+        ("GIT_COMMITTER_DATE", "2026-01-01T00:00:00Z"),
+        ("LANG", "C.UTF-8"),
+        ("TZ", "UTC"),
+    ] {
+        env.insert(key.into(), value.into());
+    }
+    env
+}
+
+fn shell(lines: &[&Value], folder: &Path, env: &Env) -> Result<String> {
+    let lines: Vec<&str> = lines
+        .iter()
+        .filter_map(|lines| lines.as_array())
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    let ran = Command::new("sh")
+        .args(["-c", &lines.join("\n")])
+        .current_dir(folder)
+        .env_clear()
+        .envs(env)
+        .output()?;
+    Ok(String::from_utf8_lossy(&ran.stdout).into_owned())
+}
+
+/// The temporary folder and the part of a worktree's name that comes from it.
+fn normal(value: &Value, root: &str) -> Value {
+    let hashed = regex::Regex::new("wanted-[0-9a-f]{16}").expect("a pattern");
+    let text = value.to_string().replace(root, "{root}");
+    let text = hashed.replace_all(&text, "wanted-{hash}");
+    serde_json::from_str(&text).expect("JSON")
+}
+
+async fn run(all: &Value, case: &Value) -> Result<(Value, String)> {
+    let directory = tempfile::tempdir()?;
+    let root = directory.path().canonicalize()?;
+    let (home, project) = (root.join("home"), root.join("project"));
+    std::fs::create_dir(&home)?;
+    std::fs::create_dir(&project)?;
+    let identity =
+        "[user]\n\tname = Parity\n\temail = parity@localhost\n[init]\n\tdefaultBranch = main\n";
+    std::fs::write(home.join(".gitconfig"), identity)?;
+    let env = environment(&home);
+    let setup = [&json!(["set -e"]), &all["prelude"], &case["setup"]];
+    shell(&setup, &project, &env)?;
+
+    let git = GitDriver::new(GitSettings::new(env.clone()), Arc::new(Counter::default()));
+    let host = Stubs {
+        root: root.clone(),
+        case: case.clone(),
+        reads: AtomicUsize::new(0),
+        command: Mutex::new(Value::Null),
+    };
+    let input = &case["input"];
+    let text = |key: &str| input[key].as_str().map(str::to_owned);
+    let part = |kind: &str, operation: &str| {
+        format!("{kind}:mcp:session%3A1:{operation}:00000000-0000-4000-8000-000000000000")
+    };
+    let request = WorktreeHandoff {
+        thread_id: talia_kernel::testing::id("thread:handoff"),
+        command_id: part("command", "worktree-handoff"),
+        message_id: part("message", "worktree-continuation"),
+        branch: text("branch").unwrap_or_default(),
+        base_ref: text("baseRef"),
+        start_from_origin: input["startFromOrigin"].as_bool(),
+        run_setup_script: true,
+        continuation_prompt: text("continuationPrompt"),
+        resume_run_id: case["run"].as_str().map(talia_kernel::testing::id),
+    };
+    let answer = match handoff(&host, &git, &request).await {
+        Ok(value) => json!({ "ok": value }),
+        Err(error) => json!({ "error": { "code": error.code, "message": error.message } }),
+    };
+    let after = shell(&[&all["snapshot"]], &project, &env)?;
+    let command = host.command.into_inner().expect("the lock");
+    let root = root.to_string_lossy().into_owned();
+    let found = json!({ "answer": answer, "command": command, "after": after });
+    Ok((normal(&found, &root), root))
+}
+
+#[tokio::test]
+async fn a_handoff_answers_and_leaves_what_upstream_does() -> Result<()> {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/upstream");
+    let read = |name: &str| -> Result<Value> {
+        Ok(serde_json::from_slice(&std::fs::read(folder.join(name))?)?)
+    };
+    let all = read("handoff.json")?;
+    let expected = read("handoff.expected.json")?;
+    let mut wrong = Vec::new();
+    for case in all["cases"].as_array().expect("cases") {
+        let name = case["name"].as_str().expect("a name");
+        let (found, root) = run(&all, case).await?;
+        let theirs = normal(&expected[name], &root);
+        for part in ["answer", "command", "after"] {
+            if found[part] != theirs[part] {
+                wrong.push(format!(
+                    "{name}, {part}:\n  ours     {}\n  upstream {}",
+                    found[part], theirs[part]
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}

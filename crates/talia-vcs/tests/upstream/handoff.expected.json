@@ -1,0 +1,413 @@
+{
+ "clean": {
+  "answer": {
+   "ok": {
+    "worktreePath": "{root}/t3/worktrees/project/wanted-c5531b586d6b97be",
+    "branch": "wanted",
+    "baseRef": "main",
+    "startedFromOrigin": false,
+    "setupScript": {
+     "status": "no-script"
+    },
+    "continuation": {
+     "status": "scheduled",
+     "delivery": "queued"
+    },
+    "note": "Handoff recorded. Changing the workspace ends this provider turn. The follow-up runs in the worktree and picks up the conversation. The worktree stays after the thread is deleted."
+   }
+  },
+  "command": {
+   "type": "thread.metadata.update",
+   "commandId": "command:mcp:session%3A1:worktree-handoff:00000000-0000-4000-8000-000000000000",
+   "threadId": "thread:handoff",
+   "branch": "wanted",
+   "worktreePath": "{root}/t3/worktrees/project/wanted-c5531b586d6b97be",
+   "expectedWorktreePath": null,
+   "continuation": {
+    "messageId": "message:mcp:session%3A1:worktree-continuation:00000000-0000-4000-8000-000000000000",
+    "resumeRunId": "run:1"
+   }
+  },
+  "after": "## status\n## files\nc7059bb19433cc3cabaa6236c83d56668a843dd2  ./a.txt\n## branches\nmain 7af0896f877490f798340d4cc8b5588cbb7341ac\nwanted 7af0896f877490f798340d4cc8b5588cbb7341ac\n## worktrees\nworktree {root}/project\nHEAD 7af0896f877490f798340d4cc8b5588cbb7341ac\nbranch refs/heads/main\n\nworktree {root}/t3/worktrees/project/wanted-c5531b586d6b97be\nHEAD 7af0896f877490f798340d4cc8b5588cbb7341ac\nbranch refs/heads/wanted\n\n## made\n../t3/worktrees/project/wanted-c5531b586d6b97be\n.git\na.txt\n7af0896f877490f798340d4cc8b5588cbb7341ac\n"
+ },
+ "no run to resume": {
+  "answer": {
+   "ok": {
+    "worktreePath": "{root}/t3/worktrees/project/wanted-feb08b47af20c5bc",
+    "branch": "wanted",
+    "baseRef": "main",
+    "startedFromOrigin": false,
+    "setupScript": {
+     "status": "no-script"
+    },
+    "continuation": {
+     "status": "skipped"
+    },
+    "note": "Handoff recorded. The next message runs in the worktree. The worktree stays after the thread is deleted."
+   }
+  },
+  "command": {
+   "type": "thread.metadata.update",
+   "commandId": "command:mcp:session%3A1:worktree-handoff:00000000-0000-4000-8000-000000000000",
+   "threadId": "thread:handoff",
+   "branch": "wanted",
+   "worktreePath": "{root}/t3/worktrees/project/wanted-feb08b47af20c5bc",
+   "expectedWorktreePath": null
+  },
+  "after": "## status\n## files\nc7059bb19433cc3cabaa6236c83d56668a843dd2  ./a.txt\n## branches\nmain 7af0896f877490f798340d4cc8b5588cbb7341ac\nwanted 7af0896f877490f798340d4cc8b5588cbb7341ac\n## worktrees\nworktree {root}/project\nHEAD 7af0896f877490f798340d4cc8b5588cbb7341ac\nbranch refs/heads/main\n\nworktree {root}/t3/worktrees/project/wanted-feb08b47af20c5bc\nHEAD 7af0896f877490f798340d4cc8b5588cbb7341ac\nbranch refs/heads/wanted\n\n## made\n../t3/worktrees/project/wanted-feb08b47af20c5bc\n.git\na.txt\n7af0896f877490f798340d4cc8b5588cbb7341ac\n"
+ },
+ "with a prompt": {
+  "answer": {
+   "ok": {
+    "worktreePath": "{root}/t3/worktrees/project/wanted-7d7a85f418a30915",
+    "branch": "wanted",
+    "baseRef": "main",
+    "startedFromOrigin": false,
+    "setupScript": {
+     "status": "no-script"
+    },
+    "continuation": {
+     "status": "scheduled",
+     "delivery": "queued"
+    },
+    "note": "Handoff recorded. Changing the workspace ends this provider turn. The follow-up runs in the worktree and picks up the conversation. The worktree stays after the thread is deleted."
+   }
+  },
+  "command": {
+   "type": "thread.metadata.update",
+   "commandId": "command:mcp:session%3A1:worktree-handoff:00000000-0000-4000-8000-000000000000",
+   "threadId": "thread:handoff",
+   "branch": "wanted",
+   "worktreePath": "{root}/t3/worktrees/project/wanted-7d7a85f418a30915",
+   "expectedWorktreePath": null,
+   "continuation": {
+    "messageId": "message:mcp:session%3A1:worktree-continuation:00000000-0000-4000-8000-000000000000",
+    "text": "Carry on."
+   }
+  },
+  "after": "## status\n## files\nc7059bb19433cc3cabaa6236c83d56668a843dd2  ./a.txt\n## branches\nmain 7af0896f877490f798340d4cc8b5588cbb7341ac\nwanted 7af0896f877490f798340d4cc8b5588cbb7341ac\n## worktrees\nworktree {root}/project\nHEAD 7af0896f877490f798340d4cc8b5588cbb7341ac\nbranch refs/heads/main\n\nworktree {root}/t3/worktrees/project/wanted-7d7a85f418a30915\nHEAD 7af0896f877490f798340d4cc8b5588cbb7341ac\nbranch refs/heads/wanted\n\n## made\n../t3/worktrees/project/wanted-7d7a85f418a30915\n.git\na.txt\n7af0896f877490f798340d4cc8b5588cbb7341ac\n"
+ },
+ "uncommitted work": {
+  "answer": {
+   "ok": {
+    "worktreePath": "{root}/t3/worktrees/project/wanted-9d4c5ade22f7df46",
+    "branch": "wanted",
+    "baseRef": "main",
+    "startedFromOrigin": false,
+    "setupScript": {
+     "status": "no-script"
+    },
+    "continuation": {
+     "status": "skipped"
+    },
+    "note": "Handoff recorded. The next message runs in the worktree. The worktree stays after the thread is deleted."
+   }
+  },
+  "command": {
+   "type": "thread.metadata.update",
+   "commandId": "command:mcp:session%3A1:worktree-handoff:00000000-0000-4000-8000-000000000000",
+   "threadId": "thread:handoff",
+   "branch": "wanted",
+   "worktreePath": "{root}/t3/worktrees/project/wanted-9d4c5ade22f7df46",
+   "expectedWorktreePath": null
+  },
+  "after": "## status\n M a.txt\nA  staged.txt\n?? untracked.txt\n## files\nc708d7ef841f7e1748436b8ef5670d0b2de1a227  ./a.txt\nbb9d9839e06f1d695ddaf22028485d249d1883e3  ./staged.txt\n389cc6b7ae5a659383eab5dfc253764eccf84732  ./untracked.txt\n## branches\nmain 7af0896f877490f798340d4cc8b5588cbb7341ac\nwanted 7af0896f877490f798340d4cc8b5588cbb7341ac\n## worktrees\nworktree {root}/project\nHEAD 7af0896f877490f798340d4cc8b5588cbb7341ac\nbranch refs/heads/main\n\nworktree {root}/t3/worktrees/project/wanted-9d4c5ade22f7df46\nHEAD 7af0896f877490f798340d4cc8b5588cbb7341ac\nbranch refs/heads/wanted\n\n## made\n../t3/worktrees/project/wanted-9d4c5ade22f7df46\n.git\na.txt\n7af0896f877490f798340d4cc8b5588cbb7341ac\n"
+ },
+ "unresolved conflict": {
+  "answer": {
+   "ok": {
+    "worktreePath": "{root}/t3/worktrees/project/wanted-b19ae8eb60eefb2b",
+    "branch": "wanted",
+    "baseRef": "main",
+    "startedFromOrigin": false,
+    "setupScript": {
+     "status": "no-script"
+    },
+    "continuation": {
+     "status": "skipped"
+    },
+    "note": "Handoff recorded. The next message runs in the worktree. The worktree stays after the thread is deleted."
+   }
+  },
+  "command": {
+   "type": "thread.metadata.update",
+   "commandId": "command:mcp:session%3A1:worktree-handoff:00000000-0000-4000-8000-000000000000",
+   "threadId": "thread:handoff",
+   "branch": "wanted",
+   "worktreePath": "{root}/t3/worktrees/project/wanted-b19ae8eb60eefb2b",
+   "expectedWorktreePath": null
+  },
+  "after": "## status\nUU a.txt\n## files\n54ff4d6f2dfbffd9217cd96cad32c561f98f3d2a  ./a.txt\n## branches\nmain ffd8dd91064eae2b92c980270576952689192dcc\nother d96642d5b4dc436a36cc5b7f38f8097cfa6aa119\nwanted ffd8dd91064eae2b92c980270576952689192dcc\n## worktrees\nworktree {root}/project\nHEAD ffd8dd91064eae2b92c980270576952689192dcc\nbranch refs/heads/main\n\nworktree {root}/t3/worktrees/project/wanted-b19ae8eb60eefb2b\nHEAD ffd8dd91064eae2b92c980270576952689192dcc\nbranch refs/heads/wanted\n\n## made\n../t3/worktrees/project/wanted-b19ae8eb60eefb2b\n.git\na.txt\nffd8dd91064eae2b92c980270576952689192dcc\n"
+ },
+ "branch exists": {
+  "answer": {
+   "error": {
+    "code": "invalid_request",
+    "message": "Branch 'wanted' already exists. Choose a different branch name, or delete the existing branch first."
+   }
+  },
+  "command": null,
+  "after": "## status\n## files\nc7059bb19433cc3cabaa6236c83d56668a843dd2  ./a.txt\n## branches\nmain 7af0896f877490f798340d4cc8b5588cbb7341ac\nwanted 7af0896f877490f798340d4cc8b5588cbb7341ac\n## worktrees\nworktree {root}/project\nHEAD 7af0896f877490f798340d4cc8b5588cbb7341ac\nbranch refs/heads/main\n\n## made\n"
+ },
+ "branch is checked out": {
+  "answer": {
+   "error": {
+    "code": "invalid_request",
+    "message": "Branch 'wanted' already exists and is checked out at '{root}/elsewhere'. Choose a different branch name, or delete the existing branch and its worktree first."
+   }
+  },
+  "command": null,
+  "after": "## status\n## files\nc7059bb19433cc3cabaa6236c83d56668a843dd2  ./a.txt\n## branches\nmain 7af0896f877490f798340d4cc8b5588cbb7341ac\nwanted 7af0896f877490f798340d4cc8b5588cbb7341ac\n## worktrees\nworktree {root}/project\nHEAD 7af0896f877490f798340d4cc8b5588cbb7341ac\nbranch refs/heads/main\n\nworktree {root}/elsewhere\nHEAD 7af0896f877490f798340d4cc8b5588cbb7341ac\nbranch refs/heads/wanted\n\n## made\n"
+ },
+ "detached head": {
+  "answer": {
+   "error": {
+    "code": "invalid_request",
+    "message": "Could not determine the current branch of the project workspace (detached HEAD?). Pass baseRef explicitly."
+   }
+  },
+  "command": null,
+  "after": "## status\n## files\nc7059bb19433cc3cabaa6236c83d56668a843dd2  ./a.txt\n## branches\nmain 7af0896f877490f798340d4cc8b5588cbb7341ac\n## worktrees\nworktree {root}/project\nHEAD 7af0896f877490f798340d4cc8b5588cbb7341ac\ndetached\n\n## made\n"
+ },
+ "detached head with a base": {
+  "answer": {
+   "ok": {
+    "worktreePath": "{root}/t3/worktrees/project/wanted-d630df9ca21757bc",
+    "branch": "wanted",
+    "baseRef": "main",
+    "startedFromOrigin": false,
+    "setupScript": {
+     "status": "no-script"
+    },
+    "continuation": {
+     "status": "skipped"
+    },
+    "note": "Handoff recorded. The next message runs in the worktree. The worktree stays after the thread is deleted."
+   }
+  },
+  "command": {
+   "type": "thread.metadata.update",
+   "commandId": "command:mcp:session%3A1:worktree-handoff:00000000-0000-4000-8000-000000000000",
+   "threadId": "thread:handoff",
+   "branch": "wanted",
+   "worktreePath": "{root}/t3/worktrees/project/wanted-d630df9ca21757bc",
+   "expectedWorktreePath": null
+  },
+  "after": "## status\n## files\nc7059bb19433cc3cabaa6236c83d56668a843dd2  ./a.txt\n## branches\nmain 7af0896f877490f798340d4cc8b5588cbb7341ac\nwanted 7af0896f877490f798340d4cc8b5588cbb7341ac\n## worktrees\nworktree {root}/project\nHEAD 7af0896f877490f798340d4cc8b5588cbb7341ac\ndetached\n\nworktree {root}/t3/worktrees/project/wanted-d630df9ca21757bc\nHEAD 7af0896f877490f798340d4cc8b5588cbb7341ac\nbranch refs/heads/wanted\n\n## made\n../t3/worktrees/project/wanted-d630df9ca21757bc\n.git\na.txt\n7af0896f877490f798340d4cc8b5588cbb7341ac\n"
+ },
+ "not a repository": {
+  "answer": {
+   "error": {
+    "code": "invalid_request",
+    "message": "Project workspace '{root}/project' is not a git repository."
+   }
+  },
+  "command": null,
+  "after": "## status\nfatal: not a git repository (or any of the parent directories): .git\n## files\nc7059bb19433cc3cabaa6236c83d56668a843dd2  ./a.txt\n## branches\nfatal: not a git repository (or any of the parent directories): .git\n## worktrees\nfatal: not a git repository (or any of the parent directories): .git\n## made\n"
+ },
+ "no such base": {
+  "answer": {
+   "error": {
+    "code": "operation_failed",
+    "message": "Unable to create the worktree: Git command failed in GitVcsDriver.createWorktree.createBranch ({root}/project): git branch failed (ref_not_found)"
+   }
+  },
+  "command": null,
+  "after": "## status\n## files\nc7059bb19433cc3cabaa6236c83d56668a843dd2  ./a.txt\n## branches\nmain 7af0896f877490f798340d4cc8b5588cbb7341ac\n## worktrees\nworktree {root}/project\nHEAD 7af0896f877490f798340d4cc8b5588cbb7341ac\nbranch refs/heads/main\n\n## made\n"
+ },
+ "bad branch name": {
+  "answer": {
+   "error": {
+    "code": "operation_failed",
+    "message": "Unable to create the worktree: Git command failed in GitVcsDriver.createWorktree.createBranch ({root}/project): git branch failed"
+   }
+  },
+  "command": null,
+  "after": "## status\n## files\nc7059bb19433cc3cabaa6236c83d56668a843dd2  ./a.txt\n## branches\nmain 7af0896f877490f798340d4cc8b5588cbb7341ac\n## worktrees\nworktree {root}/project\nHEAD 7af0896f877490f798340d4cc8b5588cbb7341ac\nbranch refs/heads/main\n\n## made\n"
+ },
+ "the folder is taken": {
+  "answer": {
+   "ok": {
+    "worktreePath": "{root}/t3/worktrees/project/wanted-b963fcf84e090659",
+    "branch": "wanted",
+    "baseRef": "main",
+    "startedFromOrigin": false,
+    "setupScript": {
+     "status": "no-script"
+    },
+    "continuation": {
+     "status": "skipped"
+    },
+    "note": "Handoff recorded. The next message runs in the worktree. The worktree stays after the thread is deleted."
+   }
+  },
+  "command": {
+   "type": "thread.metadata.update",
+   "commandId": "command:mcp:session%3A1:worktree-handoff:00000000-0000-4000-8000-000000000000",
+   "threadId": "thread:handoff",
+   "branch": "wanted",
+   "worktreePath": "{root}/t3/worktrees/project/wanted-b963fcf84e090659",
+   "expectedWorktreePath": null
+  },
+  "after": "## status\n M a.txt\n## files\nc708d7ef841f7e1748436b8ef5670d0b2de1a227  ./a.txt\n## branches\nmain 7af0896f877490f798340d4cc8b5588cbb7341ac\nwanted 7af0896f877490f798340d4cc8b5588cbb7341ac\n## worktrees\nworktree {root}/project\nHEAD 7af0896f877490f798340d4cc8b5588cbb7341ac\nbranch refs/heads/main\n\nworktree {root}/t3/worktrees/project/wanted-b963fcf84e090659\nHEAD 7af0896f877490f798340d4cc8b5588cbb7341ac\nbranch refs/heads/wanted\n\n## made\n../t3/worktrees/project/wanted\nfile\nfatal: not a git repository (or any of the parent directories): .git\nfatal: not a git repository (or any of the parent directories): .git\n../t3/worktrees/project/wanted-b963fcf84e090659\n.git\na.txt\n7af0896f877490f798340d4cc8b5588cbb7341ac\n"
+ },
+ "a checkout hook fails": {
+  "answer": {
+   "error": {
+    "code": "operation_failed",
+    "message": "Unable to create the worktree: Git command failed in GitVcsDriver.createWorktree ({root}/project): git worktree add failed"
+   }
+  },
+  "command": null,
+  "after": "## status\n M a.txt\n## files\nc708d7ef841f7e1748436b8ef5670d0b2de1a227  ./a.txt\n## branches\nmain 7af0896f877490f798340d4cc8b5588cbb7341ac\nwanted 7af0896f877490f798340d4cc8b5588cbb7341ac\n## worktrees\nworktree {root}/project\nHEAD 7af0896f877490f798340d4cc8b5588cbb7341ac\nbranch refs/heads/main\n\nworktree {root}/t3/worktrees/project/wanted-25b5657670407712\nHEAD 7af0896f877490f798340d4cc8b5588cbb7341ac\nbranch refs/heads/wanted\n\n## made\n../t3/worktrees/project/wanted-25b5657670407712\n.git\na.txt\n7af0896f877490f798340d4cc8b5588cbb7341ac\n"
+ },
+ "hooks are off below full access": {
+  "answer": {
+   "ok": {
+    "worktreePath": "{root}/t3/worktrees/project/wanted-f794ba7339d06953",
+    "branch": "wanted",
+    "baseRef": "main",
+    "startedFromOrigin": false,
+    "setupScript": {
+     "status": "skipped"
+    },
+    "continuation": {
+     "status": "skipped"
+    },
+    "note": "Handoff recorded. The next message runs in the worktree. The worktree stays after the thread is deleted. Project setup scripts do not run for a handoff from a thread below Full access."
+   }
+  },
+  "command": {
+   "type": "thread.metadata.update",
+   "commandId": "command:mcp:session%3A1:worktree-handoff:00000000-0000-4000-8000-000000000000",
+   "threadId": "thread:handoff",
+   "branch": "wanted",
+   "worktreePath": "{root}/t3/worktrees/project/wanted-f794ba7339d06953",
+   "expectedWorktreePath": null
+  },
+  "after": "## status\n## files\nc7059bb19433cc3cabaa6236c83d56668a843dd2  ./a.txt\n## branches\nmain 7af0896f877490f798340d4cc8b5588cbb7341ac\nwanted 7af0896f877490f798340d4cc8b5588cbb7341ac\n## worktrees\nworktree {root}/project\nHEAD 7af0896f877490f798340d4cc8b5588cbb7341ac\nbranch refs/heads/main\n\nworktree {root}/t3/worktrees/project/wanted-f794ba7339d06953\nHEAD 7af0896f877490f798340d4cc8b5588cbb7341ac\nbranch refs/heads/wanted\n\n## made\n../t3/worktrees/project/wanted-f794ba7339d06953\n.git\na.txt\n7af0896f877490f798340d4cc8b5588cbb7341ac\n"
+ },
+ "the move is refused": {
+  "answer": {
+   "error": {
+    "code": "operation_failed",
+    "message": "Unable to re-point the thread at the worktree: Another run took over the thread during the worktree handoff."
+   }
+  },
+  "command": {
+   "type": "thread.metadata.update",
+   "commandId": "command:mcp:session%3A1:worktree-handoff:00000000-0000-4000-8000-000000000000",
+   "threadId": "thread:handoff",
+   "branch": "wanted",
+   "worktreePath": "{root}/t3/worktrees/project/wanted-8da340946dbce85b",
+   "expectedWorktreePath": null,
+   "continuation": {
+    "messageId": "message:mcp:session%3A1:worktree-continuation:00000000-0000-4000-8000-000000000000",
+    "resumeRunId": "run:1"
+   }
+  },
+  "after": "## status\n M a.txt\n?? untracked.txt\n## files\nc708d7ef841f7e1748436b8ef5670d0b2de1a227  ./a.txt\n389cc6b7ae5a659383eab5dfc253764eccf84732  ./untracked.txt\n## branches\nmain 7af0896f877490f798340d4cc8b5588cbb7341ac\n## worktrees\nworktree {root}/project\nHEAD 7af0896f877490f798340d4cc8b5588cbb7341ac\nbranch refs/heads/main\n\n## made\n"
+ },
+ "archived meanwhile": {
+  "answer": {
+   "error": {
+    "code": "invalid_request",
+    "message": "Thread 'thread:handoff' was archived while the worktree was being created; the handoff was rolled back."
+   }
+  },
+  "command": null,
+  "after": "## status\n M a.txt\n## files\nc708d7ef841f7e1748436b8ef5670d0b2de1a227  ./a.txt\n## branches\nmain 7af0896f877490f798340d4cc8b5588cbb7341ac\n## worktrees\nworktree {root}/project\nHEAD 7af0896f877490f798340d4cc8b5588cbb7341ac\nbranch refs/heads/main\n\n## made\n"
+ },
+ "moved meanwhile": {
+  "answer": {
+   "error": {
+    "code": "already_in_worktree",
+    "message": "Thread 'thread:handoff' is already attached to worktree '/elsewhere'."
+   }
+  },
+  "command": null,
+  "after": "## status\n## files\nc7059bb19433cc3cabaa6236c83d56668a843dd2  ./a.txt\n## branches\nmain 7af0896f877490f798340d4cc8b5588cbb7341ac\n## worktrees\nworktree {root}/project\nHEAD 7af0896f877490f798340d4cc8b5588cbb7341ac\nbranch refs/heads/main\n\n## made\n"
+ },
+ "already in a worktree": {
+  "answer": {
+   "error": {
+    "code": "already_in_worktree",
+    "message": "Thread 'thread:handoff' is already attached to worktree '/elsewhere'."
+   }
+  },
+  "command": null,
+  "after": "## status\n## files\nc7059bb19433cc3cabaa6236c83d56668a843dd2  ./a.txt\n## branches\nmain 7af0896f877490f798340d4cc8b5588cbb7341ac\n## worktrees\nworktree {root}/project\nHEAD 7af0896f877490f798340d4cc8b5588cbb7341ac\nbranch refs/heads/main\n\n## made\n"
+ },
+ "archived": {
+  "answer": {
+   "error": {
+    "code": "invalid_request",
+    "message": "Thread 'thread:handoff' is archived and cannot be handed off to a worktree."
+   }
+  },
+  "command": null,
+  "after": "## status\n## files\nc7059bb19433cc3cabaa6236c83d56668a843dd2  ./a.txt\n## branches\nmain 7af0896f877490f798340d4cc8b5588cbb7341ac\n## worktrees\nworktree {root}/project\nHEAD 7af0896f877490f798340d4cc8b5588cbb7341ac\nbranch refs/heads/main\n\n## made\n"
+ },
+ "from origin": {
+  "answer": {
+   "ok": {
+    "worktreePath": "{root}/t3/worktrees/project/wanted-6110d6cac57d4f24",
+    "branch": "wanted",
+    "baseRef": "main",
+    "startedFromOrigin": true,
+    "setupScript": {
+     "status": "no-script"
+    },
+    "continuation": {
+     "status": "skipped"
+    },
+    "note": "Handoff recorded. The next message runs in the worktree. The worktree stays after the thread is deleted."
+   }
+  },
+  "command": {
+   "type": "thread.metadata.update",
+   "commandId": "command:mcp:session%3A1:worktree-handoff:00000000-0000-4000-8000-000000000000",
+   "threadId": "thread:handoff",
+   "branch": "wanted",
+   "worktreePath": "{root}/t3/worktrees/project/wanted-6110d6cac57d4f24",
+   "expectedWorktreePath": null
+  },
+  "after": "## status\n## files\nc708d7ef841f7e1748436b8ef5670d0b2de1a227  ./a.txt\n## branches\nmain 0b3b82795bd1aad1ceeaa2188aee75665b5cfa59\nwanted 7af0896f877490f798340d4cc8b5588cbb7341ac\n## worktrees\nworktree {root}/project\nHEAD 0b3b82795bd1aad1ceeaa2188aee75665b5cfa59\nbranch refs/heads/main\n\nworktree {root}/t3/worktrees/project/wanted-6110d6cac57d4f24\nHEAD 7af0896f877490f798340d4cc8b5588cbb7341ac\nbranch refs/heads/wanted\n\n## made\n../t3/worktrees/project/wanted-6110d6cac57d4f24\n.git\na.txt\n7af0896f877490f798340d4cc8b5588cbb7341ac\n"
+ },
+ "from origin without one": {
+  "answer": {
+   "ok": {
+    "worktreePath": "{root}/t3/worktrees/project/wanted-da52d50678a6684a",
+    "branch": "wanted",
+    "baseRef": "main",
+    "startedFromOrigin": false,
+    "setupScript": {
+     "status": "no-script"
+    },
+    "continuation": {
+     "status": "skipped"
+    },
+    "note": "Handoff recorded. The next message runs in the worktree. The worktree stays after the thread is deleted."
+   }
+  },
+  "command": {
+   "type": "thread.metadata.update",
+   "commandId": "command:mcp:session%3A1:worktree-handoff:00000000-0000-4000-8000-000000000000",
+   "threadId": "thread:handoff",
+   "branch": "wanted",
+   "worktreePath": "{root}/t3/worktrees/project/wanted-da52d50678a6684a",
+   "expectedWorktreePath": null
+  },
+  "after": "## status\n## files\nc7059bb19433cc3cabaa6236c83d56668a843dd2  ./a.txt\n## branches\nmain 7af0896f877490f798340d4cc8b5588cbb7341ac\nwanted 7af0896f877490f798340d4cc8b5588cbb7341ac\n## worktrees\nworktree {root}/project\nHEAD 7af0896f877490f798340d4cc8b5588cbb7341ac\nbranch refs/heads/main\n\nworktree {root}/t3/worktrees/project/wanted-da52d50678a6684a\nHEAD 7af0896f877490f798340d4cc8b5588cbb7341ac\nbranch refs/heads/wanted\n\n## made\n../t3/worktrees/project/wanted-da52d50678a6684a\n.git\na.txt\n7af0896f877490f798340d4cc8b5588cbb7341ac\n"
+ },
+ "the remote is gone": {
+  "answer": {
+   "error": {
+    "code": "operation_failed",
+    "message": "Unable to fetch the remote base of 'main': Git command failed in GitVcsDriver.fetchRemote ({root}/project): Git could not access the remote repository. Check the remote URL and repository permissions on the server."
+   }
+  },
+  "command": null,
+  "after": "## status\n M a.txt\n## files\nc708d7ef841f7e1748436b8ef5670d0b2de1a227  ./a.txt\n## branches\nmain 7af0896f877490f798340d4cc8b5588cbb7341ac\n## worktrees\nworktree {root}/project\nHEAD 7af0896f877490f798340d4cc8b5588cbb7341ac\nbranch refs/heads/main\n\n## made\n"
+ }
+}

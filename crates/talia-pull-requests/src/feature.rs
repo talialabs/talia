@@ -8,13 +8,19 @@ use std::sync::{Arc, LazyLock};
 use async_trait::async_trait;
 use axum::http::Method;
 use futures_util::stream::BoxStream;
+use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use talia_app::{
     EnvironmentCapabilities, Feature, Need, Registry, RpcError, RpcRequest, ServerOptions, Want,
 };
 use talia_auth::SessionCheck;
-use talia_contracts_rpc::{PullRequestInvalidateInput, PullRequestRef};
+use talia_contracts_rpc::{
+    PullRequestCommentUpdateInput, PullRequestInvalidateInput, PullRequestLabelChangeInput,
+    PullRequestReactionInput, PullRequestRef, PullRequestReviewerCandidatesInput,
+    PullRequestReviewerRequestInput, PullRequestSetFilesViewedInput, PullRequestThreadReplyInput,
+    PullRequestThreadResolutionInput,
+};
 use talia_git::{GitDriver, GitSettings};
 use talia_shell::ProjectShells;
 
@@ -50,7 +56,7 @@ struct Services {
 struct Shared(Arc<LazyLock<Services, Box<dyn FnOnce() -> Services + Send>>>);
 
 impl Shared {
-    /// `runAction`, `comment`, `submitReview` or `update`.
+    /// A write on a pull request.
     async fn act(&self, method: &str, input: Value) -> Result<Value, RpcError> {
         let done = self.0.listing.act(method, &input).await;
         // A refusal means readers hold what is no longer so.
@@ -332,6 +338,14 @@ fn register_methods(app: &mut Registry, services: &Shared) {
         }
     });
     let shared = services.clone();
+    app.unary("pullRequests.listStats", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let counted = shared.0.listing.list_stats(&request.payload).await;
+            counted.map_err(RpcError::Fail)
+        }
+    });
+    let shared = services.clone();
     app.unary("pullRequests.detail", move |request: RpcRequest| {
         let shared = shared.clone();
         async move {
@@ -349,6 +363,8 @@ fn register_methods(app: &mut Registry, services: &Shared) {
             },
         );
     }
+    register_talk(app, services);
+    register_viewed(app, services);
     let shared = services.clone();
     app.unary("pullRequests.activity", move |request: RpcRequest| {
         let shared = shared.clone();
@@ -388,6 +404,76 @@ fn register_methods(app: &mut Registry, services: &Shared) {
             Ok(Value::Null)
         }
     });
+}
+
+/// The payload as upstream's schema reads it, strings trimmed.
+fn read_as<T: DeserializeOwned + Serialize>(payload: Value) -> Result<Value, RpcError> {
+    let input: T = decode(payload)?;
+    serde_json::to_value(input).map_err(|error| RpcError::Die(error.to_string()))
+}
+
+fn register_write<T>(app: &mut Registry, services: &Shared, method: &'static str)
+where
+    T: DeserializeOwned + Serialize + 'static,
+{
+    let shared = services.clone();
+    app.unary(
+        &format!("pullRequests.{method}"),
+        move |request: RpcRequest| {
+            let shared = shared.clone();
+            async move { shared.act(method, read_as::<T>(request.payload)?).await }
+        },
+    );
+}
+
+fn register_choices<T>(app: &mut Registry, services: &Shared, method: &'static str)
+where
+    T: DeserializeOwned + Serialize + 'static,
+{
+    let shared = services.clone();
+    app.unary(
+        &format!("pullRequests.{method}"),
+        move |request: RpcRequest| {
+            let shared = shared.clone();
+            async move {
+                let input = read_as::<T>(request.payload)?;
+                let found = shared.0.listing.choices(method, &input).await;
+                found.map_err(RpcError::Fail)
+            }
+        },
+    );
+}
+
+fn register_viewed(app: &mut Registry, services: &Shared) {
+    let shared = services.clone();
+    app.unary("pullRequests.filesViewed", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let input = read_as::<PullRequestRef>(request.payload)?;
+            let seen = shared.0.listing.files_viewed(&input).await;
+            seen.map_err(RpcError::Fail)
+        }
+    });
+    let shared = services.clone();
+    app.unary("pullRequests.setFilesViewed", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let input = read_as::<PullRequestSetFilesViewedInput>(request.payload)?;
+            let done = shared.0.listing.set_files_viewed(&input).await;
+            done.map(|()| Value::Null).map_err(RpcError::Fail)
+        }
+    });
+}
+
+fn register_talk(app: &mut Registry, services: &Shared) {
+    register_write::<PullRequestThreadReplyInput>(app, services, "replyToThread");
+    register_write::<PullRequestThreadResolutionInput>(app, services, "setThreadResolution");
+    register_write::<PullRequestReactionInput>(app, services, "setReaction");
+    register_write::<PullRequestCommentUpdateInput>(app, services, "updateComment");
+    register_write::<PullRequestLabelChangeInput>(app, services, "setLabels");
+    register_write::<PullRequestReviewerRequestInput>(app, services, "requestReviewers");
+    register_choices::<PullRequestRef>(app, services, "labelCandidates");
+    register_choices::<PullRequestReviewerCandidatesInput>(app, services, "reviewerCandidates");
 }
 
 impl Feature for PullRequestsFeature {

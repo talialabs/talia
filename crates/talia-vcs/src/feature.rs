@@ -8,9 +8,9 @@ use async_trait::async_trait;
 use talia_app::{EnvironmentCapabilities, Feature, Need, Registry, ServerOptions, Want};
 use talia_git::{GitDriver, GitSettings};
 use talia_kernel::{
-    BranchPullRequests, Cause, Env, ImportedWork, ManagedCeiling, Reads, ScriptTerminals,
-    SettingsReader, SettleScripts, VcsStatusRefresh, WorkspaceHolds, WorktreeLaunches,
-    WorktreeRestore,
+    BranchPullRequests, Cause, Dispatcher, Env, ImportedWork, ManagedCeiling, Reads,
+    ScriptTerminals, SettingsReader, SettleScripts, ThreadWorktrees, VcsStatusRefresh,
+    WorkspaceHolds, WorktreeLaunches, WorktreeRestore,
 };
 use talia_store::Store;
 
@@ -21,6 +21,7 @@ use crate::restore::Restores;
 use crate::rpc;
 use crate::settings::ServerPolicy;
 use crate::setup::Setups;
+use crate::tools::Worktrees;
 use crate::workflow::Workflow;
 
 /// What the methods work with, once per server.
@@ -169,6 +170,8 @@ impl Feature for VcsFeature {
         app.provides::<dyn WorktreeRestore>(Arc::new(services.clone()));
         app.provides::<dyn GitActionHost>(Arc::new(services.clone()));
         app.provides::<dyn SettleScripts>(Arc::new(services.clone()));
+        let worktrees = Worktrees::new(services.clone(), app.wants::<dyn Dispatcher>());
+        app.provides::<dyn ThreadWorktrees>(Arc::new(worktrees));
         rpc::register(app, &services);
     }
 }
