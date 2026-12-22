@@ -15,6 +15,7 @@ use talia_contracts_rpc::{
     ProjectMutationProjectUpdate,
 };
 use talia_kernel::{Cause, Dispatcher, Env, KeyedLocks, ProjectSettings, ProjectSettingsChange};
+use talia_prims::DateTimeUtc;
 use talia_store::{Store, rusqlite};
 use tokio::sync::{Mutex, watch};
 
@@ -23,7 +24,7 @@ use crate::identity::Identities;
 use crate::log::{self, NewEvent, NewReceipt, Receipt};
 use crate::plan::{self, Command, PlanError, Planned, Rejection, State};
 use crate::rows::{self, ProjectRow, RowError};
-use crate::{folders, paths};
+use crate::{folders, history, paths};
 
 /// The folders relative paths and `~` are read against.
 #[derive(Clone, Debug)]
@@ -105,6 +106,8 @@ pub struct Projects {
     pub(crate) committed: watch::Sender<i64>,
     /// The repository each project folder belongs to.
     pub(crate) identities: Arc<Identities>,
+    /// What the server was started with.
+    variables: Arc<BTreeMap<OsString, OsString>>,
 }
 
 pub struct Parts {
@@ -127,6 +130,7 @@ fn now(env: Need<Env>) -> Box<dyn Fn() -> i64 + Send + Sync> {
 impl Projects {
     pub fn new(parts: Parts) -> Arc<Self> {
         Arc::new(Self {
+            variables: Arc::new(parts.processes.clone()),
             identities: Identities::new(now(parts.env.clone()), parts.processes),
             store: parts.store,
             env: parts.env,
@@ -143,6 +147,18 @@ impl Projects {
 
     pub(crate) fn store(&self) -> &Store {
         self.store.get()
+    }
+
+    /// Where the user's earlier sessions are looked for, and the time.
+    pub(crate) fn places(&self) -> (history::Places, String) {
+        let now = self.env.get().clock.now_millis();
+        let places = history::Places {
+            home: self.home.clone(),
+            base_dir: self.folders.get().base_dir.clone(),
+            env: Arc::clone(&self.variables),
+        };
+        let now = DateTimeUtc::from_millis(now).map_or_else(String::new, DateTimeUtc::format_iso);
+        (places, now)
     }
 
     fn dirs(&self) -> Folders {
