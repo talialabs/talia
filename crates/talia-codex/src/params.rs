@@ -298,7 +298,7 @@ fn option<'a>(selection: &'a ModelSelection, id: &str) -> Option<&'a Chosen> {
         .map(|option| &option.value)
 }
 
-fn text_option<'a>(selection: &'a ModelSelection, id: &str) -> Option<&'a str> {
+pub fn text_option<'a>(selection: &'a ModelSelection, id: &str) -> Option<&'a str> {
     match option(selection, id)? {
         Chosen::TrimmedNonEmptyString(text) => Some(js::trim(text)).filter(|text| !text.is_empty()),
         Chosen::Bool(_) => None,

@@ -1150,6 +1150,29 @@ async function codexQuestions(walk) {
   await shoot("codex-question-answered");
 }
 
+/** The context of a thread of Codex is made shorter, with the command its list offers. */
+async function codexCompact(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  addCodex(sandbox);
+  await walk.restart();
+  await page.reload();
+  await settle();
+  await newThread(walk);
+  await pickCodex(walk);
+  await send(page, "PARITY hello");
+  await said(page, "Parity says hello.").waitFor({ timeout: 30_000 });
+  await settle();
+  await composer(page).click();
+  await composer(page).pressSequentially("/comp");
+  await page.getByRole("option", { name: /compact/ }).first().waitFor();
+  await shoot("codex-commands");
+  await empty(page);
+  await send(page, "/compact");
+  await said(page, "Context compacted").waitFor();
+  await settle();
+  await shoot("codex-compacted");
+}
+
 /** A second Claude account beside the default one: the same program, another config folder. */
 async function addAccount(walk) {
   const { page, sandbox, settle } = walk;
@@ -2985,6 +3008,7 @@ const STEPS = [
   { name: "a thread of Codex", run: codex, needs: ["add a project"] },
   { name: "undo and a fork in Codex", run: codexUndo, needs: ["add a project"] },
   { name: "questions in Codex", run: codexQuestions, needs: ["add a project"] },
+  { name: "a shorter context in Codex", run: codexCompact, needs: ["add a project"] },
   { name: "another login for Codex", run: codexLogin, needs: ["add a project"] },
   { name: "a folder opened in an editor", run: openInEditor, needs: ["add a project"] },
   // Late: it leaves the app in a project of its own.

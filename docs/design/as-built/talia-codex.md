@@ -133,24 +133,44 @@ any other lasting yes is Codex's to keep. A completed agent message with
 `delivery: "async"` and questions is a card whose answer is sent as a message.
 Proof: parity scenario `43-codex-forms`, walk step "questions in Codex".
 
+## The provider list, short texts and `/compact`
+
+- `status.rs` checks an instance: account, limits, models, skills, and what the
+  user's Codex configuration sets as defaults (service tier, Daybreak).
+  `routes.rs` decides whether the login's quota is what gets spent: with another
+  endpoint configured, no limits are read. After a ChatGPT login the models are
+  listed again once the app-server has renewed `models_cache.json`.
+- `catalog.rs` holds what upstream ships about Codex versions and models
+  (`data/catalog.json`): the rating of the installed version, which models are
+  old, which need a newer Codex.
+- The limits alone and the skills of one folder each start an app-server for the
+  one question; upstream keeps one warm for 30 seconds.
+- `text.rs` writes titles, branch names and commit messages with one run of
+  `codex exec`, with every MCP server, plugin and hook of the user off.
+- `/compact` is `thread/compact/start`; Codex makes a turn of its own for it.
+
+Proof: parity scenario `44-codex-provider`, walk step "a shorter context in
+Codex".
+
 ## What is missing
 
-- Subagents and collaboration items, goals, `/compact`, `/feedback`; the list of
-  slash commands is empty. Titles written by Codex. Prompt suggestions.
+- Subagents and collaboration items, goals, `/feedback`. Prompt suggestions.
 - A question of an MCP server that needs text from a person is cancelled, as
   upstream does. `talia-mcp` asks for no approval of its own, so upstream's
   branch that lets such a card answer the elicitation is left out. The old `execCommandApproval` and `applyPatchApproval`
   requests are answered with "method not found".
-- Usage limits and version advice in the provider list, the skills of one folder, the configured defaults
-  of service tier and Cyber Access, installing (`canInstall` is false).
+- Whether there is a newer Codex, installing and updating it (`canInstall` is
+  false), and refusing to run a version that is rated broken. Newer manifests are
+  not fetched. Redeeming a reset credit. A `codex login` in a terminal is noticed
+  at the next check only. A check stops Codex at once, even while it still
+  fetches plugins.
 - A second try for a turn refused because Codex is overloaded, or because the
   thread is just closing. Reading the config again after servers were removed.
   Giving the context back after a compaction by Codex before 0.171. MCP apps.
   Audio as audio. Embeds of generated images are simplified.
 
 Order the coordinator set for what is left: the recorded sessions (see Proof),
-then limits, version advice, titles, a folder's skills and
-`/compact`; subagents, goals, `/feedback` and the second try. Number new parity
+then subagents, goals, `/feedback` and the second try. Number new parity
 scenarios from 40.
 
 ## Deliberate differences

@@ -24,6 +24,11 @@
 // is taken. The account is kept in `auth.json`; without one of these it is the
 // API key that every scenario begins with.
 //
+// What it answers to a method (`config/read`, `account/rateLimits/read`, …) can
+// be given in `parity-answers.json` in CODEX_HOME, by method.
+//
+// `codex exec` writes a short text that fits the schema it is given.
+//
 // Threads are kept in CODEX_HOME with their turns, so that they can be resumed,
 // by one process at a time (`thread-writer-locks`), copied (`thread/fork`) and
 // cut off (`thread/revert`). One with `"legacy": true` in the file has the old
@@ -40,6 +45,26 @@ const VERSION = "0.177.0";
 const args = process.argv.slice(2);
 if (args.includes("--version")) {
   console.log(`codex-cli ${VERSION}`);
+  process.exit(0);
+}
+if (args.at(-1) === "--json" && args.includes("mcp")) {
+  console.log(JSON.stringify([{ name: "notes", enabled: true }, { name: "a.b", enabled: true }, { name: "off", enabled: false }]));
+  process.exit(0);
+}
+if (args[0] === "exec") {
+  const after = (flag) => args[args.indexOf(flag) + 1];
+  const prompt = readFileSync(0, "utf8");
+  const { properties } = JSON.parse(readFileSync(after("--output-schema"), "utf8"));
+  const shown = args.map((arg, at) => (args[at - 1]?.startsWith("--output-") ? "<file>" : arg));
+  const entry = { exec: shown, prompt, cwd: process.cwd(), schema: Object.keys(properties) };
+  if (process.env.PARITY_CODEX_LOG) appendFileSync(process.env.PARITY_CODEX_LOG, `${JSON.stringify(entry)}\n`);
+  if (prompt.includes("PARITY NOTEXT")) {
+    console.error("no text today");
+    process.exit(1);
+  }
+  const texts = { title: "A title by Codex", branch: "a-branch-by-codex", subject: "A subject by Codex", body: "A body by Codex" };
+  const answer = Object.fromEntries(Object.keys(properties).map((key) => [key, texts[key] ?? false]));
+  writeFileSync(after("--output-last-message"), JSON.stringify(answer));
   process.exit(0);
 }
 if (!args.includes("app-server")) {
@@ -446,9 +471,20 @@ class Turn {
     this.say("Everything is done.", "final_answer");
   }
 
-  usage() {
+  /** The turn Codex makes for `thread/compact/start`. */
+  compact() {
+    notify("thread/status/changed", { threadId: this.threadId, status: { type: "active", activeFlags: [] } });
+    notify("turn/started", { threadId: this.threadId, turn: this.record("inProgress") });
+    const item = { type: "contextCompaction", id: randomUUID() };
+    this.started(item);
+    this.usage(300);
+    this.completed(item);
+    this.end("completed");
+  }
+
+  usage(totalTokens = 1200) {
     const count = {
-      totalTokens: 1200,
+      totalTokens,
       inputTokens: 1000,
       cachedInputTokens: 400,
       cacheWriteInputTokens: 0,
@@ -687,6 +723,13 @@ const METHODS = {
     );
     return { turn: turn.record("inProgress") };
   },
+  "thread/compact/start": ({ threadId }) => {
+    if (running.has(threadId)) refuse("a turn is already running");
+    const turn = new Turn(threadId, { threadId, input: [] });
+    running.set(threadId, turn);
+    setImmediate(() => turn.compact());
+    return {};
+  },
   "turn/steer": (params) => {
     const turn = running.get(params.threadId);
     if (turn?.id !== params.expectedTurnId) refuse("no active turn to steer");
@@ -701,6 +744,11 @@ const METHODS = {
   },
 };
 
+const given = (method) => {
+  const path = join(home, "parity-answers.json");
+  return existsSync(path) ? JSON.parse(readFileSync(path, "utf8"))[method] : undefined;
+};
+
 createInterface({ input: process.stdin }).on("line", (line) => {
   const message = JSON.parse(line);
   if (message.method === undefined) {
@@ -713,6 +761,12 @@ createInterface({ input: process.stdin }).on("line", (line) => {
   if (message.id === undefined) return;
   const method = METHODS[message.method];
   try {
+    const answer = given(message.method);
+    if (answer !== undefined) {
+      if (answer.error) refuse(answer.error.message, answer.error.code);
+      send({ id: message.id, result: answer });
+      return;
+    }
     if (!method) refuse(`Method not found: ${message.method}`, -32601);
     send({ id: message.id, result: method(message.params ?? {}) });
   } catch (error) {

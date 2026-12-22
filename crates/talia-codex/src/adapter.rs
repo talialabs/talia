@@ -14,7 +14,7 @@ use talia_provider::{
 use crate::host::Host;
 use crate::session;
 use crate::settings::{Instance, parse_instance};
-use crate::status::{Models, Status};
+use crate::status::{Catalog, Models, Status};
 
 pub(crate) const DRIVER: &str = "codex";
 
@@ -54,7 +54,17 @@ impl CodexFactory {
         Arc::clone(models.entry(instance.clone()).or_default())
     }
 
-    fn instance(&self, config: &Value) -> Result<Instance, Cause> {
+    pub(crate) fn catalog(&self, instance: &ProviderInstanceId) -> Catalog {
+        let models = self.models(instance);
+        let models = models.read().unwrap_or_else(PoisonError::into_inner);
+        models.clone()
+    }
+
+    pub(crate) fn host(&self) -> &Host {
+        &self.host
+    }
+
+    pub(crate) fn instance(&self, config: &Value) -> Result<Instance, Cause> {
         let (settings, variables) = parse_instance(config).map_err(talia_kernel::cause)?;
         let Host {
             process_env, home, ..
@@ -119,7 +129,7 @@ pub(crate) struct Adapter {
 impl Adapter {
     pub fn models(&self) -> Arc<Vec<Value>> {
         let models = self.models.read().unwrap_or_else(PoisonError::into_inner);
-        Arc::clone(&models)
+        Arc::clone(&models.models)
     }
 }
 

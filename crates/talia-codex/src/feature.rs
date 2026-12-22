@@ -8,7 +8,7 @@ use serde_json::Value;
 use talia_app::{Feature, Need, Registry, ServerOptions, Want};
 use talia_kernel::{
     Cause, DriverFactory, DriverList, Env, ImportedWork, ProviderStatus, RateLimitReports,
-    SettingsReader, SettingsWriter,
+    SettingsReader, SettingsWriter, TextGenerator,
 };
 use talia_model::ProviderInstanceId;
 use talia_provider::{Continuations, McpSessions, ProviderAdapter};
@@ -49,13 +49,13 @@ struct Driver {
     imported: Want<dyn ImportedWork>,
     settings: Want<dyn SettingsReader>,
     settings_writer: Want<dyn SettingsWriter>,
-    factory: OnceLock<CodexFactory>,
+    factory: OnceLock<Arc<CodexFactory>>,
 }
 
 impl Driver {
-    fn factory(&self) -> &CodexFactory {
+    fn factory(&self) -> &Arc<CodexFactory> {
         self.factory.get_or_init(|| {
-            CodexFactory::new(Host {
+            Arc::new(CodexFactory::new(Host {
                 env: (**self.env.get()).clone(),
                 process_env: std::env::vars_os().collect(),
                 home: std::env::home_dir().unwrap_or_default(),
@@ -67,7 +67,7 @@ impl Driver {
                 settings: self.settings.get().cloned(),
                 settings_writer: self.settings_writer.get().cloned(),
                 spawn: Arc::new(talia_codex_client::spawn),
-            })
+            }))
         })
     }
 }
@@ -91,5 +91,9 @@ impl DriverFactory for Driver {
         config: &Value,
     ) -> Result<Option<Arc<dyn ProviderStatus>>, Cause> {
         self.factory().status(instance, config)
+    }
+
+    fn text_generator(&self) -> Option<Arc<dyn TextGenerator>> {
+        Some(Arc::clone(self.factory()) as Arc<dyn TextGenerator>)
     }
 }
