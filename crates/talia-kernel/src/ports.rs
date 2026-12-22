@@ -969,6 +969,22 @@ pub trait DelegatedTasks: Send + Sync {
         arguments: serde_json::Map<String, serde_json::Value>,
     ) -> Result<serde_json::Value, AgentToolFailure>;
 
+    /// `orchestrator_capabilities`: the agents and models the thread
+    /// `caller` may delegate to, under the modes it holds its own threads to.
+    async fn capabilities(
+        &self,
+        caller: &Thread,
+        runtime_mode: RuntimeMode,
+        interaction_mode: ProviderInteractionMode,
+        arguments: serde_json::Map<String, serde_json::Value>,
+    ) -> Result<serde_json::Value, AgentToolFailure> {
+        let _ = (caller, runtime_mode, interaction_mode, arguments);
+        Err(AgentToolFailure {
+            code: "orchestration_error",
+            message: "The operation could not be completed.".to_owned(),
+        })
+    }
+
     /// The selection a new top-level thread may start with when its caller
     /// names one (`validateLaunchModelSelection`): the model is advertised,
     /// the options are the model's, and no agent mode above the caller's is

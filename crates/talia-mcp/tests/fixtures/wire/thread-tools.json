@@ -42,6 +42,132 @@
       ],
       "slashCommands": [],
       "skills": []
+    },
+    {
+      "instanceId": "opencode",
+      "driver": "opencode",
+      "displayName": "Open Code",
+      "enabled": true,
+      "installed": true,
+      "version": null,
+      "status": "error",
+      "message": "It did not answer.",
+      "auth": {
+        "status": "unauthenticated"
+      },
+      "checkedAt": "2026-01-01T00:00:00.000Z",
+      "supportedRuntimeModes": [
+        "approval-required",
+        "full-access"
+      ],
+      "models": [
+        {
+          "slug": "big-old",
+          "name": "Big Old",
+          "isCustom": false,
+          "isLegacy": true,
+          "capabilities": null
+        },
+        {
+          "slug": "big-0",
+          "name": "big-0",
+          "isCustom": false,
+          "capabilities": null
+        },
+        {
+          "slug": "big-1",
+          "name": "big-1",
+          "isCustom": false,
+          "capabilities": null
+        },
+        {
+          "slug": "big-2",
+          "name": "big-2",
+          "isCustom": false,
+          "capabilities": null
+        },
+        {
+          "slug": "big-3",
+          "name": "big-3",
+          "isCustom": false,
+          "capabilities": null
+        },
+        {
+          "slug": "big-4",
+          "name": "big-4",
+          "isCustom": false,
+          "capabilities": null
+        },
+        {
+          "slug": "big-5",
+          "name": "big-5",
+          "isCustom": false,
+          "capabilities": null
+        },
+        {
+          "slug": "big-6",
+          "name": "big-6",
+          "isCustom": false,
+          "capabilities": null
+        },
+        {
+          "slug": "big-7",
+          "name": "big-7",
+          "isCustom": false,
+          "capabilities": null
+        },
+        {
+          "slug": "big-8",
+          "name": "big-8",
+          "isCustom": false,
+          "capabilities": null
+        },
+        {
+          "slug": "big-9",
+          "name": "big-9",
+          "isCustom": false,
+          "capabilities": null
+        },
+        {
+          "slug": "big-10",
+          "name": "big-10",
+          "isCustom": false,
+          "capabilities": null
+        },
+        {
+          "slug": "mine",
+          "name": "My Model",
+          "isCustom": true,
+          "capabilities": {
+            "optionDescriptors": [
+              {
+                "type": "boolean",
+                "id": "fast",
+                "label": "Fast",
+                "currentValue": true
+              },
+              {
+                "type": "select",
+                "id": "effort",
+                "label": "Effort",
+                "options": [
+                  {
+                    "id": "low",
+                    "label": "Low"
+                  },
+                  {
+                    "id": "high",
+                    "label": "High",
+                    "isDefault": true
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "slashCommands": [],
+      "skills": []
     }
   ],
   "seed": [
@@ -5152,6 +5278,364 @@
         ],
         "structuredContent": {
           "settlesWhenTurnEnds": true
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "orchestrator_capabilities",
+      "label": "what may be delegated to",
+      "arguments": {},
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"parentThreadId\":\"t-running\",\"inheritedProviderInstanceId\":\"codex\",\"inheritedModel\":\"gpt-5.4\",\"inheritedOptions\":[],\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\",\"providers\":[{\"providerInstanceId\":\"codex\",\"driverKind\":\"codex\",\"displayName\":null,\"models\":[{\"id\":\"gpt-5.4\",\"options\":[{\"id\":\"reasoningEffort\",\"values\":[\"low\",\"high\"]}]}],\"canRunChildTask\":true,\"canRunCrossProviderChildTask\":true,\"constraints\":[]},{\"providerInstanceId\":\"opencode\",\"driverKind\":\"opencode\",\"displayName\":\"Open Code\",\"models\":[{\"id\":\"big-0\"},{\"id\":\"big-1\"},{\"id\":\"big-2\"},{\"id\":\"big-3\"},{\"id\":\"big-4\"},{\"id\":\"big-5\"},{\"id\":\"big-6\"},{\"id\":\"big-7\"},{\"id\":\"mine\",\"label\":\"My Model\",\"options\":[{\"id\":\"fast\",\"values\":[false,true],\"default\":true},{\"id\":\"effort\",\"values\":[\"low\",\"high\"],\"default\":\"high\"}]}],\"omittedModels\":4,\"runtimeModes\":[\"approval-required\",\"full-access\"],\"canRunChildTask\":false,\"canRunCrossProviderChildTask\":false,\"constraints\":[\"No V2 provider adapter is registered.\",\"Provider instance is disabled.\"]}],\"features\":{\"appOwnedSubagents\":true,\"asyncPolling\":true,\"cancellation\":true,\"batchThreadCreation\":true,\"threadManagement\":true,\"incrementalThreadRead\":true,\"scheduledTasks\":true,\"maxBatchThreads\":20}}"
+          }
+        ],
+        "structuredContent": {
+          "parentThreadId": "t-running",
+          "inheritedProviderInstanceId": "codex",
+          "inheritedModel": "gpt-5.4",
+          "inheritedOptions": [],
+          "runtimeMode": "full-access",
+          "interactionMode": "default",
+          "providers": [
+            {
+              "providerInstanceId": "codex",
+              "driverKind": "codex",
+              "displayName": null,
+              "models": [
+                {
+                  "id": "gpt-5.4",
+                  "options": [
+                    {
+                      "id": "reasoningEffort",
+                      "values": [
+                        "low",
+                        "high"
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "canRunChildTask": true,
+              "canRunCrossProviderChildTask": true,
+              "constraints": []
+            },
+            {
+              "providerInstanceId": "opencode",
+              "driverKind": "opencode",
+              "displayName": "Open Code",
+              "models": [
+                {
+                  "id": "big-0"
+                },
+                {
+                  "id": "big-1"
+                },
+                {
+                  "id": "big-2"
+                },
+                {
+                  "id": "big-3"
+                },
+                {
+                  "id": "big-4"
+                },
+                {
+                  "id": "big-5"
+                },
+                {
+                  "id": "big-6"
+                },
+                {
+                  "id": "big-7"
+                },
+                {
+                  "id": "mine",
+                  "label": "My Model",
+                  "options": [
+                    {
+                      "id": "fast",
+                      "values": [
+                        false,
+                        true
+                      ],
+                      "default": true
+                    },
+                    {
+                      "id": "effort",
+                      "values": [
+                        "low",
+                        "high"
+                      ],
+                      "default": "high"
+                    }
+                  ]
+                }
+              ],
+              "omittedModels": 4,
+              "runtimeModes": [
+                "approval-required",
+                "full-access"
+              ],
+              "canRunChildTask": false,
+              "canRunCrossProviderChildTask": false,
+              "constraints": [
+                "No V2 provider adapter is registered.",
+                "Provider instance is disabled."
+              ]
+            }
+          ],
+          "features": {
+            "appOwnedSubagents": true,
+            "asyncPolling": true,
+            "cancellation": true,
+            "batchThreadCreation": true,
+            "threadManagement": true,
+            "incrementalThreadRead": true,
+            "scheduledTasks": true,
+            "maxBatchThreads": 20
+          }
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "orchestrator_capabilities",
+      "label": "a search for models",
+      "arguments": {
+        "search": "BIG 1"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"parentThreadId\":\"t-running\",\"inheritedProviderInstanceId\":\"codex\",\"inheritedModel\":\"gpt-5.4\",\"inheritedOptions\":[],\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\",\"providers\":[{\"providerInstanceId\":\"codex\",\"driverKind\":\"codex\",\"displayName\":null,\"models\":[],\"canRunChildTask\":true,\"canRunCrossProviderChildTask\":true,\"constraints\":[]},{\"providerInstanceId\":\"opencode\",\"driverKind\":\"opencode\",\"displayName\":\"Open Code\",\"models\":[{\"id\":\"big-1\"},{\"id\":\"big-10\"}],\"runtimeModes\":[\"approval-required\",\"full-access\"],\"canRunChildTask\":false,\"canRunCrossProviderChildTask\":false,\"constraints\":[\"No V2 provider adapter is registered.\",\"Provider instance is disabled.\"]}],\"features\":{\"appOwnedSubagents\":true,\"asyncPolling\":true,\"cancellation\":true,\"batchThreadCreation\":true,\"threadManagement\":true,\"incrementalThreadRead\":true,\"scheduledTasks\":true,\"maxBatchThreads\":20}}"
+          }
+        ],
+        "structuredContent": {
+          "parentThreadId": "t-running",
+          "inheritedProviderInstanceId": "codex",
+          "inheritedModel": "gpt-5.4",
+          "inheritedOptions": [],
+          "runtimeMode": "full-access",
+          "interactionMode": "default",
+          "providers": [
+            {
+              "providerInstanceId": "codex",
+              "driverKind": "codex",
+              "displayName": null,
+              "models": [],
+              "canRunChildTask": true,
+              "canRunCrossProviderChildTask": true,
+              "constraints": []
+            },
+            {
+              "providerInstanceId": "opencode",
+              "driverKind": "opencode",
+              "displayName": "Open Code",
+              "models": [
+                {
+                  "id": "big-1"
+                },
+                {
+                  "id": "big-10"
+                }
+              ],
+              "runtimeModes": [
+                "approval-required",
+                "full-access"
+              ],
+              "canRunChildTask": false,
+              "canRunCrossProviderChildTask": false,
+              "constraints": [
+                "No V2 provider adapter is registered.",
+                "Provider instance is disabled."
+              ]
+            }
+          ],
+          "features": {
+            "appOwnedSubagents": true,
+            "asyncPolling": true,
+            "cancellation": true,
+            "batchThreadCreation": true,
+            "threadManagement": true,
+            "incrementalThreadRead": true,
+            "scheduledTasks": true,
+            "maxBatchThreads": 20
+          }
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "orchestrator_capabilities",
+      "label": "a search that names a provider",
+      "arguments": {
+        "search": "opencode"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"parentThreadId\":\"t-running\",\"inheritedProviderInstanceId\":\"codex\",\"inheritedModel\":\"gpt-5.4\",\"inheritedOptions\":[],\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\",\"providers\":[{\"providerInstanceId\":\"codex\",\"driverKind\":\"codex\",\"displayName\":null,\"models\":[],\"canRunChildTask\":true,\"canRunCrossProviderChildTask\":true,\"constraints\":[]},{\"providerInstanceId\":\"opencode\",\"driverKind\":\"opencode\",\"displayName\":\"Open Code\",\"models\":[{\"id\":\"big-0\"},{\"id\":\"big-1\"},{\"id\":\"big-2\"},{\"id\":\"big-3\"},{\"id\":\"big-4\"},{\"id\":\"big-5\"},{\"id\":\"big-6\"},{\"id\":\"big-7\"},{\"id\":\"mine\",\"label\":\"My Model\",\"options\":[{\"id\":\"fast\",\"values\":[false,true],\"default\":true},{\"id\":\"effort\",\"values\":[\"low\",\"high\"],\"default\":\"high\"}]}],\"omittedModels\":4,\"runtimeModes\":[\"approval-required\",\"full-access\"],\"canRunChildTask\":false,\"canRunCrossProviderChildTask\":false,\"constraints\":[\"No V2 provider adapter is registered.\",\"Provider instance is disabled.\"]}],\"features\":{\"appOwnedSubagents\":true,\"asyncPolling\":true,\"cancellation\":true,\"batchThreadCreation\":true,\"threadManagement\":true,\"incrementalThreadRead\":true,\"scheduledTasks\":true,\"maxBatchThreads\":20}}"
+          }
+        ],
+        "structuredContent": {
+          "parentThreadId": "t-running",
+          "inheritedProviderInstanceId": "codex",
+          "inheritedModel": "gpt-5.4",
+          "inheritedOptions": [],
+          "runtimeMode": "full-access",
+          "interactionMode": "default",
+          "providers": [
+            {
+              "providerInstanceId": "codex",
+              "driverKind": "codex",
+              "displayName": null,
+              "models": [],
+              "canRunChildTask": true,
+              "canRunCrossProviderChildTask": true,
+              "constraints": []
+            },
+            {
+              "providerInstanceId": "opencode",
+              "driverKind": "opencode",
+              "displayName": "Open Code",
+              "models": [
+                {
+                  "id": "big-0"
+                },
+                {
+                  "id": "big-1"
+                },
+                {
+                  "id": "big-2"
+                },
+                {
+                  "id": "big-3"
+                },
+                {
+                  "id": "big-4"
+                },
+                {
+                  "id": "big-5"
+                },
+                {
+                  "id": "big-6"
+                },
+                {
+                  "id": "big-7"
+                },
+                {
+                  "id": "mine",
+                  "label": "My Model",
+                  "options": [
+                    {
+                      "id": "fast",
+                      "values": [
+                        false,
+                        true
+                      ],
+                      "default": true
+                    },
+                    {
+                      "id": "effort",
+                      "values": [
+                        "low",
+                        "high"
+                      ],
+                      "default": "high"
+                    }
+                  ]
+                }
+              ],
+              "omittedModels": 4,
+              "runtimeModes": [
+                "approval-required",
+                "full-access"
+              ],
+              "canRunChildTask": false,
+              "canRunCrossProviderChildTask": false,
+              "constraints": [
+                "No V2 provider adapter is registered.",
+                "Provider instance is disabled."
+              ]
+            }
+          ],
+          "features": {
+            "appOwnedSubagents": true,
+            "asyncPolling": true,
+            "cancellation": true,
+            "batchThreadCreation": true,
+            "threadManagement": true,
+            "incrementalThreadRead": true,
+            "scheduledTasks": true,
+            "maxBatchThreads": 20
+          }
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "orchestrator_capabilities",
+      "label": "a search that finds nothing",
+      "arguments": {
+        "search": "codex zzz"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"parentThreadId\":\"t-running\",\"inheritedProviderInstanceId\":\"codex\",\"inheritedModel\":\"gpt-5.4\",\"inheritedOptions\":[],\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\",\"providers\":[{\"providerInstanceId\":\"codex\",\"driverKind\":\"codex\",\"displayName\":null,\"models\":[],\"canRunChildTask\":true,\"canRunCrossProviderChildTask\":true,\"constraints\":[]},{\"providerInstanceId\":\"opencode\",\"driverKind\":\"opencode\",\"displayName\":\"Open Code\",\"models\":[],\"runtimeModes\":[\"approval-required\",\"full-access\"],\"canRunChildTask\":false,\"canRunCrossProviderChildTask\":false,\"constraints\":[\"No V2 provider adapter is registered.\",\"Provider instance is disabled.\"]}],\"features\":{\"appOwnedSubagents\":true,\"asyncPolling\":true,\"cancellation\":true,\"batchThreadCreation\":true,\"threadManagement\":true,\"incrementalThreadRead\":true,\"scheduledTasks\":true,\"maxBatchThreads\":20}}"
+          }
+        ],
+        "structuredContent": {
+          "parentThreadId": "t-running",
+          "inheritedProviderInstanceId": "codex",
+          "inheritedModel": "gpt-5.4",
+          "inheritedOptions": [],
+          "runtimeMode": "full-access",
+          "interactionMode": "default",
+          "providers": [
+            {
+              "providerInstanceId": "codex",
+              "driverKind": "codex",
+              "displayName": null,
+              "models": [],
+              "canRunChildTask": true,
+              "canRunCrossProviderChildTask": true,
+              "constraints": []
+            },
+            {
+              "providerInstanceId": "opencode",
+              "driverKind": "opencode",
+              "displayName": "Open Code",
+              "models": [],
+              "runtimeModes": [
+                "approval-required",
+                "full-access"
+              ],
+              "canRunChildTask": false,
+              "canRunCrossProviderChildTask": false,
+              "constraints": [
+                "No V2 provider adapter is registered.",
+                "Provider instance is disabled."
+              ]
+            }
+          ],
+          "features": {
+            "appOwnedSubagents": true,
+            "asyncPolling": true,
+            "cancellation": true,
+            "batchThreadCreation": true,
+            "threadManagement": true,
+            "incrementalThreadRead": true,
+            "scheduledTasks": true,
+            "maxBatchThreads": 20
+          }
         },
         "isError": false
       }
