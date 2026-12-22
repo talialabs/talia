@@ -11,7 +11,10 @@ use talia_contracts_rpc::{
     WorkflowDefinitionChangeResult, WorkflowDefinitionFiles, WorkflowDefinitionProblem,
     WorkflowRunDetail, WorkflowRunsAbout,
 };
-use talia_kernel::{Dispatcher, Env, ProviderSnapshots, Reads, ServerLaunches, SettingsReader};
+use talia_kernel::{
+    Dispatcher, Env, IssueActions, ProviderSnapshots, PullRequestActions, Reads, ServerLaunches,
+    SettingsReader,
+};
 use talia_prims::Zone;
 use talia_shell::ProjectShells;
 use talia_store::Store;
@@ -24,6 +27,7 @@ use crate::error::{Error, OFF};
 use crate::exec::{Exec, Folder};
 use crate::hooks::{self, Refused};
 use crate::host::Host;
+use crate::opened::Forge;
 use crate::signals::Sender;
 use crate::turns::Agents;
 use crate::{runs, store, view, watcher};
@@ -41,6 +45,8 @@ pub(crate) struct Ports {
     pub(crate) reads: Want<dyn Reads>,
     pub(crate) providers: Want<dyn ProviderSnapshots>,
     pub(crate) projects: Want<dyn ProjectShells>,
+    pub(crate) issues: Want<dyn IssueActions>,
+    pub(crate) pull_requests: Want<dyn PullRequestActions>,
 }
 
 /// What runs while the switch is on.
@@ -91,6 +97,15 @@ impl Service {
     }
 
     /// What agent steps act through, when the server has all of it.
+    fn forge(&self) -> Option<Forge> {
+        let ports = &self.ports;
+        Some(Forge {
+            issues: ports.issues.get()?.clone(),
+            pull_requests: ports.pull_requests.get()?.clone(),
+            projects: ports.projects.get()?.clone(),
+        })
+    }
+
     fn agents(&self) -> Option<Agents> {
         let ports = &self.ports;
         let env = ports.env.get();
@@ -149,6 +164,7 @@ impl Service {
                     Outside {
                         settings: self.ports.settings.get().cloned(),
                         agents: self.agents(),
+                        forge: self.forge(),
                     },
                 );
                 definitions.reload().await;

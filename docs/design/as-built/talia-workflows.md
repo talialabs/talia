@@ -56,6 +56,9 @@ in one sentence, and it is looked for again every 15 seconds. For a review befor
 - `every` and `daily` (`src/triggers.rs`, the next-time arithmetic of `talia-schedules`, the
   server's clock), looked at with each sweep, every 15 seconds. A time missed while the server
   was down runs once, however long ago; a daily time more than ten minutes late is skipped.
+- `issues.opened` and `pullRequests.opened` (`src/opened.rs`): each minute, with the server's
+  sign-ins, the project's listing; a run for each item opened since the trigger's mark, keyed by
+  its address. The first look only sets the mark; a look that could not read everything leaves it.
 - Old skipped runs are deleted by the sweep (`src/prune.rs`); their keys stay, so the same
   issue or delivery starts no run again. An ended run's journal goes when it ends, all but the
   row that says it began here, which every run that is not deleted keeps.
@@ -109,7 +112,6 @@ Agent steps have no events of their own: they are ordinary threads and turns.
   run; a continued thread whose worktree was removed is not given it back.
 - A store transaction is a lock in the host, so a write made through `t3_workflow` meanwhile is
   not held back.
-- Triggers `issues.opened`, `pullRequests.opened`.
 - A daily trigger saved by upstream under an id that followed its spelling (`daily:9:00:all`)
   is not matched to today's id, so it starts anew.
 - The `workflow` CLI.
@@ -121,6 +123,8 @@ Parity scenarios `23-workflows` (lists, definitions), `24-workflow-runs` (webhoo
 pause, resume, cancel, restart in a step; answers and tables) `26-workflow-asks`
 (questions, sleep, timeouts), `27-workflow-parts` (signals, store, invoke, start, cancel) and
 `28-workflow-pools`, `29-workflow-times` and `29-workflow-agents` (a scripted Codex; no submitted
-result). Pruning is not compared: it needs an hour to pass. Walk steps "a workflow file", "a workflow run" and "a workflow's
+result). Pruning is not compared: it needs an hour to pass. The `opened` triggers are not
+compared (no scripted forge for them): their tests read listings written after `fireOpened`
+and `WorkflowForge.ts`. Walk steps "a workflow file", "a workflow run" and "a workflow's
 question". Not compared: the route's 405, 413 and 429 answers.
 Not tried: a Node.js other than 26 and this machine's 22.21; macOS.

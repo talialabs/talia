@@ -102,7 +102,39 @@ pub(crate) struct Writer<'a, 'conn> {
     touched: Touched,
 }
 
+/// Something a run touched, as it is kept for a person to read.
+pub(crate) struct Seen {
+    pub(crate) kind: &'static str,
+    pub(crate) key: String,
+    pub(crate) address: Value,
+    pub(crate) title: String,
+    pub(crate) url: Option<String>,
+    pub(crate) state: Option<String>,
+}
+
 impl Writer<'_, '_> {
+    /// Keeps what started the run, which is the first thing it touched.
+    pub(crate) fn seen(&mut self, seen: &Seen) -> Result<()> {
+        let (run_id, at) = (self.run_id, self.at);
+        self.run(
+            "INSERT INTO workflow_run_references (run_id, kind, key, address_json, title, url, \
+             state, steps_json, origin, noted_at) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, '[]', 'trigger', ?8) \
+             ON CONFLICT DO NOTHING",
+            params![
+                run_id,
+                seen.kind,
+                seen.key,
+                talia_json::stringify(&seen.address),
+                seen.title,
+                seen.url,
+                seen.state,
+                at
+            ],
+        )?;
+        Ok(())
+    }
+
     fn run(&mut self, sql: &str, params: impl talia_store::rusqlite::Params) -> Result<usize> {
         let changed = self.tx.run(sql, params)?;
         self.changed |= changed > 0;

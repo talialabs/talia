@@ -21,6 +21,7 @@ use tokio::sync::{broadcast, watch};
 use crate::definitions::{Definition, Definitions, END_STEP, END_TRIES, Registered};
 use crate::hooks::{self, Rates};
 use crate::host::{Answer, Calls, Host, HostError, UNKNOWN_LOAD};
+use crate::opened::{Forge, Looks};
 use crate::runs::{self, BEGUN, Begin, Pause, Writer};
 use crate::turns::{Agents, Turns};
 use crate::{store, view};
@@ -89,6 +90,8 @@ struct Driver {
 pub(crate) struct Outside {
     pub(crate) settings: Option<Arc<dyn SettingsReader>>,
     pub(crate) agents: Option<Agents>,
+    /// What the `opened` triggers ask.
+    pub(crate) forge: Option<Forge>,
 }
 
 pub(crate) struct Engine {
@@ -105,6 +108,8 @@ pub(crate) struct Engine {
     closed: AtomicBool,
     /// What agent steps act through.
     pub(crate) agents: Option<Agents>,
+    pub(crate) forge: Option<Forge>,
+    pub(crate) looks: tokio::sync::Mutex<Looks>,
     /// The turns they watch and the starts under way.
     pub(crate) turns: Mutex<Turns>,
     /// Itself, for what has to go on apart from the call that began it.
@@ -156,7 +161,11 @@ impl Engine {
         zone: Zone,
         outside: Outside,
     ) -> Arc<Self> {
-        let Outside { settings, agents } = outside;
+        let Outside {
+            settings,
+            agents,
+            forge,
+        } = outside;
         let engine = Arc::new_cyclic(|me| Self {
             me: me.clone(),
             settings,
@@ -171,6 +180,8 @@ impl Engine {
             rates: Rates::default(),
             closed: AtomicBool::new(false),
             agents,
+            forge,
+            looks: tokio::sync::Mutex::default(),
             turns: Mutex::default(),
         });
         let calls: Arc<dyn Calls> = engine.clone();
@@ -780,6 +791,7 @@ impl Engine {
         self.expire().await?;
         self.places_swept().await?;
         self.fire_schedules().await?;
+        self.fire_opened().await?;
         let registered = self.registered();
         let at = self.now();
         let on_end: Vec<String> = registered
