@@ -12,9 +12,6 @@ machines that hand work both ways have two links.
 - **Letting one in** (`accept/`): `POST /oauth/mcp/register`, `decision`, `token`,
   `revoke` and `POST /api/peer-link/client-pairing`. The key of client ids is
   `secrets/mcp-oauth-signing-key.bin`, as upstream's.
-- `transport.rs` never follows a redirect and names a failed connection as Node does.
-- The sessions and codes themselves are `talia-auth`'s (`LinkSessions`).
-
 - **Reading a thread there**: the link asks `GET /api/links/thread/stream`, `history`
   and `item` of the other side; `peerLinks.subscribeThread`, `threadHistoryPage` and
   `threadItem` give it to the web app. This side answers the same three routes.
@@ -30,6 +27,8 @@ machines that hand work both ways have two links.
   parent, passes on Stop, makes a follow-up of a message to that thread. It starts again
   with the server, retries a link that does not answer after 2 s up to 5 min, and gives up
   a task after three panics in a row.
+- `transport.rs` never follows a redirect and names a failed connection as Node does.
+- The sessions and codes themselves are `talia-auth`'s (`LinkSessions`).
 
 A code or token leaves only for an address that has just answered as the
 expected environment. Neither is ever logged, nor is an answer that could not be read.
@@ -73,3 +72,4 @@ forgets a machine on the environments page.
 - Upstream links only to a server that says `mcpModeLimitHeader` and `linkFence`.
 - "This is this machine" is only checked when an environment was picked, so
   typing a loopback address works. The scenarios depend on it.
+- `peerLinks.answerRequest` succeeds when the link fails: only the card and the agent say so.

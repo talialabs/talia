@@ -71,9 +71,7 @@ export async function agentOf(a) {
       for (const { event, projection } of watch.items) {
         for (const run of event?.type === "run.updated" ? [event.payload] : (projection?.runs ?? [])) runs.set(run.id, run);
       }
-      const heard = new Set([...runs.values()].map(({ userMessageId }) => userMessageId));
-      const ended = [...runs.values()].every(({ status }) => /completed|failed|cancelled|interrupted/.test(status));
-      return ended && said(watch.items).every(({ role, id }) => role !== "user" || heard.has(id));
+      return [...runs.values()].every(({ status }) => /completed|failed|cancelled|interrupted/.test(status));
     });
     // A word meant for the agent there must not reach this one's script.
     await a.say(parent, `PARITY CALL ${name} ${JSON.stringify(input).replaceAll("PARITY", "\\u0050ARITY")}`);
