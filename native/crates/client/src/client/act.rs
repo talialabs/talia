@@ -1,0 +1,267 @@
+//! What the user does, on an open socket.
+
+use super::calls::not_reached;
+use super::*;
+
+impl Worker {
+    /// An answer that there is no connection for.
+    pub(super) fn refuse(&self, action: Action) {
+        if let Some((_, origin)) = answer_command(action, "") {
+            self.unsent(origin, not_reached("Not connected."));
+        }
+    }
+
+    /// A row was opened or closed while nothing can be asked.
+    pub(super) fn want(&mut self, item: String, open: bool) {
+        if open {
+            self.details.open(item);
+        } else {
+            self.details.close(&item);
+        }
+        self.publish_details();
+    }
+
+    pub(super) async fn ask_details(&mut self, link: &mut Link) -> Result<(), Ended> {
+        match &self.thread {
+            Some(thread) => self.details.ask(link, thread).await,
+            None => Ok(()),
+        }
+    }
+
+    pub(super) async fn act(&mut self, link: &mut Link, action: Action) -> Result<(), Ended> {
+        match action {
+            Action::Open(thread) => {
+                for request in self.open(thread) {
+                    link.interrupt(request).await?;
+                }
+                self.subscribe_thread(link).await?;
+                self.subscribe_vcs(link).await
+            }
+            Action::Send { thread, message } => {
+                let shell = Arc::clone(&self.publisher.borrow().shell);
+                let running = shell
+                    .thread(&thread)
+                    .is_some_and(|thread| thread.state.is_running());
+                let id = commands::id("command", random());
+                let sending = Sending::new(thread, message, id, running);
+                self.step(link, Box::new(sending)).await
+            }
+            Action::Branches { cwd } => {
+                let payload = json!({"cwd": cwd, "limit": 200});
+                let origin = Origin::Branches { cwd };
+                self.call(link, "vcs.listRefs", payload, origin).await
+            }
+            Action::Switch {
+                thread,
+                cwd,
+                branch,
+            } => {
+                let payload = json!({"cwd": cwd, "refName": branch});
+                let origin = Origin::Switch { thread, branch };
+                self.call(link, "vcs.switchRef", payload, origin).await
+            }
+            Action::Queued { thread, run, into } => {
+                let id = commands::id("command", random());
+                let payload = match into {
+                    Some(into) => commands::steer_queued(&id, &thread, &run, &into),
+                    None => commands::unqueue(&id, &thread, &run),
+                };
+                self.command(link, payload, Origin::Other).await
+            }
+            Action::Stop { thread } => {
+                let id = commands::id("command", random());
+                self.command(link, commands::stop(&id, &thread), Origin::Other)
+                    .await
+            }
+            Action::Run(script) => {
+                if let Some(old) = self.run.take().and_then(|run| run.request) {
+                    link.interrupt(old).await?;
+                }
+                let run = Run::new(script, commands::id("terminal", random()));
+                let payload = run.open();
+                let terminal = run.terminal.clone();
+                self.run = Some(run);
+                self.publish_run();
+                let origin = Origin::Terminal { terminal };
+                self.call(link, "terminal.open", payload, origin).await
+            }
+            Action::CloseRun => {
+                let Some(run) = self.run.take() else {
+                    return Ok(());
+                };
+                self.publish_run();
+                if let Some(request) = run.request {
+                    link.interrupt(request).await?;
+                }
+                self.call(link, "terminal.close", run.close(), Origin::Other)
+                    .await
+            }
+            Action::SaveScripts { project, scripts } => {
+                let id = commands::id("command", random());
+                let payload = json!({
+                    "type": "project.update", "commandId": id, "projectId": project,
+                    "scripts": scripts,
+                });
+                self.call(link, "projects.mutate", payload, Origin::Other)
+                    .await
+            }
+            Action::Details { item, open: true } => {
+                self.details.open(item);
+                self.publish_details();
+                self.ask_details(link).await
+            }
+            Action::Details { item, open: false } => {
+                let request = self.details.close(&item);
+                self.publish_details();
+                match request {
+                    Some(request) => link.interrupt(request).await,
+                    None => Ok(()),
+                }
+            }
+            action @ (Action::Decide { .. } | Action::Answer { .. } | Action::Dismiss { .. }) => {
+                let id = commands::id("command", random());
+                match answer_command(action, &id) {
+                    Some((payload, origin)) => self.command(link, payload, origin).await,
+                    None => Ok(()),
+                }
+            }
+            Action::LoadOlder => {
+                let Some(thread) = &mut self.thread else {
+                    return Ok(());
+                };
+                if let Some(cursor) = thread.load_older() {
+                    let (session, pages) = (self.session.clone(), link.pages.clone());
+                    let thread = thread.id().to_owned();
+                    tokio::spawn(async move {
+                        let page = http::history(&session, &thread, &cursor).await;
+                        // The socket ended meanwhile.
+                        let _ = pages.send(Page {
+                            thread,
+                            cursor,
+                            page,
+                        });
+                    });
+                    self.publish_thread();
+                }
+                Ok(())
+            }
+            Action::RetryNow => Ok(()),
+            Action::Call { number, call } => {
+                let call = call.ready();
+                let mut command = Command {
+                    method: call.method,
+                    payload: call.payload,
+                    request: None,
+                    deadline: Instant::now() + call.timeout,
+                    origin: Origin::Called { number },
+                    again: call.again,
+                };
+                let sent = command.send(link).await;
+                self.commands.push(command);
+                sent
+            }
+            Action::Follow { number, follow } => self.follow(link, number, follow).await,
+            Action::Unfollow { number } => match self.unfollow(number) {
+                Some(request) => link.interrupt(request).await,
+                None => Ok(()),
+            },
+        }
+    }
+
+    pub(super) async fn step(
+        &mut self,
+        link: &mut Link,
+        mut sending: Box<Sending>,
+    ) -> Result<(), Ended> {
+        let (method, payload) = sending.next(&commands::id("command", random()));
+        let origin = Origin::Message(sending);
+        self.call(link, method, payload, origin).await
+    }
+
+    pub(super) async fn command(
+        &mut self,
+        link: &mut Link,
+        payload: Value,
+        origin: Origin,
+    ) -> Result<(), Ended> {
+        let method = "orchestration.dispatchCommand";
+        self.call(link, method, payload, origin).await
+    }
+
+    pub(super) async fn call(
+        &mut self,
+        link: &mut Link,
+        method: &'static str,
+        payload: Value,
+        origin: Origin,
+    ) -> Result<(), Ended> {
+        let mut command = Command {
+            method,
+            payload,
+            request: None,
+            deadline: Instant::now() + COMMAND_TIMEOUT,
+            origin,
+            again: true,
+        };
+        let sent = command.send(link).await;
+        self.commands.push(command);
+        sent
+    }
+
+    pub(super) fn turn_page(&mut self, page: Page) {
+        let Some(thread) = &mut self.thread else {
+            return;
+        };
+        if thread.id() != page.thread {
+            return;
+        }
+        match page.page {
+            Ok(rows) => {
+                thread.add_older(&page.cursor, rows);
+            }
+            Err(_) => thread.older_failed(),
+        }
+        self.publish_thread();
+    }
+
+    /// Returns the requests of the rows that were open, to be ended.
+    pub(super) fn open(&mut self, thread: Option<String>) -> Vec<RequestId> {
+        if thread.as_deref() == self.thread.as_ref().map(ThreadFold::id) {
+            return Vec::new();
+        }
+        let ends = self.details.clear();
+        self.thread = thread.map(ThreadFold::new);
+        self.publish_thread();
+        self.publish_details();
+        ends
+    }
+
+    pub(super) fn expire(&mut self) {
+        let now = Instant::now();
+        let (late, rest) = std::mem::take(&mut self.commands)
+            .into_iter()
+            .partition(|command| command.deadline <= now);
+        self.commands = rest;
+        let late: Vec<Command> = late;
+        for command in late {
+            self.unsent(
+                command.origin,
+                not_reached("The server did not confirm it in time."),
+            );
+        }
+    }
+
+    pub(super) fn not_sent(&self, thread: String, message: Outgoing, reason: &str) {
+        self.tell(Event::NotSent {
+            thread,
+            message,
+            reason: reason.to_owned(),
+        });
+    }
+
+    pub(super) fn fail(&self, reason: &str) {
+        self.tell(Event::Failed {
+            reason: reason.to_owned(),
+        });
+    }
+}

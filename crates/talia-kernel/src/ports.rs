@@ -14,7 +14,7 @@ use talia_app::ClientSession;
 pub use talia_contracts::ServerProvidersItem as ProviderSnapshot;
 use talia_contracts::{
     OrchestrationV2CommandMessageDispatch, OrchestrationV2RemoteTaskChild,
-    OrchestrationV2ThreadHistoryOrigin, Project,
+    OrchestrationV2ThreadHistoryOrigin, Project, RepositoryIdentity,
 };
 use talia_model::*;
 use talia_provider::{
@@ -280,6 +280,20 @@ pub trait ProjectFolders: Send + Sync {
     async fn repository_key(&self, _folder: &str) -> Option<String> {
         None
     }
+    /// A run may have added a project's first remote (`git remote add`,
+    /// `gh repo create`): looks again for a project that had none, and tells the
+    /// clients if there is one now (`refreshMissingRepositoryIdentity`).
+    async fn find_repository(&self, _project_id: &ProjectId) {}
+}
+
+/// What the logins of the forges' tools say of a remote that its URL does not
+/// (`refineRepositoryIdentity`, `server.ts:487-507`). `talia-pull-requests`.
+#[async_trait]
+pub trait ForgeLogins: Send + Sync {
+    /// The identity with the forge a login confirms for its host, and with the
+    /// address of its web pages where that is not the remote's host. As it came
+    /// where no login says anything.
+    async fn refine(&self, identity: RepositoryIdentity) -> RepositoryIdentity;
 }
 
 /// The thread's mode is above what the organisation allows
@@ -756,6 +770,8 @@ pub enum WorktreePlace {
     OffLimits(String),
     /// Its real path, the same for every name of the folder.
     Ours(PathBuf),
+    /// The same for the folder of a thread without a project, which no git knows.
+    Scratch(PathBuf),
 }
 
 /// Asked again right before the removal; an answer is why the worktree stays.
@@ -766,7 +782,8 @@ pub struct UnneededWorktree {
     pub path: String,
     /// The project's folder, whose repository the worktree belongs to.
     pub project_root: String,
-    /// The branch the threads are on. The worktree stays on any other.
+    /// The branch the threads are on. The worktree stays on any other. Empty for
+    /// [`WorktreePlace::Scratch`].
     pub branch: String,
     /// The threads that may have this worktree. It stays if another one does.
     pub threads: Vec<ThreadId>,
@@ -774,6 +791,8 @@ pub struct UnneededWorktree {
     pub keep_ignored_files: bool,
     /// `None` when it is due whatever its commits are.
     pub only_if: Option<ShippedRule>,
+    /// Everything is looked at and nothing removed.
+    pub dry_run: bool,
     pub kept_since: KeptSince,
 }
 
@@ -797,6 +816,10 @@ pub enum WorktreeRemoval {
     Removed {
         bytes: Option<u64>,
         /// Which of `only_if` held.
+        shipped: Option<String>,
+    },
+    /// What a dry run says of one that would be removed.
+    WouldRemove {
         shipped: Option<String>,
     },
 }
@@ -2420,6 +2443,9 @@ pub struct AgentLaunch {
     /// The schema of the result the first message asks for. A client's launch
     /// cannot name one.
     pub output_schema: Option<serde_json::Value>,
+    /// The pull request the new thread is to review: `{host, repository,
+    /// number, url}`. A client's launch cannot name one.
+    pub review_pull_request: Option<serde_json::Value>,
 }
 
 /// What a launch for a linked environment stores with the thread. The values

@@ -382,6 +382,7 @@ impl Published {
                         zero_spend_cap: None,
                         credential_fingerprint: None,
                         reset_credits: None,
+                        external_usage: None,
                         unavailable: None,
                         needs_usage_access: None,
                     },

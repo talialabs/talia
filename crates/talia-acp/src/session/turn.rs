@@ -337,7 +337,7 @@ impl Turn {
     }
 
     /// Whether an update changes what is seen (`shouldPersistToolUpdate`).
-    fn shows(
+    pub(super) fn shows(
         &mut self,
         previous: Option<&ToolCall>,
         next: &ToolCall,

@@ -973,6 +973,26 @@ async function worktreeLocation(walk) {
 }
 
 /**
+ * While an agent works the machine is kept awake, here by the sandbox's own
+ * `systemd-inhibit`, which notes what it is asked.
+ */
+async function staysAwake(walk) {
+  const { page, sandbox } = walk;
+  await newThread(walk);
+  await send(page, "PARITY HOLD and stay awake");
+  const stop = page.getByRole("button", { name: "Stop generation" });
+  await stop.waitFor();
+  const log = join(sandbox.dir, "inhibit.log");
+  const until = Date.now() + 30_000;
+  while (!(existsSync(log) && readFileSync(log, "utf8").includes("--what=sleep"))) {
+    assert.ok(Date.now() < until, "the machine is kept awake");
+    await page.waitForTimeout(100);
+  }
+  await stop.click();
+  await stop.waitFor({ state: "hidden" });
+}
+
+/**
  * A drive path such as Windows writes it is a link only where the server opens
  * it (`windowsDrivePaths`), which a Linux machine outside WSL does not.
  */
@@ -2694,7 +2714,8 @@ const REGISTRY_AGENTS = [
 ];
 
 /** The agent the registry's `npm` installs: it answers every prompt the same. */
-const WALK_AGENT = `import { existsSync, readFileSync, writeFileSync } from "node:fs";
+const WALK_AGENT = `import { execFileSync, spawn } from "node:child_process";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\\n");
 let waiting;
@@ -2704,12 +2725,38 @@ const answers = ({ id, params }, text) => {
   send({ method: "session/update", params: { sessionId: params.sessionId, update } });
   send({ id, result: { stopReason: "end_turn" } });
 };
+let servers = [];
+// It takes no MCP over HTTP: the server's tools are reached through the command
+// it was given, and through the one its environment names.
+const reaches = async (asked) => {
+  const own = servers.find(({ name }) => name === "t3-code");
+  const env = { ...process.env, ...Object.fromEntries(own.env.map(({ name, value }) => [name, value])) };
+  const bridge = spawn(own.command, own.args, { env, stdio: ["pipe", "pipe", "inherit"] });
+  const lines = createInterface({ input: bridge.stdout })[Symbol.asyncIterator]();
+  const ask = async (message) => {
+    bridge.stdin.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\\n");
+    while (message.id !== undefined) {
+      const answer = JSON.parse((await lines.next()).value);
+      if (answer.id === message.id) return answer;
+    }
+  };
+  const clientInfo = { name: "walk", version: "1" };
+  await ask({ id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo } });
+  await ask({ method: "notifications/initialized" });
+  const called = await ask({ id: 2, method: "tools/call", params: { name: "orchestrator_capabilities", arguments: {} } });
+  bridge.stdin.end();
+  const args = ["acp-mcp-call", "orchestrator_capabilities", "{}"];
+  const typed = JSON.parse(execFileSync(process.env.T3_ACP_MCP_NODE, args, { encoding: "utf8" }));
+  const bridged = called.result !== undefined && called.result.isError !== true;
+  answers(asked, "Through the bridge: " + bridged + ". From the shell: " + (typed.isError !== true) + ".");
+};
 for await (const line of createInterface({ input: process.stdin })) {
   const { id, method, params, result } = JSON.parse(line);
   if (method === "initialize") {
     const agentCapabilities = { loadSession: true, providers: {}, sessionCapabilities: { list: {}, delete: {} } };
     send({ id, result: { protocolVersion: 1, agentCapabilities, authMethods: [] } });
   } else if (method === "session/new") {
+    servers = params.mcpServers;
     send({ id, result: { sessionId: "walk-session" } });
   } else if (method === "session/list") {
     const kept = { sessionId: "kept-session", cwd: params.cwd, title: "A talk the agent kept" };
@@ -2737,6 +2784,8 @@ for await (const line of createInterface({ input: process.stdin })) {
       const page = { mode: "url", url: "https://sign-in.example.test/walk", elicitationId: "walk-page" };
       const asked = { sessionId: params.sessionId, message: "Sign in to the walk router", ...page };
       send({ id: "walk-asks", method: "elicitation/create", params: asked });
+    } else if (params.prompt.some(({ text }) => text?.includes("reach for the server"))) {
+      await reaches({ id, params });
     } else answers({ id, params }, "The registry agent answers.");
   } else if (id === "walk-asks" && !method) {
     answers(waiting, "The page was answered with " + result?.action + ".");
@@ -2910,6 +2959,10 @@ async function registryAgents(walk) {
     await said(page, "The registry agent answers.").waitFor({ timeout: 30_000 });
     await settle();
     await shoot("registry-thread");
+    await send(page, "Now reach for the server.");
+    await said(page, "Through the bridge: true. From the shell: true.").waitFor({ timeout: 30_000 });
+    await settle();
+    await shoot("registry-tools");
 
     // A page the agent asks to have opened waits in the provider list.
     await page.context().route("https://sign-in.example.test/**", (route) =>
@@ -3868,6 +3921,22 @@ async function issueTrackers(walk) {
     delete sandbox.env.T3CODE_LINEAR_API_URL;
     fake.close();
   }
+}
+
+/** The subagent Claude starts works until its Stop is clicked, and the turn goes on. */
+async function stoppedSubagent(walk) {
+  const { page, settle, shoot } = walk;
+  await newThread(walk);
+  await send(page, "PARITY AGENT, PARITY HOLD");
+  const stop = page.getByRole("button", { name: /^Stop subagent/ }).first();
+  await stop.waitFor({ state: "attached", timeout: 30_000 });
+  await settle();
+  await shoot("subagent-at-work");
+  // Shown while the row is under the pointer.
+  await stop.focus();
+  await stop.click();
+  await said(page, "The agent was stopped.").waitFor({ timeout: 30_000 });
+  await settle();
 }
 
 /** A pull request linked to a thread is watched, and its merge wakes the agent. */
@@ -5451,6 +5520,7 @@ const STEPS = [
   { name: "a new worktree", run: worktree, needs: ["add a project"] },
   { name: "a first start in a folder", run: firstStart },
   { name: "a worktree location of one's own", run: worktreeLocation, needs: ["add a project"] },
+  { name: "the machine stays awake while an agent works", run: staysAwake, needs: ["add a project"] },
   { name: "a drive path in a message", run: drivePath, needs: ["add a project"] },
   { name: "an agent's own server turned on again", run: agentServerBack, needs: ["add a project"] },
   { name: "a branch made in a worktree", run: renamedBranch, needs: ["add a project"] },
@@ -5483,6 +5553,7 @@ const STEPS = [
   { name: "the pull requests page", run: pullRequestsPage, needs: ["add a project"] },
   { name: "a pull request as a thread", run: pullRequestThreads, needs: ["add a project"] },
   { name: "a watched pull request", run: watchedPullRequest, needs: ["add a project"] },
+  { name: "a subagent stopped", run: stoppedSubagent, needs: ["add a project"] },
   { name: "another machine linked", run: linkMachine, needs: ["add a project"] },
   { name: "a thread moved to another machine", run: moveThread, needs: ["add a project"] },
   { name: "a workflow file", run: workflows, needs: ["add a project"] },
