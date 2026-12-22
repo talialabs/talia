@@ -10,6 +10,7 @@ mod calls;
 mod changes;
 mod commits;
 mod conversation;
+mod day;
 mod field;
 mod machines;
 mod places;

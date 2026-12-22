@@ -3,9 +3,10 @@
 use rune::Runtime;
 use serde_json::json;
 use talia_native::app::App;
-use talia_native_client::{Action, Event};
+use talia_native::app::conversation::Loaded;
+use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
 
-use crate::window::actions;
+use crate::window::{actions, main_of};
 use crate::{scene, settle};
 
 fn click(runtime: &mut Runtime<App>, key: &str) {
@@ -59,4 +60,27 @@ fn a_sent_picture_opens_over_the_window_and_closes_again() {
     assert!(runtime.find("preview").is_some());
     click(&mut runtime, "close-preview");
     assert!(runtime.find("preview").is_none());
+}
+
+#[test]
+fn a_picture_that_could_not_be_reached_is_asked_for_again_and_a_refused_one_is_not() {
+    let mut runtime = scene("sent-pictures");
+    for (id, tag) in [("chart", NOT_REACHED), ("north", "")] {
+        let asked = { actions(&runtime).iter() }.find_map(|action| match action {
+            Action::Call { number, call } if call.payload["resource"]["attachmentId"] == id => {
+                Some(*number)
+            }
+            _ => None,
+        });
+        let number = asked.expect("asked for");
+        let main = runtime.state.main_mut().expect("the main screen");
+        let answer = Err(Refusal {
+            tag: tag.to_owned(),
+            text: "no".to_owned(),
+        });
+        main.heard(Event::Answered { number, answer });
+    }
+    let pictures = main_of(&runtime).sent_pictures();
+    assert!(!pictures.contains_key("chart"));
+    assert!(matches!(pictures.get("north"), Some(Loaded::Gone)));
 }

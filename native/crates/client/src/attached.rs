@@ -1,5 +1,8 @@
 //! The pictures and files of a sent message, as the web app shows them.
 
+use std::fmt;
+use std::sync::Arc;
+
 use serde_json::{Value, json};
 
 use crate::client::Call;
@@ -11,6 +14,41 @@ pub struct Attached {
     pub picture: bool,
     /// In bytes.
     pub size: u64,
+}
+
+/// A picture's pixels, four bytes to each.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Decoded {
+    /// The file's own width and height.
+    pub natural: (u32, u32),
+    /// Of the pixels here, which can be fewer.
+    pub size: (u32, u32),
+    pub rgba: Vec<u8>,
+}
+
+impl fmt::Debug for Decoded {
+    fn fmt(&self, to: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(to, "Decoded {:?} of {:?}", self.size, self.natural)
+    }
+}
+
+/// Makes pixels of a file, on a thread beside the window's.
+pub type Decoder = fn(&[u8]) -> Option<Decoded>;
+
+/// Where a file comes from.
+#[derive(Clone, Debug)]
+pub enum Source {
+    /// Of the server's, by the path it gave for it.
+    Path(String),
+    /// It is here already.
+    File(Arc<[u8]>),
+}
+
+/// A file with its pixels, when it is a picture that can be read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct File {
+    pub bytes: Arc<[u8]>,
+    pub decoded: Option<Decoded>,
 }
 
 /// What a message carries, as the server stores it.
