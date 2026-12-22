@@ -1,19 +1,23 @@
-//! `subscribeThread`: the snapshot of one thread and then its events, so that
-//! the web app can open a thread and watch it live.
+//! One thread for a client: `subscribeThread`, its snapshot and then its
+//! events, so that the web app can open a thread and watch it live, and the
+//! HTTP routes the app reads the same thread from.
 
 mod coalesce;
 mod delta;
 mod encode;
+mod http;
 mod input;
+mod projection;
 mod replay;
 mod subscribe;
 
 use serde::Serialize;
-use talia_app::{Feature, Registry};
+use talia_app::{ConfigParts, Feature, FixedConfig, Registry};
 use talia_kernel::EventSink;
 use talia_model::Event;
 use talia_store::Store;
 
+pub use projection::GetThreadProjection;
 pub use subscribe::ThreadStream;
 
 #[derive(Debug, thiserror::Error)]
@@ -69,5 +73,14 @@ impl Feature for ThreadStreamFeature {
             sink: app.needs::<dyn EventSink>(),
         };
         app.stream("orchestration.subscribeThread", handler);
+        let projection = projection::GetThreadProjection {
+            store: app.needs::<Store>(),
+        };
+        app.unary("orchestration.getThreadProjection", projection);
+        http::register(app);
+        let config = FixedConfig::flags(&["threadResumeCompletionMarker"]);
+        app.slot::<ConfigParts>()
+            .0
+            .push(std::sync::Arc::new(config));
     }
 }

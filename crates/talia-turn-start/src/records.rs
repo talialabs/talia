@@ -383,7 +383,7 @@ pub(crate) fn known_usage(
     };
     let same_selection =
         previous_selection.is_none_or(|previous| selections_equal(previous, &run.model_selection));
-    let of_thread = |thread: &ProviderThread| thread.context_usage.clone();
+    let of_thread = |thread: &ProviderThread| (*thread.context_usage).clone();
     let thread_usage = of_thread(loaded).or_else(|| of_thread(stored));
     let previous = match measured {
         None => thread_usage,

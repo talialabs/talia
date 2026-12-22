@@ -1571,6 +1571,8 @@ dependencies = [
  "indexmap",
  "serde",
  "serde_json",
+ "talia-json",
+ "talia-prims",
  "thiserror",
 ]
 
@@ -1697,6 +1699,7 @@ version = "0.0.0"
 dependencies = [
  "anyhow",
  "async-trait",
+ "regex",
  "serde",
  "serde_json",
  "talia-app",
@@ -1995,12 +1998,14 @@ dependencies = [
  "talia-fold",
  "talia-json",
  "talia-kernel",
+ "talia-launch",
  "talia-log",
  "talia-placeholders",
  "talia-prims",
  "talia-projects",
  "talia-providers",
  "talia-reads",
+ "talia-recovery",
  "talia-rpc",
  "talia-run",
  "talia-schema",
@@ -2080,8 +2085,10 @@ dependencies = [
 name = "talia-settings"
 version = "0.0.0"
 dependencies = [
+ "async-trait",
  "base64",
  "futures-util",
+ "serde",
  "serde_json",
  "talia-app",
  "talia-contracts",
@@ -2094,6 +2101,7 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+ "url",
 ]
 
 [[package]]
@@ -2147,10 +2155,15 @@ version = "0.0.0"
 dependencies = [
  "anyhow",
  "async-trait",
+ "axum",
+ "brotli",
+ "flate2",
  "futures-util",
  "serde",
  "serde_json",
+ "sha2",
  "talia-app",
+ "talia-auth",
  "talia-contracts",
  "talia-json",
  "talia-kernel",
@@ -2158,9 +2171,14 @@ dependencies = [
  "talia-prims",
  "talia-store",
  "talia-timeline",
+ "talia-web",
  "tempfile",
  "thiserror",
  "tokio",
+ "tokio-util",
+ "tracing",
+ "url",
+ "zstd",
 ]
 
 [[package]]
@@ -2483,9 +2501,9 @@ dependencies = [
 
 [[package]]
 name = "unicode-segmentation"
-version = "1.14.0"
+version = "1.13.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8d309bcbf7a8c8c9b320728bfe9b8c49c0f177e26fd5bff47528db4cb7df8ddc"
+checksum = "c6f5d3c3b1bf09027a88a6bc961fc00497d651009560b5463668dc81b0fa87a8"
 
 [[package]]
 name = "untrusted"

@@ -104,6 +104,10 @@ pub struct Server {
 }
 
 pub fn command(home: &Home) -> Command {
+    command_on(home, "0")
+}
+
+pub fn command_on(home: &Home, port: &str) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_talia"));
     // Nothing of the shell: it may belong to an agent of a live server.
     command
@@ -112,7 +116,7 @@ pub fn command(home: &Home) -> Command {
         .env("HOME", home.dir.path().join("home"))
         .env("TALIA_TEST_SESSION", SECRET)
         .arg("serve")
-        .arg("--port=0")
+        .arg(format!("--port={port}"))
         .arg("--base-dir")
         .arg(home.base_dir())
         .arg(home.project())
@@ -139,6 +143,11 @@ impl Server {
         Self { child, origin, log }
     }
 
+    /// Where the way in is printed; the command must have piped it.
+    pub fn take_stdout(&mut self) -> tokio::process::ChildStdout {
+        self.child.stdout.take().expect("a pipe")
+    }
+
     pub fn signal(&self, signal: rustix::process::Signal) {
         let pid = self.child.id().expect("the server runs");
         let pid = i32::try_from(pid)
@@ -153,6 +162,12 @@ impl Server {
         exit.unwrap_or_else(|_| panic!("the server did not stop:\n{}", self.log.text()))
             .expect("an exit status")
             .code()
+    }
+
+    /// Without a chance to put anything in order.
+    pub async fn kill(mut self) {
+        self.signal(rustix::process::Signal::KILL);
+        assert_eq!(self.exit_code().await, None);
     }
 
     pub async fn stop(mut self) {

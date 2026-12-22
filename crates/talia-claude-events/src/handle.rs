@@ -773,7 +773,7 @@ impl ClaudeEvents {
         let native = turn.native_thread_id.clone();
         self.goals.insert(native.clone(), next.clone());
         if let Some(mut thread) = self.known_thread(&native).cloned() {
-            thread.goal = next;
+            thread.goal = next.into();
             thread.updated_at = self.now;
             self.remember_thread(thread.clone());
             self.emit_thread(thread, None);

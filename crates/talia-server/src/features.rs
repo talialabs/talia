@@ -14,6 +14,8 @@ pub fn features() -> Vec<Box<dyn Feature>> {
         Box::new(talia_claude::ClaudeFeature),
         Box::new(talia_providers::ProvidersFeature),
         Box::new(talia_sessions::SessionsFeature),
+        // Ends what is still open once the features below have stopped.
+        Box::new(talia_recovery::RecoveryFeature),
         Box::new(talia_session_effects::SessionEffects),
         Box::new(talia_checkpoints::CheckpointsFeature),
         Box::new(talia_run::RunFeature),
@@ -24,11 +26,14 @@ pub fn features() -> Vec<Box<dyn Feature>> {
         Box::new(talia_cmd_queue::CmdQueue),
         // Stop hooks run in reverse: effect workers end before the sessions they use.
         Box::new(talia_engine::EngineFeature),
+        // Its preparations dispatch, so it ends before the engine does.
+        Box::new(talia_launch::LaunchFeature),
         Box::new(talia_shell::ShellFeature),
         Box::new(talia_thread_stream::ThreadStreamFeature),
         Box::new(talia_web::WebFeature::new()),
         Box::new(talia_config::ConfigFeature::new()),
         Box::new(talia_files::FilesFeature),
+        // Only for methods none of the others has; the log names each one used.
         Box::new(talia_placeholders::PlaceholdersFeature),
     ]
 }

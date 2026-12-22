@@ -1,32 +1,26 @@
-//! JavaScript numbers as upstream's JSON codec writes them.
+//! `Schema.Number`: a JavaScript number, as upstream's JSON codec carries it.
+//!
+//! A finite number is a JSON number. `NaN` and the infinities, which JSON
+//! cannot write, travel as the strings JavaScript prints for them.
 
 use std::fmt;
 
-use serde::de::{self, Visitor};
+use serde::de::{self, Unexpected, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-/// A `Schema.Number`: any JavaScript number.
-///
-/// Upstream's codec writes a finite number as a JSON number and the three
-/// values JSON cannot hold as the strings `"NaN"`, `"Infinity"` and
-/// `"-Infinity"`. A whole number is written without a fraction, as
-/// `JSON.stringify` does, so `3` stays `3` and does not become `3.0`.
-///
-/// Fields that upstream restricts to integers are `u64` or `i64` instead.
+/// Beyond this magnitude a double no longer holds every integer.
+const MAX_EXACT_INTEGER: f64 = 9_007_199_254_740_992.0;
+
+/// A double with upstream's wire form.
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Default)]
 pub struct Number(f64);
 
-/// Whole numbers up to this magnitude are exact in an `f64` and in an `i64`.
-const MAX_SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
-
 impl Number {
-    /// Wraps a value.
     #[must_use]
     pub const fn new(value: f64) -> Self {
         Self(value)
     }
 
-    /// The value.
     #[must_use]
     pub const fn get(self) -> f64 {
         self.0
@@ -40,69 +34,69 @@ impl From<f64> for Number {
 }
 
 impl From<Number> for f64 {
-    fn from(value: Number) -> Self {
-        value.0
+    fn from(number: Number) -> Self {
+        number.0
     }
 }
 
+/// `String(number)`.
 impl fmt::Display for Number {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.0.fmt(formatter)
+        formatter.write_str(&talia_json::number_to_string(self.0))
     }
 }
 
 impl Serialize for Number {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let value = self.0;
-        if value.is_nan() {
-            serializer.serialize_str("NaN")
-        } else if value == f64::INFINITY {
-            serializer.serialize_str("Infinity")
-        } else if value == f64::NEG_INFINITY {
-            serializer.serialize_str("-Infinity")
-        } else if value.fract() == 0.0 && value.abs() <= MAX_SAFE_INTEGER {
-            // In range by the check above, and `-0` prints as `0` in JavaScript too.
+        if !value.is_finite() {
+            return serializer.collect_str(self);
+        }
+        // Serializers other than `talia-json` would write a whole double as
+        // `3.0`, which JavaScript never does.
+        if value.fract() == 0.0 && value.abs() <= MAX_EXACT_INTEGER {
             #[allow(clippy::cast_possible_truncation)]
-            serializer.serialize_i64(value as i64)
-        } else {
-            serializer.serialize_f64(value)
+            return serializer.serialize_i64(value as i64);
+        }
+        serializer.serialize_f64(value)
+    }
+}
+
+struct NumberVisitor;
+
+impl Visitor<'_> for NumberVisitor {
+    type Value = Number;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(r#"a number, "NaN", "Infinity" or "-Infinity""#)
+    }
+
+    fn visit_f64<E>(self, value: f64) -> Result<Number, E> {
+        Ok(Number(value))
+    }
+
+    #[allow(clippy::cast_precision_loss)]
+    fn visit_i64<E>(self, value: i64) -> Result<Number, E> {
+        Ok(Number(value as f64))
+    }
+
+    #[allow(clippy::cast_precision_loss)]
+    fn visit_u64<E>(self, value: u64) -> Result<Number, E> {
+        Ok(Number(value as f64))
+    }
+
+    fn visit_str<E: de::Error>(self, text: &str) -> Result<Number, E> {
+        match text {
+            "NaN" => Ok(Number(f64::NAN)),
+            "Infinity" => Ok(Number(f64::INFINITY)),
+            "-Infinity" => Ok(Number(f64::NEG_INFINITY)),
+            _ => Err(E::invalid_value(Unexpected::Str(text), &self)),
         }
     }
 }
 
 impl<'de> Deserialize<'de> for Number {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        struct NumberVisitor;
-        impl Visitor<'_> for NumberVisitor {
-            type Value = Number;
-
-            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-                formatter.write_str("a number, or \"NaN\", \"Infinity\" or \"-Infinity\"")
-            }
-
-            #[allow(clippy::cast_precision_loss)]
-            fn visit_i64<E: de::Error>(self, value: i64) -> Result<Number, E> {
-                Ok(Number(value as f64))
-            }
-
-            #[allow(clippy::cast_precision_loss)]
-            fn visit_u64<E: de::Error>(self, value: u64) -> Result<Number, E> {
-                Ok(Number(value as f64))
-            }
-
-            fn visit_f64<E: de::Error>(self, value: f64) -> Result<Number, E> {
-                Ok(Number(value))
-            }
-
-            fn visit_str<E: de::Error>(self, value: &str) -> Result<Number, E> {
-                match value {
-                    "NaN" => Ok(Number(f64::NAN)),
-                    "Infinity" => Ok(Number(f64::INFINITY)),
-                    "-Infinity" => Ok(Number(f64::NEG_INFINITY)),
-                    other => Err(E::invalid_value(de::Unexpected::Str(other), &self)),
-                }
-            }
-        }
         deserializer.deserialize_any(NumberVisitor)
     }
 }

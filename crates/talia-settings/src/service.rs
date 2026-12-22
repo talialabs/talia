@@ -7,24 +7,30 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError, RwLock};
 
-use serde_json::Value;
+use futures_util::stream::{self, BoxStream};
+use serde_json::{Value, json};
+use talia_app::RpcError;
 use talia_contracts::ServerSettings;
+use talia_kernel::{ProjectSettingsChange, SettingsReader};
 use talia_store::Store;
-use tokio::sync::broadcast;
+use tokio::sync::broadcast::{self, error::RecvError};
 
 use crate::client::{SettingsClient, redact};
 use crate::database::{self, Rows};
 use crate::decode::{DecodedFile, FileFailure, decode_settings_file};
+use crate::error::ServerSettingsError;
 use crate::file;
 use crate::instances::resolve_text_generation_provider;
 use crate::migrate::{
     fold_legacy_project_settings, migrate_legacy_provider_settings, migrate_legacy_source_control,
     migrate_provider_display_names, normalize_provider_instances, with_idle_compaction,
 };
+use crate::patch;
 use crate::schema;
 use crate::secret_store::{SecretError, SecretFiles};
 use crate::slots::{Mapped, SecretSlot, map_secrets};
-use crate::value::object;
+use crate::value::{Object, bool_at, object, str_at};
+use crate::write::persist;
 
 #[derive(Debug, thiserror::Error)]
 pub enum SettingsError {
@@ -234,7 +240,10 @@ pub(crate) struct Snapshot {
 
 /// `serverSettings.ts`'s effective settings of one loaded file.
 pub(crate) fn effective(loaded: &Loaded, secrets: &SecretFiles) -> Result<Snapshot, SettingsError> {
-    let mut value = materialize(&loaded.settings, secrets)?;
+    snapshot(materialize(&loaded.settings, secrets)?)
+}
+
+fn snapshot(mut value: Value) -> Result<Snapshot, SettingsError> {
     resolve_text_generation_provider(&mut value);
     let typed = Arc::new(typed(&value)?);
     Ok(Snapshot { value, typed })
@@ -275,6 +284,10 @@ impl SettingsService {
         }
     }
 
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
+    }
+
     /// The database whose old tables two migrations read.
     #[must_use]
     pub fn with_database(mut self, database: Arc<Store>) -> Self {
@@ -301,6 +314,11 @@ impl SettingsService {
     /// write of a migrated file. The settings held stay as they were.
     pub async fn load(self: &Arc<Self>) -> Result<(), SettingsError> {
         let _writes = self.writes.lock().await;
+        self.reload().await
+    }
+
+    /// [`Self::load`] for whoever holds `writes`.
+    async fn reload(self: &Arc<Self>) -> Result<(), SettingsError> {
         let rows = match &self.database {
             Some(database) => database::read(database).await?,
             None => Rows::default(),
@@ -313,6 +331,191 @@ impl SettingsService {
             Ok(())
         })
         .await?
+    }
+
+    /// Reads the file after it changed on disk and tells the subscribers; the
+    /// server does this by itself once started.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::load`].
+    pub async fn revalidate(self: &Arc<Self>) -> Result<(), SettingsError> {
+        let _writes = self.writes.lock().await;
+        self.reload().await?;
+        self.announce();
+        Ok(())
+    }
+
+    fn announce(&self) {
+        if let Some(state) = self.state() {
+            // Nobody listening is not a failure.
+            let _ = self.changes.send(Arc::new(state.snapshot.value));
+        }
+    }
+
+    /// Makes `edit` of the stored settings the settings, and gives what a
+    /// reader now sees.
+    async fn change(
+        self: &Arc<Self>,
+        edit: impl FnOnce(&Value) -> Result<Value, ServerSettingsError> + Send + 'static,
+    ) -> Result<Value, ServerSettingsError> {
+        let service = self.clone();
+        // It goes through even when whoever asked for it goes away.
+        let task = tokio::spawn(async move {
+            let _writes = service.writes.lock().await;
+            service
+                .reload()
+                .await
+                .map_err(|error| ServerSettingsError::loading(&error, &service.path))?;
+            let writer = service.clone();
+            let written = tokio::task::spawn_blocking(move || writer.commit(edit)).await;
+            written.map_err(|error| {
+                ServerSettingsError::new("write-file", &service.path).because("Error", error)
+            })?
+        });
+        match task.await {
+            Ok(changed) => changed,
+            Err(error) => {
+                Err(ServerSettingsError::new("write-file", &self.path).because("Error", error))
+            }
+        }
+    }
+
+    fn commit(
+        &self,
+        edit: impl FnOnce(&Value) -> Result<Value, ServerSettingsError>,
+    ) -> Result<Value, ServerSettingsError> {
+        let failed = |error| ServerSettingsError::loading(&error, &self.path);
+        let current = self.held().map_err(failed)?.loaded;
+        // A rejected file is not written over.
+        if let Some(failure) = &current.failure {
+            return Err(ServerSettingsError::new("read-file", &self.path)
+                .because(&failure.name, &failure.message));
+        }
+        let updated = edit(&current.settings)?;
+        let persisted = persist(&self.path, &self.secrets, &current.settings, updated)?;
+        let snapshot = snapshot(persisted.materialized).map_err(failed)?;
+        let value = snapshot.value.clone();
+        self.set_state(State {
+            loaded: Loaded {
+                settings: persisted.settings,
+                failure: None,
+            },
+            snapshot,
+        });
+        self.announce();
+        Ok(value)
+    }
+
+    /// `server.updateSettings`: takes the payload as a client sent it and
+    /// answers with the settings as `client` may see them.
+    ///
+    /// # Errors
+    ///
+    /// `Die` for a payload that does not decode, `Fail` with upstream's
+    /// `ServerSettingsError` otherwise.
+    pub async fn update(
+        self: &Arc<Self>,
+        payload: &Value,
+        client: SettingsClient,
+    ) -> Result<Value, RpcError> {
+        let payload = schema::decode("rpc:server.updateSettings:payload", payload)
+            .map_err(|error| RpcError::Die(error.to_string()))?;
+        let change = payload.get("patch").cloned().unwrap_or_else(|| json!({}));
+        let mutation = payload.get("providerInstanceMutation").cloned();
+        let path = self.path.clone();
+        let changed = self
+            .change(move |current| {
+                refuse_unkept_secrets(&change, &path)?;
+                if let Some(mutation) = &mutation {
+                    refuse_taken_instance(current, mutation, &path)?;
+                }
+                let mut next = patch::apply(current, &change);
+                if let Some(mutation) = &mutation {
+                    let defaults = schema::default_settings().map_err(|error| {
+                        ServerSettingsError::new("normalize", &path).because("Error", error)
+                    })?;
+                    patch::mutate_provider_instance(&mut next, mutation, &defaults);
+                }
+                Ok(next)
+            })
+            .await
+            .map_err(|error| RpcError::Fail(error.wire()))?;
+        client_form(&changed, client).map_err(|error| RpcError::Die(error.to_string()))
+    }
+
+    /// Merges a change of a project into its entry of
+    /// `projectSettingsOverrides`.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::update`].
+    pub async fn update_project(
+        self: &Arc<Self>,
+        project: &str,
+        change: ProjectSettingsChange,
+    ) -> Result<(), ServerSettingsError> {
+        let mut values = Object::new();
+        let mut removed = Vec::new();
+        let path = self.path.clone();
+        let unreadable =
+            |error| ServerSettingsError::new("normalize", &path).because("Error", error);
+        let mut put = |key: &'static str, value: Option<Option<serde_json::Result<Value>>>| {
+            match value {
+                Some(Some(value)) => {
+                    values.insert(key.to_owned(), value.map_err(unreadable)?);
+                }
+                Some(None) => removed.push(key),
+                None => {}
+            }
+            Ok::<_, ServerSettingsError>(())
+        };
+        put(
+            "defaultProjectScripts",
+            change.scripts.map(|v| Some(serde_json::to_value(v))),
+        )?;
+        put(
+            "defaultModelSelection",
+            change
+                .default_model_selection
+                .map(|v| v.map(serde_json::to_value)),
+        )?;
+        put(
+            "defaultThreadEnvMode",
+            change
+                .default_thread_env_mode
+                .map(|v| v.map(serde_json::to_value)),
+        )?;
+        put(
+            "defaultAutoPull",
+            change.auto_pull.map(|v| Some(Ok(Value::Bool(v)))),
+        )?;
+        let project = project.to_owned();
+        self.change(move |current| {
+            let mut next = current.clone();
+            patch::update_project(&mut next, &project, &values, &removed);
+            Ok(next)
+        })
+        .await?;
+        Ok(())
+    }
+
+    /// Drops the entry of a deleted project, keeping what says how its
+    /// worktrees are cleaned up.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::update`].
+    pub async fn clear_project(self: &Arc<Self>, project: &str) -> Result<(), ServerSettingsError> {
+        let project = project.to_owned();
+        self.change(move |current| {
+            Ok(patch::apply(
+                current,
+                &patch::deleted_project(current, &project),
+            ))
+        })
+        .await?;
+        Ok(())
     }
 
     /// The state held, reading the file (and writing nothing) when there is
@@ -362,7 +565,7 @@ impl SettingsService {
     }
 
     /// The settings after each later change, to be given to [`client_form`].
-    pub(crate) fn changes(&self) -> broadcast::Receiver<Arc<Value>> {
+    pub(crate) fn changed(&self) -> broadcast::Receiver<Arc<Value>> {
         self.changes.subscribe()
     }
 
@@ -374,6 +577,89 @@ impl SettingsService {
     pub fn failure(&self) -> Result<Option<FileFailure>, SettingsError> {
         Ok(self.held()?.loaded.failure)
     }
+}
+
+/// Secret providers other than the local file and the secrets of MCP servers
+/// are not built: writing one is refused rather than stored where it would not
+/// work.
+fn refuse_unkept_secrets(change: &Value, path: &Path) -> Result<(), ServerSettingsError> {
+    let providers = object(change, "secretProviders");
+    if let Some(entry) = providers
+        .into_iter()
+        .flat_map(Object::values)
+        .find(|entry| !entry.is_null())
+    {
+        let kind = str_at(entry, "kind").unwrap_or_default();
+        return Err(
+            ServerSettingsError::new("write-secret-provider", path).because(
+                "Error",
+                format!("Unsupported secret provider kind: {kind}."),
+            ),
+        );
+    }
+    let projects = object(change, "projectSettingsOverrides")
+        .into_iter()
+        .flat_map(Object::values);
+    let holds_secret = std::iter::once(change)
+        .chain(projects)
+        .filter_map(|scope| scope.get("mcpServers"))
+        .any(has_secret_value);
+    if holds_secret {
+        return Err(ServerSettingsError::new("write-secret", path).because(
+            "Error",
+            "talia does not keep the secrets of MCP servers yet, so the server was not saved.",
+        ));
+    }
+    Ok(())
+}
+
+/// Whether anything in `value` is a sensitive MCP value, typed or saved.
+fn has_secret_value(value: &Value) -> bool {
+    match value {
+        Value::Object(fields) => {
+            let secret = bool_at(value, "sensitive") == Some(true)
+                && (str_at(value, "value").is_some_and(|v| !v.is_empty())
+                    || bool_at(value, "valueRedacted") == Some(true));
+            secret || fields.values().any(has_secret_value)
+        }
+        Value::Array(items) => items.iter().any(has_secret_value),
+        _ => false,
+    }
+}
+
+/// `ensureProviderInstanceMutationAllowed`: `create` does not replace.
+fn refuse_taken_instance(
+    current: &Value,
+    mutation: &Value,
+    path: &Path,
+) -> Result<(), ServerSettingsError> {
+    let id = str_at(mutation, "instanceId").unwrap_or_default();
+    let taken = object(current, "providerInstances").is_some_and(|all| all.contains_key(id));
+    if str_at(mutation, "operation") == Some("create") && taken {
+        return Err(ServerSettingsError::new("create-provider-instance", path)
+            .of(Some(id.to_owned()), None));
+    }
+    Ok(())
+}
+
+impl SettingsReader for SettingsService {
+    fn current(&self) -> Arc<ServerSettings> {
+        self.settings()
+    }
+
+    fn changes(&self) -> BoxStream<'static, ()> {
+        ticks(self.changes.subscribe())
+    }
+}
+
+fn ticks(changes: broadcast::Receiver<Arc<Value>>) -> BoxStream<'static, ()> {
+    Box::pin(stream::unfold(changes, |mut changes| async move {
+        match changes.recv().await {
+            // Several missed changes are one reason to look.
+            Ok(_) | Err(RecvError::Lagged(_)) => Some(((), changes)),
+            Err(RecvError::Closed) => None,
+        }
+    }))
 }
 
 /// Settings as `client` may see them, encoded for the wire.
