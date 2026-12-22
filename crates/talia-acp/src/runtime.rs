@@ -154,7 +154,8 @@ impl Runtime {
             listener,
         });
         let peer = Arc::clone(&ears);
-        let wire = wire::start(spawner, &launch.command, move |_| peer)?;
+        let heard_by = Arc::clone(&clock);
+        let wire = wire::start(spawner, &launch.command, heard_by, move |_| peer)?;
         let runtime = Arc::new(Self {
             wire,
             launch,

@@ -75,6 +75,8 @@ impl Heard {
 struct Process {
     out: mpsc::UnboundedSender<Vec<u8>>,
     killed: CancellationToken,
+    /// It has exited and something else holds its output.
+    left: CancellationToken,
 }
 
 #[derive(Default)]
@@ -223,6 +225,16 @@ impl Agent {
         soon("the agent to be killed", killed.cancelled()).await;
     }
 
+    /// The process ends by itself.
+    pub fn die(&self, process: usize) {
+        self.log().processes[process].killed.cancel();
+    }
+
+    /// The process exits, but what it started goes on holding its output.
+    pub fn exit_leaving_output_open(&self, process: usize) {
+        self.log().processes[process].left.cancel();
+    }
+
     /// How many processes were started.
     #[must_use]
     pub fn processes(&self) -> usize {
@@ -230,7 +242,10 @@ impl Agent {
     }
 }
 
-struct Control(CancellationToken);
+struct Control {
+    killed: CancellationToken,
+    left: CancellationToken,
+}
 
 #[async_trait]
 impl ProcessControl for Control {
@@ -239,15 +254,18 @@ impl ProcessControl for Control {
     }
 
     fn terminate(&self) {
-        self.0.cancel();
+        self.killed.cancel();
     }
 
     fn kill(&self) {
-        self.0.cancel();
+        self.killed.cancel();
     }
 
     async fn wait(&self) -> ExitStatus {
-        self.0.cancelled().await;
+        tokio::select! {
+            () = self.killed.cancelled() => {}
+            () = self.left.cancelled() => {}
+        }
         ExitStatus {
             code: None,
             signal: Some(9),
@@ -268,16 +286,18 @@ impl Spawner for Agent {
         let (stdin, heard) = tokio::io::duplex(1 << 16);
         let (stdout, mut written) = tokio::io::duplex(1 << 16);
         let killed = CancellationToken::new();
+        let left = CancellationToken::new();
         let (out, mut bytes) = mpsc::unbounded_channel::<Vec<u8>>();
         let process = {
             let mut log = self.log();
             log.processes.push(Process {
                 out: out.clone(),
                 killed: killed.clone(),
+                left: left.clone(),
             });
             log.processes.len() - 1
         };
-        let end = killed.clone();
+        let (end, held) = (killed.clone(), left.clone());
         tokio::spawn(async move {
             loop {
                 let next = tokio::select! {
@@ -289,6 +309,10 @@ impl Spawner for Agent {
                     () = end.cancelled() => break,
                     written = written.write_all(&next) => if written.is_err() { break },
                 }
+            }
+            if held.is_cancelled() {
+                // The pipe stays open for as long as the test runs.
+                std::future::pending::<()>().await;
             }
         });
         let (agent, end) = (self.clone(), killed.clone());
@@ -327,7 +351,7 @@ impl Spawner for Agent {
         Ok(Connection {
             stdin: Box::new(stdin),
             stdout: Box::new(stdout),
-            control: Arc::new(Control(killed)),
+            control: Arc::new(Control { killed, left }),
         })
     }
 }
@@ -508,7 +532,7 @@ impl Session {
     /// `input.initial_native_thread_id`, which the caller then resumes.
     pub async fn open(
         agent: &Agent,
-        flavor: Plain,
+        flavor: impl Flavor + 'static,
         input: OpenSession,
     ) -> Result<Self, AdapterError> {
         let clock = ManualClock::default();

@@ -142,6 +142,8 @@ struct State {
     restart: bool,
     /// The native session the agent has open.
     active: Option<String>,
+    /// The one being reopened: what the agent repeats of it is its history.
+    loading: Option<String>,
     /// A session that was reopened and has had no prompt since.
     unprompted: Option<String>,
     /// The session the adapter was opened for and could not reopen, with why:
@@ -188,6 +190,28 @@ struct Shared {
     /// The timer has to look again.
     changed: Arc<Notify>,
     ended: CancellationToken,
+}
+
+/// Runs its closure when dropped, unless that was called off: for what has to
+/// be done also when the caller gives the work up (`Effect.ensuring`).
+struct Undo<F: FnOnce()>(Option<F>);
+
+impl<F: FnOnce()> Undo<F> {
+    fn new(undo: F) -> Self {
+        Self(Some(undo))
+    }
+
+    fn off(mut self) {
+        self.0 = None;
+    }
+}
+
+impl<F: FnOnce()> Drop for Undo<F> {
+    fn drop(&mut self) {
+        if let Some(undo) = self.0.take() {
+            undo();
+        }
+    }
 }
 
 /// The session as its agent sees it.
