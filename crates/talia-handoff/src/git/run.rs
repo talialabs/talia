@@ -157,14 +157,25 @@ impl Repo {
     }
 
     /// The hooks named in the configuration seen from `cwd`, off.
-    pub async fn without_hooks_of(mut self, cwd: &Path) -> Result<Self, Refusal> {
+    pub async fn without_hooks_of(self, cwd: &Path) -> Result<Self, Refusal> {
+        self.without_hooks_seen(cwd, &[]).await
+    }
+
+    /// As [`Repo::without_hooks_of`], of the configuration that `options` of
+    /// git make visible from `cwd`.
+    pub async fn without_hooks_seen(
+        mut self,
+        cwd: &Path,
+        options: &[&str],
+    ) -> Result<Self, Refusal> {
         let unread = || Refusal::refused("Could not read Git hook configuration.");
-        let args = [
+        let mut args = options.to_vec();
+        args.extend([
             "config",
             "--null",
             "--get-regexp",
             "^hook\\..+\\.(command|event|enabled)$",
-        ];
+        ]);
         let listed = self.answer(cwd, &args).await?;
         if listed.exit_code == 1 && listed.stdout.is_empty() {
             return Ok(self);
@@ -236,7 +247,7 @@ impl Repo {
         Ok(self)
     }
 
-    async fn remote_url(&self, cwd: &Path, name: &str) -> Option<String> {
+    pub async fn remote_url(&self, cwd: &Path, name: &str) -> Option<String> {
         let done = self
             .answer(cwd, &["remote", "get-url", "--", name])
             .await

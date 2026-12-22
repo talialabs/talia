@@ -3,6 +3,7 @@
 //! `agy` binds it at `session/new` and ignores the folder sent with
 //! `session/resume`.
 
+use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
@@ -41,6 +42,43 @@ pub fn belongs_to_other_workspace(profile: &Path, session: &str, cwd: &str) -> b
     };
     let wanted = key(Path::new(cwd));
     !folders.iter().any(|folder| key(folder) == wanted)
+}
+
+/// Removes what `agy` keeps of a `session` that was opened only to ask something
+/// (`removeAntigravitySessionFiles`). Leaves one alone that is not known to have
+/// `cwd` as its only folder. Blocks.
+pub fn remove(profile: &Path, session: &str, cwd: &Path) {
+    if !UUID_V4.is_match(session) {
+        return;
+    }
+    let root = profile.join("antigravity-acp");
+    let conversations = root.join("conversations");
+    let sidecar = std::fs::read_to_string(conversations.join(format!("{session}.meta")));
+    let is_ours = match sidecar {
+        Ok(text) => serde_json::from_str::<Value>(&text)
+            .is_ok_and(|meta| meta["cwd"].as_str().is_some_and(|it| Path::new(it) == cwd)),
+        Err(error) if error.kind() == ErrorKind::NotFound => recorded(profile, session)
+            .is_some_and(|folders| {
+                !folders.is_empty() && folders.iter().all(|folder| key(folder) == key(cwd))
+            }),
+        Err(_) => false,
+    };
+    if !is_ours {
+        return;
+    }
+    let ends = [".db", ".db-wal", ".db-shm", ".db-journal", ".meta"];
+    let files = ends.map(|end| conversations.join(format!("{session}{end}")));
+    let annotations = root.join("annotations").join(format!("{session}.pbtxt"));
+    let mut removed: Vec<std::io::Result<()>> = files.iter().map(std::fs::remove_file).collect();
+    removed.push(std::fs::remove_file(annotations));
+    removed.push(std::fs::remove_dir_all(root.join("brain").join(session)));
+    let failed = |result: &std::io::Result<()>| {
+        let error = result.as_ref().err();
+        error.is_some_and(|error| error.kind() != ErrorKind::NotFound)
+    };
+    if removed.iter().any(failed) {
+        tracing::warn!("could not remove a temporary Antigravity session");
+    }
 }
 
 /// The folders in the session's database, when it has any that can be read.

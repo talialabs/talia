@@ -18,12 +18,17 @@ pub(crate) fn due(conn: &Connection, now: &str) -> talia_store::Result<Vec<TaskR
 }
 
 /// Claims the row for a run that starts now (`markRunning`).
-pub(crate) fn mark_running(conn: &Connection, id: &str, started: &str) -> Result<(), Failure> {
+pub(crate) fn mark_running(
+    conn: &Connection,
+    id: &str,
+    started: &str,
+    delivery_id: Option<&str>,
+) -> Result<(), Failure> {
     let marked: Option<Written> = conn.first(
         "UPDATE scheduled_tasks
          SET updated_at = :started,
              last_run_at = :started,
-             last_run_webhook_delivery_id = NULL,
+             last_run_webhook_delivery_id = :delivery,
              last_run_status = 'running',
              last_run_error = NULL,
              last_run_queued = 0,
@@ -31,7 +36,7 @@ pub(crate) fn mark_running(conn: &Connection, id: &str, started: &str) -> Result
              pending_outcome_message_id = NULL
          WHERE task_id = :id
          RETURNING task_id",
-        named_params! { ":id": id, ":started": started },
+        named_params! { ":id": id, ":started": started, ":delivery": delivery_id },
     )?;
     marked
         .map(|_| ())
@@ -112,6 +117,31 @@ macro_rules! recovered_thread {
          ) ELSE thread_id END"
     };
 }
+pub(crate) use recovered_thread;
+
+/// Binds a task to the thread its delivery's first run made, when that run's
+/// binding was lost with the reply.
+pub(crate) fn bind_recovered(
+    conn: &Connection,
+    id: &str,
+    delivery_id: &str,
+) -> talia_store::Result<()> {
+    conn.run(
+        concat!(
+            "UPDATE scheduled_tasks SET thread_id = ",
+            recovered_thread!(),
+            " WHERE task_id = :id AND thread_id IS NULL
+                AND last_run_webhook_delivery_id = :delivery"
+        ),
+        named_params! {
+            ":id": id,
+            ":delivery": delivery_id,
+            ":scheduled_command": "",
+            ":manual_command": "",
+        },
+    )?;
+    Ok(())
+}
 
 /// Ends a run that could not record itself: the scheduler passes over a
 /// running row for good, and the dispatch may have gone out
@@ -121,6 +151,7 @@ pub(crate) fn release(
     id: &str,
     message: &str,
     command_ids: &[String; 2],
+    delivery_id: Option<&str>,
     next_run_at: Option<&str>,
     now: &str,
 ) -> talia_store::Result<()> {
@@ -134,7 +165,10 @@ pub(crate) fn release(
             ",
                  next_run_at = :next_run_at,
                  updated_at = :now,
-                 run_count = run_count + 1
+                 run_count = run_count + CASE WHEN EXISTS (
+                   SELECT 1 FROM scheduled_task_webhook_pending
+                   WHERE delivery_id = :delivery AND state = 'running'
+                 ) THEN 0 ELSE 1 END
              WHERE task_id = :id AND last_run_status = 'running'"
         ),
         named_params! {
@@ -142,6 +176,7 @@ pub(crate) fn release(
             ":message": message,
             ":scheduled_command": command_ids[0],
             ":manual_command": command_ids[1],
+            ":delivery": delivery_id,
             ":next_run_at": next_run_at,
             ":now": now,
         },
@@ -405,4 +440,62 @@ pub(crate) fn unfinished(conn: &Connection) -> talia_store::Result<Vec<Pending>>
            AND pending_outcome_thread_id IS NOT NULL",
         [],
     )
+}
+
+/// Whether the held delivery already ran to its record.
+pub(crate) fn delivery_completed(
+    conn: &Connection,
+    delivery_id: &str,
+) -> talia_store::Result<bool> {
+    let found: Option<Written> = conn.first(
+        "SELECT 1 FROM scheduled_task_webhook_pending
+         WHERE delivery_id = ? AND state = 'completed'",
+        [delivery_id],
+    )?;
+    Ok(found.is_some())
+}
+
+/// Marks a held delivery as running; `false` when it was not held.
+pub(crate) fn hold_running(conn: &Connection, delivery_id: &str) -> talia_store::Result<bool> {
+    let found: Option<Written> = conn.first(
+        "UPDATE scheduled_task_webhook_pending SET state = 'running'
+         WHERE delivery_id = ? RETURNING delivery_id",
+        [delivery_id],
+    )?;
+    Ok(found.is_some())
+}
+
+/// Ends a held delivery. `None` when it was not held, `false` when it had
+/// already ended, so its run is counted once.
+pub(crate) fn hold_ended(
+    conn: &Connection,
+    delivery_id: &str,
+    succeeded: bool,
+) -> talia_store::Result<Option<bool>> {
+    let held: Option<Written> = conn.first(
+        "SELECT 1 FROM scheduled_task_webhook_pending WHERE delivery_id = ?",
+        [delivery_id],
+    )?;
+    if held.is_none() {
+        return Ok(None);
+    }
+    let ended: Option<Written> = conn.first(
+        "UPDATE scheduled_task_webhook_pending SET state = ?2
+         WHERE delivery_id = ?1 AND state NOT IN ('completed', 'failed') RETURNING delivery_id",
+        params![delivery_id, if succeeded { "completed" } else { "failed" }],
+    )?;
+    Ok(Some(ended.is_some()))
+}
+
+/// The thread that took the command, when it was accepted after all.
+pub(crate) fn accepted_thread(
+    conn: &Connection,
+    command_id: &str,
+) -> talia_store::Result<Option<String>> {
+    let found: Option<Text> = conn.first(
+        "SELECT aggregate_id FROM orchestration_command_receipts
+         WHERE command_id = ? AND status = 'accepted'",
+        [command_id],
+    )?;
+    Ok(found.map(|text| text.0))
 }

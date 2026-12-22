@@ -679,6 +679,60 @@ async fn a_turn_of_version_2_that_goes_idle_with_an_error_fails_with_it() {
     assert_eq!(failed.failure.message.as_str(), "The model is gone.");
 }
 
+/// The items of a turn are those upstream's adapter shows for the same updates
+/// (`tests/oracle/messages.mjs`).
+#[tokio::test]
+async fn whole_messages_of_version_2_are_shown_as_upstream_shows_them() {
+    let cases: Value = serde_json::from_str(include_str!("../fixtures/messages.json")).unwrap();
+    for case in cases.as_array().unwrap() {
+        let agent = second_version();
+        let flavor = Plain {
+            follows_work_state: case["follows"] == true,
+            ..Plain::default()
+        };
+        let (mut session, prompt) = running(&agent, flavor, "full-access").await;
+        for update in case["updates"].as_array().unwrap() {
+            let mut update = update.clone();
+            if update["content"] == "$PROMPT" {
+                update["content"] = prompt.params()["prompt"].clone();
+            }
+            if update["content"] == "$ANNOTATED" {
+                let mut blocks = prompt.params()["prompt"].clone();
+                for block in blocks.as_array_mut().unwrap() {
+                    block["annotations"] = json!({"audience": ["user"]});
+                }
+                update["content"] = blocks;
+            }
+            agent.update(0, "native-1", update);
+        }
+        agent.reply(&prompt, json!({}));
+        settle().await;
+        let idle = json!({
+            "sessionUpdate": "state_update", "state": "idle", "stopReason": "end_turn",
+        });
+        agent.update(0, "native-1", idle);
+        let over = |event: &AdapterEvent| matches!(event, AdapterEvent::TurnTerminal { .. });
+        // The last state of each item, in the order they appeared.
+        let mut items: Vec<Value> = Vec::new();
+        for event in session.until(over).await {
+            let AdapterEvent::TurnItemUpdated { item, .. } = event else {
+                continue;
+            };
+            let item = serde_json::to_value(item).unwrap();
+            match items.iter_mut().find(|known| known["id"] == item["id"]) {
+                Some(known) => *known = item,
+                None => items.push(item),
+            }
+        }
+        let shown: Value = items
+            .iter()
+            .filter(|item| item.get("text").is_some())
+            .map(|item| json!([item["type"], item["text"], item["status"]]))
+            .collect();
+        assert_eq!(shown, case["items"], "{}", case["name"]);
+    }
+}
+
 #[tokio::test]
 async fn a_permission_request_of_version_2_names_its_command() {
     let agent = second_version();

@@ -18,7 +18,9 @@ use talia_provider::{
     SelectionTransition,
 };
 
+use crate::agents::Shared;
 use crate::flavor::{DRIVER, Registry};
+use crate::rpc;
 use crate::settings::Instance;
 use crate::spawner::Marked;
 use crate::status::{Cache, Status};
@@ -35,6 +37,8 @@ impl Feature for AcpRegistryFeature {
     }
 
     fn register(&self, app: &mut App) {
+        let shared = Shared::new(app.needs::<Env>(), app.needs::<ServerOptions>());
+        rpc::register(app, &shared);
         let driver = Driver {
             env: app.needs::<Env>(),
             options: app.needs::<ServerOptions>(),
@@ -43,6 +47,7 @@ impl Feature for AcpRegistryFeature {
             snapshots: app.wants::<dyn ProviderSnapshots>(),
             host: OnceLock::new(),
             caches: Mutex::default(),
+            agents: shared,
         };
         app.slot::<DriverList>().0.push(Arc::new(driver));
     }
@@ -59,6 +64,7 @@ struct Driver {
     snapshots: Want<dyn ProviderSnapshots>,
     host: OnceLock<Host>,
     caches: Mutex<Caches>,
+    agents: Arc<Shared>,
 }
 
 impl Driver {
@@ -106,6 +112,7 @@ impl DriverFactory for Driver {
     ) -> Result<Arc<dyn ProviderAdapter>, Cause> {
         let own = Self::read(config)?;
         let flavor = Registry {
+            agents: Arc::clone(&self.agents),
             id: instance.clone(),
             cache: self.cache(instance, &own),
             instance: own,
@@ -125,6 +132,7 @@ impl DriverFactory for Driver {
         let cache = self.cache(instance, &own);
         let host = self.host();
         Ok(Some(Arc::new(Status {
+            agents: Arc::clone(&self.agents),
             id: instance.to_string(),
             instance: own,
             cwd: self.options.get().cwd.clone(),
@@ -137,6 +145,7 @@ impl DriverFactory for Driver {
     fn text_generator(&self) -> Option<Arc<dyn TextGenerator>> {
         let host = self.host();
         Some(Arc::new(Writer {
+            agents: Arc::clone(&self.agents),
             spawner: Arc::clone(&host.spawner),
             clock: Arc::clone(&host.env.clock),
         }))

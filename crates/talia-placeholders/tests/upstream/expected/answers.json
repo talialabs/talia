@@ -192,19 +192,6 @@
     "value": null
    }
   },
-  "preview.list": {
-   "payload": {
-    "threadId": "thread:none"
-   },
-   "exit": {
-    "_tag": "Success",
-    "value": {
-     "sessions": [],
-     "serverEpoch": "<uuid-1>",
-     "revision": 0
-    }
-   }
-  },
   "orchestration.getArchivedShellSnapshot": {
    "payload": {},
    "exit": {

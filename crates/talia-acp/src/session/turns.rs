@@ -540,7 +540,10 @@ impl Shared {
             let names = state.names.clone();
             let id = names.turn(&native_turn(&native, input.provider_turn_ordinal));
             let boundary = self.adapter.flavor.steer_boundary();
-            let turn = Turn::new(input.clone(), id.clone(), native.clone(), now, boundary);
+            let mut turn = Turn::new(input.clone(), id.clone(), native.clone(), now, boundary);
+            turn.outgoing = prompt
+                .as_ref()
+                .map(|prompt| Value::Array(prompt.blocks.clone()));
             let mut emit = Emit {
                 names: &names,
                 now,
