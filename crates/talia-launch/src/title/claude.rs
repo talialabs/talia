@@ -13,9 +13,8 @@ use base64::engine::general_purpose::STANDARD;
 use regex::Regex;
 use serde_json::{Map, Value, json};
 use talia_app::ServerOptions;
-use talia_claude::Spawners;
-use talia_claude::catalog::Catalog;
 use talia_claude::settings::{Instance, Places, parse_instance};
+use talia_claude::{ClaudeModels, Spawners};
 use talia_claude_cli::transport::ProcessControl;
 use talia_claude_cli::{Command, Env, Error, StderrHandler};
 use talia_kernel::{TextGenerator, TextQuestion};
@@ -39,6 +38,8 @@ pub struct ClaudeTitles {
     pub title_dir: PathBuf,
     pub spawners: Spawners,
     pub uuids: Arc<dyn UuidSource>,
+    /// The models on offer and the ids each instance's CLI names for them.
+    models: Arc<ClaudeModels>,
     /// Models that failed with images and then answered without them.
     text_only: Mutex<HashSet<String>>,
 }
@@ -84,8 +85,16 @@ impl ClaudeTitles {
             title_dir,
             spawners,
             uuids,
+            models: Arc::new(ClaudeModels::bundled()),
             text_only: Mutex::default(),
         }
+    }
+
+    /// Asks with the server's models rather than only those this build ships.
+    #[must_use]
+    pub fn with_models(mut self, models: Arc<ClaudeModels>) -> Self {
+        self.models = models;
+        self
     }
 
     /// The object the model answered with. Whether it fits the schema is for the
@@ -104,9 +113,16 @@ impl ClaudeTitles {
             }
             false => PathBuf::from(&request.cwd),
         };
-        let selection = Catalog::bundled()
-            .with_custom_models(&custom)
-            .compile(&request.selection);
+        // A cloud backend takes the ids its CLI lists, where the folder's
+        // settings read them as those of the check did.
+        let catalog = self.models.catalog().with_custom_models(&custom);
+        let asked = request.selection.instance_id.as_str();
+        self.models.first_probe(asked).await;
+        let routes = self.models.routes(asked);
+        let routed = routes.apply(&catalog, None, || {
+            instance.model_settings_key(folder.to_str())
+        });
+        let selection = routed.unwrap_or(catalog).compile(&request.selection);
         let settings = cli_settings(&instance, &request.cwd, &selection.settings)?;
         let job = Job {
             folder: &folder,

@@ -33,19 +33,14 @@ fn named_styles(package: &mut Package<'_>) -> Flow {
             }
         }
     }
-    styles.formulas = formulas(package);
+    // Upstream reads formulas in `.odt` and `.odp` only.
+    if package.format != Format::Ods {
+        let (sources, folded) = package.take_objects();
+        styles.formulas = odf::Formulas::new(sources, folded);
+    }
     package.odf = Some(styles);
     package.layers = layers;
     Ok(())
-}
-
-/// The parts that are formulas. Upstream writes one where its object is
-/// drawn, in `.odt` and `.odp`; until MathML is read, the place says so.
-fn formulas(package: &Package<'_>) -> HashSet<String> {
-    if package.format == Format::Ods {
-        return HashSet::new();
-    }
-    package.objects_holding("http://www.w3.org/1998/Math/MathML")
 }
 
 fn write_text_document(content: &Tree, out: &mut Writer) -> Flow {

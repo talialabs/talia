@@ -2,8 +2,10 @@
 //! real home.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
+use talia_claude::ClaudeModels;
 use talia_claude_cli::options::Env;
 
 #[derive(Clone, Debug)]
@@ -16,6 +18,8 @@ pub struct Host {
     /// Where an administrator's Claude Code settings live.
     pub managed_dir: PathBuf,
     pub timeouts: Timeouts,
+    /// The models on offer, shared with the sessions that send turns.
+    pub models: Arc<ClaudeModels>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -49,6 +53,7 @@ impl Host {
             state_dir,
             managed_dir: PathBuf::from("/etc/claude-code"),
             timeouts: Timeouts::default(),
+            models: Arc::new(ClaudeModels::bundled()),
         }
     }
 

@@ -171,7 +171,7 @@ struct ProfileInput {
 struct ProfilesInput {
     profiles: Vec<ProfileInput>,
     default_profile_id: Name,
-    /// For recordings, which this server does not make yet.
+    /// For an agent's recordings.
     recording_frame_rate: Option<u8>,
 }
 
@@ -202,7 +202,10 @@ fn report_profiles(services: &Shared, request: RpcRequest) -> Result<Value, RpcE
         default_profile_id: input.default_profile_id.to_string(),
     };
     let browser = &services.get().browser;
-    browser.profiles().report(&request.session, catalog);
+    let frame_rate = input.recording_frame_rate.map(u32::from);
+    browser
+        .profiles()
+        .report(&request.session, catalog, frame_rate);
     Ok(Value::Null)
 }
 
