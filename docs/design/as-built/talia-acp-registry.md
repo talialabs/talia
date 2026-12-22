@@ -105,7 +105,7 @@ of one agent.
   MCP over HTTP gets no talia tools.
 - Reading the options of every model, not only of the current one.
 - What upstream does for single agents (Devin, Droid, OMP, OpenCode, Copilot,
-  Kimi, Claude's subagents), and compaction by an advertised command.
+  Kimi, Claude's subagents).
 - Everything `talia-acp` lacks (see its notes), above all work after the end of a
   turn and `terminal/*`.
 
