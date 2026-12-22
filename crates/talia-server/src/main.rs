@@ -70,8 +70,14 @@ fn start_log(options: &Options, version: &str) {
 fn main() -> ExitCode {
     // `codex` runs this program for its tokens, in an environment of its own.
     let mut args = std::env::args_os().skip(1);
-    if args.next().is_some_and(|first| first == token::COMMAND) {
-        return token::run(args);
+    match args.next() {
+        Some(first) if first == token::COMMAND => return token::run(args),
+        // An agent runs these to reach this server's tools, with the address
+        // and the bearer of its session.
+        Some(first) if talia_acp_bridge::is_command(&first) => {
+            return talia_acp_bridge::run(&first, args);
+        }
+        _ => {}
     }
     // Before anything else reads the environment.
     if let Err(error) = tracing::subscriber::with_default(log(Level::INFO, None, None), leave_agent)
