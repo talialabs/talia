@@ -73,6 +73,31 @@ const imported = [
     ],
   },
 ];
+/** The same steps in another thread, with other ids. */
+const elsewhere = (thread, steps) =>
+  steps.map((step) => {
+    if (step.emit) return { emit: [step.emit[0], thread, ...step.emit.slice(2)] };
+    if (!step.dispatch) return step;
+    const { commandId, messageId } = step.dispatch;
+    const named = messageId && { messageId: `${messageId}:${thread}` };
+    return { dispatch: { ...step.dispatch, threadId: thread, commandId: `${commandId}:${thread}`, ...named } };
+  });
+/** This thread is a fork of another one's only turn. */
+const forked = () => [
+  ...elsewhere("thread:source", [...thread, ...running(1), says("assistantMessage", "Done"), says("turnCompleted"), work, wait]),
+  {
+    dispatch: {
+      type: "thread.fork",
+      commandId: "command:fork",
+      sourceThreadId: "thread:source",
+      targetThreadId: threadId,
+      sourcePoint: { type: "latest_stable" },
+      createdBy: "user",
+      creationSource: "web",
+    },
+  },
+  wait,
+];
 const send = (n, over = {}) => ({
   dispatch: {
     type: "message.dispatch",
@@ -248,6 +273,21 @@ export default [
     prepare: [
       ...thread,
       ...imported,
+      ...running(1),
+      queue(2, { modelSelection: home }),
+      wait,
+      says("turnCompleted"),
+      wait,
+    ],
+  }),
+  completes("forked", [queue(2)], {
+    prepare: [...forked(), ...running(1), queue(2), wait, says("turnCompleted"), wait],
+  }),
+  // The other account is told what the fork took over too.
+  completes("forked-account", [queue(2, { modelSelection: home })], {
+    providers: accounts(),
+    prepare: [
+      ...forked(),
       ...running(1),
       queue(2, { modelSelection: home }),
       wait,

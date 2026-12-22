@@ -76,6 +76,10 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
   server and no plugin but the CLI's own (`…@builtin`). `init` only comes after a
   message. The driver sees an empty configuration directory with a link to the
   transcripts of the run, which are deleted at the end.
+- `session/fork.rs`: `forkThread`. The transcript is copied up to the turn that is
+  forked (`Transcripts::fork_session`) and the copy is resumed like any other
+  session; the CLI's own `--fork-session` is not used. A live CLI of the source
+  thread is closed first, because the file must be whole.
 - `session/history.rs`: where a cut-off turn is taken up (`claudeResumeSessionAt`)
   and when the CLI must not repeat the last request by itself.
 - `tests/oracle/regenerate.sh` makes all expectations again. `upstream.mjs` can
@@ -83,7 +87,7 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
 
 ## What is missing
 
-- Answered with a plain error: fork, snapshots.
+- Answered with a plain error: snapshots.
   Elicitations are cancelled.
 - The CLI gets this server's MCP server and the user's (`mcp.rs`). The gateway, the
   report of servers that failed to start and the Stop hook for delegated tasks are

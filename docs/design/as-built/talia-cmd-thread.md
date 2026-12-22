@@ -20,7 +20,7 @@ threads, thread groups turned on, and a run held `waiting` for its checkpoint wh
 
 ## Not built
 
-- `thread.auto-settle`, `provider.switch`, `provider-session.detach`, `thread.workspace.move`,
+- `thread.auto-settle`, `provider.switch`, `thread.workspace.move`,
   `thread.tool-overrides.set`, groups, pull request and issue links, guest shares.
 - `metadata.update` with `linkedPullRequest` or `continuation`, and archiving a thread with a guest
   share, are refused as not available.
