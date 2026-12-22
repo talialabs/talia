@@ -41,9 +41,13 @@ createInterface({ input: process.stdin }).on("line", (line) => {
   record.lines.push(message);
   save();
   if (message.type === "control_request") {
+    const registers = message.request.subtype === "mcp_set_servers";
+    const response = registers
+      ? { added: Object.keys(message.request.servers), removed: [], errors: {} }
+      : {};
     write({
       type: "control_response",
-      response: { subtype: "success", request_id: message.request_id, response: {} },
+      response: { subtype: "success", request_id: message.request_id, response },
     });
   }
   if (message.type !== "user") return;

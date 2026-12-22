@@ -72,6 +72,8 @@ pub struct Setup {
     pub selection: Value,
     pub policy: Value,
     pub title: String,
+    /// The thread's MCP session, as `turns.mjs` writes it.
+    pub mcp: Option<Value>,
 }
 
 impl Default for Setup {
@@ -82,7 +84,46 @@ impl Default for Setup {
             selection: json!({"model": "claude-sonnet-4-6"}),
             policy: json!({"runtimeMode": "full-access", "interactionMode": "default"}),
             title: "A thread".to_owned(),
+            mcp: None,
         }
+    }
+}
+
+fn mcp_session(config: &Value) -> McpSession {
+    let text = |key: &str| config[key].as_str().unwrap().to_owned();
+    let tools = &config["tools"];
+    let names = |key: &str| tools.get(key).map_or(Vec::new(), |it| read(it.clone()));
+    McpSession {
+        thread_id: read(json!("thread-1")),
+        instance_id: read(json!("claudeAgent")),
+        credential_id: text("providerSessionId"),
+        endpoint: text("endpoint"),
+        authorization: Secret::new(text("authorizationHeader")),
+        capabilities: config["capabilities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|name| match name.as_str().unwrap() {
+                "preview" => McpCapability::Preview,
+                "device" => McpCapability::Device,
+                "background-wait" => McpCapability::BackgroundWait,
+                other => panic!("{other}"),
+            })
+            .collect(),
+        subagent: false,
+        tools: McpTools {
+            servers: tools["servers"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|server| McpServer {
+                    name: read(server["name"].clone()),
+                    transport: read(server["transport"].clone()),
+                })
+                .collect(),
+            disabled_skills: names("disabledSkills"),
+            disabled_agent_servers: names("disabledAgentMcpServers"),
+        },
     }
 }
 
@@ -93,6 +134,7 @@ pub struct Session {
     pub runtime: Arc<dyn SessionRuntime>,
     pub thread: ProviderThread,
     pub events: Vec<Value>,
+    mcp: Arc<McpSessions>,
     adapter: Arc<dyn ProviderAdapter>,
     incoming: AdapterEvents,
     setup: Setup,
@@ -112,8 +154,8 @@ fn policy(dir: &Path, base: &Value, part: &Value) -> RuntimePolicy {
         runtime_mode: read(field("runtimeMode")),
         interaction_mode: read(field("interactionMode")),
         cwd: Some(dir.join("work").display().to_string()),
-        approval_policy: None,
-        sandbox_policy: None,
+        approval_policy: field("approvalPolicy").as_str().map(|it| json!(it)),
+        sandbox_policy: Some(field("sandboxPolicy")).filter(|it| !it.is_null()),
         max_runtime_mode: None,
         workspace: workspace.as_object().map(|workspace| Workspace {
             folders: workspace["folders"]
@@ -157,6 +199,7 @@ impl Session {
         }
         let clock = ManualClock::at(1_790_000_000_000);
         let random = Arc::new(SeededRandom::from_text("claude session"));
+        let mcp = Arc::new(McpSessions::default());
         let mut process_env = talia_claude_cli::Env::new();
         process_env.insert("HOME".into(), dir.join("home").into());
         for (name, value) in &setup.environment {
@@ -175,11 +218,15 @@ impl Session {
                 managed: dir.join("managed"),
             },
             attachments_dir: dir.join("attachments"),
+            mcp: Arc::clone(&mcp),
             spawners: spawners.unwrap_or_else(|| {
                 let scripts = scripts.clone();
                 Arc::new(move |_| Arc::new(scripts.clone()))
             }),
         };
+        if let Some(session) = &setup.mcp {
+            mcp.set(mcp_session(session));
+        }
         let mut config = setup.config.clone();
         if config.get("binaryPath").is_none() {
             config["binaryPath"] = json!("/bin/claude");
@@ -187,9 +234,13 @@ impl Session {
         let adapter = ClaudeFactory::new(host)
             .adapter(&read(json!("claudeAgent")), &json!({"config": config}))
             .unwrap();
-        Self::on(dir, setup, scripts, clock, adapter, None)
+        Self::on(dir, setup, scripts, clock, adapter, mcp, None)
             .await
             .unwrap()
+    }
+
+    pub fn set_mcp(&self, session: &Value) {
+        self.mcp.set(mcp_session(session));
     }
 
     pub fn native_thread(&self) -> String {
@@ -223,6 +274,7 @@ impl Session {
             scripts,
             self.clock,
             self.adapter,
+            self.mcp,
             thread,
         )
         .await?;
@@ -236,6 +288,7 @@ impl Session {
         scripts: Scripts,
         clock: ManualClock,
         adapter: Arc<dyn ProviderAdapter>,
+        mcp: Arc<McpSessions>,
         resumed: Option<ProviderThread>,
     ) -> Result<Self, AdapterError> {
         let input = OpenSession {
@@ -277,6 +330,7 @@ impl Session {
             runtime: opened.runtime,
             thread,
             events: Vec::new(),
+            mcp,
             adapter,
             incoming: opened.events,
             setup,

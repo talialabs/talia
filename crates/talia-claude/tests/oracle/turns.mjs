@@ -20,6 +20,7 @@ const NodeServices = await bare("@effect/platform-node/NodeServices");
 const NodeCrypto = await bare("@effect/platform-node/NodeCrypto");
 const HostProcess = await bare("@t3tools/shared/HostProcess");
 const IdAllocator = await bare("@t3tools/provider-core/server/IdAllocator");
+const McpSessions = await bare("@t3tools/provider-core/server/McpProviderSessions");
 const Loggers = await bare("@t3tools/provider-core/server/ProviderEventLoggers");
 const Harness = await load("packages/provider-testing/src/adapterHarness.ts");
 const { ClaudeSettings } = await bare("@t3tools/contracts");
@@ -107,6 +108,17 @@ const play = (scenario, dir, steps, outcome, state) =>
       idAllocator: yield* IdAllocator.IdAllocatorV2,
       queryRunner: yield* Adapter.ClaudeAgentSdkQueryRunner,
     });
+    const mcpSessions = yield* McpSessions.McpProviderSessions;
+    const setMcp = ({ capabilities, ...config }) =>
+      mcpSessions.set({
+        ...config,
+        environmentId: "environment-1",
+        threadId: "thread-1",
+        providerInstanceId: Adapter.CLAUDE_DEFAULT_INSTANCE_ID,
+        browserToolsAvailable: capabilities.includes("preview"),
+        capabilities: new Set(capabilities),
+      });
+    if (scenario.mcp) yield* setMcp(scenario.mcp);
     // The harness cannot start a resume turn, nor open a thread by resuming it.
     let resumesTurn = false;
     const patched = {
@@ -158,6 +170,10 @@ const play = (scenario, dir, steps, outcome, state) =>
       throw new Error(`unknown step ${JSON.stringify(step)}`);
     };
     for (const step of steps) {
+      if (step.mcp) {
+        yield* setMcp(step.mcp);
+        continue;
+      }
       if (!step.turn) {
         yield* report(yield* Effect.result(act(step)));
         continue;

@@ -50,6 +50,7 @@ async fn main() -> Result<(), Failure> {
         Arc::new(SystemRandom),
         places,
         folder.join("attachments"),
+        Arc::default(),
     );
     let adapter = ClaudeFactory::new(host).adapter(&read(json!("claudeAgent"))?, &json!({}))?;
     let selection: talia_model::ModelSelection =
