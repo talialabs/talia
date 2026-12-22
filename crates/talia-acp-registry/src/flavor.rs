@@ -125,6 +125,26 @@ impl Flavor for Registry {
         }
     }
 
+    fn check_model(&self, runtime: &Runtime, selection: &ModelSelection) -> Result<(), AcpError> {
+        let model = selection.model.as_str();
+        let custom = custom_slugs(&self.instance.custom_models);
+        if matches!(model, "" | "default" | "auto") || custom.iter().any(|slug| slug == model) {
+            return Ok(());
+        }
+        let options = runtime.config_options();
+        let offered = match model_option(&options) {
+            Some(option) => Some(offers(option, model)),
+            None => runtime.models().and_then(|models| {
+                let all = models["availableModels"].as_array()?;
+                Some(all.iter().any(|it| it["modelId"] == model))
+            }),
+        };
+        match offered {
+            Some(false) => Err(refused(model)),
+            _ => Ok(()),
+        }
+    }
+
     /// The model is a choice of the session's model option, or of the models
     /// that `session/new` listed beside its options.
     async fn select_model(
