@@ -31,6 +31,9 @@ pub struct State {
     attached: Attaching,
     /// The dialog that adds a project, while it is open.
     pub adding: Option<Adding>,
+    /// The sidebar's menu of projects is open.
+    pub menu: bool,
+    pub editing: Option<super::project::Editing>,
     /// A project that was added and whose new thread opens once the list has it.
     added: Option<String>,
 }

@@ -13,11 +13,14 @@ mod going;
 pub mod machines;
 mod message;
 pub mod places;
+pub mod project;
 pub mod right;
+pub mod scheduled;
 pub mod settings;
 pub mod sign_in;
 pub mod terminal;
 pub mod threads;
+mod trial;
 pub mod turns;
 
 use std::collections::{HashMap, HashSet};
@@ -152,6 +155,7 @@ pub struct Main {
     pub conversation: conversation::State,
     pub places: places::State,
     pub right: right::State,
+    scheduled: scheduled::State,
     pub settings: settings::State,
     sign_in: sign_in::State,
     pub terminal: terminal::State,
@@ -360,7 +364,11 @@ impl App {
             .min();
         let second = { main.works_since().or_else(|| main.setup_since()) }
             .map(|_| self.now - self.now % 1_000 + 1_000);
-        ages.into_iter().chain(second).chain(main.advance_at).min()
+        let git = main.git_changes_at(self.now);
+        let tasks = main.scheduled_changes_at(self.now);
+        { ages.into_iter().chain(second).chain(git).chain(tasks) }
+            .chain(main.advance_at)
+            .min()
     }
 
     fn take_pairing(&mut self) -> bool {
@@ -406,6 +414,9 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         && let Some(due) = main.visit(now)
     {
         tx.wake_at_unix_key(VISIT, due);
+    }
+    if let Some(main) = app.main_mut() {
+        changed |= main.tick_git(now);
     }
     changed |= app.next_change().is_some_and(|due| due <= now);
     if changed {
@@ -461,6 +472,7 @@ impl Main {
             conversation: conversation::State::default(),
             places: places::State::default(),
             right: right::State::default(),
+            scheduled: scheduled::State::default(),
             settings: settings::State::default(),
             sign_in: sign_in::State::default(),
             terminal: terminal::State::default(),
@@ -497,6 +509,7 @@ impl Main {
 
     /// Draws another view from now on.
     fn show(&mut self, view: View, tx: &mut Tx) {
+        let was_loaded = self.view.shell.loaded;
         let was_there = self.thread().is_some();
         self.show_at_once(view);
         if !was_there && self.thread().is_some() {
@@ -511,6 +524,7 @@ impl Main {
             self.open_thread(&first);
             crate::composer::focus(tx);
         }
+        self.tell_trial(was_loaded, was_there);
     }
 
     /// [`Main::show`] before there is a window.
@@ -529,6 +543,7 @@ impl Main {
         self.refold();
         self.follow_diff();
         self.open_added_project();
+        self.follow_checkout();
     }
 
     /// The chosen thread, once it is loaded or known to be unreadable.

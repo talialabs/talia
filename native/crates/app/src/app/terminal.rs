@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use talia_native_client::terminal::{
     self as wire, Heard, Input, Listed, Mods, Place, Pointer, Screen, Select, Size, Status, Vt,
 };
-use talia_native_client::{Call, Follow, News, Refusal};
+use talia_native_client::{Call, Follow, NOT_REACHED, News, Refusal};
 
 use super::Main;
 use super::right::Surface;
@@ -160,7 +160,18 @@ impl Main {
     /// What a terminal's tab says: the program that runs in it, or its number.
     #[must_use]
     pub fn terminal_title(&self, terminal: &str) -> String {
-        let thread = self.thread_id().unwrap_or_default();
+        self.title_of(self.thread_id().unwrap_or_default(), terminal)
+    }
+
+    /// What the terminal that the question is about is called. It can be of another thread than
+    /// the open one.
+    #[must_use]
+    pub fn closing_title(&self) -> Option<String> {
+        let (thread, terminal) = self.terminal.closing.as_ref()?;
+        Some(self.title_of(thread, terminal))
+    }
+
+    fn title_of(&self, thread: &str, terminal: &str) -> String {
         let listed = { self.terminal.listed.iter() }
             .find(|one| one.thread_id == thread && one.terminal_id == terminal);
         wire::label(terminal, listed)
@@ -758,11 +769,13 @@ impl Main {
         }
     }
 
-    /// Closing this tab of the panel would end a shell: it is asked first. True when it is asked.
+    /// Closing this tab of the panel would end a shell, or one that is being opened, and clear its
+    /// history: it is asked first. True when it is asked.
     pub(super) fn asks_before_closing(&mut self, thread: &str, surface: &str) -> bool {
         let mut held = self.terminal.terms.iter();
         let open = held.find(|((of, id), term)| {
-            of == thread && term.opened && Surface::Terminal(id.clone()).id() == surface
+            let ends = term.opened || term.problem.is_none();
+            of == thread && ends && Surface::Terminal(id.clone()).id() == surface
         });
         let Some((id, _)) = open else {
             return false;
@@ -798,9 +811,15 @@ impl Main {
 
     fn end_shell(&mut self, id: &Id) {
         let payload = wire::close(&id.0, &id.1);
-        self.call(Call::read("terminal.close", payload), |main, answer| {
+        // Never sent twice: by then the id can be another client's new shell.
+        self.call(Call::change("terminal.close", payload), |main, answer| {
             if let Err(refusal) = answer {
-                main.notice = Some(refusal.text);
+                main.notice = Some(if refusal.tag == NOT_REACHED {
+                    "The server did not answer: the terminal's shell may still be running."
+                        .to_owned()
+                } else {
+                    refusal.text
+                });
             }
         });
     }
