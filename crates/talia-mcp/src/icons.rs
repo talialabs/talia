@@ -7,7 +7,7 @@
 //! comes with signing in, which is not built.
 
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use base64::Engine as _;
@@ -35,7 +35,7 @@ impl Icons {
         &self,
         address: &str,
         outbound: &Outbound,
-        clock: &dyn Clock,
+        clock: &Arc<dyn Clock>,
     ) -> Option<String> {
         let now = clock.now_millis();
         let kept = self.0.lock().ok()?.get(address).cloned();
@@ -51,13 +51,13 @@ impl Icons {
         let destination = outbound::destination(address)?;
         let look_up = async {
             for candidate in favicons(&destination) {
-                if let Some(icon) = image(outbound, candidate).await {
+                if let Some(icon) = image(outbound, clock, candidate).await {
                     return Some(icon);
                 }
             }
             None
         };
-        let icon = timeout(clock, LOOKUP_WAIT, look_up).await.flatten();
+        let icon = timeout(&**clock, LOOKUP_WAIT, look_up).await.flatten();
         let mut kept = self.0.lock().ok()?;
         kept.insert(address.to_owned(), (now, icon.clone()));
         icon
@@ -86,9 +86,9 @@ fn favicons(server: &Url) -> Vec<Url> {
 /// The image at `url` as a data URL; anything else, or too large, is none.
 /// Redirects are followed within the origin only: one elsewhere could name a
 /// private address behind a public host.
-async fn image(outbound: &Outbound, mut url: Url) -> Option<String> {
+async fn image(outbound: &Outbound, clock: &Arc<dyn Clock>, mut url: Url) -> Option<String> {
     for _ in 0..=MAX_REDIRECTS {
-        let response = outbound.get(&url).await?;
+        let response = outbound.get(&url, clock).await?;
         let status = response.status();
         let header = |name| response.headers().get(name)?.to_str().ok();
         if status.is_redirection()

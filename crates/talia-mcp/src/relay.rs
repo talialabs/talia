@@ -7,7 +7,7 @@ use std::sync::Arc;
 use axum::body::{Body, to_bytes};
 use axum::extract::Request;
 use axum::response::Response;
-use futures_util::StreamExt as _;
+use futures_util::{StreamExt as _, stream};
 use http_body_util::{BodyDataStream, Full};
 use hyper::body::{Bytes, Incoming};
 use hyper::header::{
@@ -18,12 +18,13 @@ use hyper::{Method, StatusCode};
 use serde_json::{Value, json};
 use talia_app::{Need, Want};
 use talia_contracts::McpServerTransport;
-use talia_kernel::{Reads, SettingsReader};
+use talia_kernel::{Env, Reads, SettingsReader};
+use talia_prims::{Clock, timeout};
 use talia_provider::Secret;
 
 use crate::credentials::Credentials;
 use crate::gateway::{self, Gateway, Route};
-use crate::outbound::Outbound;
+use crate::outbound::{BODY_WAIT, Outbound};
 use crate::registry::Grant;
 use crate::sign_ins::McpSignIns;
 
@@ -31,6 +32,7 @@ const MAX_REQUEST_BYTES: usize = 8 * 1024 * 1024;
 const SESSION: &str = "mcp-session-id";
 
 pub(crate) struct Relay {
+    pub(crate) env: Need<Env>,
     pub(crate) gateway: Arc<Gateway>,
     pub(crate) credentials: Arc<Credentials>,
     pub(crate) reads: Need<dyn Reads>,
@@ -268,7 +270,7 @@ impl Relay {
                 route.drop_session(session);
             }
         }
-        Some(passed_on(route, answer))
+        Some(passed_on(route, &self.env.get().clock, answer))
     }
 
     /// The request as it goes to the server: the configured headers without
@@ -316,7 +318,7 @@ impl Relay {
         if !headers.contains_key(ACCEPT) {
             headers.insert(ACCEPT, HeaderValue::from_static("*/*"));
         }
-        self.outbound.send(request).await
+        self.outbound.send(request, &self.env.get().clock).await
     }
 
     async fn sign_in_required(
@@ -337,10 +339,27 @@ impl Relay {
     }
 }
 
+/// The body as it comes, broken off when nothing comes for [`BODY_WAIT`].
+fn unstalled(
+    body: Incoming,
+    clock: Arc<dyn Clock>,
+) -> impl futures_util::Stream<Item = Result<Bytes, axum::BoxError>> + Send {
+    stream::unfold(Some(BodyDataStream::new(body)), move |body| {
+        let clock = Arc::clone(&clock);
+        async move {
+            let mut body = body?;
+            match timeout(&*clock, BODY_WAIT, body.next()).await {
+                Some(next) => Some((next?.map_err(Into::into), Some(body))),
+                None => Some((Err("the server went quiet".into()), None)),
+            }
+        }
+    })
+}
+
 /// The server's answer for the agent, cut off when the route ends.
-fn passed_on(route: &Route, answer: hyper::Response<Incoming>) -> Response {
+fn passed_on(route: &Route, clock: &Arc<dyn Clock>, answer: hyper::Response<Incoming>) -> Response {
     let (parts, body) = answer.into_parts();
-    let body = BodyDataStream::new(body).take_until(route.ended());
+    let body = unstalled(body, Arc::clone(clock)).take_until(route.ended());
     let mut response = Response::new(Body::from_stream(body));
     *response.status_mut() = parts.status;
     let headers = response.headers_mut();

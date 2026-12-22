@@ -2,7 +2,9 @@
 //! made-up MCP server on this machine behind it.
 
 use std::collections::BTreeSet;
+use std::pin::pin;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use axum::Router;
@@ -10,15 +12,18 @@ use axum::body::{Body, to_bytes};
 use axum::extract::{Request, State};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse as _, Response};
+use futures_util::future::poll_immediate;
 use futures_util::{StreamExt as _, stream};
 use serde_json::{Map, Value, json};
 use talia_app::{Feature, Registry, Want};
+use talia_kernel::testing::id;
 use talia_mcp::{McpGatewayRoutes, McpSignIns};
 use talia_model::ThreadId;
-use talia_provider::{McpServer, Secret};
+use talia_provider::{McpServer, McpSession, Secret};
 use tokio::net::TcpListener;
+use tokio_util::sync::CancellationToken;
 
-use crate::support::{Answer, World, fixture};
+use crate::support::{Answer, CODEX, World, fixture};
 
 /// The headers the recording kept of a request the server got.
 const SENT: [&str; 10] = [
@@ -67,6 +72,10 @@ async fn answer(State(server): State<Arc<Server>>, request: Request) -> Response
         .lock()
         .unwrap()
         .push(json!({ "path": path, "headers": headers, "body": body }));
+    // Takes the request and never answers it.
+    if path == "/hang" {
+        return std::future::pending().await;
+    }
     if path == "/moved" {
         return (StatusCode::FOUND, [(header::LOCATION, "/elsewhere")]).into_response();
     }
@@ -131,11 +140,19 @@ struct SignIns {
     renewed: Mutex<bool>,
     asked: Mutex<Vec<(String, String, bool)>>,
     reached: Mutex<BTreeSet<String>>,
+    /// While set, looking for a sign-in waits for it, and says that it does.
+    slow: Mutex<Option<CancellationToken>>,
+    waiting: Mutex<bool>,
 }
 
 #[async_trait]
 impl McpSignIns for SignIns {
     async fn holds_token(&self, server: &McpServer) -> bool {
+        let slow = self.slow.lock().unwrap().clone();
+        if let Some(slow) = slow {
+            *self.waiting.lock().unwrap() = true;
+            slow.cancelled().await;
+        }
         matches!(server.name.as_str(), "logs" | "moved")
     }
 
@@ -347,4 +364,100 @@ async fn an_open_stream_ends_with_its_route() {
         }
         assert!(events.next().await.is_none(), "{end}");
     }
+}
+
+/// The body of a call that is answered by a stream which then goes quiet.
+fn slow_call() -> String {
+    let call = json!({
+        "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": { "name": "slow" },
+    });
+    call.to_string()
+}
+
+fn as_agent(session: &McpSession) -> Value {
+    json!({ "authorization": session.authorization.reveal() })
+}
+
+async fn status(world: &World, session: &McpSession) -> StatusCode {
+    let body = json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {} });
+    let asked = request("POST", "/mcp/up/logs", &as_agent(session), body.to_string());
+    world.relay(asked).await.status
+}
+
+#[tokio::test]
+async fn a_thread_that_left_has_no_routes_until_it_is_back() {
+    let setup = setup().await;
+    let world = &setup.world;
+    let (session, lease) = world.sign_in("thread-claude").await;
+    let (_, second) = world.sign_in("thread-claude").await;
+    // Another session of the thread holds the credential.
+    lease.end_routes();
+    assert_eq!(status(world, &session).await, StatusCode::OK);
+    drop(second);
+    lease.end_routes();
+    assert_eq!(status(world, &session).await, StatusCode::NOT_FOUND);
+    // The credential itself stays.
+    assert!(world.takes(&session).await);
+    let _third = world.sign_in("thread-claude").await;
+    assert_eq!(status(world, &session).await, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn a_replaced_credentials_routes_end_before_the_new_ones_are_made() {
+    let setup = setup().await;
+    let world = &setup.world;
+    let (session, _lease) = world.sign_in("thread-claude").await;
+    let asked = request("POST", "/mcp/up/logs", &as_agent(&session), slow_call());
+    let mut events = world.relay(asked).await.body.into_data_stream();
+    events.next().await.expect("an event").unwrap();
+    // Looking for the sign-ins of the next session takes its time.
+    let slow = CancellationToken::new();
+    *setup.services.sign_ins.slow.lock().unwrap() = Some(slow.clone());
+    let (thread, instance) = (id("thread-claude"), id(CODEX));
+    let mut preparing = pin!(world.credentials.prepare(&thread, &instance));
+    while !*setup.services.sign_ins.waiting.lock().unwrap() {
+        assert!(poll_immediate(preparing.as_mut()).await.is_none());
+    }
+    let ended = poll_immediate(events.next()).await;
+    assert!(matches!(ended, Some(None)), "still open");
+    slow.cancel();
+    let _new = preparing.await;
+}
+
+#[tokio::test]
+async fn a_server_that_never_answers_is_given_up_on() {
+    let setup = setup().await;
+    let world = &setup.world;
+    let mut settings = setup.settings.clone();
+    settings["mcpServers"]["logs"]["transport"]["url"] = format!("{}/hang", setup.base).into();
+    world.set(settings);
+    let (session, _lease) = world.sign_in("thread-claude").await;
+    let mut answer = pin!(status(world, &session));
+    while setup.server.hits.lock().unwrap().is_empty() {
+        assert!(poll_immediate(answer.as_mut()).await.is_none());
+        tokio::task::yield_now().await;
+    }
+    world.clock.advance(Duration::from_secs(299)).await;
+    assert!(poll_immediate(answer.as_mut()).await.is_none());
+    world.clock.advance(Duration::from_secs(1)).await;
+    assert_eq!(answer.await, StatusCode::BAD_GATEWAY);
+}
+
+#[tokio::test]
+async fn a_stream_that_goes_quiet_is_broken_off() {
+    let setup = setup().await;
+    let world = &setup.world;
+    let (session, _lease) = world.sign_in("thread-claude").await;
+    let asked = request("POST", "/mcp/up/logs", &as_agent(&session), slow_call());
+    let mut events = world.relay(asked).await.body.into_data_stream();
+    events.next().await.expect("an event").unwrap();
+    {
+        let mut next = pin!(events.next());
+        assert!(poll_immediate(next.as_mut()).await.is_none());
+        world.clock.advance(Duration::from_secs(299)).await;
+        assert!(poll_immediate(next.as_mut()).await.is_none());
+        world.clock.advance(Duration::from_secs(1)).await;
+        assert!(next.await.expect("it says so").is_err());
+    }
+    assert!(events.next().await.is_none());
 }

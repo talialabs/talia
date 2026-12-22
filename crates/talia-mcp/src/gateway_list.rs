@@ -84,7 +84,7 @@ impl GatewayList {
         };
         let clock = Arc::clone(&self.env.get().clock);
         let url = http.url.to_string();
-        self.icons.of(&url, &self.outbound, &*clock).await
+        self.icons.of(&url, &self.outbound, &clock).await
     }
 
     async fn servers(&self, input: McpGatewayServersInput) -> McpGatewayServers {
@@ -216,7 +216,7 @@ impl GatewayList {
                 McpGatewayServerSignIn::SignedOut
             } else {
                 let clock = Arc::clone(&self.env.get().clock);
-                reach = Some(self.outbound.reach(destination, &*clock).await);
+                reach = Some(self.outbound.reach(destination, &clock).await);
                 match reach {
                     Some(Reach::Answered) => McpGatewayServerSignIn::NoSignIn,
                     _ => McpGatewayServerSignIn::Unreachable,

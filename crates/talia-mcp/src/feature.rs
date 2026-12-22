@@ -159,6 +159,7 @@ fn register_gateway(
 /// The addresses agents reach the servers the user is signed in to at.
 fn register_relay(app: &mut Registry, gateway: Arc<Gateway>, credentials: Arc<Credentials>) {
     let relay = Arc::new(Relay {
+        env: app.needs::<Env>(),
         gateway,
         credentials,
         reads: app.needs::<dyn Reads>(),

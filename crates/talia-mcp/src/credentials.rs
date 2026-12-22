@@ -114,9 +114,21 @@ impl Inner {
     fn lease(self: &Arc<Self>, thread_id: &ThreadId, credential_id: &str) -> McpLease {
         let inner = Arc::clone(self);
         let (thread_id, credential_id) = (thread_id.clone(), credential_id.to_owned());
-        McpLease(Some(Box::new(move || {
-            inner.release(&thread_id, &credential_id);
-        })))
+        let (left, left_id) = (Arc::clone(self), credential_id.clone());
+        let end_routes = move || left.end_routes(&left_id);
+        McpLease(
+            Some(Box::new(move || inner.release(&thread_id, &credential_id))),
+            Some(Box::new(end_routes)),
+        )
+    }
+
+    /// Ends the gateway routes of a credential no other lease holds. Locked
+    /// throughout, so that a session preparing for it routes afterwards.
+    fn end_routes(&self, credential_id: &str) {
+        let held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        if held.get(credential_id) == Some(&1) {
+            self.deps.gateway.revoke(credential_id);
+        }
     }
 
     fn release(&self, thread_id: &ThreadId, credential_id: &str) {
@@ -300,6 +312,8 @@ impl Inner {
         }
 
         self.registry().revoke_thread(thread_id);
+        // The old credential's routes end with it, before the new one is routed.
+        self.deps.gateway.forget(thread_id);
         let (grant, token) = self
             .registry()
             .issue(thread_id, instance, &capabilities, subagent);

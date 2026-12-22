@@ -19,6 +19,15 @@ pub trait McpSignIns: Send + Sync {
 
     /// The token to reach the server with; `refused` is one it has just turned
     /// down, to be renewed. `None`: the user has to sign in again.
+    ///
+    /// Whoever builds this must hold to two things:
+    /// - **Only a grant stored for this exact URL and OAuth client** is
+    ///   returned. A server's name says nothing: settings can point it at
+    ///   another address, which must not get the token.
+    /// - **A refresh and the saving of what it gives run in a task of their
+    ///   own.** The gateway drops this future when the agent hangs up or the
+    ///   route ends, and a refresh token the server has already rotated would
+    ///   be lost with it.
     async fn access_token(&self, server: &McpServer, refused: Option<&Secret>) -> Option<Secret> {
         let _ = (server, refused);
         None
