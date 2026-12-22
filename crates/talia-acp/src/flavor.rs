@@ -292,6 +292,22 @@ pub trait Flavor: Send + Sync {
     fn mode_choices_allowed(&self, _policy: &RuntimePolicy) -> bool {
         false
     }
+    /// Options that follow from the thread's permission level
+    /// (`sessionConfigForPolicy`): each is set to its value where the session
+    /// offers it.
+    fn session_config(&self, _policy: &RuntimePolicy) -> Vec<(&'static str, &'static str)> {
+        Vec::new()
+    }
+    /// Whether [`Self::select_model`] has dealt with this option of the
+    /// selection, so that it is not set again (`ownedModelOptionIds`).
+    fn owns_option(&self, _id: &str) -> bool {
+        false
+    }
+    /// Whether the agent offers its models only after the session opened, and
+    /// can switch among them all the same (`modelOptionArrivesLate`).
+    fn model_option_arrives_late(&self) -> bool {
+        false
+    }
     fn permission(&self, policy: &Policy, request: &Object) -> Disposition {
         policy.permission(request)
     }

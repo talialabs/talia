@@ -46,6 +46,10 @@ impl<'a> Repo<'a> {
         }
     }
 
+    pub fn folder(&self) -> &'a Path {
+        self.cwd
+    }
+
     pub fn env(&self, name: &str) -> Option<String> {
         self.environment.get(name).cloned()
     }

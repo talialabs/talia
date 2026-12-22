@@ -1,0 +1,357 @@
+//! What an agent's calls do in a real browser.
+
+use std::sync::Arc;
+
+use axum::Router;
+use axum::response::Html;
+use axum::routing::get;
+use serde_json::{Value, json};
+use talia_preview::browser::{Config, ServerBrowser};
+use talia_preview::sessions::Sessions;
+use talia_preview::tools::broker::{Ask, Broker, Failure, Host, Operation, Scope};
+use talia_prims::{Clock as _, SeededRandom, SystemClock, Uuids};
+use tokio::sync::Notify;
+
+use crate::support::{environment, install, installed_browser, processes_under, site};
+
+struct Agents {
+    broker: Broker,
+    sessions: Arc<Sessions>,
+}
+
+impl Agents {
+    async fn call(
+        &self,
+        session: &str,
+        operation: Operation,
+        input: Value,
+        tab: Option<&str>,
+    ) -> Result<Value, Failure> {
+        let scope = Scope {
+            environment_id: "environment".to_owned(),
+            thread_id: "thread".to_owned(),
+            provider_session_id: session.to_owned(),
+            provider_instance_id: "codex".to_owned(),
+        };
+        let ask = Ask::new(operation, input, tab.map(str::to_owned));
+        self.broker.invoke(&scope, ask).await.result
+    }
+
+    async fn status(&self) -> Result<Value, Failure> {
+        self.call("one", Operation::Status, json!({}), None).await
+    }
+
+    async fn value(&self, expression: &str) -> Result<Value, Failure> {
+        let input = json!({ "expression": expression });
+        self.call("one", Operation::Evaluate, input, None).await
+    }
+}
+
+/// A browser and the agents' way to it.
+struct World {
+    agents: Agents,
+    server: Arc<ServerBrowser>,
+    clock: Arc<SystemClock>,
+    home: tempfile::TempDir,
+}
+
+impl World {
+    async fn start(browser: &std::path::Path) -> anyhow::Result<Self> {
+        let home = tempfile::tempdir()?;
+        install(home.path(), browser)?;
+        let clock = Arc::new(SystemClock::new());
+        let random = Arc::new(SeededRandom::from_text("agent"));
+        let uuids = Arc::new(Uuids::new(random, clock.clone()));
+        let sessions = Arc::new(Sessions::new(clock.clone(), uuids.clone()));
+        let config = Config {
+            base_dir: home.path().to_owned(),
+            state_dir: home.path().join("userdata"),
+            environment: environment(home.path()),
+        };
+        let server = ServerBrowser::new(
+            config,
+            sessions.clone(),
+            clock.clone(),
+            uuids,
+            Arc::new(crate::support::Offline),
+        );
+        server.start();
+        let agents = Agents {
+            broker: Broker::new(
+                Arc::clone(&server) as Arc<dyn Host>,
+                clock.clone(),
+                "connection".to_owned(),
+            ),
+            sessions,
+        };
+        Ok(Self {
+            agents,
+            server,
+            clock,
+            home,
+        })
+    }
+}
+
+#[tokio::test]
+async fn an_agent_has_a_limit_of_tabs_and_names_the_one_it_means() -> anyhow::Result<()> {
+    let Some(browser) = installed_browser() else {
+        eprintln!("no headless shell of Playwright's: skipped");
+        return Ok(());
+    };
+    let world = World::start(&browser).await?;
+    let agents = &world.agents;
+    let another = json!({ "reuseExistingTab": false, "show": false });
+    for _ in 0..8 {
+        let opened = agents
+            .call("one", Operation::Open, another.clone(), None)
+            .await;
+        assert!(opened.is_ok(), "{opened:?}");
+    }
+    let ninth = agents
+        .call("one", Operation::Open, another.clone(), None)
+        .await;
+    assert_eq!(
+        ninth.err().map(|failure| failure.message),
+        Some("Too many server browser tabs are open. Close one with t3_preview_close, or reuse a tabId from preview_status tabs.".to_owned())
+    );
+    assert_eq!(agents.sessions.list("thread").sessions.len(), 8);
+    let guessed = agents.value("1").await;
+    assert_eq!(
+        guessed.err().map(|failure| failure.message),
+        Some("Multiple browser tabs belong to this session. Pass a tabId from preview_open or from the tabs listed by preview_status.".to_owned())
+    );
+    // Another session has tabs of its own to open.
+    let other = agents.call("two", Operation::Open, another, None).await;
+    assert!(other.is_ok(), "{other:?}");
+
+    // Not yet idle long enough, then idle too long.
+    let now = world.clock.now_millis();
+    world.server.close_idle(now + 29 * 60_000).await;
+    assert_eq!(agents.sessions.list("thread").sessions.len(), 9);
+    world.server.close_idle(now + 31 * 60_000).await;
+    assert_eq!(agents.sessions.list("thread").sessions.len(), 0);
+    world.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn what_follows_a_navigation_not_waited_for_reads_the_new_page() -> anyhow::Result<()> {
+    let Some(browser) = installed_browser() else {
+        eprintln!("no headless shell of Playwright's: skipped");
+        return Ok(());
+    };
+    // Its second page is answered when the test says so.
+    let gate = Arc::new(Notify::new());
+    let held = Arc::clone(&gate);
+    let router = Router::new()
+        .route("/", get(|| async { Html("<title>quick</title>") }))
+        .route(
+            "/slow",
+            get(move || async move {
+                held.notified().await;
+                Html("<title>slow</title>")
+            }),
+        );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+    let page = format!("http://{}/", listener.local_addr()?);
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, router).await;
+    });
+    let world = World::start(&browser).await?;
+    let agents = &world.agents;
+    let opened = agents
+        .call("one", Operation::Open, json!({ "url": page }), None)
+        .await;
+    assert!(opened.is_ok(), "{opened:?}");
+    let slow = json!({ "url": format!("{page}slow"), "readiness": "none" });
+    let sent = agents.call("one", Operation::Navigate, slow, None).await;
+    assert!(sent.is_ok(), "{sent:?}");
+    let (read, ()) = tokio::join!(agents.value("location.pathname"), async {
+        for _ in 0..100 {
+            tokio::task::yield_now().await;
+        }
+        gate.notify_one();
+    });
+    assert_eq!(read, Ok(json!("/slow")));
+    world.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_agent_opens_reads_and_drives_a_tab() -> anyhow::Result<()> {
+    let Some(browser) = installed_browser() else {
+        eprintln!("no headless shell of Playwright's: skipped");
+        return Ok(());
+    };
+    let world = World::start(&browser).await?;
+    let (agents, server, home) = (&world.agents, &world.server, &world.home);
+    let page = site().await?;
+
+    let opened = agents
+        .call("one", Operation::Open, json!({ "url": page }), None)
+        .await
+        .map_err(|failure| anyhow::anyhow!(failure.message))?;
+    assert_eq!(opened["url"], page.as_str(), "{opened}");
+    assert_eq!(opened["title"], "first");
+    assert_eq!(opened["loading"], false);
+    assert_eq!(opened["visible"], false);
+    assert_eq!(opened["control"]["owner"], "agent");
+    assert_eq!(opened["control"]["ownedByCaller"], true);
+    assert_eq!(opened["tabs"].as_array().map(Vec::len), Some(1));
+    let tab = opened["tabId"].as_str().unwrap_or_default().to_owned();
+    // The web app is asked to show it.
+    let session = agents.sessions.get("thread", &tab);
+    assert!(session.is_some_and(|it| it.reveal == Some(true) && it.headless == Some(true)));
+
+    assert_eq!(agents.value("document.title").await, Ok(json!("first")));
+    assert_eq!(
+        agents.value("await Promise.resolve(41 + 1)").await,
+        Ok(json!(42))
+    );
+    assert_eq!(agents.value("undefined").await, Ok(Value::Null));
+    assert_eq!(agents.value("0 / 0").await, Ok(json!("NaN")));
+    let thrown = agents.value("throw new Error('broken')").await;
+    let said = thrown.err().map(|failure| failure.message);
+    assert!(
+        said.as_deref().is_some_and(|said| {
+            said.starts_with("Preview automation evaluate failed: Error: broken")
+        }),
+        "{said:?}"
+    );
+    let large = agents.value("'x'.repeat(70000)").await;
+    assert_eq!(
+        large.err().map(|failure| failure.tag),
+        Some("PreviewAutomationResultTooLargeError".to_owned())
+    );
+
+    let second = format!("{page}second");
+    let moved = agents
+        .call("one", Operation::Navigate, json!({ "url": second }), None)
+        .await
+        .map_err(|failure| anyhow::anyhow!(failure.message))?;
+    assert_eq!(moved["title"], "second", "{moved}");
+    assert_eq!(moved["url"], second.as_str());
+
+    let preset = json!({ "mode": "preset", "preset": "iphone-se" });
+    let resized = agents.call("one", Operation::Resize, preset, None).await;
+    assert_eq!(
+        resized.map(|answer| answer["viewport"].clone()),
+        Ok(json!({ "width": 375, "height": 667 }))
+    );
+    assert_eq!(agents.value("innerWidth").await, Ok(json!(375)));
+    let dark = json!({ "colorScheme": "dark" });
+    let set = agents
+        .call("one", Operation::SetColorScheme, dark, None)
+        .await;
+    assert!(set.is_ok(), "{set:?}");
+    assert_eq!(
+        agents
+            .value("matchMedia('(prefers-color-scheme: dark)').matches")
+            .await,
+        Ok(json!(true))
+    );
+
+    // Another agent reads the tab and may not act on it.
+    let other = agents
+        .call("two", Operation::Status, json!({}), Some(&tab))
+        .await;
+    assert_eq!(
+        other.map(|status| status["control"]["ownedByCaller"].clone()),
+        Ok(json!(false))
+    );
+    let input = json!({ "expression": "1" });
+    let refused = agents
+        .call("two", Operation::Evaluate, input, Some(&tab))
+        .await;
+    assert_eq!(
+        refused.err().map(|failure| failure.message),
+        Some(
+            "This browser tab belongs to another agent session or a human. Open your own tab."
+                .to_owned()
+        )
+    );
+
+    // A dialog holds the page until it is answered.
+    let asked = agents
+        .value("setTimeout(() => { document.title = confirm('sure?') ? 'yes' : 'no' }, 0)")
+        .await;
+    assert!(asked.is_ok(), "{asked:?}");
+    let mut dialog = Value::Null;
+    for _ in 0..200 {
+        dialog = agents
+            .status()
+            .await
+            .map_err(|f| anyhow::anyhow!(f.message))?["dialog"]
+            .clone();
+        if !dialog.is_null() {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(dialog["message"], "sure?");
+    let waiting = agents.value("1").await;
+    assert_eq!(
+        waiting.err().map(|failure| failure.message),
+        Some(
+            "A browser dialog is pending. Read preview_status and resolve it with preview_dialog."
+                .to_owned()
+        )
+    );
+    let answered = agents
+        .call("one", Operation::Dialog, json!({ "accept": true }), None)
+        .await
+        .map_err(|failure| anyhow::anyhow!(failure.message))?;
+    assert_eq!(answered["dialog"], Value::Null);
+    assert_eq!(agents.value("document.title").await, Ok(json!("yes")));
+
+    // Nothing listens here: the port was just given back.
+    let closed = std::net::TcpListener::bind("127.0.0.1:0")?.local_addr()?;
+    let nowhere = format!("http://{closed}/");
+    let nowhere = nowhere.as_str();
+    let failed = agents
+        .call("one", Operation::Navigate, json!({ "url": nowhere }), None)
+        .await;
+    assert_eq!(
+        failed.err().map(|failure| failure.message),
+        Some(format!(
+            "Preview automation navigate failed: Navigation to {nowhere} failed: ERR_CONNECTION_REFUSED"
+        ))
+    );
+    let status = agents
+        .status()
+        .await
+        .map_err(|f| anyhow::anyhow!(f.message))?;
+    assert_eq!(
+        status["loadError"]["description"], "ERR_CONNECTION_REFUSED",
+        "{status}"
+    );
+    assert_eq!(status["url"], nowhere);
+
+    // A tab that cannot be opened is not left behind.
+    let input = json!({ "url": nowhere, "reuseExistingTab": false });
+    let failed = agents.call("one", Operation::Open, input, None).await;
+    assert_eq!(
+        failed.err().map(|failure| failure.message),
+        Some(format!(
+            "Preview automation open failed: page.goto: net::ERR_CONNECTION_REFUSED at {nowhere}"
+        ))
+    );
+    assert_eq!(agents.sessions.list("thread").sessions.len(), 1);
+
+    let closed = agents
+        .call("one", Operation::Close, json!({}), Some(&tab))
+        .await;
+    assert_eq!(closed, Ok(json!({})));
+    assert!(agents.sessions.list("thread").sessions.is_empty());
+    let status = agents
+        .status()
+        .await
+        .map_err(|f| anyhow::anyhow!(f.message))?;
+    assert_eq!(status["tabId"], Value::Null);
+
+    server.shutdown().await;
+    assert!(server.is_idle().await);
+    assert_eq!(processes_under(home.path()), Vec::<u32>::new());
+    Ok(())
+}

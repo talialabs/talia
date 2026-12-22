@@ -21,8 +21,8 @@ use talia_provider::{
 use crate::agents::Shared;
 use crate::flavor::{DRIVER, Registry};
 use crate::rpc;
+use crate::sessions;
 use crate::settings::Instance;
-use crate::spawner::Marked;
 use crate::status::{Cache, Status};
 use crate::text::Writer;
 
@@ -39,6 +39,7 @@ impl Feature for AcpRegistryFeature {
     fn register(&self, app: &mut App) {
         let shared = Shared::new(app.needs::<Env>(), app.needs::<ServerOptions>());
         rpc::register(app, &shared);
+        sessions::register(app, &shared);
         let driver = Driver {
             env: app.needs::<Env>(),
             options: app.needs::<ServerOptions>(),
@@ -72,7 +73,7 @@ impl Driver {
         self.host.get_or_init(|| Host {
             env: (**self.env.get()).clone(),
             random: Arc::new(SystemRandom),
-            spawner: Arc::new(Marked(Arc::clone(&self.env.get().uuids))),
+            spawner: Arc::new(self.agents.spawner(Arc::clone(&self.env.get().uuids))),
             attachments_dir: self.options.get().state_dir.join("attachments"),
             mcp: self.mcp.get().cloned().unwrap_or_default(),
             continuations: self.continuations.get().cloned().unwrap_or_default(),

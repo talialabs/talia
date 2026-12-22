@@ -59,7 +59,10 @@ async fn without_a_browser_the_viewer_is_told_why() -> anyhow::Result<()> {
         .until_said(|said| said["type"] == "unavailable")
         .await?;
     let message = said["message"].as_str().unwrap_or_default();
-    assert!(message.contains("not installed"), "{message}");
+    assert_eq!(
+        message,
+        "T3 could not install its headless browser: The download from storage.googleapis.com failed. Check this machine's network access. Try again."
+    );
     assert_eq!(viewer.until_closed().await?.0, 4500);
     server.stop().await
 }
