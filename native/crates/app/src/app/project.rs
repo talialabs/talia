@@ -1,12 +1,16 @@
 //! The projects there are: the sidebar's menu of them, a project's name, and removing it.
 
 use rune::TextEdit;
-use talia_native_client::Action;
 use talia_native_client::places::projects;
 use talia_native_client::places::removal::{Removal, removal};
+use talia_native_client::time::Millis;
 use talia_native_client::wire;
+use talia_native_client::{Action, NOT_REACHED};
 
 use super::Main;
+
+/// How long the question stands before an agreement to it counts.
+const READING: Millis = 500;
 
 /// The dialog of one project.
 pub struct Editing {
@@ -16,6 +20,8 @@ pub struct Editing {
     saved: String,
     /// The question, while the user is asked whether to remove it.
     pub removing: Option<Removal>,
+    /// When it was asked.
+    asked: Millis,
     /// The server is removing it.
     pub busy: bool,
     pub error: Option<String>,
@@ -42,6 +48,7 @@ impl Main {
             name: TextEdit::new(&title),
             saved: title,
             removing: None,
+            asked: 0,
             busy: false,
             error: None,
         });
@@ -81,8 +88,12 @@ impl Main {
         });
     }
 
-    /// Leaving the dialog keeps what was written, as leaving the web app's field does.
+    /// Leaving the dialog keeps what was written, as leaving the web app's field does. A removal
+    /// that was sent cannot be called back, so the dialog stays until the server has answered.
     pub fn close_project(&mut self) {
+        if self.places.editing.as_ref().is_some_and(|one| one.busy) {
+            return;
+        }
         self.save_project_name();
         self.places.editing = None;
     }
@@ -92,6 +103,9 @@ impl Main {
         let Some(editing) = &mut self.places.editing else {
             return;
         };
+        if editing.busy {
+            return;
+        }
         if editing.removing.take().is_some() {
             return;
         }
@@ -102,26 +116,30 @@ impl Main {
         }
     }
 
-    pub fn ask_removal(&mut self) {
+    pub fn ask_removal(&mut self, now: Millis) {
         let Some(editing) = &mut self.places.editing else {
             return;
         };
         editing.removing = removal(&self.view.shell, &editing.project);
+        editing.asked = now;
         editing.error = None;
     }
 
     pub fn keep_project(&mut self) {
-        if let Some(editing) = &mut self.places.editing {
+        if let Some(editing) = &mut self.places.editing
+            && !editing.busy
+        {
             editing.removing = None;
         }
     }
 
     /// The user agreed to the question.
-    pub fn remove_project(&mut self) {
+    pub fn remove_project(&mut self, now: Millis) {
         let Some(editing) = &mut self.places.editing else {
             return;
         };
-        if editing.busy {
+        // The second press of a double click has not read the question.
+        if editing.busy || now - editing.asked < READING {
             return;
         }
         let Some(removal) = editing.removing.clone() else {
@@ -132,7 +150,11 @@ impl Main {
         self.call(removal.call(&command), move |main, answer| match answer {
             Ok(_) => main.project_removed(&removal),
             Err(refusal) => {
-                let why = format!("Failed to remove \"{}\": {}", removal.title, refusal.text);
+                let why = if refusal.tag == NOT_REACHED {
+                    "No answer; the project may have been removed".to_owned()
+                } else {
+                    format!("Failed to remove \"{}\": {}", removal.title, refusal.text)
+                };
                 match &mut main.places.editing {
                     Some(editing) if editing.project == removal.project => {
                         editing.busy = false;

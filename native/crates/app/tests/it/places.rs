@@ -1,17 +1,41 @@
 //! Terminals, projects, files and the menus of the message field.
 
+use std::cell::Cell;
 use std::time::{Duration, Instant};
 
 use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
-use talia_native::{SIZE, host_with};
+use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::thread::Kind;
-use talia_native_client::{Action, Event, Refusal, Store};
+use talia_native_client::{Action, Event, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, PATIENCE, Server};
 
 use crate::window::{actions, main_of};
 use crate::{scene, settle};
+
+thread_local! {
+    /// How long after the scene's noon it is. Each test runs on a thread of its own.
+    static LATER: Cell<i64> = const { Cell::new(0) };
+}
+
+/// Time goes by: a question has stood long enough to be answered.
+fn wait() {
+    LATER.set(LATER.get() + 600);
+}
+
+/// [`scene`] with a clock that [`wait`] moves.
+fn timed_scene(name: &str) -> Runtime<App> {
+    let folder = std::env::temp_dir().join("talia-native-no-session-here");
+    let host = host_with(Store::new(folder), || scenes::NOW + LATER.get());
+    let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
+    let (_, fill) = { scenes::ALL.iter() }
+        .find(|(scene, _)| *scene == name)
+        .expect("a scene");
+    fill(&mut runtime.state);
+    settle(&mut runtime);
+    runtime
+}
 
 fn type_in(runtime: &mut Runtime<App>, text: &str) {
     for letter in text.chars() {
@@ -455,6 +479,9 @@ fn open_project(runtime: &Runtime<App>) -> Option<&str> {
     main.thread_row().map(|row| row.project.as_str())
 }
 
+/// How long a real press waits, as a person reading the question would.
+const READ: Duration = Duration::from_millis(600);
+
 #[test]
 fn a_real_server_adds_a_folder_and_a_clone_as_projects() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
@@ -559,6 +586,7 @@ fn a_real_server_adds_a_folder_and_a_clone_as_projects() {
     });
     runtime.click("remove-project");
     settle(&mut runtime);
+    std::thread::sleep(READ);
     runtime.click("confirm-remove");
     until(&mut runtime, "the removal", |runtime| {
         let main = main_of(runtime);
@@ -582,6 +610,7 @@ fn a_real_server_adds_a_folder_and_a_clone_as_projects() {
     settle(&mut runtime);
     runtime.click("remove-project");
     settle(&mut runtime);
+    std::thread::sleep(READ);
     runtime.click("confirm-remove");
     until(
         &mut runtime,
@@ -606,7 +635,7 @@ fn a_real_server_adds_a_folder_and_a_clone_as_projects() {
 
 /// The dialog of the scene's first project.
 fn project_dialog() -> Runtime<App> {
-    let mut runtime = scene("field");
+    let mut runtime = timed_scene("field");
     runtime.click("project-list");
     settle(&mut runtime);
     runtime.click("manage:p1");
@@ -650,6 +679,11 @@ fn a_project_is_removed_only_once_the_question_is_answered() {
 
     runtime.click("remove-project");
     settle(&mut runtime);
+    // Too soon to have been read.
+    runtime.click("confirm-remove");
+    settle(&mut runtime);
+    assert_eq!(asked(&runtime, "projects.mutate"), []);
+    wait();
     runtime.click("confirm-remove");
     settle(&mut runtime);
     let (number, payload) = asked(&runtime, "projects.mutate").pop().expect("a command");
@@ -669,6 +703,30 @@ fn a_project_is_removed_only_once_the_question_is_answered() {
 
     runtime.click("remove-project");
     settle(&mut runtime);
+    wait();
+    runtime.click("confirm-remove");
+    settle(&mut runtime);
+    // It cannot be called back once it is sent.
+    press(&mut runtime, Key::Escape);
+    runtime.click("keep-project");
+    settle(&mut runtime);
+    assert!(runtime.find("project-question").is_some());
+    let number = asked(&runtime, "projects.mutate")
+        .pop()
+        .expect("a command")
+        .0;
+    let silent = Refusal {
+        tag: NOT_REACHED.to_owned(),
+        text: "The server did not answer.".to_owned(),
+    };
+    reply(&mut runtime, number, Err(silent));
+    let editing = main_of(&runtime).places.editing.as_ref();
+    let said = editing.and_then(|editing| editing.error.as_deref());
+    assert_eq!(said, Some("No answer; the project may have been removed"));
+
+    runtime.click("remove-project");
+    settle(&mut runtime);
+    wait();
     runtime.click("confirm-remove");
     settle(&mut runtime);
     answer(&mut runtime, "projects.mutate", json!({"sequence": 41}));
@@ -793,4 +851,38 @@ fn a_model_of_another_provider_goes_with_the_next_message_in_a_mode_it_takes() {
     let model = message.model.as_ref().expect("a model");
     assert_eq!(model["instanceId"], "codex");
     assert_eq!(model["model"], "claude-sonnet-5-5");
+}
+
+#[test]
+fn a_double_click_on_remove_does_not_answer_the_question() {
+    let mut runtime = timed_scene("field");
+    // A project without a listed thread, whose question is the shortest.
+    runtime.update(|app, _| {
+        if let Some(main) = app.main_mut() {
+            let mut shell = (*main.view.shell).clone();
+            shell.threads.retain(|row| row.project_id != "p2");
+            main.view.shell = shell.into();
+        }
+    });
+    settle(&mut runtime);
+    runtime.click("project-list");
+    settle(&mut runtime);
+    runtime.click("manage:p2");
+    settle(&mut runtime);
+    let (x, y) = runtime.find("remove-project").expect("the button");
+    for press in 0..2 {
+        runtime.pointer_move(x, y);
+        runtime.pointer_down(x, y);
+        runtime.pointer_up(x, y);
+        settle(&mut runtime);
+        assert!(runtime.find("project-question").is_some(), "press {press}");
+    }
+    assert_eq!(asked(&runtime, "projects.mutate"), []);
+    // Nor later: what answers is somewhere else.
+    wait();
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
+    settle(&mut runtime);
+    assert_eq!(asked(&runtime, "projects.mutate"), []);
+    assert!(runtime.find("project-question").is_some());
 }

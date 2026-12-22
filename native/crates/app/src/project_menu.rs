@@ -199,8 +199,9 @@ fn settings(look: &Look, main: &Main) -> Option<El> {
     let remove = Button::new("Remove project")
         .variant(ButtonVariant::Danger)
         .on_press(|app: &mut App| {
+            let now = app.time();
             if let Some(main) = app.main_mut() {
-                main.ask_removal();
+                main.ask_removal(now);
             }
         })
         .build(&look.kit)
@@ -233,6 +234,7 @@ fn question(look: &Look, lines: &[String], busy: bool) -> El {
         }
     });
     let cancel = Button::new("Cancel")
+        .disabled(busy)
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.keep_project();
@@ -241,22 +243,27 @@ fn question(look: &Look, lines: &[String], busy: bool) -> El {
         .build(&look.kit)
         .key("keep-project")
         .autofocus();
-    let confirm = Button::new("Remove project")
+    let words = if busy {
+        "Removing…"
+    } else {
+        "Remove project"
+    };
+    let confirm = Button::new(words)
         .variant(ButtonVariant::Danger)
         .disabled(busy)
         .on_press(|app: &mut App| {
+            let now = app.time();
             if let Some(main) = app.main_mut() {
-                main.remove_project();
+                main.remove_project(now);
             }
         })
         .build(&look.kit)
         .key("confirm-remove");
-    col().key("project-question").gap(6.0).children(said).child(
-        row()
-            .pt(10.0)
-            .gap(8.0)
-            .child(el().grow(1.0))
-            .child(cancel)
-            .child(confirm),
-    )
+    // On the left: the button that asked was on the right, and a double click must not answer what
+    // it asked.
+    col()
+        .key("project-question")
+        .gap(6.0)
+        .children(said)
+        .child(row().pt(10.0).gap(8.0).child(cancel).child(confirm))
 }

@@ -580,7 +580,8 @@ fn a_project(app: &mut App, dark: bool, removing: bool) {
     };
     main.edit_project("p1");
     if removing {
-        main.ask_removal();
+        // It has stood long enough to be answered.
+        main.ask_removal(NOW - 1000);
     }
 }
 

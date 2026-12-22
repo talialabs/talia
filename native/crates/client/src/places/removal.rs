@@ -1,6 +1,8 @@
 //! Removing a project: what the user is asked first, and what the server is then told. Nothing of
 //! it touches the files on disk; the project's threads are deleted.
 
+use std::time::Duration;
+
 use serde_json::json;
 
 use crate::client::Call;
@@ -68,7 +70,8 @@ impl Removal {
             payload["expectedThreadIds"] = json!(self.threads);
             payload["snapshotSequence"] = sequence.into();
         }
-        Call::change("projects.mutate", payload)
+        // The server deletes the threads one by one, which takes long for a project with many.
+        Call::change("projects.mutate", payload).within(Duration::from_secs(600))
     }
 }
 
