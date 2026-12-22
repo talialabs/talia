@@ -181,6 +181,7 @@ struct Stack {
     store: Arc<Store>,
     providers: Arc<Providers>,
     launches: Arc<Launches>,
+    links: Arc<Links>,
     sink: Mutex<Option<Need<dyn EventSink>>>,
 }
 
@@ -192,7 +193,7 @@ impl Feature for Stack {
         app.provides::<Store>(Arc::clone(&self.store));
         app.provides::<dyn ProjectShells>(Arc::new(Projects));
         app.provides::<dyn PolicyResolver>(Arc::new(Folders));
-        app.provides::<dyn LinkSessions>(Arc::new(Links));
+        app.provides::<dyn LinkSessions>(self.links.clone());
         LogFeature.register(app);
         ReadsFeature.register(app);
         Fold.register(app);
@@ -241,6 +242,7 @@ pub async fn stage(name: &str, settings: Value) -> Stage {
     let stack = Stack {
         providers: Arc::new(Providers(providers)),
         launches: Arc::default(),
+        links: Arc::default(),
         store: Arc::new(store.await.unwrap()),
         sink: Mutex::default(),
     };
@@ -295,6 +297,10 @@ async fn passing_time<T>(world: &World, asked: impl Future<Output = T>) -> T {
 }
 
 impl Stage {
+    pub fn links(&self) -> &Links {
+        &self.stack.links
+    }
+
     pub async fn passing_time<T>(&self, asked: impl Future<Output = T>) -> T {
         passing_time(&self.world, asked).await
     }
