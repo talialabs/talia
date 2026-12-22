@@ -17,6 +17,7 @@ rustix = { workspace = true, features = ["param"] }
 rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sysinfo.workspace = true
 talia-app = { path = "../talia-app" }
 talia-claude = { path = "../talia-claude" }
 talia-contracts = { path = "../talia-contracts" }
