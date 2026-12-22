@@ -31,7 +31,7 @@ pub use actions::{
 pub use change_requests::{Refresh, Refreshed};
 pub use checkpoints::{
     CHECKPOINT_DIFF_MAX_OUTPUT_BYTES, CHECKPOINT_REFS_PREFIX, Capture, CheckpointDiff,
-    CheckpointRange, DiffFormat, Restore, checkpoint_ref, turn_start_ref,
+    CheckpointRange, DiffFormat, Restore, Submodules, checkpoint_ref, turn_start_ref,
 };
 pub use diffs::{
     DiffFile, collapse_binary_format_patches, is_binary_format, is_git_import, parse_numstat,

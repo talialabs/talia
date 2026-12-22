@@ -594,6 +594,32 @@ async fn a_launch_that_is_taken_back_keeps_the_users_branch_of_its_later_name() 
     Ok(())
 }
 
+/// The turn can change every checkout of its task folder.
+#[tokio::test]
+async fn a_switch_beside_the_thread_waits_for_a_turn_that_starts() -> Result<()> {
+    let shop = shop(false, &[]).await?;
+    let (server, api) = (&shop.server, format!("{}/api", shop.made));
+    server.sh("git -C shop/api branch other")?;
+    let project: ProjectId = serde_json::from_value(json!(PROJECT))?;
+    let turn = server.leases.start_turn(&project, Some(&shop.made)).await;
+    let turn = turn.map_err(|error| anyhow::anyhow!("{error}"))?;
+    let payload = json!({ "cwd": api, "refName": "other" });
+    let mut switch = std::pin::pin!(server.call("vcs.switchRef", payload));
+    tokio::select! {
+        biased;
+        early = switch.as_mut() => panic!("{early}"),
+        waited = let_the_others_wait(server) => waited?,
+    }
+    drop(turn);
+    let switched = switch.await;
+    assert_eq!(switched["_tag"], "Success", "{switched}");
+    assert_eq!(
+        server.output(&format!("git -C {api} branch --show-current"))?,
+        "other\n"
+    );
+    Ok(())
+}
+
 /// A command that waits until the test says to go on.
 const WAIT: &str = "echo > \"$T3_PROJECT_ROOT/../started\"; \
     read line < \"$T3_PROJECT_ROOT/../go\"";

@@ -43,6 +43,9 @@ struct State {
     /// Held up by an effect of another lane.
     blocked: Vec<ThreadId>,
     faults: Faults,
+    /// What the claims left out, without repeats.
+    filters: Vec<DelegateFilter>,
+    resends: Vec<(String, bool)>,
 }
 
 #[derive(Clone)]
@@ -120,6 +123,13 @@ impl FakeOutbox {
         self.with(name, |row| row.status)
     }
 
+    pub fn filters(&self) -> Vec<DelegateFilter> {
+        self.state().filters.clone()
+    }
+    pub fn resends(&self) -> Vec<(String, bool)> {
+        self.state().resends.clone()
+    }
+
     pub fn block(&self, thread: &str) {
         self.state().blocked.push(id(thread));
     }
@@ -192,6 +202,28 @@ impl Outbox for FakeOutbox {
                 cancelled: row.cancelled.clone(),
             }
         }))
+    }
+
+    async fn claim_filtered(
+        &self,
+        lane: Lane,
+        worker: &str,
+        filter: &DelegateFilter,
+    ) -> Result<Option<ClaimedEffect>, SinkError> {
+        if lane == Lane::Turns && self.state().filters.last() != Some(filter) {
+            self.state().filters.push(filter.clone());
+        }
+        self.claim_next(lane, worker).await
+    }
+
+    async fn set_resend_waiting(
+        &self,
+        name: &str,
+        _: &str,
+        waiting: bool,
+    ) -> Result<bool, SinkError> {
+        self.state().resends.push((name.into(), waiting));
+        Ok(true)
     }
 
     async fn next_due(&self, lane: Lane) -> Result<Option<Timestamp>, SinkError> {
