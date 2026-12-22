@@ -16,7 +16,9 @@ session (interrupt, steer, respond, detach) and `PolicyResolver` are in `talia-s
   unload) keeps its MCP credential while the process lives; the routes that credential holds through the
   gateway end (`McpLease::end_routes`), unless another lease holds it too.
 - `holds.rs`: while a provider's update holds an instance (`Sessions::hold_instances`) no session of it
-  opens; one that was already opening counts as work. `release_idle` ends those no turn runs on.
+  opens; one that was already opening counts as work. `release_idle` ends those no turn runs on and
+  that have nothing in the background and no server listening. A Codex update also waits for those,
+  because Codex needs its program while it runs.
 - `exposed.rs`: the session its users get. It attaches the thread, skips loading a native thread that is
   already loaded with the same settings, counts running turns, and limits a Stop to 15 s.
 - `pump.rs`: reads the adapter's events. Events of a turn go to every `turn_events` stream; the run picks
@@ -64,7 +66,7 @@ failing store.
 ## Missing
 
 - What else keeps an idle process upstream: a compaction in the background, and for Codex a user who looks
-  at the thread (`viewedIdlePolicy`). An update of the agent that waits for the process to become idle.
+  at the thread (`viewedIdlePolicy`). Upstream's test cases are in `talia-sessions-cases.md`.
 - Agent scopes. MCP credentials are prepared by `talia-session-effects`; here they are kept valid while a
   turn runs, and end with the session.
 - Live command output: these events are dropped.

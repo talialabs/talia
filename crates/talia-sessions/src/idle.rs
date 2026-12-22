@@ -462,6 +462,12 @@ impl Inner {
         }
     }
 
+    /// Whether the process works in the background, or has a server of one of
+    /// these threads.
+    pub async fn has_work(&self, live: &Live, threads: &[ThreadId]) -> bool {
+        live.runtime.has_background_work(None).await || self.serves(threads).await
+    }
+
     async fn awaits_delivery(&self, thread_id: &ThreadId) -> bool {
         self.delegated(thread_id).await == Some(Delegated::AwaitingDelivery)
     }

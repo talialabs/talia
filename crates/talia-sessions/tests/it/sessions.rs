@@ -180,6 +180,86 @@ async fn a_thread_is_loaded_once() {
     assert_eq!(loads(), 4);
 }
 
+/// Codex takes the effort with each turn. Anything else about the model loads
+/// the thread again.
+#[tokio::test]
+async fn another_effort_does_not_load_a_codex_thread_again() {
+    let world = World::new();
+    let session = world.open("thread:1", S).await;
+    let resume = |chosen: serde_json::Value| ResumeThread {
+        provider_thread: provider_thread(P1, "thread:1", S),
+        thread_id: None,
+        model_selection: Some(parsed(chosen)),
+        runtime_policy: Some(policy()),
+        imported_native_session: false,
+        restart_continuation_run: None,
+    };
+    let with = |model: &str, options: serde_json::Value| {
+        resume(json!({ "instanceId": "codex", "model": model, "options": options }))
+    };
+    let loads = || world.agent(0).fake.calls().len();
+    let effort = |value: &str| json!([{ "id": "reasoningEffort", "value": value }]);
+    let chosen = resume(json!({ "instanceId": "codex", "model": "gpt-5.4" }));
+    session.resume_thread(chosen).await.unwrap();
+    for value in ["medium", "high"] {
+        let chosen = with("gpt-5.4", effort(value));
+        session.resume_thread(chosen).await.unwrap();
+    }
+    assert_eq!(loads(), 1);
+    let tier = json!([{ "id": "serviceTier", "value": "priority" }]);
+    session.resume_thread(with("gpt-5.4", tier)).await.unwrap();
+    assert_eq!(loads(), 2);
+    let other = with("gpt-5.4-mini", effort("high"));
+    session.resume_thread(other).await.unwrap();
+    assert_eq!(loads(), 3);
+}
+
+/// An update replaces the program, not what an agent has running in the
+/// background: that process stays, and a Codex update waits for it.
+#[tokio::test]
+async fn an_update_leaves_work_in_the_background_alone() {
+    let world = World::new();
+    world.open("thread:1", S).await;
+    let instances = [id("codex")];
+    world.behave(|behaviour| behaviour.process_works = true);
+    let _held = world.manager.hold_instances(&instances);
+    assert!(world.manager.at_work(&instances).await);
+    world.manager.release_idle(&instances).await;
+    assert_eq!(world.agent(0).closes(), 0);
+
+    // A server the agent started counts the same.
+    world.behave(|behaviour| {
+        behaviour.process_works = false;
+        behaviour.servers = vec![id("thread:1")];
+    });
+    assert!(world.manager.at_work(&instances).await);
+    world.manager.release_idle(&instances).await;
+    assert_eq!(world.agent(0).closes(), 0);
+
+    world.behave(|behaviour| behaviour.servers.clear());
+    assert!(!world.manager.at_work(&instances).await);
+    world.manager.release_idle(&instances).await;
+    assert_eq!(world.agent(0).closes(), 1);
+}
+
+#[tokio::test]
+async fn an_id_opens_once_and_others_beside_it() {
+    let world = World::new();
+    let gate = CancellationToken::new();
+    world.behave(|behaviour| behaviour.open_gate = Some(gate.clone()));
+    let mut first = std::pin::pin!(world.manager.open(opening("thread:1", S)));
+    let mut again = std::pin::pin!(world.manager.open(opening("thread:1", S)));
+    let mut other = std::pin::pin!(world.manager.open(opening("thread:2", "session:other")));
+    for opening in [&mut first, &mut again, &mut other] {
+        assert!(opening.as_mut().now_or_never().is_none());
+    }
+    world.settle().await;
+    gate.cancel();
+    let (first, again, other) = tokio::join!(first, again, other);
+    assert!(first.is_ok() && again.is_ok() && other.is_ok());
+    assert_eq!(world.agents(), 2);
+}
+
 #[tokio::test]
 async fn a_missing_folder_is_not_opened() {
     let world = World::new();

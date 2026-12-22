@@ -246,6 +246,20 @@ impl Inner {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// The processes of these instances that no turn runs on, each with the
+    /// threads that use it.
+    fn without_a_turn(&self, instances: &[ProviderInstanceId]) -> Vec<(Arc<Live>, Vec<ThreadId>)> {
+        let state = self.state();
+        let idle = state.sessions.values().filter(|entry| {
+            !entry.is_busy() && instances.contains(entry.live.runtime.instance_id())
+        });
+        idle.map(|entry| {
+            let attached = entry.attached.iter().cloned().collect();
+            (Arc::clone(&entry.live), attached)
+        })
+        .collect()
+    }
+
     pub fn env(&self) -> &Env {
         self.deps.env.get()
     }
@@ -1034,32 +1048,41 @@ impl Sessions for SessionManager {
     }
 
     async fn release_idle(&self, instances: &[ProviderInstanceId]) {
-        let idle: Vec<ProviderSessionId> = {
-            let state = self.0.state();
-            let of_these = state.sessions.iter().filter(|(_, entry)| {
-                !entry.is_busy() && instances.contains(entry.live.runtime.instance_id())
-            });
-            of_these.map(|(id, _)| id.clone()).collect()
-        };
-        for id in idle {
+        for (live, attached) in self.0.without_a_turn(instances) {
+            // Ending it would end what it has running (`releaseIfStillIdle`).
+            if self.0.has_work(&live, &attached).await {
+                continue;
+            }
             let detail = "The provider's program is being updated.".to_owned();
-            let mut release = Release::new(ReleaseReason::ManualShutdown, Some(detail));
+            let mut release = Release::new(ReleaseReason::ManualShutdown, Some(detail)).only(&live);
             // Not one that a turn has taken since.
             release.unless_busy = Some(OwnTurns {
                 provider_thread_ids: Vec::new(),
                 through_run_ordinal: 0,
             });
-            if let Err(error) = self.0.release(&id, release).await {
+            if let Err(error) = self.0.release(&live.id, release).await {
                 tracing::warn!(%error, "an idle agent was not stopped for its update");
             }
         }
     }
 
     async fn at_work(&self, instances: &[ProviderInstanceId]) -> bool {
-        self.0.holds.opening(instances)
-            || self.0.state().sessions.values().any(|entry| {
+        let busy =
+            self.0.state().sessions.values().any(|entry| {
                 entry.is_busy() && instances.contains(entry.live.runtime.instance_id())
-            })
+            });
+        if busy || self.0.holds.opening(instances) {
+            return true;
+        }
+        // Codex needs its program while it runs, so its update also waits for
+        // the work in the background (`requiresInstallationWhileRunning`).
+        for (live, attached) in self.0.without_a_turn(instances) {
+            let needs_program = live.runtime.driver().as_str() == "codex";
+            if needs_program && self.0.has_work(&live, &attached).await {
+                return true;
+            }
+        }
+        false
     }
 
     async fn threads_sharing(&self, id: &ProviderSessionId, thread_id: &ThreadId) -> Vec<ThreadId> {
