@@ -670,7 +670,9 @@ impl FolderLease {
 
 impl std::fmt::Debug for FolderLease {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_tuple("FolderLease").field(&self.0.type_id()).finish()
+        f.debug_tuple("FolderLease")
+            .field(&self.0.type_id())
+            .finish()
     }
 }
 

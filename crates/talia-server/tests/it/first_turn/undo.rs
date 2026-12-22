@@ -77,7 +77,10 @@ async fn an_undo_does_not_take_what_another_thread_writes_meanwhile() {
     path.dispatch(message_to(OTHER, "other", "write mine.txt"))
         .await;
     let log = server.log.clone();
-    let waits = || log.text().contains("a turn waits for an undo in its folder");
+    let waits = || {
+        log.text()
+            .contains("a turn waits for an undo in its folder")
+    };
     there_is("turn of the other thread", &path, || {
         waits() || tree.join("mine.txt").exists()
     })
@@ -93,7 +96,12 @@ async fn an_undo_does_not_take_what_another_thread_writes_meanwhile() {
     };
     stored_until(&mut path, &mut watch, "end of the undo", over).await;
     let other = path.run_of("other");
-    let ended = |stored: &Stored| stored.run(&other).last().is_some_and(|it| it == "completed");
+    let ended = |stored: &Stored| {
+        stored
+            .run(&other)
+            .last()
+            .is_some_and(|it| it == "completed")
+    };
     stored_until(&mut path, &mut watch, "end of the other turn", ended).await;
     assert!(tree.join("first.txt").exists());
     assert!(tree.join("mine.txt").exists(), "{}", path.trouble());

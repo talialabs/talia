@@ -27,9 +27,9 @@ use async_trait::async_trait;
 use talia_app::{Feature, Need, Registry, ServerOptions, Want};
 use talia_git::{GitDriver, GitSettings};
 use talia_kernel::{
-    BaselineInput, Cause, CheckpointScopes, DelegationHooks, Dispatcher, Env, EventSink, FolderLeases,
-    ImportedWork, OrchestrationRegistry, PolicyResolver, ProjectFolders, Reads, RootScopeInput,
-    Sessions, ThreadShells, VcsStatusRefresh,
+    BaselineInput, Cause, CheckpointScopes, DelegationHooks, Dispatcher, Env, EventSink,
+    FolderLeases, ImportedWork, OrchestrationRegistry, PolicyResolver, ProjectFolders, Reads,
+    RootScopeInput, Sessions, ThreadShells, VcsStatusRefresh,
 };
 use talia_model::CheckpointScope;
 use talia_provider::AdapterCatalog;

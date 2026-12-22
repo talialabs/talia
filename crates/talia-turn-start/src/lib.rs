@@ -48,8 +48,8 @@ use std::sync::Arc;
 
 use talia_app::{Feature, Need, Registry, Want};
 use talia_kernel::{
-    ContextHandoffs, Env, EventSink, FolderLeases, OrchestrationRegistry, PolicyResolver, Reads, RunExecutor,
-    Sessions, SignInGate, TurnStarter, WorktreeRestore,
+    ContextHandoffs, Env, EventSink, FolderLeases, OrchestrationRegistry, PolicyResolver, Reads,
+    RunExecutor, Sessions, SignInGate, TurnStarter, WorktreeRestore,
 };
 
 pub use effects::{RestartTurn, StartTurnEffect};

@@ -13,9 +13,9 @@ use talia_contracts::{
 };
 use talia_git::GIT_INDEX_LOCKED_DETAIL;
 use talia_kernel::{
-    Cause, DispatchOptions, EffectError, EffectHandler, EffectRequest, FolderLease, FolderLeases, ImportedWork, PendingEffect,
-    PolicyAboveCeiling, PolicyResolver, ProjectFolders, ReadError, RecordFilter, SessionError,
-    Sessions, SinkError, ThreadShells, Write, cause,
+    Cause, DispatchOptions, EffectError, EffectHandler, EffectRequest, FolderLease, FolderLeases,
+    ImportedWork, PendingEffect, PolicyAboveCeiling, PolicyResolver, ProjectFolders, ReadError,
+    RecordFilter, SessionError, Sessions, SinkError, ThreadShells, Write, cause,
 };
 use talia_model::*;
 use talia_provider::{
