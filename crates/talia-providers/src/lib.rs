@@ -112,7 +112,9 @@ impl ProviderSnapshots for Snapshots {
     }
 
     async fn refresh_usage(&self, instance: &ProviderInstanceId) {
-        (self.0)().refresh_limits(Some(instance.as_str())).await;
+        (self.0)()
+            .refresh_limits(Some(instance.as_str()), true)
+            .await;
     }
 
     fn restate(&self, instance: &ProviderInstanceId) {

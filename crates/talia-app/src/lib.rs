@@ -55,7 +55,9 @@ mod rpc;
 mod server;
 
 pub use lifecycle::{HookError, HookFuture, Phase, StartHook, StopHook};
-pub use registry::{App, Feature, HttpRoute, Need, Problem, Problems, Registry, Want, assemble};
+pub use registry::{
+    App, Feature, HttpRoute, Need, Problem, Problems, Registry, SocketClosedHook, Want, assemble,
+};
 pub use route::{Route, route_of};
 pub use rpc::{
     Answer, BoxFuture, ClientSession, Items, MethodKind, Placeholder, RpcError, RpcRequest,

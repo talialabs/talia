@@ -48,7 +48,11 @@ pub(crate) fn resolve_symlink_target(path: &Path) -> io::Result<PathBuf> {
 }
 
 /// Replaces the file at `path` with `contents`.
-pub(crate) fn write_atomically(path: &Path, contents: &[u8]) -> io::Result<()> {
+///
+/// # Errors
+///
+/// When the file cannot be written or put in place.
+pub fn write_atomically(path: &Path, contents: &[u8]) -> io::Result<()> {
     let target = resolve_symlink_target(path)?;
     let directory = target
         .parent()
