@@ -13,7 +13,7 @@ const last = (items, races) => [...items.filter((item) => !races(item)), ...item
 function settled(record, types) {
   const { value } = record;
   if (record.kind === "stream") {
-    const items = last(value.items, (item) => item.kind === "event" && types.has(item.event.type));
+    const items = last(value.items, (item) => item?.kind === "event" && types.has(item.event.type));
     return { ...record, value: { ...value, items: items.map((item) => ("sequence" in item ? { ...item, sequence: LEFT_OUT } : item)) } };
   }
   if (record.label === "event order") {

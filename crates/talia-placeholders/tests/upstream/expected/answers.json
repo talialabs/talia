@@ -493,14 +493,6 @@
     []
    ]
   },
-  "orchestration.subscribePromptSuggestion": {
-   "payload": {
-    "threadId": "thread:none"
-   },
-   "items": [
-    null
-   ]
-  },
   "subscribeDiscoveredLocalServers": {
    "payload": {},
    "items": [

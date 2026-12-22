@@ -69,7 +69,7 @@ export function judge(reference, target, ignored) {
   for (const [index, record] of reference.records.entries()) {
     if (record.kind !== "stream" || steps[index].status !== "pass") continue;
     for (const item of record.value.items) {
-      const row = item.kind === "event" && `event:${item.event.type}`;
+      const row = item?.kind === "event" && `event:${item.event.type}`;
       if (row && !stored.has(row) && !steps[index].rows.includes(row)) steps[index].rows = [...steps[index].rows, row];
     }
   }

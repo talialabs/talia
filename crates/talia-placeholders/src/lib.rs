@@ -80,7 +80,7 @@ fn values() -> Vec<(&'static str, Value)> {
 }
 
 /// What each stream says before it falls silent.
-fn streams() -> [(&'static str, Value); 5] {
+fn streams() -> [(&'static str, Value); 4] {
     [
         (
             "orchestration.subscribeShell",
@@ -103,7 +103,6 @@ fn streams() -> [(&'static str, Value); 5] {
             }]),
         ),
         ("subscribeProjectClones", json!([[]])),
-        ("orchestration.subscribePromptSuggestion", json!([null])),
         (
             "subscribeDiscoveredLocalServers",
             json!([{ "servers": [], "scannedAt": NEVER, "configuredUrlProbing": true }]),

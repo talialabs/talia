@@ -50,7 +50,6 @@ const streams = {
   "orchestration.subscribeShell": { requestCompletionMarker: true },
   subscribeAuthAccess: {},
   subscribeProjectClones: {},
-  "orchestration.subscribePromptSuggestion": { threadId: "thread:none" },
   subscribeDiscoveredLocalServers: {},
 };
 // The answer depends on the agent asked about.

@@ -18,6 +18,8 @@
 //                  in this prompt or its transcript, and its config folder
 //   PARITY COMPACT  compact the conversation before it answers; with `PARITY
 //                  REFUSED` as well, try to and fail
+//   PARITY SUGGEST <text>  after the turn, predict that <text> is said next,
+//                  if it was started to predict
 //   /compact       compact the conversation, as Claude Code's own command does
 //   anything else  answer in two paragraphs
 //
@@ -82,6 +84,9 @@ const session = flag("--session-id") ?? flag("--resume") ?? randomUUID();
 let model = flag("--model") ?? "claude-sonnet-4-6";
 let permissionMode = flag("--permission-mode") ?? "default";
 let stopHooks = [];
+/** Whether the client asked for predictions, and the one for the turn that runs. */
+let suggests = false;
+let suggestion;
 let initialized = false;
 let held;
 let deaf = false;
@@ -229,6 +234,10 @@ async function finish(result, { interrupted = false, own = {} } = {}) {
     ...own,
   });
   system("session_state_changed", { state: "idle" });
+  if (suggests && suggestion && !interrupted) {
+    await beat();
+    envelope({ type: "prompt_suggestion", suggestion });
+  }
 }
 
 /** One request to the server's own MCP server; the answer is JSON or one event of a stream. */
@@ -303,6 +312,7 @@ async function turn(prompt) {
     rmSync(gate, { force: true });
   }
   remember("user", { role: "user", content: prompt });
+  suggestion = /PARITY SUGGEST ([^\n]+)/.exec(prompt)?.[1];
   // The server is still recording that it sent the prompt.
   await beat();
   system("session_state_changed", { state: "running" });
@@ -446,6 +456,7 @@ async function control(frame) {
   let response = {};
   if (subtype === "initialize") {
     stopHooks = (frame.request.hooks?.Stop ?? []).flatMap((matcher) => matcher.hookCallbackIds ?? []);
+    suggests = frame.request.promptSuggestions === true;
     response = {
       commands: [],
       agents: [],
