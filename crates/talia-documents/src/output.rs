@@ -164,7 +164,7 @@ impl Writer {
             }
             Part::Image(description) => {
                 is_image = true;
-                description
+                std::borrow::Cow::Borrowed(&**description)
             }
             Part::Fallback(value) => {
                 if self.started {

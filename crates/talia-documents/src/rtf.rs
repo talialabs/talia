@@ -18,6 +18,8 @@ use crate::word;
 use crate::xml::tree::Script;
 
 const MAX_DEPTH: usize = 128;
+/// Character styles, and fonts with a code page or a Symbol face.
+const MAX_DEFINED: usize = 100_000;
 
 /// The upper halves of IBM437 and IBM850, which `TextDecoder` has no label for.
 const DOS_US: &str = concat!(
@@ -729,6 +731,9 @@ impl Reader<'_, '_> {
         } else if name == b"cs" && safe(value) {
             let id = key(value);
             if self.state.stylesheet {
+                if self.styles.styles.len() >= MAX_DEFINED {
+                    return Err(Stop::Truncated);
+                }
                 self.styles.styles.push(CharacterStyle::default());
                 let style = self.styles.styles.len() - 1;
                 self.styles.ids.insert(id, style);
@@ -792,18 +797,24 @@ impl Reader<'_, '_> {
         if matches!(name, b"super" | b"sub" | b"up" | b"dn") {
             let from = (at + 1).min(self.source.len());
             let run = &self.source[from..self.source.len().min(at + 200)];
+            let script = if matches!(name, b"sub" | b"dn") {
+                Script::Sub
+            } else {
+                Script::Super
+            };
             self.state.script =
-                (value != 0.0 && script_number_run(run, self.state.uc)).then(|| {
-                    if matches!(name, b"sub" | b"dn") {
-                        Script::Sub
-                    } else {
-                        Script::Super
-                    }
-                });
+                (value != 0.0 && script_number_run(run, self.state.uc)).then_some(script);
         } else if name == b"nosupersub" {
             self.state.script = None;
         }
         self.text_control(name, value)?;
+        let fonts = self.font_charsets.len()
+            + self.font_code_pages.len()
+            + self.symbol_fonts.len()
+            + self.symbol_charset_fonts.len();
+        if fonts > MAX_DEFINED {
+            return Err(Stop::Truncated);
+        }
         Ok(at)
     }
 

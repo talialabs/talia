@@ -171,6 +171,7 @@ pub(crate) fn read(package: &mut Package<'_>, out: &mut Writer) -> Flow {
     }
     word::omit_field_codes(&mut doc, ROOT)?;
     let mut notes_cut = false;
+    let mut notes_budget = word::NOTES_BUDGET;
     // Footnotes and endnotes live in their own parts.
     for kind in ["footnote", "endnote"] {
         let Some(path) =
@@ -190,7 +191,8 @@ pub(crate) fn read(package: &mut Package<'_>, out: &mut Writer) -> Flow {
         for note in notes.all(ROOT, &[kind], &[])? {
             word::omit_field_codes(&mut notes, note)?;
             tasks.apply(&mut notes, note)?;
-            let body = word::note_body(&notes, note)?;
+            let mut body = Vec::new();
+            word::note_body(&notes, note, &mut notes_budget, &mut body)?;
             if let Some(id) = notes.attr(note, "id")
                 && !body.is_empty()
             {

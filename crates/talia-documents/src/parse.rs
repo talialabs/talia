@@ -3,6 +3,7 @@
 //! without prefixes, with the namespace checked where upstream checks it.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use crate::js::{self, re};
 use crate::stop::{Cancel, Flow, Stop};
@@ -16,6 +17,9 @@ pub(crate) mod odf;
 
 const MAX_DEPTH: usize = 128;
 const MAX_NODES: usize = 200_000;
+/// Attributes (with their local-name copies) and runs of text one part's tree
+/// may hold. Elements alone bound neither.
+const MAX_STORED: usize = 1_000_000;
 
 const PRESENTATIONML: [&str; 2] = [
     "http://schemas.openxmlformats.org/presentationml/2006/main",
@@ -151,6 +155,8 @@ struct Builder<'c, 'a> {
     /// The written tags of `stack[1..]`.
     tags: Vec<(String, Attributes)>,
     nodes: usize,
+    /// Attributes and runs of text stored.
+    stored: usize,
     merge_tables: HashSet<Id>,
     /// Where a form field's check mark or choice sits, until the next text
     /// settles it.
@@ -182,6 +188,14 @@ fn local(name: &str) -> &str {
 impl Builder<'_, '_> {
     fn format(&self) -> Format {
         self.context.format
+    }
+
+    fn hold(&mut self, more: usize) -> Flow {
+        self.stored = self.stored.saturating_add(more);
+        if self.stored > MAX_STORED {
+            return Err(Stop::NodeLimit);
+        }
+        Ok(())
     }
 
     /// The namespace of the written name, among the elements now open.
@@ -409,7 +423,7 @@ impl Builder<'_, '_> {
                     value
                         .map(js::trim)
                         .filter(|it| !it.is_empty())
-                        .map(str::to_owned),
+                        .map(Arc::from),
                 );
             }
             _ => {
@@ -561,7 +575,7 @@ impl Builder<'_, '_> {
                 && of(WORD_DRAWING, self.namespace_above(1))
                 && !self.decorative(id)
             {
-                self.tree.node_mut(parent).word_picture_description = Some(description.to_owned());
+                self.tree.node_mut(parent).word_picture_description = Some(description.into());
             }
         }
         if self.tree.name(id) == "pic" && self.tree.name(parent) == "graphicData" {
@@ -1016,6 +1030,7 @@ impl Handler for Builder<'_, '_> {
                 node.attrs.insert(local.to_owned(), value.clone());
             }
         }
+        self.hold(node.attrs.len())?;
         node.name = element;
         let id = self.tree.push(node);
         self.stack.push(id);
@@ -1050,6 +1065,7 @@ impl Handler for Builder<'_, '_> {
         {
             return Ok(());
         }
+        self.hold(1)?;
         let node = self.tree.node_mut(id);
         if !js::blank(&value) {
             node.has_text = true;
@@ -1073,6 +1089,7 @@ pub(crate) fn xml(source: &str, context: &mut Context<'_>) -> Flow<Tree> {
         stack: vec![ROOT],
         tags: Vec::new(),
         nodes: 0,
+        stored: 0,
         merge_tables: HashSet::new(),
         form_mark: None,
         form_choice: None,

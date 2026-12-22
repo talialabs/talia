@@ -18,6 +18,8 @@ pub(crate) trait Handler {
     fn entity(&self, name: &str) -> Option<&'static str>;
 }
 
+/// More than this on one element is no document.
+const MAX_ATTRIBUTES: usize = 100_000;
 const BAD: Stop = Stop::Invalid("XML is not well formed");
 
 fn is_char(c: char) -> bool {
@@ -250,6 +252,10 @@ impl<'a> Scanner<'a, '_> {
             let value = self.attribute_value()?;
             if attributes.insert(key.to_owned(), value).is_some() {
                 return Err(BAD);
+            }
+            // One element's attributes are held before the tree can count them.
+            if attributes.len() > MAX_ATTRIBUTES {
+                return Err(Stop::NodeLimit);
             }
         }
     }

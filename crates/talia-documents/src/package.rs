@@ -10,7 +10,7 @@ use crate::stop::{Cancel, Flow, Stop};
 use crate::word::{ComplexScript, Visibility};
 use crate::xml::tree::{ROOT, Tree};
 use crate::zip::{Archive, Entry};
-use crate::{Format, MAX_EXPANDED};
+use crate::{Format, MAX_EXPANDED, MAX_OUTPUT};
 
 const MAX_ENTRIES: u64 = 2048;
 const MAX_RATIO: u64 = 200;
@@ -131,6 +131,7 @@ pub(crate) struct Package<'a> {
     expanded: u64,
     /// Said at the end of the text.
     pub notes: Vec<String>,
+    noted: usize,
     pub complex_script: Option<ComplexScript>,
     pub odf: Option<odf::Styles>,
     pub layers: Option<HashSet<String>>,
@@ -151,6 +152,7 @@ impl<'a> Package<'a> {
             folded: HashMap::new(),
             expanded: 0,
             notes: Vec::new(),
+            noted: 0,
             complex_script: None,
             odf: None,
             layers: None,
@@ -204,10 +206,15 @@ impl<'a> Package<'a> {
         self.files.get(self.part(name)).map(String::as_str)
     }
 
+    /// A part can be named again and again by one long name, so notes stop
+    /// once they alone pass what the text can hold.
     pub fn skip(&mut self, what: &str) {
-        self.notes.push(format!(
-            "\n[Skipped document part: {what} (missing or invalid XML).]\n"
-        ));
+        if self.noted > 4 * MAX_OUTPUT {
+            return;
+        }
+        let note = format!("\n[Skipped document part: {what} (missing or invalid XML).]\n");
+        self.noted += note.len();
+        self.notes.push(note);
     }
 
     /// A part as a tree. One that is missing or broken is noted and read as

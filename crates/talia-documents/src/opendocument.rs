@@ -9,7 +9,7 @@ use crate::package::Package;
 use crate::parse::{Context, odf, xml};
 use crate::stop::{Flow, Stop};
 use crate::walk::{self, Part};
-use crate::xml::tree::{Child, ROOT, Tree};
+use crate::xml::tree::{Child, Node, ROOT, Tree};
 
 /// Fills the styles and layers from `styles.xml`. A partial or oversized one
 /// must not hide an otherwise readable document, so it counts for nothing.
@@ -72,17 +72,25 @@ fn write_slides(content: &mut Tree, out: &mut Writer) -> Flow {
         out.push(Part::Text(format!("\n\n## Slide {index}\n").into()))?;
         // Impress saves slide fields as placeholders and names an untitled
         // slide `pageN`.
-        let title = content.node(page).odf_slide_name.clone();
+        let title = content
+            .node(page)
+            .odf_slide_name
+            .as_deref()
+            .filter(|name| !name.is_empty() && *name != format!("page{index}"))
+            .map_or_else(|| format!("Slide {index}"), str::to_owned);
+        // Every field of the page shows the same element: a name can be long
+        // and the fields many.
+        let title = content.push(Node {
+            name: "#title".to_owned(),
+            children: vec![Child::Text(title)],
+            ..Node::default()
+        });
         for field in content.all(page, &["page-number", "page-name"], &[])? {
             if content.name(field) == "page-number" && content.joined(field) == "<number>" {
                 content.node_mut(field).children = vec![Child::Text(index.to_string())];
             }
             if content.node(field).odf_slide_name_field {
-                let shown = title
-                    .as_deref()
-                    .filter(|name| !name.is_empty() && *name != format!("page{index}"))
-                    .map_or_else(|| format!("Slide {index}"), str::to_owned);
-                content.node_mut(field).children = vec![Child::Text(shown)];
+                content.node_mut(field).children = vec![Child::Node(title)];
             }
         }
         let notes = content.named(page, "notes");

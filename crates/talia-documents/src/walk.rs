@@ -3,6 +3,7 @@
 //! walk by returning an error.
 
 use std::borrow::Cow;
+use std::sync::Arc;
 
 use crate::MAX_OUTPUT;
 use crate::js::{self, re};
@@ -23,7 +24,7 @@ pub(crate) enum Part<'a> {
     RtfNoteStart,
     RtfNoteEnd,
     ColumnGap(usize),
-    Image(Cow<'a, str>),
+    Image(&'a Arc<str>),
     /// A cell's stored value, written if the cell showed nothing.
     Fallback(Cow<'a, str>),
 }
@@ -96,7 +97,7 @@ pub(crate) fn text(tree: &Tree, id: Id, sink: &mut Sink<'_>) -> Flow {
         sink(Part::MathBoundary)?;
     }
     if let Some(description) = &node.image_description {
-        return sink(Part::Image(Cow::Borrowed(description)));
+        return sink(Part::Image(description));
     }
     // Word text boxes and floating ODF drawings hold their own paragraphs
     // inside the anchoring one.
@@ -182,7 +183,7 @@ fn found(flow: Flow) -> Flow<bool> {
 pub(crate) fn has_visible_text(tree: &Tree, id: Id) -> Flow<bool> {
     found(text(tree, id, &mut |part| match part {
         Part::Text(value) if visible(&value) => Err(Stop::Enough),
-        Part::Image(value) if visible(&value) => Err(Stop::Enough),
+        Part::Image(value) if visible(value) => Err(Stop::Enough),
         _ => Ok(()),
     }))
 }

@@ -7,6 +7,8 @@
 //! entry counts, expansion, nesting, output and time are bounded as upstream
 //! bounds them; see [`DocumentText`] and the limits below.
 
+#[cfg(test)]
+mod bounds;
 mod docx;
 mod js;
 mod office_math;

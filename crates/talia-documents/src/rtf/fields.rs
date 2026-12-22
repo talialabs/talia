@@ -169,9 +169,7 @@ impl<'s> DropDowns<'s> {
                     }
                 }
                 Token::Symbol(_) | Token::Text => {
-                    if ignored_from.is_none() {
-                        return None;
-                    }
+                    ignored_from?;
                 }
             }
         }

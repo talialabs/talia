@@ -776,7 +776,7 @@ impl Builder<'_, '_> {
         let shown = !description.is_empty();
         let text = self.tree.push(Node {
             name: "desc".to_owned(),
-            image_description: Some(description),
+            image_description: Some(description.into()),
             has_text: true,
             ..Node::default()
         });

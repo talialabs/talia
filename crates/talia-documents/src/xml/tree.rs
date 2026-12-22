@@ -2,6 +2,7 @@
 //! a later event can still change an earlier run.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use indexmap::IndexMap;
 
@@ -57,16 +58,17 @@ pub(crate) struct Node {
     pub children: Vec<Child>,
     /// On the root of a part that passed the node limit.
     pub truncated: bool,
-    pub image_description: Option<String>,
+    /// Shared, as every picture and note that shows it names the same one.
+    pub image_description: Option<Arc<str>>,
     pub pptx_hidden: bool,
     pub pptx_script: Option<Script>,
     pub pptx_symbol: bool,
     pub docx_hidden: bool,
     pub office_hidden_content: bool,
-    pub word_picture_description: Option<String>,
+    pub word_picture_description: Option<Arc<str>>,
     pub word_script: Option<Script>,
     pub word_fonts: Option<WordFonts>,
-    pub word_font_style: Option<String>,
+    pub word_font_style: Option<Arc<str>>,
     pub odf_symbol: Option<bool>,
     /// The spaces a `text:s` stands for.
     pub space_count: Option<u64>,
@@ -122,6 +124,11 @@ impl Tree {
     pub fn push(&mut self, node: Node) -> Id {
         self.nodes.push(node);
         self.nodes.len() - 1
+    }
+
+    #[cfg(test)]
+    pub fn nodes(&self) -> &[Node] {
+        &self.nodes
     }
 
     pub fn node(&self, id: Id) -> &Node {

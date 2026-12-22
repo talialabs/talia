@@ -22,6 +22,11 @@ read, as upstream's `documentTextWorker.ts` and `DocumentText.ts` do.
   expanded, depth 128, 200,000 nodes, 1,000,000 characters of output, 15
   seconds, two files at once. Parsing runs on the blocking pool and stops when
   its time is up. Nothing from an archive is used as a path.
+- Limits of our own, because talia parses inside the server where upstream has
+  a child with a 192 MB heap: a million attributes and runs of text in a part,
+  100,000 attributes on an element, 32 MiB of note bodies, one stored copy of
+  a repeated string, bounded skipped-part notes and `rtf` definitions
+  (`src/bounds.rs`).
 - Wired at upload, claim and the answer to a question (`talia-web`), and in the
   `text extracted to:` of the prompt line (`talia-claude`, which the ACP and
   Codex prompts share).
@@ -31,6 +36,9 @@ read, as upstream's `documentTextWorker.ts` and `DocumentText.ts` do.
 
 ## What is missing
 
+- The child process with a memory limit that upstream parses in. The limits
+  above bound what we know of; an allocation past them would end the server and
+  every agent in it.
 - `epub`, `ipynb`.
 - Formulas in `odt` and `odp` are left out: they are MathML, which is read with
   `epub` (the two cases are named in `src/recorded.rs`).

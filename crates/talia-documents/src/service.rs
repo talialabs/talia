@@ -13,8 +13,10 @@ use tokio::sync::Semaphore;
 
 use crate::{Cancel, Error, Format, MAX_INPUT, extract, extracted_text_path};
 
-/// A large document takes a few hundred megabytes to read, so two at a time,
-/// however many extractors there are.
+/// A part's tree is held to 200,000 elements and a million attributes and runs
+/// of text, and a part is parsed with few others held, so a document takes
+/// some hundreds of megabytes at worst: two at a time, however many extractors
+/// there are.
 static SLOTS: Semaphore = Semaphore::const_new(2);
 const TIME_LIMIT: Duration = Duration::from_secs(15);
 /// A failure of the machine is tried again after this.

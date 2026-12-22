@@ -2,6 +2,7 @@
 //! resolved and a number's format named beside it.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use crate::js::{self, re};
 use crate::output::Writer;
@@ -235,7 +236,7 @@ fn column_children(tree: &Tree, parent: Id, name: &str, found: &mut Vec<Id>) -> 
 }
 
 /// The style each column gives its cells.
-fn column_styles(sheet: &Tree) -> Flow<Vec<Option<String>>> {
+pub(crate) fn column_styles(sheet: &Tree) -> Flow<Vec<Option<Arc<str>>>> {
     let mut styles = vec![None; MAX_COLUMNS];
     let Some(worksheet) = sheet.named(ROOT, "worksheet") else {
         return Ok(styles);
@@ -258,8 +259,10 @@ fn column_styles(sheet: &Tree) -> Flow<Vec<Option<String>>> {
             // Both are whole and at least 1.
             let end = max.min(MAX_COLUMNS as f64) as usize;
             let start = (min - 1.0).min(MAX_COLUMNS as f64) as usize;
+            // One copy, however many columns take it.
+            let style: Arc<str> = style.into();
             for slot in styles.iter_mut().take(end).skip(start) {
-                *slot = Some(style.to_owned());
+                *slot = Some(Arc::clone(&style));
             }
         }
     }

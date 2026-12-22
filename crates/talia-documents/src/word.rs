@@ -1,10 +1,13 @@
 //! What Word's styles, numbering, merged cells and fields say of the text.
 
+use std::borrow::Borrow;
 use std::collections::{HashMap, HashSet};
+use std::hash::Hash;
+use std::sync::Arc;
 
 use crate::MAX_OUTPUT;
 use crate::js::{self, re};
-use crate::stop::Flow;
+use crate::stop::{Flow, Stop};
 use crate::walk::{self, Part, Separator, has_visible_text, hidden, text};
 use crate::xml::tree::{Child, Id, ROOT, Script, Tree};
 
@@ -143,7 +146,11 @@ struct Toggle {
 
 /// Each true vanish along a `basedOn` chain toggles the inherited state. A
 /// false value or a cycle leaves it unknown.
-fn toggled(styles: &mut HashMap<String, Toggle>, id: &str) -> Option<bool> {
+fn toggled<K: Borrow<str> + Eq + Hash>(styles: &mut HashMap<K, Toggle>, id: &str) -> Option<bool> {
+    // A style already resolved costs no copy of its id.
+    if let Some(known) = styles.get(id).and_then(|style| style.toggled) {
+        return known;
+    }
     let mut chain: Vec<String> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
     let mut result = Some(false);
@@ -170,7 +177,7 @@ fn toggled(styles: &mut HashMap<String, Toggle>, id: &str) -> Option<bool> {
         chain.push(id);
     }
     for id in chain.iter().rev() {
-        if let Some(style) = styles.get_mut(id) {
+        if let Some(style) = styles.get_mut(id.as_str()) {
             if style.vanish == Some(true) {
                 result = result.map(|it| !it);
             }
@@ -184,12 +191,12 @@ fn toggled(styles: &mut HashMap<String, Toggle>, id: &str) -> Option<bool> {
 #[derive(Debug)]
 pub(crate) struct Visibility {
     character: HashMap<String, Toggle>,
-    paragraph: HashMap<String, Toggle>,
-    default_paragraph: Option<String>,
+    paragraph: HashMap<Arc<str>, Toggle>,
+    default_paragraph: Option<Arc<str>>,
     table_can_toggle: bool,
     paragraph_can_toggle: bool,
     /// The style of each paragraph of the part being read.
-    paragraphs: HashMap<Id, Option<String>>,
+    paragraphs: HashMap<Id, Option<Arc<str>>>,
 }
 
 impl Visibility {
@@ -242,11 +249,12 @@ impl Visibility {
             if kind == Some("character") {
                 found.character.insert(id.to_owned(), defined);
             } else if kind.unwrap_or("paragraph") == "paragraph" {
-                found.paragraph.insert(id.to_owned(), defined);
+                let id: Arc<str> = id.into();
                 let default = style_attr(styles, Some(style), "default").map(js::trim);
                 if matches!(default, Some("true" | "1" | "on")) {
-                    found.default_paragraph = Some(id.to_owned());
+                    found.default_paragraph = Some(Arc::clone(&id));
                 }
+                found.paragraph.insert(id, defined);
             }
         }
         let vanishes = |style: &Toggle| style.vanish == Some(true);
@@ -260,6 +268,11 @@ impl Visibility {
     /// Before a part is read: paragraph ids are the part's own.
     pub fn next_part(&mut self) {
         self.paragraphs.clear();
+    }
+
+    #[cfg(test)]
+    pub fn named_paragraphs(&self) -> Vec<&Arc<str>> {
+        self.paragraphs.values().flatten().collect()
     }
 
     pub fn hidden(&mut self, tree: &Tree, id: Option<&str>, ancestors: &[Id]) -> bool {
@@ -289,8 +302,8 @@ impl Visibility {
                 let named = style_child(tree, style_child(tree, owner, "pPr"), "pStyle")
                     .and_then(|it| style_attr(tree, Some(it), "val"));
                 let paragraph = named
-                    .filter(|name| self.paragraph.contains_key(*name))
-                    .map(str::to_owned)
+                    .and_then(|name| self.paragraph.get_key_value(name))
+                    .map(|(id, _)| Arc::clone(id))
                     .or_else(|| self.default_paragraph.clone());
                 if let Some(owner) = owner {
                     self.paragraphs.insert(owner, paragraph.clone());
@@ -318,11 +331,11 @@ pub(crate) struct Flags {
 pub(crate) struct ComplexScript {
     /// `None` when the part has no `styles` element: everything is unknown.
     defined: Option<HashMap<String, (Flags, Option<String>)>>,
-    default_paragraph: Option<String>,
+    default_paragraph: Option<Arc<str>>,
     table_sets: bool,
     defaults: Flags,
     resolved: HashMap<String, Flags>,
-    paragraphs: HashMap<Id, Option<String>>,
+    paragraphs: HashMap<Id, Option<Arc<str>>>,
 }
 
 fn flags(tree: &Tree, properties: Option<Id>) -> Flags {
@@ -376,7 +389,7 @@ impl ComplexScript {
             );
             let default = styles.attr(style, "default").map(js::trim);
             if kind == "paragraph" && matches!(default, Some("true" | "1" | "on")) {
-                found.default_paragraph = Some(id.to_owned());
+                found.default_paragraph = Some(id.into());
             }
         }
         found.defined = Some(defined);
@@ -445,7 +458,7 @@ impl ComplexScript {
                         })
                     });
                 let paragraph = named
-                    .map(str::to_owned)
+                    .map(Arc::from)
                     .or_else(|| self.default_paragraph.clone());
                 if let Some(owner) = owner {
                     self.paragraphs.insert(owner, paragraph.clone());
@@ -783,11 +796,23 @@ fn note_paragraphs(tree: &Tree, id: Id, found: &mut Vec<Id>) {
 #[derive(Debug, Clone)]
 pub(crate) enum NotePart {
     Text(String),
-    Picture(String),
+    Picture(Arc<str>),
 }
 
-pub(crate) fn note_body(tree: &Tree, note: Id) -> Flow<Vec<NotePart>> {
-    let mut body = Vec::new();
+/// What the notes of one document may hold, in bytes: repeats in a note's table
+/// cost no input, so without it a few kilobytes fill the memory.
+pub(crate) const NOTES_BUDGET: usize = 32 * 1024 * 1024;
+/// What a picture's entry costs besides its description, as it becomes an
+/// element of the document.
+const PICTURE_COST: usize = 512;
+
+/// Adds the parts of `note` to `body`, taking what they hold from `budget`.
+pub(crate) fn note_body(
+    tree: &Tree,
+    note: Id,
+    budget: &mut usize,
+    body: &mut Vec<NotePart>,
+) -> Flow {
     let mut run = String::new();
     let mut paragraphs = Vec::new();
     note_paragraphs(tree, note, &mut paragraphs);
@@ -795,6 +820,12 @@ pub(crate) fn note_body(tree: &Tree, note: Id) -> Flow<Vec<NotePart>> {
         let mut separator = Separator::default();
         text(tree, paragraph, &mut |part| {
             separator.feed(part, &mut |part| {
+                let cost = match &part {
+                    Part::Text(value) => value.len() + 1,
+                    Part::Image(description) => PICTURE_COST + description.len(),
+                    _ => 1,
+                };
+                *budget = budget.checked_sub(cost).ok_or(Stop::Truncated)?;
                 match part {
                     Part::Text(value) => {
                         // The note ends in the writer's budget; more than
@@ -812,7 +843,7 @@ pub(crate) fn note_body(tree: &Tree, note: Id) -> Flow<Vec<NotePart>> {
                         if !before.is_empty() {
                             body.push(NotePart::Text(before.to_owned()));
                         }
-                        body.push(NotePart::Picture(description.into_owned()));
+                        body.push(NotePart::Picture(Arc::clone(description)));
                         run.clear();
                     }
                     _ => {}
@@ -830,7 +861,7 @@ pub(crate) fn note_body(tree: &Tree, note: Id) -> Flow<Vec<NotePart>> {
     if !tail.is_empty() {
         body.push(NotePart::Text(tail.to_owned()));
     }
-    Ok(body)
+    Ok(())
 }
 
 /// Pandoc repeats a standalone picture's alt text as a visible caption.
