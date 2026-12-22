@@ -15,6 +15,7 @@ pub mod feature;
 pub mod fetch;
 pub mod flavor;
 pub mod index;
+pub mod installed;
 pub mod launch;
 pub mod live;
 pub mod packages;

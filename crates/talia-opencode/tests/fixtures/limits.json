@@ -1,0 +1,1109 @@
+[
+  {
+    "name": "nothing on the machine",
+    "expected": {
+      "windows": [],
+      "unavailable": {
+        "reason": "unsupported"
+      }
+    },
+    "asked": []
+  },
+  {
+    "name": "a key in auth.json",
+    "files": {
+      ".local/share/opencode/auth.json": "{\"opencode-go\":{\"type\":\"api\",\"key\":\"file-key\"}}"
+    },
+    "responses": {
+      "file-key": {
+        "status": 200,
+        "body": "{\"usage\":{\"rolling\":{\"percent\":1,\"resetsAt\":\"2026-02-03T04:05:06.000Z\"},\"weekly\":{\"percent\":2,\"resetsAt\":\"2026-02-03T04:05:06.000Z\"},\"monthly\":{\"percent\":3,\"resetsAt\":\"2026-02-03T04:05:06.000Z\"}}}"
+      }
+    },
+    "expected": {
+      "windows": [
+        {
+          "id": "go_rolling",
+          "kind": "session",
+          "label": "Go session",
+          "windowDurationMins": 300,
+          "usedPercent": 1,
+          "resetsAt": "2026-02-03T04:05:06.000Z"
+        },
+        {
+          "id": "go_weekly",
+          "kind": "weekly",
+          "label": "Go weekly",
+          "windowDurationMins": 10080,
+          "usedPercent": 2,
+          "resetsAt": "2026-02-03T04:05:06.000Z"
+        },
+        {
+          "id": "go_monthly",
+          "kind": "monthly",
+          "label": "Go monthly",
+          "usedPercent": 3,
+          "resetsAt": "2026-02-03T04:05:06.000Z"
+        }
+      ],
+      "credentialFingerprint": "7ff8d506412b19f97de3af438413029c4a2d84d6faf2a76ebc382f55072a04b4"
+    },
+    "asked": [
+      "file-key"
+    ]
+  },
+  {
+    "name": "a sign-in of another kind leaves the key of the environment",
+    "files": {
+      ".local/share/opencode/auth.json": "{\"opencode-go\":{\"type\":\"oauth\",\"access\":\"a\"}}"
+    },
+    "env": {
+      "OPENCODE_API_KEY": " env-key "
+    },
+    "responses": {
+      "env-key": {
+        "status": 200,
+        "body": "{\"usage\":{\"rolling\":{\"percent\":1,\"resetsAt\":\"2026-02-03T04:05:06.000Z\"},\"weekly\":{\"percent\":2,\"resetsAt\":\"2026-02-03T04:05:06.000Z\"},\"monthly\":{\"percent\":3,\"resetsAt\":\"2026-02-03T04:05:06.000Z\"}}}"
+      }
+    },
+    "expected": {
+      "windows": [
+        {
+          "id": "go_rolling",
+          "kind": "session",
+          "label": "Go session",
+          "windowDurationMins": 300,
+          "usedPercent": 1,
+          "resetsAt": "2026-02-03T04:05:06.000Z"
+        },
+        {
+          "id": "go_weekly",
+          "kind": "weekly",
+          "label": "Go weekly",
+          "windowDurationMins": 10080,
+          "usedPercent": 2,
+          "resetsAt": "2026-02-03T04:05:06.000Z"
+        },
+        {
+          "id": "go_monthly",
+          "kind": "monthly",
+          "label": "Go monthly",
+          "usedPercent": 3,
+          "resetsAt": "2026-02-03T04:05:06.000Z"
+        }
+      ],
+      "credentialFingerprint": "25fc7227fe1c3f8765a8f8bf5dd32d3ea866e9c72464fef182493ef72f85d8a3"
+    },
+    "asked": [
+      "env-key"
+    ]
+  },
+  {
+    "name": "the key of the file goes over the one of the environment",
+    "files": {
+      ".local/share/opencode/auth.json": "{\"opencode-go\":{\"type\":\"api\",\"key\":\"file-key\"}}"
+    },
+    "env": {
+      "OPENCODE_API_KEY": "env-key"
+    },
+    "responses": {
+      "file-key": {
+        "status": 200,
+        "body": "{\"usage\":{\"rolling\":{\"percent\":1,\"resetsAt\":\"2026-02-03T04:05:06.000Z\"},\"weekly\":{\"percent\":2,\"resetsAt\":\"2026-02-03T04:05:06.000Z\"},\"monthly\":{\"percent\":3,\"resetsAt\":\"2026-02-03T04:05:06.000Z\"}}}"
+      }
+    },
+    "expected": {
+      "windows": [
+        {
+          "id": "go_rolling",
+          "kind": "session",
+          "label": "Go session",
+          "windowDurationMins": 300,
+          "usedPercent": 1,
+          "resetsAt": "2026-02-03T04:05:06.000Z"
+        },
+        {
+          "id": "go_weekly",
+          "kind": "weekly",
+          "label": "Go weekly",
+          "windowDurationMins": 10080,
+          "usedPercent": 2,
+          "resetsAt": "2026-02-03T04:05:06.000Z"
+        },
+        {
+          "id": "go_monthly",
+          "kind": "monthly",
+          "label": "Go monthly",
+          "usedPercent": 3,
+          "resetsAt": "2026-02-03T04:05:06.000Z"
+        }
+      ],
+      "credentialFingerprint": "7ff8d506412b19f97de3af438413029c4a2d84d6faf2a76ebc382f55072a04b4"
+    },
+    "asked": [
+      "file-key"
+    ]
+  },
+  {
+    "name": "a blank key in the file is no key",
+    "files": {
+      ".local/share/opencode/auth.json": "{\"opencode-go\":{\"type\":\"api\",\"key\":\"  \"}}"
+    },
+    "env": {
+      "OPENCODE_API_KEY": "env-key"
+    },
+    "expected": {
+      "windows": [],
+      "unavailable": {
+        "reason": "unsupported"
+      }
+    },
+    "asked": []
+  },
+  {
+    "name": "auth.json is not JSON",
+    "files": {
+      ".local/share/opencode/auth.json": "{"
+    },
+    "env": {
+      "OPENCODE_API_KEY": "env-key"
+    },
+    "expected": {
+      "windows": [],
+      "unavailable": {
+        "reason": "probeFailed",
+        "message": "Could not read OpenCode credentials (auth.json)."
+      }
+    },
+    "asked": []
+  },
+  {
+    "name": "auth.json is a list",
+    "files": {
+      ".local/share/opencode/auth.json": "[]"
+    },
+    "env": {
+      "OPENCODE_API_KEY": "env-key"
+    },
+    "expected": {
+      "windows": [],
+      "unavailable": {
+        "reason": "probeFailed",
+        "message": "Could not read OpenCode credentials (auth.json)."
+      }
+    },
+    "asked": []
+  },
+  {
+    "name": "auth.json is a folder",
+    "files": {
+      ".local/share/opencode/auth.json/x": ""
+    },
+    "expected": {
+      "windows": [],
+      "unavailable": {
+        "reason": "probeFailed",
+        "message": "Could not read OpenCode credentials (auth.json)."
+      }
+    },
+    "asked": []
+  },
+  {
+    "name": "inline auth that is not JSON",
+    "env": {
+      "OPENCODE_AUTH_CONTENT": "nope"
+    },
+    "expected": {
+      "windows": [],
+      "unavailable": {
+        "reason": "probeFailed",
+        "message": "Could not read OpenCode credentials (OPENCODE_AUTH_CONTENT)."
+      }
+    },
+    "asked": []
+  },
+  {
+    "name": "inline auth hides the file and the database",
+    "files": {
+      ".local/share/opencode/auth.json": "{\"opencode-go\":{\"type\":\"api\",\"key\":\"file-key\"}}"
+    },
+    "databases": {
+      ".local/share/opencode/opencode.db": [
+        {
+          "id": "a",
+          "integration": "opencode",
+          "value": "{\"type\":\"key\",\"key\":\"db-key\"}",
+          "active": 1,
+          "created": 1
+        }
+      ]
+    },
+    "env": {
+      "OPENCODE_AUTH_CONTENT": "{\"opencode-go\":{\"type\":\"api\",\"key\":\"inline-key\"}}"
+    },
+    "responses": {
+      "inline-key": {
+        "status": 200,
+        "body": "{\"usage\":{\"rolling\":{\"percent\":1,\"resetsAt\":\"2026-02-03T04:05:06.000Z\"},\"weekly\":{\"percent\":2,\"resetsAt\":\"2026-02-03T04:05:06.000Z\"},\"monthly\":{\"percent\":3,\"resetsAt\":\"2026-02-03T04:05:06.000Z\"}}}"
+      }
+    },
+    "expected": {
+      "windows": [
+        {
+          "id": "go_rolling",
+          "kind": "session",
+          "label": "Go session",
+          "windowDurationMins": 300,
+          "usedPercent": 1,
+          "resetsAt": "2026-02-03T04:05:06.000Z"
+        },
+        {
+          "id": "go_weekly",
+          "kind": "weekly",
+          "label": "Go weekly",
+          "windowDurationMins": 10080,
+          "usedPercent": 2,
+          "resetsAt": "2026-02-03T04:05:06.000Z"
+        },
+        {
+          "id": "go_monthly",
+          "kind": "monthly",
+          "label": "Go monthly",
+          "usedPercent": 3,
+          "resetsAt": "2026-02-03T04:05:06.000Z"
+        }
+      ],
+      "credentialFingerprint": "85649de18e63305548b6407e185f708483727ee6189cc4bc9512ddb17e23e776"
+    },
+    "asked": [
+      "inline-key"
+    ]
+  },
+  {
+    "name": "keys are tried in turn while refused",
+    "files": {
+      ".local/share/opencode/auth.json": "{\"opencode-go\":{\"type\":\"api\",\"key\":\"file-key\"}}"
+    },
+    "databases": {
+      ".local/share/opencode/opencode.db": [
+        {
+          "id": "a",
+          "integration": "opencode",
+          "value": "{\"type\":\"key\",\"key\":\"console-key\"}",
+          "active": 1,
+          "created": 1
+        },
+        {
+          "id": "b",
+          "integration": "opencode-go",
+          "value": "{\"type\":\"key\",\"key\":\"go-key\"}",
+          "active": 1,
+          "created": 1
+        }
+      ]
+    },
+    "responses": {
+      "console-key": {
+        "status": 401,
+        "body": "{}"
+      },
+      "go-key": {
+        "status": 403,
+        "body": "{}"
+      },
+      "file-key": {
+        "status": 200,
+        "body": "{\"usage\":{\"rolling\":{\"percent\":1,\"resetsAt\":\"2026-02-03T04:05:06.000Z\"},\"weekly\":{\"percent\":2,\"resetsAt\":\"2026-02-03T04:05:06.000Z\"},\"monthly\":{\"percent\":3,\"resetsAt\":\"2026-02-03T04:05:06.000Z\"}}}"
+      }
+    },
+    "expected": {
+      "windows": [
+        {
+          "id": "go_rolling",
+          "kind": "session",
+          "label": "Go session",
+          "windowDurationMins": 300,
+          "usedPercent": 1,
+          "resetsAt": "2026-02-03T04:05:06.000Z"
+        },
+        {
+          "id": "go_weekly",
+          "kind": "weekly",
+          "label": "Go weekly",
+          "windowDurationMins": 10080,
+          "usedPercent": 2,
+          "resetsAt": "2026-02-03T04:05:06.000Z"
+        },
+        {
+          "id": "go_monthly",
+          "kind": "monthly",
+          "label": "Go monthly",
+          "usedPercent": 3,
+          "resetsAt": "2026-02-03T04:05:06.000Z"
+        }
+      ],
+      "credentialFingerprint": "7ff8d506412b19f97de3af438413029c4a2d84d6faf2a76ebc382f55072a04b4"
+    },
+    "asked": [
+      "console-key",
+      "go-key",
+      "file-key"
+    ]
+  },
+  {
+    "name": "the same key is asked once",
+    "files": {
+      ".local/share/opencode/auth.json": "{\"opencode-go\":{\"type\":\"api\",\"key\":\"one-key\"}}"
+    },
+    "databases": {
+      ".local/share/opencode/opencode.db": [
+        {
+          "id": "a",
+          "integration": "opencode",
+          "value": "{\"type\":\"key\",\"key\":\" one-key \"}",
+          "active": 1,
+          "created": 1
+        }
+      ]
+    },
+    "responses": {
+      "one-key": {
+        "status": 401,
+        "body": "{}"
+      }
+    },
+    "expected": {
+      "windows": [],
+      "unavailable": {
+        "reason": "probeFailed",
+        "message": "OpenCode Go usage request failed (HTTP 401). Check the OpenCode Go API key."
+      }
+    },
+    "asked": [
+      "one-key"
+    ]
+  },
+  {
+    "name": "another refusal ends the tries",
+    "files": {
+      ".local/share/opencode/auth.json": "{\"opencode-go\":{\"type\":\"api\",\"key\":\"file-key\"}}"
+    },
+    "databases": {
+      ".local/share/opencode/opencode.db": [
+        {
+          "id": "a",
+          "integration": "opencode",
+          "value": "{\"type\":\"key\",\"key\":\"console-key\"}",
+          "active": 1,
+          "created": 1
+        }
+      ]
+    },
+    "responses": {
+      "console-key": {
+        "status": 500,
+        "body": "{}"
+      },
+      "file-key": {
+        "status": 200,
+        "body": "{\"usage\":{\"rolling\":{\"percent\":1,\"resetsAt\":\"2026-02-03T04:05:06.000Z\"},\"weekly\":{\"percent\":2,\"resetsAt\":\"2026-02-03T04:05:06.000Z\"},\"monthly\":{\"percent\":3,\"resetsAt\":\"2026-02-03T04:05:06.000Z\"}}}"
+      }
+    },
+    "expected": {
+      "windows": [],
+      "unavailable": {
+        "reason": "probeFailed",
+        "message": "OpenCode Go usage request failed (HTTP 500)."
+      }
+    },
+    "asked": [
+      "console-key"
+    ]
+  },
+  {
+    "name": "the chosen account of several",
+    "databases": {
+      ".local/share/opencode/opencode.db": [
+        {
+          "id": "a",
+          "integration": "opencode",
+          "value": "{\"type\":\"key\",\"key\":\"older\"}",
+          "active": 1,
+          "created": 1
+        },
+        {
+          "id": "b",
+          "integration": "opencode",
+          "value": "{\"type\":\"key\",\"key\":\"newer\"}",
+          "active": 1,
+          "created": 2
+        },
+        {
+          "id": "c",
+          "integration": "opencode",
+          "value": "{\"type\":\"key\",\"key\":\"unflagged\"}",
+          "active": null,
+          "created": 9
+        },
+        {
+          "id": "d",
+          "integration": "opencode",
+          "value": "{\"type\":\"key\",\"key\":\"off\"}",
+          "active": 0,
+          "created": 10
+        }
+      ]
+    },
+    "responses": {
+      "newer": {
+        "status": 200,
+        "body": "{\"usage\":{\"rolling\":{\"percent\":1,\"resetsAt\":\"2026-02-03T04:05:06.000Z\"},\"weekly\":{\"percent\":2,\"resetsAt\":\"2026-02-03T04:05:06.000Z\"},\"monthly\":{\"percent\":3,\"resetsAt\":\"2026-02-03T04:05:06.000Z\"}}}"
+      }
+    },
+    "expected": {
+      "windows": [
+        {
+          "id": "go_rolling",
+          "kind": "session",
+          "label": "Go session",
+          "windowDurationMins": 300,
+          "usedPercent": 1,
+          "resetsAt": "2026-02-03T04:05:06.000Z"
+        },
+        {
+          "id": "go_weekly",
+          "kind": "weekly",
+          "label": "Go weekly",
+          "windowDurationMins": 10080,
+          "usedPercent": 2,
+          "resetsAt": "2026-02-03T04:05:06.000Z"
+        },
+        {
+          "id": "go_monthly",
+          "kind": "monthly",
+          "label": "Go monthly",
+          "usedPercent": 3,
+          "resetsAt": "2026-02-03T04:05:06.000Z"
+        }
+      ],
+      "credentialFingerprint": "d7582ab73201cdc224fe5433c03949cd04470131bf086a541fc25de631e30208"
+    },
+    "asked": [
+      "newer"
+    ]
+  },
+  {
+    "name": "a row without the flag counts",
+    "databases": {
+      ".local/share/opencode/opencode.db": [
+        {
+          "id": "a",
+          "integration": "opencode",
+          "value": "{\"type\":\"key\",\"key\":\"unflagged\"}",
+          "active": null,
+          "created": 1
+        }
+      ]
+    },
+    "responses": {
+      "unflagged": {
+        "status": 200,
+        "body": "{\"usage\":{\"rolling\":{\"percent\":1,\"resetsAt\":\"2026-02-03T04:05:06.000Z\"},\"weekly\":{\"percent\":2,\"resetsAt\":\"2026-02-03T04:05:06.000Z\"},\"monthly\":{\"percent\":3,\"resetsAt\":\"2026-02-03T04:05:06.000Z\"}}}"
+      }
+    },
+    "expected": {
+      "windows": [
+        {
+          "id": "go_rolling",
+          "kind": "session",
+          "label": "Go session",
+          "windowDurationMins": 300,
+          "usedPercent": 1,
+          "resetsAt": "2026-02-03T04:05:06.000Z"
+        },
+        {
+          "id": "go_weekly",
+          "kind": "weekly",
+          "label": "Go weekly",
+          "windowDurationMins": 10080,
+          "usedPercent": 2,
+          "resetsAt": "2026-02-03T04:05:06.000Z"
+        },
+        {
+          "id": "go_monthly",
+          "kind": "monthly",
+          "label": "Go monthly",
+          "usedPercent": 3,
+          "resetsAt": "2026-02-03T04:05:06.000Z"
+        }
+      ],
+      "credentialFingerprint": "97235df976f8112b73e761ed7a0499cebe3902f8d233de2669bb63b7c57099ab"
+    },
+    "asked": [
+      "unflagged"
+    ]
+  },
+  {
+    "name": "a key of the Console",
+    "databases": {
+      ".local/share/opencode/opencode.db": [
+        {
+          "id": "a",
+          "integration": "opencode",
+          "value": "{\"type\":\"key\",\"key\":\"console-key\",\"metadata\":{\"server\":\"https://opencode.ai/console//\"}}",
+          "active": 1,
+          "created": 1
+        },
+        {
+          "id": "b",
+          "integration": "opencode-go",
+          "value": "{\"type\":\"key\",\"key\":\"go-key\",\"metadata\":null}",
+          "active": 1,
+          "created": 1
+        }
+      ]
+    },
+    "responses": {
+      "console-key": {
+        "status": 401,
+        "body": "{}"
+      },
+      "go-key": {
+        "status": 200,
+        "body": "{\"usage\":{\"rolling\":{\"percent\":1,\"resetsAt\":\"2026-02-03T04:05:06.000Z\"},\"weekly\":{\"percent\":2,\"resetsAt\":\"2026-02-03T04:05:06.000Z\"},\"monthly\":{\"percent\":3,\"resetsAt\":\"2026-02-03T04:05:06.000Z\"}}}"
+      }
+    },
+    "expected": {
+      "windows": [
+        {
+          "id": "go_rolling",
+          "kind": "session",
+          "label": "Go session",
+          "windowDurationMins": 300,
+          "usedPercent": 1,
+          "resetsAt": "2026-02-03T04:05:06.000Z"
+        },
+        {
+          "id": "go_weekly",
+          "kind": "weekly",
+          "label": "Go weekly",
+          "windowDurationMins": 10080,
+          "usedPercent": 2,
+          "resetsAt": "2026-02-03T04:05:06.000Z"
+        },
+        {
+          "id": "go_monthly",
+          "kind": "monthly",
+          "label": "Go monthly",
+          "usedPercent": 3,
+          "resetsAt": "2026-02-03T04:05:06.000Z"
+        }
+      ],
+      "credentialFingerprint": "d0e590e93fc9bd9353f2b993c0c287391cae505da2a78cb698b75418d2f5367e"
+    },
+    "asked": [
+      "console-key",
+      "go-key"
+    ]
+  },
+  {
+    "name": "a key of somebody else's server",
+    "files": {
+      ".local/share/opencode/auth.json": "{\"opencode-go\":{\"type\":\"api\",\"key\":\"file-key\"}}"
+    },
+    "databases": {
+      ".local/share/opencode/opencode.db": [
+        {
+          "id": "a",
+          "integration": "opencode",
+          "value": "{\"type\":\"key\",\"key\":\"theirs\",\"metadata\":{\"server\":\"https://example.com/console\"}}",
+          "active": 1,
+          "created": 1
+        },
+        {
+          "id": "b",
+          "integration": "opencode-go",
+          "value": "{\"type\":\"key\",\"key\":\"broken\",\"metadata\":{\"server\":\"not a url\"}}",
+          "active": 1,
+          "created": 1
+        }
+      ]
+    },
+    "responses": {
+      "file-key": {
+        "status": 200,
+        "body": "{\"usage\":{\"rolling\":{\"percent\":1,\"resetsAt\":\"2026-02-03T04:05:06.000Z\"},\"weekly\":{\"percent\":2,\"resetsAt\":\"2026-02-03T04:05:06.000Z\"},\"monthly\":{\"percent\":3,\"resetsAt\":\"2026-02-03T04:05:06.000Z\"}}}"
+      }
+    },
+    "expected": {
+      "windows": [
+        {
+          "id": "go_rolling",
+          "kind": "session",
+          "label": "Go session",
+          "windowDurationMins": 300,
+          "usedPercent": 1,
+          "resetsAt": "2026-02-03T04:05:06.000Z"
+        },
+        {
+          "id": "go_weekly",
+          "kind": "weekly",
+          "label": "Go weekly",
+          "windowDurationMins": 10080,
+          "usedPercent": 2,
+          "resetsAt": "2026-02-03T04:05:06.000Z"
+        },
+        {
+          "id": "go_monthly",
+          "kind": "monthly",
+          "label": "Go monthly",
+          "usedPercent": 3,
+          "resetsAt": "2026-02-03T04:05:06.000Z"
+        }
+      ],
+      "credentialFingerprint": "7ff8d506412b19f97de3af438413029c4a2d84d6faf2a76ebc382f55072a04b4"
+    },
+    "asked": [
+      "file-key"
+    ]
+  },
+  {
+    "name": "a stored sign-in that is no key",
+    "databases": {
+      ".local/share/opencode/opencode.db": [
+        {
+          "id": "a",
+          "integration": "opencode",
+          "value": "{\"type\":\"api\",\"key\":\"no\"}",
+          "active": 1,
+          "created": 1
+        }
+      ]
+    },
+    "expected": {
+      "windows": [],
+      "unavailable": {
+        "reason": "unsupported"
+      }
+    },
+    "asked": []
+  },
+  {
+    "name": "a database without the table",
+    "files": {
+      ".local/share/opencode/auth.json": "{\"opencode-go\":{\"type\":\"api\",\"key\":\"file-key\"}}",
+      ".local/share/opencode/opencode.db": "not a database"
+    },
+    "responses": {
+      "file-key": {
+        "status": 200,
+        "body": "{\"usage\":{\"rolling\":{\"percent\":1,\"resetsAt\":\"2026-02-03T04:05:06.000Z\"},\"weekly\":{\"percent\":2,\"resetsAt\":\"2026-02-03T04:05:06.000Z\"},\"monthly\":{\"percent\":3,\"resetsAt\":\"2026-02-03T04:05:06.000Z\"}}}"
+      }
+    },
+    "expected": {
+      "windows": [
+        {
+          "id": "go_rolling",
+          "kind": "session",
+          "label": "Go session",
+          "windowDurationMins": 300,
+          "usedPercent": 1,
+          "resetsAt": "2026-02-03T04:05:06.000Z"
+        },
+        {
+          "id": "go_weekly",
+          "kind": "weekly",
+          "label": "Go weekly",
+          "windowDurationMins": 10080,
+          "usedPercent": 2,
+          "resetsAt": "2026-02-03T04:05:06.000Z"
+        },
+        {
+          "id": "go_monthly",
+          "kind": "monthly",
+          "label": "Go monthly",
+          "usedPercent": 3,
+          "resetsAt": "2026-02-03T04:05:06.000Z"
+        }
+      ],
+      "credentialFingerprint": "7ff8d506412b19f97de3af438413029c4a2d84d6faf2a76ebc382f55072a04b4"
+    },
+    "asked": [
+      "file-key"
+    ]
+  },
+  {
+    "name": "a data folder of its own",
+    "files": {
+      "data/opencode/auth.json": "{\"opencode-go\":{\"type\":\"api\",\"key\":\"xdg-key\"}}"
+    },
+    "env": {
+      "XDG_DATA_HOME": "{home}/data"
+    },
+    "responses": {
+      "xdg-key": {
+        "status": 200,
+        "body": "{\"usage\":{\"rolling\":{\"percent\":1,\"resetsAt\":\"2026-02-03T04:05:06.000Z\"},\"weekly\":{\"percent\":2,\"resetsAt\":\"2026-02-03T04:05:06.000Z\"},\"monthly\":{\"percent\":3,\"resetsAt\":\"2026-02-03T04:05:06.000Z\"}}}"
+      }
+    },
+    "expected": {
+      "windows": [
+        {
+          "id": "go_rolling",
+          "kind": "session",
+          "label": "Go session",
+          "windowDurationMins": 300,
+          "usedPercent": 1,
+          "resetsAt": "2026-02-03T04:05:06.000Z"
+        },
+        {
+          "id": "go_weekly",
+          "kind": "weekly",
+          "label": "Go weekly",
+          "windowDurationMins": 10080,
+          "usedPercent": 2,
+          "resetsAt": "2026-02-03T04:05:06.000Z"
+        },
+        {
+          "id": "go_monthly",
+          "kind": "monthly",
+          "label": "Go monthly",
+          "usedPercent": 3,
+          "resetsAt": "2026-02-03T04:05:06.000Z"
+        }
+      ],
+      "credentialFingerprint": "8ec2abe47e9e73cc533fffe3a8e3782ff4c95d2b9627789d676877b28da62779"
+    },
+    "asked": [
+      "xdg-key"
+    ]
+  },
+  {
+    "name": "a database of another name",
+    "databases": {
+      ".local/share/opencode/other.db": [
+        {
+          "id": "a",
+          "integration": "opencode",
+          "value": "{\"type\":\"key\",\"key\":\"other-key\"}",
+          "active": 1,
+          "created": 1
+        }
+      ]
+    },
+    "env": {
+      "OPENCODE_DB": "other.db"
+    },
+    "responses": {
+      "other-key": {
+        "status": 200,
+        "body": "{\"usage\":{\"rolling\":{\"percent\":1,\"resetsAt\":\"2026-02-03T04:05:06.000Z\"},\"weekly\":{\"percent\":2,\"resetsAt\":\"2026-02-03T04:05:06.000Z\"},\"monthly\":{\"percent\":3,\"resetsAt\":\"2026-02-03T04:05:06.000Z\"}}}"
+      }
+    },
+    "expected": {
+      "windows": [
+        {
+          "id": "go_rolling",
+          "kind": "session",
+          "label": "Go session",
+          "windowDurationMins": 300,
+          "usedPercent": 1,
+          "resetsAt": "2026-02-03T04:05:06.000Z"
+        },
+        {
+          "id": "go_weekly",
+          "kind": "weekly",
+          "label": "Go weekly",
+          "windowDurationMins": 10080,
+          "usedPercent": 2,
+          "resetsAt": "2026-02-03T04:05:06.000Z"
+        },
+        {
+          "id": "go_monthly",
+          "kind": "monthly",
+          "label": "Go monthly",
+          "usedPercent": 3,
+          "resetsAt": "2026-02-03T04:05:06.000Z"
+        }
+      ],
+      "credentialFingerprint": "2f10dd8dfa35d8c9e203c8b21865ffc726f86e6404205b6ecaefe6e116ad2ec5"
+    },
+    "asked": [
+      "other-key"
+    ]
+  },
+  {
+    "name": "a database somewhere else",
+    "databases": {
+      "elsewhere/x.db": [
+        {
+          "id": "a",
+          "integration": "opencode",
+          "value": "{\"type\":\"key\",\"key\":\"far-key\"}",
+          "active": 1,
+          "created": 1
+        }
+      ]
+    },
+    "env": {
+      "OPENCODE_DB": "{home}/elsewhere/x.db"
+    },
+    "responses": {
+      "far-key": {
+        "status": 200,
+        "body": "{\"usage\":{\"rolling\":{\"percent\":1,\"resetsAt\":\"2026-02-03T04:05:06.000Z\"},\"weekly\":{\"percent\":2,\"resetsAt\":\"2026-02-03T04:05:06.000Z\"},\"monthly\":{\"percent\":3,\"resetsAt\":\"2026-02-03T04:05:06.000Z\"}}}"
+      }
+    },
+    "expected": {
+      "windows": [
+        {
+          "id": "go_rolling",
+          "kind": "session",
+          "label": "Go session",
+          "windowDurationMins": 300,
+          "usedPercent": 1,
+          "resetsAt": "2026-02-03T04:05:06.000Z"
+        },
+        {
+          "id": "go_weekly",
+          "kind": "weekly",
+          "label": "Go weekly",
+          "windowDurationMins": 10080,
+          "usedPercent": 2,
+          "resetsAt": "2026-02-03T04:05:06.000Z"
+        },
+        {
+          "id": "go_monthly",
+          "kind": "monthly",
+          "label": "Go monthly",
+          "usedPercent": 3,
+          "resetsAt": "2026-02-03T04:05:06.000Z"
+        }
+      ],
+      "credentialFingerprint": "08faae39d846237cb7484dbdd170fb43cadec46a7e40519982de0064c9eb50a3"
+    },
+    "asked": [
+      "far-key"
+    ]
+  },
+  {
+    "name": "a database that is only in memory",
+    "databases": {
+      ".local/share/opencode/opencode.db": [
+        {
+          "id": "a",
+          "integration": "opencode",
+          "value": "{\"type\":\"key\",\"key\":\"db-key\"}",
+          "active": 1,
+          "created": 1
+        }
+      ]
+    },
+    "env": {
+      "OPENCODE_DB": ":memory:"
+    },
+    "expected": {
+      "windows": [],
+      "unavailable": {
+        "reason": "unsupported"
+      }
+    },
+    "asked": []
+  },
+  {
+    "name": "no Go subscription",
+    "files": {
+      ".local/share/opencode/auth.json": "{\"opencode-go\":{\"type\":\"api\",\"key\":\"k\"}}"
+    },
+    "responses": {
+      "k": {
+        "status": 403,
+        "body": "{}"
+      }
+    },
+    "expected": {
+      "windows": [],
+      "unavailable": {
+        "reason": "unsupported"
+      }
+    },
+    "asked": [
+      "k"
+    ]
+  },
+  {
+    "name": "a key that is refused",
+    "files": {
+      ".local/share/opencode/auth.json": "{\"opencode-go\":{\"type\":\"api\",\"key\":\"k\"}}"
+    },
+    "responses": {
+      "k": {
+        "status": 401,
+        "body": "{}"
+      }
+    },
+    "expected": {
+      "windows": [],
+      "unavailable": {
+        "reason": "probeFailed",
+        "message": "OpenCode Go usage request failed (HTTP 401). Check the OpenCode Go API key."
+      }
+    },
+    "asked": [
+      "k"
+    ]
+  },
+  {
+    "name": "a server that fails",
+    "files": {
+      ".local/share/opencode/auth.json": "{\"opencode-go\":{\"type\":\"api\",\"key\":\"k\"}}"
+    },
+    "responses": {
+      "k": {
+        "status": 502,
+        "body": "{}"
+      }
+    },
+    "expected": {
+      "windows": [],
+      "unavailable": {
+        "reason": "probeFailed",
+        "message": "OpenCode Go usage request failed (HTTP 502)."
+      }
+    },
+    "asked": [
+      "k"
+    ]
+  },
+  {
+    "name": "an answer that is not the usage",
+    "files": {
+      ".local/share/opencode/auth.json": "{\"opencode-go\":{\"type\":\"api\",\"key\":\"k\"}}"
+    },
+    "responses": {
+      "k": {
+        "status": 200,
+        "body": "<html>"
+      }
+    },
+    "expected": {
+      "windows": [],
+      "unavailable": {
+        "reason": "probeFailed",
+        "message": "T3 Code could not read the OpenCode Go usage response."
+      }
+    },
+    "asked": [
+      "k"
+    ]
+  },
+  {
+    "name": "an answer that misses a window",
+    "files": {
+      ".local/share/opencode/auth.json": "{\"opencode-go\":{\"type\":\"api\",\"key\":\"k\"}}"
+    },
+    "responses": {
+      "k": {
+        "status": 200,
+        "body": "{\"usage\":{\"rolling\":{\"percent\":1,\"resetsAt\":\"2026-02-03T04:05:06.000Z\"}}}"
+      }
+    },
+    "expected": {
+      "windows": [],
+      "unavailable": {
+        "reason": "probeFailed",
+        "message": "T3 Code could not read the OpenCode Go usage response."
+      }
+    },
+    "asked": [
+      "k"
+    ]
+  },
+  {
+    "name": "a percentage that is text",
+    "files": {
+      ".local/share/opencode/auth.json": "{\"opencode-go\":{\"type\":\"api\",\"key\":\"k\"}}"
+    },
+    "responses": {
+      "k": {
+        "status": 200,
+        "body": "{\"usage\":{\"rolling\":{\"percent\":\"5\",\"resetsAt\":\"2026-02-03T04:05:06.000Z\"},\"weekly\":{\"percent\":2,\"resetsAt\":\"2026-02-03T04:05:06.000Z\"},\"monthly\":{\"percent\":3,\"resetsAt\":\"2026-02-03T04:05:06.000Z\"}}}"
+      }
+    },
+    "expected": {
+      "windows": [],
+      "unavailable": {
+        "reason": "probeFailed",
+        "message": "T3 Code could not read the OpenCode Go usage response."
+      }
+    },
+    "asked": [
+      "k"
+    ]
+  },
+  {
+    "name": "a reset that is no time",
+    "files": {
+      ".local/share/opencode/auth.json": "{\"opencode-go\":{\"type\":\"api\",\"key\":\"k\"}}"
+    },
+    "responses": {
+      "k": {
+        "status": 200,
+        "body": "{\"usage\":{\"rolling\":{\"percent\":1,\"resetsAt\":\"soon\"},\"weekly\":{\"percent\":2,\"resetsAt\":\"2026-02-03T04:05:06.000Z\"},\"monthly\":{\"percent\":3,\"resetsAt\":\"2026-02-03T04:05:06.000Z\"}}}"
+      }
+    },
+    "expected": {
+      "windows": [],
+      "unavailable": {
+        "reason": "probeFailed",
+        "message": "T3 Code could not read the OpenCode Go usage response."
+      }
+    },
+    "asked": [
+      "k"
+    ]
+  },
+  {
+    "name": "percentages and times of other shapes",
+    "files": {
+      ".local/share/opencode/auth.json": "{\"opencode-go\":{\"type\":\"api\",\"key\":\"k\"}}"
+    },
+    "responses": {
+      "k": {
+        "status": 201,
+        "body": "{\"usage\":{\"rolling\":{\"percent\":140.5,\"resetsAt\":\"2026-02-03T04:05:06+02:00\"},\"weekly\":{\"percent\":-3,\"resetsAt\":\"2026-02-03T04:05:06\"},\"monthly\":{\"percent\":33.25,\"resetsAt\":\"2026-02-03\"}}}"
+      }
+    },
+    "expected": {
+      "windows": [
+        {
+          "id": "go_rolling",
+          "kind": "session",
+          "label": "Go session",
+          "windowDurationMins": 300,
+          "usedPercent": 100,
+          "resetsAt": "2026-02-03T02:05:06.000Z"
+        },
+        {
+          "id": "go_weekly",
+          "kind": "weekly",
+          "label": "Go weekly",
+          "windowDurationMins": 10080,
+          "usedPercent": 0,
+          "resetsAt": "2026-02-03T04:05:06.000Z"
+        },
+        {
+          "id": "go_monthly",
+          "kind": "monthly",
+          "label": "Go monthly",
+          "usedPercent": 33.25,
+          "resetsAt": "2026-02-03T00:00:00.000Z"
+        }
+      ],
+      "credentialFingerprint": "9ff3211454c71bb269eb232e078e48fc412ecc0c65af829142917ecb4b61cd1f"
+    },
+    "asked": [
+      "k"
+    ]
+  }
+]
