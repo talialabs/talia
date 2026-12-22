@@ -3,7 +3,7 @@
 //! `EnvironmentAuth.ts` 745-880.
 
 use std::collections::BTreeMap;
-use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
 use axum::extract::ConnectInfo;
 use axum::http::request::Parts;
@@ -207,6 +207,12 @@ fn is_loopback(address: &str) -> bool {
         || address == "::1"
 }
 
+/// The other end of the connection.
+pub(crate) fn peer(parts: &Parts) -> Option<IpAddr> {
+    let connected = parts.extensions.get::<ConnectInfo<SocketAddr>>()?;
+    Some(connected.0.ip())
+}
+
 /// The client's address. A loopback peer is a proxy on this machine, and only
 /// the entry it added to `X-Forwarded-For`, the last, is believed.
 fn address(parts: &Parts) -> Option<String> {
@@ -214,8 +220,16 @@ fn address(parts: &Parts) -> Option<String> {
     let peer = peer.to_string();
     let peer = unmapped(&peer);
     if is_loopback(peer) {
-        let forwarded = header(parts, "x-forwarded-for").unwrap_or_default();
-        let last = unmapped(forwarded.rsplit(',').next().unwrap_or_default());
+        // Lines of one header read as one list, as Node joins them.
+        let forwarded = parts.headers.get_all("x-forwarded-for").iter().next_back();
+        let forwarded = forwarded.and_then(|value| value.to_str().ok());
+        let last = unmapped(
+            forwarded
+                .unwrap_or_default()
+                .rsplit(',')
+                .next()
+                .unwrap_or_default(),
+        );
         if is_ip(last) {
             return Some(last.to_owned());
         }
@@ -400,6 +414,16 @@ mod tests {
             request = request.extension(ConnectInfo(peer));
         }
         request.body(()).unwrap().into_parts().0
+    }
+
+    #[test]
+    fn the_last_line_of_a_repeated_header_names_the_client() {
+        let headers = [
+            ("x-forwarded-for", "100.64.0.1"),
+            ("x-forwarded-for", "198.51.100.7, 203.0.113.9"),
+        ];
+        let got = super::address(&parts(&headers, Some("127.0.0.1")));
+        assert_eq!(got.as_deref(), Some("203.0.113.9"));
     }
 
     #[test]

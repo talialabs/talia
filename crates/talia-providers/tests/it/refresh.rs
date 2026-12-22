@@ -1,5 +1,6 @@
 //! Refreshing, settings changes and the config stream.
 
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -14,7 +15,8 @@ use talia_claude::models::Place;
 use talia_claude::online::ManifestSource;
 use talia_claude::settings::{Instance, Places, parse_instance, set};
 use talia_contracts::ProviderInstanceId;
-use talia_kernel::{Cause, DriverFactory, DriverList, ProviderStatus, cause};
+use talia_kernel::{Cause, DriverFactory, DriverList, ProviderStatus, WorktreeRestore, cause};
+use talia_model::Thread;
 use talia_prims::ManualClock;
 use talia_provider::{McpSessions, ProviderAdapter};
 use talia_providers::{Config, Providers, REFRESH, Refresh, Source, Timeouts};
@@ -162,6 +164,68 @@ async fn a_folder_is_scanned_once() {
     let counted = runs();
     ask(json!({})).await.unwrap();
     assert_eq!(runs(), counted + 1);
+}
+
+/// Knows one worktree that may be gone, and the project's folder of it.
+struct Worktree {
+    folder: PathBuf,
+    project: PathBuf,
+}
+
+#[async_trait]
+impl WorktreeRestore for Worktree {
+    async fn removed(&self, _thread: &Thread) -> Option<String> {
+        None
+    }
+
+    async fn restore(&self, _thread: &Thread) -> Result<(), Cause> {
+        Ok(())
+    }
+
+    async fn set_up(&self, _thread: &Thread) -> Result<bool, Cause> {
+        Ok(false)
+    }
+
+    async fn scan_directory(&self, cwd: &str) -> String {
+        match !self.folder.exists() && Path::new(cwd) == self.folder {
+            true => self.project.display().to_string(),
+            false => cwd.to_owned(),
+        }
+    }
+}
+
+/// A worktree that is gone offers what the project's folder does, until it is
+/// back.
+#[tokio::test]
+async fn a_worktree_that_is_gone_is_scanned_as_its_project() {
+    let machine = Machine::new();
+    machine.configure(|instances| instances.retain(|_, entry| entry["driver"] != "claudeAgent"));
+    let providers = machine.providers(&Arc::new(ManualClock::at(NOW)), Timeouts::default());
+    providers.refresh(None).await;
+    let [folder, project] = ["gone", "project"].map(|name| machine.root.join(name));
+    let skill = project.join(".claude/skills/pack");
+    std::fs::create_dir_all(&skill).unwrap();
+    std::fs::write(skill.join("SKILL.md"), "---\ndescription: Packs\n---\n").unwrap();
+    providers.know_worktrees(Arc::new(Worktree {
+        folder: folder.clone(),
+        project: project.clone(),
+    }));
+    let ask = async || {
+        let payload = json!({"instanceId": "claudeAgent", "cwd": folder});
+        let list = refresh(&providers, payload).await.unwrap();
+        claude(&list)["workspaceSnapshots"][0].clone()
+    };
+
+    let found = ask().await;
+    assert_eq!(found["cwd"], json!(folder));
+    assert_eq!(found["fallbackCwd"], json!(project));
+    assert_eq!(found["skills"][0]["name"], "pack");
+
+    // The project's answer does not stand for the folder once it is there.
+    std::fs::create_dir(&folder).unwrap();
+    let found = ask().await;
+    assert_eq!(found["fallbackCwd"], Value::Null);
+    assert_eq!(found["skills"], json!([]));
 }
 
 /// A check that fails after one that succeeded keeps what was offered.

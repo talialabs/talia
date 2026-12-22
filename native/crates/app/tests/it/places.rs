@@ -6,7 +6,8 @@ use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::{SIZE, host_with};
-use talia_native_client::{Action, Event, Store};
+use talia_native_client::thread::Kind;
+use talia_native_client::{Action, Event, Refusal, Store};
 use talia_native_testing::{Home, PATIENCE, Server};
 
 use crate::window::{actions, main_of};
@@ -197,6 +198,147 @@ fn a_real_server_finds_the_file_that_is_named() {
     });
     press(&mut runtime, Key::Enter);
     assert_eq!(draft(&runtime), "[lamp.rs](src/lamp.rs) ");
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+/// The server answers the newest request of `method`.
+fn answer(runtime: &mut Runtime<App>, method: &str, value: Value) {
+    let number = asked(runtime, method).last().expect("a request").0;
+    reply(runtime, number, Ok(value));
+}
+
+fn reply(runtime: &mut Runtime<App>, number: u64, answer: Result<Value, Refusal>) {
+    runtime.update(|app, _| {
+        if let Some(main) = app.main_mut() {
+            main.heard(Event::Answered { number, answer });
+        }
+    });
+    settle(runtime);
+}
+
+/// The newest file on its way: its number and the path it goes to.
+fn upload(runtime: &Runtime<App>) -> (u64, String) {
+    let sent = actions(runtime)
+        .iter()
+        .rev()
+        .find_map(|action| match action {
+            Action::Upload { number, path, .. } => Some((*number, path.clone())),
+            _ => None,
+        });
+    sent.expect("an upload")
+}
+
+#[test]
+fn a_file_is_sent_to_the_server_first_and_the_message_names_it() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let notes = folder.path().join("notes.txt");
+    std::fs::write(&notes, "the lamp").expect("a file");
+    let mut runtime = scene("tools");
+    runtime.update(|app, _| {
+        if let Some(main) = app.main_mut() {
+            main.attach_files(std::slice::from_ref(&notes));
+        }
+    });
+    settle(&mut runtime);
+    let (_, ask) = asked(&runtime, "attachments.createUploadUrl")[0].clone();
+    assert_eq!(ask["name"], "notes.txt");
+    assert_eq!(ask["sizeBytes"], 8);
+    // Nothing goes while the file is under way.
+    runtime.click("message");
+    press(&mut runtime, Key::Enter);
+    assert!(
+        !actions(&runtime)
+            .iter()
+            .any(|action| matches!(action, Action::Send { .. }))
+    );
+    let address = json!({"attachmentId": "a1", "relativeUrl": "/api/attachments/upload/t.s"});
+    answer(&mut runtime, "attachments.createUploadUrl", address);
+    let (number, path) = upload(&runtime);
+    assert_eq!(path, "/api/attachments/upload/t.s");
+    reply(&mut runtime, number, Ok(Value::Null));
+    press(&mut runtime, Key::Enter);
+    let sent = actions(&runtime)
+        .iter()
+        .rev()
+        .find_map(|action| match action {
+            Action::Send { message, .. } => Some(message.clone()),
+            _ => None,
+        });
+    let sent = sent.expect("a message");
+    assert_eq!(sent.files.len(), 1);
+    assert_eq!(sent.files[0].named().expect("stored")["id"], "a1");
+    assert!(main_of(&runtime).files().is_empty());
+}
+
+#[test]
+fn a_file_the_server_refuses_can_be_sent_again_or_taken_away() {
+    let mut runtime = scene("tools");
+    runtime.update(|app, _| {
+        if let Some(main) = app.main_mut() {
+            main.attach_file("log.csv", b"a,b".to_vec());
+        }
+    });
+    settle(&mut runtime);
+    let number = asked(&runtime, "attachments.createUploadUrl")[0].0;
+    let refusal = Refusal {
+        tag: String::new(),
+        text: "No room.".into(),
+    };
+    reply(&mut runtime, number, Err(refusal));
+    let tag = main_of(&runtime).files()[0].tag;
+    assert!(!main_of(&runtime).files_ready());
+    runtime.click(&format!("retry-file-{tag}"));
+    settle(&mut runtime);
+    assert_eq!(asked(&runtime, "attachments.createUploadUrl").len(), 2);
+    runtime.click(&format!("remove-file-{tag}"));
+    settle(&mut runtime);
+    assert!(main_of(&runtime).files().is_empty());
+}
+
+#[test]
+fn a_real_server_takes_a_file_and_the_message_carries_it() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&home.path().join("home"));
+    let host = host_with(store, talia_native::clock);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(crate::FRAME);
+    runtime.click("link");
+    crate::enter(&mut runtime, &link);
+    until(&mut runtime, "opening the thread", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread().is_some())
+    });
+    runtime.update(|app, _| {
+        if let Some(main) = app.main_mut() {
+            main.attach_file("log.csv", b"a,b\n1,2\n".to_vec());
+        }
+    });
+    until(&mut runtime, "the upload", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.files_ready() && !main.files().is_empty())
+    });
+    writing(&mut runtime, "Read it");
+    press(&mut runtime, Key::Enter);
+    // The server's message has the file.
+    until(&mut runtime, "the message with its file", |runtime| {
+        let thread = runtime.state.main().and_then(|main| main.thread());
+        thread.is_some_and(|thread| {
+            thread.items.iter().any(|item| {
+                matches!(&item.kind, Kind::User { attachments, .. }
+                    if attachments.iter().any(|one| one["name"] == "log.csv"))
+            })
+        })
+    });
     drop(runtime);
     tokio.block_on(server.kill());
 }

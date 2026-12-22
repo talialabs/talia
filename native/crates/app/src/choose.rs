@@ -16,7 +16,7 @@ fn access_words(mode: &str) -> &'static str {
 }
 
 /// The sign of an access mode, as the web app's.
-fn access_sign(mode: &str) -> &'static Icon {
+pub(crate) fn access_sign(mode: &str) -> &'static Icon {
     match mode {
         "full-access" => &icons::SHIELD_OFF,
         "auto" => &icons::SHIELD_CHECK,

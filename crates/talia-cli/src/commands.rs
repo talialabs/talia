@@ -282,6 +282,46 @@ const PAIR_FLAGS: &[Flag] = &[
     },
 ];
 
+const MCP_COMMANDS: &[Spec] = &[leaf(
+    "url",
+    "Print the MCP URL of the running server on this machine.",
+    &[],
+    &[BASE_DIR, JSON],
+)];
+
+const SINCE: Flag = Flag {
+    name: "since",
+    kind: Kind::Day,
+    description: "Inclusive first UTC day (YYYY-MM-DD). Defaults to today.",
+};
+
+const UNTIL: Flag = Flag {
+    name: "until",
+    kind: Kind::Day,
+    description: "Inclusive last UTC day (YYYY-MM-DD). Defaults to today.",
+};
+
+const USAGE_COMMANDS: &[Spec] = &[
+    leaf(
+        "limits",
+        "Read cached subscription limits, including their checked/reset times. Never consumes resets.",
+        &[],
+        &[BASE_DIR],
+    ),
+    leaf(
+        "tokens",
+        "Read token totals and per-model daily buckets.",
+        &[],
+        &[BASE_DIR, SINCE, UNTIL],
+    ),
+    leaf(
+        "cost",
+        "Read estimated API-equivalent cost, not subscription charges.",
+        &[],
+        &[BASE_DIR, SINCE, UNTIL],
+    ),
+];
+
 pub(crate) static ROOT: Spec = group(
     "talia",
     "Work with talia from a terminal or a script.",
@@ -307,6 +347,16 @@ pub(crate) static ROOT: Spec = group(
             "Mint a pairing token for a running talia server and print it as a QR code.",
             &[],
             PAIR_FLAGS,
+        ),
+        group(
+            "mcp",
+            "Connect outside agents to this environment over MCP.",
+            MCP_COMMANDS,
+        ),
+        group(
+            "usage",
+            "Read usage and subscription limits as JSON from the running local server.",
+            USAGE_COMMANDS,
         ),
     ],
 );
