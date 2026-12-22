@@ -172,3 +172,36 @@ fn the_command_is_registered() {
     let commands = app.slot::<CommandTable>();
     assert!(commands.get("message.dispatch").is_some());
 }
+
+/// A newer client says which run its message retries, and reads that back to
+/// show the message once. The pinned upstream drops the key, so everything else
+/// is as it answers.
+#[tokio::test]
+async fn a_retry_is_recorded_on_the_message_and_its_card() {
+    for (name, cards) in [("second", 2), ("queue", 1), ("steer-explicit", 2)] {
+        let plain = payloads(&answer(name)).await;
+        let retried = with(name, json!({ "retryOfRunId": "run:before" }));
+        let mut retried = payloads(&retried).await;
+        let mut marked = 0;
+        for (kind, payload) in &mut retried {
+            let of_the_user = payload["role"] == "user" || payload["type"] == "user_message";
+            let removed = payload.as_object_mut().unwrap().remove("retryOfRunId");
+            assert_eq!(removed.is_some(), of_the_user, "{name}: {kind}");
+            if let Some(run) = removed {
+                assert_eq!(run, "run:before", "{name}: {kind}");
+                marked += 1;
+            }
+        }
+        assert_eq!(marked, cards, "{name}");
+        assert_eq!(retried, plain, "{name}");
+    }
+}
+
+/// What a command would store.
+async fn payloads(answer: &Value) -> Vec<(&'static str, Value)> {
+    let plan = decide(answer, services(answer)).await.outcome.unwrap();
+    let events = plan.events.iter();
+    events
+        .map(|event| (event.body.kind(), event.body.payload_json().unwrap()))
+        .collect()
+}

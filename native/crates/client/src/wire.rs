@@ -225,6 +225,8 @@ pub struct Projection {
     #[serde(default)]
     pub provider_threads: Vec<ProviderThread>,
     #[serde(default)]
+    pub provider_sessions: Vec<crate::forks::Session>,
+    #[serde(default)]
     pub provider_turns: Vec<ProviderTurn>,
     #[serde(default)]
     pub checkpoints: Vec<crate::changes::Checkpoint>,
@@ -264,6 +266,9 @@ pub struct TokenUsage {
 #[serde(rename_all = "camelCase")]
 pub struct ProviderThread {
     pub id: String,
+    /// The session it runs in, while it has one.
+    #[serde(default)]
+    pub provider_session_id: Option<String>,
     pub updated_at: String,
     #[serde(default)]
     pub context_usage: Option<ContextUsage>,
@@ -304,6 +309,9 @@ pub struct ResponseCapability {
 #[serde(rename_all = "camelCase")]
 pub struct VisibleItem {
     pub visibility: String,
+    /// The thread the row is of, which a fork has from another.
+    #[serde(default)]
+    pub source_thread_id: Option<String>,
     pub item: TurnItem,
 }
 
@@ -435,10 +443,23 @@ pub struct TurnItem {
     pub prompt: Option<String>,
     pub result: Option<String>,
 
+    // Where a fork came from.
+    pub source: Option<ForkSource>,
+    pub target_thread_id: Option<String>,
+
     // Notices.
     pub message: Option<String>,
     pub failure: Option<Failure>,
     pub steps: Option<Vec<Step>>,
+}
+
+/// The other end of a fork: a turn of a thread, or the agent's own conversation.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ForkSource {
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub thread_id: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]

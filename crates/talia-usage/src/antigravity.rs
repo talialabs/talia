@@ -561,6 +561,7 @@ fn read_database(
                         cost: None,
                         speed: Speed::Standard,
                         calls: 0,
+                        unresolved: None,
                         key: Some(key.into()),
                     },
                     model_id,
@@ -901,6 +902,7 @@ fn data(
                 cost: None,
                 speed: Speed::Standard,
                 calls: 0,
+                unresolved: None,
                 key: key.as_deref().map(Into::into),
             };
             let (.., model_id, model_quality, time_quality, keys) = row;

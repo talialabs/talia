@@ -236,6 +236,8 @@ pub struct Aside {
     pub whole: bool,
     /// What the last action on a proposed plan did, and whether it failed.
     pub said: Option<(String, bool)>,
+    /// Under an answer that can be forked from: whether its fork is under way.
+    pub fork: Option<bool>,
 }
 
 impl PartialEq for Aside {
@@ -248,6 +250,7 @@ impl PartialEq for Aside {
         self.card == other.card
             && self.whole == other.whole
             && self.said == other.said
+            && self.fork == other.fork
             && self.details.len() == other.details.len()
             && { self.details.iter().zip(&other.details) }.all(|(one, other)| same(one, other))
     }
@@ -581,6 +584,7 @@ impl Main {
         self.refold();
         self.follow_diff();
         self.open_added_project();
+        self.open_fork();
         self.follow_checkout();
     }
 

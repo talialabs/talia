@@ -30,6 +30,8 @@ mod diff_tree;
 pub mod failed;
 pub mod field;
 mod file_view;
+mod forks_scenes;
+mod forks_view;
 pub mod git_actions;
 pub mod icons;
 pub mod keyboard_view;
