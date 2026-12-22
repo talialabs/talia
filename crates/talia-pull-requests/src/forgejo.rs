@@ -1,10 +1,10 @@
 //! Forgejo and Gitea (`ForgejoCli`): asked with `fj`'s stored account where it
 //! has one for the server, else through the `gt` command line.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsString;
 use std::process::Stdio;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::Value;
@@ -20,6 +20,86 @@ const TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_BYTES: usize = 16 * 1024 * 1024;
 /// How long a token `fj` was seen to hold is not checked again.
 const CHECKED_MS: i64 = 30_000;
+/// The token `fj` was last seen to hold for each server, one map for the whole
+/// process (`authLock`, `authenticated`): `fj` rewrites its file when it
+/// renews one, so only one check runs at a time, whoever asks.
+static CHECKED: tokio::sync::Mutex<BTreeMap<(String, String), (i64, String)>> =
+    tokio::sync::Mutex::const_new(BTreeMap::new());
+
+/// How a checkout reaches the server a host names, which says what else that
+/// name may stand for (`matchForgejoLogin`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Reach {
+    /// Over HTTP(S), or nothing says: that host and port and no other. `plain`
+    /// only where the remote itself is plain HTTP.
+    Web { plain: bool },
+    /// Over SSH, which names no web port and may go by an alias.
+    Ssh,
+}
+
+/// The host and port of an HTTP(S) address, the port only where it is not the
+/// scheme's own, and whether it is plain HTTP.
+pub(crate) fn web_address(url: &str) -> Option<(String, bool)> {
+    let url = Url::parse(url)
+        .ok()
+        .filter(|url| matches!(url.scheme(), "http" | "https"))?;
+    let host = url.host_str()?.to_lowercase();
+    let authority = match url.port() {
+        Some(port) => format!("{host}:{port}"),
+        None => host,
+    };
+    Some((authority, url.scheme() == "http"))
+}
+
+/// A host without its port.
+pub(crate) fn hostname(host: &str) -> &str {
+    match host.rsplit_once(':') {
+        Some((name, port)) if port.bytes().all(|byte| byte.is_ascii_digit()) => name,
+        _ => host,
+    }
+}
+
+/// The host of an SSH remote, as `ssh://` or the `user@host:path` form.
+pub(crate) fn ssh_host(url: &str) -> Option<String> {
+    if let Ok(parsed) = Url::parse(url)
+        && parsed.scheme() == "ssh"
+    {
+        return parsed.host_str().map(str::to_lowercase);
+    }
+    let (before, path) = url.split_once(':')?;
+    let scp = !before.contains('/') && !path.starts_with('/');
+    scp.then(|| before.rsplit('@').next().unwrap_or(before).to_lowercase())
+}
+
+/// What the remotes of a checkout (`git remote -v`) say of `host`. A remote
+/// over HTTP(S) on that name settles it, whatever its port.
+fn reach_of(remotes: &str, host: &str) -> Reach {
+    let wanted = hostname(host);
+    let fetched = remotes.lines().filter_map(|line| {
+        let mut fields = line.split_whitespace().skip(1);
+        let url = fields.next()?;
+        (fields.next() == Some("(fetch)")).then_some(url)
+    });
+    let (mut web, mut plain, mut ssh) = (false, None, false);
+    for url in fetched {
+        if let Some((authority, plain_http)) = web_address(url) {
+            if hostname(&authority).eq_ignore_ascii_case(wanted) {
+                web = true;
+                if authority.eq_ignore_ascii_case(host) {
+                    plain = Some(plain.unwrap_or(true) && plain_http);
+                }
+            }
+        } else {
+            ssh |= ssh_host(url).is_some_and(|name| name.eq_ignore_ascii_case(wanted));
+        }
+    }
+    match ssh && !web {
+        true => Reach::Ssh,
+        false => Reach::Web {
+            plain: plain == Some(true),
+        },
+    }
+}
 
 /// Why `gt` could not be asked or what the server answered it.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -30,6 +110,9 @@ pub(crate) enum ForgejoError {
         "Forgejo denied access. Check this server's `gt auth status` credentials and permissions."
     )]
     SignedOut,
+    /// `fj`'s account cannot be used; the text says why.
+    #[error("{0}")]
+    Unauthenticated(String),
     #[error("{0}")]
     Forbidden(String),
     #[error("Forgejo repository or pull request was not found.")]
@@ -104,8 +187,6 @@ pub(crate) struct ForgejoCli {
     env: HashMap<String, String>,
     clock: Arc<dyn Clock>,
     http: Transport,
-    /// The `fj` tokens checked, by server, and when.
-    checked: Mutex<HashMap<String, (i64, String)>>,
 }
 
 impl ForgejoCli {
@@ -114,7 +195,6 @@ impl ForgejoCli {
             env,
             clock,
             http: Transport::default(),
-            checked: Mutex::default(),
         }
     }
 
@@ -215,25 +295,24 @@ impl ForgejoCli {
         host: &str,
     ) -> Result<String, ForgejoError> {
         let none = || {
-            ForgejoError::failed(
-                "fj has no credentials for this server. Authenticate again with fj.",
+            ForgejoError::Unauthenticated(
+                "fj has no credentials for this server. Authenticate again with fj.".to_owned(),
             )
         };
+        let home = self.env.get("HOME").map_or(cwd, String::as_str);
+        let server = (home.to_owned(), base_url.to_owned());
+        let mut checked = CHECKED.lock().await;
         let keys = forgejo_fj::read_keys(&self.env).await?;
         let held = keys.token(host).map(str::to_owned);
         let now = self.clock.now_millis();
+        if let (Some(held), Some((at, token))) = (&held, checked.get(&server))
+            && held == token
+            && now - at < CHECKED_MS
         {
-            let checked = self.checked.lock().unwrap_or_else(PoisonError::into_inner);
-            if let (Some(held), Some((at, token))) = (&held, checked.get(base_url))
-                && held == token
-                && now - at < CHECKED_MS
-            {
-                return Ok(held.clone());
-            }
+            return Ok(held.clone());
         }
         // `fj` reads the folder's repository even with `--host`, and fails on a
         // branch with no commit.
-        let home = self.env.get("HOME").map_or(cwd, String::as_str);
         let ran = self
             .run("fj", home, &["--host", base_url, "whoami"], None)
             .await?;
@@ -242,8 +321,7 @@ impl ForgejoCli {
         }
         let keys = forgejo_fj::read_keys(&self.env).await?;
         let token = keys.token(host).ok_or_else(none)?.to_owned();
-        let mut checked = self.checked.lock().unwrap_or_else(PoisonError::into_inner);
-        checked.insert(base_url.to_owned(), (now, token.clone()));
+        checked.insert(server, (now, token.clone()));
         Ok(token)
     }
 
@@ -253,7 +331,7 @@ impl ForgejoCli {
         cwd: &str,
         host: &str,
         name: &str,
-        plain_http: bool,
+        reach: Reach,
     ) -> Result<(Option<Target>, Keys), ForgejoError> {
         let keys = match forgejo_fj::read_keys(&self.env).await {
             Ok(keys) => keys,
@@ -263,14 +341,18 @@ impl ForgejoCli {
                 false => Keys::default(),
             },
         };
-        let served = keys.serving(host);
+        let served = match reach {
+            Reach::Web { plain } => keys.named(host, plain),
+            Reach::Ssh => keys.serving(host),
+        };
         let found = match served.as_slice() {
             [] => None,
             [only] => Some((*only).to_owned()),
             _ => {
                 if self.has_fj(cwd).await? {
-                    return Err(ForgejoError::failed(
-                        "Multiple fj logins match this repository. Specify its full server URL.",
+                    return Err(ForgejoError::Unauthenticated(
+                        "Multiple fj logins match this repository. Specify its full server URL."
+                            .to_owned(),
                     ));
                 }
                 None
@@ -280,7 +362,10 @@ impl ForgejoCli {
             return Ok((None, keys));
         };
         // `fj` keeps no scheme: only a remote that is plain HTTP makes it that.
-        let scheme = if plain_http { "http" } else { "https" };
+        let scheme = match reach {
+            Reach::Web { plain: true } => "http",
+            _ => "https",
+        };
         let base_url = format!("{scheme}://{server}");
         match self.fj_token(cwd, &base_url, &server).await {
             Ok(_) => {}
@@ -297,29 +382,35 @@ impl ForgejoCli {
     }
 
     /// The account and address for the repository `name` on `host`
-    /// (`resolveRepository`).
+    /// (`resolveRepository`), reached as the checkout's remotes say.
     pub(crate) async fn target(
         &self,
         cwd: &str,
         host: &str,
         name: &str,
     ) -> Result<Target, ForgejoError> {
-        self.target_over(cwd, host, name, false).await
+        let listed = self.run("git", cwd, &["remote", "-v"], None).await;
+        let remotes = match &listed {
+            Ok(ran) => String::from_utf8_lossy(&ran.stdout),
+            Err(_) => "".into(),
+        };
+        self.target_over(cwd, host, name, reach_of(&remotes, host))
+            .await
     }
 
-    /// As `target`, for a remote that may be plain HTTP.
+    /// As `target`, for a remote already known.
     pub(crate) async fn target_over(
         &self,
         cwd: &str,
         host: &str,
         name: &str,
-        plain_http: bool,
+        reach: Reach,
     ) -> Result<Target, ForgejoError> {
-        let (found, keys) = self.fj_target(cwd, host, name, plain_http).await?;
+        let (found, keys) = self.fj_target(cwd, host, name, reach).await?;
         if let Some(target) = found {
             return Ok(target);
         }
-        match self.gt_target(cwd, host, name).await {
+        match self.gt_target(cwd, host, name, reach).await {
             // `fj` is there, and signed in elsewhere.
             Err(ForgejoError::Missing) if !keys.is_empty() && self.has_fj(cwd).await? => {
                 Err(ForgejoError::NoLogin)
@@ -330,7 +421,13 @@ impl ForgejoCli {
 
     /// `gt`'s account (`matchForgejoLogin`). An instance mounted under a path
     /// owns the repositories below it, the deepest one first.
-    async fn gt_target(&self, cwd: &str, host: &str, name: &str) -> Result<Target, ForgejoError> {
+    async fn gt_target(
+        &self,
+        cwd: &str,
+        host: &str,
+        name: &str,
+        reach: Reach,
+    ) -> Result<Target, ForgejoError> {
         let logins = self.logins(cwd).await?;
         let mounted = |login: &Login, ported: bool| {
             let url = Url::parse(&login.url).ok()?;
@@ -348,11 +445,8 @@ impl ForgejoCli {
                 .filter_map(|login| Some((mounted(login, ported)?, login)))
                 .collect()
         };
-        let mut matches = on(true);
-        // A remote's host as talia keeps it may have lost the port.
-        if matches.is_empty() && !host.contains(':') {
-            matches = on(false);
-        }
+        // SSH names no web port: every account of the name may be the one.
+        let matches = on(reach != Reach::Ssh || host.contains(':'));
         let deepest = matches.iter().map(|(path, _)| path.len()).max();
         let matches: Vec<&(String, &Login)> = matches
             .iter()
@@ -486,6 +580,7 @@ pub(crate) fn encoded(name: &str) -> String {
 mod tests {
     use std::os::unix::fs::PermissionsExt as _;
     use std::path::Path;
+    use std::sync::Mutex;
 
     use axum::Router;
     use axum::extract::{Request, State};
@@ -494,6 +589,7 @@ mod tests {
     use talia_prims::SystemClock;
 
     use super::*;
+    use crate::forgejo_branch::CheckedOut;
 
     const TOKEN: &str = "not-a-real-token";
 
@@ -503,6 +599,11 @@ mod tests {
         seen: Arc<Mutex<Vec<String>>>,
         elsewhere: Arc<Mutex<String>>,
     }
+
+    const PULL: &str = r#"{ "number": 4, "title": "Say more", "state": "open",
+        "html_url": "http://code.example.test/acme/app/pulls/4",
+        "head": { "ref": "topic", "repo": { "full_name": "acme/app" } },
+        "base": { "ref": "trunk", "repo": { "full_name": "acme/app" } } }"#;
 
     async fn answer(State(served): State<Served>, request: Request) -> Response {
         let path = request.uri().path().to_owned();
@@ -521,6 +622,11 @@ mod tests {
             "outside" => moved("/login".to_owned()),
             "gone" => StatusCode::NOT_FOUND.into_response(),
             "closed" => (StatusCode::FORBIDDEN, "no").into_response(),
+            "expired" => StatusCode::UNAUTHORIZED.into_response(),
+            "4" => PULL.into_response(),
+            "app" => r#"{"clone_url":"https://clone.example.test/acme/app.git",
+                         "ssh_url":"git@clone.example.test:acme/app.git"}"#
+                .into_response(),
             _ => (
                 [(header::LINK, "<http://x/?page=2>; rel=\"next\"")],
                 "[]".to_owned(),
@@ -543,10 +649,12 @@ mod tests {
         std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
 
-    /// A home where `fj` holds a token for `host`, on Linux and on macOS.
+    /// A home where `fj` holds a token for `host`, on Linux and on macOS, and
+    /// where `alias.example.test` is an SSH name of it.
     fn signed_in(home: &Path, host: &str) -> ForgejoCli {
         let keys = serde_json::json!({
             "hosts": { host: { "type": "Application", "token": TOKEN } },
+            "aliases": { "alias.example.test": host },
         });
         for folder in [
             ".local/share/forgejo-cli",
@@ -578,7 +686,8 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let cli = signed_in(home.path(), &host);
         let cwd = home.path().to_string_lossy().into_owned();
-        let target = cli.target_over(&cwd, &host, "acme/app", true).await;
+        let plain = Reach::Web { plain: true };
+        let target = cli.target_over(&cwd, &host, "acme/app", plain).await;
         let target = target.unwrap();
         assert_eq!(target.base_url, format!("http://{host}"));
         let ask = |path: &'static str| cli.api(&cwd, &target, "GET", path, None);
@@ -597,6 +706,10 @@ mod tests {
         assert!(matches!(
             ask("repos/acme/closed").await.err(),
             Some(ForgejoError::Forbidden(_))
+        ));
+        assert!(matches!(
+            ask("repos/acme/expired").await.err(),
+            Some(ForgejoError::Unauthenticated(detail)) if detail.contains("fj credentials")
         ));
         for path in [
             "//other.example.test/x",
@@ -631,5 +744,139 @@ mod tests {
         std::fs::remove_file(home.path().join("fj")).unwrap();
         let refused = asked("code.example.test").await.err();
         assert_eq!(refused, Some(ForgejoError::Missing));
+    }
+
+    /// A token is for the host and port it was stored for. An HTTP remote that
+    /// names another port, or an SSH name of that server, is another server.
+    #[tokio::test]
+    async fn an_http_remote_is_sent_no_token_of_another_address() {
+        let served = Served::default();
+        let host = serve(served.clone()).await;
+        let home = tempfile::tempdir().unwrap();
+        let cli = signed_in(home.path(), &host);
+        let cwd = home.path().to_string_lossy().into_owned();
+        for remote in [
+            "http://127.0.0.1/acme/app.git",
+            "http://alias.example.test/acme/app.git",
+            "https://127.0.0.1/acme/app.git",
+            "git://127.0.0.1/acme/app.git",
+        ] {
+            let found = cli.pull_requests(&cwd, remote, "topic", true, 1).await;
+            assert_eq!(found.err(), Some(ForgejoError::NoLogin), "{remote}");
+        }
+        assert!(served.seen.lock().unwrap().is_empty());
+        let calls = std::fs::read_to_string(home.path().join("fj-calls")).unwrap();
+        assert!(!calls.contains("whoami"), "{calls}");
+
+        // SSH names no web port and may go by another name.
+        for remote in [
+            "git@127.0.0.1:acme/app.git",
+            "ssh://git@127.0.0.1:2222/acme/app.git",
+            "git@alias.example.test:acme/app.git",
+        ] {
+            let target = cli.target_at(&cwd, remote).await.unwrap();
+            assert_eq!(target.base_url, format!("https://{host}"), "{remote}");
+        }
+    }
+
+    /// With `fj`'s account git fetches the pull request: over HTTPS when the
+    /// checkout's remote is HTTP(S), however that is written.
+    #[tokio::test]
+    async fn a_checkout_fetches_as_the_remote_is_reached() {
+        let host = serve(Served::default()).await;
+        let home = tempfile::tempdir().unwrap();
+        let cli = signed_in(home.path(), &host);
+        let cwd = home.path().to_string_lossy().into_owned();
+        let remote = format!("HTTP://{host}/acme/app.git");
+        let done = cli.check_out(&cwd, &remote, "4").await.unwrap();
+        assert!(
+            matches!(&done, CheckedOut::Fetch { url, .. }
+                if url == "https://clone.example.test/acme/app.git"),
+            "{done:?}"
+        );
+    }
+
+    /// What a page is asked for is a host alone: the checkout's remotes say
+    /// how it is reached.
+    #[test]
+    fn the_remotes_of_a_checkout_say_what_a_host_may_stand_for() {
+        let listed = |urls: &[&str]| {
+            let lines = urls.iter().enumerate();
+            lines
+                .map(|(at, url)| format!("r{at}\t{url} (fetch)\nr{at}\t{url} (push)\n"))
+                .collect::<String>()
+        };
+        let web = |plain| Reach::Web { plain };
+        for (urls, host, wanted) in [
+            (&["git@code:acme/app.git"][..], "code", Reach::Ssh),
+            (&["ssh://git@code:2222/acme/app"], "code", Reach::Ssh),
+            (&["work:acme/app.git"], "work", Reach::Ssh),
+            (&["http://code:3000/acme/app"], "code:3000", web(true)),
+            (&["https://code:3000/acme/app"], "code:3000", web(false)),
+            (
+                &["http://code/acme/app", "git@code:acme/app"],
+                "code",
+                web(true),
+            ),
+            // One remote over HTTPS is enough not to send anything in the clear.
+            (&["http://code/a/b", "https://code/a/b"], "code", web(false)),
+            (
+                &["http://code:4000/a/b", "git@code:a/b"],
+                "code",
+                web(false),
+            ),
+            (&["git@other:a/b"], "code", web(false)),
+            (&["/srv/code", "git://code/a/b"], "code", web(false)),
+            (&[], "code", web(false)),
+        ] {
+            assert_eq!(reach_of(&listed(urls), host), wanted, "{urls:?} {host}");
+        }
+    }
+
+    /// `fj` rewrites its file when it renews a token: one check at a time, and
+    /// what it found serves whoever asks next.
+    #[tokio::test]
+    async fn fj_is_asked_once_however_many_ask_together() {
+        let home = tempfile::tempdir().unwrap();
+        let (one, other) = (
+            signed_in(home.path(), "code.example.test"),
+            signed_in(home.path(), "code.example.test"),
+        );
+        let cwd = home.path().to_string_lossy().into_owned();
+        let ask = |cli: &'static str| {
+            let cli = if cli == "one" { &one } else { &other };
+            cli.target_over(
+                &cwd,
+                "code.example.test",
+                "acme/app",
+                Reach::Web { plain: false },
+            )
+        };
+        let (a, b, c, d) = tokio::join!(ask("one"), ask("other"), ask("one"), ask("other"));
+        for found in [a, b, c, d] {
+            assert!(found.is_ok());
+        }
+        let calls = std::fs::read_to_string(home.path().join("fj-calls")).unwrap();
+        assert_eq!(calls, "--host https://code.example.test whoami\n");
+    }
+
+    /// What is wrong with `fj`'s account is said of `fj`, not of `gt`.
+    #[tokio::test]
+    async fn a_broken_fj_account_is_reported_as_signed_out() {
+        let home = tempfile::tempdir().unwrap();
+        let cli = signed_in(home.path(), "code.example.test");
+        let cwd = home.path().to_string_lossy().into_owned();
+        for folder in [
+            ".local/share/forgejo-cli",
+            "Library/Application Support/forgejo-cli.forgejo-cli",
+        ] {
+            std::fs::write(home.path().join(folder).join("keys.json"), "{").unwrap();
+        }
+        let refused = cli.target(&cwd, "code.example.test", "acme/app").await;
+        let refused = refused.err().unwrap();
+        assert!(
+            matches!(&refused, ForgejoError::Unauthenticated(detail) if detail.contains("fj")),
+            "{refused:?}"
+        );
     }
 }

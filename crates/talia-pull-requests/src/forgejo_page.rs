@@ -296,7 +296,9 @@ fn row(pull: &Value) -> Option<ListRow> {
 fn requirement(error: &ForgejoError) -> Option<&'static str> {
     match error {
         ForgejoError::Missing => Some(MISSING),
-        ForgejoError::SignedOut | ForgejoError::NoLogin => Some(UNAUTHENTICATED),
+        ForgejoError::SignedOut | ForgejoError::Unauthenticated(_) | ForgejoError::NoLogin => {
+            Some(UNAUTHENTICATED)
+        }
         _ => None,
     }
 }
@@ -304,7 +306,9 @@ fn requirement(error: &ForgejoError) -> Option<&'static str> {
 fn reason(error: &ForgejoError) -> Option<&'static str> {
     match error {
         ForgejoError::Missing => Some("missing-tool"),
-        ForgejoError::SignedOut | ForgejoError::NoLogin => Some("unauthenticated"),
+        ForgejoError::SignedOut | ForgejoError::Unauthenticated(_) | ForgejoError::NoLogin => {
+            Some("unauthenticated")
+        }
         ForgejoError::RateLimited => Some("rate-limited"),
         ForgejoError::NotFound => Some("not-found"),
         _ => None,
@@ -398,7 +402,11 @@ async fn narrowing(forge: &Forge<'_>, asked: &Asked<'_>) -> Result<Option<u64>, 
     };
     let labels = match forge.labels().await {
         Ok(labels) => labels,
-        Err(error @ (ForgejoError::SignedOut | ForgejoError::NoLogin)) => return Err(error),
+        Err(
+            error @ (ForgejoError::SignedOut
+            | ForgejoError::Unauthenticated(_)
+            | ForgejoError::NoLogin),
+        ) => return Err(error),
         Err(_) => return Ok(None),
     };
     let wanted = talia_prims::js::trim(single).to_lowercase();
