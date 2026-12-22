@@ -269,7 +269,14 @@ fn takes_input(room: El, live: &Live) -> El {
             true
         })
         .on_key(|app: &mut App, event: &KeyEvent, tx: &mut Tx| key(app, true, event, tx))
-        .on_key_up(|app: &mut App, event: &KeyEvent, tx: &mut Tx| key(app, false, event, tx));
+        .on_key_up(|app: &mut App, event: &KeyEvent, tx: &mut Tx| key(app, false, event, tx))
+        .on_focus_change(|app: &mut App, focused: bool, _: &mut Tx| {
+            if let Some(main) = app.main_mut()
+                && !focused
+            {
+                main.leave_browser_page();
+            }
+        });
     if connected {
         room.cursor(rune::Cursor::Default)
     } else {

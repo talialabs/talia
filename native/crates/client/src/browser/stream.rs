@@ -13,6 +13,7 @@ use std::time::Duration;
 use futures_util::{SinkExt as _, StreamExt as _};
 use serde_json::Value;
 use tokio::sync::mpsc;
+use tokio::task::JoinHandle;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
 use tokio_tungstenite::tungstenite::error::Error as SocketError;
@@ -195,23 +196,40 @@ async fn connection(
     tell(Seen::Open);
     // Set once the server has said why its browser cannot start.
     let mut why = None;
+    // The picture being read, and the newest that came meanwhile.
+    let mut reading: Option<JoinHandle<Option<(u32, u32)>>> = None;
+    let mut newest: Option<tokio_tungstenite::tungstenite::Bytes> = None;
     loop {
+        if reading.is_none()
+            && let Some(data) = newest.take()
+        {
+            let paint = Arc::clone(&watch.paint);
+            reading = Some(tokio::task::spawn_blocking(move || paint(&data)));
+        }
         tokio::select! {
+            painted = async {
+                match &mut reading {
+                    Some(reading) => reading.await,
+                    None => std::future::pending().await,
+                }
+            } => {
+                reading = None;
+                if let Ok(Some(painted)) = painted
+                    && size.replace(painted) != Some(painted)
+                {
+                    tell(Seen::Size(painted.0, painted.1));
+                }
+            }
             frame = socket.next() => match frame {
                 Some(Ok(Message::Binary(data))) => {
-                    // An empty one only times the link.
-                    if !data.is_empty() {
-                        *wait = FIRST_WAIT;
-                        let paint = Arc::clone(&watch.paint);
-                        let painted = tokio::task::spawn_blocking(move || paint(&data)).await;
-                        if let Ok(Some(painted)) = painted
-                            && size.replace(painted) != Some(painted)
-                        {
-                            tell(Seen::Size(painted.0, painted.1));
-                        }
-                    }
+                    // At once, as the server times the link by it.
                     if socket.send(Message::text(ACK)).await.is_err() {
                         return End::Lost;
+                    }
+                    // An empty one only does that.
+                    if !data.is_empty() {
+                        *wait = FIRST_WAIT;
+                        newest = Some(data);
                     }
                 }
                 Some(Ok(Message::Text(text))) => {

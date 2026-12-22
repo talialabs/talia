@@ -32,6 +32,7 @@ mod diff_tree;
 pub mod failed;
 pub mod field;
 mod file_view;
+pub mod git_actions;
 pub mod icons;
 pub mod keys;
 pub mod kit;
@@ -40,14 +41,18 @@ pub mod look;
 mod media;
 pub mod mentions;
 pub mod new_thread;
+pub mod pages_view;
 pub mod pairing;
 pub mod panel;
 pub mod plan;
 pub mod printed;
+pub mod project_menu;
 pub mod right_panel;
 mod row_menu;
 pub mod rows;
 pub mod scenes;
+pub mod scheduled_scenes;
+mod scheduled_view;
 pub mod settings_page;
 pub mod settings_scenes;
 mod setup_card;
@@ -147,16 +152,17 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     };
     let width = cx.window_size().0;
     let new = main.new_draft();
-    let listed = new.is_none() && main.thread_row().is_some();
+    let page = pages_view::view(app, main, dark);
+    let listed = page.is_none() && new.is_none() && main.thread_row().is_some();
     let open = listed && main.panel_tabs().is_some();
     // The panel takes the details card's place.
     let offered = !open && width >= panel::FITS && listed;
     let details = offered && !main.details_hidden;
     let right = open.then(|| right_panel::width(main, width));
-    let thread = match new {
+    let thread = page.unwrap_or_else(|| match new {
         Some(draft) => new_thread::view(app, main, draft, dark),
         None => thread::view(app, main, dark, details || open),
-    };
+    });
     let mut menus = Vec::new();
     row_menu::view(app, main, dark, &mut menus);
     row()
@@ -184,7 +190,10 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(plan::overlays(app, main, dark))
         .children(media::preview(look, main))
         .children(add_project::overlay(look, main))
+        .children(project_menu::menu(look, main))
+        .children(project_menu::dialog(look, main))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))
         .children(menus)
         .children(terminal_view::layers(app, main, dark))
+        .children(git_actions::layers(app, main, dark))
 }
