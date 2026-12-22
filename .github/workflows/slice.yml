@@ -1,5 +1,5 @@
-# The check of one finished slice on one machine: format, lint and tests of the crates it changed, and the
-# walk steps and scenarios it names. Started by `~/talia-restart/bin/final` for a branch ci-one/<n>. All of it
+# The check of one finished slice on three machines side by side: format and lint of the crates it changed,
+# their tests, and the walk steps and scenarios it names. Started by `~/talia-restart/bin/final` for a branch ci-one/<n>. All of it
 # (ci.yml) runs for `rewrite` after each batch of merges.
 name: Slice
 
@@ -28,7 +28,24 @@ env:
   TALIA_HEAVY: "1" # the runner is ours: nothing to take turns with
 
 jobs:
-  slice:
+  # Named as in ci.yml: the job's name is part of the name of the cache.
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - run: rustup show
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: false
+      - run: scripts/check-changed.sh --base "$BASE" --only lint
+        env:
+          BASE: ${{ inputs.base }}
+
+  test:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -50,21 +67,31 @@ jobs:
           path: ~/.cache/ms-playwright
           key: chromium-${{ runner.os }}-newest
           restore-keys: chromium-${{ runner.os }}-
-      - run: scripts/check-changed.sh --base "$BASE" -- --profile ci
+      - run: scripts/check-changed.sh --base "$BASE" --only tests -- --profile ci
         env:
           BASE: ${{ inputs.base }}
           TALIA_NEEDS_BROWSER: "1"
-      - if: inputs.walk != '' || inputs.parity != ''
-        uses: ./.github/actions/upstream
-      - if: inputs.walk != '' || inputs.parity != ''
-        run: cargo build --locked -p talia-server
+
+  walk:
+    if: inputs.walk != '' || inputs.parity != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: test
+          save-if: false
+      - uses: ./.github/actions/upstream
+      - run: cargo build --locked -p talia-server
       - if: inputs.walk != ''
         run: |
           only=(); while read -r step; do [ -z "$step" ] || only+=(--only "$step"); done <<<"$STEPS"
           crates/talia-server/tests/web/walk --binary target/debug/talia --out "$RUNNER_TEMP/walk" "${only[@]}"
         env:
           STEPS: ${{ inputs.walk }}
-      - if: inputs.parity != ''
+      - if: ${{ !cancelled() && inputs.parity != '' }}
         run: xargs -r parity/run --known --talia target/debug/talia --no-write --verbose --keep <<<"$SCENARIOS"
         env:
           SCENARIOS: ${{ inputs.parity }}
