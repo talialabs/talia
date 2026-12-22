@@ -5,6 +5,8 @@ pub(super) mod links;
 mod list;
 mod read;
 mod rows;
+mod send;
+mod wait;
 
 use std::sync::Arc;
 
@@ -22,6 +24,8 @@ pub(super) const MAX_RESULT_BYTES: usize = 30_000;
 enum Kind {
     List,
     Read,
+    Send,
+    Wait,
 }
 
 struct ThreadTool {
@@ -32,7 +36,9 @@ struct ThreadTool {
 #[async_trait]
 impl Tool for ThreadTool {
     fn is_available(&self) -> bool {
-        self.services.reads.get().is_some()
+        let services = &self.services;
+        let sends = matches!(self.kind, Kind::Send);
+        services.reads.get().is_some() && (!sends || services.dispatcher.get().is_some())
     }
 
     async fn call(&self, call: ToolCall) -> Result<ToolOutput, ToolError> {
@@ -41,6 +47,8 @@ impl Tool for ThreadTool {
         match self.kind {
             Kind::List => services.list_threads(&call.caller, arguments).await,
             Kind::Read => services.read_thread(&call.caller, arguments).await,
+            Kind::Send => services.send_to_thread(&call.caller, arguments).await,
+            Kind::Wait => services.wait_for_thread(&call.caller, arguments).await,
         }
     }
 }
@@ -49,6 +57,8 @@ pub(super) fn register(app: &mut Registry, services: &Arc<Services>) {
     for (name, kind) in [
         ("t3_thread_list", Kind::List),
         ("t3_thread_read", Kind::Read),
+        ("t3_thread_send", Kind::Send),
+        ("t3_thread_wait", Kind::Wait),
     ] {
         let services = Arc::clone(services);
         add_tool(app, name, ThreadTool { services, kind });

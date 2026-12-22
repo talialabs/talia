@@ -2853,6 +2853,7 @@ dependencies = [
  "sha2",
  "talia-app",
  "talia-auth",
+ "talia-cmd-message",
  "talia-contracts",
  "talia-contracts-rpc",
  "talia-engine",

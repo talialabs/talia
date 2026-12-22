@@ -12,14 +12,14 @@ The server's own MCP server, `t3-code`: every session of an agent gets it.
 | Tools | State |
 | --- | --- |
 | `send_to_user` | works |
-| `t3_thread_list`, `t3_thread_read` | work, on this environment |
+| `t3_thread_list`, `t3_thread_read`, `t3_thread_send`, `t3_thread_wait` | work, on this environment |
 | `t3_background_wait` | works, for a session that can (claude) |
 | `request_secret` | works: card, one-use `secretRef`, `delivery: "file"`, `fields`, pasted `value` |
 | `html_render` | works; no `heights`, as upstream without a browser |
 | `html_preview` | checks the page, then answers as upstream does where there can be no browser |
 | `delegate_task`, `task_status`, `task_cancel` | work once something provides `talia_kernel::DelegatedTasks` (`talia-cmd-delegation`); until then not listed |
 | `tool_search`, `tool_call` | work, for agents that defer tools |
-| the other 90 | not built, not listed |
+| the other 88 | not built, not listed |
 
 ## The instructions
 
@@ -50,13 +50,19 @@ The text agents get about these tools is upstream's (`talia-claude`'s `data/mcp-
 
 ## Thread tools
 
-`tools/threads/` is `OrchestratorMcpService`'s `listThreads` and `readThread`. `TaliaMcpThreads.test.ts` records upstream's answers to 27 calls over a small set of threads; `it::threads` stores the same events and compares every answer. The read asks for all of a thread's runs and keeps the newest itself, because `talia-reads` has not built the `latestRunLimit` filter.
+`tools/threads/` is `OrchestratorMcpService`'s `listThreads`, `readThread`, `sendToThread` and `waitForThread`. `TaliaMcpThreads.test.ts` records upstream's answers to 46 calls over a small set of threads; `it::threads` stores the same events and compares every answer. The read asks for all of a thread's runs and keeps the newest itself, because `talia-reads` has not built the `latestRunLimit` filter.
+
+Not built, and said so or left out:
+
+- `t3_thread_send` refuses `outputSchema`, and `t3_thread_wait` refuses `untilDelegatedWorkSettled`; a wait does not follow a restart's continuation and gives no `next`, `resultRun` or `pendingQuestionRequestIds`.
+- A repeated send whose steering target is gone is refused: upstream reads the command's receipt first.
+- Another environment (`environmentId`) on any of them.
 
 ## Missing
 
 - A headless browser: `html_preview` has no screenshot and pages have no measured heights.
 - `recordHtmlRender`, which the adapters for OpenCode and ACP agents need (their results lose `structuredContent`).
-- The `t3_thread_*` tools. Uncompiled drafts of `t3_thread_list` and `t3_thread_read` are on the local branch `wip/talia-mcp-thread-tools`.
+- The other `t3_thread_*` tools and `create_threads`. Uncompiled drafts are on the local branch `wip/talia-mcp-thread-tools`.
 - Launching threads, scheduled tasks, projects, worktrees, links, themes; preview, devices, issues and pull requests are other tasks.
 - Clients from outside a thread and OAuth; the gateway for other MCP servers (`routeThroughGateway`); the methods for events and skills; variables looked up in a login shell; the report of the user's servers that failed to start.
 - The Stop hook that lets a turn end while a delegated task will still wake the thread.
