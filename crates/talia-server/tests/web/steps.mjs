@@ -876,6 +876,16 @@ async function commit(walk) {
   assert.equal(git("status", "--porcelain"), "", "nothing is left again");
 }
 
+/**
+ * The rows of the last 40 turns. A page shows no more than the last 50 of a long
+ * thread, and how it shows the oldest is up to what the browser kept of the
+ * thread and when: with or without the first message and the work of a turn.
+ */
+function lastTurns(rows) {
+  const starts = rows.flatMap((line, at) => (line === "You" ? [at] : []));
+  return rows.slice(starts.at(-40) ?? 0);
+}
+
 /** The threads of the steps before are the same after another restart, and go on. */
 async function restartAgain(walk) {
   const { page, settle, shoot, kept } = walk;
@@ -885,7 +895,7 @@ async function restartAgain(walk) {
     await page.goto(address);
     await page.locator("[data-timeline-row-id]").first().waitFor();
     await settle();
-    assert.deepEqual(await conversation(page), rows, `the thread of "${name}" after the restart`);
+    assert.deepEqual(lastTurns(await conversation(page)), lastTurns(rows), `the thread of "${name}" after the restart`);
     await send(page, "Still there?");
     await said(page, "Still there?").waitFor();
     await page.getByRole("button", { name: "Stop generation" }).waitFor({ state: "hidden" });
