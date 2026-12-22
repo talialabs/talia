@@ -1,9 +1,12 @@
 //! What is done with a turn: plan mode, compacting, the queue, going back, forks.
 
-use rune::{Env, Key, KeyEvent, Mods};
+use std::sync::Arc;
+
+use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
-use talia_native::app::Main;
+use talia_native::app::{App, Main};
 use talia_native::{SIZE, host_with};
+use talia_native_client::thread::{Item, Kind};
 use talia_native_client::{Action, Event, Refusal, Store};
 use talia_native_testing::{Home, Server};
 
@@ -171,6 +174,65 @@ fn an_early_stop_behind_a_queued_message_is_not_lost() {
     until(&mut runtime, "the end of the turn", |runtime| {
         !runtime.state.main().is_some_and(Main::is_running)
     });
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+/// A project under git: the server stores a checkpoint after each turn, and queues what is
+/// sent meanwhile for that moment.
+#[test]
+fn a_message_sent_while_nothing_runs_is_never_listed_as_queued() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let folder = home.path().join("project");
+    std::fs::create_dir_all(&folder).expect("the project's folder");
+    for args in [
+        &["init", "--quiet"][..],
+        &["commit", "--quiet", "--allow-empty", "--message=start"],
+    ] {
+        let identity = ["-c", "user.name=A", "-c", "user.email=a@b.invalid"];
+        let status = std::process::Command::new("git")
+            .args(identity)
+            .args(args)
+            .current_dir(&folder)
+            .env("HOME", home.path().join("home"))
+            .status();
+        assert!(status.is_ok_and(|status| status.success()), "git {args:?}");
+    }
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&home.path().join("home"));
+    let host = host_with(store, now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the thread", |runtime| {
+        runtime
+            .state
+            .main()
+            .is_some_and(|main| main.thread().is_some())
+    });
+    for round in 1..=4 {
+        runtime.click("message");
+        enter(&mut runtime, &format!("Is lamp {round} on?"));
+        let answers = |runtime: &Runtime<App>| {
+            let main = runtime.state.main().expect("paired");
+            let thread = main.thread().expect("open");
+            assert!(thread.queued.is_empty(), "{:?}", thread.queued);
+            let answer = |item: &&Arc<Item>| matches!(item.kind, Kind::Assistant { .. });
+            thread.items.iter().filter(answer).count()
+        };
+        until(&mut runtime, "the answer", |runtime| {
+            answers(runtime) == round && !runtime.state.main().is_some_and(Main::is_running)
+        });
+    }
     drop(runtime);
     tokio.block_on(server.kill());
 }
