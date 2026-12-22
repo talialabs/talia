@@ -28,14 +28,16 @@ use serde_json::{Value, json};
 use talia_prims::{Clock, UuidSource, timeout};
 use tokio::sync::{OnceCell, mpsc};
 
-use self::tab::{CLOSE_GRACE, Context, Place, Tab};
+use self::tab::{CLOSE_GRACE, CRASHED, Context, Place, Tab};
 use self::viewer::Output;
 use crate::cdp::{self, BROWSER, CdpError};
 use crate::chrome::install::{Archives, Installer, Release, WAIT};
 use crate::chrome::launch::{Launch, LaunchError, Running, launch, sandbox_wanted};
 use crate::chrome::{self, BrowserError};
-use crate::model::{Adjustment, Clear, Event, EventBody, PreviewError, Runtime, Snapshot};
-use crate::sessions::{Open, Sessions};
+use crate::model::{
+    Adjustment, Clear, Event, EventBody, NavStatus, PreviewError, Runtime, Snapshot,
+};
+use crate::sessions::{Open, Sessions, Status};
 
 /// Where the browser is found and where it keeps what it keeps.
 #[derive(Clone, Debug)]
@@ -310,6 +312,11 @@ impl ServerBrowser {
                 let server = Arc::clone(self);
                 let info = event.params["targetInfo"].clone();
                 tokio::spawn(async move { server.popup(browser, info).await });
+            }
+            "Target.targetCrashed" => {
+                if let Some(target) = event.params["targetId"].as_str() {
+                    self.page_crashed(&browser, target).await;
+                }
             }
             "Target.targetDestroyed" => {
                 if let Some(target) = event.params["targetId"].as_str() {
@@ -729,6 +736,32 @@ impl ServerBrowser {
     fn page_gone(&self, browser: &Arc<Running>, target: &str) {
         if let Some((tab, _)) = self.tab_of(browser, target) {
             self.sessions.close(&tab.thread_id, Some(&tab.tab_id));
+        }
+    }
+
+    /// A page crashed: its tab says so and gets a new one, which whoever looks
+    /// next makes. The address is not loaded again by itself.
+    async fn page_crashed(&self, browser: &Arc<Running>, target: &str) {
+        let Some((tab, _)) = self.tab_of(browser, target) else {
+            return;
+        };
+        let key = (tab.thread_id.clone(), tab.tab_id.clone());
+        let status = Status {
+            nav_status: NavStatus::LoadFailed {
+                url: tab.address(),
+                title: String::new(),
+                code: -2,
+                description: CRASHED.to_owned(),
+                download: None,
+            },
+            can_go_back: false,
+            can_go_forward: false,
+        };
+        let _ = self.sessions.report_status(&key.0, &key.1, status, true);
+        tab.hand_over();
+        let slot = self.tabs().get(&key).cloned();
+        if let Some(slot) = slot {
+            self.end(&key, &slot).await;
         }
     }
 

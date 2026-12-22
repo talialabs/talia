@@ -323,3 +323,71 @@ async fn an_address_that_is_a_download_is_a_failed_load() -> anyhow::Result<()> 
     assert_eq!(failed["navStatus"]["url"], address);
     server.stop().await
 }
+
+/// The renderers of the browsers under `home`: they are in their browser's
+/// process group.
+fn renderers(home: &std::path::Path) -> anyhow::Result<Vec<u32>> {
+    // `pid (name) state ppid pgrp ...`
+    let group = |pid: u32| {
+        let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+        let (_, after) = stat.rsplit_once(')')?;
+        after.split_whitespace().nth(2).map(str::to_owned)
+    };
+    let groups: Vec<String> = processes_under(home)
+        .into_iter()
+        .filter_map(group)
+        .collect();
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir("/proc")? {
+        let Ok(pid) = entry?.file_name().to_string_lossy().parse::<u32>() else {
+            continue;
+        };
+        let line = std::fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
+        if String::from_utf8_lossy(&line).contains("--type=renderer")
+            && group(pid).is_some_and(|group| groups.contains(&group))
+        {
+            found.push(pid);
+        }
+    }
+    anyhow::ensure!(!found.is_empty(), "no renderer was found");
+    Ok(found)
+}
+
+#[tokio::test]
+async fn a_crashed_page_says_so_and_its_tab_gets_a_new_one() -> anyhow::Result<()> {
+    let Some(browser) = browser() else {
+        return skipped();
+    };
+    let site = site().await?;
+    let server = Server::start(Some(&browser)).await?;
+    let tab = server.open_tab(&site).await?;
+    server
+        .until(|tab| tab["navStatus"]["title"] == "first")
+        .await?;
+    let mut viewer = server.watch(&tab, "operator").await?;
+    viewer.until_pictures(1).await?;
+    // The renderer, as when it runs out of memory.
+    for pid in renderers(server.home.path())? {
+        let killed = std::process::Command::new("kill")
+            .args(["-KILL", &pid.to_string()])
+            .status()?;
+        assert!(killed.success());
+    }
+    assert_eq!(viewer.until_closed().await?.0, 1012);
+    let crashed = server.tab().await?;
+    assert_eq!(crashed["tabId"], tab.as_str());
+    assert_eq!(crashed["navStatus"]["_tag"], "LoadFailed");
+    assert_eq!(crashed["navStatus"]["description"], "Page crashed");
+    assert_eq!(crashed["navStatus"]["code"], -2);
+    assert_eq!(crashed["navStatus"]["url"], site.as_str());
+
+    // The web app joins again; its reload loads the address.
+    let mut viewer = server.watch(&tab, "operator").await?;
+    viewer.until_pictures(1).await?;
+    assert_eq!(server.tab().await?["navStatus"]["_tag"], "LoadFailed");
+    viewer.send(json!({ "type": "reload" })).await?;
+    server
+        .until(|tab| tab["navStatus"]["title"] == "first")
+        .await?;
+    server.stop().await
+}

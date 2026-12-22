@@ -99,6 +99,8 @@ struct State {
     stopped: bool,
     generation: u64,
     load_error: Option<NavStatus>,
+    /// Why this page took over from one that crashed, until it goes anywhere.
+    crash: Option<NavStatus>,
     last_report: Option<Status>,
     dialog: Option<Dialog>,
     viewers: Vec<Arc<Viewer>>,
@@ -211,6 +213,14 @@ fn shown_url(url: &str) -> String {
     text::cut(&text::without_data_payload(url), 2048).to_owned()
 }
 
+/// What a crashed page's tab says went wrong.
+pub(crate) const CRASHED: &str = "Page crashed";
+
+fn crashed(status: &NavStatus) -> Option<NavStatus> {
+    let was = matches!(status, NavStatus::LoadFailed { description, .. } if description == CRASHED);
+    was.then(|| status.clone())
+}
+
 /// A console argument as the console writes it.
 fn argument_text(argument: &Value) -> String {
     match argument.get("value") {
@@ -290,6 +300,7 @@ impl Tab {
             state: Mutex::new(State {
                 setting: snapshot.viewport.clone(),
                 zoom: 1.0,
+                crash: crashed(&snapshot.nav_status),
                 ..State::default()
             }),
             frames: Mutex::default(),
@@ -658,6 +669,9 @@ impl Tab {
     /// Why the tab shows the browser's error page, if it does.
     pub(crate) fn load_error(&self) -> Option<NavStatus> {
         let state = self.lock();
+        if state.crash.is_some() {
+            return state.crash.clone();
+        }
         state
             .url
             .starts_with("chrome-error://")
@@ -707,6 +721,14 @@ impl Tab {
     }
 
     pub(crate) async fn reload(&self, ignore_cache: bool) -> Result<(), CdpError> {
+        // The page that took over from a crashed one has nothing to reload.
+        let crashed = match &self.lock().crash {
+            Some(NavStatus::LoadFailed { url, .. }) => Some(url.clone()),
+            _ => None,
+        };
+        if let Some(url) = crashed {
+            return self.navigate(&url).await.map(drop);
+        }
         self.call("Page.reload", json!({ "ignoreCache": ignore_cache }))
             .await
             .map(drop)
@@ -1147,6 +1169,7 @@ impl Tab {
                 state.stopped = false;
                 state.loading = true;
                 state.load_error = None;
+                state.crash = None;
             }
             main
         };
@@ -1285,6 +1308,18 @@ impl Tab {
     pub(crate) fn broadcast_control(&self) {
         for viewer in self.viewers() {
             viewer.push(Output::Message(self.control_message(&viewer)));
+        }
+    }
+
+    /// The page's address, as a status gives it.
+    pub(crate) fn address(&self) -> String {
+        shown_url(&self.lock().url)
+    }
+
+    /// Has the viewers leave, to join the page that takes this one's place.
+    pub(crate) fn hand_over(&self) {
+        for viewer in self.viewers() {
+            viewer.push(Output::Reconnect);
         }
     }
 

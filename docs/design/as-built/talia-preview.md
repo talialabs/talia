@@ -94,5 +94,5 @@ Less than upstream:
 - A viewer's mouse moves are not merged when they pile up.
 - Cookies that last a session go with the last tab of a profile; upstream keeps a profile's
   context until the server stops, and closes only the incognito browser after 5 idle minutes.
-- A crashed page is not noticed.
+- A crashed page's tab gets its new page when somebody next looks, not at once.
 - No smaller pictures during motion, no close code 4503, no badge for service workers.

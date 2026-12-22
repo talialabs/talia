@@ -35,6 +35,8 @@ pub enum Output {
     Message(Value),
     /// The tab closed.
     Gone,
+    /// The tab got a new page, which the viewer is to join.
+    Reconnect,
 }
 
 #[derive(Default)]
