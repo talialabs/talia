@@ -40,15 +40,9 @@ gives `superseded` and touches nothing. `threadForceStop` is announced in
 
 ## What is missing
 
-- Rollback.
-- Delegated children. `DelegationHooks::parent_stopped` is called where upstream
-  disposes completion reports and cancels idle follow-ups; without it nothing is
-  disposed. Upstream's extra `run.updated` for that is left out of two cases.
-- `Decide::can_remember_project_approval` is set by nobody (upstream grants it
-  to a web session that may write settings). No agent talia has offers a
-  project-wide approval yet.
-- A queued wake the agent raised itself is cancelled through `queued-run.cancel`,
-  so a Stop that holds the queue needs that command registered in that case.
+- `DelegationHooks::parent_stopped` is called where upstream disposes completion
+  reports; without it nothing is disposed. Upstream's extra `run.updated` for
+  that is left out of two cases.
 - No case covers: limit recovery, pull request watches, link and secret requests
   under Stop, `thread.stop` on a deleted thread, the forced form of
   `run.interrupt` (its flag is not in the public schema).

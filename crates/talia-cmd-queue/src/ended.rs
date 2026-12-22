@@ -335,7 +335,7 @@ impl Queue {
         let draft = EventDraft::new(
             thread_id.clone(),
             now,
-            EventBody::ThreadMetadataUpdated(thread),
+            EventBody::ThreadMetadataUpdated(Box::new(thread)),
         );
         self.write(thread_id, vec![draft.instance(instance)], vec![effect])
             .await

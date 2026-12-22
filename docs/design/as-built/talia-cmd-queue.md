@@ -48,9 +48,6 @@ The commands on queued messages are in `talia-cmd-message`.
 
 ## Not built
 
-- An unread launch notice or delegated result: `message.dispatch` still refuses those, so it stays
-  pending and each try logs a warning. `reopenUnreadDelegatedSteers`.
-- Messages with a delegated task's result fail with "… is not available on this server yet".
 - The mode ceiling of a managed policy does not hold the queue.
 
 ## Proof

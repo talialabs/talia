@@ -34,12 +34,17 @@ fn differences(path: &str, ours: &Value, theirs: &Value, out: &mut Vec<String>) 
 /// decoder fills them in. `talia-contracts` has only the filled-in form.
 fn with_decoding_defaults(write: &Value) -> Value {
     let command_id = write.get("commandId").cloned();
+    // A message the queue sends leaves them out here as upstream does.
+    let sends = command_id
+        .as_ref()
+        .and_then(Value::as_str)
+        .is_some_and(|id| id.starts_with("server:"));
     let mut write = json!({ "events": write["events"], "effects": write["effects"] });
     if let Some(command_id) = command_id {
         write["commandId"] = command_id;
     }
     for event in write["events"].as_array_mut().unwrap() {
-        if event["type"] != "provider-thread.updated" {
+        if sends || event["type"] != "provider-thread.updated" {
             continue;
         }
         let payload = event["payload"].as_object_mut().unwrap();
