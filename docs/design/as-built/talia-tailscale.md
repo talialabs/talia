@@ -13,15 +13,20 @@ on the way out.
 **Gives access:** `ensure_serve` makes the server reachable from the tailnet over
 https. Sign-in still applies.
 
+**Unlike upstream:** where a route of ours and a live one of somebody else hold a
+port (after the machine got a new name), the one under the current name decides.
+Upstream takes the port for ours and overwrites the other.
+
 **Known gaps, as upstream:**
 
-- After a rename of the machine, talia's old route under the former name hides a
-  live route under the current one, which is then overwritten.
 - A crash, SIGKILL or a second Ctrl+C leaves the route; it then leads to whatever
   takes the port. `tailscale serve --https=443 --set-path=/ off` removes it.
 - No managed policy is read, which upstream asks before it serves (as for `--lan`).
 
-**Missing:** `talia pair --tailscale` (the CLI can use this crate), SSH
+`talia pair --tailscale` uses the same calls and `who_answers`
+(`talia-cli/src/pair/tailscale.rs`).
+
+**Missing:** SSH
 information (`readTailscaleSshEnabled`, remote open targets), and the LAN
 addresses of `directEndpoints`.
 

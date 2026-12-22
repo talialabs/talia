@@ -11,8 +11,9 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 use talia_prims::{Clock, ManualClock};
+use talia_tailscale::parse::Target;
 use talia_tailscale::serve::{Publication, manage};
-use talia_tailscale::{Error, Tailscale};
+use talia_tailscale::{Error, RootHolder, Tailscale};
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
@@ -339,4 +340,34 @@ async fn a_dead_route_that_is_replaced_is_named_in_the_log() {
         ports.dead
     );
     assert!(said.contains(&old), "{said}");
+}
+
+/// After the machine got a new name, a route under the former one can sit
+/// beside another's under the current one.
+#[tokio::test]
+async fn the_current_name_decides_a_port_that_two_hold() {
+    let ports = ports();
+    let route = |name: &str, port: &str| {
+        format!(r#""{name}:8443":{{"Handlers":{{"/":{{"Proxy":"http://127.0.0.1:{port}"}}}}}}"#)
+    };
+    for (former, current, holder) in [
+        ("{PORT}", "{LIVE}", RootHolder::Other),
+        ("{LIVE}", "{PORT}", RootHolder::Ours),
+        ("{PORT}", "{DEAD}", RootHolder::Ours),
+    ] {
+        let serve = format!(
+            r#"{{"Web":{{{},{}}}}}"#,
+            route("old.tail.ts.net", former),
+            route("desktop.tail.ts.net", current)
+        );
+        let machine = Machine::new(&serde_json::json!({ "serve": serve }), &ports);
+        let clock = Arc::new(ManualClock::default());
+        let tailscale = Tailscale::with_program(machine.program.clone(), clock);
+        let target = Target {
+            host: "127.0.0.1".to_owned(),
+            port: ports.ours,
+        };
+        let held = tailscale.root_holder(8443, &target).await;
+        assert_eq!(held.expect("read"), holder, "{former} then {current}");
+    }
 }

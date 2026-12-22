@@ -193,6 +193,9 @@ is enough to report a problem**; the times in the log are UTC.
   that leads to a program which is not listening just then is replaced, with a warning in the
   log: give talia a port of its own if another app uses that one. (Tried with a scripted
   `tailscale`, not with Tailscale itself.)
+- With talia already running, `talia pair --tailscale` publishes it the same way and prints a
+  link with that address. That route stays when the command and talia have ended, and then leads
+  to whatever takes talia's port: `tailscale serve --https=443 --set-path=/ off` removes it.
 - `--lan` listens on every address and closes every connection that is not from this
   machine, a local network or the tailnet; `--host <address>` listens on one address and
   filters nothing. Both are plain HTTP: use them on a network you trust. The filter sees

@@ -1,14 +1,19 @@
-//! `talia pair` (upstream's `cli/pair.ts`, without Tailscale Serve): a new
-//! pairing code for the running server, as a QR code and an address.
+//! `talia pair` (upstream's `cli/pair.ts`): a new pairing code for the running
+//! server, as a QR code and an address.
 //!
 //! **What gives access**: the code in what it prints. It also lies in clear in
 //! the server's database until it is used or too old, as upstream's does. It is
-//! made only once a server answers for this data.
+//! made only once a server answers for this data. With `--tailscale`, the
+//! server is also published to the tailnet first ([`tailscale`]).
 
+mod tailscale;
+
+use std::sync::Arc;
 use std::time::Duration;
 
 use axum::http::Method;
 use serde::Deserialize;
+use talia_tailscale::{DEFAULT_SERVE_PORT, Tailscale};
 
 use crate::failure::Failure;
 use crate::spec::Line;
@@ -22,6 +27,7 @@ const PROTOCOL: u32 = 2;
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Descriptor {
+    environment_id: String,
     label: String,
     server_version: String,
     orchestration_protocol_version: Option<u32>,
@@ -54,13 +60,29 @@ fn loopback(address: &str) -> bool {
     }
 }
 
+/// `--tailscale-serve-port`.
+fn serve_port(line: &Line) -> Result<u16, Failure> {
+    let Some(text) = line.get("tailscale-serve-port") else {
+        return Ok(DEFAULT_SERVE_PORT);
+    };
+    let port = text.trim().parse().ok().filter(|port| *port > 0);
+    port.ok_or_else(|| {
+        Failure::new(format!(
+            "Invalid value for flag --tailscale-serve-port: \"{text}\". Expected: a port from 1 \
+             to 65535."
+        ))
+    })
+}
+
 pub(crate) async fn run(line: &Line, around: &Around) -> Result<(), Failure> {
-    if line.switch("tailscale") {
-        return Err(Failure::new(
-            "talia does not set up Tailscale Serve yet. Pair without --tailscale.",
-        ));
-    }
+    // Ctrl+C ends a running `tailscale` too: left alone, it could publish long
+    // after.
+    server::Stop::watch()?.or(pair(line, around)).await
+}
+
+async fn pair(line: &Line, around: &Around) -> Result<(), Failure> {
     let (scopes, ttl) = (auth::scopes(line)?, auth::ttl(line)?);
+    let serve_port = serve_port(line)?;
     let base_dir = server::data_dir(around, line.get("base-dir"))?;
     let none = || {
         let record = base_dir.join("userdata/server-runtime.json");
@@ -83,43 +105,40 @@ pub(crate) async fn run(line: &Line, around: &Around) -> Result<(), Failure> {
             server.server_version
         )));
     }
+    // Opened before anything is published: the route stays after this command,
+    // and must not be left for a code that cannot be made.
+    let sessions = server::sessions(around, &base_dir).await?;
 
-    let address = (around.address)(
-        running.host.as_deref(),
-        running.port,
-        running.private_network_only,
-    );
-    let note = if loopback(&address) {
-        // A server that listens everywhere found no address; one with a `--host`
-        // of its own has that instead of `--lan`.
-        let everywhere =
-            running.private_network_only || running.host.as_deref().is_some_and(every_address);
-        Some(if everywhere {
-            "No address for other devices was found, so this URL is only reachable from this \
-             machine."
-        } else {
-            "This URL is only reachable from this machine. To reach it from your other devices, \
-             restart the server with --lan and without --host."
-        })
-    } else if running.private_network_only {
-        Some("This URL works only from this machine's local network.")
+    let (address, notes) = if line.switch("tailscale") {
+        let clock = &around.env.clock;
+        let tailscale = Tailscale::new(Arc::clone(clock));
+        let environment = &server.environment_id;
+        tailscale::address(&tailscale, &**clock, &running, environment, serve_port).await?
     } else {
-        None
+        let address = (around.address)(
+            running.host.as_deref(),
+            running.port,
+            running.private_network_only,
+        );
+        let note = direct_note(&address, &running);
+        (address, note.into_iter().map(str::to_owned).collect())
     };
 
     let label = auth::label(line).unwrap_or_else(|| "talia pair".to_owned());
-    let link = server::sessions(around, &base_dir)
-        .await?
+    let link = sessions
         .create_pairing_link(scopes, Some(label), ttl)
         .await
         .map_err(|error| server::failed(&error))?;
     let url = auth::pairing_url(&address, &link.credential)
         .ok_or_else(|| Failure::new(format!("{address} is not an address.")))?;
     let code = qr::terminal(&url).unwrap_or_default();
-    let note = note.map_or_else(String::new, |note| format!("\nNote: {note}\n"));
+    let notes: String = notes
+        .iter()
+        .map(|note| format!("\nNote: {note}\n"))
+        .collect();
     print(&format!(
         "Pairing with {} ({}).\n\n{code}\n\nPairing URL: {url}\nApp link: {}\nToken: {}\n\
-         Expires: {}\n{note}",
+         Expires: {}\n{notes}",
         server.label,
         running.origin,
         qr::app_link(&url),
@@ -127,4 +146,28 @@ pub(crate) async fn run(line: &Line, around: &Around) -> Result<(), Failure> {
         link.expires_at.format_iso()
     ));
     Ok(())
+}
+
+/// What to say of an address that is not the tailnet's.
+fn direct_note(address: &str, running: &server::Running) -> Option<&'static str> {
+    if loopback(address) {
+        // A server that listens everywhere found no address; one with a `--host`
+        // of its own has that instead of `--lan`.
+        let everywhere =
+            running.private_network_only || running.host.as_deref().is_some_and(every_address);
+        Some(if everywhere {
+            "No address for other devices was found, so this URL is only reachable from this \
+             machine. With Tailscale, run `talia pair --tailscale`."
+        } else {
+            "This URL is only reachable from this machine. To reach it from your other devices, \
+             restart the server with --lan and without --host, or run `talia pair --tailscale`."
+        })
+    } else if running.private_network_only {
+        Some(
+            "This URL works only from this machine's local network. From elsewhere, run \
+             `talia pair --tailscale`.",
+        )
+    } else {
+        None
+    }
 }

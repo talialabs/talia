@@ -462,7 +462,12 @@ impl Running {
             self.stage.send_replace(Stage::Ready(Box::new(routes)));
             let started_at = self.env.now().to_string();
             let owner = self.env.uuids.v4();
-            match Published::write(&self.server, self.private_network_only, started_at, owner) {
+            let serve_port = self
+                .publication
+                .as_ref()
+                .map(|publication| publication.serve_port);
+            let private = self.private_network_only;
+            match Published::write(&self.server, private, serve_port, started_at, owner) {
                 Ok(file) => published = Some(file),
                 Err(error) => tracing::warn!(%error, "could not publish the runtime state"),
             }

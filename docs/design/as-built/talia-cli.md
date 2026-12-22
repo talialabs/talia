@@ -31,6 +31,10 @@ Upstream's `apps/server/src/cli/`. `talia-server` gives it the clock, the data f
   so `unsafe` or a helper): a browser it starts survives Ctrl+C and a closed terminal, but not
   what ends the whole session.
 - `pair`: a new pairing code for the running server, as QR code, address and app link.
+  `--tailscale` first publishes the server with Tailscale Serve (`src/pair/tailscale.rs`, what
+  it gives is in its head); no code is made when that fails. The data is opened before, so no
+  route is left for a code that cannot be made. No managed policy is read, which upstream asks
+  first. Tried only against a scripted `tailscale`.
   The link, the app link, the QR code and the durations of `--ttl` are compared with
   upstream's own code (`tests/upstream/record.sh`).
 - `auth pairing create, list, revoke` and `auth session issue, list, revoke`. A code or token is
@@ -50,7 +54,7 @@ process lives. It then writes itself a session into that database with the serve
 
 - `thread`'s workflow commands, `project`'s other subcommands, `browser setup`, and the other
   command groups. `--completions` and `--wizard`. WSL's browser.
-- `pair --tailscale` is refused; `auth connect-device` needs T3 Connect, which talia has not.
+- `auth connect-device` needs T3 Connect, which talia has not.
 - Where upstream prints a thrown error with its stack, talia prints the message.
 - A server that stops between the check and the request: talia says it refused the connection
   and changes nothing, where upstream takes the lock and makes the change itself.
