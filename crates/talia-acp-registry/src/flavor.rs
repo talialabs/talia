@@ -80,6 +80,10 @@ impl Flavor for Registry {
         capabilities().clone()
     }
 
+    fn follows_work_state(&self) -> bool {
+        true
+    }
+
     async fn start(&self, session: &OpenSession, cwd: &str) -> Result<Start, AcpError> {
         let environment = &session.runtime_policy.environment;
         let extra: Vec<(String, String)> = environment

@@ -6,10 +6,9 @@
 //! `<base>/caches/acp-registry/package-installs`. Old versions are left: another
 //! server may run them.
 
-use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 use std::time::Duration;
 
 use indexmap::IndexMap;
@@ -215,8 +214,6 @@ pub struct Packages {
     tools: PathBuf,
     receipts: PathBuf,
     clock: Arc<dyn Clock>,
-    /// One install of an agent at a time.
-    permits: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
 }
 
 /// One install under way.
@@ -350,7 +347,6 @@ impl Packages {
             tools: base.join("tools"),
             receipts: base.join("caches/acp-registry/package-installs"),
             clock,
-            permits: Mutex::default(),
         }
     }
 
@@ -406,13 +402,9 @@ impl Packages {
         })
     }
 
-    fn permit(&self, agent: &str) -> Arc<tokio::sync::Mutex<()>> {
-        let mut permits = self.permits.lock().unwrap_or_else(PoisonError::into_inner);
-        Arc::clone(permits.entry(agent.to_owned()).or_default())
-    }
-
     /// The agent's program from the package `package`, installed now if it is
-    /// not there. `env` is the instance's.
+    /// not there. `env` is the instance's. The caller lets one run per agent at
+    /// a time.
     pub async fn ensure(
         &self,
         agent: &Agent,
@@ -420,8 +412,6 @@ impl Packages {
         package: &Package,
         env: &Env,
     ) -> Result<Installed, Refusal> {
-        let permit = self.permit(&agent.id);
-        let _one = permit.lock().await;
         let manager_name = kind.manager().unwrap_or_default();
         let manager = find_on_path(manager_name, env).ok_or_else(|| {
             Refusal::new(

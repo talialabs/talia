@@ -74,13 +74,31 @@ const cases = {
   "the same message twice": [agent("m1", [text("A")]), agent("m1", [text("AB")])],
 };
 
-const run = (updates) =>
+// With `followAgentWorkState`, as upstream has it for the agents of the registry:
+// no message of the user is shown in a turn, whatever it says.
+const following = {
+  "the echo with something added": [
+    user("echo", "$ANNOTATED"),
+    agent("m1", [text("Done.")]),
+  ],
+  "a message of the user of the agent's own": [
+    user("u2", [text("From elsewhere")]),
+    said("Ok.", "m1"),
+  ],
+};
+const idle = { sessionUpdate: "state_update", state: "idle", stopReason: "end_turn" };
+const annotated = (prompt) =>
+  prompt.map((block) => ({ ...block, annotations: { audience: ["user"] } }));
+
+const run = (updates, follows) =>
   Effect.gen(function* () {
     const instanceId = ProviderInstanceId.make("acp-test");
     const adapter = yield* makeAcpAdapter({
       instanceId,
       selfInvocation: yield* resolveSelfInvocation(),
+      ...(follows ? { continuationRequests: { offer: () => Effect.void } } : {}),
       flavor: {
+        followAgentWorkState: follows,
         driver: ProviderDriverKind.make("acp-test"),
         capabilities: AcpProviderCapabilities,
         makeRuntime: (runtimeInput) =>
@@ -90,8 +108,13 @@ const run = (updates) =>
               initializeResult: defaultAcpInitializeResult({ protocolVersion: 2 }),
               onPrompt: (payload, _options, controller) =>
                 Effect.gen(function* () {
-                  for (const update of updates) {
-                    const said = update.content === "$PROMPT" ? payload.prompt : update.content;
+                  for (const update of follows ? [...updates, idle] : updates) {
+                    const said =
+                      update.content === "$PROMPT"
+                        ? payload.prompt
+                        : update.content === "$ANNOTATED"
+                          ? annotated(payload.prompt)
+                          : update.content;
                     yield* controller.emitSessionUpdate(
                       said === undefined ? update : { ...update, content: said },
                     );
@@ -125,9 +148,15 @@ const run = (updates) =>
 
 const layer = AdapterHarness.testLayer();
 const recorded = [];
-for (const [name, updates] of Object.entries(cases)) {
-  const items = await Effect.runPromise(run(updates).pipe(Effect.scoped, Effect.provide(layer)));
-  recorded.push({ name, updates, items });
+const all = [
+  ...Object.entries(cases).map((one) => [...one, false]),
+  ...Object.entries(following).map((one) => [...one, true]),
+];
+for (const [name, updates, follows] of all) {
+  const items = await Effect.runPromise(
+    run(updates, follows).pipe(Effect.scoped, Effect.provide(layer)),
+  );
+  recorded.push({ name, follows, updates, items });
 }
 writeFileSync(
   nodePath.join(crate, "tests/fixtures/messages.json"),

@@ -50,6 +50,8 @@ pub struct Cache {
     shown: Vec<Value>,
     /// What the last look at a registry agent found.
     looked: Option<Inspection>,
+    /// The agent is another than the one that was last asked.
+    runtime_changed: bool,
 }
 
 impl Cache {
@@ -64,6 +66,31 @@ impl Cache {
         let news = self.commands.as_ref() != Some(&commands);
         self.commands = Some(commands);
         news
+    }
+
+    /// Takes a test session's answer.
+    fn keep(&mut self, probe: &Probe, now: i64) {
+        let provisional = probe.configuration.models.len() <= 1;
+        self.provisional = match provisional {
+            true => self.provisional.saturating_add(1),
+            false => 0,
+        };
+        let age = match provisional {
+            true => {
+                let doublings = (self.provisional - 1).min(10);
+                (PROVISIONAL_MS << doublings).min(PROVISIONAL_MAX_MS)
+            }
+            false => FRESH_MS,
+        };
+        // A new test is newer than what sessions said before it, and the
+        // sessions of another version said nothing of this one.
+        let changed = std::mem::take(&mut self.runtime_changed);
+        if changed || self.found.is_some() {
+            self.live = None;
+            self.commands = None;
+            self.shown.clear();
+        }
+        self.found = Some((probe.clone(), now + age));
     }
 }
 
@@ -249,6 +276,7 @@ impl Status {
             .is_some_and(|before| *before != looked)
         {
             cache.found = None;
+            cache.runtime_changed = true;
         }
         cache.looked = Some(looked.clone());
         looked
@@ -389,26 +417,7 @@ impl Status {
     }
 
     fn keep(&self, probe: &Probe, now: i64) {
-        let mut cache = self.cache();
-        let provisional = probe.configuration.models.len() <= 1;
-        cache.provisional = match provisional {
-            true => cache.provisional.saturating_add(1),
-            false => 0,
-        };
-        let age = match provisional {
-            true => {
-                let doublings = (cache.provisional - 1).min(10);
-                (PROVISIONAL_MS << doublings).min(PROVISIONAL_MAX_MS)
-            }
-            false => FRESH_MS,
-        };
-        // A new test is newer than what sessions said before it.
-        if cache.found.is_some() {
-            cache.live = None;
-            cache.commands = None;
-            cache.shown.clear();
-        }
-        cache.found = Some((probe.clone(), now + age));
+        self.cache().keep(probe, now);
     }
 }
 
@@ -459,5 +468,31 @@ impl ProviderStatus for Status {
                 self.built(&inspection, None, Some(&failed), None)
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_new_version_drops_what_sessions_of_the_old_one_said() {
+        let mut cache = Cache::default();
+        cache.keep(&Probe::default(), 0);
+        cache.heard_session(Live::default());
+        cache.heard_commands((vec![Value::Null], Vec::new()));
+        // What `inspect` does when the version it finds is another.
+        cache.found = None;
+        cache.runtime_changed = true;
+        cache.keep(&Probe::default(), 1);
+        assert!(cache.live.is_none() && cache.commands.is_none());
+    }
+
+    #[test]
+    fn the_first_test_keeps_what_a_session_already_said() {
+        let mut cache = Cache::default();
+        cache.heard_session(Live::default());
+        cache.keep(&Probe::default(), 0);
+        assert!(cache.live.is_some());
     }
 }

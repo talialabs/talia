@@ -1,6 +1,7 @@
 [
  {
   "name": "a whole message",
+  "follows": false,
   "updates": [
    {
     "sessionUpdate": "agent_message",
@@ -23,6 +24,7 @@
  },
  {
   "name": "a whole thought and a whole message",
+  "follows": false,
   "updates": [
    {
     "sessionUpdate": "agent_thought",
@@ -60,6 +62,7 @@
  },
  {
   "name": "blocks are joined",
+  "follows": false,
   "updates": [
    {
     "sessionUpdate": "agent_message",
@@ -92,6 +95,7 @@
  },
  {
   "name": "replaces what chunks of the message said",
+  "follows": false,
   "updates": [
    {
     "sessionUpdate": "agent_message_chunk",
@@ -151,6 +155,7 @@
  },
  {
   "name": "after a chunk of another message",
+  "follows": false,
   "updates": [
    {
     "sessionUpdate": "agent_message_chunk",
@@ -186,6 +191,7 @@
  },
  {
   "name": "after a chunk without an id",
+  "follows": false,
   "updates": [
    {
     "sessionUpdate": "agent_message_chunk",
@@ -220,6 +226,7 @@
  },
  {
   "name": "null clears and no content keeps",
+  "follows": false,
   "updates": [
    {
     "sessionUpdate": "agent_message_chunk",
@@ -264,6 +271,7 @@
  },
  {
   "name": "the prompt said back is not shown",
+  "follows": false,
   "updates": [
    {
     "sessionUpdate": "user_message",
@@ -301,6 +309,7 @@
  },
  {
   "name": "a message of the user that is not the prompt",
+  "follows": false,
   "updates": [
    {
     "sessionUpdate": "user_message",
@@ -338,6 +347,7 @@
  },
  {
   "name": "the same message twice",
+  "follows": false,
   "updates": [
    {
     "sessionUpdate": "agent_message",
@@ -364,6 +374,65 @@
    [
     "assistant_message",
     "AB",
+    "completed"
+   ]
+  ]
+ },
+ {
+  "name": "the echo with something added",
+  "follows": true,
+  "updates": [
+   {
+    "sessionUpdate": "user_message",
+    "messageId": "echo",
+    "content": "$ANNOTATED"
+   },
+   {
+    "sessionUpdate": "agent_message",
+    "messageId": "m1",
+    "content": [
+     {
+      "type": "text",
+      "text": "Done."
+     }
+    ]
+   }
+  ],
+  "items": [
+   [
+    "assistant_message",
+    "Done.",
+    "completed"
+   ]
+  ]
+ },
+ {
+  "name": "a message of the user of the agent's own",
+  "follows": true,
+  "updates": [
+   {
+    "sessionUpdate": "user_message",
+    "messageId": "u2",
+    "content": [
+     {
+      "type": "text",
+      "text": "From elsewhere"
+     }
+    ]
+   },
+   {
+    "sessionUpdate": "agent_message_chunk",
+    "messageId": "m1",
+    "content": {
+     "type": "text",
+     "text": "Ok."
+    }
+   }
+  ],
+  "items": [
+   [
+    "assistant_message",
+    "Ok.",
     "completed"
    ]
   ]

@@ -2,15 +2,20 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
 use indexmap::IndexMap;
 use sha2::{Digest as _, Sha256};
+use talia_acp_registry::agents::Agents;
 use talia_acp_registry::binaries::Binaries;
+use talia_acp_registry::catalog::Catalog;
 use talia_acp_registry::fetch::{Body, Fetch, FetchError};
-use talia_acp_registry::index::{Agent, Binary};
+use talia_acp_registry::index::{self, Agent, Binary};
+use talia_acp_registry::packages::Packages;
+use talia_acp_registry::settings::Instance;
 use talia_claude_cli::Env;
 use talia_prims::ManualClock;
 
@@ -284,4 +289,81 @@ async fn removes_only_the_binaries_of_an_agent_nobody_names() {
             "ACP Registry managed binary uninstall received an invalid agent ID."
         );
     }
+}
+
+/// An index of one binary agent for this computer.
+struct Index;
+
+#[async_trait]
+impl Fetch for Index {
+    async fn get(&self, _url: &str) -> Result<Box<dyn Body>, FetchError> {
+        let platform = index::platform().expect("a platform");
+        let download = serde_json::json!({"archive": "https://files.test/agent", "cmd": "agent"});
+        let index = serde_json::json!({"version": "1.0.0", "agents": [{
+            "id": "packed", "name": "Packed", "version": "1.0.0", "description": "",
+            "distribution": {"binary": {platform: download}},
+        }]});
+        Ok(Box::new(Whole(Some(index.to_string().into_bytes()))))
+    }
+}
+
+/// A download that does not come before `release` says so.
+struct Held {
+    release: tokio::sync::watch::Receiver<bool>,
+    asked: AtomicUsize,
+}
+
+#[async_trait]
+impl Fetch for Held {
+    async fn get(&self, _url: &str) -> Result<Box<dyn Body>, FetchError> {
+        self.asked.fetch_add(1, Ordering::SeqCst);
+        let mut release = self.release.clone();
+        let _ = release.wait_for(|released| *released).await;
+        Ok(Box::new(Whole(Some(b"#!/bin/sh\n".to_vec()))))
+    }
+}
+
+#[tokio::test]
+async fn a_second_start_waits_for_the_download_however_long_it_takes() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let base = folder.path().join("base");
+    let clock = ManualClock::at(1_000_000);
+    let (release, released) = tokio::sync::watch::channel(false);
+    let held = Arc::new(Held {
+        release: released,
+        asked: AtomicUsize::new(0),
+    });
+    let catalog = Catalog::new(
+        "https://registry.test/registry.json",
+        &base.join("caches"),
+        Arc::new(Index),
+        Arc::new(clock.clone()),
+    );
+    let binaries = Binaries::new(&base, Arc::clone(&held) as _, Arc::new(clock.clone()));
+    let packages = Packages::new(&base, Arc::new(clock.clone()));
+    let agents = Arc::new(Agents::new(catalog, packages, binaries));
+    let entry = serde_json::json!({"config": {"agentId": "packed"}});
+    let env: Env = [("PATH".into(), "/usr/bin:/bin".into())]
+        .into_iter()
+        .collect();
+    let instance = Arc::new(Instance::read(&entry, &env, folder.path()).expect("an instance"));
+    let start = || {
+        let (agents, instance) = (Arc::clone(&agents), Arc::clone(&instance));
+        let cwd = folder.path().to_owned();
+        tokio::spawn(async move { agents.command(&instance, "packed", &cwd, &[]).await })
+    };
+    let (first, second) = (start(), start());
+    while held.asked.load(Ordering::SeqCst) == 0 {
+        tokio::task::yield_now().await;
+    }
+    // Past the wait for a lock file, and past the age that makes it stale.
+    clock.advance(Duration::from_secs(31)).await;
+    clock.advance(Duration::from_secs(5 * 60)).await;
+    assert!(!first.is_finished() && !second.is_finished());
+    release.send_replace(true);
+    for started in [first, second] {
+        let command = started.await.expect("ran").expect("started");
+        assert!(command.program.ends_with("/agent"), "{}", command.program);
+    }
+    assert_eq!(held.asked.load(Ordering::SeqCst), 1);
 }

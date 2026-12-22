@@ -2,8 +2,9 @@
 //! and starting it (`prepare`, `inspect` and `resolve` of
 //! `AcpRegistrySupport.ts`).
 
+use std::collections::HashMap;
 use std::path::Path;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use serde_json::{Value, json};
 use talia_app::{Need, ServerOptions};
@@ -31,6 +32,9 @@ pub struct Agents {
     binaries: Binaries,
     /// This computer as the index names it.
     platform: Option<String>,
+    /// By agent: one install, look or removal at a time (`withInstallPermit`).
+    /// The lock file of a binary install is for other servers.
+    permits: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
 }
 
 fn find<'a>(index: &'a Index, id: &str) -> Result<&'a Agent, Refusal> {
@@ -86,7 +90,17 @@ impl Agents {
             packages,
             binaries,
             platform: index::platform(),
+            permits: Mutex::default(),
         }
+    }
+
+    /// Waits for whatever is being done with the agent, however long it takes.
+    async fn permit(&self, agent: &str) -> tokio::sync::OwnedMutexGuard<()> {
+        let permit = {
+            let mut permits = self.permits.lock().unwrap_or_else(PoisonError::into_inner);
+            Arc::clone(permits.entry(agent.to_owned()).or_default())
+        };
+        permit.lock_owned().await
     }
 
     /// The platforms whose downloads run here, the own one first.
@@ -141,6 +155,7 @@ impl Agents {
         let index = self.catalog.latest().await?;
         let agent = find(&index, id)?;
         let distribution = self.compatible(agent, None, false)?;
+        let _permit = self.permit(&agent.id).await;
         match distribution {
             Distribution::Npx(package) | Distribution::Uvx(package) => {
                 let kind = distribution.kind();
@@ -164,7 +179,8 @@ impl Agents {
 
     /// Removes the binaries installed for an agent no instance names
     /// (`AcpRegistryManagedBinaryUninstallResult`).
-    pub fn uninstall(&self, id: &str, referenced: bool) -> Result<Value, Refusal> {
+    pub async fn uninstall(&self, id: &str, referenced: bool) -> Result<Value, Refusal> {
+        let _permit = self.permit(id).await;
         let removed = self.binaries.uninstall(id, referenced)?;
         Ok(json!({"agentId": id, "removed": removed}))
     }
@@ -216,6 +232,7 @@ impl Agents {
                 _ => ready(Some(agent.version.clone())),
             };
         };
+        let _permit = self.permit(&agent.id).await;
         self.binaries.unreserve(&agent.id);
         let has = self
             .binaries
@@ -297,6 +314,7 @@ impl Agents {
                 )
             })?
         } else {
+            let _permit = self.permit(&agent.id).await;
             match distribution {
                 Distribution::Npx(package) | Distribution::Uvx(package) => {
                     let kind = distribution.kind();

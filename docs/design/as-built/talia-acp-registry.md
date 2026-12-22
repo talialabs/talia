@@ -35,6 +35,9 @@ own (`source: "local"`). The protocol and the sessions are
   `refusal.rs`: the error on the wire.
 - `agents.rs`: what an instance of a registry agent has, installing it and
   starting it (a command of the user's own takes the package's program's place).
+  One install, look or removal of an agent at a time, however long it takes
+  (upstream's `withInstallPermit`); the lock file of a binary install is for
+  other servers.
 - **What runs, downloads and deletes** (for review): `command.rs` runs a program
   in a process group of its own, with limits; `packages.rs` runs
   `npm install --global` or `uv tool install` with their folders set below

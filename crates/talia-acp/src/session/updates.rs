@@ -153,7 +153,11 @@ impl State {
                 message_id,
                 text,
             } => {
+                let version = state.runtime.as_ref().map(|it| it.initialized());
+                let hidden = flavor.follows_work_state()
+                    && version.is_some_and(|it| it["protocolVersion"] == 2);
                 let kind = match speaker {
+                    Speaker::User(_) if hidden => return false,
                     Speaker::User(content) if turn.is_echo(&message_id, &content) => return false,
                     Speaker::User(_) => Kind::User,
                     Speaker::Agent => Kind::Assistant,

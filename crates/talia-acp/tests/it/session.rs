@@ -686,11 +686,22 @@ async fn whole_messages_of_version_2_are_shown_as_upstream_shows_them() {
     let cases: Value = serde_json::from_str(include_str!("../fixtures/messages.json")).unwrap();
     for case in cases.as_array().unwrap() {
         let agent = second_version();
-        let (mut session, prompt) = running(&agent, Plain::default(), "full-access").await;
+        let flavor = Plain {
+            follows_work_state: case["follows"] == true,
+            ..Plain::default()
+        };
+        let (mut session, prompt) = running(&agent, flavor, "full-access").await;
         for update in case["updates"].as_array().unwrap() {
             let mut update = update.clone();
             if update["content"] == "$PROMPT" {
                 update["content"] = prompt.params()["prompt"].clone();
+            }
+            if update["content"] == "$ANNOTATED" {
+                let mut blocks = prompt.params()["prompt"].clone();
+                for block in blocks.as_array_mut().unwrap() {
+                    block["annotations"] = json!({"audience": ["user"]});
+                }
+                update["content"] = blocks;
             }
             agent.update(0, "native-1", update);
         }

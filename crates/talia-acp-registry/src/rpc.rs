@@ -55,7 +55,10 @@ pub fn register(app: &mut App, shared: &Arc<Shared>) {
                 let input: AcpRegistryManagedBinaryUninstallInput = read(request.payload)?;
                 let id = input.agent_id.as_str();
                 let referenced = referenced(&**settings.get(), id);
-                agents(&own)?.uninstall(id, referenced).map_err(refused)
+                agents(&own)?
+                    .uninstall(id, referenced)
+                    .await
+                    .map_err(refused)
             }
         },
     );
