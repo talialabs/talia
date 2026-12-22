@@ -24,6 +24,7 @@ const Resolver = await load(
   NodePath.join(upstream, "packages/provider-core/src/server/maintenanceResolver.ts"),
 );
 const Claude = await load(NodePath.join(server, "src/provider/Drivers/ClaudeMaintenance.ts"));
+const Fx = await load(NodePath.join(upstream, "packages/provider-fx/src/server/maintenance.ts"));
 
 // The drivers' definitions that upstream does not export, as their files have them.
 const codexHome = (path) => {
@@ -84,13 +85,15 @@ for (const layout of cases) {
     binaryPath: layout.driver === "claudeAgent" ? "claude" : layout.driver,
     env,
   };
+  const resolvers = () => ({
+    codex: codex(NodePath.join(env.HOME, ".codex")),
+    opencode,
+    fx: Fx.makeFxMaintenance(Effect.succeed("2.0.0")),
+  });
   const resolve =
     layout.driver === "claudeAgent"
       ? Effect.flatMap(Claude.makeClaudeMaintenanceResolution(options), (resolution) => resolution())
-      : Resolver.resolveProviderMaintenanceCapabilitiesEffect(
-          layout.driver === "codex" ? codex(NodePath.join(env.HOME, ".codex")) : opencode,
-          options,
-        );
+      : Resolver.resolveProviderMaintenanceCapabilitiesEffect(resolvers()[layout.driver], options);
   const capabilities = await Effect.runPromise(
     resolve.pipe(
       Effect.scoped,
@@ -100,6 +103,20 @@ for (const layout of cases) {
   );
   const update = capabilities.update;
   const relative = (text) => text.replaceAll(root, "ROOT");
+  if (layout.driver === "fx") {
+    // The whole note, as it reads when the newest release is 2.0.0.
+    const asked = update !== null || capabilities.lookupLatestVersion !== undefined;
+    const advisory = Resolver.createProviderVersionAdvisory({
+      driver: "fx",
+      currentVersion: "1.0.0",
+      latestVersion: asked ? "2.0.0" : null,
+      checkedAt: "1970-01-01T00:00:00.000Z",
+      maintenanceCapabilities: capabilities,
+    });
+    expected[layout.name] = JSON.parse(relative(JSON.stringify(advisory)));
+    NodeFS.rmSync(root, { recursive: true, force: true });
+    continue;
+  }
   expected[layout.name] = update
     ? {
         command: relative(update.command),

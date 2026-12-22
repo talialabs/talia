@@ -21,6 +21,28 @@ impl Fetch for NoNetwork {
     }
 }
 
+/// Answers one address.
+pub struct Answers(pub &'static str, pub &'static str);
+
+struct Text(Option<Vec<u8>>);
+
+#[async_trait]
+impl Body for Text {
+    async fn chunk(&mut self) -> Result<Option<Vec<u8>>, FetchError> {
+        Ok(self.0.take())
+    }
+}
+
+#[async_trait]
+impl Fetch for Answers {
+    async fn get(&self, url: &str) -> Result<Box<dyn Body>, FetchError> {
+        if url == self.0 {
+            return Ok(Box::new(Text(Some(self.1.into()))));
+        }
+        Err(FetchError::Network("no network in tests".to_owned()))
+    }
+}
+
 pub fn executable(path: &Path, text: &str) {
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(path, text).unwrap();
@@ -32,7 +54,8 @@ async fn each_installation_is_updated_as_upstream_updates_it() {
     let layouts: Value = serde_json::from_str(include_str!("../upstream/layouts.json")).unwrap();
     let expected: Value =
         serde_json::from_str(include_str!("../upstream/expected-installs.json")).unwrap();
-    let maintenance = Maintenance::new(Arc::new(NoNetwork), Arc::new(ManualClock::at(0)));
+    let fetch = Arc::new(Answers("https://releases.fx.sh/latest.txt", "v2.0.0\n"));
+    let maintenance = Maintenance::new(fetch, Arc::new(ManualClock::at(0)));
     for layout in layouts.as_array().unwrap() {
         let name = layout["name"].as_str().unwrap();
         let folder = tempfile::tempdir().unwrap();
@@ -76,10 +99,18 @@ async fn each_installation_is_updated_as_upstream_updates_it() {
             home,
             version: Some("1.0.0".to_owned()),
         };
-        let found = maintenance.resolve(&program).await;
         let relative = |text: &str| text.replace(root_text, "ROOT");
+        if driver == "fx" {
+            // The whole note, as it reads when the newest release is 2.0.0.
+            let at = "1970-01-01T00:00:00.000Z";
+            let said = maintenance.advise(&program, true, at).await.to_string();
+            let said: Value = serde_json::from_str(&relative(&said)).unwrap();
+            assert_eq!(said, expected[name], "{name}");
+            continue;
+        }
+        let found = maintenance.resolve(&program).await;
         let said = found.map_or(Value::Null, |install| {
-            let update = install.update;
+            let update = install.update().unwrap().clone();
             json!({
                 "command": relative(&update.command),
                 "executable": relative(&update.executable),

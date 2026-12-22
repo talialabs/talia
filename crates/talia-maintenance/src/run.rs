@@ -185,7 +185,8 @@ impl Runner {
         target_version: Option<&str>,
     ) -> Result<Vec<Value>, &'static str> {
         let (program, install) = self.install(instance).await.ok_or(UNSUPPORTED)?;
-        let target = key(&program.driver, &install.update);
+        let update = install.update().ok_or(UNSUPPORTED)?;
+        let target = key(&program.driver, update);
         if !lock(&self.asked).insert(target.clone()) {
             return Err(RUNNING);
         }
@@ -196,7 +197,7 @@ impl Runner {
         let mut run = Run {
             instance: instance.to_owned(),
             driver: program.driver.clone(),
-            lock_key: install.update.lock_key.clone(),
+            lock_key: update.lock_key.clone(),
             shown_on: Vec::new(),
             started: None,
         };
@@ -213,7 +214,8 @@ impl Runner {
             let others = runner.instances.enabled();
             run.shown_on = runner
                 .sharing(&run, others, |other, its| {
-                    key(&other.driver, &its.update) == target
+                    let update = its.update();
+                    update.is_some_and(|update| key(&other.driver, update) == target)
                 })
                 .await;
             let shared = Arc::clone(lock(&runner.locks).entry(run.lock_key.clone()).or_default());
@@ -244,7 +246,10 @@ impl Runner {
         match latest {
             _ if !limited(install) => None,
             None => Some(UNVERIFIED),
-            Some(latest) => (!runs(install.package, latest)).then_some(INCOMPATIBLE),
+            Some(latest) => {
+                let runs = install.package.is_none_or(|package| runs(package, latest));
+                (!runs).then_some(INCOMPATIBLE)
+            }
         }
     }
 
@@ -253,7 +258,11 @@ impl Runner {
         self.state(run, "running", "Checking for the latest version", None);
         // The program may have changed while another update ran.
         let fresh = self.install(&run.instance).await;
-        let Some((_, install)) = fresh.filter(|(_, it)| it.update.lock_key == run.lock_key) else {
+        let Some((_, install)) = fresh else {
+            return self.state(run, "failed", CHANGED, None);
+        };
+        let same = |update: &&Update| update.lock_key == run.lock_key;
+        let Some(planned) = install.update().filter(same).cloned() else {
             return self.state(run, "failed", CHANGED, None);
         };
         if targeted {
@@ -280,11 +289,13 @@ impl Runner {
             "Waiting for running provider work to finish.",
             None,
         );
-        let lock_key = install.update.lock_key.clone();
+        let lock_key = planned.lock_key.clone();
         // Those that are off too: they may still have an agent running.
         let others = self.instances.configured();
         let users = self
-            .sharing(run, others, |_, its| its.update.lock_key == lock_key)
+            .sharing(run, others, |_, its| {
+                its.update().is_some_and(|it| it.lock_key == lock_key)
+            })
             .await;
         // Before the wait, so that no turn starts from here to the end.
         let _held = self.instances.hold(&users);
@@ -299,7 +310,10 @@ impl Runner {
         }
         // The wait can be long: whose installation is it now?
         let now = self.install(&run.instance).await;
-        let same = |it: &Install| key(&run.driver, &it.update) == key(&run.driver, &install.update);
+        let same = |it: &Install| {
+            let now = it.update().map(|update| key(&run.driver, update));
+            now == Some(key(&run.driver, &planned))
+        };
         if !now.is_some_and(|(_, it)| same(&it)) {
             return self.state(run, "failed", CHANGED, None);
         }
@@ -309,7 +323,7 @@ impl Runner {
         if self.instances.working(&users).await {
             return self.state(run, "failed", BUSY, None);
         }
-        let mut update = update_to(&install, latest.as_deref());
+        let mut update = update_to(&planned, install.package, latest.as_deref());
         // OpenCode's installer takes the newest release of any major unless one
         // is named.
         if update.lock_key == "opencode-native"
@@ -466,7 +480,9 @@ fn brew_curl_limits(temporary: &std::path::Path) -> std::io::Result<tempfile::Na
 
 /// Whether talia runs this provider's releases only up to some one.
 fn limited(install: &Install) -> bool {
-    !runs(install.package, "2.0.0")
+    install
+        .package
+        .is_some_and(|package| !runs(package, "2.0.0"))
 }
 
 async fn pipe(mut from: impl AsyncRead + Unpin, error: bool, to: mpsc::Sender<(bool, Vec<u8>)>) {

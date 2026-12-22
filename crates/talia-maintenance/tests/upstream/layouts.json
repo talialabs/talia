@@ -123,5 +123,75 @@
     },
     "links": { "tools/installs/codex/1.0.0/bin/codex": "tools/installs/codex/1.0.0/lib/node_modules/@openai/codex/bin/codex.js" },
     "path": ["tools/installs/codex/1.0.0/bin"]
+  },
+  {
+    "name": "fx from its setup script",
+    "driver": "fx",
+    "files": {
+      "home/.local/bin/fx": "#!/bin/sh\n"
+    },
+    "path": ["home/.local/bin"]
+  },
+  {
+    "name": "fx from homebrew",
+    "driver": "fx",
+    "files": {
+      "brew/Cellar/fx-agent/1.0.0/bin/fx": "#!/bin/sh\n",
+      "brew/bin/brew": "#!/bin/sh\ncase \"$1\" in\n--prefix) echo ROOT/brew ;;\ninfo) echo '{\"formulae\":[{\"versions\":{\"stable\":\"2.0.0\"}}]}' ;;\nesac\n"
+    },
+    "links": { "brew/bin/fx": "brew/Cellar/fx-agent/1.0.0/bin/fx" },
+    "path": ["brew/bin"]
+  },
+  {
+    "name": "another keg that holds an fx",
+    "driver": "fx",
+    "files": {
+      "brew/Cellar/fx/1.0.0/bin/fx": "#!/bin/sh\n",
+      "brew/bin/brew": "#!/bin/sh\ncase \"$1\" in\n--prefix) echo ROOT/brew ;;\ninfo) echo '{\"formulae\":[{\"versions\":{\"stable\":\"2.0.0\"}}]}' ;;\nesac\n"
+    },
+    "links": { "brew/bin/fx": "brew/Cellar/fx/1.0.0/bin/fx" },
+    "path": ["brew/bin"]
+  },
+  {
+    "name": "fx from mise, without mise",
+    "driver": "fx",
+    "files": {
+      "home/.local/share/mise/installs/fx/1.0.0/bin/fx": "#!/bin/sh\n"
+    },
+    "path": ["home/.local/share/mise/installs/fx/1.0.0/bin"]
+  },
+  {
+    "name": "fx behind a script that runs mise",
+    "driver": "fx",
+    "files": {
+      "home/bin/fx": "#!/bin/sh\nexec mise  exec fx -- fx \"$@\"\n"
+    },
+    "path": ["home/bin"]
+  },
+  {
+    "name": "fx behind a script that only names mise",
+    "driver": "fx",
+    "files": {
+      "home/bin/fx": "#!/bin/sh\n# premise x, mise-en-place exact\n"
+    },
+    "path": ["home/bin"]
+  },
+  {
+    "name": "fx from macports",
+    "driver": "fx",
+    "files": {
+      "opt/bin/fx": "#!/bin/sh\n",
+      "opt/bin/port": "#!/bin/sh\necho \"ROOT/opt/bin/fx is provided by: fx-agent\"\n"
+    },
+    "path": ["opt/bin"]
+  },
+  {
+    "name": "fx under a macports that does not answer",
+    "driver": "fx",
+    "files": {
+      "opt/bin/fx": "#!/bin/sh\n",
+      "opt/bin/port": "#!/bin/sh\nexit 1\n"
+    },
+    "path": ["opt/bin"]
   }
 ]

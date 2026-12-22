@@ -18,7 +18,7 @@ use crate::rpc::Source;
 
 pub const UPDATE: &str = "server.updateProvider";
 /// The drivers whose programs talia knows how to update.
-const UPDATABLE: [&str; 3] = [CLAUDE, "codex", "opencode"];
+const UPDATABLE: [&str; 4] = [CLAUDE, "codex", "opencode", "fx"];
 
 /// The instance's program, when its driver's can be updated.
 pub(crate) fn program(

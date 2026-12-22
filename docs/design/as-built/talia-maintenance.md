@@ -1,7 +1,8 @@
 # talia-maintenance
 
 Which newer release of a provider's CLI is out, and the settings' one-click
-update (`server.updateProvider`), for Claude, Codex and OpenCode.
+update (`server.updateProvider`), for Claude, Codex, OpenCode and fx. Kiro
+offers neither, as upstream (it updates itself).
 
 ## What exists
 
@@ -27,8 +28,9 @@ update (`server.updateProvider`), for Claude, Codex and OpenCode.
 
 ## What is missing
 
-- Only an installation talia knows how to update is asked for a newer release.
-  Upstream also says of the others that a newer one is out.
+- Only an installation talia knows how to update is asked for a newer release,
+  except fx's: upstream also says of the other providers' that a newer one is
+  out.
 - mise, Vite+, Volta, MacPorts and Windows installations are not recognised.
 - Installing a chosen version (`targetVersion`): talia has no list of
   compatible versions. `canInstallVersion` is false.

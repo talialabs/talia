@@ -12,12 +12,11 @@ use async_trait::async_trait;
 use futures_util::FutureExt as _;
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
-use talia_acp_registry::fetch::{Body, Fetch, FetchError};
 use talia_maintenance::{Instances, Maintenance, Program, Runner};
 use talia_prims::ManualClock;
 use tokio::sync::Notify;
 
-use crate::installs::{NoNetwork, executable};
+use crate::installs::{Answers, NoNetwork, executable};
 
 const AT: &str = "1970-01-01T00:00:00.000Z";
 const CHANGED: &str = "Provider installation changed. Refresh and try again.";
@@ -577,28 +576,6 @@ async fn a_question_that_is_given_up_leaves_no_process() {
     ended.expect("the child is gone").unwrap().unwrap();
 }
 
-/// Answers one address.
-struct Answers(&'static str, &'static str);
-
-struct Text(Option<Vec<u8>>);
-
-#[async_trait]
-impl Body for Text {
-    async fn chunk(&mut self) -> Result<Option<Vec<u8>>, FetchError> {
-        Ok(self.0.take())
-    }
-}
-
-#[async_trait]
-impl Fetch for Answers {
-    async fn get(&self, url: &str) -> Result<Box<dyn Body>, FetchError> {
-        if url == self.0 {
-            return Ok(Box::new(Text(Some(self.1.into()))));
-        }
-        Err(FetchError::Network("no network in tests".to_owned()))
-    }
-}
-
 /// `codex update` installs what its own channel names, which can lag npm.
 #[tokio::test]
 async fn codex_s_own_installer_is_behind_its_channel() {
@@ -619,6 +596,46 @@ async fn codex_s_own_installer_is_behind_its_channel() {
     let advisory = maintenance.advise(&program, true, AT).await;
     assert_eq!(advisory["latestVersion"], "1.0.1");
     assert_eq!(advisory["status"], "behind_latest");
+}
+
+/// fx, at `file`, run by its setup script's name.
+fn fx(root: &Path, file: &str) -> Arc<Machine> {
+    folders(root);
+    let upgrade = "#!/bin/sh\n[ \"$1\" = upgrade ] && : > \"$ROOT/updated\"\n";
+    executable(&root.join(file), upgrade);
+    let name = root.join("home/.local/bin/fx");
+    if name != root.join(file) {
+        std::fs::create_dir_all(name.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(root.join(file), name).unwrap();
+    }
+    Arc::new(Machine {
+        root: root.to_owned(),
+        driver: "fx",
+        bin: "home/.local/bin",
+        before: "1.0.0",
+        ..Machine::default()
+    })
+}
+
+#[tokio::test]
+async fn fx_upgrades_itself() {
+    let (_folder, root) = folder();
+    let states = update(&fx(&root, "home/.local/bin/fx")).await;
+    assert!(states.iter().any(|(_, said)| said == "Running fx upgrade"));
+    assert_eq!(last(&states), ("succeeded", "Provider updated."));
+    assert!(root.join("updated").exists());
+}
+
+#[tokio::test]
+async fn what_mise_keeps_is_not_updated_by_the_server() {
+    let (_folder, root) = folder();
+    let machine = fx(&root, "home/.local/share/mise/installs/fx/1.0.0/bin/fx");
+    let runner = runner(&machine, &ManualClock::at(0));
+    assert_eq!(
+        runner.update("fx", None).await,
+        Err("This provider does not support one-click updates.")
+    );
+    assert!(!root.join("updated").exists());
 }
 
 #[tokio::test]

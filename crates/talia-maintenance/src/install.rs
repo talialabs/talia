@@ -13,11 +13,16 @@ use talia_claude_cli::options::Env;
 pub const CLAUDE: &str = "claudeAgent";
 const CODEX: &str = "codex";
 const OPENCODE: &str = "opencode";
+const FX: &str = "fx";
 /// Every Homebrew installation shares one lock.
 const HOMEBREW_LOCK: &str = "homebrew";
 const CLAUDE_RELEASES: &str = "https://downloads.claude.ai/claude-code-releases";
 /// `codex update` installs this channel's release, which can lag npm's.
 const CODEX_CHANNEL: &str = "https://releases.openai.com/codex/channels/latest";
+/// The release `fx upgrade` installs.
+const FX_RELEASES: &str = "https://releases.fx.sh/latest.txt";
+/// A script longer than this is no wrapper around another manager.
+const WRAPPER_BYTES: u64 = 16 * 1024;
 
 /// The command that updates an installation.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -60,14 +65,32 @@ pub enum Source {
     CodexChannel {
         url: String,
     },
+    /// fx's own list of releases.
+    Fx {
+        url: String,
+    },
+    /// Nobody: the newest release is not looked up.
+    Unasked,
 }
 
-/// An installation talia knows how to update.
+/// What can be done about an installation.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Action {
+    /// The server runs this.
+    Run(Update),
+    /// Somebody else updates it: where it is, and the command to copy.
+    Manual {
+        path: Option<String>,
+        command: Option<String>,
+    },
+}
+
+/// An installation talia can say something about.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Install {
     /// The package in the npm registry.
-    pub package: &'static str,
-    pub update: Update,
+    pub package: Option<&'static str>,
+    pub action: Action,
     pub source: Source,
     /// The server's and the instance's variables, for what is asked of package
     /// managers.
@@ -267,10 +290,19 @@ fn under_mise(path: &str, env: &Env) -> bool {
     installs.iter().flatten().any(tool) || others.iter().flatten().any(under)
 }
 
-/// The installation of `program`, when talia knows how to update it.
-pub(crate) async fn resolve(program: &Program, probe: Probe<'_>) -> Option<Install> {
-    let package = package(&program.driver, program.version.as_deref())?;
-    let env = &program.env;
+impl Install {
+    /// The command the server runs to update it, where it runs one.
+    #[must_use]
+    pub fn update(&self) -> Option<&Update> {
+        match &self.action {
+            Action::Run(update) => Some(update),
+            Action::Manual { .. } => None,
+        }
+    }
+}
+
+/// The program on `PATH` and where its links lead.
+fn located(program: &Program) -> Option<(String, String)> {
     let binary = if program.binary.trim().is_empty() {
         match program.driver.as_str() {
             CLAUDE => "claude",
@@ -279,10 +311,170 @@ pub(crate) async fn resolve(program: &Program, probe: Probe<'_>) -> Option<Insta
     } else {
         program.binary.trim()
     };
-    let resolved = find_on_path(binary, env)?;
+    let resolved = find_on_path(binary, &program.env)?;
     let real = std::fs::canonicalize(&resolved).ok()?;
-    let resolved = resolved.to_str()?.to_owned();
-    let real = real.to_str()?.to_owned();
+    Some((resolved.to_str()?.to_owned(), real.to_str()?.to_owned()))
+}
+
+/// Whether the file is a script that runs mise (`isMiseWrapperScript`).
+fn mise_wrapper(path: &str) -> bool {
+    let short = std::fs::metadata(path).is_ok_and(|file| file.len() <= WRAPPER_BYTES);
+    let Some(text) = short.then(|| std::fs::read_to_string(path).ok()).flatten() else {
+        return false;
+    };
+    let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    text.starts_with("#!")
+        && text.match_indices("mise").any(|(at, _)| {
+            let after = &text[at + "mise".len()..];
+            let rest = after.trim_start();
+            let command = ["x", "exec"].iter().any(|command| {
+                rest.strip_prefix(command)
+                    .is_some_and(|rest| !rest.starts_with(word))
+            });
+            !text[..at].ends_with(word) && rest.len() < after.len() && command
+        })
+}
+
+/// The port that installed the program (`resolveMacPortsOwner`): `Some(None)`
+/// when MacPorts owns it and no usable name can be had.
+async fn macports(paths: [&str; 2], env: &Env, probe: Probe<'_>) -> Option<Option<String>> {
+    let folders = paths
+        .iter()
+        .flat_map(|path| Path::new(path).ancestors().skip(1));
+    let mut seen = Vec::new();
+    for folder in folders {
+        let port = folder.join("bin/port");
+        if seen.contains(&port) || !port.exists() {
+            continue;
+        }
+        seen.push(port.clone());
+        let prefix = format!("{}/", lower(folder.to_str()?).trim_end_matches('/'));
+        let mut args = vec!["provides".to_owned()];
+        args.extend(
+            paths
+                .iter()
+                .filter(|path| lower(path).starts_with(&prefix))
+                .map(|&path| path.to_owned()),
+        );
+        args.dedup();
+        if args.len() == 1 {
+            continue;
+        }
+        let Some(said) = probe(port, args, env.clone()).await else {
+            return Some(None);
+        };
+        if let Some((_, after)) = said.split_once("is provided by: ") {
+            let name = after.split_whitespace().next().unwrap_or_default();
+            let usable = |c: char| c.is_ascii_alphanumeric() || "_.+-".contains(c);
+            return Some((!name.is_empty() && name.chars().all(usable)).then(|| name.to_owned()));
+        }
+    }
+    None
+}
+
+/// `fx upgrade` came after 0.0.13 to need Darwin 24, and does not look itself.
+async fn too_old_for_fx(env: &Env, probe: Probe<'_>) -> bool {
+    if !cfg!(target_os = "macos") {
+        return false;
+    }
+    let said = match which("uname", env) {
+        Some(uname) => probe(uname, vec!["-r".to_owned()], env.clone()).await,
+        None => None,
+    };
+    let major = said.and_then(|said| said.split('.').next()?.trim().parse::<u64>().ok());
+    major.is_none_or(|major| major < 24)
+}
+
+/// `makeFxMaintenance`
+async fn fx(program: &Program, probe: Probe<'_>) -> Option<Install> {
+    let env = &program.env;
+    let (resolved, real) = located(program)?;
+    if too_old_for_fx(env, probe).await {
+        return None;
+    }
+    let install = |action, source| {
+        Some(Install {
+            package: None,
+            action,
+            source,
+            env: env.clone(),
+        })
+    };
+    let manual = |command: Option<String>| Action::Manual {
+        path: Some(real.clone()),
+        command,
+    };
+    let channel = || Source::Fx {
+        url: FX_RELEASES.to_owned(),
+    };
+    // fx is in no mise registry, so what mise owns is left to it.
+    let paths = [resolved.as_str(), real.as_str()];
+    let mise = lower(&real).ends_with("/mise")
+        || paths.iter().any(|path| {
+            let path = lower(path);
+            path.contains("/mise/") && !path.contains("/mise/installs/node/")
+                || under_mise(&path, env)
+        })
+        || mise_wrapper(&real);
+    if mise {
+        return install(manual(None), channel());
+    }
+    if paths
+        .iter()
+        .any(|path| lower(path).starts_with("/nix/store/"))
+    {
+        return install(manual(None), Source::Unasked);
+    }
+    if let Some(port) = macports(paths, env, probe).await {
+        let command = port.map(|name| format!("sudo port upgrade {name}"));
+        return install(manual(command), Source::Unasked);
+    }
+    if let Some((cask, name, keg_prefix)) = keg(&real) {
+        if cask || name != "fx-agent" {
+            return None;
+        }
+        let brew = brew_of(keg_prefix, env, probe).await?;
+        return homebrew(None, brew, name, false, env);
+    }
+    let update = update(&resolved, &["upgrade"], &format!("fx:{real}"), env.clone());
+    install(Action::Run(update), channel())
+}
+
+/// `brew upgrade` of the keg that holds the program.
+fn homebrew(
+    package: Option<&'static str>,
+    brew: PathBuf,
+    name: &str,
+    cask: bool,
+    env: &Env,
+) -> Option<Install> {
+    let args: &[&str] = if cask {
+        &["upgrade", "--cask", name]
+    } else {
+        &["upgrade", name]
+    };
+    let mut update = update(brew.to_str()?, args, HOMEBREW_LOCK, env.clone());
+    update.command = format!("brew {}", args.join(" "));
+    Some(Install {
+        package,
+        action: Action::Run(update),
+        source: Source::Brew {
+            brew,
+            name: name.to_owned(),
+            cask,
+        },
+        env: env.clone(),
+    })
+}
+
+/// The installation of `program`, when talia can say something about it.
+pub(crate) async fn resolve(program: &Program, probe: Probe<'_>) -> Option<Install> {
+    if program.driver == FX {
+        return fx(program, probe).await;
+    }
+    let package = package(&program.driver, program.version.as_deref())?;
+    let env = &program.env;
+    let (resolved, real) = located(program)?;
     let paths = [lower(&resolved), lower(&real)];
     let any = |test: &dyn Fn(&str) -> bool| paths.iter().any(|path| test(path));
     // Read-only, or owned by a manager that is not ported.
@@ -301,8 +493,8 @@ pub(crate) async fn resolve(program: &Program, probe: Probe<'_>) -> Option<Insta
     }
     let found = |update: Update, source: Source| {
         Some(Install {
-            package,
-            update,
+            package: Some(package),
+            action: Action::Run(update),
             source,
             env: env.clone(),
         })
@@ -345,8 +537,8 @@ pub(crate) async fn resolve(program: &Program, probe: Probe<'_>) -> Option<Insta
         };
         let update = update("bun", &["i", "-g", &latest], "bun-global", env.clone());
         return Some(Install {
-            package,
-            update,
+            package: Some(package),
+            action: Action::Run(update),
             source,
             env,
         });
@@ -401,21 +593,7 @@ pub(crate) async fn resolve(program: &Program, probe: Probe<'_>) -> Option<Insta
     }
     let (cask, name, keg_prefix) = keg(&real)?;
     let brew = brew_of(keg_prefix, env, probe).await?;
-    let args: &[&str] = if cask {
-        &["upgrade", "--cask", name]
-    } else {
-        &["upgrade", name]
-    };
-    let mut update = update(brew.to_str()?, args, HOMEBREW_LOCK, env.clone());
-    update.command = format!("brew {}", args.join(" "));
-    found(
-        update,
-        Source::Brew {
-            brew,
-            name: name.to_owned(),
-            cask,
-        },
-    )
+    homebrew(Some(package), brew, name, cask, env)
 }
 
 /// The release channel Claude's settings ask `claude update` for. It reads the

@@ -229,11 +229,13 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 fn installer_key(install: &Install) -> String {
     match &install.source {
-        Source::Releases { url } | Source::CodexChannel { url } => url.clone(),
+        Source::Releases { url } | Source::CodexChannel { url } | Source::Fx { url } => url.clone(),
         _ => {
-            let update = &install.update;
-            let mut key = vec![update.lock_key.as_str(), update.executable.as_str()];
-            key.extend(update.args.iter().map(String::as_str));
+            let update = install.update();
+            let mut key = vec![];
+            key.extend(update.map(|update| update.lock_key.as_str()));
+            key.extend(update.map(|update| update.executable.as_str()));
+            key.extend(update.into_iter().flat_map(|u| &u.args).map(String::as_str));
             key.join("\0")
         }
     }
@@ -282,9 +284,15 @@ impl Latest {
     }
 
     async fn installer(&self, install: &Install) -> Option<String> {
-        let (env, package) = (&install.env, install.package);
+        let (env, package) = (&install.env, install.package.unwrap_or_default());
         match &install.source {
-            Source::Registry => None,
+            Source::Registry | Source::Unasked => None,
+            Source::Fx { url } => {
+                let said = self.text(url).await?;
+                let said = said.trim();
+                let said = said.strip_prefix('v').unwrap_or(said);
+                three_numbers(said).then(|| said.to_owned())
+            }
             Source::NpmGlobal { npm, prefix } => npm_global(npm, prefix, package, env).await,
             Source::Pnpm { pnpm } => pnpm_global(pnpm, package, env).await,
             Source::Bun { bun } => bun_global(bun, package, env).await,
@@ -346,7 +354,7 @@ impl Latest {
                 return known.filter(|_| !fresh);
             }
         }
-        let package = install.package;
+        let package = install.package?;
         let found = match self.cached(package).filter(|_| !fresh) {
             Some(found) => found,
             None => {

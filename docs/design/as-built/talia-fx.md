@@ -20,8 +20,6 @@ fx (`fx acp`) on top of `talia-acp`. Upstream: `packages/provider-fx/src/server/
 
 ## Missing
 
-- Maintenance: no look for a newer version and no `fx upgrade`. talia does that
-  for no provider.
 - Text generation: upstream's fx has none either.
 
 ## What surprised
