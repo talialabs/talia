@@ -3222,6 +3222,80 @@ async function devices(walk) {
   assert.deepEqual(calls, [], "every device call is answered");
 }
 
+/** A device hub of one booted phone, which notes who opens a socket on it. */
+const DEVICE_HUB = `import { createHash } from "node:crypto";
+import { appendFileSync } from "node:fs";
+import { createServer } from "node:http";
+const port = Number(process.argv[process.argv.indexOf("--port") + 1]);
+const log = new URL("./sockets.log", import.meta.url);
+const phone = { id: "emulator-5554", name: "Pixel_9", version: "Android 16", platform: "android", booted: true, physical: false };
+const server = createServer((request, response) => {
+  const path = request.url.split("?")[0];
+  response.writeHead(path === "/readyz" || path === "/api/devices" ? 200 : 404, { "content-type": "application/json" });
+  response.end(JSON.stringify(path === "/api/devices" ? { simulators: [], emulators: [phone] } : {}));
+});
+server.on("upgrade", (request, socket) => {
+  appendFileSync(log, request.url + " " + request.headers.authorization + "\\n");
+  const accept = createHash("sha1")
+    .update(request.headers["sec-websocket-key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")
+    .digest("base64");
+  socket.on("error", () => {});
+  socket.write("HTTP/1.1 101 Switching Protocols\\r\\nUpgrade: websocket\\r\\nConnection: Upgrade\\r\\n" +
+    "Sec-WebSocket-Accept: " + accept + "\\r\\n\\r\\n");
+});
+server.listen(port, "127.0.0.1", () => console.log("  Local: http://localhost:" + port + "/?token=hub-token"));
+`;
+
+/**
+ * A phone on a server of its own, whose device tools are scripts and whose
+ * device hub is a few lines of JavaScript: the panel is set up, lists the phone
+ * and opens it, and the app's video socket reaches the hub through this server.
+ */
+async function phone(walk) {
+  const other = await walk.another("device host");
+  const { home, base, bin, project } = other.sandbox;
+  const file = (path, text) => {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, text, { mode: 0o755 });
+  };
+  const sdk = join(home, "Android", "Sdk");
+  file(join(sdk, "platform-tools", "adb"), "#!/bin/sh\n");
+  file(join(sdk, "emulator", "emulator"), '#!/bin/sh\n[ "$1" = -list-avds ] && echo Tablet\nexit 0\n');
+  file(join(bin, "ffmpeg"), "#!/bin/sh\necho ' V....D libx264'\n");
+  const install = join(base, "tools", "expo-device-hub", "0.26.1");
+  const entry = join(install, "node_modules", "expo-device-hub", "dist", "server", "cli.mjs");
+  file(entry, DEVICE_HUB);
+  writeFileSync(join(install, ".install-complete"), "0.26.1\n");
+
+  const page = await walk.open(undefined, other.origin);
+  const theirs = { ...walk, page, origin: other.origin, token: other.token, sandbox: other.sandbox };
+  theirs.shoot = (name) => walk.shoot(`devices-${name}`, page);
+  await signIn(theirs);
+  await addProject({ ...theirs, sandbox: { project } });
+  await send(page, "A thread for a phone");
+  await said(page, HELLO).waitFor();
+  await LOOKS[walk.look].openDevices(page);
+  const setup = page.getByRole("dialog", { name: "Set up devices" });
+  await setup.getByRole("switch", { name: "Enable device hub" }).click();
+  await setup.getByRole("button", { name: "Continue" }).click();
+  await setup.getByRole("button", { name: "Continue" }).click();
+  await setup.getByRole("button", { name: "Done" }).click();
+  await setup.waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "Start Tablet" }).waitFor();
+  await page.getByRole("button", { name: "Open Pixel_9" }).click();
+  const sockets = join(dirname(entry), "sockets.log");
+  const video = /^\/vendor\/serve-emu\/ws\?device=emulator-5554\S* Bearer hub-token$/m;
+  const until = Date.now() + 30_000;
+  while (!(existsSync(sockets) && video.test(readFileSync(sockets, "utf8")))) {
+    assert.ok(Date.now() < until, "the video socket did not reach the hub");
+    await delay(200);
+  }
+  await theirs.shoot("open");
+  const calls = walk.calls.lines().filter((line) => /device/i.test(line) && /^(FAILS|missing)/.test(line));
+  assert.deepEqual(calls, [], "every device call is answered");
+  await page.close();
+}
+
 /**
  * `needs`: the steps before it that it cannot work without. `real`: whether the
  * real agent takes it too, or only that one. `small`: the same for a window as
@@ -3253,6 +3327,7 @@ const STEPS = [
   { name: "worktrees that a rule cleans up", run: storageCleanup, needs: ["add a project"] },
   { name: "a terminal", run: terminal, needs: ["add a project"] },
   { name: "the panel for phones and simulators", run: devices, needs: ["add a project"] },
+  { name: "a phone opened in the panel", run: phone, needs: ["sign in"] },
   { name: "a review of the changes", run: review, needs: ["add a project"] },
   { name: "a commit from the git menu", run: commit, needs: ["add a project"] },
   { name: "a task handed to another thread", run: delegate, needs: ["add a project"] },
