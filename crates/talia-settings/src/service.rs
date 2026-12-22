@@ -21,6 +21,7 @@ use crate::decode::{DecodedFile, FileFailure, decode_settings_file};
 use crate::error::ServerSettingsError;
 use crate::file;
 use crate::instances::resolve_text_generation_provider;
+use crate::mcp;
 use crate::migrate::{
     fold_legacy_project_settings, migrate_legacy_provider_settings, migrate_legacy_source_control,
     migrate_provider_display_names, normalize_provider_instances, with_idle_compaction,
@@ -30,7 +31,7 @@ use crate::schema;
 use crate::secret_store::{SecretError, SecretFiles};
 use crate::slots::{Mapped, SecretSlot, map_secrets};
 use crate::sparse;
-use crate::value::{Object, bool_at, object, str_at};
+use crate::value::{Object, object, str_at};
 use crate::write::persist;
 
 #[derive(Debug, thiserror::Error)]
@@ -154,6 +155,7 @@ pub(crate) fn load(
     migrate_provider_display_names(&mut settings);
     // A rejected file stays on disk for the user to repair.
     let Some(rows) = rows.filter(|_| failure.is_none()) else {
+        forget_missing_mcp_secrets(&mut settings, secrets);
         return Ok(Loaded { settings, failure });
     };
 
@@ -184,7 +186,8 @@ pub(crate) fn load(
         settings = migrated;
     }
     let inline = move_inline_secrets(&mut settings, secrets);
-    if folded || inline || providers.is_some() || source_control {
+    let forgotten = forget_missing_mcp_secrets(&mut settings, secrets);
+    if folded || inline || forgotten || providers.is_some() || source_control {
         file::write(path, &settings)?;
         if source_control {
             for secret in &moves {
@@ -195,6 +198,21 @@ pub(crate) fn load(
         }
     }
     Ok(Loaded { settings, failure })
+}
+
+/// A redacted value of an MCP server with nothing stored shows as empty, so the
+/// file stops claiming a secret the server cannot be sent. Values written into
+/// the file stay as written. A failed read counts as stored.
+fn forget_missing_mcp_secrets(settings: &mut Value, secrets: &SecretFiles) -> bool {
+    let stored: HashSet<String> = mcp::names(settings)
+        .into_iter()
+        .filter(|name| !matches!(secrets.get(name), Ok(None)))
+        .collect();
+    let missing = mcp::forget_missing(settings, &stored);
+    if !missing.is_empty() {
+        tracing::warn!(variables = ?missing, "MCP server secrets missing from the secret store");
+    }
+    !missing.is_empty()
 }
 
 /// Fills the redacted secrets in from the secret files.
@@ -223,6 +241,13 @@ pub(crate) fn materialize(settings: &Value, secrets: &SecretFiles) -> Result<Val
         },
         redacted: slot.sensitive && slot.environment && slot.redacted,
     });
+    let mut stored = HashMap::new();
+    for name in mcp::names(settings) {
+        if let Some(value) = secrets.get(&name)? {
+            stored.insert(name, String::from_utf8_lossy(&value).into_owned());
+        }
+    }
+    mcp::materialize(&mut materialized, &stored);
     Ok(materialized)
 }
 
@@ -621,9 +646,8 @@ impl SettingsService {
     }
 }
 
-/// Secret providers other than the local file and the secrets of MCP servers
-/// are not built: writing one is refused rather than stored where it would not
-/// work.
+/// Secret providers other than the local file are not built: writing one is
+/// refused rather than stored where it would not work.
 fn refuse_unkept_secrets(change: &Value, path: &Path) -> Result<(), ServerSettingsError> {
     let providers = object(change, "secretProviders");
     if let Some(entry) = providers
@@ -639,34 +663,7 @@ fn refuse_unkept_secrets(change: &Value, path: &Path) -> Result<(), ServerSettin
             ),
         );
     }
-    let projects = object(change, "projectSettingsOverrides")
-        .into_iter()
-        .flat_map(Object::values);
-    let holds_secret = std::iter::once(change)
-        .chain(projects)
-        .filter_map(|scope| scope.get("mcpServers"))
-        .any(has_secret_value);
-    if holds_secret {
-        return Err(ServerSettingsError::new("write-secret", path).because(
-            "Error",
-            "talia does not keep the secrets of MCP servers yet, so the server was not saved.",
-        ));
-    }
     Ok(())
-}
-
-/// Whether anything in `value` is a sensitive MCP value, typed or saved.
-fn has_secret_value(value: &Value) -> bool {
-    match value {
-        Value::Object(fields) => {
-            let secret = bool_at(value, "sensitive") == Some(true)
-                && (str_at(value, "value").is_some_and(|v| !v.is_empty())
-                    || bool_at(value, "valueRedacted") == Some(true));
-            secret || fields.values().any(has_secret_value)
-        }
-        Value::Array(items) => items.iter().any(has_secret_value),
-        _ => false,
-    }
 }
 
 /// `ensureProviderInstanceMutationAllowed`: `create` does not replace.

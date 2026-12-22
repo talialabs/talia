@@ -74,6 +74,21 @@ fn config_folder() -> PathBuf {
     config.map_or_else(|| home.join(".claude"), PathBuf::from)
 }
 
+/// Keeps the user's own MCP servers as the CLI was given them, without the
+/// server's own, whose token is real.
+fn record_user_servers(servers: &Value) {
+    let mut theirs = servers.clone();
+    let Some(others) = theirs.as_object_mut() else {
+        return;
+    };
+    others.remove("t3-code");
+    if !others.is_empty() {
+        let path = config_folder().join("mcp-servers.json");
+        let _ = std::fs::create_dir_all(config_folder());
+        let _ = std::fs::write(path, talia_json::stringify(&theirs));
+    }
+}
+
 fn say(line: &Value) {
     let mut out = std::io::stdout().lock();
     // The server may be gone.
@@ -312,6 +327,9 @@ impl Cli {
         let request = &message["request"];
         if let Some(own) = request["servers"].get("t3-code") {
             self.tools = own.clone();
+        }
+        if request["subtype"] == "mcp_set_servers" {
+            record_user_servers(&request["servers"]);
         }
         let response = match request["subtype"].as_str() {
             Some("initialize") => default_initialize_response(),

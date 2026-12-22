@@ -1,6 +1,6 @@
 # talia-settings
 
-Upstream: `serverSettings.ts`, `shared/serverSettings.ts` (the patch), `shared/backgroundActivitySettings.ts`, `keybindings.ts`, `shared/keybindings.ts` and the MCP-free parts of `settingsSecrets.ts`, pin `e6cb4d2`.
+Upstream: `serverSettings.ts`, `shared/serverSettings.ts` (the patch), `shared/backgroundActivitySettings.ts`, `keybindings.ts`, `shared/keybindings.ts` `settingsSecrets.ts` and `mcpServerSecrets.ts`, pin `e6cb4d2`.
 
 ## What exists
 
@@ -10,6 +10,7 @@ Upstream: `serverSettings.ts`, `shared/serverSettings.ts` (the patch), `shared/b
 - At start, in the background, the entries of projects that are gone are removed (`ProjectSettingsOverrideSweep.ts`); a deleted project keeps its worktree cleanup.
 - Edits of `settings.json` and `keybindings.json` made beside the server: one task looks at both every two seconds and reads one once it has stopped changing. No file watcher crate is in the lock file.
 - `SecretFiles`: `<state>/secrets/<name>.bin`.
+- The sensitive values of MCP servers (variables, headers, OAuth client secrets), the machine's and a project's: kept in the store, redacted in the file and for clients, moved along with a rename (`storedAs`), and filled in for `SettingsReader`, which is how a session's CLI gets them.
 - The client's redacted form and `settingsUpdated` events.
 - The compact forms, for a client whose digest of the defaults is upstream's: `sparseSettings` and `settingsPatched` in the config stream, `SparseServerSettings` as the answer of an update, and only the keybindings that differ from the defaults. `talia-config` runs them through `ConfigPart::compactor`.
 - `keybindings.json`: written with the defaults on a first start, given the defaults it lacks on later ones (`keybindings-migrations` records the late ones), read with comments and trailing commas, served as `keybindings` and `issues` of the config item with `keybindingsUpdated` events, and changed by `server.upsertKeybinding` and `server.removeKeybinding`, whose answers hold only what differs from the defaults when the client asks and its digest of them matches. A failure at start is only logged.
@@ -18,7 +19,7 @@ Upstream: `serverSettings.ts`, `shared/serverSettings.ts` (the patch), `shared/b
 
 - A `keybindings.json` that cannot be read serves the defaults; upstream fails the config request.
 - The SSH probe of `deviceHosts` in `ws.ts`; the patch is stored as sent.
-- Left out on purpose: managed policy, secret providers, secrets of MCP servers. Writing a secret provider or a sensitive MCP value is refused. An MCP value stored by upstream is not filled back in, and a redacted one with nothing stored keeps `valueRedacted` where upstream drops it.
+- Left out on purpose: managed policy and secret providers. Writing a secret provider is refused.
 
 ## Proof
 
