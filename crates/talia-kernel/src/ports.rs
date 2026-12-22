@@ -968,7 +968,7 @@ pub trait SettlementPullRequests: Send + Sync {
         cwd: &str,
         branch: &str,
         lookup: BranchLookup,
-    ) -> Result<Option<BranchPullRequest>, Cause>;
+    ) -> Result<Option<CheckoutPullRequest>, Cause>;
 
     /// Forgets what is cached of a checkout's status
     /// (`GitManager.invalidateStatus`).
@@ -1015,7 +1015,7 @@ pub struct PullRequestSummary {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct BranchPullRequest {
+pub struct CheckoutPullRequest {
     pub state: PullRequestOutcome,
     pub number: u64,
     pub url: String,

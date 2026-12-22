@@ -9,10 +9,10 @@ use futures_util::stream::{self, BoxStream};
 use serde_json::{Value, json};
 use talia_kernel::testing::FakeReads;
 use talia_kernel::{
-    BranchLookup, BranchPullRequest, Cause, DispatchError, DispatchOptions, Dispatched, Dispatcher,
-    KeyedLocks, ProjectFolders, PullRequestMerge, PullRequestOutcome, PullRequestReference,
-    PullRequestSummary, ReadError, Reads, RecordFilter, SettingsReader, SettlementPullRequests,
-    StoredEffect, TerminalActivity, ThreadGuard, cause,
+    BranchLookup, Cause, CheckoutPullRequest, DispatchError, DispatchOptions, Dispatched,
+    Dispatcher, KeyedLocks, ProjectFolders, PullRequestMerge, PullRequestOutcome,
+    PullRequestReference, PullRequestSummary, ReadError, Reads, RecordFilter, SettingsReader,
+    SettlementPullRequests, StoredEffect, TerminalActivity, ThreadGuard, cause,
 };
 use talia_model::*;
 use talia_store::rusqlite::params_from_iter;
@@ -277,7 +277,7 @@ impl SettlementPullRequests for Pulls {
         cwd: &str,
         branch: &str,
         options: BranchLookup,
-    ) -> Result<Option<BranchPullRequest>, Cause> {
+    ) -> Result<Option<CheckoutPullRequest>, Cause> {
         lock(&self.asked).push(lookup(json!({
             "kind": "branch",
             "cwd": cwd,
@@ -297,7 +297,7 @@ impl SettlementPullRequests for Pulls {
         if answer == "fail" {
             return Err(cause("made up failure"));
         }
-        Ok(answer.is_object().then(|| BranchPullRequest {
+        Ok(answer.is_object().then(|| CheckoutPullRequest {
             state: outcome(&answer["state"]),
             number: answer["number"].as_u64().unwrap_or_default(),
             url: text(&answer["url"]).unwrap_or_default(),

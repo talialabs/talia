@@ -13,7 +13,7 @@ use talia_contracts::{
     OrchestrationV2CommandThreadAutoSettle, PullRequestState, ThreadLinkedPullRequest,
 };
 use talia_kernel::{
-    BranchLookup, BranchPullRequest, Cause, DispatchOptions, Dispatcher, Env, ProjectFolders,
+    BranchLookup, Cause, CheckoutPullRequest, DispatchOptions, Dispatcher, Env, ProjectFolders,
     PullRequestMerge, PullRequestOutcome, PullRequestReference, SettingsReader,
     SettlementPullRequests, TerminalActivity, ThreadShells, cause,
 };
@@ -103,7 +103,7 @@ fn outcome_of(state: PullRequestOutcome) -> PullRequestState {
     }
 }
 
-fn from_branch(found: BranchPullRequest) -> Outcome {
+fn from_branch(found: CheckoutPullRequest) -> Outcome {
     Outcome {
         state: outcome_of(found.state),
         closed_at: found.closed_at,
@@ -120,7 +120,7 @@ fn reference(candidate: &Candidate) -> Option<&ThreadLinkedPullRequest> {
 }
 
 /// The key under which a link to this pull request would be stored.
-fn branch_key(found: &BranchPullRequest) -> Option<String> {
+fn branch_key(found: &CheckoutPullRequest) -> Option<String> {
     if let Some((host, repository)) = found
         .repository_key
         .as_deref()
@@ -554,7 +554,7 @@ impl Lookup<'_> {
     }
 
     /// Another thread's pull request does not finish this one.
-    fn owned_elsewhere(&self, found: Option<&BranchPullRequest>) -> bool {
+    fn owned_elsewhere(&self, found: Option<&CheckoutPullRequest>) -> bool {
         found
             .filter(|found| found.state != PullRequestOutcome::Open)
             .and_then(branch_key)
@@ -571,7 +571,7 @@ impl Lookup<'_> {
         })
     }
 
-    fn answer(&self, found: Option<BranchPullRequest>) -> Found {
+    fn answer(&self, found: Option<CheckoutPullRequest>) -> Found {
         if self.owned_elsewhere(found.as_ref()) {
             return Found::Unknown;
         }
