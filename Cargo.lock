@@ -3264,6 +3264,7 @@ dependencies = [
  "talia-terminal",
  "talia-thread-stream",
  "talia-turn-start",
+ "talia-usage",
  "talia-vcs",
  "talia-web",
  "tempfile",
@@ -3527,6 +3528,36 @@ dependencies = [
  "tracing",
  "unicode-segmentation",
  "url",
+]
+
+[[package]]
+name = "talia-usage"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "base64",
+ "http-body-util",
+ "hyper",
+ "hyper-rustls",
+ "hyper-util",
+ "indexmap",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2",
+ "talia-app",
+ "talia-claude",
+ "talia-contracts",
+ "talia-contracts-rpc",
+ "talia-json",
+ "talia-kernel",
+ "talia-prims",
+ "talia-rules",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "zstd",
 ]
 
 [[package]]
