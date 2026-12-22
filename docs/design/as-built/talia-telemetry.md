@@ -63,10 +63,10 @@ address it was saved for, and no redirect is followed.
 - `server.getTraceDiagnostics` is still `talia-host`'s placeholder: no trace file
   is written. It needs an observer of socket calls in `talia-app`, a rotated
   `server.trace.ndjson` and upstream's `diagnostics/TraceDiagnostics.ts`.
-- `homeWidgets.*` and `agentFeedback.answerRequest` are not built.
+- `agentFeedback.answerRequest` is not built (`homeWidgets.*` is in talia-widgets).
   `server.checkSecretSource` is left out: its capability is not announced, so the
   app hides the button.
-- No walk step presses the buttons behind the last three calls above.
+- No walk step presses the buttons behind the last two calls above.
 
 ## Surprises
 

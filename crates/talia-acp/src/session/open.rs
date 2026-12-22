@@ -154,8 +154,9 @@ pub(super) async fn open(
 fn negotiate(can: &mut ProviderCapabilities, runtime: &Runtime, flavor: &dyn Flavor) {
     let initialized = runtime.initialized();
     let loads = initialized["agentCapabilities"]["loadSession"] == true;
-    can.sessions.supports_model_switch_in_session =
-        model_option(&runtime.config_options()).is_some() || runtime.models().is_some();
+    can.sessions.supports_model_switch_in_session = flavor.model_option_arrives_late()
+        || model_option(&runtime.config_options()).is_some()
+        || runtime.models().is_some();
     can.threads.can_read_thread_snapshot = loads;
     can.threads.can_fork_thread = runtime.session_can("fork");
     can.threads.can_fork_from_turn = false;
@@ -346,6 +347,9 @@ impl Shared {
             let (Some(id), Some(value)) = (option["id"].as_str(), option.get("value")) else {
                 continue;
             };
+            if flavor.owns_option(id) {
+                continue;
+            }
             let value = &offered_value(value);
             let live = runtime.config_options();
             let live = live.iter().find(|live| live["id"] == id);
@@ -372,6 +376,18 @@ impl Shared {
                     tracing::warn!(id, %error, "an ACP agent rejected an option");
                 }
                 set => set?,
+            }
+        }
+        for (id, value) in flavor.session_config(policy) {
+            let live = runtime.config_options();
+            let fits = live.iter().any(|option| {
+                option["id"] == id
+                    && option["type"] == "select"
+                    && option["currentValue"] != value
+                    && crate::runtime::offers(option, value)
+            });
+            if fits {
+                runtime.set_config_option(id, &json!(value)).await?;
             }
         }
         if let Some(mode) = flavor.mode_for_policy(policy, &runtime.modes()) {

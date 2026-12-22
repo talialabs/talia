@@ -1,0 +1,113 @@
+{
+ "answers": [
+  {
+   "ok": {
+    "id": "home-widget:01010101-0101-4101-8101-010101010101",
+    "title": "PRs",
+    "elements": [
+     {
+      "type": "text",
+      "text": "3",
+      "style": "metric"
+     }
+    ],
+    "threadId": "thread-1",
+    "createdAt": "2026-01-02T03:04:05.006Z",
+    "updatedAt": "2026-01-02T03:04:05.006Z"
+   }
+  },
+  {
+   "ok": {
+    "widgets": [
+     {
+      "id": "home-widget:01010101-0101-4101-8101-010101010101",
+      "title": "PRs",
+      "elements": [
+       {
+        "type": "text",
+        "text": "3",
+        "style": "metric"
+       }
+      ],
+      "threadId": "thread-1",
+      "createdAt": "2026-01-02T03:04:05.006Z",
+      "updatedAt": "2026-01-02T03:04:05.006Z"
+     }
+    ]
+   }
+  },
+  {
+   "ok": {
+    "id": "home-widget:01010101-0101-4101-8101-010101010101",
+    "title": "Open PRs",
+    "elements": [
+     {
+      "type": "gauge",
+      "label": "Passing",
+      "value": 0.5,
+      "valueText": "1 of 2"
+     }
+    ],
+    "threadId": "thread-1",
+    "createdAt": "2026-01-02T03:04:05.006Z",
+    "updatedAt": "2026-01-02T03:04:06.006Z"
+   }
+  },
+  {
+   "ok": {
+    "widgets": [
+     {
+      "id": "home-widget:01010101-0101-4101-8101-010101010101",
+      "title": "Open PRs",
+      "elements": [
+       {
+        "type": "gauge",
+        "label": "Passing",
+        "value": 0.5,
+        "valueText": "1 of 2"
+       }
+      ],
+      "threadId": "thread-1",
+      "createdAt": "2026-01-02T03:04:05.006Z",
+      "updatedAt": "2026-01-02T03:04:06.006Z"
+     }
+    ]
+   }
+  },
+  {
+   "ok": {
+    "id": "home-widget:01010101-0101-4101-8101-010101010101"
+   }
+  },
+  {
+   "ok": {
+    "widgets": []
+   }
+  },
+  {
+   "error": {
+    "_tag": "HomeWidgetError",
+    "message": "No Home Screen widget has id home-widget:01010101-0101-4101-8101-010101010101.",
+    "widgetId": "home-widget:01010101-0101-4101-8101-010101010101"
+   }
+  },
+  {
+   "error": {
+    "_tag": "HomeWidgetError",
+    "message": "No Home Screen widget has id home-widget:01010101-0101-4101-8101-010101010101. Call t3_widget_list.",
+    "widgetId": "home-widget:01010101-0101-4101-8101-010101010101"
+   }
+  },
+  {
+   "ok": {
+    "applied": 0
+   }
+  },
+  {
+   "ok": {
+    "applied": 0
+   }
+  }
+ ],
+ "rows": []
+}

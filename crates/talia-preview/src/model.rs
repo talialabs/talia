@@ -93,7 +93,37 @@ const PRESETS: [&str; 25] = [
     "galaxy-s24",
 ];
 
+/// The presets one can ask for, as they are drawn upright
+/// (`PREVIEW_VIEWPORT_PRESETS`).
+const PRESET_SIZES: [(&str, u32, u32); 17] = [
+    ("iphone-se", 375, 667),
+    ("iphone-xr", 414, 896),
+    ("iphone-12-pro", 390, 844),
+    ("iphone-14-pro-max", 430, 932),
+    ("pixel-7", 412, 915),
+    ("samsung-galaxy-s8-plus", 360, 740),
+    ("samsung-galaxy-s20-ultra", 412, 915),
+    ("ipad-mini", 768, 1024),
+    ("ipad-air", 820, 1180),
+    ("ipad-pro", 1024, 1366),
+    ("surface-pro-7", 912, 1368),
+    ("surface-duo", 540, 720),
+    ("galaxy-z-fold-5", 344, 882),
+    ("asus-zenbook-fold", 853, 1280),
+    ("samsung-galaxy-a51-71", 412, 914),
+    ("nest-hub", 1024, 600),
+    ("nest-hub-max", 1280, 800),
+];
+
 impl Viewport {
+    #[must_use]
+    pub fn preset_size(preset: &str) -> Option<(u32, u32)> {
+        PRESET_SIZES
+            .iter()
+            .find(|(id, _, _)| *id == preset)
+            .map(|(_, width, height)| (*width, *height))
+    }
+
     /// The sides a fixed viewport has, or `None` when it fills the panel.
     #[must_use]
     pub fn size(&self) -> Option<(u32, u32)> {

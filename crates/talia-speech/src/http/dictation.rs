@@ -15,8 +15,12 @@ use talia_prims::js;
 
 use super::{Answered, Call, Refusal, Speech, ok, require, route};
 use crate::catalog::{self, Model};
+use crate::post_process::{self, Failure, Request};
 use crate::status;
 use crate::upload;
+
+/// Room for the two texts of a clean-up, however they are escaped.
+const CLEANUP_LIMIT: usize = 2 << 20;
 
 impl Speech {
     fn status(&self) -> Answered {
@@ -206,6 +210,22 @@ async fn transcribe(speech: Arc<Speech>, call: Call) -> Answered {
     }))
 }
 
+/// A dictation for a model to clean up.
+async fn post_process(speech: Arc<Speech>, call: Call) -> Answered {
+    let session = speech.session(&call.parts).await?;
+    let body = call.bytes(CLEANUP_LIMIT).await;
+    let request = body.and_then(|body| talia_json::from_slice::<Request>(&body).ok());
+    let request = request.filter(Request::valid).ok_or(Refusal::Undecodable)?;
+    require(&session, Scope::OrchestrationOperate)?;
+    let cleanup = speech.cleanup.get().map(|cleanup| &**cleanup);
+    let cleaned = post_process::clean(cleanup, request).await;
+    let text = cleaned.map_err(|failure| match failure {
+        Failure::Model(detail) => Refusal::Generation(detail),
+        Failure::Here(error) => Refusal::Internal(error),
+    })?;
+    ok(&json!({ "text": text }))
+}
+
 pub(super) fn register(app: &mut Registry, speech: &Arc<Speech>) {
     let get = MethodFilter::GET;
     let post = MethodFilter::POST;
@@ -229,4 +249,5 @@ pub(super) fn register(app: &mut Registry, speech: &Arc<Speech>) {
         route(speech, post, unload_timeout),
     );
     write("/api/voice/transcribe", route(speech, post, transcribe));
+    write("/api/voice/post-process", route(speech, post, post_process));
 }

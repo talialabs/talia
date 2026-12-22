@@ -249,6 +249,13 @@ impl SessionRuntime for Exposed {
     ) -> Result<Result<Vec<String>, UnmatchedTasks>, AdapterError> {
         self.runtime().await_background_tasks(input).await
     }
+    async fn upload_feedback(
+        &self,
+        thread: &ProviderThread,
+        reason: Option<String>,
+    ) -> Option<Result<String, AdapterError>> {
+        self.runtime().upload_feedback(thread, reason).await
+    }
     async fn native_turn_kept(
         &self,
         thread: &ProviderThread,

@@ -14,11 +14,17 @@ use talia_kernel::{
     CommandHandler, Decide, DispatchError, EventSink, ProjectFolders, ReadError, cause,
 };
 use talia_model::{
-    ClientCommand, Command, EventBody, EventDraft, PullRequestLink, Thread, ThreadId, Timestamp,
+    ClientCommand, Command, EventBody, EventDraft, InternalCommand, PullRequestLink, Thread,
+    ThreadId, Timestamp,
 };
 
-/// The commands this handler decides. Watching is another one.
-pub(crate) const TYPES: [&str; 4] = [
+use crate::watch::commands::{self, synced};
+
+/// The commands this handler decides.
+pub(crate) const TYPES: [&str; 7] = [
+    "thread.pull-request.watch",
+    "thread.pull-request-watch.sync",
+    "thread.pull-request-watch.checks-reopen",
     "thread.pull-request.link",
     "thread.pull-request.unlink",
     "thread.pull-request-link.sync",
@@ -41,8 +47,10 @@ impl PullRequestCommands {
 #[async_trait]
 impl CommandHandler for PullRequestCommands {
     async fn decide(&self, cx: &mut Decide<'_>, command: &Command) -> Result<(), DispatchError> {
-        let Command::Client(client) = command else {
-            return Err(unbuilt(cx, command));
+        let client = match command {
+            Command::Client(client) => client,
+            Command::Internal(internal) => return self.internal(cx, command, internal).await,
+            Command::InterruptEvenIfSettled(_) => return Err(unbuilt(cx, command)),
         };
         let thread_id = command.thread_id().clone();
         let thread = load_thread(cx, &thread_id).await?;
@@ -81,6 +89,9 @@ impl CommandHandler for PullRequestCommands {
                     }
                 }
             }
+            ClientCommand::ThreadPullRequestWatch(wanted) => {
+                commands::decide_watch(cx, command, wanted, &thread).await?;
+            }
             ClientCommand::ThreadPullRequestSync(found) => {
                 self.may_sync(cx, command, found, &thread).await?;
                 let updated = sync_branch(thread, found, now);
@@ -93,6 +104,38 @@ impl CommandHandler for PullRequestCommands {
 }
 
 impl PullRequestCommands {
+    /// The commands only the server issues: what it read of watches.
+    async fn internal(
+        &self,
+        cx: &mut Decide<'_>,
+        command: &Command,
+        internal: &InternalCommand,
+    ) -> Result<(), DispatchError> {
+        let thread = load_thread(cx, command.thread_id()).await?;
+        if thread.deleted_at.is_some() {
+            let why = format!("Thread {} is deleted.", thread.id);
+            return Err(refuse(cx, command, why));
+        }
+        match internal {
+            InternalCommand::ThreadPullRequestWatchSync {
+                reading,
+                others,
+                wake,
+                ..
+            } => {
+                commands::decide_sync(cx, command, reading, others, wake.as_deref(), &thread).await
+            }
+            InternalCommand::ThreadPullRequestWatchChecksReopen { after_push, .. } => {
+                let now = cx.now();
+                if let Some(next) = commands::reopen(&thread, *after_push, now) {
+                    synced(cx, next, now);
+                }
+                Ok(())
+            }
+            _ => Err(unbuilt(cx, command)),
+        }
+    }
+
     /// What was looked up outside the decision is written only if nothing it
     /// was looked up from has changed since.
     async fn may_sync(
@@ -144,13 +187,6 @@ impl PullRequestCommands {
         let why = format!("Thread {id} changed before pull request discovery.");
         Err(refuse(cx, command, why))
     }
-}
-
-fn synced(cx: &mut Decide<'_>, thread: Thread, now: Timestamp) {
-    let id = thread.id.clone();
-    let instance = thread.provider_instance_id.clone();
-    let body = EventBody::ThreadPullRequestSynced(Box::new(thread));
-    cx.emit(EventDraft::new(id, now, body).instance(instance));
 }
 
 /// The thread with the link added, or `None` when it stays as it is.
@@ -315,7 +351,7 @@ fn legacy_link(
 }
 
 /// A link the host has said nothing about yet.
-fn fresh(
+pub(crate) fn fresh(
     key: &PullRequestKey,
     url: TrimmedNonEmptyString,
     source: Source,
@@ -380,7 +416,7 @@ fn fold_duplicates(
 }
 
 /// A watch that ends is remembered (`withPullRequestWatch` with none).
-fn end_watch(link: &mut PullRequestLink) {
+pub(crate) fn end_watch(link: &mut PullRequestLink) {
     let ended = link.ended_watch.take();
     link.ended_watch = match link.watch.take() {
         Some(Some(watch)) => Some(Some(watch)),
@@ -388,7 +424,7 @@ fn end_watch(link: &mut PullRequestLink) {
     };
 }
 
-fn key_of(link: &PullRequestLink) -> PullRequestKey {
+pub(crate) fn key_of(link: &PullRequestLink) -> PullRequestKey {
     pull_request_key(&link.host, &link.repository, link.number, Some(&link.url))
 }
 

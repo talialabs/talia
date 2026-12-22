@@ -56,7 +56,7 @@ impl Credential {
         &self.token
     }
 
-    fn new(host: &str, token: String, source: Source, account: Option<String>) -> Self {
+    pub(super) fn new(host: &str, token: String, source: Source, account: Option<String>) -> Self {
         let digest = Sha256::digest(token.as_bytes());
         let hex: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
         Self {
@@ -220,6 +220,23 @@ impl Credentials {
     fn choice(&self, host: &str) -> Value {
         let (settings, _) = self.settings.github();
         settings["hosts"][host].clone()
+    }
+
+    pub(super) fn settings(&self) -> &dyn HostSettings {
+        self.settings.as_ref()
+    }
+
+    /// Whether an owner or repository rule of Settings picks the login for
+    /// `repository`, which then outranks the app's sign-in.
+    pub(super) async fn ruled(&self, host: &str, repository: Option<&str>) -> bool {
+        let mut rules = self.choice(&normalize_host(host));
+        if let Some(rules) = rules.as_object_mut() {
+            rules.remove("account");
+        }
+        if host_accounts_for(&rules, repository).is_empty() {
+            return false;
+        }
+        matches!(self.get(host, repository).await, Ok((_, true)))
     }
 
     /// The token saved in Settings for `host`, which outranks every other
