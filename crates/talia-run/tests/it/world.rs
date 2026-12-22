@@ -45,6 +45,8 @@ struct State {
     /// Of the items, by thread and id.
     places: HashMap<(String, String), u64>,
     log: Vec<Value>,
+    /// The instances whose usage limits were asked to be read again.
+    usage_reads: Vec<String>,
     calls: HashMap<&'static str, usize>,
     fail_writes: usize,
     events: Option<AdapterEvents>,
@@ -127,6 +129,10 @@ impl World {
 
     pub fn log(&self, entry: Value) {
         self.state().log.push(entry);
+    }
+
+    pub fn usage_reads(&self) -> Vec<String> {
+        self.state().usage_reads.clone()
     }
 
     pub fn take_log(&self) -> Vec<Value> {
@@ -565,6 +571,21 @@ impl CheckpointScopes for World {
 }
 
 #[async_trait]
+impl ProviderSnapshots for World {
+    fn current(&self) -> Vec<ProviderSnapshot> {
+        Vec::new()
+    }
+
+    async fn refresh(&self, _instance: &ProviderInstanceId) -> Vec<ProviderSnapshot> {
+        Vec::new()
+    }
+
+    async fn refresh_usage(&self, instance: &ProviderInstanceId) {
+        self.state().usage_reads.push(instance.to_string());
+    }
+}
+
+#[async_trait]
 impl Sessions for World {
     async fn open(&self, _: OpenSession) -> Result<Arc<dyn SessionRuntime>, SessionError> {
         panic!("the session is open")
@@ -807,6 +828,7 @@ impl Feature for Rest {
         app.provides::<dyn SettingsReader>(world());
         app.provides::<dyn CheckpointScopes>(world());
         app.provides::<dyn DelegateLaunches>(world());
+        app.provides::<dyn ProviderSnapshots>(world());
         app.provides(Arc::new(Env {
             clock: Arc::new(self.world.clock.clone()) as Arc<dyn Clock>,
             uuids: Arc::new(CountingUuids::default()),

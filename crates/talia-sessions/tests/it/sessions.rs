@@ -87,6 +87,25 @@ async fn two_threads_use_one_process() {
     assert_eq!(world.agent(0).closes(), 1);
 }
 
+/// `backgroundCompactionEnabled` reaches the session, as upstream's session
+/// manager hands it to the adapter: off unless the person switched it on.
+#[tokio::test]
+async fn codex_is_told_to_compact_in_the_background_when_the_setting_is_on() {
+    for (settings, expected) in [
+        (None, false),
+        (Some(json!({})), false),
+        (Some(json!({"backgroundCompactionEnabled": true})), true),
+    ] {
+        let world = match settings {
+            Some(settings) => World::with_settings(settings),
+            None => World::new(),
+        };
+        world.open("thread:1", S).await;
+        let opened = world.adapter.opened.lock().unwrap();
+        assert_eq!(opened[0].background_compaction, expected);
+    }
+}
+
 #[tokio::test]
 async fn a_held_turn_keeps_the_session() {
     let world = World::new();
@@ -1012,6 +1031,54 @@ async fn an_instance_whose_turn_runs_keeps_its_process() {
     let session = world.open("thread:1", S).await;
     session.start_turn(turn("thread:1", P1, 1)).await.unwrap();
     world.manager.release_idle(&[id("codex")]).await;
+    assert!(world.is_live(S).await);
+    assert_eq!(world.agent(0).closes(), 0);
+}
+
+/// A dev server or a command left running would end with the process.
+#[tokio::test]
+async fn an_idle_session_with_a_background_command_survives_an_update() {
+    let world = World::new();
+    world.behave(|behaviour| behaviour.process_works = true);
+    world.open("thread:1", S).await;
+    let instances = [id("codex")];
+    let _held = world.manager.hold_instances(&instances);
+    assert!(world.manager.at_work(&instances).await);
+    world.manager.release_idle(&instances).await;
+    assert!(world.is_live(S).await);
+    assert_eq!(world.agent(0).closes(), 0);
+
+    world.behave(|behaviour| behaviour.process_works = false);
+    assert!(!world.manager.at_work(&instances).await);
+    world.manager.release_idle(&instances).await;
+    assert!(!world.is_live(S).await);
+}
+
+#[tokio::test]
+async fn an_idle_session_whose_agent_has_a_server_survives_an_update() {
+    let world = World::new();
+    world.behave(|behaviour| behaviour.servers = vec![id("thread:1")]);
+    world.open("thread:1", S).await;
+    let instances = [id("codex")];
+    assert!(world.manager.at_work(&instances).await);
+    world.manager.release_idle(&instances).await;
+    assert!(world.is_live(S).await);
+}
+
+/// Claude, like the others but Codex, keeps the program it loaded, so that an
+/// update need not end it, nor wait for what it left running.
+#[tokio::test]
+async fn an_update_leaves_the_sessions_of_other_drivers_alone() {
+    let world = World::new();
+    world.behave(|behaviour| {
+        behaviour.driver = Some("claudeAgent");
+        behaviour.process_works = true;
+    });
+    world.open("thread:1", S).await;
+    let instances = [id("codex")];
+    assert!(!world.manager.at_work(&instances).await);
+    world.behave(|behaviour| behaviour.process_works = false);
+    world.manager.release_idle(&instances).await;
     assert!(world.is_live(S).await);
     assert_eq!(world.agent(0).closes(), 0);
 }
