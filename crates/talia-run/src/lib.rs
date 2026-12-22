@@ -21,6 +21,7 @@ mod work;
 
 use std::sync::Arc;
 
+use talia_agent_scope::AgentScopes;
 use talia_app::{Feature, Registry};
 use talia_kernel::{
     CheckpointScopes, Dispatcher, Env, EventSink, Reads, RunExecutor, SessionEventStore, Sessions,
@@ -50,6 +51,7 @@ impl Feature for RunFeature {
             reads: app.needs::<dyn Reads>(),
             dispatcher: app.needs::<dyn Dispatcher>(),
             env: app.needs::<Env>(),
+            scopes: app.wants::<AgentScopes>(),
         });
         app.provides::<dyn SessionEventStore>(Arc::clone(&ingestor) as Arc<dyn SessionEventStore>);
         let services = Arc::new(Services {

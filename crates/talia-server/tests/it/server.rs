@@ -120,6 +120,26 @@ pub fn path() -> String {
     format!("{}/tests/no-agents:{real}", env!("CARGO_MANIFEST_DIR"))
 }
 
+/// [`command`] with agents in scopes of a systemd that is two scripts. `PATH`
+/// is their folder and nothing else, so that no test gets to the real one.
+#[cfg(target_os = "linux")]
+pub fn command_with_scopes(home: &Home) -> (Command, talia_agent_scope::scripted::Scripted) {
+    let folder = home.path().join("systemd");
+    std::fs::create_dir_all(&folder).expect("a folder");
+    let systemd = talia_agent_scope::scripted::Scripted::new(&folder).expect("the scripts");
+    let git = std::env::split_paths(&path())
+        .map(|folder| folder.join("git"))
+        .find(|git| git.is_file())
+        .expect("git");
+    std::os::unix::fs::symlink(git, systemd.bin().join("git")).expect("a link");
+    let mut command = command(home);
+    command
+        .env("PATH", systemd.bin())
+        .env("XDG_RUNTIME_DIR", home.path())
+        .env(talia_agent_scope::SWITCH, "1");
+    (command, systemd)
+}
+
 pub fn command(home: &Home) -> Command {
     command_on(home, "0")
 }

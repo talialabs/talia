@@ -255,6 +255,7 @@ async fn play(case: &Value) -> Result<(), String> {
         imported: None,
         suggestions: case["suggestions"] == true,
         models: None,
+        scopes: Default::default(),
     };
     let mut session = Session::open(&dir, setup, scripts.clone()).await;
     let expected = case["outcome"].as_array().unwrap();

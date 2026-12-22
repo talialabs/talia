@@ -877,6 +877,7 @@ impl World {
             command_output: Want::ready(Arc::clone(&command_output) as _),
             sign_ins: Want::ready(Arc::clone(&sign_ins) as _),
             attachment_texts: Want::absent(),
+            scopes: Want::absent(),
             mcp: Want::ready(Arc::clone(&credentials) as _),
         });
         Self {
