@@ -10,7 +10,8 @@ use serde::Deserialize;
 use talia_app::ServerOptions;
 use talia_auth::{CommandError, CommandSession, CommandSessions};
 use talia_contracts::AuthEnvironmentScope as Scope;
-use tokio::signal::unix::{SignalKind, signal};
+use talia_store::{StateDir, is_owner_lock_held};
+use tokio::signal::unix::{Signal, SignalKind, signal};
 
 use crate::Around;
 use crate::failure::Failure;
@@ -34,10 +35,14 @@ fn alive(pid: i32) -> bool {
     )
 }
 
-/// The server that runs on this data, if one does. Read it before any
-/// credential is sent: a server that was killed leaves its file, and another
-/// program may have its port by now.
+/// The server that runs on this data, if one does. Ask before any credential is
+/// sent: a server that was killed leaves its file, and another program may have
+/// its pid and its port by now. Only a server holds the data's owner lock.
 pub(crate) fn running(base_dir: &Path) -> Option<Running> {
+    let state_dir = StateDir::new(base_dir.join("userdata"));
+    if !is_owner_lock_held(&state_dir).unwrap_or(false) {
+        return None;
+    }
     let text = std::fs::read_to_string(base_dir.join("userdata/server-runtime.json")).ok()?;
     let state: Running = talia_json::from_str(text.trim()).ok()?;
     (state.version == 1 && alive(state.pid)).then_some(state)
@@ -47,8 +52,9 @@ pub(crate) fn data_dir(around: &Around, named: Option<&str>) -> Result<PathBuf, 
     (around.data_dir)(named).map_err(Failure::new)
 }
 
-async fn sessions(around: &Around, base_dir: &Path) -> Result<CommandSessions, Failure> {
-    let options = ServerOptions {
+/// The options of a server on `base_dir`, for what reads or changes its data.
+pub(crate) fn options(around: &Around, base_dir: &Path) -> ServerOptions {
+    ServerOptions {
         host: None,
         port: 0,
         state_dir: base_dir.join("userdata"),
@@ -57,7 +63,11 @@ async fn sessions(around: &Around, base_dir: &Path) -> Result<CommandSessions, F
         static_dir: None,
         no_browser: true,
         auto_bootstrap_project_from_cwd: false,
-    };
+    }
+}
+
+async fn sessions(around: &Around, base_dir: &Path) -> Result<CommandSessions, Failure> {
+    let options = options(around, base_dir);
     CommandSessions::open(around.env.clone(), around.random.clone(), &options)
         .await
         .map_err(|error| failed(&error))
@@ -69,7 +79,6 @@ fn failed(error: &CommandError) -> Failure {
 
 /// What a session is for.
 #[derive(Clone, Copy)]
-#[expect(dead_code, reason = "`project` and `browser open` use `Client`")]
 pub(crate) enum Purpose<'a> {
     /// Calling `/mcp`, under this name in the list of clients.
     Agent(&'a str),
@@ -77,31 +86,65 @@ pub(crate) enum Purpose<'a> {
     Client(&'a str, &'a [Scope]),
 }
 
-/// Runs `work` with a session, and ends it afterwards: also when the command is
-/// interrupted.
+/// Ctrl+C, a `kill` or a closed terminal. Once watched for, they no longer end
+/// the process: whoever holds this has to.
+pub(crate) struct Stop {
+    interrupt: Signal,
+    terminate: Signal,
+    hangup: Signal,
+}
+
+impl Stop {
+    fn watch() -> Result<Self, Failure> {
+        let watched = |kind| {
+            signal(kind)
+                .map_err(|error| Failure::new(format!("Could not watch for signals: {error}")))
+        };
+        Ok(Self {
+            interrupt: watched(SignalKind::interrupt())?,
+            terminate: watched(SignalKind::terminate())?,
+            hangup: watched(SignalKind::hangup())?,
+        })
+    }
+
+    /// `work`, unless the command is told to end first.
+    pub(crate) async fn or<T>(
+        &mut self,
+        work: impl Future<Output = Result<T, Failure>>,
+    ) -> Result<T, Failure> {
+        let code = tokio::select! {
+            biased;
+            _ = self.interrupt.recv() => 130,
+            _ = self.terminate.recv() => 130,
+            _ = self.hangup.recv() => 129,
+            done = work => return done,
+        };
+        Err(Failure {
+            message: String::new(),
+            code,
+        })
+    }
+}
+
+/// Runs `work` with a session, and ends it afterwards. `work` gets the
+/// [`Stop`] and returns when it says so, after its own goodbyes.
 pub(crate) async fn signed_in<T, F>(
     around: &Around,
     base_dir: &Path,
     purpose: Purpose<'_>,
-    work: impl FnOnce(String) -> F,
+    work: impl FnOnce(String, Stop) -> F,
 ) -> Result<T, Failure>
 where
     F: Future<Output = Result<T, Failure>>,
 {
     let sessions = sessions(around, base_dir).await?;
-    let stop = || Failure::new("Could not watch for signals.");
-    let mut interrupt = signal(SignalKind::interrupt()).map_err(|_| stop())?;
-    let mut terminate = signal(SignalKind::terminate()).map_err(|_| stop())?;
+    let stop = Stop::watch()?;
     let CommandSession { id, token } = match purpose {
         Purpose::Agent(label) => sessions.agent(label).await,
         Purpose::Client(label, scopes) => sessions.client(label, scopes).await,
     }
     .map_err(|error| failed(&error))?;
-    let outcome = tokio::select! {
-        outcome = work(token) => outcome,
-        _ = interrupt.recv() => Err(Failure { message: String::new(), code: 130 }),
-        _ = terminate.recv() => Err(Failure { message: String::new(), code: 143 }),
-    };
+    let outcome = work(token, stop).await;
     if let Err(error) = sessions.end(id).await {
         crate::complain(&format!("Could not end the command's session: {error}"));
     }

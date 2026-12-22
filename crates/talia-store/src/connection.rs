@@ -51,6 +51,7 @@ pub(crate) fn open_existing(path: &Path) -> Result<Connection> {
         )));
     }
     conn.pragma_update(None, "foreign_keys", "ON")?;
+    conn.execute_batch("PRAGMA synchronous = NORMAL; PRAGMA checkpoint_fullfsync = ON;")?;
     Ok(conn)
 }
 

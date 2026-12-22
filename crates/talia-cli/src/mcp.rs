@@ -1,8 +1,11 @@
 //! One initialized MCP session over the server's `/mcp`
 //! (`mcpToolSession` of `AcpMcpStdioBridge.ts`).
 
+use std::sync::Arc;
+
 use axum::http::{Method, header};
 use serde_json::{Value, json};
+use talia_prims::Clock;
 
 use crate::http::{self, HttpError};
 
@@ -25,6 +28,7 @@ impl From<HttpError> for CallError {
 }
 
 pub(crate) struct Session {
+    clock: Arc<dyn Clock>,
     pub origin: String,
     authorization: String,
     session_id: Option<String>,
@@ -85,6 +89,7 @@ impl Session {
             rpc: None,
         })?;
         let answer = http::request(
+            &*self.clock,
             &self.origin,
             Method::POST,
             "/mcp",
@@ -149,11 +154,13 @@ impl Session {
 
     /// Signs the session in to the endpoint. [`Session::end`] it afterwards.
     pub(crate) async fn open(
+        clock: Arc<dyn Clock>,
         origin: String,
         token: &str,
         client_name: &str,
     ) -> Result<Self, CallError> {
         let mut session = Self {
+            clock,
             origin,
             authorization: format!("Bearer {token}"),
             session_id: None,
@@ -174,9 +181,13 @@ impl Session {
             .get("protocolVersion")
             .and_then(Value::as_str)
             .map(str::to_owned);
-        session
+        let told = session
             .send(&json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }))
-            .await?;
+            .await;
+        if let Err(error) = told {
+            session.end().await;
+            return Err(error);
+        }
         Ok(session)
     }
 
@@ -188,8 +199,17 @@ impl Session {
 
     pub(crate) async fn end(self) {
         if self.session_id.is_some() {
-            let _ =
-                http::request(&self.origin, Method::DELETE, "/mcp", &self.headers(), None).await;
+            let headers = self.headers();
+            let path = "/mcp";
+            let _ = http::request(
+                &*self.clock,
+                &self.origin,
+                Method::DELETE,
+                path,
+                &headers,
+                None,
+            )
+            .await;
         }
     }
 }

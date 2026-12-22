@@ -2676,9 +2676,12 @@ dependencies = [
  "talia-json",
  "talia-kernel",
  "talia-prims",
+ "talia-store",
+ "talia-vcs",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "tower-service",
  "unicode-segmentation",
  "url",
 ]

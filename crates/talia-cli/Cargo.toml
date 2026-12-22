@@ -1,7 +1,7 @@
 [package]
 name = "talia-cli"
 version = "0.0.0"
-description = "The commands for a terminal and scripts: thread, project (upstream's cli/)"
+description = "The commands for a terminal and scripts: thread, project, browser (upstream's cli/)"
 publish = false
 edition.workspace = true
 rust-version.workspace = true
@@ -26,8 +26,11 @@ talia-contracts = { path = "../talia-contracts" }
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
 talia-prims = { path = "../talia-prims" }
+talia-store = { path = "../talia-store" }
+talia-vcs = { path = "../talia-vcs" }
 thiserror.workspace = true
 tokio.workspace = true
+tower-service.workspace = true
 unicode-segmentation.workspace = true
 url.workspace = true
 

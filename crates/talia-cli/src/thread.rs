@@ -6,6 +6,7 @@ mod read;
 mod wait;
 
 use serde_json::{Map, Value, json};
+use std::sync::Arc;
 
 use crate::Around;
 use crate::failure::Failure;
@@ -344,17 +345,21 @@ pub(crate) async fn run(line: &Line, around: &Around) -> Result<(), Failure> {
     let origin = running.origin;
     let purpose = Purpose::Agent("talia thread cli");
     let base = &base_dir;
-    server::signed_in(around, base, purpose, |token| async move {
-        let session = Session::open(origin.clone(), &token, "talia-thread-cli")
-            .await
-            .map_err(|error| {
+    server::signed_in(around, base, purpose, |token, mut stop| async move {
+        let clock = Arc::clone(&around.env.clock);
+        let opened = Session::open(clock, origin.clone(), &token, "talia-thread-cli");
+        let opened = async {
+            opened.await.map_err(|error| {
                 Failure::new(format!(
                     "Could not reach the talia server at {origin}. {}",
                     error.message
                 ))
-            })?;
+            })
+        };
+        let session = stop.or(opened).await?;
         let mut tools = Tools { session, around };
-        let outcome = answer(&mut tools, line, request).await;
+        // The session is closed also after a signal.
+        let outcome = stop.or(answer(&mut tools, line, request)).await;
         tools.session.end().await;
         outcome
     })

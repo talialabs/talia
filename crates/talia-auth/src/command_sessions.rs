@@ -30,7 +30,7 @@ const CLIENT_SUBJECT: &str = "cli";
 
 #[derive(Debug, thiserror::Error)]
 pub enum CommandError {
-    #[error("there is no signing key at {0}: has a server ever run with this data?")]
+    #[error("there is no signing key in {0}: has a server ever run with this data?")]
     NoKey(String),
     #[error(transparent)]
     Store(#[from] talia_store::Error),
@@ -59,18 +59,21 @@ pub struct CommandSession {
 pub struct CommandSessions(Auth);
 
 impl CommandSessions {
-    /// Neither the database nor the key is made: a server did that.
+    /// Nothing is made or repaired: the database and the key are a server's,
+    /// and only read here.
     pub async fn open(
         env: Env,
         random: Arc<dyn Random>,
         options: &ServerOptions,
     ) -> Result<Self, CommandError> {
-        let key = options.state_dir.join("secrets/server-signing-key.bin");
-        if !key.is_file() {
-            return Err(CommandError::NoKey(key.display().to_string()));
+        let path = options.state_dir.join("secrets/server-signing-key.bin");
+        let key = std::fs::read(&path).unwrap_or_default();
+        if key.is_empty() {
+            return Err(CommandError::NoKey(path.display().to_string()));
         }
         let store = Store::beside(StateDir::new(&options.state_dir)).await?;
-        let core = feature::open(env, random, options)
+        // No cookie is made here, so the environment's id is not needed.
+        let core = feature::core(env, random, options, "", &key)
             .map_err(|error| CommandError::Auth(error.to_string()))?;
         Ok(Self(Auth {
             store,

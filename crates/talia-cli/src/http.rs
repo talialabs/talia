@@ -1,11 +1,18 @@
 //! One request to the server over HTTP/1.1, to the origin it wrote down.
 
+use std::time::Duration;
+
 use axum::http::{HeaderMap, Method, Request, StatusCode, header};
 use http_body_util::{BodyExt as _, Full};
 use hyper::body::Bytes;
 use hyper_util::rt::TokioIo;
+use talia_prims::Clock;
 use tokio::net::TcpStream;
 use url::Url;
+
+const CONNECT: Duration = Duration::from_secs(10);
+/// How long upstream's `fetch` waits for an answer.
+const REPLY: Duration = Duration::from_secs(300);
 
 pub(crate) struct Answer {
     pub status: StatusCode,
@@ -23,7 +30,24 @@ pub(crate) enum HttpError {
     NoReply(String),
 }
 
+async fn connect(clock: &dyn Clock, url: &Url) -> std::io::Result<TcpStream> {
+    let address = url.socket_addrs(|| Some(80))?;
+    let connected = TcpStream::connect(address.as_slice());
+    talia_prims::timeout(clock, CONNECT, connected)
+        .await
+        .unwrap_or_else(|| Err(std::io::ErrorKind::TimedOut.into()))
+}
+
+/// Whether something listens at `origin`. Nothing is sent.
+pub(crate) async fn reachable(clock: &dyn Clock, origin: &str) -> bool {
+    match Url::parse(origin) {
+        Ok(url) => connect(clock, &url).await.is_ok(),
+        Err(_) => false,
+    }
+}
+
 pub(crate) async fn request(
+    clock: &dyn Clock,
     origin: &str,
     method: Method,
     path: &str,
@@ -32,10 +56,7 @@ pub(crate) async fn request(
 ) -> Result<Answer, HttpError> {
     let unreachable = |error: &dyn std::fmt::Display| HttpError::NotConnected(error.to_string());
     let url = Url::parse(origin).map_err(|error| unreachable(&error))?;
-    let address = url
-        .socket_addrs(|| Some(80))
-        .map_err(|error| unreachable(&error))?;
-    let stream = TcpStream::connect(address.as_slice())
+    let stream = connect(clock, &url)
         .await
         .map_err(|error| unreachable(&error))?;
     let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(stream))
@@ -54,14 +75,18 @@ pub(crate) async fn request(
         .body(Full::new(Bytes::from(body.unwrap_or_default())))
         .map_err(|error| unreachable(&error))?;
     let lost = |error: hyper::Error| HttpError::NoReply(error.to_string());
-    let response = sender.send_request(request).await.map_err(lost)?;
-    let status = response.status();
-    let headers = response.headers().clone();
-    let body = response.into_body().collect().await.map_err(lost)?;
+    let answered = async {
+        let response = sender.send_request(request).await.map_err(lost)?;
+        let status = response.status();
+        let headers = response.headers().clone();
+        let body = response.into_body().collect().await.map_err(lost)?;
+        Ok(Answer {
+            status,
+            headers,
+            body: body.to_bytes().to_vec(),
+        })
+    };
+    let answer = talia_prims::timeout(clock, REPLY, answered).await;
     connection.abort();
-    Ok(Answer {
-        status,
-        headers,
-        body: body.to_bytes().to_vec(),
-    })
+    answer.unwrap_or_else(|| Err(HttpError::NoReply("no answer in time".to_owned())))
 }
