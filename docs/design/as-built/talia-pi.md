@@ -26,7 +26,10 @@ and fork), and the walk step "a thread of Pi".
 
 ## Processes and access
 
-- `rpc.rs` starts `pi` in a process group of its own and ends that group.
+- `rpc.rs` starts `pi` in a process group of its own and ends that group. Each
+  command of Pi's bash has a group of its own, so every `pi` carries a mark in
+  its environment (that of `talia-claude-cli`), and what still carries it is
+  killed once that `pi` is gone, as upstream stops its systemd scope.
 - `launch.rs` refuses launch arguments that would undo what a session needs, and
   drops inherited MCP variables before it sets this session's.
 - `session/native.rs` writes upstream's extension under the state folder and
