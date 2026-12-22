@@ -12,12 +12,13 @@ mod summary;
 mod transport;
 
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 pub use hyper::Method;
 pub use hyper::header::HeaderMap;
 use hyper::header::{HeaderName, HeaderValue};
+use indexmap::IndexMap;
 use serde_json::{Value, json};
 pub(crate) use summary::actor;
 use talia_prims::Clock;
@@ -294,7 +295,19 @@ struct Inner {
     http: transport::Transport,
     /// `gh`'s `http_unix_socket`, asked once (`GitHubHttpClient.ts`).
     socket: OnceCell<Option<PathBuf>>,
+    /// The last `etag` and answer of each polled REST read.
+    validators: Mutex<IndexMap<String, Validator>>,
 }
+
+struct Validator {
+    etag: String,
+    answer: Value,
+    at: i64,
+}
+
+/// How long an `etag` is asked with, and how many are kept.
+const VALIDATOR_MS: i64 = 60 * 60_000;
+const VALIDATORS: usize = 512;
 
 /// Clones share the credentials, the slots and the pauses.
 #[derive(Clone)]
@@ -355,6 +368,7 @@ impl GitHub {
             slots: Semaphore::new(CONCURRENCY),
             http: transport::Transport::default(),
             socket: OnceCell::new(),
+            validators: Mutex::default(),
         }))
     }
 
@@ -557,6 +571,65 @@ impl GitHub {
         }
         self.settle(context, "core", &sent, limit)?;
         Ok(sent.response)
+    }
+
+    /// A REST read that is asked again and again: with the `etag` of the last
+    /// answer, so that an unchanged one costs nothing against the limit
+    /// (`revalidatedRestRead`). `None` is an answer that is no JSON.
+    pub async fn revalidated(
+        &self,
+        context: &Context<'_>,
+        path: &str,
+    ) -> Result<Option<Value>, GitHubError> {
+        let host = normalize_host(context.host);
+        // The request carries the credential whose answer the `etag` is.
+        let credential = self.credential(&host, context.repository).await?;
+        let key = format!(
+            "{}\0{host}\0{}\0{path}",
+            credential.fingerprint, context.operation
+        );
+        let now = self.0.clock.now_millis();
+        let previous = self
+            .validators()
+            .get(&key)
+            .filter(|held| now - held.at < VALIDATOR_MS)
+            .map(|held| (held.etag.clone(), held.answer.clone()));
+        let mut request = RestRequest::get(path);
+        request.if_none_match = previous.as_ref().map(|(etag, _)| etag.clone());
+        let pinned = Context {
+            pinned: Some(&credential),
+            ..*context
+        };
+        let response = self.rest(&pinned, request).await?;
+        let (etag, answer) = match previous {
+            Some(previous) if response.status == 304 => previous,
+            _ => {
+                let Some(answer) = response.json().filter(|_| !response.truncated) else {
+                    return Ok(None);
+                };
+                let etag = response.header("etag").unwrap_or_default();
+                (etag.trim().to_owned(), answer)
+            }
+        };
+        let mut validators = self.validators();
+        validators.shift_remove(&key);
+        if !etag.is_empty() {
+            if validators.len() >= VALIDATORS {
+                validators.shift_remove_index(0);
+            }
+            let held = Validator {
+                etag,
+                answer: answer.clone(),
+                at: now,
+            };
+            validators.insert(key, held);
+        }
+        Ok(Some(answer))
+    }
+
+    fn validators(&self) -> MutexGuard<'_, IndexMap<String, Validator>> {
+        let held = self.0.validators.lock();
+        held.unwrap_or_else(PoisonError::into_inner)
     }
 
     pub async fn graphql(

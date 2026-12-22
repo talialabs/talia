@@ -517,6 +517,24 @@ fn register_parts(app: &mut Registry, services: &Shared) {
         }
     });
     let shared = services.clone();
+    app.unary("pullRequests.checks", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let input = read_as::<PullRequestRef>(request.payload)?;
+            let checks = shared.0.listing.checks(&input).await;
+            checks.map_err(RpcError::Fail)
+        }
+    });
+    let shared = services.clone();
+    app.unary("pullRequests.preview", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let input = read_as::<PullRequestRef>(request.payload)?;
+            let preview = shared.0.listing.preview(&input).await;
+            preview.map_err(RpcError::Fail)
+        }
+    });
+    let shared = services.clone();
     app.unary("pullRequests.filterOptions", move |request: RpcRequest| {
         let shared = shared.clone();
         async move {
@@ -683,7 +701,7 @@ impl Feature for PullRequestsFeature {
         // The list, a pull request, its conversation and diff, and acting on
         // it are built; what the other names stand for is not.
         app.slot::<EnvironmentCapabilities>()
-            .announce(&["pullRequests"]);
+            .announce(&["pullRequests", "pullRequestChecks"]);
 
         let commands = Arc::new(PullRequestCommands::new(
             app.wants::<dyn ProjectFolders>(),

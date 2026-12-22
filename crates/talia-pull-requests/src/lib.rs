@@ -5,6 +5,7 @@ mod act;
 mod activity;
 mod around;
 mod branch;
+mod checks;
 mod clone;
 mod contents;
 mod detail;

@@ -483,7 +483,7 @@ impl Threads {
     }
 }
 
-fn next_cursor(connection: &Value) -> Option<String> {
+pub(crate) fn next_cursor(connection: &Value) -> Option<String> {
     let page = &connection["pageInfo"];
     if page["hasNextPage"] != true {
         return None;
@@ -491,7 +491,7 @@ fn next_cursor(connection: &Value) -> Option<String> {
     trimmed(&page["endCursor"]).map(str::to_owned)
 }
 
-fn actor(raw: &Value) -> Option<Value> {
+pub(crate) fn actor(raw: &Value) -> Option<Value> {
     let login = trimmed(&raw["login"])?;
     let mut actor = json!({
         "login": login,

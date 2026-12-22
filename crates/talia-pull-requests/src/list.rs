@@ -13,6 +13,7 @@ use talia_git::{GitDriver, Invoke};
 use talia_prims::Clock;
 use talia_shell::ProjectShells;
 
+use crate::detail::Refusals;
 use crate::github::rows::{self, ListRow, Slice};
 use crate::github::{Context, GitHub, GitHubError, GraphQlRequest, RestRequest};
 use crate::summary::{ReadFailure, Reason};
@@ -105,6 +106,7 @@ pub struct Listing {
     pub(crate) counts: Mutex<HashMap<String, (i64, Value)>>,
     viewers: Mutex<HashMap<String, (i64, String)>>,
     coverage: Mutex<HashMap<String, (i64, bool)>>,
+    pub(crate) refused: Refusals,
 }
 
 pub(crate) fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -425,6 +427,7 @@ impl Listing {
             counts: Mutex::default(),
             viewers: Mutex::default(),
             coverage: Mutex::default(),
+            refused: Refusals::default(),
         }
     }
 

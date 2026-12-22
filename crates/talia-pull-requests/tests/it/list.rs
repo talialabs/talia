@@ -16,7 +16,7 @@ use talia_shell::{ProjectChange, ProjectShells};
 use crate::branch::git_driver;
 use crate::fake::{Answer, Fake};
 
-struct Projects(Vec<OrchestrationProjectShell>);
+pub struct Projects(pub Vec<OrchestrationProjectShell>);
 
 #[async_trait]
 impl ProjectShells for Projects {
