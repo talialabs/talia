@@ -1,5 +1,5 @@
 //! The options a CLI is started with: `makeClaudeQueryOptions`
-//! (`ClaudeAdapter.ts:2691-2939`), without the parts of upstream's MCP server.
+//! (`ClaudeAdapter.ts:2691-2939`).
 
 use serde_json::{Map, Value, json};
 use talia_claude_cli::{
@@ -10,6 +10,7 @@ use talia_provider::RuntimePolicy;
 use crate::catalog::Selection;
 use crate::instructions::runtime_instructions;
 use crate::launch;
+use crate::mcp::Mcp;
 use crate::policy::QueryPolicy;
 use crate::settings::ClaudeSettings;
 
@@ -27,6 +28,7 @@ pub struct Input<'a> {
     /// leaves it.
     pub launch_settings: Option<Map<String, Value>>,
     pub append_file: Option<String>,
+    pub mcp: Option<&'a Mcp>,
     pub tool_search_override: bool,
     pub prompt_suggestions: bool,
     pub env: Env,
@@ -75,7 +77,11 @@ pub fn build(input: Input<'_>) -> Options {
         }),
         inline_append,
     ];
-    let mut prompt = vec![runtime_instructions(input.runtime)];
+    let mut instructions = runtime_instructions(input.runtime);
+    if let Some(mcp) = input.mcp {
+        instructions.push_str(&mcp.instructions());
+    }
+    let mut prompt = vec![instructions];
     prompt.extend(append.into_iter().flatten().filter(|text| !text.is_empty()));
 
     let mut directories: Vec<String> = input.runtime.cwd.iter().cloned().collect();
@@ -89,10 +95,17 @@ pub fn build(input: Input<'_>) -> Options {
     let settings = settings_option(
         input.settings,
         input.selection,
-        input.launch_settings,
+        match input.mcp {
+            Some(mcp) => mcp.over(input.launch_settings),
+            None => input.launch_settings,
+        },
         input.tool_search_override,
         summaries,
     );
+    let mut allowed_tools = input.policy.allowed_tools.clone().unwrap_or_default();
+    if let Some(mcp) = input.mcp {
+        allowed_tools.extend(mcp.allowed_tools.iter().cloned());
+    }
     Options {
         cwd: input.runtime.cwd.as_ref().map(Into::into),
         env: Some(input.env),
@@ -109,7 +122,7 @@ pub fn build(input: Input<'_>) -> Options {
         session_id: (!input.resume).then(|| native.clone()),
         resume: input.resume.then_some(native),
         resume_session_at: input.resume_session_at,
-        allowed_tools: input.policy.allowed_tools.clone().unwrap_or_default(),
+        allowed_tools,
         allow_dangerously_skip_permissions: input.policy.allow_dangerously_skip_permissions,
         thinking: summaries.then(|| Thinking::Adaptive {
             display: Some("summarized".into()),

@@ -238,6 +238,7 @@ async fn play(case: &Value) -> Result<(), String> {
         selection: case["selection"].clone(),
         policy: case["policy"].clone(),
         title: case["title"].as_str().unwrap().to_owned(),
+        mcp: case.get("mcp").cloned(),
     };
     let mut session = Session::open(&dir, setup, scripts.clone()).await;
     let expected = case["outcome"].as_array().unwrap();
@@ -252,6 +253,10 @@ async fn play(case: &Value) -> Result<(), String> {
                     return compare(case, &dir, &scripts, &outcome);
                 }
             }
+            continue;
+        }
+        if let Some(mcp) = step.get("mcp") {
+            session.set_mcp(mcp);
             continue;
         }
         let from = session.events.len();
@@ -599,4 +604,87 @@ async fn an_interrupt_that_is_not_answered() {
     let (interrupted, ()) = tokio::join!(session.interrupt(false), time);
     interrupted.unwrap();
     assert_eq!(session.terminal().await["status"], "interrupted");
+}
+
+fn with_mcp(servers: &Value) -> Setup {
+    Setup {
+        mcp: Some(json!({
+            "providerSessionId": "credential-1",
+            "endpoint": "http://127.0.0.1:4000/mcp",
+            "authorizationHeader": "Bearer token-1",
+            "capabilities": [],
+            "tools": { "servers": servers },
+        })),
+        ..Setup::default()
+    }
+}
+
+/// Lets time pass until the start is over.
+async fn start_while_time_passes(session: &mut Session, step: u64) -> Result<(), AdapterError> {
+    let clock = session.clock.clone();
+    let turn = json!({"text": "Hello"});
+    let start = session.try_start(&turn);
+    tokio::pin!(start);
+    loop {
+        tokio::select! {
+            biased;
+            result = &mut start => return result,
+            () = tokio::time::sleep(std::time::Duration::from_millis(5)) => {
+                clock.advance(std::time::Duration::from_secs(step)).await;
+            }
+        }
+    }
+}
+
+/// The names each CLI was asked to register, in order.
+fn registered(scripts: &Scripts) -> Vec<Vec<String>> {
+    let lines = scripts.played.lines();
+    let lines = lines
+        .iter()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap());
+    let requests = lines.filter(|line| line["request"]["subtype"] == "mcp_set_servers");
+    requests
+        .map(|line| {
+            let servers = line["request"]["servers"].as_object().unwrap();
+            servers.keys().cloned().collect()
+        })
+        .collect()
+}
+
+/// A CLI that hangs while it connects to the servers is started again, and the
+/// third one gets only the server's own.
+#[tokio::test]
+async fn servers_that_do_not_register() {
+    let temp = tempfile::tempdir().unwrap();
+    let scripts = Scripts::default();
+    let hangs = || {
+        Script::new()
+            .initialize()
+            .expect_request("mcp_set_servers", "servers")
+    };
+    for _ in 0..3 {
+        scripts.push(hangs());
+    }
+    let users = json!([{ "name": "slow", "transport": { "type": "stdio", "command": "slow" } }]);
+    let mut session = Session::open(temp.path(), with_mcp(&users), scripts.clone()).await;
+    let failed = start_while_time_passes(&mut session, 30).await.unwrap_err();
+    assert_eq!(
+        reason(&failed),
+        "Claude timed out while registering its MCP tools. Retry the turn; if it keeps failing, check Claude and the server logs."
+    );
+    let both = vec!["slow".to_owned(), "t3-code".to_owned()];
+    let own = vec!["t3-code".to_owned()];
+    assert_eq!(registered(&scripts), [both.clone(), both, own]);
+    // Each under an id of its own.
+    let commands = scripts.played.commands();
+    let ids: std::collections::HashSet<_> =
+        commands.iter().map(crate::session::session_id).collect();
+    assert_eq!(ids.len(), 3);
+    session.runtime.close().await;
+    session.rest().await;
+    let last = session.events.last().map(summary);
+    assert_eq!(
+        last.as_deref(),
+        Some("provider_session.updated ready launch")
+    );
 }

@@ -1,5 +1,6 @@
 //! The text added to Claude's system prompt: upstream's
-//! `runtimeInstructions.ts`, for a session without upstream's MCP server.
+//! `runtimeInstructions.ts`. What a session with MCP tools gets on top is in
+//! [`crate::mcp`].
 
 use talia_prims::js;
 use talia_provider::{RuntimePolicy, Workspace};

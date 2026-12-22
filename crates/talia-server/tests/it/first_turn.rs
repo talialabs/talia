@@ -767,8 +767,8 @@ async fn a_queued_message_starts_when_the_turn_before_it_ends() {
     );
 }
 
-/// The web app's normal send while Claude works. Claude takes no message into
-/// its turn yet, so it comes back and waits for a turn of its own.
+/// The web app's normal send while Claude works: Claude reads the message in the
+/// turn that runs, and it gets no turn of its own.
 #[tokio::test]
 async fn a_message_sent_into_a_running_turn_is_answered() {
     let home = Home::new();
@@ -798,40 +798,27 @@ async fn a_message_sent_into_a_running_turn_is_answered() {
         "dispatchMode": {"type": "start_immediately"}, "deliveryIntent": "auto",
     }))
     .await;
-    let own_run = |items: &[Value]| {
-        let payloads = items.iter().map(|item| &item["event"]["payload"]);
-        let mut runs = payloads
-            .filter(|payload| payload["userMessageId"] == "message-during")
-            .filter_map(|payload| payload["id"].as_str());
-        runs.next().map(str::to_owned)
-    };
-    watch
-        .until(&mut path.client, "run for the message", |items| {
-            own_run(items).is_some()
-        })
-        .await;
-    let during = own_run(&watch.items).expect("a run");
-    let stored = Stored::read(&home);
-    assert_eq!(stored.run(&during), ["queued"], "{}", path.trouble());
-    // It was in the running turn first.
-    let sent_into = { stored.events.iter() }
-        .find(|(kind, payload)| kind == "message.updated" && payload["id"] == "message-during");
-    let sent_into = sent_into.map(|(_, payload)| payload["runId"].clone());
-    assert_eq!(sent_into, Some(json!(wait)), "{}", path.trouble());
-
-    path.dispatch(json!({
-        "type": "run.interrupt", "commandId": "command-stop",
-        "threadId": THREAD, "runId": wait,
-    }))
-    .await;
-    let end = watch.ended(&mut path.client, &during).await;
+    let end = watch.ended(&mut path.client, &wait).await;
     assert_eq!(end, "completed", "{}", path.trouble());
     let shown = talia_json::stringify(&json!(watch.items));
     assert!(shown.contains("You said: And this"), "{shown}");
     let log = server.log.clone();
     drop(path);
     server.stop().await;
-    let problems = Stored::read(&home).problems(&log.text());
+
+    let stored = Stored::read(&home);
+    let runs = { stored.events.iter() }.filter(|(kind, _)| kind == "run.created");
+    assert_eq!(runs.count(), 1);
+    let last = |wanted: &str, id: &str, field: &str| {
+        let of_message = { stored.events.iter() }
+            .filter(|(kind, payload)| kind == wanted && payload[id] == "message-during");
+        of_message.last().map(|(_, payload)| payload[field].clone())
+    };
+    let run = last("message.updated", "id", "runId");
+    assert_eq!(run, Some(json!(wait)));
+    let item = last("turn-item.updated", "messageId", "status");
+    assert_eq!(item, Some(json!("completed")));
+    let problems = stored.problems(&log.text());
     assert_eq!(problems, Vec::<String>::new(), "{}", log.text());
 }
 
@@ -1057,11 +1044,7 @@ async fn restart_during_preparation(killed: bool) {
         server: &server,
     };
     path.create_project().await;
-    let repository = std::process::Command::new("git")
-        .args(["init", "--quiet"])
-        .current_dir(home.project())
-        .status();
-    assert!(repository.is_ok_and(|status| status.success()));
+    git(&home, &["init", "-q"]);
     std::fs::write(&hold, "").expect("the hold");
     let launch = json!({
         "commandId": "command-launch", "projectId": PROJECT, "threadId": THREAD,
@@ -1129,4 +1112,57 @@ async fn a_preparation_cut_off_by_a_killed_server() {
 #[tokio::test]
 async fn a_preparation_cut_off_by_an_orderly_stop() {
     restart_during_preparation(false).await;
+}
+
+/// What the web app does with the first message of a new thread: the thread has
+/// the message's own words for a title until the model has written one.
+#[tokio::test]
+async fn a_new_thread_is_given_a_title() {
+    let home = Home::new();
+    use_fake_claude(&home);
+    let server = Server::start(&home).await;
+    let mut path = Steps {
+        client: Client::connect(&server).await,
+        home: &home,
+        server: &server,
+    };
+    path.create_project().await;
+    let launch = json!({
+        "commandId": "command-launch", "projectId": PROJECT, "threadId": THREAD,
+        "title": "Hello", "generateTitle": true,
+        "modelSelection": {"instanceId": "claudeAgent", "model": "claude-sonnet-4-6"},
+        "runtimeMode": "full-access", "interactionMode": "default",
+        "workspaceStrategy": {"type": "root"},
+        "initialMessage": {"messageId": "message-first", "text": "Hello", "attachments": []},
+    });
+    let id = path
+        .client
+        .request("orchestration.launchThread", launch)
+        .await;
+    let answer = path.client.next(&id).await;
+    assert_eq!(answer["exit"]["_tag"], "Success", "{answer}");
+    let mut watch = Watch::open(&home, &mut path.client).await;
+    let run = Stored::read(&home)
+        .events
+        .iter()
+        .find(|(kind, _)| kind == "run.created")
+        .and_then(|(_, payload)| payload["id"].as_str().map(str::to_owned))
+        .expect("a run");
+    let end = watch.ended(&mut path.client, &run).await;
+    assert_eq!(end, "completed", "{}", path.trouble());
+    watch
+        .until(&mut path.client, "title", |items| {
+            talia_json::stringify(&json!(items)).contains("A title by the fake")
+        })
+        .await;
+    let log = server.log.clone();
+    drop(path);
+    server.stop().await;
+    let none = Vec::<String>::new();
+    assert_eq!(
+        Stored::read(&home).problems(&log.text()),
+        none,
+        "{}",
+        log.text()
+    );
 }

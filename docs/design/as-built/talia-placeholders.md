@@ -16,6 +16,7 @@ not listed stay open and silent through `talia-app`.
 - `preview.*`, terminals, scheduled tasks, project clones and content search,
   issues, peer links, MCP servers, prompt suggestions, discovered local servers
   (`scannedAt` is 1970: nothing was ever scanned).
+- `sourceControl.starred`: not starred, as for somebody who is not signed in.
 - `provider.install.subscribe` and `provider.auth.subscribe`: "nothing running" for
   the three agents the app asks about on its first page, by instance id. Another
   instance gets a silent stream where upstream answers from its settings or fails.
