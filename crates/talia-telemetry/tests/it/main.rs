@@ -2,10 +2,15 @@
 //! answered to the same calls (`tests/oracle/calls.mjs`).
 
 mod calls;
+mod generators;
 mod monitor;
+#[cfg(unix)]
+mod npm;
+mod otlp;
 #[cfg(target_os = "linux")]
 mod servers;
 mod signal;
+mod web;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -90,6 +95,11 @@ struct Server {
 impl Server {
     /// The feature over `machine`, with the recorded files and accounts.
     fn new(machine: Machine) -> Result<Self> {
+        Self::with_settings(machine, json!({}))
+    }
+
+    /// The same, with these settings besides.
+    fn with_settings(machine: Machine, more: Value) -> Result<Self> {
         let home = tempfile::tempdir()?;
         let root = home.path().canonicalize()?;
         let recorded = recorded();
@@ -102,7 +112,11 @@ impl Server {
         let instances = recorded["instances"].to_string();
         let instances: Value =
             serde_json::from_str(&instances.replace("{root}", &root.to_string_lossy()))?;
-        let settings = serde_json::from_value(json!({ "providerInstances": instances }))?;
+        let mut settings = json!({ "providerInstances": instances });
+        for (key, value) in more.as_object().context("not settings")? {
+            settings[key] = value.clone();
+        }
+        let settings = serde_json::from_value(settings)?;
         let clock = ManualClock::at(NOW);
         let shells = Arc::new(Shells::default());
         let around = Around {

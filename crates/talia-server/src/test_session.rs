@@ -125,6 +125,8 @@ impl LinkSessions for NoLinks {
         Err(LinkRefused::Credential)
     }
 
+    async fn ended(&self, _: &str) {}
+
     fn revocations(&self) -> u64 {
         0
     }
