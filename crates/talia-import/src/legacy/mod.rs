@@ -365,8 +365,7 @@ impl LegacyImporter {
 
     async fn repair(&self, now: Timestamp) -> Result<Converted, Error> {
         // Read the marks in import order to keep the lookups near each other.
-        let sql = format!(
-            "SELECT thread.rowid, quote(thread.thread_id), projection.payload_json
+        let sql = "SELECT thread.rowid, quote(thread.thread_id), projection.payload_json
              FROM orchestration_v2_legacy_imports AS legacy_import NOT INDEXED
              CROSS JOIN orchestration_v2_projection_threads AS projection
                ON projection.thread_id = legacy_import.thread_id
@@ -381,10 +380,9 @@ impl LegacyImporter {
                 OR json_type(projection.payload_json, '$.pullRequests') IS NULL
                 OR json_type(projection.payload_json, '$.branchPullRequest') IS NULL
                 OR json_type(projection.payload_json, '$.activeOrderKey') IS NULL
-             ORDER BY thread.created_at ASC, thread.thread_id ASC"
-        );
+             ORDER BY thread.created_at ASC, thread.thread_id ASC";
         let stale = self.store.get().read(move |conn| {
-            rows(conn, &sql, [], |row| {
+            rows(conn, sql, [], |row| {
                 Ok((
                     row.get::<_, i64>(0)?,
                     row.get::<_, String>(1)?,
