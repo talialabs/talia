@@ -1,12 +1,19 @@
 #!/usr/bin/env bash
-# Regenerates tests/fixtures/calls.json from upstream's real server, which runs
-# with a private HOME and its analytics off. Needs the upstream checkout;
-# `cargo test` does not. The port can be given as the first argument.
+# Regenerates tests/fixtures/: calls.json from upstream's real server, which
+# runs with a private HOME and its analytics off, and monitor.json.zst from
+# upstream's telemetry functions. Needs the upstream checkout; `cargo test`
+# does not. The server's port can be given as the first argument.
 set -eo pipefail
 cd "$(dirname "$0")/../../../.."
 . scripts/upstream-env.sh
 tmp=$(cd "$(mktemp -d)" && pwd -P)
 trap 'rm -rf "$tmp"' EXIT
+fixtures="$PWD/crates/talia-telemetry/tests/fixtures"
+node=$(command -v node)
+# On stdin with upstream's server package as the working directory: imports
+# resolve there and nothing is written into the checkout.
+(cd "$TALIA_UPSTREAM/apps/server" && env -i PATH="$PATH" HOME="$tmp/home" "$node" --no-warnings \
+  --input-type=module - "$fixtures/monitor.json.zst" <"$OLDPWD/crates/talia-telemetry/tests/oracle/monitor.mjs")
 # env -i also leaves out XDG_RUNTIME_DIR, with which the server would change
 # systemd slices that an installed T3 Code shares.
 env -i PATH="$PATH" HOME="$tmp/home" TALIA_UPSTREAM="$TALIA_UPSTREAM" \

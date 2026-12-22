@@ -1,5 +1,6 @@
-//! The diagnostics page's calls, against upstream's server with no resource
-//! monitor (`tests/upstream/record.sh`).
+//! The diagnostics page's calls that this crate answers, against upstream's
+//! server (`tests/upstream/record.sh`). The resource monitor's are
+//! `talia-telemetry`'s.
 
 use std::process::{Command, Stdio};
 
@@ -9,9 +10,6 @@ use talia_app::{App, RpcError, RpcRequest};
 use talia_contracts_rpc as contract;
 
 use crate::app;
-
-const READ_AT: &str = "2026-01-02T03:04:05.000Z";
-const NO_MONITOR: &str = "The native process monitor is not built into this server yet.";
 
 fn recorded(method: &str) -> Value {
     let all: Value =
@@ -59,57 +57,6 @@ fn fits<T: DeserializeOwned>(value: &Value) {
     if let Err(error) = serde_json::from_value::<T>(value.clone()) {
         panic!("{error}: {value}");
     }
-}
-
-/// Upstream's recording with talia's time and reasons in it.
-fn snapshot(mut theirs: Value) -> Value {
-    theirs["readAt"] = json!(READ_AT);
-    theirs["power"]["updatedAt"] = json!(READ_AT);
-    theirs["attribution"]["readAt"] = json!(READ_AT);
-    theirs["health"]["native"]["lastError"]["value"] = json!(NO_MONITOR);
-    theirs["health"]["restartCount"] = json!(0);
-    theirs
-}
-
-fn same(ours: &Value, theirs: &Value) {
-    assert_eq!(talia_json::stringify(ours), talia_json::stringify(theirs));
-}
-
-#[tokio::test]
-async fn telemetry_is_upstreams_with_no_monitor() {
-    let folder = tempfile::tempdir().expect("a folder");
-    let app = app(folder.path(), json!({}), &[]).await;
-
-    let ours = first(&app, "subscribeResourceTelemetry").await;
-    fits::<contract::ResourceTelemetrySnapshot>(&ours);
-    same(&ours, &snapshot(recorded("subscribeResourceTelemetry")));
-
-    let ours = answer(&app, "server.retryResourceTelemetry", json!({})).await;
-    fits::<contract::ResourceTelemetryRetryResult>(&ours);
-    let mut theirs = recorded("server.retryResourceTelemetry");
-    theirs["accepted"] = json!(false);
-    theirs["snapshot"] = snapshot(theirs["snapshot"].take());
-    same(&ours, &theirs);
-
-    let window = json!({"windowMs": 900_000, "bucketMs": 30_000});
-    let method = "server.getResourceTelemetryHistory";
-    let ours = answer(&app, method, window.clone()).await;
-    fits::<contract::ResourceTelemetryHistory>(&ours);
-    let mut theirs = recorded(method);
-    theirs["readAt"] = json!(READ_AT);
-    theirs["buckets"] = json!([]);
-    theirs["health"]["native"]["lastError"]["value"] = json!(NO_MONITOR);
-    theirs["health"]["restartCount"] = json!(0);
-    same(&ours, &theirs);
-
-    let method = "server.getProcessResourceHistory";
-    let ours = answer(&app, method, window).await;
-    fits::<contract::ServerProcessResourceHistoryResult>(&ours);
-    let mut theirs = recorded(method);
-    theirs["readAt"] = json!(READ_AT);
-    theirs["buckets"] = json!([]);
-    theirs["error"]["value"]["message"] = ours["error"]["value"]["message"].clone();
-    same(&ours, &theirs);
 }
 
 #[tokio::test]

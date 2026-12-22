@@ -7,6 +7,7 @@
 
 mod activity;
 mod limits;
+mod monitor;
 mod procfs;
 mod servers;
 
@@ -18,6 +19,7 @@ use talia_contracts_rpc::ClientActivityReportInput;
 use talia_kernel::{Env, SettingsReader};
 
 use activity::{Leases, Policy};
+use monitor::{Monitor, ProcSampler, Sampler, SystemSampler};
 pub use limits::ClaudePlaces;
 pub use procfs::Procfs;
 pub use servers::{GroupSignal, Machine, SignalGroup};
@@ -63,6 +65,29 @@ async fn stop(servers: &LocalServers, request: RpcRequest) -> Result<Value, RpcE
     })
 }
 
+/// The four calls of the resource monitor.
+fn register_monitor(app: &mut Registry, monitor: &Arc<Monitor>) {
+    app.stream(
+        "subscribeResourceTelemetry",
+        monitor::Subscribe(Arc::clone(monitor)),
+    );
+    let history = Arc::clone(monitor);
+    app.unary("server.getResourceTelemetryHistory", move |request| {
+        let monitor = Arc::clone(&history);
+        async move { monitor.history(request).await }
+    });
+    let history = Arc::clone(monitor);
+    app.unary("server.getProcessResourceHistory", move |request| {
+        let monitor = Arc::clone(&history);
+        async move { monitor.process_history(request).await }
+    });
+    let monitor = Arc::clone(monitor);
+    app.unary("server.retryResourceTelemetry", move |_| {
+        let monitor = Arc::clone(&monitor);
+        async move { monitor.retry() }
+    });
+}
+
 /// The machine the server runs on, as this feature looks at it.
 pub struct TelemetryFeature {
     parts: Mutex<Option<(Machine, ClaudePlaces)>>,
@@ -104,6 +129,14 @@ impl Feature for TelemetryFeature {
             env: env.clone(),
             settings: settings.clone(),
         };
+        let sampler: Box<dyn Sampler> = match machine.linux {
+            true => Box::new(ProcSampler {
+                proc: machine.proc.clone(),
+            }),
+            false => Box::new(SystemSampler::default()),
+        };
+        let monitor = Monitor::new(env.clone(), machine.server_pid, sampler);
+        register_monitor(app, &monitor);
         let servers = LocalServers::new(env.clone(), app.wants(), policy, machine);
 
         app.unary("server.reportClientActivity", move |request: RpcRequest| {
