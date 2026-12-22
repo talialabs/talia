@@ -1,6 +1,7 @@
 //! What the app asks about the machine the server runs on.
 
 mod agent_mcp;
+mod export;
 mod load;
 mod pressure;
 mod processes;
@@ -54,6 +55,8 @@ impl Machine {
 }
 
 pub struct HostFeature(pub Machine);
+
+pub use export::Exports;
 
 impl Default for HostFeature {
     fn default() -> Self {
@@ -150,5 +153,6 @@ impl Feature for HostFeature {
         });
         unbuilt::register(app);
         stalls::register(app);
+        export::register(app, Arc::new(self.0.clone()));
     }
 }
