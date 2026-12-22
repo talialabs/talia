@@ -495,6 +495,8 @@ async function newThread(walk) {
     await page.getByRole("option", { name: /^New thread in\.\.\./ }).click();
   }
   await page.getByRole("option").filter({ has: page.getByText(sandbox.project, { exact: true }) }).click();
+  // The palette gives the focus back as it goes, which closes a menu opened meanwhile.
+  await page.getByRole("dialog").filter({ has: page.getByRole("option") }).waitFor({ state: "detached" });
   // The draft of that project, and no longer what was open.
   await LOOKS[walk.look].draftOf(page, basename(sandbox.project)).waitFor();
   await composer(page).waitFor();
@@ -684,6 +686,7 @@ async function set({ page }, setting, value) {
 async function settings(walk) {
   const { page, settle, shoot } = walk;
   const setting = "Default permissions";
+  await home(walk);
   await openSettings(walk, "Threads");
   await set(walk, setting, "Supervised");
   await settle(800);
@@ -727,8 +730,17 @@ async function twoThreads(walk) {
   assert.equal(await said(page, "Hello from the second thread").count(), 0, "nothing of the second thread");
 }
 
+/** The app's own page, whatever the step before left: not all of its pages have the sidebar. */
+async function home({ page, origin, settle }) {
+  await page.goto(origin);
+  await composer(page).waitFor();
+  // The list is drawn anew while the app loads, and a click into that is lost.
+  await settle();
+}
+
 /** What a message does that is sent while the agent works. */
 async function followUp(walk, does) {
+  await home(walk);
   await openSettings(walk, "Chat");
   await set(walk, "Follow-up behavior", does);
   await closeSettings(walk);
