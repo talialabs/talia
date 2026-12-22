@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use anyhow::Context as _;
-use rustix::process::{Pid, test_kill_process};
+use rustix::process::{Pid, Signal, kill_process, test_kill_process};
 use serde_json::{Value, json};
 use talia_app::{App, RpcError, RpcRequest, assemble};
 use talia_devices::{DeviceFeature, Os};
@@ -21,6 +21,8 @@ use tokio_util::sync::CancellationToken;
 use crate::fakes::{Around, Hub, Settings, lock};
 
 const EXPECTED: &str = include_str!("../expected/ssh.json");
+/// Less than a stop's own limit, so that a stop that waits is seen to.
+const PATIENCE: Duration = Duration::from_secs(10);
 
 /// `ssh`, as far as talia asks anything of it. It notes its arguments and
 /// answers from files beside it.
@@ -41,6 +43,7 @@ case " $* " in
     case "$(say forward)" in
       silent) exit 255 ;;
       leaves) echo t3-device-forwards-held; exit 255 ;;
+      hold) exec /bin/cat >/dev/null ;;
     esac
     echo t3-device-forwards-held; exec /bin/cat >/dev/null ;;
 esac
@@ -52,6 +55,10 @@ case "$last" in
       *'const mode = "start"'*) mode=start ;;
       *) mode=other ;;
     esac
+    if [ -f "$here/$mode.hang" ]; then
+      printf '%s' "$$" > "$here/$mode.pid"
+      exec /bin/sleep 60
+    fi
     say "$mode.stdout"
     say "$mode.stderr" >&2
     [ -f "$here/$mode.code" ] && exit "$(say "$mode.code")"
@@ -137,6 +144,62 @@ impl World {
     async fn call(&self, method: &str, payload: Value) -> Result<Value, RpcError> {
         self.app.rpc.call(RpcRequest::local(method, payload)).await
     }
+
+    /// The program that noted its id in `file`, once it has.
+    async fn program(&self, file: &str) -> anyhow::Result<Pid> {
+        let file = self.dir.path().join(file);
+        let read = || {
+            let text = fs::read_to_string(&file).ok()?;
+            Pid::from_raw(text.parse().ok()?)
+        };
+        until(|| read().is_some()).await?;
+        read().context("no program")
+    }
+
+    /// A host that answers, its hub on `hub_port`.
+    async fn reachable(hub_port: u16) -> anyhow::Result<Self> {
+        let expected: Value = serde_json::from_str(EXPECTED)?;
+        let settings = json!({
+            "enableDeviceSupport": true,
+            "deviceHosts": [expected["config"]],
+        });
+        let world = Self::new(&settings, hub_port).await?;
+        let summary = &expected["connect"]["summary"];
+        let mut answered = json!({
+            "nodePath": "/node",
+            "platforms": summary["platforms"],
+            "tools": summary["tools"],
+        });
+        world.answer("probe.stdout", &answered.to_string())?;
+        answered["hubPort"] = json!(41234);
+        answered["hubToken"] = json!("hub-token");
+        answered["helpers"] = json!({ "serveSimAxSettings": null, "serveSimCli": null });
+        world.answer("start.stdout", &answered.to_string())?;
+        Ok(world)
+    }
+
+    /// `device.list` in a task of its own, as a client's call is.
+    fn listing(&self) -> tokio::task::JoinHandle<Result<Value, RpcError>> {
+        let app = self.app.clone();
+        let request = RpcRequest::local("device.list", json!({}));
+        tokio::spawn(async move { app.rpc.call(request).await })
+    }
+}
+
+/// Programs of the machine are waited for, so in real time.
+async fn until(what: impl Fn() -> bool) -> anyhow::Result<()> {
+    for _ in 0..1000 {
+        if what() {
+            return Ok(());
+        }
+        std::thread::sleep(Duration::from_millis(10));
+        tokio::task::yield_now().await;
+    }
+    anyhow::bail!("it did not happen")
+}
+
+fn gone(pid: Pid) -> bool {
+    test_kill_process(pid).is_err()
 }
 
 fn calls(log: &str) -> Vec<Vec<String>> {
@@ -374,6 +437,74 @@ async fn nothing_secret_goes_to_a_port_ssh_does_not_hold() -> anyhow::Result<()>
         assert_eq!(forwards, 3, "{forward}");
     }
     Ok(())
+}
+
+/// The caller holds the lock a stop takes. A server's stop does not end an
+/// agent's call, so the host gives the connect up itself.
+#[tokio::test]
+async fn a_server_stop_does_not_wait_for_a_connect() -> anyhow::Result<()> {
+    let world = World::reachable(1).await?;
+    world.answer("start.hang", "")?;
+    let listing = world.listing();
+    let start = world.program("start.pid").await?;
+    for (_, hook) in &world.app.stop {
+        tokio::time::timeout(PATIENCE, hook())
+            .await?
+            .map_err(|error| anyhow::anyhow!("{error}"))?;
+    }
+    until(|| gone(start)).await?;
+    tokio::time::timeout(PATIENCE, listing)
+        .await??
+        .map_err(|error| anyhow::anyhow!("{error:?}"))?;
+    Ok(())
+}
+
+/// A reconnect can last as long as an install on the host. Turning devices off
+/// ends it and stops what runs there.
+#[tokio::test]
+async fn a_stop_does_not_wait_for_a_reconnect() -> anyhow::Result<()> {
+    let hub = Hub::start(&json!({
+        "GET /api/devices": { "body": { "simulators": [], "emulators": [] } }
+    }))
+    .await?;
+    let world = World::reachable(hub.port).await?;
+    let stop = CancellationToken::new();
+    for (_, _, hook) in &world.app.start {
+        hook(stop.clone())
+            .await
+            .map_err(|error| anyhow::anyhow!("{error:?}"))?;
+    }
+    world
+        .call("device.list", json!({}))
+        .await
+        .map_err(|error| anyhow::anyhow!("{error:?}"))?;
+    world.answer("start.hang", "")?;
+    kill_process(world.program("forward.pid").await?, Signal::KILL)?;
+    let reconnect = world.program("start.pid").await?;
+    world.take_calls();
+
+    talia_kernel::SettingsWriter::update(
+        &*world.settings,
+        json!({ "enableDeviceSupport": false }),
+    )
+    .await
+    .map_err(|error| anyhow::anyhow!("{error:?}"))?;
+    until(|| gone(reconnect)).await?;
+    // The `stop` command, which is neither a probe nor a start.
+    let log = world.dir.path().join("ssh.log");
+    until(|| fs::read_to_string(&log).is_ok_and(|log| log.contains("exec node'"))).await?;
+    stop.cancel();
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_connect_nobody_waits_for_takes_its_ssh_with_it() -> anyhow::Result<()> {
+    let world = World::reachable(1).await?;
+    world.answer("forward", "hold")?;
+    let listing = world.listing();
+    let forward = world.program("forward.pid").await?;
+    listing.abort();
+    until(|| gone(forward)).await
 }
 
 #[test]

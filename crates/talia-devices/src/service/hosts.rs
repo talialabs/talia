@@ -11,6 +11,12 @@ use super::{DeviceService, lock};
 impl DeviceService {
     /// Forgets hosts, their devices and the sessions on them.
     pub(crate) async fn remove_hosts(&self, ids: &[String]) {
+        // Whoever is connecting to one of them holds the lifecycle lock.
+        for host in self.hosts() {
+            if ids.iter().any(|id| id == host.id()) {
+                host.interrupt();
+            }
+        }
         if ids.is_empty() {
             return;
         }
@@ -60,6 +66,11 @@ impl DeviceService {
 
     /// Stops what this server started, on every host. Devices keep running.
     pub async fn stop_helpers(&self) {
+        // An agent's tool call that is installing is not ended by the server
+        // stopping, and it holds the lifecycle lock.
+        for host in self.hosts() {
+            host.interrupt();
+        }
         let _lifecycle = self.lifecycle.lock().await;
         futures_util::future::join_all(self.hosts().iter().map(|host| host.stop())).await;
     }

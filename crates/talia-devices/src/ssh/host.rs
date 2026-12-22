@@ -3,6 +3,7 @@
 //! forwards to this machine's loopback.
 
 use std::io;
+use std::future::Future;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -13,6 +14,8 @@ use futures_util::future::BoxFuture;
 use hyper::Method;
 use serde::Deserialize;
 use talia_contracts::SshDeviceHostConfig;
+use tokio::sync::oneshot;
+use tokio_util::sync::CancellationToken;
 
 use crate::agent_target::DaemonRelease;
 use crate::env::{HostEnv, Ran, RunOptions};
@@ -36,6 +39,8 @@ const PROBE_EVERY: Duration = Duration::from_secs(10);
 const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 const READY_TIMEOUT: Duration = Duration::from_secs(15);
 const READY_POLL: Duration = Duration::from_millis(100);
+/// `DEFAULT_SSH_COMMAND_TIMEOUT_MS`.
+const COMMAND_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// Told what a host that reconnects on its own is doing.
 pub(crate) type OnStatus = Arc<dyn Fn(Status, Option<String>) + Send + Sync>;
@@ -99,6 +104,8 @@ struct State {
     /// Counts the connections that are meant to stay, so that the watcher of an
     /// older one does nothing.
     generation: u64,
+    /// Ends the watchers, so that a stop need not wait for a reconnect.
+    watchers: CancellationToken,
 }
 
 struct Inner {
@@ -110,6 +117,8 @@ struct Inner {
     on_status: OnStatus,
     /// One connect, disconnect or stop at a time.
     lock: tokio::sync::Mutex<()>,
+    /// Cancelled when the host is going away for good.
+    gone: CancellationToken,
     state: Mutex<State>,
 }
 
@@ -134,6 +143,8 @@ impl SshHost {
             agent_device_installed: false,
         };
         let owner = context.owner(&id);
+        let gone = CancellationToken::new();
+        let watchers = gone.child_token();
         Self(Arc::new(Inner {
             context,
             config,
@@ -142,6 +153,7 @@ impl SshHost {
             owner,
             on_status,
             lock: tokio::sync::Mutex::new(()),
+            gone,
             state: Mutex::new(State {
                 stopped: false,
                 activated: false,
@@ -150,6 +162,7 @@ impl SshHost {
                 summary,
                 forward: None,
                 generation: 0,
+                watchers,
             }),
         }))
     }
@@ -168,9 +181,21 @@ impl Inner {
         Target::of(&self.config).ok_or_else(|| self.failed("probe"))
     }
 
+    /// `work`, or an error at once when the host is going away. Dropping it
+    /// ends the programs it was waiting for.
+    async fn unless_gone<T>(
+        &self,
+        work: impl Future<Output = Result<T, HostError>>,
+    ) -> Result<T, HostError> {
+        let done = self.gone.run_until_cancelled(work).await;
+        done.unwrap_or_else(|| Err(self.failed("connecting")))
+    }
+
     async fn probe(&self) -> Result<HostSummary, HostError> {
-        probe(&self.context.env, &self.config, &self.owner)
-            .await
+        let asked = probe(&self.context.env, &self.config, &self.owner);
+        let answer = self.gone.run_until_cancelled(asked).await;
+        answer
+            .ok_or_else(|| self.failed("probe"))?
             .map_err(|failure| HostError::Step {
                 host_id: self.id.clone(),
                 step: failure.step,
@@ -259,8 +284,40 @@ impl Inner {
         let args = forward_args(&self.target()?, &ports);
         let (forward, holding) = Forward::start(&self.context.env, &args)
             .map_err(|_| self.failed("forwarding ports"))?;
+        // Held here until the connection is made: a caller that goes away
+        // meanwhile drops this, and that ends `ssh`.
         let forward = Arc::new(forward);
-        self.state().forward = Some(forward.clone());
+        let reached = self.reach(&forward, holding, remote, hub_port, daemon_port);
+        let connected = match reached.await {
+            Ok(connected) => connected,
+            Err(error) => {
+                forward.close().await;
+                return Err(error);
+            }
+        };
+        let (generation, watchers) = {
+            let mut state = self.state();
+            state.forward = Some(forward.clone());
+            state.connected = Some(connected.clone());
+            state.generation += 1;
+            (state.generation, state.watchers.clone())
+        };
+        (self.on_status)(Status::Ready, None);
+        let watching = watch(self.clone(), forward, connected.clone(), generation);
+        tokio::spawn(watchers.run_until_cancelled_owned(watching));
+        Ok(connected)
+    }
+
+    /// The hub and the agent daemon through `forward`, once `ssh` holds the
+    /// ports and they answer.
+    async fn reach(
+        self: &Arc<Self>,
+        forward: &Forward,
+        holding: oneshot::Receiver<()>,
+        remote: Started,
+        hub_port: u16,
+        daemon_port: u16,
+    ) -> Result<Connected, HostError> {
         // The reserved ports were free only for a moment, and another account
         // may listen on one now. OpenSSH binds every -L listener before it
         // starts the remote command, and with ExitOnForwardFailure leaves when
@@ -286,7 +343,7 @@ impl Inner {
                 .map(|agent| format!("{}/health", agent.base_url)),
         );
         for url in endpoints {
-            if !self.wait_ready(&url, &forward).await {
+            if !self.wait_ready(&url, forward).await {
                 return Err(self.failed("waiting for SSH forward"));
             }
         }
@@ -321,7 +378,7 @@ impl Inner {
             run: Arc::clone(self) as Arc<dyn HostRun>,
             facts: Arc::clone(self) as Arc<dyn HostFacts>,
         });
-        let connected = Connected {
+        Ok(Connected {
             ready: Ready {
                 node_path: remote.probed.node_path,
                 release_agent_session: agent.as_ref().map(|agent| {
@@ -341,16 +398,7 @@ impl Inner {
                 upstream: None,
             },
             agent,
-        };
-        let generation = {
-            let mut state = self.state();
-            state.connected = Some(connected.clone());
-            state.generation += 1;
-            state.generation
-        };
-        (self.on_status)(Status::Ready, None);
-        tokio::spawn(watch(self.clone(), forward, connected.clone(), generation));
-        Ok(connected)
+        })
     }
 
     /// Connects, taking fresh ports when the forward failed. Boxed, as the
@@ -380,6 +428,31 @@ impl Inner {
             }
         }
         .boxed()
+    }
+
+    async fn ensure(self: &Arc<Self>, on_phase: OnPhase) -> Result<Ready, HostError> {
+        let _lock = self.lock.lock().await;
+        {
+            let mut state = self.state();
+            state.stopped = false;
+            if let Some(connected) = &state.connected {
+                return Ok(connected.ready.clone());
+            }
+        }
+        let summary = self.probe().await?;
+        self.state().summary = summary.clone();
+        if summary.hub_installed {
+            on_phase(Phase::Starting, None);
+        } else {
+            on_phase(
+                Phase::Installing,
+                Some(toolchain::install_message(
+                    "device hub",
+                    summary.tools.as_ref().map(|tools| &tools.hub),
+                )),
+            );
+        }
+        Ok(self.connect().await?.ready)
     }
 
     /// `changeAgent`: reconnects with or without the agent daemon.
@@ -496,7 +569,9 @@ impl HostRun for Inner {
             .map(quote)
             .collect::<Vec<_>>()
             .join(" ");
-        let mut request = Run::new(options.timeout);
+        let mut request = Run::new(options.timeout.unwrap_or(COMMAND_TIMEOUT));
+        request.max_output_bytes = options.max_output_bytes;
+        request.cancel = options.cancel;
         request.options = target.identity_args();
         // The hub's folder, so that relative executables and PATH entries
         // resolve as they do for it.
@@ -588,29 +663,7 @@ impl DeviceHost for SshHost {
     }
 
     async fn ensure_ready(&self, on_phase: OnPhase) -> Result<Ready, HostError> {
-        let inner = &self.0;
-        let _lock = inner.lock.lock().await;
-        {
-            let mut state = inner.state();
-            state.stopped = false;
-            if let Some(connected) = &state.connected {
-                return Ok(connected.ready.clone());
-            }
-        }
-        let summary = inner.probe().await?;
-        inner.state().summary = summary.clone();
-        if summary.hub_installed {
-            on_phase(Phase::Starting, None);
-        } else {
-            on_phase(
-                Phase::Installing,
-                Some(toolchain::install_message(
-                    "device hub",
-                    summary.tools.as_ref().map(|tools| &tools.hub),
-                )),
-            );
-        }
-        Ok(inner.connect().await?.ready)
+        self.0.unless_gone(self.0.ensure(on_phase)).await
     }
 
     async fn ensure_agent_ready(&self, on_phase: OnPhase) -> Result<AgentReady, HostError> {
@@ -627,7 +680,7 @@ impl DeviceHost for SshHost {
                 )),
             );
         }
-        match self.0.change_agent(true).await? {
+        match self.0.unless_gone(self.0.change_agent(true)).await? {
             Some(Connected {
                 ready,
                 agent: Some(agent),
@@ -656,25 +709,34 @@ impl DeviceHost for SshHost {
     }
 
     async fn stop_agent(&self) {
-        if let Err(error) = self.0.change_agent(false).await {
+        if let Err(error) = self.0.unless_gone(self.0.change_agent(false)).await {
             tracing::warn!(host = %self.0.id, error = %error.message(), "could not stop the agent tools");
         }
     }
 
     async fn stop(&self) {
         let inner = &self.0;
+        // Before the lock, which a reconnect may hold for as long as an install
+        // on the host takes.
+        inner.state().watchers.cancel();
         let _lock = inner.lock.lock().await;
         let activated = {
             let mut state = inner.state();
             state.stopped = true;
             state.generation += 1;
             state.wants_agent = false;
+            // For what a later `ensure_ready` connects.
+            state.watchers = inner.gone.child_token();
             std::mem::take(&mut state.activated)
         };
         inner.disconnect().await;
         if activated {
             let _ = inner.bootstrap(Mode::Stop).await;
         }
+    }
+
+    fn interrupt(&self) {
+        self.0.gone.cancel();
     }
 }
 

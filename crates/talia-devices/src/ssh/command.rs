@@ -7,6 +7,7 @@ use std::time::Duration;
 use regex::Regex;
 use talia_contracts::SshDeviceHostConfig;
 use talia_git::RunError;
+use tokio_util::sync::CancellationToken;
 
 use crate::env::{HostEnv, RunOptions};
 
@@ -80,6 +81,9 @@ pub(crate) struct Run {
     pub(crate) remote: Vec<String>,
     pub(crate) stdin: Option<String>,
     pub(crate) timeout: Duration,
+    pub(crate) max_output_bytes: usize,
+    /// Ends `ssh` and waits for it.
+    pub(crate) cancel: CancellationToken,
     /// Keep the end of a long output, where the final cause usually is.
     pub(crate) keep_tail: bool,
 }
@@ -91,6 +95,8 @@ impl Run {
             remote: Vec::new(),
             stdin: None,
             timeout,
+            max_output_bytes: RunOptions::default().max_output_bytes,
+            cancel: CancellationToken::new(),
             keep_tail: false,
         }
     }
@@ -124,9 +130,10 @@ pub(crate) async fn run(env: &HostEnv, target: &Target, run: Run) -> Result<Stri
     args.extend(run.remote);
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let options = RunOptions {
-        timeout: run.timeout,
+        timeout: Some(run.timeout),
         stdin: run.stdin.map(String::into_bytes),
-        ..RunOptions::default()
+        max_output_bytes: run.max_output_bytes,
+        cancel: run.cancel,
     };
     let failed = |message: String| SshError {
         exit_code: None,
@@ -137,6 +144,11 @@ pub(crate) async fn run(env: &HostEnv, target: &Target, run: Run) -> Result<Stri
     let output = match env.try_run(&env.vars, "ssh", &args, options).await {
         Ok(output) => output,
         Err(RunError::Timeout(_)) => {
+            tracing::warn!(
+                host = %target.destination,
+                timeout_ms = run.timeout.as_millis(),
+                "ssh.command.timedOut"
+            );
             return Err(failed(format!(
                 "SSH command timed out after {}ms.",
                 run.timeout.as_millis()
@@ -155,6 +167,14 @@ pub(crate) async fn run(env: &HostEnv, target: &Target, run: Run) -> Result<Stri
         return Ok(output.stdout);
     }
     let stdout = redact(&output.stdout, run.keep_tail);
+    // Without this nobody can find out why a first try at a host fails.
+    tracing::warn!(
+        host = %target.destination,
+        exit_code = code,
+        stderr = %redact(&output.stderr, run.keep_tail),
+        %stdout,
+        "ssh.command.failed"
+    );
     let message = host_key_message(target, &output.stderr).unwrap_or_else(|| {
         [output.stderr.trim(), stdout.trim()]
             .into_iter()

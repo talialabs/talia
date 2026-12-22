@@ -5,6 +5,7 @@ use std::ffi::OsString;
 use std::future::Future;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use axum::extract::Request;
@@ -40,6 +41,9 @@ use crate::ssh::hosts::SshHosts;
 use crate::ssh::{SshContext, assigned_here};
 use crate::toolchain;
 use crate::tools::{self, DeviceTools};
+
+/// How long stopping what devices had started may hold up the server.
+const STOP_LIMIT: Duration = Duration::from_secs(30);
 
 /// The server's settings as the panel's switches.
 struct Switches {
@@ -498,7 +502,15 @@ impl Feature for DeviceFeature {
                 // Made here if nothing was asked: an agent daemon that a server
                 // which crashed left behind is stopped by the next one to stop.
                 // Making it only looks at files.
-                devices.local().await.stop_helpers().await;
+                let service = devices.local().await;
+                // Every stop hook after this one waits for it, and a host that
+                // does not answer is not worth the server's leaving.
+                if tokio::time::timeout(STOP_LIMIT, service.stop_helpers())
+                    .await
+                    .is_err()
+                {
+                    tracing::warn!("gave up stopping what devices had started");
+                }
                 Ok(())
             }
         });

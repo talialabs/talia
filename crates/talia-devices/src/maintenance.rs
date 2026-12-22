@@ -29,7 +29,7 @@ pub async fn prune(env: &HostEnv, node: &str, base_dir: &Path, tool: Tool) {
             node,
             &["-e", &script],
             RunOptions {
-                timeout: Duration::from_secs(60),
+                timeout: Some(Duration::from_secs(60)),
                 ..RunOptions::default()
             },
         )
