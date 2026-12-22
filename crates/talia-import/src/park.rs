@@ -520,10 +520,11 @@ fn stop_offers(
         stopped.guest_links += 1;
     }
     for link in updated.pull_requests.iter_mut().flatten().flatten() {
-        // The ended watch is what a client shows as one that can go on.
-        if matches!(link.watch, Some(Some(_))) {
-            let watch = link.watch.take().flatten();
-            link.ended_watch = Some(watch);
+        // As after a Stop: the agent is told so with its next turn, and can watch
+        // again from there.
+        if let Some(mut watch) = link.watch.take().flatten() {
+            watch.stopped_at = Some(Some(events.now.to_string()));
+            link.ended_watch = Some(Some(watch));
             stopped.pull_request_watches += 1;
         }
     }
