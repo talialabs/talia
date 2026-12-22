@@ -126,6 +126,10 @@ impl SecretReader for Lazy {
         self.get().invalidate(references).await;
     }
 
+    fn holds(&self, references: &[SecretReference]) -> bool {
+        self.get().holds(references)
+    }
+
     fn label(&self, provider: &str) -> String {
         self.get().label(provider)
     }

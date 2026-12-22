@@ -46,9 +46,31 @@ impl Adapters {
         }
     }
 
+    /// Whether reading what `instance` names could wait for its vault.
+    fn waits(&self, instance: &Instance) -> bool {
+        let named = secrets::references(instance);
+        instance.enabled()
+            && !named.is_empty()
+            && self.secrets.get().is_some_and(|reader| !reader.holds(&named))
+    }
+
+    /// The adapter built from the entry `instance` has now.
+    fn kept(&self, instance: &Instance) -> Option<Arc<dyn ProviderAdapter>> {
+        let built = self.built.lock().unwrap_or_else(PoisonError::into_inner);
+        let kept = built.get(&instance.id)?;
+        (kept.entry == instance.entry).then(|| Arc::clone(&kept.adapter))
+    }
+
     /// `None` when no driver builds the instance, or a secret it names cannot
     /// be read and none is built yet.
     async fn adapter(&self, instance: &Instance) -> Option<Arc<dyn ProviderAdapter>> {
+        // A working instance is not kept waiting while its secrets are read
+        // again.
+        if self.waits(instance)
+            && let Some(kept) = self.kept(instance)
+        {
+            return Some(kept);
+        }
         let hydrated = if secrets::references(instance).is_empty() {
             Ok(instance.clone())
         } else {
@@ -121,16 +143,13 @@ impl AdapterCatalog for Adapters {
 
     async fn list(&self) -> Vec<ProviderInstanceId> {
         let instances = config::instances(&(self.settings)());
-        // One read for all that is named, so that a vault unlocks once.
-        let enabled = instances.iter().filter(|instance| instance.enabled());
-        let named: Vec<_> = enabled.flat_map(secrets::references).collect();
-        if let Some(reader) = self.secrets.get()
-            && !named.is_empty()
-        {
-            reader.read(&named, false).await;
-        }
         let mut built = Vec::new();
         for instance in instances {
+            // One whose secrets are still being read is listed once they are:
+            // the others do not wait for its vault. The registry reads them.
+            if self.waits(&instance) && self.kept(&instance).is_none() {
+                continue;
+            }
             if self.adapter(&instance).await.is_some() {
                 built.push(instance.id);
             }

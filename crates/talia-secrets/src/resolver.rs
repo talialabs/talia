@@ -166,6 +166,10 @@ impl SecretReader for Resolver {
         }
     }
 
+    fn holds(&self, references: &[SecretReference]) -> bool {
+        !self.wants(references, &self.plans(references), false)
+    }
+
     fn label(&self, provider: &str) -> String {
         let providers = (self.providers)();
         let label = providers[provider]["label"].as_str();

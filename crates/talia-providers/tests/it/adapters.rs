@@ -3,6 +3,7 @@
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
+use futures_util::FutureExt as _;
 use serde_json::{Value, json};
 use talia_app::Want;
 use talia_contracts::{ProviderDriverKind, ProviderInstanceId, SecretReference, ServerSettings};
@@ -157,6 +158,45 @@ impl SecretReader for Vault {
     fn label(&self, provider: &str) -> String {
         provider.to_owned()
     }
+}
+
+/// A vault that waits to be unlocked and never is.
+struct Waiting;
+
+#[async_trait]
+impl SecretReader for Waiting {
+    async fn read(&self, _: &[SecretReference], _: bool) -> Vec<Option<Secret>> {
+        std::future::pending().await
+    }
+
+    async fn invalidate(&self, _: Option<&[SecretReference]>) {}
+
+    fn holds(&self, _: &[SecretReference]) -> bool {
+        false
+    }
+
+    fn label(&self, provider: &str) -> String {
+        provider.to_owned()
+    }
+}
+
+#[tokio::test]
+async fn a_vault_that_waits_holds_up_no_other_instance() {
+    let current = settings(json!({"providerInstances": {"work": {
+        "driver": "claudeAgent",
+        "environment": [{"name": "KEY", "value": "", "sensitive": true,
+                         "secret": {"provider": "vault", "reference": "key"}}],
+    }}}));
+    let drivers = DriverList(vec![Arc::new(Factory::default())]);
+    let catalog = Adapters::new(
+        Arc::new(move || Arc::clone(&current)),
+        Arc::new(move || drivers.clone()),
+        Want::ready(Arc::new(Waiting) as Arc<dyn SecretReader>),
+    );
+
+    let listed = catalog.list().now_or_never().expect("no wait");
+    assert_eq!(listed, [id("claudeAgent")]);
+    assert!(catalog.get(&id("claudeAgent")).now_or_never().is_some());
 }
 
 #[tokio::test]

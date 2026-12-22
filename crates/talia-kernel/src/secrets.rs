@@ -27,6 +27,12 @@ pub trait SecretReader: Send + Sync {
     /// the provider again.
     async fn invalidate(&self, references: Option<&[SecretReference]>);
 
+    /// Whether [`SecretReader::read`] without `fresh` would answer these at
+    /// once, asking no provider and so waiting for no unlock.
+    fn holds(&self, _references: &[SecretReference]) -> bool {
+        true
+    }
+
     /// The name the user gave a secret provider, or its id when it has none or
     /// is gone.
     fn label(&self, provider: &str) -> String;

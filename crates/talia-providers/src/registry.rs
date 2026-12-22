@@ -516,6 +516,22 @@ impl Providers {
         }
     }
 
+    /// Checks these. The ones that name secrets are read together first; the
+    /// others do not wait for a vault.
+    async fn check_each(&self, slots: Vec<&Arc<Slot>>) {
+        let (named, plain): (Vec<_>, Vec<_>) = slots
+            .into_iter()
+            .partition(|slot| !slot.secrets().is_empty());
+        let named = async {
+            self.read_together(&named).await;
+            join_all(named.iter().map(|slot| self.check(slot))).await;
+        };
+        tokio::join!(
+            join_all(plain.into_iter().map(|slot| self.check(slot))),
+            named
+        );
+    }
+
     /// Asks the agent. The caller holds `slot.checking`.
     async fn check_now(&self, slot: &Arc<Slot>) {
         let instance = &slot.instance;
@@ -600,8 +616,7 @@ impl Providers {
             .iter()
             .filter(|slot| instance.is_none_or(|id| slot.instance.id.as_str() == id))
             .collect();
-        self.read_together(&wanted).await;
-        join_all(wanted.into_iter().map(|slot| self.check(slot))).await;
+        self.check_each(wanted).await;
         if instance.is_none() {
             *lock(&self.probed) = written;
         }
@@ -875,8 +890,7 @@ impl Providers {
             .iter()
             .filter(|slot| slot.checks.load(Ordering::Acquire) == 0)
             .collect();
-        self.read_together(&fresh).await;
-        join_all(fresh.into_iter().map(|slot| self.check(slot))).await;
+        self.check_each(fresh).await;
         self.vaults_changed().await;
     }
 
