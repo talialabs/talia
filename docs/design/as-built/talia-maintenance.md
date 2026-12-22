@@ -1,7 +1,8 @@
 # talia-maintenance
 
 Which newer release of a provider's CLI is out, and the settings' one-click
-update (`server.updateProvider`), for Claude, Codex and OpenCode.
+update (`server.updateProvider`), for Claude, Codex, OpenCode, fx and
+Antigravity. Kiro offers neither, as upstream (it updates itself).
 
 ## What exists
 
@@ -9,8 +10,14 @@ update (`server.updateProvider`), for Claude, Codex and OpenCode.
   program's own installer, npm, pnpm, Bun, Yarn or Homebrew, with upstream's
   command for each. `tests/upstream/make-installs.mjs` records upstream's
   answers for made-up installations.
+- Antigravity: an `agy` on PATH from Google's installer runs `agy update`, any
+  other one is for its owner. The server's own download is replaced by
+  `talia-install` (`AgentDownloads`): the release lands beside the old one, so
+  nothing waits and no session is held. A `binaryPath` in the settings gets no
+  note, as upstream.
 - `latest.rs`: the newest release, asked of whoever installed it (`npm`,
-  `pnpm`, `bun`, `brew`, Claude's release channel), kept for an hour.
+  `pnpm`, `bun`, `brew`, Claude's, fx's or Antigravity's release channel),
+  kept for an hour.
 - `run.rs`: one update at a time for an installation, not while one of its
   agents works, with upstream's messages in the snapshot's `updateState`. The
   installer goes on when the client leaves. From the check for running work to
@@ -27,8 +34,9 @@ update (`server.updateProvider`), for Claude, Codex and OpenCode.
 
 ## What is missing
 
-- Only an installation talia knows how to update is asked for a newer release.
-  Upstream also says of the others that a newer one is out.
+- Only an installation talia knows how to update is asked for a newer release,
+  except fx's and Antigravity's: upstream also says of the other providers'
+  that a newer one is out.
 - mise, Vite+, Volta, MacPorts and Windows installations are not recognised.
 - Installing a chosen version (`targetVersion`): talia has no list of
   compatible versions. `canInstallVersion` is false.

@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use talia_acp::error::AcpError;
 use talia_acp::runtime::Runtime;
 use talia_claude_cli::Spawner;
-use talia_kernel::ProviderStatus;
+use talia_kernel::{ProviderStatus, RunningProgram};
 use talia_prims::{Clock, clock};
 
 use crate::catalog::{Catalog, Known};
@@ -39,6 +39,8 @@ pub struct Status {
 /// What earlier checks found out.
 #[derive(Default)]
 pub struct Found {
+    /// The program of the last check, where the settings name none.
+    ran: Option<RunningProgram>,
     version: Option<(PathBuf, Option<std::time::SystemTime>, String)>,
     probed_at: Option<i64>,
     /// The activations of the server's own release when the account was last
@@ -136,7 +138,20 @@ impl Status {
             return failed(true, None, issue.to_owned());
         }
         self.instance.probe_path(true).await;
-        let program = match self.instance.executable() {
+        let program = self.instance.executable();
+        {
+            let ran = program
+                .as_ref()
+                .ok()
+                .filter(|_| self.instance.binary.is_empty());
+            let ran = ran.map(|path| RunningProgram {
+                path: path.clone(),
+                downloaded: self.instance.is_download(path),
+            });
+            let mut found = self.found.lock().unwrap_or_else(PoisonError::into_inner);
+            found.ran = ran;
+        }
+        let program = match program {
             Ok(program) => program,
             Err(error) => return failed(false, None, error),
         };
@@ -255,6 +270,11 @@ impl Status {
 
 #[async_trait]
 impl ProviderStatus for Status {
+    fn program(&self) -> Option<RunningProgram> {
+        let found = self.found.lock().unwrap_or_else(PoisonError::into_inner);
+        found.ran.clone()
+    }
+
     fn pending(&self, _now: i64) -> Value {
         let known = self.catalog.known();
         let checked = Checked {

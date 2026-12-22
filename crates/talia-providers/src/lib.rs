@@ -28,8 +28,8 @@ use talia_app::{ConfigParts, EnvironmentCapabilities, Feature, Phase, Registry, 
 use talia_claude::ClaudeModels;
 use talia_contracts::{DateTimeUtc, ProviderInstanceId};
 use talia_kernel::{
-    DriverList, Env, ProviderSnapshot, ProviderSnapshots, RateLimitReports, Sessions,
-    SettingsReader,
+    AgentDownloads, DriverList, Env, ProviderSnapshot, ProviderSnapshots, RateLimitReports,
+    Sessions, SettingsReader,
 };
 use talia_maintenance::Maintenance;
 use talia_provider::{AdapterCatalog, McpSessions};
@@ -119,6 +119,7 @@ impl Feature for ProvidersFeature {
         let env = app.needs::<Env>();
         let options = app.needs::<ServerOptions>();
         let models = app.wants::<ClaudeModels>();
+        let downloads = app.wants::<dyn AgentDownloads>();
         let reader = app.wants::<dyn SettingsReader>();
         let settings: Settings = {
             let reader = reader.clone();
@@ -147,7 +148,9 @@ impl Feature for ProvidersFeature {
                     Arc::clone(&env.get().clock)
                 });
                 let registry = Arc::new(Https::default());
-                providers.look_for_releases(Arc::new(Maintenance::new(registry, clock)));
+                let maintenance = Maintenance::new(registry, clock);
+                maintenance.downloads_from(Arc::new(maintain::Downloaded(downloads.clone())));
+                providers.look_for_releases(Arc::new(maintenance));
                 providers
             }))
         });

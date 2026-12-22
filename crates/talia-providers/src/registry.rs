@@ -202,6 +202,15 @@ impl Providers {
         let _ = self.maintenance.set(maintenance);
     }
 
+    /// The instance's program as `talia-maintenance` takes it.
+    fn updatable(&self, slot: &Slot, version: Option<String>) -> Option<Program> {
+        let running = match &slot.answers {
+            Answers::Status(status) => status.program(),
+            _ => None,
+        };
+        crate::maintain::program(&self.host, &slot.instance, version, running)
+    }
+
     pub(crate) fn maintenance(&self) -> Option<Arc<Maintenance>> {
         self.maintenance.get().cloned()
     }
@@ -219,7 +228,7 @@ impl Providers {
     pub(crate) fn program(&self, instance: &str) -> Option<Program> {
         let slot = self.slot(instance)?;
         let version = lock(&slot.snapshot)["version"].as_str().map(str::to_owned);
-        crate::maintain::program(&self.host, &slot.instance, version)
+        self.updatable(&slot, version)
     }
 
     pub(crate) fn configured(&self) -> Vec<String> {
@@ -259,7 +268,7 @@ impl Providers {
         let (program, look) = {
             let snapshot = lock(&slot.snapshot);
             let version = snapshot["version"].as_str().map(str::to_owned);
-            let program = crate::maintain::program(&self.host, &slot.instance, version);
+            let program = self.updatable(slot, version);
             let on = snapshot["enabled"] == true && snapshot["installed"] == true;
             (
                 program,
