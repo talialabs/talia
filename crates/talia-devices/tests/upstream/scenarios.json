@@ -1,0 +1,398 @@
+{
+ "bare": {
+  "os": "linux",
+  "tools": false,
+  "sdk": false,
+  "settings": {},
+  "programs": {},
+  "hub": {},
+  "calls": [
+   {
+    "method": "state",
+    "input": {}
+   },
+   {
+    "method": "device.list",
+    "input": {}
+   },
+   {
+    "method": "device.list",
+    "input": {
+     "inspectOnly": true
+    }
+   },
+   {
+    "method": "device.open",
+    "input": {
+     "threadId": "thread-1",
+     "deviceId": "emulator-5554",
+     "platform": "android"
+    }
+   },
+   {
+    "method": "device.open",
+    "input": {
+     "threadId": "thread-1",
+     "deviceId": "A1",
+     "platform": "ios"
+    }
+   },
+   {
+    "method": "device.open",
+    "input": {
+     "threadId": "thread-1",
+     "deviceId": "A1",
+     "platform": "ios",
+     "hostId": "nowhere"
+    }
+   },
+   {
+    "method": "device.close",
+    "input": {
+     "threadId": "thread-1"
+    }
+   },
+   {
+    "method": "device.detail",
+    "input": {
+     "hostId": "nowhere",
+     "deviceId": "x"
+    }
+   },
+   {
+    "method": "device.detail",
+    "input": {
+     "deviceId": "x"
+    }
+   },
+   {
+    "method": "device.configure",
+    "input": {
+     "enabled": true
+    }
+   },
+   {
+    "method": "device.list",
+    "input": {}
+   },
+   {
+    "method": "device.configure",
+    "input": {
+     "onboardingCompleted": true
+    }
+   },
+   {
+    "method": "device.configure",
+    "input": {
+     "agentAccessEnabled": false
+    }
+   },
+   {
+    "method": "device.list",
+    "input": {
+     "retryHostId": "local"
+    }
+   },
+   {
+    "method": "device.configure",
+    "input": {
+     "enabled": false
+    }
+   },
+   {
+    "method": "device.list",
+    "input": {}
+   }
+  ]
+ },
+ "android": {
+  "os": "linux",
+  "tools": true,
+  "sdk": true,
+  "settings": {
+   "enableDeviceSupport": true
+  },
+  "programs": {
+   "adb": {
+    "-s emulator-5554 shell cmd uimode night": {
+     "stdout": "Night mode: no\n"
+    },
+    "-s emulator-5554 shell settings get system font_scale": {
+     "stdout": "1.0\n"
+    },
+    "-s emulator-5554 shell settings get global animator_duration_scale": {
+     "stdout": "null\n"
+    },
+    "-s emulator-5554 shell settings get global wifi_on": {
+     "stdout": "1\n"
+    },
+    "-s emulator-5554 shell dumpsys window": {
+     "stdout": "  mCurrentFocus=Window{1a2b u0 com.example.app/com.example.app.MainActivity}\n"
+    },
+    "-s emulator-5554 shell cmd uimode night yes": {}
+   },
+   "emulator": {
+    "-list-avds": {
+     "stdout": "Pixel_9\nTablet\n"
+    }
+   }
+  },
+  "hub": {
+   "GET /api/devices": {
+    "body": {
+     "simulators": [],
+     "emulators": [
+      {
+       "id": "emulator-5554",
+       "name": "Pixel_9",
+       "version": "Android 16",
+       "platform": "android",
+       "booted": true,
+       "physical": false
+      },
+      {
+       "id": "R58M123",
+       "name": "Galaxy",
+       "version": "Android 15",
+       "platform": "android",
+       "booted": true,
+       "physical": true
+      }
+     ]
+    }
+   }
+  },
+  "calls": [
+   {
+    "method": "state",
+    "input": {}
+   },
+   {
+    "method": "device.list",
+    "input": {}
+   },
+   {
+    "method": "device.detail",
+    "input": {
+     "deviceId": "emulator-5554"
+    }
+   },
+   {
+    "method": "device.action",
+    "input": {
+     "deviceId": "emulator-5554",
+     "type": "setAppearance",
+     "value": "dark"
+    }
+   },
+   {
+    "method": "device.action",
+    "input": {
+     "deviceId": "emulator-5554",
+     "type": "shake"
+    }
+   },
+   {
+    "method": "device.open",
+    "input": {
+     "threadId": "thread-1",
+     "deviceId": "Tablet",
+     "platform": "android",
+     "boot": false
+    }
+   },
+   {
+    "method": "device.open",
+    "input": {
+     "threadId": "thread-1",
+     "deviceId": "Pixel_9",
+     "platform": "android"
+    }
+   },
+   {
+    "method": "device.open",
+    "input": {
+     "threadId": "thread-1",
+     "deviceId": "emulator-5554",
+     "platform": "android"
+    }
+   },
+   {
+    "method": "device.open",
+    "input": {
+     "threadId": "thread-2",
+     "deviceId": "R58M123",
+     "platform": "android"
+    }
+   },
+   {
+    "method": "device.open",
+    "input": {
+     "threadId": "thread-1",
+     "deviceId": "missing",
+     "platform": "android"
+    }
+   },
+   {
+    "method": "device.close",
+    "input": {
+     "threadId": "thread-1",
+     "deviceId": "Pixel_9"
+    }
+   },
+   {
+    "method": "device.close",
+    "input": {
+     "threadId": "thread-1"
+    }
+   },
+   {
+    "method": "device.detail",
+    "input": {
+     "deviceId": "missing"
+    }
+   },
+   {
+    "method": "device.list",
+    "input": {
+     "inspectOnly": true
+    }
+   },
+   {
+    "method": "device.configure",
+    "input": {
+     "enabled": false
+    }
+   },
+   {
+    "method": "device.configure",
+    "input": {
+     "enabled": true
+    }
+   }
+  ]
+ },
+ "ios": {
+  "os": "darwin",
+  "tools": true,
+  "sdk": false,
+  "settings": {
+   "enableDeviceSupport": true
+  },
+  "programs": {
+   "xcrun": {
+    "simctl ui A1 appearance": {
+     "stdout": "dark\n"
+    },
+    "simctl ui A1 content_size": {
+     "stdout": "large\n"
+    },
+    "simctl ui A1 increase_contrast": {
+     "stdout": "disabled\n"
+    },
+    "simctl ui A1 appearance light": {},
+    "simctl openurl A1 https://example.com/": {},
+    "simctl openurl A1 bad:": {
+     "code": 4,
+     "stderr": "no handler\n"
+    }
+   }
+  },
+  "hub": {
+   "GET /api/devices": {
+    "body": {
+     "simulators": [
+      {
+       "id": "A1",
+       "name": "iPhone 17",
+       "version": "iOS 26.0",
+       "platform": "ios",
+       "booted": true,
+       "physical": false
+      },
+      {
+       "id": "B2",
+       "name": "iPad",
+       "version": "iOS 26.0",
+       "platform": "ios",
+       "booted": false,
+       "physical": false
+      }
+     ],
+     "emulators": []
+    }
+   },
+   "POST /vendor/serve-sim/grid/api/start": {
+    "body": {
+     "ok": true
+    }
+   }
+  },
+  "calls": [
+   {
+    "method": "device.list",
+    "input": {}
+   },
+   {
+    "method": "device.detail",
+    "input": {
+     "deviceId": "A1"
+    }
+   },
+   {
+    "method": "device.action",
+    "input": {
+     "deviceId": "A1",
+     "type": "setAppearance",
+     "value": "light"
+    }
+   },
+   {
+    "method": "device.action",
+    "input": {
+     "deviceId": "A1",
+     "type": "openUrl",
+     "url": "https://example.com/"
+    }
+   },
+   {
+    "method": "device.action",
+    "input": {
+     "deviceId": "A1",
+     "type": "openUrl",
+     "url": "bad:"
+    }
+   },
+   {
+    "method": "device.open",
+    "input": {
+     "threadId": "thread-1",
+     "deviceId": "A1",
+     "platform": "ios"
+    }
+   },
+   {
+    "method": "device.open",
+    "input": {
+     "threadId": "thread-1",
+     "deviceId": "B2",
+     "platform": "ios",
+     "boot": false
+    }
+   },
+   {
+    "method": "device.close",
+    "input": {
+     "threadId": "thread-1",
+     "deviceId": "B2"
+    }
+   },
+   {
+    "method": "device.close",
+    "input": {
+     "threadId": "thread-1"
+    }
+   }
+  ]
+ }
+}

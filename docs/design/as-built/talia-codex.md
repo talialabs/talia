@@ -63,9 +63,10 @@ It differs from upstream where upstream removes something real or could:
 - A home of a disabled instance is not touched.
 
 An account signed in from the provider settings (`setupMode: "managed"`, what
-"add account" in the web app makes) is refused with a sentence. Its login is with
-T3 Code's server, and `codex` would run with the user's own instead. All other
-accounts sign in through `talia-sign-ins`, which also keeps this kind of login.
+"add account" in the web app makes) is refused with a sentence, which the form for
+a new account shows too: `codex` would run with the user's own login instead. All
+other accounts sign in through `talia-sign-ins`. `settings::RUNS_MANAGED` is the one
+switch: once this crate can run such an account, `true` there also opens its sign-in.
 
 Codex lets one app-server write to a thread, for as long as it is loaded there
 (`thread-writer-locks`, which the homes share). So the first account lets go of a

@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use talia_antigravity::catalog::Catalogs;
 use talia_antigravity::spawner::Marked;
 use talia_app::{Need, RpcError, RpcRequest, RpcSink, Streaming, Want};
+use talia_codex::settings::{NOT_YET, RUNS_MANAGED};
 use talia_contracts::OrchestrationV2ProviderSessionStatus as SessionStatus;
 use talia_kernel::{
     Cause, Env, ProviderSnapshots, Reads, ReleaseReason, Sessions, SettingsReader, SignInGate,
@@ -57,9 +58,11 @@ pub struct Deps {
 /// For the ChatGPT accounts whose login the server keeps.
 #[derive(Clone)]
 pub struct ChatGpt {
+    /// Whether `codex` can run with them. If not, none is offered.
+    pub is_used: bool,
     pub place: chatgpt::Place,
     pub random: Arc<dyn Random>,
-    /// Empty if it could not be read: then none of them can sign in.
+    /// Empty if it could not be read: then none is offered either.
     pub environment_id: String,
     /// The app on this server.
     pub origin: String,
@@ -68,9 +71,12 @@ pub struct ChatGpt {
 const CODEX: &str = "codex";
 const ANTIGRAVITY: &str = "antigravity";
 
-/// A driver that cannot sign in here yet.
-fn is_unsupported(instance: &Instance) -> bool {
-    !matches!(instance.driver(), CLAUDE | ANTIGRAVITY | CODEX)
+/// What is missing for an instance to sign in.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Lacks {
+    Driver,
+    /// Its login could be kept, but nothing runs with it.
+    Runtime,
 }
 
 /// A Codex account whose login the server keeps. The user's own is never changed
@@ -155,8 +161,22 @@ impl SignIns {
         })
     }
 
+    /// Why an instance cannot sign in here yet.
+    fn lacks(&self, instance: &Instance) -> Option<Lacks> {
+        let ChatGpt {
+            is_used,
+            environment_id,
+            ..
+        } = &self.deps.chatgpt;
+        if !matches!(instance.driver(), CLAUDE | ANTIGRAVITY | CODEX) {
+            return Some(Lacks::Driver);
+        }
+        let is_offered = *is_used && !environment_id.is_empty();
+        (is_managed(instance) && !is_offered).then_some(Lacks::Runtime)
+    }
+
     fn build(&self, instance: Instance) -> Option<Controller> {
-        if is_unsupported(&instance) {
+        if self.lacks(&instance).is_some() {
             return None;
         }
         let id = instance.id.clone();
@@ -164,7 +184,7 @@ impl SignIns {
             return self.antigravity(instance);
         }
         if is_managed(&instance) {
-            return self.managed(instance);
+            return Some(self.managed(instance));
         }
         let owner = Owner::Provider;
         let (credentials, sign_in): (Which, Arc<dyn SignIn>) = if instance.driver() == CLAUDE {
@@ -270,10 +290,7 @@ impl SignIns {
         }
     }
 
-    fn managed(&self, instance: Instance) -> Option<Controller> {
-        if self.deps.chatgpt.environment_id.is_empty() {
-            return None;
-        }
+    fn managed(&self, instance: Instance) -> Controller {
         let id = instance.id.clone();
         let account = self.chatgpt_account(&id);
         let key = account.binding().to_owned();
@@ -285,12 +302,12 @@ impl SignIns {
         };
         let flow = Flow::new(id, Owner::T3, Arc::new(sign_in), self.deps.env.clone());
         let flow = Arc::new(flow);
-        Some(Controller {
+        Controller {
             instance,
             credentials,
             flow: Arc::clone(&flow) as Arc<dyn Controls>,
             chatgpt: Some(Managed { account, flow }),
-        })
+        }
     }
 
     fn home(&self) -> PathBuf {
@@ -418,19 +435,19 @@ impl SignIns {
         }
         Err(refused(
             operation,
-            if self.is_built_without(id) {
-                "This provider does not support sign-in in T3 Code."
-            } else {
-                "This provider instance is no longer available."
+            match self.is_built_without(id) {
+                Some(Lacks::Driver) => "This provider does not support sign-in in T3 Code.",
+                Some(Lacks::Runtime) => NOT_YET,
+                None => "This provider instance is no longer available.",
             },
         ))
     }
 
-    /// Whether the instance is there, of a driver that cannot sign in here.
-    fn is_built_without(&self, id: &ProviderInstanceId) -> bool {
+    /// Why the instance, which is there, cannot sign in here.
+    fn is_built_without(&self, id: &ProviderInstanceId) -> Option<Lacks> {
         let instances = config::instances(&(self.deps.settings)());
         let instance = instances.iter().find(|instance| &instance.id == id);
-        instance.is_some_and(is_unsupported)
+        instance.and_then(|instance| self.lacks(instance))
     }
 
     fn sharing(&self, credentials: &Credentials) -> Vec<Arc<Controller>> {
@@ -594,11 +611,15 @@ impl SignIns {
         }
     }
 
-    /// Ends every sign-in that runs, and what it started.
+    /// Ends every sign-in that runs, and what it started. Tokens that are being
+    /// renewed are saved first.
     pub async fn close(&self) {
         let Controllers { live, closing } = std::mem::take(&mut *self.locked());
         futures_util::future::join_all(live.iter().map(|one| one.flow.close())).await;
         futures_util::future::join_all(closing.iter().map(|(_, ended)| ended.cancelled())).await;
+        let accounts = self.accounts.lock();
+        let accounts = accounts.unwrap_or_else(PoisonError::into_inner).clone();
+        futures_util::future::join_all(accounts.values().map(|account| account.close())).await;
     }
 }
 
@@ -749,21 +770,28 @@ impl Streaming for Subscribe {
             None => Box::pin(futures_util::stream::pending()),
         };
         let find = || match sign_ins.controller(&instance, "subscribe") {
-            Ok(controller) => Ok(Some(controller)),
-            Err(_) if sign_ins.is_built_without(&instance) => Ok(None),
-            Err(error) => Err(failure(&json!(instance), error)),
+            Ok(controller) => Ok(Ok(controller)),
+            Err(error) => match sign_ins.is_built_without(&instance) {
+                Some(lacks) => Ok(Err(lacks)),
+                None => Err(failure(&json!(instance), error)),
+            },
         };
         let mut controller = find()?;
         loop {
             let mut states = match &controller {
-                Some(controller) => Some(controller.flow.subscribe(client).await),
-                None => {
+                Ok(controller) => Some(controller.flow.subscribe(client).await),
+                Err(lacks) => {
                     // Upstream has a sign-in here. The empty list tells the app
                     // that there is none on this server.
+                    let (phase, message, owner) = match lacks {
+                        Lacks::Driver => ("idle", None, Owner::Provider),
+                        // The form for a new account shows what failed.
+                        Lacks::Runtime => ("failed", Some(NOT_YET), Owner::T3),
+                    };
                     let nothing = json!({
-                        "instanceId": instance, "phase": "idle", "flowId": null,
-                        "authorizationUrl": null, "expiresAt": null, "message": null,
-                        "methods": [], "interaction": null, "credentialOwner": "provider",
+                        "instanceId": instance, "phase": phase, "flowId": null,
+                        "authorizationUrl": null, "expiresAt": null, "message": message,
+                        "methods": [], "interaction": null, "credentialOwner": owner,
                     });
                     sink.send(vec![nothing]).await?;
                     None
@@ -786,8 +814,8 @@ impl Streaming for Subscribe {
                     Some(()) = changes.next() => {
                         let next = find()?;
                         let same = match (&controller, &next) {
-                            (Some(before), Some(next)) => Arc::ptr_eq(before, next),
-                            (None, None) => true,
+                            (Ok(before), Ok(next)) => Arc::ptr_eq(before, next),
+                            (Err(before), Err(next)) => before == next,
                             _ => false,
                         };
                         if !same {
@@ -896,6 +924,7 @@ impl Needs {
         let env = self.env.get();
         let environment_id = talia_auth::environment_id(&options.state_dir, &*env.uuids);
         let chatgpt = ChatGpt {
+            is_used: RUNS_MANAGED,
             place: chatgpt::Place::default(),
             random: Arc::new(SystemRandom),
             environment_id: environment_id.unwrap_or_else(|error| {

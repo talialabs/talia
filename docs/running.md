@@ -215,8 +215,9 @@ installs of the development tools.)
 ## What does not work yet
 
 - **Codex accounts that were added with "add account"** in T3 Code or here: their login is kept
-  by the server that added them. Accounts that `codex` itself holds work, also several with
-  homes of their own.
+  by the server that added them, and talia cannot run Codex with such a login yet. The form for
+  a new account says so, and so does a thread that is set to one. Accounts that `codex` itself
+  holds work, also several with homes of their own.
 - **Other agents.** Antigravity (an `agy` on the `PATH`) and ACP agents that you add with a
   command of their own are built too, but Cursor, OpenCode and the rest are not, nor installing
   agents or finding them in the ACP Registry. Antigravity has to be signed in once in a terminal:

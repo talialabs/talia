@@ -97,7 +97,10 @@ async fn a_branch_of_another_worktree_is_pushed_and_opened_with_what_the_agent_w
         opened.url.as_deref() == Some("https://github.com/acme/one/pull/10"),
         "{opened:?}"
     );
-    ensure!(!opened.hooks_skipped);
+    ensure!(
+        !opened.hooks_skipped && opened.stacked_on.is_none(),
+        "{opened:?}"
+    );
     ensure!(stack.pushed("topic")? == stack.server.sh("git -C tree rev-parse HEAD")?);
     let requests = stack.requests();
     let post = requests
@@ -126,8 +129,13 @@ async fn a_draft_is_asked_of_github_as_one() -> Result<()> {
     let stack = Stack::new().await?;
     let mut asked = stack.asked(Some("topic"));
     asked.draft = true;
+    asked.base = Some("release".into());
     let opened = stack.open(asked).await.map_err(anyhow::Error::msg)?;
     ensure!(opened.created, "{opened:?}");
+    ensure!(
+        opened.stacked_on.as_deref() == Some("release"),
+        "{opened:?}"
+    );
     ensure!(
         stack.requests().contains(r#""draft":true"#),
         "{}",

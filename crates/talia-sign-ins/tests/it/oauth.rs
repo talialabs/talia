@@ -36,6 +36,12 @@ fn without(fields: &Value) -> Map<String, Value> {
     fields
 }
 
+fn released() -> CancellationToken {
+    let token = CancellationToken::new();
+    token.cancel();
+    token
+}
+
 #[derive(Default)]
 struct Script {
     /// What it does: `scope`, `claims`, `answer`, an error or a status.
@@ -44,6 +50,8 @@ struct Script {
     /// The query of the page the browser was sent to.
     authorization: Map<String, Value>,
     refreshes: usize,
+    /// Tokens are not given out until it ends.
+    held: CancellationToken,
 }
 
 pub struct Server {
@@ -67,6 +75,7 @@ impl Server {
             origin,
             script: Mutex::new(Script {
                 does: json!({"scope": EVERYTHING, "claims": {}, "answer": {}}),
+                held: released(),
                 ..Script::default()
             }),
             key: EcdsaKeyPair::from_pkcs8(algorithm, key.as_ref(), &random).unwrap(),
@@ -108,6 +117,13 @@ impl Server {
         for (name, value) in change.as_object().unwrap() {
             does[name] = value.clone();
         }
+    }
+
+    /// Keeps whoever asks for tokens waiting until the answer is cancelled.
+    pub fn hold(&self) -> CancellationToken {
+        let held = CancellationToken::new();
+        self.script.lock().unwrap().held = held.clone();
+        held
     }
 
     /// The page a client was told to open.
@@ -154,6 +170,10 @@ impl Server {
             .map(|(name, value)| (name.into_owned(), json!(value)))
             .collect();
         let (status, answer) = self.say(&path, form);
+        if path == "/token" {
+            let held = self.script.lock().unwrap().held.clone();
+            held.cancelled().await;
+        }
         let answer = answer.map(|answer| answer.to_string()).unwrap_or_default();
         let mut response = Response::new(Full::from(answer));
         *response.status_mut() = u16::try_from(status).unwrap().try_into().unwrap();
