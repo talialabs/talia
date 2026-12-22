@@ -8,7 +8,9 @@ pub mod setup;
 
 use serde_json::{Map, Value, json};
 
-use crate::wire::ModelSelection;
+use crate::send::{Picture, upload};
+use crate::shell::{Access, ThreadRow, ThreadState};
+use crate::wire::{ModelSelection, Project};
 
 /// The longest title a first message makes (`truncate`).
 const TITLE: usize = 50;
@@ -221,7 +223,10 @@ pub enum Workspace {
     /// The project's folder, on this branch if one was chosen.
     Checkout { branch: Option<String> },
     /// A worktree that already has the branch checked out.
-    Existing { path: String, branch: Option<String> },
+    Existing {
+        path: String,
+        branch: Option<String>,
+    },
     /// A new worktree from `base`.
     Worktree { base: String, from_origin: bool },
 }
@@ -287,6 +292,33 @@ impl Launch {
             },
         })
     }
+}
+
+/// The payload of `assets.persistChatAttachments` for the first message of a new thread.
+#[must_use]
+pub fn persist(thread: &str, message: &str, pictures: &[Picture]) -> Value {
+    let pictures: Vec<Value> = pictures.iter().map(upload).collect();
+    json!({"threadId": thread, "messageId": message, "attachments": pictures})
+}
+
+/// A thread that is being written, as the message field and its lists read one.
+#[must_use]
+pub fn draft_row(id: &str, project: &Project, model: ModelSelection, access: &str) -> ThreadRow {
+    let mut row = ThreadRow::sample(id, NEW_THREAD, &project.title, ThreadState::Idle, 0);
+    row.model.clone_from(&model.model);
+    row.provider.clone_from(&model.instance_id);
+    row.selection = model;
+    row.access = match access {
+        "full-access" => Access::Full,
+        "auto" => Access::Auto,
+        "auto-accept-edits" => Access::Edits,
+        _ => Access::Supervised,
+    };
+    row.branch = None;
+    row.cwd.clone_from(&project.workspace_root);
+    row.root.clone_from(&project.workspace_root);
+    row.project_id.clone_from(&project.id);
+    row
 }
 
 /// The title until the server has written one (`deriveThreadTitleSeed`).
@@ -385,8 +417,14 @@ mod tests {
         // A project made by name stays in its folder until it has a thread.
         let new = defaults(&config, "one", "/home/u/new/idea", false);
         assert_eq!(new.mode, Mode::Checkout);
-        assert_eq!(defaults(&config, "one", "/home/u/new/idea", true).mode, Mode::Worktree);
-        assert_eq!(defaults(&config, "one", "/home/u/newer", false).mode, Mode::Worktree);
+        assert_eq!(
+            defaults(&config, "one", "/home/u/new/idea", true).mode,
+            Mode::Worktree
+        );
+        assert_eq!(
+            defaults(&config, "one", "/home/u/newer", false).mode,
+            Mode::Worktree
+        );
         // A server that says nothing: the built-in values.
         assert_eq!(defaults(&json!({}), "one", "/", false), Defaults::default());
     }
@@ -401,10 +439,16 @@ mod tests {
         let refs = Refs::read(&answer);
         let base = refs.default_base().expect("a base");
         assert_eq!(base.name, "main");
-        assert_eq!(branch_words(Mode::Worktree, Some(base), true), "From main (remote)");
+        assert_eq!(
+            branch_words(Mode::Worktree, Some(base), true),
+            "From main (remote)"
+        );
         assert_eq!(branch_words(Mode::Worktree, Some(base), false), "From main");
         let remote = refs.named("origin/main");
-        assert_eq!(branch_words(Mode::Worktree, remote, true), "From origin/main");
+        assert_eq!(
+            branch_words(Mode::Worktree, remote, true),
+            "From origin/main"
+        );
         assert_eq!(branch_words(Mode::Checkout, refs.current(), true), "topic");
         assert_eq!(branch_words(Mode::Worktree, None, true), "Select ref");
         assert!(!Refs::read(&json!({"isRepo": false, "refs": []})).is_repo);

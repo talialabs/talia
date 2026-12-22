@@ -62,6 +62,11 @@ impl Field {
         (model.as_ref().map(catalog::selection), access)
     }
 
+    /// Drops what was chosen for a thread that has it by now.
+    pub(crate) fn forget(&mut self, thread: &str) {
+        self.chosen.remove(thread);
+    }
+
     pub(crate) fn take(&mut self, thread: &str) -> Vec<Picture> {
         self.pictures.remove(thread).unwrap_or_default()
     }

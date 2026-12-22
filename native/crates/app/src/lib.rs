@@ -25,6 +25,7 @@ pub mod icons;
 pub mod keys;
 pub mod kit;
 pub mod look;
+pub mod new_thread;
 pub mod pairing;
 pub mod panel;
 pub mod printed;
@@ -108,9 +109,13 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         Screen::Main(main) => main,
     };
     let width = cx.window_size().0;
-    let offered = width >= panel::FITS && main.thread_row().is_some();
+    let new = main.new_draft();
+    let offered = width >= panel::FITS && new.is_none() && main.thread_row().is_some();
     let details = offered && !main.details_hidden;
-    let thread = thread::view(app, main, dark, details);
+    let thread = match new {
+        Some(draft) => new_thread::view(app, main, draft, dark),
+        None => thread::view(app, main, dark, details),
+    };
     row()
         .w_full()
         .h_full()

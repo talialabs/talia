@@ -302,7 +302,11 @@ mod tests {
     }
 
     fn words(setup: &Setup, open: bool) -> Vec<String> {
-        setup.lines(open).into_iter().map(|line| line.words).collect()
+        setup
+            .lines(open)
+            .into_iter()
+            .map(|line| line.words)
+            .collect()
     }
 
     #[test]
@@ -317,7 +321,10 @@ mod tests {
                 stage("agent", "pending"),
             ]),
         );
-        assert_eq!(words(&running, false), ["Fetched main", "Checking out talia/lamp"]);
+        assert_eq!(
+            words(&running, false),
+            ["Fetched main", "Checking out talia/lamp"]
+        );
         assert!(running.cancellable() && running.shown(false));
         let checking = setup("running", json!([stage("check-project", "running")]));
         assert!(!checking.cancellable());
@@ -337,7 +344,11 @@ mod tests {
         assert_eq!(words(&done, false), ["Set up worktree talia/lamp"]);
         assert_eq!(
             words(&done, true),
-            ["Set up worktree talia/lamp", "Checked out talia/lamp", "Ran Install"]
+            [
+                "Set up worktree talia/lamp",
+                "Checked out talia/lamp",
+                "Ran Install"
+            ]
         );
         assert!(done.shown(false));
         assert!(!done.shown(true));
@@ -346,8 +357,14 @@ mod tests {
     #[test]
     fn a_failure_keeps_the_reason() {
         let stage_failed = setup("failed", json!([stage("checkout", "failed")]));
-        assert_eq!(words(&stage_failed, false), ["Couldn't check out talia/lamp"]);
-        assert_eq!(stage_failed.lines(false)[0].body.as_deref(), Some("git said no"));
+        assert_eq!(
+            words(&stage_failed, false),
+            ["Couldn't check out talia/lamp"]
+        );
+        assert_eq!(
+            stage_failed.lines(false)[0].body.as_deref(),
+            Some("git said no")
+        );
         let phase_failed = setup("failed", json!([stage("checkout", "done")]));
         assert_eq!(
             words(&phase_failed, false),

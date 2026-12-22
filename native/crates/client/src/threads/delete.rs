@@ -83,7 +83,12 @@ mod tests {
         assert!(!ask("/code", json!(["t"])));
         assert!(ask("/code/light", json!(["t"])));
         // No answer: the folder stays.
-        assert!(!orphaned("/trees/lamp", "t", &json!({}), projects.into_iter()));
+        assert!(!orphaned(
+            "/trees/lamp",
+            "t",
+            &json!({}),
+            projects.into_iter()
+        ));
         assert_eq!(worktree_name("/trees/lamp/"), "lamp");
     }
 }
