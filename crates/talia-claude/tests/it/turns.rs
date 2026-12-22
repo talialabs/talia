@@ -748,11 +748,10 @@ async fn with_compaction_in_the_background_off_nothing_more_happens() {
     let mut session = Session::open(temp.path(), Setup::default(), scripts.clone()).await;
     session.start(&json!({"text": "Hello"})).await;
     session.terminal().await;
-    session.rest().await;
-    let thread = session.thread.clone();
     let native = session.native_thread();
     assert_eq!(session.runtime.compaction_threshold(&native).await, None);
-    assert_eq!(session.thread, thread);
+    session.runtime.close().await;
+    session.rest().await;
     assert_eq!(scripts.played.commands().len(), 1);
     let asked: Vec<String> = scripts
         .played

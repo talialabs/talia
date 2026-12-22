@@ -177,10 +177,6 @@ fn dispatch(draft: &Draft<'_>, text: &str) -> Option<Dispatch> {
 }
 
 /// A command of Claude's own, such as `/compact`.
-pub(crate) fn command_message(command: &str) -> UserMessage {
-    message(json!([text_block(command)]))
-}
-
 pub fn resume_message() -> UserMessage {
     message(json!([text_block(RESUME_PROMPT)]))
 }

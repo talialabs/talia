@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use serde_json::{Map, Value, json};
 use talia_claude_cli::transcripts::ForkOptions;
-use talia_claude_cli::{Message, Options, Query, Settings};
+use talia_claude_cli::{Message, Options, Query, Settings, UserMessage};
 use talia_claude_events::{ClaudeEvents, ProcessId};
 use talia_kernel::{Cause, cause};
 use talia_model::*;
@@ -17,13 +17,13 @@ use talia_prims::clock::timeout;
 use talia_provider::{AdapterError, AdapterEvent, PreparedCompaction};
 use talia_rules::should_prepare_background_compaction;
 use tokio::sync::watch;
+use tokio::task::JoinHandle;
 
 use super::open::blocking;
 use super::{Shared, State, TEN_SECONDS, record, required_native_id};
 use crate::adapter::{driver, protocol};
 use crate::compaction::transcript::{self, ReadOptions, TailInput};
 use crate::compaction::{files, retained_budget};
-use crate::prompt::command_message;
 
 /// `CLAUDE_BACKGROUND_COMPACTION_TIMEOUT`.
 const PREPARE_TIMEOUT: Duration = Duration::from_secs(20 * 60);
@@ -158,7 +158,8 @@ impl State {
 }
 
 /// A copy that is being made. Dropped before [`Made::keep`], it goes again,
-/// after the CLI that writes it is gone.
+/// after the CLI that writes it is gone. A preparation that failed waits for
+/// that with [`Made::discard`].
 struct Made {
     shared: Arc<Shared>,
     projects: PathBuf,
@@ -173,33 +174,43 @@ impl Made {
         self.kept = true;
         std::mem::take(&mut self.native)
     }
-}
 
-impl Drop for Made {
-    fn drop(&mut self) {
-        let query = self.query.take();
-        if let Some(query) = &query {
-            query.close();
-        }
-        if self.kept {
-            return;
-        }
-        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
-            return;
-        };
+    fn removal(&mut self) -> impl Future<Output = ()> + Send + 'static {
+        self.kept = true;
         let shared = Arc::clone(&self.shared);
+        let query = self.query.take();
         let projects = std::mem::take(&mut self.projects);
         let (native, cut) = (
             std::mem::take(&mut self.native),
             std::mem::take(&mut self.cut),
         );
-        runtime.spawn(async move {
+        async move {
             if let Some(query) = query {
+                query.close();
                 let clock = &*shared.adapter.host.env.clock;
                 timeout(clock, TEN_SECONDS, query.wait_exit()).await;
             }
             discard_copy(projects, native, cut).await;
-        });
+        }
+    }
+
+    async fn discard(mut self) {
+        self.removal().await;
+    }
+}
+
+impl Drop for Made {
+    fn drop(&mut self) {
+        if self.kept {
+            if let Some(query) = &self.query {
+                query.close();
+            }
+            return;
+        }
+        let removal = self.removal();
+        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+            runtime.spawn(removal);
+        }
     }
 }
 
@@ -470,32 +481,79 @@ impl Shared {
             return Ok(None);
         };
 
-        let fork = ForkOptions {
-            up_to_message_id: Some(cut.clone()),
-            title: Some(transcript::TITLE.to_owned()),
-            ..ForkOptions::default()
-        };
-        let host = &self.adapter.host;
-        let ids = Arc::clone(&host.ids);
-        let copy = self
-            .transcripts
-            .fork_session(&native, fork, ids, Arc::clone(&clock))
+        let forking = self.fork_copy(native.clone(), cut.clone(), projects);
+        let made = forking
             .await
-            .map_err(|error| failed("Claude could not fork the session", cause(error)))?;
-        if copy == native {
+            .map_err(|error| failed("Claude could not fork the session", cause(error)))??;
+        let Some(mut made) = made else {
             return Ok(None);
-        }
-        let mut made = Made {
-            shared: Arc::clone(self),
-            projects: projects.clone(),
-            native: copy.clone(),
-            cut: cut.clone(),
-            query: None,
-            kept: false,
         };
-        if source.background_tasks {
-            let (projects, copy, native) = (projects.clone(), copy.clone(), native.clone());
-            let unique = host.env.uuids.v4();
+        let detach = source.background_tasks.then_some(native.as_str());
+        let sizes = self.compact_made(&mut made, detach, options).await;
+        let (after, at_cut) = match sizes {
+            Ok(sizes) => sizes,
+            Err(error) => {
+                made.discard().await;
+                return Err(error);
+            }
+        };
+        Ok(Some(PreparedCompaction {
+            native_thread_id: made.keep(),
+            source_native_thread_id: native,
+            cut_point: cut,
+            after_token_count: Some(after),
+            tokens_at_cut: Some(at_cut),
+        }))
+    }
+
+    /// Forks the session up to `cut`. A task of its own: the copy is written
+    /// also when nobody waits for it any more, and then goes again.
+    fn fork_copy(
+        self: &Arc<Self>,
+        native: String,
+        cut: String,
+        projects: PathBuf,
+    ) -> JoinHandle<Result<Option<Made>, AdapterError>> {
+        let shared = Arc::clone(self);
+        tokio::spawn(async move {
+            let fork = ForkOptions {
+                up_to_message_id: Some(cut.clone()),
+                title: Some(transcript::TITLE.to_owned()),
+                ..ForkOptions::default()
+            };
+            let host = &shared.adapter.host;
+            let (ids, clock) = (Arc::clone(&host.ids), Arc::clone(&host.env.clock));
+            let copy = shared
+                .transcripts
+                .fork_session(&native, fork, ids, clock)
+                .await
+                .map_err(|error| failed("Claude could not fork the session", cause(error)))?;
+            if copy == native {
+                return Ok(None);
+            }
+            Ok(Some(Made {
+                shared: Arc::clone(&shared),
+                projects,
+                native: copy,
+                cut,
+                query: None,
+                kept: false,
+            }))
+        })
+    }
+
+    /// Compacts the fork, without the tasks it inherited from the session
+    /// `tasks_of`: its size then, and the session's at the cut.
+    async fn compact_made(
+        &self,
+        made: &mut Made,
+        tasks_of: Option<&str>,
+        options: Options,
+    ) -> Result<(u64, u64), AdapterError> {
+        let copy = made.native.clone();
+        if let Some(native) = tasks_of {
+            let (projects, copy, native) = (made.projects.clone(), copy.clone(), native.to_owned());
+            let unique = self.adapter.host.env.uuids.v4();
             let detached = blocking(move || {
                 let Some((path, read)) = files::read(&projects, &copy, ReadOptions::default())?
                 else {
@@ -516,24 +574,19 @@ impl Shared {
             }
         }
 
-        let compaction = self.compact_copy(options, &copy, &mut made);
-        let compaction = timeout(&*clock, PREPARE_TIMEOUT, compaction)
+        let clock = &*self.adapter.host.env.clock;
+        let compaction = self.compact_copy(options, &copy, made);
+        let compaction = timeout(clock, PREPARE_TIMEOUT, compaction)
             .await
             .ok_or_else(|| protocol("Claude took too long to compact a copy of the session"))??;
         if !compaction.compacted {
             return Err(protocol("Claude did not compact the copy"));
         }
         // Without its size the copy cannot be shown to fit once the tail is added.
-        let (Some(after), Some(at_cut)) = (compaction.after, compaction.at_cut) else {
-            return Err(protocol("Claude did not report the copy's size"));
-        };
-        Ok(Some(PreparedCompaction {
-            native_thread_id: made.keep(),
-            source_native_thread_id: native,
-            cut_point: cut,
-            after_token_count: Some(after),
-            tokens_at_cut: Some(at_cut),
-        }))
+        match (compaction.after, compaction.at_cut) {
+            (Some(after), Some(at_cut)) => Ok((after, at_cut)),
+            _ => Err(protocol("Claude did not report the copy's size")),
+        }
     }
 
     /// Runs `/compact` on the fork in a process of its own.
@@ -555,7 +608,7 @@ impl Shared {
         let (query, mut messages) =
             Query::start(options, &*spawner, Arc::clone(&host.ids)).map_err(not_run)?;
         made.query = Some(query.clone());
-        query.send(command_message("/compact")).map_err(not_run)?;
+        query.send(UserMessage::text("/compact")).map_err(not_run)?;
         let mut compacted = Compacted::default();
         loop {
             let message = tokio::select! {
