@@ -193,6 +193,48 @@ impl GitDriver {
         Ok("main".to_owned())
     }
 
+    /// What the remote itself says about the branch `remote_branch` there, set
+    /// against the local `branch` (`verifyPublishedPrHead`). `None` when it
+    /// gives no usable answer.
+    pub async fn published_head_of(
+        &self,
+        cwd: &Path,
+        branch: &str,
+        remote: &str,
+        remote_branch: &str,
+    ) -> Result<Option<Published>> {
+        let commit = format!("refs/heads/{branch}^{{commit}}");
+        let args = ["rev-parse", "--verify", &commit];
+        let exec = Exec::new("GitVcsDriver.resolveCommit", cwd, args);
+        let local = ascii_trim(&self.stdout(exec).await?).to_owned();
+        let wanted = format!("refs/heads/{remote_branch}");
+        let args = [
+            "ls-remote",
+            "--refs",
+            "--exit-code",
+            "--",
+            remote,
+            wanted.as_str(),
+        ];
+        let exec = Exec::new("GitManager.verifyPublishedPrHead", cwd, args)
+            .timeout(Duration::from_secs(20))
+            .allow_failure();
+        let ran = self.run_git(exec).await?;
+        if ran.stdout_truncated || !matches!(ran.exit_code, 0 | 2) {
+            return Ok(None);
+        }
+        // Git also lists refs that only end in the name.
+        let there = ran.stdout.split('\n').find_map(|line| {
+            let (commit, name) = line.split_once('\t')?;
+            (name == wanted).then_some(commit)
+        });
+        Ok(Some(match there {
+            Some(there) if there == local => Published::Current,
+            Some(_) => Published::Other,
+            None => Published::Missing,
+        }))
+    }
+
     /// The revision the commits of a change request into `base` are read
     /// against: the remote's last known tip of it (`resolveBaseRangeRef`).
     pub async fn change_request_range_base(&self, cwd: &Path, base: &str) -> Result<String> {
@@ -262,6 +304,16 @@ impl GitDriver {
             diff_patch: collapse_binary_format_patches(&patch),
         })
     }
+}
+
+/// A branch as a remote has it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Published {
+    /// With the local branch's commit.
+    Current,
+    /// With another commit.
+    Other,
+    Missing,
 }
 
 /// The branch a change request would be merged into, and what its commits are
