@@ -8,6 +8,7 @@
 //! nothing else ([`Connector`]). Who gets in through it is decided by
 //! `talia-server`.
 
+mod calls;
 pub mod command;
 mod connector;
 mod feature;
@@ -18,5 +19,7 @@ mod setting;
 pub use connector::{Connector, Failure, State};
 pub use feature::TunnelFeature;
 pub use files::{FOLDER, FileError, Files};
-pub use relay_client::{Asset, Found, InstallError, OVERRIDE, RelayClient, Stage, Status};
+pub use relay_client::{
+    Asset, Found, InstallError, OVERRIDE, RelayClient, Stage, Status, Variables,
+};
 pub use setting::{HostName, InvalidHost, Setting, TokenProblem, check_token, read_token};

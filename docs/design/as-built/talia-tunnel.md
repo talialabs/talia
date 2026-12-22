@@ -50,6 +50,9 @@ What this does not cover:
 it, or one on `PATH` from 2026.10.3 on. If there is none, it is installed without
 a question: setting up a tunnel asks for it.
 
+The app's `cloud.getRelayClientStatus` and `cloud.installRelayClient`
+(`calls.rs`) answer about the same program, as upstream's.
+
 ## Who gets in (`talia-server/src/tunnel.rs`)
 
 Requests from the tunnel arrive at the ordinary listener from 127.0.0.1. While a

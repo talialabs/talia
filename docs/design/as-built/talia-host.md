@@ -32,8 +32,7 @@ The environment and home are handed in (`Machine`), so tests use a temporary one
 - What talia cannot do, in upstream's form (`unbuilt.rs`,
   `parity/scenarios/39-server-cannot.mjs`): `server.updateServer`, its stream and
   `commitDesktopUpdate` refuse as a server started by hand (talia never replaces
-  a binary); the relay client is `missing` and is not installed, for only T3
-  Connect would run it.
+  a binary).
   Decided, do not start it again: a real `updateServer` needs releases with
   checksums, a restart, a rollback and a version of talia's own, where the app
   sends a T3 one; `scripts/install` updates talia. No desktop app, so no commit.

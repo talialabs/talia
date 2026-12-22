@@ -204,10 +204,13 @@ fn is_program(path: &Path) -> bool {
 /// A file as it was when it said its version: path, size and time.
 type Revision = (PathBuf, u64, i64, i64);
 
+/// Reads the server's environment.
+pub type Variables = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
+
 pub struct RelayClient {
     /// `<base_dir>/tools/cloudflared`.
     root: PathBuf,
-    variables: Arc<dyn Fn(&str) -> Option<String> + Send + Sync>,
+    variables: Variables,
     asset: Option<Asset>,
     /// Whether a release may come from this machine, for tests.
     local: bool,
@@ -220,11 +223,7 @@ pub struct RelayClient {
 impl RelayClient {
     /// `variables` reads the server's environment: `PATH` and [`OVERRIDE`].
     #[must_use]
-    pub fn new(
-        base_dir: &Path,
-        variables: Arc<dyn Fn(&str) -> Option<String> + Send + Sync>,
-        clock: Arc<dyn Clock>,
-    ) -> Self {
+    pub fn new(base_dir: &Path, variables: Variables, clock: Arc<dyn Clock>) -> Self {
         Self {
             root: base_dir.join("tools").join(PROGRAM),
             variables,
