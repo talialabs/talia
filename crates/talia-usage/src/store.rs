@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use indexmap::IndexMap;
 use serde::ser::{SerializeSeq as _, Serializer};
@@ -372,15 +372,26 @@ pub(crate) fn replace(file: &Path, text: &str) -> io::Result<()> {
     talia_settings::write_atomically(file, text.as_bytes())
 }
 
-/// Saves what changed. What cannot be saved now is tried again. Blocks.
-pub(crate) fn save(state_dir: &Path, library: &mut Library) {
-    if library.changed {
-        let saved = transcripts(library)
-            .map_err(io::Error::other)
-            .and_then(|text| replace(&state_dir.join(TRANSCRIPTS), &text));
-        match saved {
+/// Saves what changed, writing without the library held, so that no reading
+/// waits for the disk. `writing` keeps two saves from crossing. What cannot be
+/// saved now is tried again with the next. Blocks.
+pub(crate) fn save(state_dir: &Path, writing: &Mutex<()>, library: &Mutex<Library>) {
+    let lock = || library.lock().unwrap_or_else(PoisonError::into_inner);
+    let _one = writing.lock().unwrap_or_else(PoisonError::into_inner);
+    let (read, conversations) = {
+        let mut library = lock();
+        let read = std::mem::take(&mut library.changed).then(|| transcripts(&library));
+        let changed = std::mem::take(&mut library.conversations.changed);
+        let conversations = changed.then(|| library.conversations.encode());
+        (read, conversations)
+    };
+    let write = |name: &str, text: serde_json::Result<String>| {
+        let text = text.map_err(io::Error::other)?;
+        replace(&state_dir.join(name), &text)
+    };
+    if let Some(text) = read {
+        match write(TRANSCRIPTS, text) {
             Ok(()) => {
-                library.changed = false;
                 // What upstream had saved since its last full write: left
                 // there, it would keep on disk what is forgotten here.
                 let changes = state_dir.join(format!("{TRANSCRIPTS}.changes"));
@@ -390,19 +401,17 @@ pub(crate) fn save(state_dir: &Path, library: &mut Library) {
                     tracing::warn!(%error, "upstream's saved changes are not removed");
                 }
             }
-            Err(error) => tracing::warn!(%error, "the read transcripts are not saved"),
+            Err(error) => {
+                tracing::warn!(%error, "the read transcripts are not saved");
+                lock().changed = true;
+            }
         }
     }
-    if library.conversations.changed {
-        let saved = library
-            .conversations
-            .encode()
-            .map_err(io::Error::other)
-            .and_then(|text| replace(&state_dir.join(CONVERSATIONS), &text));
-        match saved {
-            Ok(()) => library.conversations.changed = false,
-            Err(error) => tracing::warn!(%error, "the read conversations are not saved"),
-        }
+    if let Some(text) = conversations
+        && let Err(error) = write(CONVERSATIONS, text)
+    {
+        tracing::warn!(%error, "the read conversations are not saved");
+        lock().conversations.changed = true;
     }
 }
 
@@ -429,5 +438,31 @@ mod tests {
             assert_eq!(std::fs::read_to_string(aside).ok().as_deref(), Some(text));
             assert_eq!(file.exists(), !moved);
         }
+    }
+
+    #[test]
+    fn a_save_that_fails_is_tried_again_and_the_files_are_the_owners() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let folder = tempfile::tempdir().expect("a folder");
+        let file = folder.path().join(TRANSCRIPTS);
+        let changes = folder.path().join(format!("{TRANSCRIPTS}.changes"));
+        std::fs::write(&changes, "from upstream").expect("written");
+        // A folder where the file belongs: the file cannot be put there.
+        std::fs::create_dir(&file).expect("made");
+        let (writing, library) = (Mutex::new(()), Mutex::new(Library::default()));
+        library.lock().expect("held").changed = true;
+        save(folder.path(), &writing, &library);
+        assert!(library.lock().expect("held").changed);
+        assert!(changes.exists());
+
+        std::fs::remove_dir(&file).expect("removed");
+        save(folder.path(), &writing, &library);
+        assert!(!library.lock().expect("held").changed);
+        assert!(!changes.exists());
+        let mode = std::fs::metadata(&file)
+            .expect("saved")
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o600);
     }
 }

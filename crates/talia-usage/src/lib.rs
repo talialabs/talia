@@ -20,7 +20,9 @@ mod summary;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use base64::Engine as _;
 use indexmap::IndexMap;
@@ -41,7 +43,7 @@ use talia_contracts_rpc::{
     UsageSource, UsageSourceFingerprint, UsageSourceStatus, UsageSummaryInput,
 };
 use talia_kernel::{Env, SettingsReader};
-use talia_prims::{DateTimeUtc, Zone, js};
+use talia_prims::{Clock, DateTimeUtc, Zone, js};
 use tokio::sync::OnceCell;
 
 pub use prices::PriceSource;
@@ -172,6 +174,7 @@ pub struct Usage {
     prices: OnceCell<Arc<Prices>>,
     host_id: OnceCell<TrimmedNonEmptyString>,
     library: Arc<Mutex<Library>>,
+    saver: Arc<Saver>,
     muse_homes: Arc<muse::Homes>,
 }
 
@@ -291,6 +294,45 @@ fn volume(folder: &Path) -> String {
         |_| String::new(),
         |metadata| format!("{}:{}", metadata.dev(), metadata.ino()),
     )
+}
+
+/// How long after an answer what was read is saved, so that the answers made
+/// meanwhile share one write (upstream's `PERSIST_DEBOUNCE_MS`).
+const SAVE_DELAY: Duration = Duration::from_secs(2);
+
+/// The saves of what was read: one a while after an answer, and one as the
+/// server stops.
+#[derive(Default)]
+struct Saver {
+    library: Arc<Mutex<Library>>,
+    /// Held while writing: two writes of one file would cross.
+    writing: Mutex<()>,
+    /// Whether a save is waiting for its time.
+    pending: AtomicBool,
+}
+
+impl Saver {
+    async fn save(self: Arc<Self>, state_dir: PathBuf) {
+        // What changes from here on needs a save of its own.
+        self.pending.store(false, Ordering::SeqCst);
+        let saved = tokio::task::spawn_blocking(move || {
+            store::save(&state_dir, &self.writing, &self.library);
+        });
+        if let Err(error) = saved.await {
+            tracing::warn!(%error, "what was read is not saved");
+        }
+    }
+
+    fn save_later(self: &Arc<Self>, clock: &dyn Clock, state_dir: PathBuf) {
+        if !self.pending.swap(true, Ordering::SeqCst) {
+            let wait = clock.sleep(SAVE_DELAY);
+            let saver = Arc::clone(self);
+            tokio::spawn(async move {
+                wait.await;
+                saver.save(state_dir).await;
+            });
+        }
+    }
 }
 
 /// How long the settings say to keep usage history, as they are now.
@@ -672,6 +714,7 @@ fn revision(input: &UsageSummaryInput, buckets: &[Value]) -> Result<String, RpcE
 
 impl Usage {
     fn new(app: &mut Registry, machine: Machine, source: Arc<dyn PriceSource>) -> Arc<Self> {
+        let saver: Arc<Saver> = Arc::default();
         Arc::new(Self {
             env: app.needs(),
             options: app.needs(),
@@ -680,7 +723,8 @@ impl Usage {
             source,
             prices: OnceCell::new(),
             host_id: OnceCell::new(),
-            library: Arc::default(),
+            library: Arc::clone(&saver.library),
+            saver,
             muse_homes: Arc::default(),
         })
     }
@@ -1144,11 +1188,11 @@ impl Usage {
         tokio::task::spawn_blocking(move || {
             let kept = asked.kept.as_ref();
             forget_unless_changed(&library, asked.cutoff, kept, || retention(&settings));
-            let mut library = library.lock().unwrap_or_else(PoisonError::into_inner);
-            store::save(&asked.state_dir, &mut library);
         })
         .await
         .map_err(die)?;
+        let clock = self.env.get().clock.as_ref();
+        self.saver.save_later(clock, reading.state_dir.clone());
 
         let revision = revision(&input, &buckets)?;
         let same = input.if_revision.as_ref().and_then(Option::as_ref);
@@ -1220,6 +1264,16 @@ impl Feature for UsageFeature {
             return;
         };
         let usage = Usage::new(app, machine, source);
+        // What was read a moment before the server stops is saved too.
+        let stopping = Arc::clone(&usage);
+        app.on_stop(move || {
+            let saver = Arc::clone(&stopping.saver);
+            let state_dir = stopping.options.get().state_dir.clone();
+            async move {
+                saver.save(state_dir).await;
+                Ok(())
+            }
+        });
         let service = Arc::clone(&usage);
         app.unary("server.getUsageSummary", move |request| {
             let usage = Arc::clone(&service);
