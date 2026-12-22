@@ -261,6 +261,15 @@ impl Server {
         })
     }
 
+    /// Runs what the server does once it is up, until the test ends.
+    pub async fn start(&self) -> Result<()> {
+        for (_, name, hook) in &self.app.start {
+            let started = hook(CancellationToken::new()).await;
+            started.map_err(|error| anyhow::anyhow!("{name}: {error}"))?;
+        }
+        Ok(())
+    }
+
     /// A project in `$ROOT/<folder>`, titled by its id.
     pub async fn project(&self, id: &str, folder: &str, tracked: &Value) -> Result<()> {
         let (id, tracked) = (id.to_owned(), tracked.to_string());

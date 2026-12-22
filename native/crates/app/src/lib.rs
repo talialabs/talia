@@ -29,6 +29,7 @@ pub mod printed;
 pub mod rows;
 pub mod scenes;
 pub mod sidebar;
+mod tables;
 pub mod thread;
 
 use app::{App, Screen};

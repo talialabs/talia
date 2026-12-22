@@ -364,6 +364,11 @@ impl WorktreeCleanup for Shared {
         let removal = tokio::spawn(async move {
             let services = services.get();
             let outcome = services.remove_unneeded(&worktree).await;
+            if matches!(&outcome, Err(Stop::Kept(reason)) if reason == CHANGED) {
+                // Nothing watches an idle worktree: record the branch it is
+                // on, so that the next sweep can apply the rules to it.
+                services.follow_checked_out(&worktree.path).await;
+            }
             if matches!(outcome, Ok(WorktreeRemoval::Removed { .. })) {
                 let broadcaster = services.broadcaster.clone();
                 tokio::spawn(async move {
