@@ -182,12 +182,21 @@ impl Events {
     ) -> Card {
         let uuid = self.uuids.v4();
         let by_message = fields["responseMode"] == "message";
+        // What a subagent wants to do is asked in the thread the person works
+        // in, whose turn may be over.
+        let (root, subagent) = match approval_of {
+            Some(_) => self.root_of(turn),
+            None => (turn.to_owned(), None),
+        };
         // Questions in a message can come from a turn whose commands go on.
-        let turn = match by_message {
-            true => self.live(turn),
-            false => self.active(turn),
+        let turn = match by_message || subagent.is_some() {
+            true => { self.turns.get_mut(&root) }
+                .filter(|turn| turn.phase != Phase::Over)
+                .or(self.ended.get_mut(&root)),
+            false => self.active(&root),
         };
         let turn = turn.ok_or_else(|| protocol("The Codex turn ended"))?;
+        let approval_of = subagent.or(approval_of);
         let Some(session) = turn.input.provider_thread.provider_session_id.clone() else {
             return Err(protocol(format!(
                 "Provider thread {} is missing a provider session id.",

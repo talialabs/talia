@@ -7,7 +7,7 @@ use std::sync::{Arc, OnceLock};
 use serde_json::Value;
 use talia_app::{Feature, Need, Registry, ServerOptions, Want};
 use talia_kernel::{
-    Cause, DriverFactory, DriverList, Env, ImportedWork, ProviderStatus, RateLimitReports,
+    Cause, DriverFactory, DriverList, Env, ImportedWork, ProviderStatus, RateLimitReports, Reads,
     SettingsReader, SettingsWriter, TextGenerator,
 };
 use talia_model::ProviderInstanceId;
@@ -33,6 +33,7 @@ impl Feature for CodexFeature {
             rate_limits: app.wants::<dyn RateLimitReports>(),
             imported: app.wants::<dyn ImportedWork>(),
             settings: app.wants::<dyn SettingsReader>(),
+            reads: app.wants::<dyn Reads>(),
             settings_writer: app.wants::<dyn SettingsWriter>(),
             factory: OnceLock::new(),
         };
@@ -48,6 +49,7 @@ struct Driver {
     rate_limits: Want<dyn RateLimitReports>,
     imported: Want<dyn ImportedWork>,
     settings: Want<dyn SettingsReader>,
+    reads: Want<dyn Reads>,
     settings_writer: Want<dyn SettingsWriter>,
     factory: OnceLock<Arc<CodexFactory>>,
 }
@@ -65,6 +67,7 @@ impl Driver {
                 rate_limits: self.rate_limits.get().cloned(),
                 imported: self.imported.get().cloned(),
                 settings: self.settings.get().cloned(),
+                reads: self.reads.get().cloned(),
                 settings_writer: self.settings_writer.get().cloned(),
                 spawn: Arc::new(talia_codex_client::spawn),
             }))

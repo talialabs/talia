@@ -11,6 +11,11 @@
 //   PARITY FORM     an MCP server asks something, and it says what the answer was
 //   PARITY TOOL     asks whether a tool of the server's own MCP server may run
 //   PARITY LATER    a message with questions, and goes on without the answers
+//   PARITY SPAWN    a subagent runs a command and answers, and so does the turn
+//   PARITY NEST     a subagent whose own subagent asks whether a command may run
+//   PARITY OUTLIVE  a subagent that is done only after its turn
+//   PARITY AGAIN    says something to the latest subagent of the thread
+//   PARITY CREW     a subagent that goes on, as the turn does, until it is interrupted
 //   PARITY FAIL     the turn fails
 //   PARITY RECALL   names every "the password is X" its conversation has
 //   anything else   one final answer
@@ -189,6 +194,9 @@ const MODELS = [
 
 class Interrupted extends Error {}
 
+/** The server orders what is shown by time, and then by random ids. */
+const apart = () => delay(5);
+
 class Turn {
   constructor(threadId, params) {
     this.threadId = threadId;
@@ -269,6 +277,85 @@ class Turn {
     return item;
   }
 
+  /** Asks whether a command may run, and runs it. */
+  async asks(command) {
+    const item = this.command(command);
+    await apart();
+    const answer = await Promise.race([
+      ask("item/commandExecution/requestApproval", {
+        threadId: this.threadId,
+        turnId: this.id,
+        itemId: item.id,
+        startedAtMs: Date.now(),
+        reason: "It writes a file.",
+        command,
+        cwd: item.cwd,
+        commandActions: item.commandActions,
+      }),
+      this.stopped,
+    ]);
+    this.ran(item, "", String(answer.decision).startsWith("accept") ? 0 : 1);
+    return answer;
+  }
+
+  /** Starts a subagent's turn: `does` is what it does, the end is its answer. */
+  child(threadId, does) {
+    const turn = new Turn(threadId, { ...this.params, input: [] });
+    running.set(threadId, turn);
+    turn.done = (async () => {
+      // The server first asks what a new one runs on.
+      await delay(50);
+      notify("thread/status/changed", { threadId, status: { type: "active", activeFlags: [] } });
+      notify("turn/started", { threadId, turn: turn.record("inProgress") });
+      await does(turn);
+      turn.usage();
+      turn.end("completed");
+    })().catch((error) => {
+      if (!(error instanceof Interrupted)) throw error;
+      left.set(threadId, turn.processes);
+      turn.end("interrupted");
+    });
+    return turn;
+  }
+
+  /** Its id is the same in every run: the server makes a digest of it. */
+  newChild() {
+    const count = Object.values(readThreads()).filter((thread) => thread.agent).length;
+    const id = `01a0d600-0000-7000-8000-${String(count).padStart(12, "0")}`;
+    writeThread(id, { id, agent: true, cwd: this.params.cwd ?? process.cwd(), createdAt: seconds() });
+    writeThread(this.threadId, { ...readThreads()[this.threadId], child: id });
+    return id;
+  }
+
+  /** A subagent as newer models start one. */
+  agent(name, does) {
+    const agentThreadId = this.newChild();
+    const activity = (id, kind) => this.whole({ type: "subAgentActivity", id, kind, agentThreadId, agentPath: `/root/${name}` });
+    activity(`call-${randomUUID()}`, "started");
+    const turn = this.child(agentThreadId, does);
+    turn.over = turn.done.then(() => activity(`subagent-completed-${turn.id}`, "completed"));
+    return turn;
+  }
+
+  /** A tool call about subagents, as older models make them. */
+  collab(tool, before, after) {
+    const call = {
+      type: "collabAgentToolCall",
+      id: `call-${randomUUID()}`,
+      tool,
+      status: "inProgress",
+      senderThreadId: this.threadId,
+      receiverThreadIds: [],
+      prompt: null,
+      model: null,
+      reasoningEffort: null,
+      agentsStates: {},
+      ...before,
+    };
+    this.started(call);
+    return () => this.completed({ ...call, status: "completed", ...after });
+  }
+
   ran(item, output, exitCode = 0) {
     this.processes.delete(item.processId);
     this.completed({
@@ -312,21 +399,7 @@ class Turn {
       this.user(steer.input, steer.clientUserMessageId ?? null);
       this.say(`You added: ${steer.input.find((it) => it.type === "text")?.text ?? ""}`, "final_answer");
     } else if (does("ASK")) {
-      const item = this.command("touch asked");
-      const answer = await Promise.race([
-        ask("item/commandExecution/requestApproval", {
-          threadId: this.threadId,
-          turnId: this.id,
-          itemId: item.id,
-          startedAtMs: Date.now(),
-          reason: "It writes a file.",
-          command: "touch asked",
-          cwd: item.cwd,
-          commandActions: item.commandActions,
-        }),
-        this.stopped,
-      ]);
-      this.ran(item, "", String(answer.decision).startsWith("accept") ? 0 : 1);
+      const answer = await this.asks("touch asked");
       this.say(`The answer was ${answer.decision}.`, "final_answer");
     } else if (does("QUESTION")) {
       const answer = await Promise.race([
@@ -385,6 +458,77 @@ class Turn {
       this.started(item);
       this.completed({ ...item, text: "Which color?\nAnything else?", questions });
       this.say("I go on meanwhile.", "final_answer");
+    } else if (does("SPAWN")) {
+      const id = this.newChild();
+      const prompt = "Look the word up.";
+      this.collab(
+        "spawnAgent",
+        { prompt, model: "", reasoningEffort: "low" },
+        {
+          model: "gpt-parity-mini",
+          receiverThreadIds: [id],
+          agentsStates: { [id]: { status: "pendingInit", message: null } },
+        },
+      )();
+      const turn = this.child(id, async (child) => {
+        child.user([{ type: "text", text: prompt }]);
+        await apart();
+        const item = child.command("printf child");
+        await apart();
+        child.ran(item, "child");
+        child.say("The word is child.", "final_answer");
+      });
+      const waited = this.collab(
+        "wait",
+        { receiverThreadIds: [id] },
+        { agentsStates: { [id]: { status: "completed", message: "The word is child." } } },
+      );
+      await turn.done;
+      waited();
+      await apart();
+      this.say("The subagent says child.", "final_answer");
+    } else if (does("NEST")) {
+      const first = this.agent("first", async (child) => {
+        const second = child.agent("first/second", async (grandchild) => {
+          await apart();
+          const answer = await grandchild.asks("touch asked");
+          await apart();
+          grandchild.say(`I was told ${answer.decision}.`, "final_answer");
+        });
+        await Promise.race([second.over, child.stopped]);
+        await apart();
+        child.say("The second is done.", "final_answer");
+      });
+      await Promise.race([first.over, this.stopped]);
+      await apart();
+      this.say("Both are done.", "final_answer");
+    } else if (does("OUTLIVE")) {
+      this.agent("late", async (child) => {
+        while (!existsSync(`${LOG}.go`)) await delay(20);
+        child.say("Done at last.", "final_answer");
+      });
+      await delay(150);
+      this.say("A subagent goes on.", "final_answer");
+    } else if (does("AGAIN")) {
+      const agentThreadId = readThreads()[this.threadId].child;
+      this.whole({ type: "subAgentActivity", id: `call-${randomUUID()}`, kind: "interacted", agentThreadId, agentPath: "/root/late" });
+      const turn = this.child(agentThreadId, async (child) => {
+        child.user([{ type: "text", text: "Once more." }]);
+        await apart();
+        child.say("Done once more.", "final_answer");
+      });
+      await turn.done;
+      await apart();
+      this.say("It is done once more.", "final_answer");
+    } else if (does("CREW")) {
+      this.agent("crew", async (child) => {
+        await apart();
+        child.command("sleep 700");
+        await child.stopped;
+      });
+      await delay(150);
+      this.command("sleep 600");
+      await this.stopped;
     } else if (does("RECALL")) {
       const said = (readThreads()[this.threadId]?.turns ?? []).map((turn) => /password is (\w+)/u.exec(turn.prompt)?.[1]);
       this.say(`I recall ${said.filter(Boolean).join(" and ") || "nothing"}.`, "final_answer");

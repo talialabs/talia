@@ -5,6 +5,7 @@
 //! events to send on, in order, and then things to do that need Codex or the
 //! server.
 
+mod agent;
 mod compaction;
 mod failure;
 mod finish;
@@ -14,6 +15,7 @@ mod records;
 mod requests;
 mod startup;
 mod steers;
+mod subagents;
 mod text;
 mod tools;
 mod turn;
@@ -32,6 +34,7 @@ use talia_prims::UuidSource;
 use talia_prims::datetime::Zone;
 use talia_provider::{AdapterEvent, StartTurn};
 
+use self::agent::{Selection, Subagent};
 use self::finish::Waiting;
 use self::messages::ReasoningPart;
 use self::text::Coalescer;
@@ -42,6 +45,7 @@ use crate::limits;
 pub(crate) use self::finish::StopTarget;
 pub(crate) use self::requests::Approval;
 use self::startup::Startup;
+use self::subagents::Early;
 pub(crate) use self::turn::PendingSteer;
 
 /// How often a text that is being written is sent on.
@@ -67,6 +71,8 @@ pub(crate) enum Action {
     Limits(Vec<Value>),
     /// Codex goes on trying after its time was up.
     Interrupt { native_thread: String, turn: String },
+    /// Ask what a subagent runs on, then call [`Events::model_read`].
+    ReadModel { native_thread: String },
     /// An MCP server of a thread started, or did not.
     McpServer {
         thread: ThreadId,
@@ -175,8 +181,8 @@ pub(crate) struct Events {
     parts: IndexMap<String, ReasoningPart>,
     plan_ids: HashMap<String, PlanId>,
     usage: HashMap<String, Usage>,
-    /// The model Codex says each thread runs, unless it rerouted it since.
-    models: HashMap<String, String>,
+    /// What Codex says each thread runs on, unless it rerouted it since.
+    selections: HashMap<String, Selection>,
     rerouted_turns: HashMap<String, String>,
     rerouted_threads: HashSet<String>,
     limits: Option<Value>,
@@ -188,6 +194,13 @@ pub(crate) struct Events {
     /// Commands the user stopped, which ask for no turn.
     stopped_commands: HashSet<String>,
     orphans: HashMap<String, Orphan>,
+    /// By native thread.
+    subagents: IndexMap<String, Subagent>,
+    /// Turns of threads nobody knows yet.
+    early: HashMap<String, Vec<Early>>,
+    /// Turns that ended while their subagents went on: what those ask is shown
+    /// in them.
+    ended: HashMap<String, Turn>,
     pub startup: Startup,
 }
 
@@ -205,7 +218,7 @@ impl Events {
             parts: IndexMap::new(),
             plan_ids: HashMap::new(),
             usage: HashMap::new(),
-            models: HashMap::new(),
+            selections: HashMap::new(),
             rerouted_turns: HashMap::new(),
             rerouted_threads: HashSet::new(),
             limits: None,
@@ -214,6 +227,9 @@ impl Events {
             waiting: Vec::new(),
             stopped_commands: HashSet::new(),
             orphans: HashMap::new(),
+            subagents: IndexMap::new(),
+            early: HashMap::new(),
+            ended: HashMap::new(),
             startup: Startup::new(session),
         }
     }
@@ -231,8 +247,15 @@ impl Events {
             .filter(|turn| turn.phase != Phase::Over)
     }
 
-    /// One notification of the app-server.
-    pub fn notification(&mut self, method: &str, params: &Value, now: Timestamp) -> Step {
+    /// One notification of the app-server. `before` is the answer to
+    /// [`Self::unknown_agent`]: how many turns that agent had.
+    pub fn notification(
+        &mut self,
+        method: &str,
+        params: &Value,
+        before: i64,
+        now: Timestamp,
+    ) -> Step {
         let mut step = Step::default();
         let turn = params["turnId"].as_str().unwrap_or_default();
         let thread = params["threadId"].as_str().unwrap_or_default();
@@ -260,7 +283,9 @@ impl Events {
             "thread/tokenUsage/updated" => self.token_usage(thread, turn, params, now, &mut step),
             "thread/settings/updated" => {
                 self.rerouted_threads.remove(thread);
-                self.reports_model(thread, &params["threadSettings"]["model"]);
+                let settings = &params["threadSettings"];
+                let options = (settings.get("effort"), settings.get("serviceTier"));
+                self.selects(thread, &settings["model"], options, now, &mut step);
             }
             "model/rerouted" => {
                 if let Some(model) = params["toModel"].as_str() {
@@ -268,8 +293,9 @@ impl Events {
                         .insert(turn.to_owned(), model.to_owned());
                 }
                 self.rerouted_threads.insert(thread.to_owned());
-                self.reports_model(thread, &params["toModel"]);
+                self.selects(thread, &params["toModel"], (None, None), now, &mut step);
             }
+            "mcpServer/startupStatus/updated" if self.is_subagent(thread) => {}
             "mcpServer/startupStatus/updated" => self.mcp_startup(thread, params, now, &mut step),
             "hook/completed" => self.hook_completed(thread, turn, params, now, &mut step),
             "turn/started" => self.turn_started(thread, &params["turn"], now, &mut step),
@@ -277,23 +303,20 @@ impl Events {
             "error" => self.error(turn, params, now, &mut step),
             "thread/closed" => self.thread_closed(thread, now, &mut step),
             "item/autoApprovalReview/completed" => self.auto_review(turn, params),
-            "item/started" => self.item_started(turn, params, now, &mut step),
-            "item/completed" => self.item_completed(turn, params, now, &mut step),
+            "item/started" => self.item_started(turn, params, before, now, &mut step),
+            "item/completed" => self.item_completed(turn, params, before, now, &mut step),
             _ => {}
         }
         step
     }
 
-    fn reports_model(&mut self, thread: &str, model: &Value) {
-        if let Some(model) = failure::text_of(model) {
-            self.models.insert(thread.to_owned(), model.to_owned());
-        }
-    }
-
     /// A resume applies new settings without a word of them.
-    pub fn resumed_with(&mut self, thread: &str, model: &Value) {
+    pub fn resumed_with(&mut self, thread: &str, answer: &Value, now: Timestamp) -> Step {
+        let mut step = Step::default();
         self.rerouted_threads.remove(thread);
-        self.reports_model(thread, model);
+        let options = (answer.get("reasoningEffort"), answer.get("serviceTier"));
+        self.selects(thread, &answer["model"], options, now, &mut step);
+        step
     }
 
     /// Codex forgot turns of a thread, and counts from there.
@@ -307,7 +330,7 @@ impl Events {
             return Some(model);
         }
         (!self.rerouted_threads.contains(thread))
-            .then(|| self.models.get(thread).cloned())
+            .then(|| self.selections.get(thread).map(|it| it.model.clone()))
             .flatten()
     }
 
@@ -368,7 +391,10 @@ impl Events {
         }
         if self.pending.get(thread).is_some_and(|pending| pending.sent) {
             self.open_turn(thread, turn, false, now, step);
+            return;
         }
+        let started_at = time_of(&turn["startedAt"], now);
+        self.child_started(thread, id, started_at, now, step);
     }
 
     /// `registerRootTurn`.
@@ -390,6 +416,7 @@ impl Events {
         turn.prompt_pending = pending.has_prompt;
         self.startup.turn_opened(thread, now, step);
         self.limited.shift_remove(&turn.provider_thread.id);
+        self.ended.retain(|_, it| it.native_thread != thread);
         self.usage.entry(thread.to_owned()).or_default().begin(id);
         step.turn(&turn.thread, records::provider_turn(&turn, "running", None));
         self.startup.knows(thread, &turn.provider_thread);

@@ -189,6 +189,7 @@ mod tests {
             continuations: Default::default(),
             rate_limits: None,
             settings: None,
+            reads: None,
             settings_writer: None,
             imported: None,
             spawn,

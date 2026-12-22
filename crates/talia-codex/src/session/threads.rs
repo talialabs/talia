@@ -165,7 +165,7 @@ impl Shared {
             )));
         }
         if shared || loaded == native {
-            self.lock().events.resumed_with(loaded, &answer["model"]);
+            self.update(|state, now| state.events.resumed_with(loaded, &answer, now));
         }
         if let Some(thread) = app_thread.filter(|_| shared) {
             self.update(|state, now| state.events.startup.belongs(loaded, thread, now));

@@ -122,7 +122,7 @@ pub(super) fn provider_turn(turn: &Turn, status: &str, ended: Option<Timestamp>)
         "id": turn.id,
         "providerThreadId": turn.provider_thread.id,
         "nodeId": turn.node,
-        "runAttemptId": turn.input.attempt_id,
+        "runAttemptId": turn.subagent.is_none().then_some(&turn.input.attempt_id),
         "nativeTurnRef": native_ref(&turn.native),
         "ordinal": turn.ordinal,
         "status": status,

@@ -4,6 +4,8 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
+use talia_model::ProviderThreadId;
+use talia_prims::clock::timeout;
 use talia_provider::InterruptTurn;
 
 use super::{Failed, Shared, TEN_SECONDS};
@@ -33,8 +35,8 @@ impl Shared {
             ))
             .into());
         }
-        let turns: Vec<String> = targets.iter().map(|it| it.turn.clone()).collect();
-        match self.stop(&targets, &turns).await {
+        let mut turns = Vec::new();
+        match self.stop(targets, &mut turns).await {
             Ok(true) => {
                 self.update(|state, now| state.events.stopped(&turns, now));
                 Ok(true)
@@ -51,7 +53,35 @@ impl Shared {
         }
     }
 
-    async fn stop(&self, targets: &[StopTarget], turns: &[String]) -> Result<bool, Failed> {
+    /// `turns` takes the turns it stops, also those of subagents that start
+    /// meanwhile.
+    async fn stop(
+        &self,
+        mut targets: Vec<StopTarget>,
+        turns: &mut Vec<String>,
+    ) -> Result<bool, Failed> {
+        let own = targets.iter().filter(|target| !target.child);
+        let own: Vec<String> = own.map(|target| target.turn.clone()).collect();
+        let mut processes = Ended::new();
+        while !targets.is_empty() {
+            turns.extend(targets.iter().map(|target| target.turn.clone()));
+            self.interrupt_turns(&targets).await?;
+            let (_, ended) = tokio::join!(
+                self.end_processes(turns, &mut processes),
+                self.until(TEN_SECONDS, |state| !state.events.is_running(turns)),
+            );
+            // A subagent that does not end is given up; the turn itself is not.
+            if !ended && self.lock().events.is_running(&own) {
+                tracing::warn!("Codex did not confirm a Stop in time");
+                return Ok(false);
+            }
+            targets = self.lock().events.stopping_children(turns);
+        }
+        self.end_processes(turns, &mut processes).await?;
+        Ok(true)
+    }
+
+    async fn interrupt_turns(&self, targets: &[StopTarget]) -> Result<(), Failed> {
         for target in targets.iter().filter(|target| target.active) {
             let turn = std::slice::from_ref(&target.turn);
             if target.queued {
@@ -70,17 +100,47 @@ impl Shared {
                 self.client.request("turn/interrupt", Some(params)).await?;
             }
         }
-        let mut processes = Ended::new();
-        let (_, ended) = tokio::join!(
-            self.end_processes(turns, &mut processes),
-            self.until(TEN_SECONDS, |state| !state.events.is_running(turns)),
-        );
-        if !ended {
-            tracing::warn!("Codex did not confirm a Stop in time");
-            return Ok(false);
+        Ok(())
+    }
+
+    /// Stops the subagents of a thread, which would go on working in files
+    /// that an undo restored.
+    pub(super) async fn stop_children(
+        self: &Arc<Self>,
+        thread: &ProviderThreadId,
+    ) -> Result<(), Failed> {
+        loop {
+            let targets = self.lock().events.stopping_children_of(thread);
+            if targets.is_empty() {
+                return Ok(());
+            }
+            let turns: Vec<String> = targets.iter().map(|it| it.turn.clone()).collect();
+            let clock = &self.adapter.host.env.clock;
+            let told = async {
+                for target in &targets {
+                    let params = json!({ "threadId": target.native_thread, "turnId": target.turn });
+                    let answer = self.client.request("turn/interrupt", Some(params)).await;
+                    // Codex refuses when the turn ended on its own meanwhile.
+                    if let Err(error) = answer
+                        && self.lock().events.is_active(&target.turn)
+                    {
+                        return Err(Failed::from(error));
+                    }
+                }
+                self.end_processes(&turns, &mut Ended::new()).await
+            };
+            let told = timeout(&**clock, TEN_SECONDS, told).await.unwrap_or_else(|| {
+                Err(Failed::Refused(
+                    "Codex did not confirm stopping the thread's running subagents within 10 seconds; rollback was not applied."
+                        .to_owned(),
+                ))
+            });
+            if let Err(error) = told {
+                self.lock().events.stop_over(&turns);
+                return Err(error);
+            }
+            self.update(|state, now| state.events.stopped(&turns, now));
         }
-        self.end_processes(turns, &mut processes).await?;
-        Ok(true)
     }
 
     async fn stop_later(self: Arc<Self>, turns: &[String]) {
