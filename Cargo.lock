@@ -4228,6 +4228,7 @@ dependencies = [
  "futures-util",
  "hyper",
  "hyper-util",
+ "nix 0.32.0",
  "regex",
  "rustix",
  "serde",

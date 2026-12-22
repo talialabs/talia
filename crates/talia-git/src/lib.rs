@@ -11,6 +11,7 @@ mod diffs;
 mod driver;
 mod error;
 mod git_text;
+mod gitmodules;
 mod naming;
 mod patch_path;
 mod paths;
@@ -42,6 +43,7 @@ pub use driver::{ConfiguredHook, GitDriver, Remote, Repository, WorkspaceFiles, 
 pub use error::{
     Error, ExitError, FailureKind, GitCommandError, GitFailureReason, Invocation, Result,
 };
+pub use gitmodules::gitmodules_paths;
 pub use naming::{
     BranchNaming, flatten_temporary_worktree_branch_name, fold_latin_diacritics,
     format_generated_branch_name, is_temporary_worktree_branch, local_branch_name_from_remote_ref,
