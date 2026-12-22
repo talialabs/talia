@@ -23,6 +23,11 @@ in one sentence, and it is looked for again every 15 seconds. For a review befor
 - `src/hooks.rs`: a route without sign-in; the URL's token is the key. It also takes a scheduled task's hook
   and hands it to `talia-schedules` (`TaskHooks`), which checks the token there.
 - `src/runs.rs`: deletes a run's waits, preview, pool places and journal when it ends.
+- `src/prune.rs`: deletes old skipped runs, with their steps, marks, references and journal.
+  Only runs that nothing invoked and that invoked nothing, ended an hour ago or more, past the
+  newest `workflowSkippedRunsKept` of their workflow, and only while the settings say workflows
+  are on. One transaction dates the runs (`engine_pruned_at`, which deletes nothing) and one per
+  workflow deletes, as upstream commits per workflow.
 - `src/pools.rs`: deletes one place row when a body leaves its `within`.
 - `src/signals.rs`: `expire_mail` deletes undelivered mail and signal receipts past their time.
 
@@ -45,13 +50,18 @@ in one sentence, and it is looked for again every 15 seconds. For a review befor
   A timeout ends at its time, not at the next sweep as upstream's does.
 - Pools (`src/pools.rs`): `within` and a workflow's `concurrency`. A queued step is a wait only
   the pool ends; a pause gives the places up and a resume takes them back ahead of the queue.
+- Old skipped runs are deleted by the sweep (`src/prune.rs`); their keys stay, so the same
+  issue or delivery starts no run again. An ended run's journal goes when it ends, all but the
+  row that says it began here, which every run that is not deleted keeps.
 - Runs: `step` (retries) and `step.try`, `title`, `tags`, `subject` (a URL), `stop`, `skip`,
   `onEnd` (retried), a failed step pauses the run, resume by hand or after 5, 20, 80 minutes,
   cancel, replay after a restart.
 
 The host asks before anything that must happen once, and the server answers from the tables and
 `talia_workflow_journal` (upstream replays from Effect's `cluster_*` tables, which talia cannot
-read). A run another server began is held, not replayed.
+read). A run another server began is held, not replayed. On a database upstream's server used too,
+without the import, a run the sweep dated still has its rows in `cluster_messages` and
+`cluster_replies`, and upstream no longer clears them; they start nothing.
 
 ## The host's process
 
@@ -80,7 +90,6 @@ Agent steps have no events of their own: they are ordinary threads and turns.
 - The events upstream sends of a question (`workflow.needs_input`, `workflow.input_resolved`).
 - In a definition: `agent`; subjects other than a URL; the Issue and
   PullRequest payload schemas. Each fails with "not built".
-- Skipped runs are never pruned.
 - A store transaction is a lock in the host, so a write made through `t3_workflow` meanwhile is
   not held back.
 - Triggers `every`, `daily`, `issues.opened`, `pullRequests.opened`.
@@ -94,6 +103,6 @@ Agent steps have no events of their own: they are ordinary threads and turns.
 Parity scenarios `23-workflows` (lists, definitions), `24-workflow-runs` (webhook, ends,
 pause, resume, cancel, restart in a step; answers and tables) `26-workflow-asks`
 (questions, sleep, timeouts), `27-workflow-parts` (signals, store, invoke, start, cancel) and
-`28-workflow-pools`. Walk steps "a workflow file", "a workflow run" and "a workflow's
+`28-workflow-pools`. Pruning is not compared: it needs an hour to pass. Walk steps "a workflow file", "a workflow run" and "a workflow's
 question". Not compared: the route's 405, 413 and 429 answers.
 Not tried: a Node.js other than 26 and this machine's 22.21; macOS.

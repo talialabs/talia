@@ -3,6 +3,7 @@
 
 mod accounts;
 mod agents;
+mod eas;
 mod fakes;
 mod panel;
 mod proxy;
