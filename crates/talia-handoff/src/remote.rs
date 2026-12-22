@@ -100,11 +100,7 @@ impl Moves {
     }
 
     /// The project there with the repository of the project here.
-    pub async fn same_project(
-        &self,
-        thread: &Thread,
-        environment: &str,
-    ) -> Result<Found, Refusal> {
+    pub async fn same_project(&self, thread: &Thread, environment: &str) -> Result<Found, Refusal> {
         let projects = self.services.projects.get();
         let root = projects.workspace_root(&thread.project_id).await;
         let key = match root.ok().flatten() {
@@ -122,7 +118,7 @@ impl Moves {
         let mut seen = HashSet::new();
         let mut cursor = 0;
         loop {
-            let arguments = json!({ "limit": PAGE, "cursor": cursor });
+            let arguments = json!({ "cursor": cursor, "limit": PAGE });
             let page = self
                 .ask(thread, environment, "t3_project_list", arguments)
                 .await
@@ -187,9 +183,7 @@ impl Moves {
         let id = found.project_id.and_then(|id| ProjectId::new(id).ok());
         match id {
             Some(id) => Ok(Some(id)),
-            None => Err(Refusal::project_required(
-                found.reason.unwrap_or_default(),
-            )),
+            None => Err(Refusal::project_required(found.reason.unwrap_or_default())),
         }
     }
 

@@ -19,6 +19,7 @@ serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 tar.workspace = true
+tempfile.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
@@ -35,4 +36,4 @@ talia-rules = { path = "../talia-rules" }
 talia-store = { path = "../talia-store" }
 
 [dev-dependencies]
-tempfile.workspace = true
+talia-kernel = { path = "../talia-kernel", features = ["testing"] }

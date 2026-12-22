@@ -45,7 +45,11 @@ fn unwritten() -> AgentToolFailure {
 }
 
 /// The thread an import of this source creates, the same on every retry.
-pub(crate) fn imported_thread_id(environment_id: &str, thread_id: &str, handoff_id: &str) -> String {
+pub(crate) fn imported_thread_id(
+    environment_id: &str,
+    thread_id: &str,
+    handoff_id: &str,
+) -> String {
     let digest = Sha256::digest(format!("{environment_id}\n{thread_id}\n{handoff_id}"));
     let mut id = "thread:import:".to_owned();
     for byte in digest.iter().take(16) {
@@ -154,7 +158,11 @@ impl Moves {
     }
 
     /// The stored file of an upload `owner` made.
-    async fn upload_of(&self, attachment_id: &str, owner: &str) -> Result<PathBuf, AgentToolFailure> {
+    async fn upload_of(
+        &self,
+        attachment_id: &str,
+        owner: &str,
+    ) -> Result<PathBuf, AgentToolFailure> {
         let uploads = self.services.uploads.get();
         if !uploads.is_pending(attachment_id) {
             return Err(invalid(
@@ -179,8 +187,11 @@ impl Moves {
         let file = self.upload_of(archive, owner).await?;
         let made = async {
             let folders = self.services.scratch.get();
-            let folders = folders.ok_or_else(|| invalid("Could not create a No project folder."))?;
-            let folder = folders.folder_for_thread(project_id, thread_id, title).await;
+            let folders =
+                folders.ok_or_else(|| invalid("Could not create a No project folder."))?;
+            let folder = folders
+                .folder_for_thread(project_id, thread_id, title)
+                .await;
             let folder = folder.map_err(|error| invalid(error.to_string()))?;
             let folder = folder.ok_or_else(|| invalid("Could not create a No project folder."))?;
             if let Err(failure) = crate::scratch::unpack(file, PathBuf::from(&folder)).await {
@@ -205,7 +216,6 @@ impl Moves {
 
     async fn checkout_workspace(
         &self,
-        project_id: &ProjectId,
         repo_root: &str,
         arguments: &Arguments,
         bundle: &Bundle,
@@ -216,13 +226,11 @@ impl Moves {
             .await?;
         let applied = self
             .apply(ApplyRequest {
-                project_id,
                 repo_root,
                 handoff_id: &arguments.source.handoff_id,
                 bundle_path: &file,
                 bundle,
                 extras: arguments.subagent_branches.as_deref().unwrap_or_default(),
-                fenced: is_fenced(&import.link_origin),
             })
             .await;
         match applied {
@@ -248,9 +256,7 @@ impl Moves {
 
     /// The thread an earlier attempt of this import made.
     async fn landed(&self, thread_id: &ThreadId) -> Result<Option<Thread>, AgentToolFailure> {
-        let records = self
-            .records(thread_id, &[], RecordFilter::default())
-            .await;
+        let records = self.records(thread_id, &[], RecordFilter::default()).await;
         match records {
             Ok(records) if records.thread.deleted_at.is_some() => Err(unwritten()),
             Ok(records) => Ok(Some(records.thread)),
@@ -259,7 +265,13 @@ impl Moves {
         }
     }
 
-    fn event(&self, id: String, thread_id: &ThreadId, at: Timestamp, body: EventBody) -> Result<Event, AgentToolFailure> {
+    fn event(
+        &self,
+        id: String,
+        thread_id: &ThreadId,
+        at: Timestamp,
+        body: EventBody,
+    ) -> Result<Event, AgentToolFailure> {
         let id = EventId::new(id).map_err(|_| unwritten())?;
         Ok(Event {
             id,
@@ -268,7 +280,11 @@ impl Moves {
     }
 
     /// The imported conversation: run-less messages and their timeline rows.
-    fn history(&self, thread_id: &ThreadId, messages: &[Said]) -> Result<Vec<Event>, AgentToolFailure> {
+    fn history(
+        &self,
+        thread_id: &ThreadId,
+        messages: &[Said],
+    ) -> Result<Vec<Event>, AgentToolFailure> {
         let mut events = Vec::with_capacity(messages.len() * 2);
         for (index, said) in messages.iter().enumerate() {
             let suffix = format!("{index:06}");
@@ -476,8 +492,9 @@ impl Moves {
     }
 
     async fn take_in(&self, import: ThreadImport) -> Result<Value, AgentToolFailure> {
-        let arguments = serde_json::from_value::<Arguments>(Value::Object(import.arguments.clone()))
-            .map_err(|error| invalid(format!("Invalid import: {error}")))?;
+        let arguments =
+            serde_json::from_value::<Arguments>(Value::Object(import.arguments.clone()))
+                .map_err(|error| invalid(format!("Invalid import: {error}")))?;
         let source = &arguments.source;
         // It names folders and Git refs here; this environment makes hex ones.
         let plain = |ch: char| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_');
@@ -531,7 +548,11 @@ impl Moves {
                 "A bundle lands in a new worktree; omit worktreePath.",
             ));
         }
-        let id = imported_thread_id(&source.environment_id, &source.thread_id, &source.handoff_id);
+        let id = imported_thread_id(
+            &source.environment_id,
+            &source.thread_id,
+            &source.handoff_id,
+        );
         let thread_id = ThreadId::new(id).map_err(|_| unwritten())?;
         let held = self.imports.lock(thread_id.clone()).await;
         let mut landed = self.landed(&thread_id).await?;
@@ -546,7 +567,7 @@ impl Moves {
             };
             workspace = if let Some(bundle) = &arguments.bundle {
                 let made = self
-                    .checkout_workspace(&project_id, &root, &arguments, bundle, &import)
+                    .checkout_workspace(&root, &arguments, bundle, &import)
                     .await;
                 Some(made.map_err(none_here)?)
             } else if let Some(archive) = &arguments.scratch {
@@ -602,7 +623,9 @@ impl Moves {
                 )));
             }
             if session_of(&json!(thread.link_origin)) != session_of(&import.link_origin) {
-                return Err(failed("This handoff was already imported over another link."));
+                return Err(failed(
+                    "This handoff was already imported over another link.",
+                ));
             }
         }
         if let Some(workspace) = &workspace {
@@ -623,13 +646,6 @@ impl Moves {
 
 fn session_of(origin: &Value) -> Option<&str> {
     origin["sessionId"].as_str()
-}
-
-/// Whether the link holds the moved thread to less than full access.
-fn is_fenced(origin: &Value) -> bool {
-    !origin.is_null()
-        && origin["access"] != json!("full-access")
-        && origin["adopted"] != json!(true)
 }
 
 async fn remove_folder(folder: PathBuf) {
@@ -657,11 +673,7 @@ impl ThreadMoves for Moves {
         done.await.map_err(|_| unwritten())?
     }
 
-    async fn prepare_upload(
-        &self,
-        owner: &str,
-        upload: &Value,
-    ) -> Result<Value, AgentToolFailure> {
+    async fn prepare_upload(&self, owner: &str, upload: &Value) -> Result<Value, AgentToolFailure> {
         self.prepare(owner, upload).await
     }
 

@@ -19,8 +19,8 @@ use talia_prims::js;
 
 use crate::conversation::Carried;
 use crate::git::PackRequest;
-use crate::remote::{refused_there, refuses_argument};
 use crate::refusal::Refusal;
+use crate::remote::{refused_there, refuses_argument};
 use crate::service::{Moves, Update, locked};
 
 /// What the thread there starts with, unless the move names its own.
@@ -222,7 +222,12 @@ impl Moves {
             "upload": { "type": "file", "name": name, "mimeType": mime, "sizeBytes": size },
         });
         let prepared = self
-            .ask(thread, environment, "t3_attachment_prepare_upload", arguments)
+            .ask(
+                thread,
+                environment,
+                "t3_attachment_prepare_upload",
+                arguments,
+            )
             .await
             .map_err(|failure| refused_there(&failure))?;
         let field = |name: &str| {
@@ -288,9 +293,10 @@ impl Moves {
             )
             .await?;
         if replacing {
-            let sent_scratch = attachment_id.as_str().try_into().map_err(|_| {
-                Refusal::failed("The linked environment gave no upload address.")
-            })?;
+            let sent_scratch = attachment_id
+                .as_str()
+                .try_into()
+                .map_err(|_| Refusal::failed("The linked environment gave no upload address."))?;
             let next = Departing {
                 confirming_import: Some(lit::True),
                 sent_scratch: Some(sent_scratch),
@@ -343,14 +349,15 @@ impl Moves {
             scratch = Some(self.upload_scratch(thread, handoff, false).await?);
         }
         if state.replace_bundle && cwd.is_none() {
-            return Err(Refusal::refused("The checkout for this move is unavailable."));
+            return Err(Refusal::refused(
+                "The checkout for this move is unavailable.",
+            ));
         }
         let packs = project_id.is_some() && saved.is_none() && state.recovery.upload.is_none();
         if let (true, Some(cwd)) = (packs, &cwd) {
             let request = PackRequest {
                 thread,
                 cwd,
-                project_root: root.as_deref(),
                 handoff_id: handoff_name,
                 confirming,
                 extras: requested,
@@ -385,7 +392,8 @@ impl Moves {
         // failed state write. Extra branches still need their snapshot ids.
         if let Some(upload) = &state.recovery.upload {
             let sent = handoff.sent_bundle.as_ref().map(|it| &it.attachment_id);
-            if confirming && upload.extras.is_empty() && sent != Some(&upload.bundle.attachment_id) {
+            if confirming && upload.extras.is_empty() && sent != Some(&upload.bundle.attachment_id)
+            {
                 let next = Departing {
                     sent_bundle: Some(upload.bundle.clone()),
                     ..handoff.clone()
@@ -426,11 +434,15 @@ impl Moves {
         };
         let lfs = state.recovery.upload.as_ref().is_some_and(|it| it.lfs);
         let notice = if saved.is_some() {
-            format!(" If the moved checkout or its subagent branches contain Git LFS pointers, follow this guidance. {LFS_DOWNLOAD_GUIDANCE}")
+            format!(
+                " If the moved checkout or its subagent branches contain Git LFS pointers, follow this guidance. {LFS_DOWNLOAD_GUIDANCE}"
+            )
         } else if lfs {
             format!(" Git LFS files in this checkout arrived as pointers. {LFS_DOWNLOAD_GUIDANCE}")
         } else if extras.iter().any(|it| it.commit.is_some() && it.lfs) {
-            format!(" Some moved subagent branches contain Git LFS pointers. {LFS_DOWNLOAD_GUIDANCE}")
+            format!(
+                " Some moved subagent branches contain Git LFS pointers. {LFS_DOWNLOAD_GUIDANCE}"
+            )
         } else {
             String::new()
         };
@@ -556,7 +568,7 @@ impl Moves {
                 send.thread,
                 send.environment,
                 "t3_thread_import",
-                Value::Object(arguments),
+                Value::Object(in_schema_order(arguments)),
             )
         };
         let Some(Some(group)) = &send.thread.group else {
@@ -609,8 +621,7 @@ impl Moves {
             probe.insert("bundle".into(), bundle);
             match self.send_import(send, probe).await {
                 Ok(reply) => return imported(&reply),
-                Err(probe)
-                    if probe.code == "invalid_request" && probe.message == NOT_PENDING => {}
+                Err(probe) if probe.code == "invalid_request" && probe.message == NOT_PENDING => {}
                 Err(_) => return Err(failure),
             }
         }
@@ -641,11 +652,7 @@ impl Moves {
 
     /// One run at the move of a thread that is `departing`. `None` when another
     /// run is on it; else the thread's handoff afterwards.
-    async fn depart_once(
-        &self,
-        thread: &Thread,
-        handoff: &Departing,
-    ) -> Result<Handoff, Refusal> {
+    async fn depart_once(&self, thread: &Thread, handoff: &Departing) -> Result<Handoff, Refusal> {
         let thread_id = &thread.id;
         let name = handoff.handoff_id.as_str();
         let previous = locked(&self.recovering).get(thread_id).cloned();
@@ -671,7 +678,10 @@ impl Moves {
         };
         let forget = |moves: &Moves| {
             let mut recovering = locked(&moves.recovering);
-            if recovering.get(thread_id).is_some_and(|it| it.handoff_id == name) {
+            if recovering
+                .get(thread_id)
+                .is_some_and(|it| it.handoff_id == name)
+            {
                 recovering.remove(thread_id);
             }
         };
@@ -716,7 +726,11 @@ impl Moves {
         // Either upload may have landed before a reply was lost. Only now can
         // the other be discarded.
         let original = handoff.sent_bundle.as_ref().map(|it| &it.attachment_id);
-        let rebuilt = state.recovery.upload.as_ref().map(|it| &it.bundle.attachment_id);
+        let rebuilt = state
+            .recovery
+            .upload
+            .as_ref()
+            .map(|it| &it.bundle.attachment_id);
         if let (Some(original), Some(rebuilt)) = (original, rebuilt)
             && original != rebuilt
         {
@@ -762,8 +776,6 @@ impl Moves {
         };
         self.depart_once(&thread, &handoff).await.map(Some)
     }
-
-
 }
 
 /// Takes the handoff out of the ones being sent, however the run ends.
@@ -776,6 +788,32 @@ impl Drop for Departures<'_> {
     fn drop(&mut self) {
         locked(&self.moves.departing).remove(self.handoff_id);
     }
+}
+
+/// The fields of `OrchestratorMcpThreadImportInput` in the order upstream's
+/// encoding sends them.
+const IMPORT_FIELDS: [&str; 14] = [
+    "group",
+    "source",
+    "projectId",
+    "scratch",
+    "title",
+    "modelSelection",
+    "runtimeMode",
+    "interactionMode",
+    "worktreePath",
+    "branch",
+    "bundle",
+    "subagentBranches",
+    "messages",
+    "continuationPrompt",
+];
+
+fn in_schema_order(mut arguments: Map<String, Value>) -> Map<String, Value> {
+    IMPORT_FIELDS
+        .iter()
+        .filter_map(|name| Some(((*name).to_owned(), arguments.remove(*name)?)))
+        .collect()
 }
 
 /// An import to send, maybe more than once.

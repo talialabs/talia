@@ -94,6 +94,7 @@ impl Feature for HandoffFeature {
             projects: app.needs(),
             uploads: app.needs(),
             scratch: app.wants(),
+            settings: app.wants(),
             linked: app.wants(),
         });
         app.command(commands::UPDATE, Arc::new(commands::Update));

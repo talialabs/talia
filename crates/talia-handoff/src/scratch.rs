@@ -152,13 +152,17 @@ fn archive(folder: &Path) -> Result<Vec<u8>, Refusal> {
         name.copy_from_slice(ROOT);
     }
     root.set_cksum();
-    builder.append(&root, std::io::empty()).map_err(|_| unpackable())?;
+    builder
+        .append(&root, std::io::empty())
+        .map_err(|_| unpackable())?;
     let mut bytes = 0_u64;
     for entry in entries {
         let path = folder.join(&entry.relative);
         let mut options = fs::OpenOptions::new();
         // A link put here since it was listed is not followed.
-        options.read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+        options
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
         let file = options.open(&path).map_err(|_| unreadable())?;
         let metadata = file.metadata().map_err(|_| unreadable())?;
         if entry.directory {

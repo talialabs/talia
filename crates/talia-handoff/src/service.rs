@@ -9,11 +9,12 @@ use talia_app::{Environment, Need, ServerOptions, Want};
 use talia_contracts::{
     OrchestrationV2ThreadHandoff as Handoff, OrchestrationV2TurnItemHandoffRequest as Card,
 };
+use talia_git::{GitDriver, GitSettings};
 use talia_kernel::{
     DispatchOptions, Dispatched, Dispatcher, Env, EventSink, KeyedLocks, LinkedEnvironments,
-    PendingUploads, ProjectFolders, ReadError, Reads, RecordFilter, ScratchFolders, ThreadShells,
+    PendingUploads, ProjectFolders, ReadError, Reads, RecordFilter, ScratchFolders, SettingsReader,
+    ThreadShells,
 };
-use talia_git::{GitDriver, GitSettings};
 use talia_model::{
     Command, CommandId, InternalCommand, RecordField, Thread, ThreadId, ThreadRecords, TurnItem,
     TurnItemId,
@@ -37,6 +38,7 @@ pub(crate) struct Services {
     pub projects: Need<dyn ProjectFolders>,
     pub uploads: Need<dyn PendingUploads>,
     pub scratch: Want<dyn ScratchFolders>,
+    pub settings: Want<dyn SettingsReader>,
     pub linked: Want<dyn LinkedEnvironments>,
 }
 
@@ -56,6 +58,8 @@ pub(crate) struct Inner {
     pub owners: Mutex<HashMap<String, (String, i64)>>,
     /// One import of a thread at a time.
     pub imports: KeyedLocks<ThreadId>,
+    /// One checkout made or taken back in a repository at a time.
+    pub repositories: KeyedLocks<String>,
     /// What goes on after the caller stopped waiting.
     pub tasks: TaskTracker,
 }
@@ -90,6 +94,7 @@ impl Moves {
             departing: Mutex::default(),
             owners: Mutex::default(),
             imports: KeyedLocks::default(),
+            repositories: KeyedLocks::default(),
             tasks: TaskTracker::new(),
         }))
     }
@@ -141,7 +146,9 @@ impl Moves {
     pub async fn dispatch(&self, command: InternalCommand) -> Result<Dispatched, Refusal> {
         let command = Command::from(command);
         let dispatcher = self.services.dispatcher.get();
-        let done = dispatcher.dispatch(command, DispatchOptions::default()).await;
+        let done = dispatcher
+            .dispatch(command, DispatchOptions::default())
+            .await;
         done.map_err(|error| Refusal::dispatch(&error))
     }
 
@@ -170,12 +177,17 @@ impl Moves {
             .records(thread_id, &[RecordField::TurnItems], cards_filter())
             .await;
         let records = records.map_err(|error| Refusal::no_thread(thread_id.as_str(), &error))?;
-        let cards = records.turn_items.into_iter().filter_map(|item| match item {
-            TurnItem::HandoffRequest(card) if card.run_id.is_some() && card.node_id.is_some() => {
-                Some(*card)
-            }
-            _ => None,
-        });
+        let cards = records
+            .turn_items
+            .into_iter()
+            .filter_map(|item| match item {
+                TurnItem::HandoffRequest(card)
+                    if card.run_id.is_some() && card.node_id.is_some() =>
+                {
+                    Some(*card)
+                }
+                _ => None,
+            });
         Ok(cards.collect())
     }
 }

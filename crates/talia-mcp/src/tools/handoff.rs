@@ -90,12 +90,7 @@ impl Handoff {
                 let why = format!("Invalid modelSelection: {error}");
                 ToolError::orchestrator("invalid_request", why)
             })?;
-        refuse_agent_mode(
-            &self.providers,
-            calling.runtime_mode,
-            None,
-            &selection,
-        )?;
+        refuse_agent_mode(&self.providers, calling.runtime_mode, None, &selection)?;
         // A mode this provider does not offer steps down, so the thread shows
         // what it runs in.
         let supported = match self.modes.get() {

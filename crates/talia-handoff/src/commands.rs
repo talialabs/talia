@@ -137,16 +137,20 @@ impl CommandHandler for Update {
                 ));
             };
             let request = cards(&records).find(|card| &card.id == item_id);
-            let Some(request) =
-                request.filter(|card| card.handoff_status == CardStatus::Pending)
+            let Some(request) = request.filter(|card| card.handoff_status == CardStatus::Pending)
             else {
                 return Err(failed(
                     "This request to move the thread was already answered.".to_owned(),
                 ));
             };
-            let run = records.runs.iter().find(|run| Some(&run.id) == request.run_id.as_ref());
+            let run = records
+                .runs
+                .iter()
+                .find(|run| Some(&run.id) == request.run_id.as_ref());
             let Some(run) = run else {
-                return Err(failed("The move request's run no longer exists.".to_owned()));
+                return Err(failed(
+                    "The move request's run no longer exists.".to_owned(),
+                ));
             };
             let mut card = request.clone();
             card.handoff_status = CardStatus::Accepted;
@@ -162,12 +166,18 @@ impl CommandHandler for Update {
         if let Some(Handoff::Variant3(failure)) = next {
             for request in cards(&records) {
                 let accepted = request.handoff_status == CardStatus::Accepted
-                    && request.accepted_handoff_id.as_ref().and_then(Option::as_ref)
+                    && request
+                        .accepted_handoff_id
+                        .as_ref()
+                        .and_then(Option::as_ref)
                         == Some(&failure.handoff_id);
                 if !accepted || request.failure.as_ref().is_some_and(Option::is_some) {
                     continue;
                 }
-                let run = records.runs.iter().find(|run| Some(&run.id) == request.run_id.as_ref());
+                let run = records
+                    .runs
+                    .iter()
+                    .find(|run| Some(&run.id) == request.run_id.as_ref());
                 let Some(run) = run else { continue };
                 let mut card = request.clone();
                 card.failure = Some(Some(failure.last_error.clone()));
@@ -216,7 +226,10 @@ impl CommandHandler for Record {
         let records = records(cx, thread_id, &wanted).await?;
         let failed = |why: String| cx.fail(command, cause(why));
         let run = records.runs.iter().find(|run| &run.id == run_id);
-        let existing = records.turn_items.iter().find(|item| item.id() == turn_item_id);
+        let existing = records
+            .turn_items
+            .iter()
+            .find(|item| item.id() == turn_item_id);
         let existing = match existing {
             None => None,
             Some(TurnItem::HandoffRequest(card)) if card.run_id.as_ref() == Some(run_id) => {

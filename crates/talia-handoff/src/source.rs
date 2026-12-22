@@ -9,16 +9,16 @@ use talia_contracts::{
     OrchestrationV2HandoffRequestStatus as CardStatus, OrchestrationV2ThreadHandoff as Handoff,
     OrchestrationV2ThreadHandoffVariant0 as Pending,
     OrchestrationV2ThreadHandoffVariant1 as Departing,
-    OrchestrationV2ThreadHandoffVariant3 as Failed,
-    OrchestrationV2TurnItemHandoffRequest as Card, lit,
+    OrchestrationV2ThreadHandoffVariant3 as Failed, OrchestrationV2TurnItemHandoffRequest as Card,
+    lit,
 };
 use talia_contracts_rpc::{
     ThreadHandoffAdoptPayload, ThreadHandoffCancelPayload, ThreadHandoffStartPayload,
 };
 use talia_kernel::{RecordFilter, may_use_links};
 use talia_model::{
-    CommandId, InternalCommand, ProjectId, ProviderInstanceId, RecordField, Run,
-    RunStatus, ThreadId, Timestamp, TurnItemId,
+    CommandId, InternalCommand, ProjectId, ProviderInstanceId, RecordField, Run, RunStatus,
+    ThreadId, Timestamp, TurnItemId,
 };
 use talia_rules::is_active_run;
 
@@ -277,12 +277,15 @@ impl Moves {
         self.close_open_requests(thread_id).await?;
         let uuid = bare(self.services.env.get().uuids.v4());
         let id = format!("turn-item:handoff-request:{uuid}");
-        let turn_item_id = TurnItemId::new(id.clone())
-            .map_err(|error| Refusal::refused(error.to_string()))?;
+        let turn_item_id =
+            TurnItemId::new(id.clone()).map_err(|error| Refusal::refused(error.to_string()))?;
         let command_id = CommandId::new(format!("handoff-request:{id}:pending"))
             .map_err(|error| Refusal::refused(error.to_string()))?;
         let environment_id = environment
-            .map(|id| id.try_into().map_err(|_| Refusal::refused("That environment is not linked.")))
+            .map(|id| {
+                id.try_into()
+                    .map_err(|_| Refusal::refused("That environment is not linked."))
+            })
             .transpose()?;
         let project_id = project.and_then(|id| ProjectId::new(id).ok());
         self.dispatch(InternalCommand::HandoffRequestRecord {
@@ -352,7 +355,9 @@ impl Moves {
             .try_into()
             .map_err(|_| Refusal::failed("No id for the move."))?;
         let busy = records.runs.iter().any(blocks);
-        let continuation_prompt = request.as_ref().and_then(|card| card.continuation_prompt.clone());
+        let continuation_prompt = request
+            .as_ref()
+            .and_then(|card| card.continuation_prompt.clone());
         let accept = request.map(|card| card.id);
         let environment_id = input.environment_id;
         let moves = self.clone();
@@ -364,7 +369,9 @@ impl Moves {
                     return Err(Refusal::refused(BUSY));
                 };
                 let accepted_at = serde_json::to_value(moves.services.env.get().now());
-                let accepted_at = accepted_at.ok().and_then(|it| it.as_str().map(str::to_owned));
+                let accepted_at = accepted_at
+                    .ok()
+                    .and_then(|it| it.as_str().map(str::to_owned));
                 let pending = Handoff::Variant0(Pending {
                     state: lit::Pending,
                     handoff_id,
@@ -481,7 +488,11 @@ impl Moves {
             ..RecordFilter::default()
         };
         let records = self
-            .records(thread_id, &[RecordField::Runs, RecordField::Messages], filter)
+            .records(
+                thread_id,
+                &[RecordField::Runs, RecordField::Messages],
+                filter,
+            )
             .await
             .map_err(|_| Refusal::not_found(NOT_FOUND))?;
         if records.runs.iter().any(is_active_run) {

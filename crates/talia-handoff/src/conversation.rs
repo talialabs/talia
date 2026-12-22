@@ -81,7 +81,9 @@ fn checkout_report(moved: Option<&Carried>) -> Option<String> {
         moved.branch
     );
     Some(if moved.separate_index {
-        format!("{place}. Its last commit holds the working tree and its parent holds the staged version.")
+        format!(
+            "{place}. Its last commit holds the working tree and its parent holds the staged version."
+        )
     } else if moved.uncommitted {
         format!("{place}, whose last commit holds what was uncommitted when the thread moved.")
     } else {
@@ -152,7 +154,10 @@ impl Subagents {
                 })
                 .unwrap_or("It reported nothing.");
             let section = if budget > 0 {
-                let mut parts = vec![format!("## {heading}"), format!("Task: {}", cut(task, 2_000))];
+                let mut parts = vec![
+                    format!("## {heading}"),
+                    format!("Task: {}", cut(task, 2_000)),
+                ];
                 parts.extend(place);
                 parts.push(cut(said, MAX_REPORT_CHARS));
                 parts.join("\n\n")
@@ -297,7 +302,6 @@ impl Moves {
     ) -> Result<Vec<Value>, Refusal> {
         let filter = RecordFilter {
             message_roles: Some(vec!["user", "assistant"]),
-            recent_message_limit: Some(MAX_MESSAGES as u64),
             ..RecordFilter::default()
         };
         let records = self
@@ -312,13 +316,16 @@ impl Moves {
         let mut bytes: usize = reports.iter().map(|it| bytes_of(it) + 1).sum();
         // Newest first until the reports are in.
         let mut messages: Vec<Value> = Vec::new();
-        for message in records.messages.iter().rev() {
+        // Upstream's read is limited to the newest, which the reader here does
+        // not do yet (`recentMessageLimit`).
+        for message in records.messages.iter().rev().take(MAX_MESSAGES) {
             if messages.len() + reports.len() == MAX_MESSAGES {
                 break;
             }
             let notification = matches!(message.notification, Some(Some(_)));
             let delegated = matches!(message.delegated_completion, Some(Some(_)));
-            if message.streaming || notification || delegated || js::trim(&message.text).is_empty() {
+            if message.streaming || notification || delegated || js::trim(&message.text).is_empty()
+            {
                 continue;
             }
             let role = match message.role {
