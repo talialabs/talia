@@ -25,12 +25,20 @@ talia's access to upstream's SQLite database, `<state-dir>/statev2.sqlite`.
 
 `Store::size`, `check_rewrite` and `rewrite`, all in `reclaim.rs`: for a database with `auto_vacuum` off, which
 only an imported one has. On the writer's connection, so writes wait and reads go on: `VACUUM` into incremental
-auto-vacuum (its copy in a temporary file, not in memory as other temporary tables), both search indexes filled
-again in one transaction, the log truncated. It first asks for upstream's room: 1.1 times the live pages, twice
-that where the temporary folder is on the same volume. `VACUUM` is one transaction, so a server killed halfway or
-a full disk leaves the database as it was (SQLite's guarantee, not tested here). A kill between it and the refill
-leaves the indexes as they were; SQLite keeps the row numbers of a table that has an index, so they still fit,
-which the test checks.
+auto-vacuum (its copy in a temporary file, not in memory as other temporary tables), then the log truncated.
+
+- Refused while an agent works (a run that is preparing, starting, running or waiting, or an effect of the outbox
+  that is running), asked before the answer and again in the job: what an agent says meanwhile would wait in
+  memory and be lost with the server. Upstream does not refuse: it stops the server, which ends the agents.
+- The search indexes are filled again only if a message's row number changed. SQLite keeps those of a table that
+  has an index, so it does not happen; filling them would be most of the wait (6.4 s against 0.7 s for `VACUUM`
+  at 97 MB).
+- It asks for upstream's room: 1.1 times the live pages, twice that where the temporary folder is on the same
+  volume. The estimate leaves out how much the database file itself grows by pages that are only in the log.
+- `VACUUM` is one transaction. A server killed halfway or a disk that fills leaves the database as it was, and
+  the log is emptied again after a failure, so a full disk gets its room back.
+- A stop waits for the whole rewrite. A second signal ends the server at once, which is safe for the file.
+- A socket is answered while it runs: what a connection records is submitted, not waited for.
 
 ## The copy before migrating
 

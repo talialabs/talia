@@ -17,9 +17,10 @@ The environment and home are handed in (`Machine`), so tests use a temporary one
   `databaseStorage` capability. The app only speaks up for a database that cannot
   shrink by itself: talia's can, one that `talia import` brought may not. Upstream
   stops the server, repairs and starts it again; talia has nothing that would start
-  it, so it rewrites while running (`talia-store`) and writes wait. The answer comes
-  first, the status follows, and a failure is kept in `<state>/reclaim-failed`. The
-  app's dialog still says that the server restarts and agents stop: neither happens.
+  it, so it rewrites while running (`talia-store`) and writes wait; it is refused
+  while an agent works. The answer comes first, the status follows, and a failure is
+  kept in `<state>/reclaim-failed`. The app's dialog still says that the server
+  restarts and agents stop: neither happens.
 - The trace section of the diagnostics page as a placeholder: what upstream says
   when it has no trace files, with talia's own reason in the error fields. The
   resource monitor and `server.signalProcess` are `talia-telemetry`'s.

@@ -66,7 +66,10 @@ impl DatabaseStorage {
             "compactCommand": compact_command(&state),
             "canReclaim": size.needs_rewrite(),
         });
-        if let Ok(failure) = std::fs::read_to_string(failure_path(&state)) {
+        // A database that shrinks by now has nothing left to say about it.
+        if size.needs_rewrite()
+            && let Ok(failure) = std::fs::read_to_string(failure_path(&state))
+        {
             status["reclaimFailure"] = json!(failure);
         }
         Ok(status)
@@ -75,7 +78,12 @@ impl DatabaseStorage {
     /// Checks that the rewrite can be done, answers, and does it afterwards.
     pub(crate) async fn reclaim(&self) -> Result<Value, RpcError> {
         let store = self.store.get().clone();
-        store.check_rewrite().await.map_err(|error| match error {
+        let checked = store.check_rewrite().await;
+        if matches!(checked, Err(RewriteError::ShrinksByItself)) {
+            // Left by an attempt before the database was repaired.
+            drop(std::fs::remove_file(failure_path(&self.state())));
+        }
+        checked.map_err(|error| match error {
             RewriteError::NoRoom { needed, free, .. } => refuse(&format!(
                 "Reclaiming needs {} of free disk space on this machine. {} is free.",
                 gibibytes(needed),
@@ -116,7 +124,9 @@ impl DatabaseStorage {
     fn report(&self, failure: &std::path::Path, error: &RewriteError) {
         tracing::warn!(%error, "database space reclamation failed");
         let reason = match error {
-            RewriteError::NoRoom { .. } | RewriteError::SpaceUnknown(_) => error.to_string(),
+            RewriteError::NoRoom { .. }
+            | RewriteError::SpaceUnknown(_)
+            | RewriteError::AgentsWorking => error.to_string(),
             RewriteError::ShrinksByItself => {
                 "The database changed. Check storage and try again.".to_owned()
             }

@@ -1,8 +1,12 @@
 //! The rewrite of a database that cannot shrink on its own.
 
+use std::process::Command;
+
+use rustix::process::{Resource, Signal, getrlimit, setrlimit};
 use talia_store::rusqlite::Connection;
 use talia_store::{Error, RewriteError, StateDir, Store};
 use tempfile::TempDir;
+use tokio::signal::unix::{SignalKind, signal};
 
 use crate::{number, open, script};
 
@@ -91,6 +95,16 @@ async fn fill(store: &Store) {
     script(store, sql).await;
 }
 
+/// Where the writer keeps temporary tables: 2 is memory.
+async fn temp_store(store: &Store) -> i64 {
+    store
+        .exclusive(|conn| -> Result<i64, Error> {
+            Ok(conn.query_row("PRAGMA temp_store", [], |row| row.get(0))?)
+        })
+        .await
+        .unwrap()
+}
+
 /// Every word of both search indexes, with the message it leads to.
 async fn index(store: &Store) -> Vec<String> {
     store
@@ -127,20 +141,9 @@ async fn a_rewrite_makes_the_database_shrink_and_leaves_search_as_it_was() {
     fill(&store).await;
     let written_by_triggers = index(&store).await;
     for id in ["m1", "m2", "m7", "m8"] {
-        assert!(
-            written_by_triggers.iter().any(|word| word.starts_with(id)),
-            "{id}"
-        );
+        let indexed = |word: &String| word.starts_with(id);
+        assert!(written_by_triggers.iter().any(indexed), "{id}");
     }
-    // Emptied, so that only the rewrite can have filled them again.
-    script(
-        &store,
-        "INSERT INTO orchestration_v2_message_search (orchestration_v2_message_search) \
-         VALUES ('delete-all'); \
-         INSERT INTO orchestration_v2_message_cjk_search (orchestration_v2_message_cjk_search) \
-         VALUES ('delete-all')",
-    )
-    .await;
     let before = store.size().await.unwrap();
     assert!(before.needs_rewrite());
     assert!(before.free_bytes > 2_000_000, "{before:?}");
@@ -159,12 +162,7 @@ async fn a_rewrite_makes_the_database_shrink_and_leaves_search_as_it_was() {
     assert_eq!(number(&store, messages).await, 10);
     let sound = "SELECT integrity_check = 'ok' FROM pragma_integrity_check";
     assert_eq!(number(&store, sound).await, 1);
-    let kept_in_memory = store
-        .exclusive(|conn| -> Result<i64, Error> {
-            Ok(conn.query_row("PRAGMA temp_store", [], |row| row.get(0))?)
-        })
-        .await;
-    assert_eq!(kept_in_memory.unwrap(), 2);
+    assert_eq!(temp_store(&store).await, 2);
     let again = store.rewrite().await;
     assert!(
         matches!(again, Err(RewriteError::ShrinksByItself)),
@@ -172,21 +170,131 @@ async fn a_rewrite_makes_the_database_shrink_and_leaves_search_as_it_was() {
     );
 }
 
+/// `VACUUM` keeps the row numbers today. If it did not, the indexes, emptied
+/// here, must be filled exactly as the triggers had them.
+#[tokio::test]
+async fn a_rewrite_that_renumbers_messages_fills_the_search_indexes_again() {
+    let directory = TempDir::new().unwrap();
+    let store = old(&directory).await;
+    fill(&store).await;
+    let written_by_triggers = index(&store).await;
+    script(
+        &store,
+        "INSERT INTO orchestration_v2_message_search (orchestration_v2_message_search) \
+         VALUES ('delete-all'); \
+         INSERT INTO orchestration_v2_message_cjk_search (orchestration_v2_message_cjk_search) \
+         VALUES ('delete-all')",
+    )
+    .await;
+
+    let renumbering =
+        "VACUUM; UPDATE orchestration_v2_projection_messages SET rowid = rowid + 1000";
+    store.rewrite_with(renumbering).await.unwrap();
+
+    assert_eq!(index(&store).await, written_by_triggers);
+}
+
 #[tokio::test]
 async fn a_rewrite_that_fails_leaves_a_database_that_goes_on() {
     let directory = TempDir::new().unwrap();
     let store = old(&directory).await;
     fill(&store).await;
-    // The second index is missing, so filling them again fails after the first.
-    script(&store, "DROP TABLE orchestration_v2_message_cjk_search").await;
-    let searched = "SELECT count(*) FROM orchestration_v2_message_search \
-                    WHERE orchestration_v2_message_search MATCH 'walrus'";
-    let found = number(&store, searched).await;
-    assert!(found > 0);
+    let before = index(&store).await;
+
+    let failed = store.rewrite_with("VACUUM nowhere").await;
+    assert!(matches!(failed, Err(RewriteError::Store(_))), "{failed:?}");
+
+    assert!(store.size().await.unwrap().needs_rewrite());
+    assert_eq!(index(&store).await, before);
+    assert_eq!(temp_store(&store).await, 2);
+    script(&store, "CREATE TABLE after (n INTEGER)").await;
+}
+
+/// A real write that the disk refuses, by a limit on the size of files. The
+/// limit is a process's own, so the test runs itself in one.
+#[tokio::test]
+async fn a_disk_that_fills_leaves_the_database_and_no_log() {
+    const ALONE: &str = "TALIA_TEST_SMALL_DISK";
+    if std::env::var_os(ALONE).is_none() {
+        let alone = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "reclaim::a_disk_that_fills_leaves_the_database_and_no_log",
+            ])
+            .env(ALONE, "1")
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&alone.stdout);
+        assert!(
+            alone.status.success() && said.contains("1 passed"),
+            "{alone:?}"
+        );
+        return;
+    }
+    // Writing past the limit sends a signal that would end the process.
+    let _signal = signal(SignalKind::from_raw(Signal::XFSZ.as_raw())).unwrap();
+    let directory = TempDir::new().unwrap();
+    let store = old(&directory).await;
+    script(
+        &store,
+        "CREATE TABLE bulk (bytes BLOB); INSERT INTO bulk VALUES (randomblob(8000000))",
+    )
+    .await;
+    script(&store, "PRAGMA wal_checkpoint(TRUNCATE)").await;
+    let database = StateDir::new(directory.path()).database();
+    let size = std::fs::metadata(&database).unwrap().len();
+    // Room for the temporary copy, not for the log, which adds a header to
+    // each page.
+    let mut limit = getrlimit(Resource::Fsize);
+    limit.current = Some(size + size / 300);
+    setrlimit(Resource::Fsize, limit).unwrap();
 
     let failed = store.rewrite().await;
     assert!(matches!(failed, Err(RewriteError::Store(_))), "{failed:?}");
 
-    assert_eq!(number(&store, searched).await, found);
+    let log = database.with_file_name("statev2.sqlite-wal");
+    assert_eq!(std::fs::metadata(log).unwrap().len(), 0);
+    assert!(store.size().await.unwrap().needs_rewrite());
+    let kept = "SELECT sum(length(bytes)) FROM bulk";
+    assert_eq!(number(&store, kept).await, 8_000_000);
+    let sound = "SELECT integrity_check = 'ok' FROM pragma_integrity_check";
+    assert_eq!(number(&store, sound).await, 1);
     script(&store, "CREATE TABLE after (n INTEGER)").await;
+}
+
+#[tokio::test]
+async fn a_rewrite_is_refused_while_an_agent_works() {
+    let directory = TempDir::new().unwrap();
+    let store = old(&directory).await;
+    let run = |status: &str| {
+        format!(
+            "DELETE FROM orchestration_v2_projection_runs; \
+             INSERT INTO orchestration_v2_projection_runs (run_id, thread_id, ordinal, provider, \
+             status, requested_at, payload_json) VALUES ('r', 't', 1, 'codex', '{status}', 'now', \
+             '{{}}')"
+        )
+    };
+    let effect = |status: &str| {
+        format!(
+            "DELETE FROM orchestration_v2_effect_outbox; \
+             INSERT INTO orchestration_v2_effect_outbox (effect_id, command_id, thread_id, \
+             effect_type, payload_json, status, available_at, created_at, updated_at) VALUES \
+             ('e', 'c', 't', 'x', '{{}}', '{status}', 'now', 'now', 'now')"
+        )
+    };
+    let refused =
+        |result: Result<(), RewriteError>| matches!(result, Err(RewriteError::AgentsWorking));
+    for status in ["preparing", "starting", "running", "waiting"] {
+        script(&store, run(status)).await;
+        assert!(refused(store.check_rewrite().await), "{status}");
+        assert!(refused(store.rewrite().await), "{status}");
+    }
+    script(&store, run("completed")).await;
+    script(&store, effect("running")).await;
+    assert!(refused(store.check_rewrite().await));
+    assert!(refused(store.rewrite().await));
+    assert!(store.size().await.unwrap().needs_rewrite());
+
+    script(&store, effect("pending")).await;
+    store.rewrite().await.unwrap();
 }

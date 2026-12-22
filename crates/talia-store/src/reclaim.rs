@@ -5,8 +5,10 @@
 //!
 //! `VACUUM` builds a copy in a temporary file and writes it back in one
 //! transaction: a server killed halfway, or a full disk, leaves the database as
-//! it was.
+//! it was. It is refused while an agent works: what one says in the meantime
+//! would wait in memory, and be lost with the server.
 
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
@@ -37,6 +39,8 @@ impl DatabaseSize {
 pub enum RewriteError {
     #[error("This database already shrinks on its own. Nothing to reclaim.")]
     ShrinksByItself,
+    #[error("Wait until no agent works, then try again.")]
+    AgentsWorking,
     #[error("Could not check free disk space at {}. Check access and try again.", .0.display())]
     SpaceUnknown(PathBuf),
     #[error(
@@ -77,8 +81,8 @@ impl Store {
         self.read(|conn| Ok::<_, Error>(size(conn)?)).await
     }
 
-    /// Whether the database can be rewritten now: it cannot shrink on its own
-    /// and the disk has room for the copy.
+    /// Whether the database can be rewritten now: it cannot shrink on its own,
+    /// no agent works and the disk has room for the copy.
     pub async fn check_rewrite(&self) -> Result<(), RewriteError> {
         self.read(check).await
     }
@@ -86,11 +90,29 @@ impl Store {
     /// Rewrites the database into incremental auto-vacuum, which takes as long
     /// as copying it. Writes wait until it is done.
     pub async fn rewrite(&self) -> Result<(), RewriteError> {
-        self.exclusive(|conn| {
+        self.rewrite_with("VACUUM").await
+    }
+
+    /// [`Store::rewrite`] with `vacuum` as the statements that rewrite, so that
+    /// a test can have them renumber the messages.
+    #[doc(hidden)]
+    pub async fn rewrite_with(&self, vacuum: &'static str) -> Result<(), RewriteError> {
+        self.exclusive(move |conn| {
+            // What the log holds goes into the file first, so that the room is
+            // counted on a disk that has it back.
+            truncate_log(conn)?;
+            // Asked again here, where no write can come between.
             check(conn)?;
-            let rewritten = rewrite(conn);
+            let rewritten = rewrite(conn, vacuum);
             if !conn.is_autocommit() {
                 conn.execute_batch("ROLLBACK")?;
+            }
+            // A disk that filled stays full while the log holds what was
+            // written to it.
+            if rewritten.is_err()
+                && let Err(error) = truncate_log(conn)
+            {
+                tracing::warn!(%error, "could not empty the log after a failed rewrite");
             }
             // The writer keeps temporary tables in memory otherwise.
             conn.execute_batch("PRAGMA temp_store = MEMORY")?;
@@ -98,6 +120,12 @@ impl Store {
         })
         .await
     }
+}
+
+/// Moves the log into the database file and empties it. With a reader still
+/// behind, a later checkpoint does it, so the answer does not matter.
+fn truncate_log(conn: &Connection) -> rusqlite::Result<()> {
+    conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
 }
 
 fn size(conn: &Connection) -> rusqlite::Result<DatabaseSize> {
@@ -111,26 +139,69 @@ fn size(conn: &Connection) -> rusqlite::Result<DatabaseSize> {
     })
 }
 
-fn rewrite(conn: &Connection) -> rusqlite::Result<()> {
+/// Fails only while the database is as it was.
+fn rewrite(conn: &Connection, vacuum: &str) -> rusqlite::Result<()> {
     // `VACUUM` copies the whole database into temporary storage, which must not
     // be memory.
     conn.execute_batch("PRAGMA temp_store = FILE")?;
     conn.execute_batch("PRAGMA auto_vacuum = INCREMENTAL")?;
-    conn.execute_batch("VACUUM")?;
-    conn.execute_batch(REBUILD_MESSAGE_SEARCH)?;
-    // The pages that rebuilding freed, one row each.
+    let before = message_rows(conn)?;
+    conn.execute_batch(vacuum)?;
+    if let Err(error) = settle(conn, before) {
+        tracing::error!(%error, "the database was rewritten, but what follows that failed");
+    }
+    Ok(())
+}
+
+/// What follows the rewrite: the search indexes if it renumbered messages, and
+/// the files made as small as they can be.
+fn settle(conn: &Connection, before: u64) -> rusqlite::Result<()> {
+    // Filling the indexes again takes ten times as long as `VACUUM`, and SQLite
+    // keeps the row numbers of a table that has an index.
+    if message_rows(conn)? != before {
+        conn.execute_batch(REBUILD_MESSAGE_SEARCH)?;
+    }
+    // The pages that this freed, one row each.
     let mut vacuum = conn.prepare("PRAGMA incremental_vacuum")?;
     let mut rows = vacuum.query([])?;
     while rows.next()?.is_some() {}
-    // Shrinks the files now. With a reader still behind, a later checkpoint
-    // does it, so the answer does not matter.
-    conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
+    truncate_log(conn)
+}
+
+/// Which row number each message has, which the search indexes are keyed by,
+/// as one number. Reads only the index of the ids.
+fn message_rows(conn: &Connection) -> rusqlite::Result<u64> {
+    let mut statement = conn.prepare(
+        "SELECT message_id, rowid FROM orchestration_v2_projection_messages ORDER BY message_id",
+    )?;
+    let mut rows = statement.query([])?;
+    let mut hasher = DefaultHasher::new();
+    while let Some(row) = rows.next()? {
+        row.get_ref(0)?.as_bytes_or_null()?.hash(&mut hasher);
+        row.get::<_, i64>(1)?.hash(&mut hasher);
+    }
+    Ok(hasher.finish())
+}
+
+/// Whether an agent works: a turn goes on, or something it asked for is being
+/// done (`isActiveRun`, and the effect outbox).
+fn agents_work(conn: &Connection) -> rusqlite::Result<bool> {
+    conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM orchestration_v2_projection_runs \
+         WHERE status IN ('preparing', 'starting', 'running', 'waiting')) \
+         OR EXISTS (SELECT 1 FROM orchestration_v2_effect_outbox WHERE status = 'running')",
+        [],
+        |row| row.get(0),
+    )
 }
 
 fn check(conn: &Connection) -> Result<(), RewriteError> {
     let size = size(conn)?;
     if !size.needs_rewrite() {
         return Err(RewriteError::ShrinksByItself);
+    }
+    if agents_work(conn)? {
+        return Err(RewriteError::AgentsWorking);
     }
     let database = PathBuf::from(conn.path().unwrap_or_default());
     let live = u64::try_from(size.database_bytes - size.free_bytes).unwrap_or(0);
@@ -233,8 +304,8 @@ macro_rules! indexed {
     };
 }
 
-/// The search indexes are keyed by the messages' row numbers, which `VACUUM`
-/// may renumber, so they are filled again in one transaction
+/// The search indexes are keyed by the messages' row numbers. Should `VACUUM`
+/// renumber them, the indexes are filled again in one transaction
 /// (`rebuildMessageSearch` in `orchestration-v2/messageSearchIndex.ts`).
 const REBUILD_MESSAGE_SEARCH: &str = concat!(
     "BEGIN IMMEDIATE;",
