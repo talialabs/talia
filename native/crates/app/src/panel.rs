@@ -11,7 +11,7 @@ use crate::app::right::Surface;
 use crate::app::{App, Main};
 use crate::field::Menu;
 use crate::look::{Look, SMALL_MEDIUM};
-use crate::{actions, choose, icons, limits};
+use crate::{actions, choose, git_actions, icons, limits};
 
 /// The window has to be this wide for the conversation and the card side by side.
 pub const FITS: f32 = 1280.0;
@@ -81,9 +81,13 @@ fn card(look: &Look, main: &Main, now: Millis) -> El {
                 .box_shadow(soft(1.0, 2.0, 0.06))
                 .child(line(look, &icons::CLOUD, &main.environment))
                 .child(line(look, &icons::FOLDER, checkout))
-                .children(branch.map(|branch| switch(look, main, branch)))
+                .children(
+                    branch
+                        .map(|branch| git_actions::beside(look, main, switch(look, main, branch))),
+                )
                 // Its list opens under it.
                 .children(choose::menu(look, main).filter(|_| main.menu() == Some(Menu::Branch)))
+                .children(git_actions::under(look, main, now))
                 .children(
                     main.view
                         .changes

@@ -23,6 +23,7 @@ pub mod composer;
 mod diff_stat;
 pub mod failed;
 pub mod field;
+pub mod git_actions;
 pub mod icons;
 pub mod keys;
 pub mod kit;
@@ -134,4 +135,5 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(right.map(|wide| right_panel::column(app, main, dark, wide)))
         .children(details.then(|| panel::column(app, main, dark)))
         .children(offered.then(|| panel::toggle(look, width, details)))
+        .children(git_actions::layers(app, main, dark))
 }

@@ -16,6 +16,8 @@ pub struct Done {
     pub committed: bool,
     /// The branch the action made and moved to.
     pub branch: Option<String>,
+    /// A pull request was opened.
+    pub opened_request: bool,
 }
 
 /// How far a running action is.
@@ -83,6 +85,7 @@ impl Progress {
                     branch: (branch["status"] == "created")
                         .then(|| words(&branch["name"]))
                         .flatten(),
+                    opened_request: result["pr"]["status"] == "created",
                 });
             }
             _ => {}
