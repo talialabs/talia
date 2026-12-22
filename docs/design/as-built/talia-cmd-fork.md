@@ -3,8 +3,7 @@
 Conversations that go on elsewhere: in another thread (a fork, a side chat), back in the thread they
 came from, or on another provider instance. `CmdFork` is the feature.
 
-- It handles `thread.fork`, `thread.merge_back`, `provider-session.detach` and
-  `thread.project.adopt-folder`.
+- It handles `thread.fork`, `thread.merge_back` and `provider-session.detach`.
 - It provides the kernel port `ContextHandoffs` (`talia-kernel/src/handoffs.rs`): what an agent must
   be told of a conversation it did not have. `talia-cmd-message` and `talia-cmd-queue` ask it while
   they decide on a run, `talia-cmd-thread` for `thread.model-selection.set`, `talia-turn-start` when
@@ -16,7 +15,7 @@ came from, or on another provider instance. `CmdFork` is the feature.
 | `capture.rs` | a fork or merge back of the latest turn waits for the checkpoint of that turn, outside the locks |
 | `start.rs` | the first run of a fork (native copy or told), a side chat's, and the run after a merge back |
 | `merge.rs` | `thread.merge_back`: a transfer that waits for the next message of the parent |
-| `place.rs` | detach a session; join the project whose folder the thread is in |
+| `detach.rs` | `provider-session.detach` |
 | `switch.rs` | what becomes of the agent's session under another selection (`ProviderSwitchService.plan`) |
 | `history.rs` | the handoff of a switch, of a restart on another provider, of an imported thread; the history a fork inherited |
 
@@ -38,18 +37,21 @@ a matter of the launch (`talia-launch`), not of this command.
 
 ## Missing
 
-- A guest share that lists files is not looked at.
-- Native forks are tested with Claude only; other agents have no adapter yet.
+- `provider-session.detach` is compared as a decision only; no test sends it through the server.
+- `t3_thread_transfer`, the agents' tool for forks and merge back, is `talia-mcp`'s.
+- Native forks exist for Claude only; other agents have no adapter yet. The copy was never tried
+  with the installed `claude`.
 
 ## Proof
 
-`tests/upstream/cases.mjs` compares the four commands with upstream's orchestrator, and
+`tests/upstream/cases.mjs` compares the three commands with upstream's orchestrator, and
 `talia-cmd-message/tests/upstream/{forked,switched}.mjs` and the `account*`, `forked*`, `imported*`
 cases of `talia-cmd-queue` the runs that follow. `talia-turn-start`'s `fork-*`, `side-*` and
 `switched*` recordings compare the prompt and the calls to the agent, `talia-claude`'s `fork …`
 scenarios the copy. `talia-server`'s `first_turn::forks` and `first_turn::accounts` do it through
 the socket with a scripted Claude: also after a restart, after the loss of a session, with turns
-taken back. The browser walk has "a fork" and "a side chat".
+taken back, in a worktree and with the source deleted. The browser walk has "a fork" (with a merge
+back) and "a side chat"; both pass on upstream too.
 
 ## Surprises
 
