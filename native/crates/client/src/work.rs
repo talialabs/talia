@@ -58,7 +58,10 @@ fn argument<'a>(tool: &'a Tool, names: &[&str]) -> Option<&'a str> {
         let of_name = |(of, _): &&(String, String)| of == name;
         tool.args.iter().find(of_name).map(|(_, value)| &**value)
     };
-    names.iter().filter_map(named).find(|value| !value.is_empty())
+    names
+        .iter()
+        .filter_map(named)
+        .find(|value| !value.is_empty())
 }
 
 /// The path as seen from the project: `project/src/file.rs`.
@@ -71,7 +74,9 @@ fn seen_from(path: &str, root: Option<&str>) -> String {
     if path == root {
         return name.to_owned();
     }
-    let inside = path.strip_prefix(root).and_then(|rest| rest.strip_prefix('/'));
+    let inside = path
+        .strip_prefix(root)
+        .and_then(|rest| rest.strip_prefix('/'));
     match inside {
         Some(rest) => format!("{name}/{rest}"),
         None if path.starts_with('/') => path.to_owned(),
@@ -88,8 +93,11 @@ fn seen_from(path: &str, root: Option<&str>) -> String {
 fn searched(tool: &Tool) -> Option<String> {
     let query = argument(tool, &["pattern", "query", "searchTerm", "regex"]);
     let glob = argument(tool, &["glob", "globPattern", "glob_pattern", "include"]);
-    let target = argument(tool, &["path", "target_directory", "directory", "cwd"])
-        .and_then(|path| path.split('/').rfind(|part| !part.is_empty() && *part != "."));
+    let target =
+        argument(tool, &["path", "target_directory", "directory", "cwd"]).and_then(|path| {
+            path.split('/')
+                .rfind(|part| !part.is_empty() && *part != ".")
+        });
     // Without a pattern of its own, `Glob` has its glob under `pattern`.
     let (query, glob) = match query {
         Some(found) if tool.title.eq_ignore_ascii_case("glob") => (None, Some(found)),
@@ -240,8 +248,9 @@ pub fn summary(items: &[Arc<Item>]) -> String {
             let count = match action {
                 Action::Edit | Action::Read => {
                     let file = |tool: &&Tool| match action {
-                        Action::Read => argument(tool, &["file_path", "path", "filePath"])
-                            .map(str::to_owned),
+                        Action::Read => {
+                            argument(tool, &["file_path", "path", "filePath"]).map(str::to_owned)
+                        }
                         _ => (!tool.subject.is_empty()).then(|| tool.subject.clone()),
                     };
                     let files: HashSet<String> = group.iter().filter_map(file).collect();

@@ -175,7 +175,7 @@ fn item_row(item: &Item, shown: &Shown) -> El {
             };
             let detail = (!text.is_empty()).then(|| {
                 // Built only for an open row.
-                shown.open.then(|| prose(look, text)).unwrap_or_else(el)
+                if shown.open { prose(look, text) } else { el() }
             });
             worked(item, shown, &line, detail)
         }
