@@ -69,6 +69,10 @@ pub(crate) struct Turn {
     pub started: Timestamp,
     ordinals: HashMap<String, i64>,
     pub texts: Texts,
+    /// The content of the prompt the turn was started with.
+    pub outgoing: Option<Value>,
+    /// The message the agent said that prompt back as.
+    echoed: Option<String>,
     pub tools: IndexMap<String, ToolCall>,
     pub subagents: IndexMap<String, Subagent>,
     /// The calls that are shown as the subagent they are about.
@@ -106,6 +110,15 @@ pub(super) fn status_name(status: Option<CallStatus>) -> &'static str {
 }
 
 impl Turn {
+    /// Whether a message of the user is the turn's own prompt said back, which
+    /// an agent of version 2 does under an id of its own.
+    pub fn is_echo(&mut self, message_id: &str, content: &Value) -> bool {
+        if self.echoed.is_none() && self.outgoing.as_ref() == Some(content) {
+            self.echoed = Some(message_id.to_owned());
+        }
+        self.echoed.as_deref() == Some(message_id)
+    }
+
     pub fn new(
         input: StartTurn,
         id: ProviderTurnId,
@@ -121,6 +134,8 @@ impl Turn {
             started,
             ordinals: HashMap::new(),
             texts: Texts::default(),
+            outgoing: None,
+            echoed: None,
             tools: IndexMap::new(),
             subagents: IndexMap::new(),
             subagent_calls: HashSet::new(),

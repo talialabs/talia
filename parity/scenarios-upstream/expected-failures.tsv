@@ -41,9 +41,6 @@ issues-retry-keeps-pending-environment	issues not built
 issues-shortcut-toggles-right-panel	issues not built
 issues-shows-failed-refresh	issues not built
 linear-settings-name-another-team	issues not built
-handoff-picks-project-on-linked-machine	links between environments not built
-linked-thread-connects-before-fallback-timeout	links between environments not built
-linked-thread-retry-reads-again	links between environments not built
 acp-failed-compaction-drops-cleared-summary	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 acp-location-only-update-names-edited-file	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 acp-mode-change-keeps-literal-choice	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents

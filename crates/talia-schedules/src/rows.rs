@@ -9,7 +9,7 @@ use talia_store::{FromRow, Query};
 use crate::error::{Failure, TaskError};
 
 /// One row, as stored.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub(crate) struct TaskRow {
     pub task_id: String,
     title: String,
@@ -38,6 +38,15 @@ pub(crate) struct TaskRow {
     webhook_token: Option<String>,
     webhook_secret: Option<String>,
     pub pending_outcome_message_id: Option<String>,
+}
+
+/// By its id alone: a row holds the webhook's token and secret.
+impl std::fmt::Debug for TaskRow {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TaskRow")
+            .field("task_id", &self.task_id)
+            .finish_non_exhaustive()
+    }
 }
 
 impl FromRow for TaskRow {
@@ -75,6 +84,14 @@ impl FromRow for TaskRow {
 }
 
 impl TaskRow {
+    /// The token of the webhook URL and the sender's signing secret.
+    pub(crate) fn webhook_credentials(&self) -> (Option<&str>, Option<&str>) {
+        (
+            self.webhook_token.as_deref(),
+            self.webhook_secret.as_deref(),
+        )
+    }
+
     /// The task as clients and the runner see it (`decodeRow`).
     pub(crate) fn task(&self) -> Result<ScheduledTask, TaskError> {
         self.decode().ok_or_else(|| {
@@ -200,6 +217,21 @@ pub(crate) struct Kept<'a> {
     pub schedule_json: Option<String>,
     /// The thread this save unbinds; any other stored thread is kept.
     pub unbound_thread: Option<&'a str>,
+    pub webhook: Webhook,
+}
+
+/// What a save writes of the webhook URL; nothing for another trigger.
+#[derive(Default)]
+pub(crate) struct Webhook {
+    /// Kept only for a task that had none: rotating is what changes a token.
+    pub token: Option<String>,
+    pub secret: Option<String>,
+    /// Without it the stored secret stays.
+    pub secret_changed: bool,
+    /// What the row was read to hold, for a save that finds it gone by then: a
+    /// token nobody has had, and whether the secret above was the row's.
+    pub fresh_token: Option<String>,
+    pub kept_secret: bool,
 }
 
 /// Inserts or updates the task (`saveTask`). Run transitions own the columns
@@ -220,7 +252,7 @@ pub(crate) fn save(
            webhook_secret
          )
          SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18,
-                ?19, ?20, ?21, ?22, ?23, NULL, NULL
+                ?19, ?20, ?21, ?22, ?23, ?28, ?29
          WHERE ?24 = 1 OR EXISTS (SELECT 1 FROM scheduled_tasks WHERE task_id = ?1)
          ON CONFLICT (task_id)
          DO UPDATE SET
@@ -253,8 +285,16 @@ pub(crate) fn save(
              THEN scheduled_tasks.next_run_at
              ELSE excluded.next_run_at
            END,
-           webhook_token = NULL,
-           webhook_secret = NULL
+           -- Only rotating changes a live token, so a save that races one cannot
+           -- bring the old URL back.
+           webhook_token = CASE
+             WHEN excluded.webhook_token IS NULL THEN NULL
+             ELSE COALESCE(scheduled_tasks.webhook_token, excluded.webhook_token)
+           END,
+           webhook_secret = CASE
+             WHEN ?30 = 1 THEN excluded.webhook_secret
+             ELSE scheduled_tasks.webhook_secret
+           END
          RETURNING task_id",
         params![
             task.id.as_str(),
@@ -287,6 +327,9 @@ pub(crate) fn save(
             kept.unbound_thread,
             kept.send_mode,
             kept.schedule_json,
+            kept.webhook.token,
+            kept.webhook.secret,
+            i64::from(kept.webhook.secret_changed),
         ],
     )?;
     Ok(saved.is_some())
@@ -338,14 +381,19 @@ pub(crate) fn move_to_project(
 }
 
 /// Removes the tasks bound to a thread, and says how many there were.
-pub(crate) fn delete_for_thread(conn: &Connection, thread_id: &str) -> talia_store::Result<usize> {
+/// The ids of the tasks it removed.
+pub(crate) fn delete_for_thread(
+    conn: &Connection,
+    thread_id: &str,
+) -> talia_store::Result<Vec<String>> {
     conn.run(
         "DELETE FROM scheduled_task_webhook_deliveries
          WHERE task_id IN (SELECT task_id FROM scheduled_tasks WHERE thread_id = ?)",
         [thread_id],
     )?;
-    conn.run(
-        "DELETE FROM scheduled_tasks WHERE thread_id = ?",
+    let removed: Vec<Text> = conn.all(
+        "DELETE FROM scheduled_tasks WHERE thread_id = ? RETURNING task_id",
         [thread_id],
-    )
+    )?;
+    Ok(removed.into_iter().map(|id| id.0).collect())
 }

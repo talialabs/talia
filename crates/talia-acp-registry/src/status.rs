@@ -13,11 +13,12 @@ use talia_acp::error::{AUTH_REQUIRED, AcpError, METHOD_NOT_FOUND};
 use talia_acp::js::Object;
 use talia_acp::runtime::{Launch, Listener, Runtime, choices, model_option};
 use talia_acp::wire::Later;
-use talia_claude_cli::Spawner;
+use talia_claude_cli::{Command, Spawner};
 use talia_kernel::ProviderStatus;
 use talia_prims::{Clock, clock};
 use tokio::sync::watch;
 
+use crate::agents::Shared;
 use crate::configuration::{self, auth_methods};
 use crate::launch;
 use crate::live::{self, Live};
@@ -47,6 +48,10 @@ pub struct Cache {
     commands: Option<(Vec<Value>, Vec<Value>)>,
     /// The models last shown with `live` in them, whose own options are kept.
     shown: Vec<Value>,
+    /// What the last look at a registry agent found.
+    looked: Option<Inspection>,
+    /// The agent is another than the one that was last asked.
+    runtime_changed: bool,
 }
 
 impl Cache {
@@ -62,6 +67,31 @@ impl Cache {
         self.commands = Some(commands);
         news
     }
+
+    /// Takes a test session's answer.
+    fn keep(&mut self, probe: &Probe, now: i64) {
+        let provisional = probe.configuration.models.len() <= 1;
+        self.provisional = match provisional {
+            true => self.provisional.saturating_add(1),
+            false => 0,
+        };
+        let age = match provisional {
+            true => {
+                let doublings = (self.provisional - 1).min(10);
+                (PROVISIONAL_MS << doublings).min(PROVISIONAL_MAX_MS)
+            }
+            false => FRESH_MS,
+        };
+        // A new test is newer than what sessions said before it, and the
+        // sessions of another version said nothing of this one.
+        let changed = std::mem::take(&mut self.runtime_changed);
+        if changed || self.found.is_some() {
+            self.live = None;
+            self.commands = None;
+            self.shown.clear();
+        }
+        self.found = Some((probe.clone(), now + age));
+    }
 }
 
 pub struct Status {
@@ -72,6 +102,8 @@ pub struct Status {
     pub spawner: Arc<dyn Spawner>,
     pub clock: Arc<dyn Clock>,
     pub cache: Arc<Mutex<Cache>>,
+    /// Where a registry agent comes from.
+    pub agents: Arc<Shared>,
 }
 
 /// What the agent said on its own, beside its answers.
@@ -198,7 +230,7 @@ impl Status {
             failure,
             message,
         });
-        if self.instance.enabled && *inspection == Inspection::Ready {
+        if self.instance.enabled && inspection.is_ready() {
             self.lay_over(&mut shown);
         }
         shown
@@ -229,30 +261,50 @@ impl Status {
     }
 
     async fn inspect(&self) -> Inspection {
-        let instance = Arc::clone(&self.instance);
-        let looked = tokio::task::spawn_blocking(move || launch::inspect(&instance));
-        looked.await.unwrap_or(Inspection::Missing)
+        let agent = Shared::registry_id(&self.instance);
+        let (Some(id), Some(agents)) = (agent, self.agents.agents()) else {
+            let instance = Arc::clone(&self.instance);
+            let looked = tokio::task::spawn_blocking(move || launch::inspect(&instance));
+            return looked.await.unwrap_or(Inspection::Missing);
+        };
+        let looked = agents.inspect(&self.instance, id).await;
+        let mut cache = self.cache();
+        // What an agent started another way said no longer counts.
+        if cache
+            .looked
+            .as_ref()
+            .is_some_and(|before| *before != looked)
+        {
+            cache.found = None;
+            cache.runtime_changed = true;
+        }
+        cache.looked = Some(looked.clone());
+        looked
+    }
+
+    /// How the test session's agent is started, installing it first.
+    async fn command(&self) -> Result<Command, Failure> {
+        // Keeps a version manager from fetching tools for a mere check.
+        let extra = vec![("MISE_OFFLINE".to_owned(), "1".to_owned())];
+        let started = launch::start(&self.agents, &self.instance, &self.cwd, extra).await;
+        started.map_err(|detail| {
+            if Shared::registry_id(&self.instance).is_some() {
+                return Failure {
+                    unauthenticated: false,
+                    message: detail,
+                    auth_methods: Vec::new(),
+                };
+            }
+            let error = AcpError::Spawn {
+                command: self.instance.command_path.clone(),
+                detail,
+            };
+            failure(&error, Vec::new())
+        })
     }
 
     /// Starts the agent, opens one session, reads what it offers and ends it.
-    async fn probe(&self) -> Result<Probe, Failure> {
-        let (instance, folder) = (Arc::clone(&self.instance), self.cwd.clone());
-        let command = tokio::task::spawn_blocking(move || {
-            // Keeps a version manager from fetching tools for a mere check.
-            let extra = [("MISE_OFFLINE".to_owned(), "1".to_owned())];
-            launch::command(&instance, &folder, &extra)
-        });
-        let command = command
-            .await
-            .map_err(|error| error.to_string())
-            .and_then(|command| command.map_err(str::to_owned))
-            .map_err(|detail| {
-                let error = AcpError::Spawn {
-                    command: self.instance.command_path.clone(),
-                    detail,
-                };
-                failure(&error, Vec::new())
-            })?;
+    async fn probe(&self, command: Command) -> Result<Probe, Failure> {
         let spawn = (command.program.clone(), command.args.clone());
         let method = &self.instance.auth_method_id;
         let launch = Launch {
@@ -365,26 +417,7 @@ impl Status {
     }
 
     fn keep(&self, probe: &Probe, now: i64) {
-        let mut cache = self.cache();
-        let provisional = probe.configuration.models.len() <= 1;
-        cache.provisional = match provisional {
-            true => cache.provisional.saturating_add(1),
-            false => 0,
-        };
-        let age = match provisional {
-            true => {
-                let doublings = (cache.provisional - 1).min(10);
-                (PROVISIONAL_MS << doublings).min(PROVISIONAL_MAX_MS)
-            }
-            false => FRESH_MS,
-        };
-        // A new test is newer than what sessions said before it.
-        if cache.found.is_some() {
-            cache.live = None;
-            cache.commands = None;
-            cache.shown.clear();
-        }
-        cache.found = Some((probe.clone(), now + age));
+        self.cache().keep(probe, now);
     }
 }
 
@@ -392,7 +425,10 @@ impl Status {
 impl ProviderStatus for Status {
     /// The program is looked for, which is quick; the agent is not asked.
     fn pending(&self, now: i64) -> Value {
-        let inspection = launch::inspect(&self.instance);
+        let inspection = match self.cache().looked.clone() {
+            Some(looked) => looked,
+            None => launch::inspect(&self.instance),
+        };
         let known = self.fresh(now);
         let asking = known.is_none().then_some(ASKING);
         self.built(&inspection, known.as_ref(), None, asking)
@@ -403,19 +439,24 @@ impl ProviderStatus for Status {
             return self.pending(now);
         }
         let inspection = self.inspect().await;
-        if inspection != Inspection::Ready {
+        if !inspection.is_ready() {
             return self.built(&inspection, None, None, None);
         }
         if let Some(known) = self.fresh(now) {
             return self.built(&inspection, Some(&known), None, None);
         }
-        let probed = match clock::timeout(&*self.clock, PROBE, self.probe()).await {
-            Some(probed) => probed,
-            None => Err(Failure {
-                unauthenticated: false,
-                message: TOO_SLOW.to_owned(),
-                auth_methods: Vec::new(),
-            }),
+        // An install takes as long as it takes; only the session is timed.
+        let probed = match self.command().await {
+            Err(failed) => Err(failed),
+            Ok(command) => clock::timeout(&*self.clock, PROBE, self.probe(command))
+                .await
+                .unwrap_or_else(|| {
+                    Err(Failure {
+                        unauthenticated: false,
+                        message: TOO_SLOW.to_owned(),
+                        auth_methods: Vec::new(),
+                    })
+                }),
         };
         match probed {
             Ok(probe) => {
@@ -427,5 +468,31 @@ impl ProviderStatus for Status {
                 self.built(&inspection, None, Some(&failed), None)
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_new_version_drops_what_sessions_of_the_old_one_said() {
+        let mut cache = Cache::default();
+        cache.keep(&Probe::default(), 0);
+        cache.heard_session(Live::default());
+        cache.heard_commands((vec![Value::Null], Vec::new()));
+        // What `inspect` does when the version it finds is another.
+        cache.found = None;
+        cache.runtime_changed = true;
+        cache.keep(&Probe::default(), 1);
+        assert!(cache.live.is_none() && cache.commands.is_none());
+    }
+
+    #[test]
+    fn the_first_test_keeps_what_a_session_already_said() {
+        let mut cache = Cache::default();
+        cache.heard_session(Live::default());
+        cache.keep(&Probe::default(), 0);
+        assert!(cache.live.is_some());
     }
 }

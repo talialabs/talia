@@ -1779,6 +1779,60 @@ async function smallWindow(walk) {
   await shoot("small-settings");
 }
 
+/** A task that a request from outside starts: made on the page, called, listed, and its URL replaced. */
+async function webhookTask(walk) {
+  const { page, origin, settle, shoot } = walk;
+  // By name: the settings are a dialog themselves.
+  const dialog = page.getByRole("dialog", { name: /^(New task|Edit task|Deliveries)/ });
+  const address = () => page.getByRole("textbox", { name: "Webhook URL" });
+  const actions = async (item) => {
+    await page.getByRole("button", { name: "Actions for Walk hook" }).click();
+    await page.getByRole("menuitem", { name: item }).click();
+  };
+  const call = (url) =>
+    fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ note: "from outside" }) });
+
+  await page.goto(`${origin}/settings/scheduled-tasks`);
+  await page.getByRole("button", { name: "New task" }).first().click();
+  await dialog.getByRole("textbox", { name: "Name" }).fill("Walk hook");
+  await dialog.getByRole("textbox", { name: "Prompt" }).fill("Say what came in: {{body.note}}");
+  await dialog.getByRole("button", { name: "On webhook" }).click();
+  await dialog.getByText("The URL appears after you save.").waitFor();
+  await dialog.getByRole("button", { name: "Create task" }).click();
+  await dialog.waitFor({ state: "hidden" });
+
+  await actions("Edit");
+  const url = await address().inputValue();
+  assert.match(url, /\/api\/hooks\/[^/]+\/[\w-]{43}$/);
+  await shoot("webhook-url");
+  const accepted = await call(url);
+  assert.equal(accepted.status, 202, "the request is taken");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await dialog.waitFor({ state: "hidden" });
+
+  await actions("Deliveries");
+  await dialog.getByRole("button", { name: /Ran/ }).first().click();
+  await dialog.getByText("Prompt sent to the agent").waitFor();
+  await dialog.getByText("from outside").first().waitFor();
+  await settle();
+  await shoot("webhook-delivery");
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+
+  await actions("Edit");
+  await dialog.getByRole("button", { name: "Rotate" }).click();
+  await page.getByRole("alertdialog").getByRole("button").last().click();
+  await waitUntil(async () => (await address().inputValue()) !== url, "the URL is replaced");
+  assert.equal((await call(url)).status, 404, "the old URL is dead");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await dialog.waitFor({ state: "hidden" });
+
+  await actions("Delete");
+  await page.getByRole("alertdialog").getByRole("button").last().click();
+  await page.getByRole("button", { name: "Actions for Walk hook" }).waitFor({ state: "hidden" });
+  await page.goto(origin);
+}
+
 const SETTINGS = [
   "general", "appearance", "keybindings", "chat", "threads", "diffs", "projects", "providers",
   "tools", "secrets", "source-control", "worktrees", "storage", "scheduled-tasks", "browser",
@@ -1795,7 +1849,6 @@ const UNANSWERED = {
   "workspace.taskFolder": "no task folders, which is right for a plain project",
   "provider.install.subscribe": "nothing is installed from here: idle",
   "server.getTraceDiagnostics": "its error field says that no trace files are written",
-  "server.searchAcpRegistry": "its error says that the registry is not built",
   subscribeDeviceState: "device tools are not built; the page calls their version unknown",
 };
 
@@ -1817,6 +1870,7 @@ async function everySettingsPage(walk) {
   mkdirSync(join(sandbox.dir, "claude-other"), { recursive: true });
   writeFileSync(join(sandbox.dir, "claude-other", ".claude.json"), server("other-server"));
   const logged = () => readFileSync(sandbox.serverLog, "utf8");
+  const registry = await serveRegistry(walk);
   // A fresh load: what a step before had open would be read again after the
   // restart below, from a GitHub that step has closed.
   await page.goto(origin);
@@ -1873,7 +1927,7 @@ async function everySettingsPage(walk) {
   await settle();
   await page.getByRole("button", { name: "Show more" }).click();
   await settle();
-  await page.getByText("The ACP Registry is not built into this server yet.").first().waitFor();
+  await page.getByText("Walk Agent").first().waitFor();
   await check("add-provider");
   await page.getByRole("button", { name: "Sign in to Codex" }).click();
   await settle();
@@ -1888,7 +1942,135 @@ async function everySettingsPage(walk) {
   const failed = Array.from(since.matchAll(/^.*(failed|defect) {3}(\S+):.*$/gm));
   assert.deepEqual(failed.filter(([, kind, method]) => kind === "defect" || !(method in UNANSWERED)).map(([line]) => line), [], "calls that failed");
   assert.deepEqual(wrong, [], "pages left loading or showing an error");
+  registry.close();
   await page.goto(origin);
+}
+
+/** What the stand-in for the ACP Registry lists. */
+const REGISTRY_AGENTS = [
+  {
+    id: "walk-agent",
+    name: "Walk Agent",
+    version: "1.0.0",
+    description: "Answers the walk.",
+    distribution: { npx: { package: "walk-agent@1.0.0" } },
+  },
+  {
+    id: "other-agent",
+    name: "Another One",
+    version: "2.0.0",
+    description: "Not the one asked for.",
+    distribution: { npx: { package: "other-agent@2.0.0" } },
+  },
+];
+
+/** The agent the registry's `npm` installs: it answers every prompt the same. */
+const WALK_AGENT = `import { createInterface } from "node:readline";
+const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\\n");
+for await (const line of createInterface({ input: process.stdin })) {
+  const { id, method, params } = JSON.parse(line);
+  if (method === "initialize") {
+    send({ id, result: { protocolVersion: 1, agentCapabilities: {}, authMethods: [] } });
+  } else if (method === "session/new") {
+    send({ id, result: { sessionId: "walk-session" } });
+  } else if (method === "session/prompt") {
+    const content = { type: "text", text: "The registry agent answers." };
+    const update = { sessionUpdate: "agent_message_chunk", content };
+    send({ method: "session/update", params: { sessionId: params.sessionId, update } });
+    send({ id, result: { stopReason: "end_turn" } });
+  } else if (id !== undefined) {
+    send({ id, result: {} });
+  }
+}
+`;
+
+/**
+ * The ACP Registry on this computer, and an `npm` that installs its first agent
+ * without a network. The server reads the address as it starts.
+ */
+async function serveRegistry({ sandbox }) {
+  const index = JSON.stringify({ version: "1.0.0", agents: REGISTRY_AGENTS });
+  const server = createHttpServer((_, answer) => answer.end(index));
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  const before = sandbox.env.TALIA_ACP_REGISTRY_URL;
+  sandbox.env.TALIA_ACP_REGISTRY_URL = `http://127.0.0.1:${server.address().port}/registry.json`;
+  const agent = join(sandbox.dir, "walk-agent.mjs");
+  writeFileSync(agent, WALK_AGENT);
+  writeFileSync(
+    join(sandbox.bin, "npm"),
+    `#!/bin/sh
+for last; do :; done
+case "$1" in
+  root) echo "$last/lib/node_modules" ;;
+  prefix) echo "$last" ;;
+  install)
+    mkdir -p "$5/lib/node_modules/walk-agent" "$5/bin"
+    echo '{"name":"walk-agent","version":"1.0.0","bin":{"walk-agent":"cli.js"}}' > "$5/lib/node_modules/walk-agent/package.json"
+    printf '#!/bin/sh\\nexec "%s" "%s"\\n' '${process.execPath}' '${agent}' > "$5/bin/walk-agent"
+    chmod 755 "$5/bin/walk-agent" ;;
+esac
+`,
+    { mode: 0o755 },
+  );
+  return {
+    // The `npm` stays: an agent added from here is still looked for with it.
+    close: () => {
+      sandbox.env.TALIA_ACP_REGISTRY_URL = before;
+      server.closeAllConnections();
+      server.close();
+    },
+  };
+}
+
+/**
+ * An agent of the ACP Registry is found where a provider is added, installed,
+ * added, and answers in a thread.
+ */
+async function registryAgents(walk) {
+  const { page, origin, settle, shoot } = walk;
+  const registry = await serveRegistry(walk);
+  try {
+    await walk.restart();
+    const before = walk.calls.list.length;
+    await page.goto(`${origin}/settings/providers`);
+    await page.getByRole("button", { name: "Add provider" }).first().click();
+    await page.getByRole("button", { name: "Show more" }).click();
+    await page.getByText("Walk Agent").waitFor();
+    await page.getByText("Another One").waitFor();
+    await page.getByRole("searchbox", { name: "Search ACP Registry" }).fill("walk");
+    await page.getByText("Another One").waitFor({ state: "hidden" });
+    await settle();
+    await shoot("registry-search");
+    await page.getByRole("button", { name: "Add Walk Agent" }).click();
+    await page.getByRole("button", { name: "Continue to sign-in" }).click();
+    await settle();
+    await shoot("registry-added");
+    await page.keyboard.press("Escape");
+    // Its check opens a session and waits a few seconds for commands.
+    await page.getByText("Walk Agent").first().waitFor();
+    await settle(2_500, 25_000);
+    const asked = walk.calls.list
+      .slice(before)
+      .filter(({ method }) => /AcpRegistry/.test(method));
+    assert.ok(asked.length > 1, "the page searches the registry and prepares the agent");
+    assert.deepEqual(asked.filter(({ status }) => status !== "ok"), [], "every call is answered");
+
+    await page.goto(origin);
+    await newThread(walk);
+    // Whichever agent the thread before this one had.
+    await page.getByRole("button", { name: /^(Claude|GPT|Gemini)/ }).last().click();
+    const picker = page.getByRole("dialog", { name: "Choose model" });
+    await picker.getByRole("button", { name: "Walk Agent", exact: true }).click();
+    await picker.getByRole("option", { name: /^Default/ }).first().click();
+    await page.keyboard.press("Escape");
+    await picker.waitFor({ state: "hidden" });
+    await send(page, "Are you there?");
+    await said(page, "The registry agent answers.").waitFor({ timeout: 30_000 });
+    await settle();
+    await shoot("registry-thread");
+  } finally {
+    registry.close();
+  }
 }
 
 /**
@@ -2672,9 +2854,9 @@ async function moveThread(walk) {
   // The app may open on the thread that left, which has no message box. Only then is a new
   // thread asked for: with one open, the button asks for its project first.
   await page.goto(origin);
-  const departed = page.getByText("Read-only", { exact: true });
-  await composer(page).or(departed).first().waitFor();
-  if (await departed.isVisible()) await newThread(walk);
+  // It shows the new thread it starts from for a moment before it goes there.
+  await settle(2_000, 8_000);
+  if (await page.getByText("Read-only", { exact: true }).isVisible()) await newThread(walk);
   await openSettings(walk, "Environments");
   await page.getByRole("button", { name: "List", exact: true }).click();
   await forgetLink(walk, "second machine");
@@ -3316,6 +3498,7 @@ const STEPS = [
   { name: "a thread moved to another machine", run: moveThread, needs: ["add a project"] },
   { name: "a workflow file", run: workflows, needs: ["add a project"] },
   { name: "a workflow run", run: workflowRuns, needs: ["add a project"] },
+  { name: "a task started by a webhook", run: webhookTask, needs: ["add a project"] },
   { name: "the issues page", run: issuesPage, needs: ["a tool, a stop and an answer"] },
   { name: "the issues of GitLab", run: gitlabIssues, needs: ["add a project"] },
   { name: "the issue trackers", run: issueTrackers, needs: ["add a project"] },
@@ -3332,6 +3515,8 @@ const STEPS = [
   { name: "a folder opened in an editor", run: openInEditor, needs: ["add a project"] },
   // Late: it leaves the app in a project of its own.
   { name: "a repository cloned as a project", run: cloneProject, needs: ["add a project"] },
+  // Late: a new thread after it would be one of the registry's agent.
+  { name: "agents of the ACP Registry", run: registryAgents, needs: ["add a project"], ours: true },
   // Last: it adds accounts and MCP servers that the other steps do not expect.
   { name: "every settings page", run: everySettingsPage, needs: ["add a project"], ours: true },
 ];

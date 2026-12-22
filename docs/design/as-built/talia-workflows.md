@@ -20,7 +20,8 @@ process. talia runs the files in a `node` child process (Node 22.18 or newer on 
 in one sentence, and it is looked for again every 15 seconds. For a review before a merge:
 
 - `src/exec.rs` and the script it starts, `host/host.mjs`: runs and writes code.
-- `src/hooks.rs`: a route without sign-in; the URL's token is the key.
+- `src/hooks.rs`: a route without sign-in; the URL's token is the key. It also takes a scheduled task's hook
+  and hands it to `talia-schedules` (`TaskHooks`), which checks the token there.
 - `src/runs.rs`: deletes a run's waits, preview, pool places and journal when it ends.
 
 ## What works
@@ -72,7 +73,7 @@ Agent steps have no events of their own: they are ordinary threads and turns.
 - Triggers `every`, `daily`, `issues.opened`, `pullRequests.opened`.
 - The `workflow` CLI.
 - No 403 for upstream's managed policy `webhookTasks`: talia has no managed policy.
-- For the rest: `talia-schedules` (next times; its webhooks will share `/api/hooks/…`),
+- For the rest: `talia-schedules` (next times),
   `ServerLaunches` and `CommandIntake` for an agent step's thread, `run.output.submit`.
 
 ## Compared with upstream
