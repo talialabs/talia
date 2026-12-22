@@ -42,6 +42,32 @@ pub type Scene = fn(&mut App);
 pub const ALL: &[(&str, Scene)] = &[
     ("light", |app| tools(app, false)),
     ("dark", |app| tools(app, true)),
+    ("git", |app| git(app, false)),
+    ("git-dark", |app| git(app, true)),
+    ("git-menu", |app| {
+        git(app, false);
+        if let Some(main) = app.main_mut() {
+            main.toggle_git_menu();
+        }
+    }),
+    ("git-menu-dark", |app| {
+        git(app, true);
+        if let Some(main) = app.main_mut() {
+            main.toggle_git_menu();
+        }
+    }),
+    ("commit", |app| {
+        git(app, false);
+        if let Some(main) = app.main_mut() {
+            main.open_commit_dialog();
+        }
+    }),
+    ("commit-dark", |app| {
+        git(app, true);
+        if let Some(main) = app.main_mut() {
+            main.open_commit_dialog();
+        }
+    }),
     ("limits", |app| settings_scenes::limits(app, false, 46)),
     ("signed-out", |app| sign_in_scenes::signed_out(app, false)),
     ("account", |app| sign_in_scenes::account(app, false, true)),
@@ -229,6 +255,29 @@ pub(crate) fn show(app: &mut App, dark: bool, thread: ThreadView) {
         details: Arc::default(),
     });
     app.screen = Screen::Main(Box::new(main));
+}
+
+/// A thread whose checkout has two changed files.
+fn git(app: &mut App, dark: bool) {
+    let items = vec![answer("answer", "r1", "The signal now starts at once.")];
+    show(app, dark, thread_of(items, &[("r1", RunStatus::Completed)]));
+    let file = |path: &str, insertions: u64, deletions: u64| serde_json::json!({"path": path, "insertions": insertions, "deletions": deletions});
+    let local = serde_json::json!({
+        "isRepo": true, "refName": "feat/fog-signal", "isDefaultRef": false,
+        "hasPrimaryRemote": true, "hasWorkingTreeChanges": true,
+        "sourceControlProvider": {"kind": "github"},
+        "workingTree": {"rootPath": "/work/lighthouse", "files": [
+            file("src/signal/horn.rs", 9, 4), file("docs/signal.md", 3, 0),
+        ]},
+    });
+    let remote = serde_json::json!({
+        "hasUpstream": true, "aheadCount": 0, "behindCount": 0, "pr": null,
+    });
+    if let Some(main) = app.main_mut() {
+        main.heard_git(&serde_json::json!({
+            "_tag": "snapshot", "local": local, "remote": remote,
+        }));
+    }
 }
 
 fn open(app: &mut App, keys: &[&str]) {
