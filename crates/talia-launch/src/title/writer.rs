@@ -40,8 +40,7 @@ pub(crate) fn choose(
     writes: &dyn Fn(&str) -> bool,
 ) -> Result<Writer, TitleError> {
     let overrides = &settings["projectSettingsOverrides"][project];
-    let enabled =
-        |id: &str| resolve_project_provider_instance_enabled(typed, Some(project), id);
+    let enabled = |id: &str| resolve_project_provider_instance_enabled(typed, Some(project), id);
     let instances = &settings["providerInstances"];
     let usable = |id: &str| writes(driver_of(instances, id)) && enabled(id);
     let is = |selection: &Value, test: &dyn Fn(&str) -> bool| {
@@ -128,7 +127,7 @@ fn is_signed_out(provider: &ProviderSnapshot) -> bool {
 
 /// Whether an instance has a model at all that writes texts, and this is one.
 fn can_write(provider: &ProviderSnapshot, model: &str) -> bool {
-    let mut models = provider.models.iter().flatten();
+    let mut models = provider.models.iter();
     let listed = models.find(|it| it.slug.as_str() == model);
     provider.supports_text_generation.flatten() != Some(false)
         && listed.is_none_or(|it| it.supports_text_generation.flatten() != Some(false))
@@ -175,12 +174,16 @@ impl Situation<'_> {
         let instances = &all["providerInstances"];
         let find = |usable: &dyn Fn(&str, &str) -> bool| {
             fallback(instances, all.get("defaultModelSelection"), &|id, model| {
-                usable(id, model) && (self.writes)(driver_of(instances, id)) && self.is_ready(id, model)
+                usable(id, model)
+                    && (self.writes)(driver_of(instances, id))
+                    && self.is_ready(id, model)
             })
         };
         // Another model of the same instance only when no other instance can.
         let found = find(&|other, _| other != id).or_else(|| find(&|_, other| other != model));
-        let found = found.map(|found| Writer::new(instances, found)).transpose()?;
+        let found = found
+            .map(|found| Writer::new(instances, found))
+            .transpose()?;
         let is_same = { found.as_ref() }.is_none_or(|it| it.selection.instance_id.as_str() == id);
         if !selected.enabled && is_same {
             return Err(TitleError(NO_GENERATOR.to_owned()));

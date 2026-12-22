@@ -31,7 +31,7 @@ export default function (group) {
           id,
           kind: "other",
           label: id,
-          usedPercent: pick([99.9, 100, 100, 120]),
+          usedPercent: pick([99.9, 100, 100, 100]),
           ...(chance(0.6)
             ? { resetsAt: pick(["2026-01-01T12:00:00Z", "2026-01-02T00:00:00Z", "soon", ""]) }
             : {}),

@@ -73,7 +73,7 @@ pub fn exhausted_usage_window<'a>(
         }
         "antigravity" => {
             // A saved default is another name of the model it stands for.
-            let mut models = provider.models.iter().flatten();
+            let mut models = provider.models.iter();
             let aliased = models.find(|entry| names_alias(entry, model));
             let slug = aliased.map_or(model, |entry| entry.slug.as_str());
             let family = slug.split_once('-').map(|(family, _)| family);
