@@ -85,28 +85,28 @@ impl ProviderAdapter for Adapter {
         _target: &ModelSelection,
         _session: &ProviderCapabilities,
     ) -> Result<SelectionTransition, AdapterError> {
-        unreachable!("nothing here changes a model")
+        // As upstream's recorder's adapters say.
+        Ok(SelectionTransition::ApplyOnNextTurn)
     }
     async fn open_session(&self, _input: OpenSession) -> Result<OpenAdapterSession, AdapterError> {
         unreachable!("nothing here opens a session")
     }
 }
 
-struct Catalog;
+/// The provider instances there is an adapter for, each with its driver.
+pub struct Catalog(pub &'static [(&'static str, &'static str)]);
 
 #[async_trait]
 impl AdapterCatalog for Catalog {
     async fn get(&self, instance: &ProviderInstanceId) -> Option<Arc<dyn ProviderAdapter>> {
-        if !self.list().await.contains(instance) {
-            return None;
-        }
+        let (_, driver) = self.0.iter().find(|(id, _)| *id == instance.as_str())?;
         Some(Arc::new(Adapter {
             instance: instance.clone(),
-            driver: id(instance.as_str()),
+            driver: id(driver),
         }))
     }
     async fn list(&self) -> Vec<ProviderInstanceId> {
-        vec![id(CLAUDE), id(CODEX)]
+        self.0.iter().map(|(instance, _)| id(instance)).collect()
     }
 }
 
@@ -210,7 +210,13 @@ impl Feature for Surroundings {
         if !self.stored {
             app.provides::<dyn Reads>(Arc::new(reads));
         }
-        app.provides::<dyn AdapterCatalog>(Arc::new(Catalog));
+        app.provides::<dyn AdapterCatalog>(Arc::new(Catalog(&[
+            (CLAUDE, CLAUDE),
+            (CODEX, CODEX),
+            // Another instance to switch a thread to; upstream's recorder
+            // gives it the adapter of Codex.
+            ("opencode", CODEX),
+        ])));
         app.provides::<dyn SettingsReader>(self.settings.clone());
         app.provides::<dyn SettingsWriter>(self.settings.clone());
         *self.needs.lock().unwrap() = Some(Needs {

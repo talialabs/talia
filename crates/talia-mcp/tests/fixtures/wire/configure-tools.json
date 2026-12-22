@@ -1137,15 +1137,16 @@
       "arguments": {
         "title": "Fix it",
         "message": "Go.",
-        "scratch": true
+        "scratch": true,
+        "clientRequestId": "scratch-1"
       },
       "launched": [
         [
           "scratch"
         ],
         {
-          "commandId": "mcp:d91438c9-e434-4bb5-b9c0-a4007d17b9de",
-          "threadId": "mcp:d91438c9-e434-4bb5-b9c0-a4007d17b9de",
+          "commandId": "mcp:launch:babadc21157836843f99e9f29fa530915b4756fea294ce798ce26266b417bc81",
+          "threadId": "mcp:launch:babadc21157836843f99e9f29fa530915b4756fea294ce798ce26266b417bc81",
           "projectId": "project:scratch",
           "title": "Fix it",
           "titleRenamed": true,
@@ -1159,7 +1160,7 @@
             "type": "root"
           },
           "initialMessage": {
-            "messageId": "mcp:d91438c9-e434-4bb5-b9c0-a4007d17b9de",
+            "messageId": "mcp:launch:babadc21157836843f99e9f29fa530915b4756fea294ce798ce26266b417bc81",
             "senderThreadId": "t-running",
             "text": "Go.",
             "attachments": []
@@ -1172,12 +1173,12 @@
         "content": [
           {
             "type": "text",
-            "text": "{\"threadId\":\"mcp:d91438c9-e434-4bb5-b9c0-a4007d17b9de\",\"link\":\"[Fix it](t3-thread://v2/environment-talia-mcp/mcp:d91438c9-e434-4bb5-b9c0-a4007d17b9de)\",\"projectId\":\"project:scratch\",\"modelSelection\":{\"instanceId\":\"codex\",\"model\":\"gpt-5.4\"},\"runId\":\"run:launched\",\"status\":\"preparing\"}"
+            "text": "{\"threadId\":\"mcp:launch:babadc21157836843f99e9f29fa530915b4756fea294ce798ce26266b417bc81\",\"link\":\"[Fix it](t3-thread://v2/environment-talia-mcp/mcp:launch:babadc21157836843f99e9f29fa530915b4756fea294ce798ce26266b417bc81)\",\"projectId\":\"project:scratch\",\"modelSelection\":{\"instanceId\":\"codex\",\"model\":\"gpt-5.4\"},\"runId\":\"run:launched\",\"status\":\"preparing\"}"
           }
         ],
         "structuredContent": {
-          "threadId": "mcp:d91438c9-e434-4bb5-b9c0-a4007d17b9de",
-          "link": "[Fix it](t3-thread://v2/environment-talia-mcp/mcp:d91438c9-e434-4bb5-b9c0-a4007d17b9de)",
+          "threadId": "mcp:launch:babadc21157836843f99e9f29fa530915b4756fea294ce798ce26266b417bc81",
+          "link": "[Fix it](t3-thread://v2/environment-talia-mcp/mcp:launch:babadc21157836843f99e9f29fa530915b4756fea294ce798ce26266b417bc81)",
           "projectId": "project:scratch",
           "modelSelection": {
             "instanceId": "codex",

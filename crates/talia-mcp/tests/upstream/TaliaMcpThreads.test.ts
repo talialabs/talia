@@ -1746,7 +1746,7 @@ const switching = [
     threadId: "t-done",
     modelSelection: { instanceId: "nobody", model: "x" },
   }),
-  launch("in a scratch folder", { message: "Go.", scratch: true }),
+  launch("in a scratch folder", { message: "Go.", scratch: true, clientRequestId: "scratch-1" }),
   launch("scratch with a workspace", {
     message: "Go.",
     scratch: true,
