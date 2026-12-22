@@ -39,16 +39,40 @@ def case(name, *, version=v, init_=ready, settings_=settings, files=None, **entr
     out.update(entry)
     return out
 
+def window(utilization, resets_at=None):
+    return {"utilization": utilization, "resets_at": resets_at}
+
+def usage(rate_limits, available=True):
+    return {"files": {"usage.json": {"rate_limits_available": available, "rate_limits": rate_limits}}}
+
+def money(amount, currency="EUR", exponent=2):
+    return {"amount_minor": amount, "currency": currency, "exponent": exponent}
+
+plan = {
+    "five_hour": window(42, "2026-12-22T05:00:00.123456+00:00"),
+    "seven_day": window(7.25, "2026-12-27T12:00:00+02:00"),
+    "model_scoped": [
+        {"display_name": "Opus  5 (1M)", "utilization": 130, "resets_at": "2026-12-28T00:00:00Z"},
+        {"display_name": "Fable", "utilization": None, "resets_at": None},
+        {"display_name": "Sonnet", "utilization": 0, "resets_at": ""},
+    ],
+    "extra_usage": {"is_enabled": True, "monthly_limit": 5000, "used_credits": 1234, "utilization": 99},
+}
+budget = {"five_hour": window(None), "seven_day": None,
+          "spend": {"enabled": True, "used": money(150), "limit": money(1000)}}
+no_cap = {"extra_usage": {"is_enabled": True, "monthly_limit": 0, "used_credits": 0, "utilization": None}}
+
 cases = [
-    case("claudeAgent"),
+    case("claudeAgent", **usage(plan)),
     case("signed_out", init_=init({"tokenSource": "none", "apiProvider": "firstParty"})),
     case("signed_out_home", init_=init({"tokenSource": "none"}), home=True),
     case("signed_out_with_key", init_=init({"tokenSource": "none", "apiKeySource": "ANTHROPIC_API_KEY"})),
     case("none_source_key", init_=init({"tokenSource": "none", "apiKeySource": "none"})),
-    case("api_key", init_=init({"apiKeySource": "user", "tokenSource": "apiKey"}), home=True),
-    case("pro", init_=init(account(subscriptionType="Claude_Pro_Subscription")), home=True),
-    case("max20", init_=init(account(subscriptionType="max20")), home=True),
-    case("odd_plan", init_=init(account(subscriptionType="super_duper plan")), home=True),
+    case("api_key", init_=init({"apiKeySource": "user", "tokenSource": "apiKey"}), home=True,
+         **usage(None, available=False)),
+    case("pro", init_=init(account(subscriptionType="Claude_Pro_Subscription")), home=True, **usage(budget)),
+    case("max20", init_=init(account(subscriptionType="max20")), home=True, **usage(no_cap)),
+    case("odd_plan", init_=init(account(subscriptionType="super_duper plan")), home=True, **usage(None)),
     case("no_plan", init_=init({"tokenSource": "CLAUDE_CODE_OAUTH_TOKEN"}), home=True),
     case("bedrock", init_=init({"apiProvider": "bedrock"}), home=True),
     case("endpoint", init_=init({"tokenSource": "none"}), home=True,

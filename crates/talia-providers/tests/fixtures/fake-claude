@@ -1,12 +1,13 @@
 #!/bin/sh
-# A scripted `claude`: `--version` and the answers to the two control requests
-# of the capability probe. What it says is read from the files beside it, so
+# A scripted `claude`: `--version` and the answers to the control requests of
+# the capability probe. What it says is read from the files beside it, so
 # that one script plays every case, against upstream and against talia.
 #   version        what `--version` prints
 #   version-exit   its exit code
 #   version-hang   `--version` never answers
 #   init.json      the body of the `initialize` answer, on one line
 #   settings.json  the body of the `get_settings` answer, on one line
+#   usage.json     the body of the `get_usage` answer, on one line
 #   init-exit      exits with this code instead of answering
 #   init-hang      never answers `initialize`
 #   runs           gets one line per run: the first argument
@@ -30,6 +31,7 @@ while IFS= read -r line; do
   case $line in
     *'"subtype":"initialize"'*) body=$here/init.json ;;
     *'"subtype":"get_settings"'*) body=$here/settings.json ;;
+    *'"subtype":"get_usage"'*) body=$here/usage.json ;;
     *) body= ;;
   esac
   if [ -n "$body" ] && [ -f "$body" ]; then

@@ -10,6 +10,7 @@ use serde_json::{Map, Value, json};
 use talia_app::{ClientSession, ConfigPart, RpcError, RpcRequest, Unary};
 
 use crate::registry::Providers;
+use crate::usage;
 
 pub const REFRESH: &str = "server.refreshProviders";
 /// Upstream waits for the list to be quiet this long before it sends it.
@@ -25,12 +26,19 @@ impl Unary for Refresh {
     async fn call(&self, request: RpcRequest) -> Result<Value, RpcError> {
         let payload = &request.payload;
         let flag = |key: &str| payload[key] == true;
-        // talia downloads no model catalog and reads no usage limits.
-        if flag("modelCatalogOnly") || flag("limitsOnly") {
+        // talia downloads no model catalog.
+        if flag("modelCatalogOnly") {
             return Ok(json!({"providers": []}));
         }
         let providers_now = (self.0)();
         let instance = payload["instanceId"].as_str();
+        if flag("limitsOnly") {
+            tokio::select! {
+                () = providers_now.refresh_limits(instance) => {}
+                () = request.cancelled.cancelled() => return Err(RpcError::Interrupted),
+            }
+            return Ok(json!({"providers": []}));
+        }
         let folder = payload["cwd"].as_str().filter(|_| instance.is_some());
         // A refresh for one folder is for its skills and commands, which talia
         // does not list per folder: nothing is checked again.
@@ -43,6 +51,9 @@ impl Unary for Refresh {
         };
         if flag("omitProviders") && folder.is_none() {
             return Ok(json!({"providers": []}));
+        }
+        if flag("usageLimitsCommand") {
+            usage::add_command(&mut providers);
         }
         if flag("workspaceSnapshotsOnDemand") {
             for provider in &mut providers {
@@ -65,24 +76,34 @@ impl Unary for Refresh {
     }
 }
 
+/// The list as a subscriber with these options is told it.
+fn listed(mut providers: Vec<Value>, input: &Value) -> Vec<Value> {
+    if input["usageLimitsCommand"] == true {
+        usage::add_command(&mut providers);
+    }
+    providers
+}
+
 pub struct Config(pub Source);
 
 impl ConfigPart for Config {
-    fn current(&self, _session: &ClientSession, _input: &Value) -> Map<String, Value> {
+    fn current(&self, _session: &ClientSession, input: &Value) -> Map<String, Value> {
         let mut part = Map::new();
-        part.insert("providers".to_owned(), (self.0)().current().into());
+        let providers = listed((self.0)().current(), input);
+        part.insert("providers".to_owned(), providers.into());
         part
     }
 
     /// `providerStatuses`, when the list differs from what was last sent. The
     /// stream never ends.
-    fn events(&self, _session: &ClientSession, _input: &Value) -> BoxStream<'static, Value> {
+    fn events(&self, _session: &ClientSession, input: &Value) -> BoxStream<'static, Value> {
+        let input = input.clone();
         let providers = (self.0)();
         let changes = providers.changes();
         let sent = providers.current();
         stream::unfold(
-            (providers, changes, sent),
-            |(providers, mut changes, mut sent)| async move {
+            (providers, changes, sent, input),
+            |(providers, mut changes, mut sent, input)| async move {
                 loop {
                     changes.changed().await.ok()?;
                     while let Ok(Ok(())) = tokio::time::timeout(DEBOUNCE, changes.changed()).await {
@@ -95,9 +116,9 @@ impl ConfigPart for Config {
                     let event = json!({
                         "version": 1,
                         "type": "providerStatuses",
-                        "payload": {"providers": next},
+                        "payload": {"providers": listed(next, &input)},
                     });
-                    return Some((event, (providers, changes, sent)));
+                    return Some((event, (providers, changes, sent, input)));
                 }
             },
         )
