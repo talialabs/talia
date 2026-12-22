@@ -16,7 +16,7 @@ const KNOWN: &[&str] = &[
     "ProviderStatus::folder",
     "ProviderStatus::limits",
     // Only a driver that picks the program itself says which one runs
-    // (talia-antigravity, for its one-click update).
+    // (talia-antigravity and talia-codex, for the one-click update).
     "ProviderStatus::program",
     // talia-codex reports windows in the form of the list already.
     "ProviderStatus::reported",
