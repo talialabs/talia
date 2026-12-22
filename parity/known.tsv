@@ -1,0 +1,4 @@
+# Fields of upstream that talia does not say yet, for `run --known` (what CI does): they are left out
+# of the comparison, and compared again as soon as talia says them. Columns as in ignored.tsv.
+# Take a line out when talia has what it names.
+*	**.capabilities.accessTokenRenewal	Sign-ins cannot be renewed yet.

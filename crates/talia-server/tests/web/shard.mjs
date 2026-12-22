@@ -18,7 +18,9 @@ const SECONDS = {
   "a message found by its words": 40,
   "a page that loses its connection in a turn": 30,
   "a pull request as a thread": 40,
-  "a thread of Codex": 25,
+  "a thread of Codex": 30,
+  "the parts of a pull request page": 30,
+  "every settings page": 45,
 };
 
 /**

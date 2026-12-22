@@ -117,6 +117,19 @@ async function waitUntil(done, what, limit = 10_000) {
 
 const composer = (page) => page.getByRole("textbox", { name: /^Message/ });
 
+/**
+ * Empties the composer. After a message is taken back the app is still at it on a
+ * busy machine, and `fill("")` then left the words: the next ones joined them.
+ */
+async function empty(page) {
+  await waitUntil(async () => {
+    await composer(page).press("ControlOrMeta+a");
+    await composer(page).press("Backspace");
+    await delay(500);
+    return (await composer(page).innerText()).trim() === "";
+  }, "the composer is empty");
+}
+
 async function send(page, text) {
   await composer(page).click();
   await composer(page).pressSequentially(text);
@@ -545,7 +558,7 @@ async function takeBack(walk, button, picture) {
   await settle();
   await shoot(picture);
   assert.match(await composer(page).innerText(), /PARITY WRITE a file to take back/, "the prompt is back in the composer");
-  await composer(page).fill("");
+  await empty(page);
 }
 
 /** The folders of the worktrees, by the project's file in each. */
@@ -1415,7 +1428,7 @@ async function undoOld(walk) {
   await said(page, sandbox.last).waitFor();
   await settle();
   assert.match(await composer(page).innerText(), /PARITY RECALL/, "the prompt is back in the composer");
-  await composer(page).fill("");
+  await empty(page);
   await shoot("old-thread-undone");
   // As it is for a page that was not up the thread: what is compared later.
   await page.reload();
@@ -1470,7 +1483,7 @@ async function undoInOldWorktree(walk) {
   await why.waitFor({ state: "hidden" });
   await page.waitForFunction(() => /PARITY WRITE a file to take back/.test(document.querySelector('[contenteditable="true"]')?.textContent ?? ""));
   await settle();
-  await composer(page).fill("");
+  await empty(page);
   assert.deepEqual(await told(), before, "the conversation is as it was");
   assert.equal(readFileSync(theirs, "utf8"), "of T3 Code\n", "the newer file is still there");
   assert.equal(readFileSync(join(folder, "parity.txt"), "utf8"), "parity\n", "and the agent's");

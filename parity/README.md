@@ -88,6 +88,9 @@ lies. What is not compared at all is in `ignored.tsv`, one reason per line.
 `--dump <directory>` writes both sides' records as JSON, `--verbose` prints
 every step, `--keep` leaves the sandboxes and the server logs.
 
+`known.tsv` names fields upstream says and talia does not yet. With `--known`
+(as on CI) they are left out, so that the run fails only on something new.
+
 ## Adding a scenario
 
 A file `scenarios/NN-name.mjs`:

@@ -24,6 +24,7 @@ const usage = `usage: parity/run <scenario>... | --priority N | --all
                        to write, except against "upstream"
   --serial             start the two servers one after the other
   --jobs N             play N scenarios at once; their lines come as they end
+  --known              leave out the fields of upstream that known.tsv says the target has not yet
   --verbose            every step, not only the first that failed
   --keep               keep the sandboxes (their paths are printed)
   --dump <directory>   write both sides' records there, as JSON
@@ -42,6 +43,7 @@ try {
       "no-write": { type: "boolean" },
       serial: { type: "boolean" },
       jobs: { type: "string", default: "1" },
+      known: { type: "boolean" },
       verbose: { type: "boolean" },
       keep: { type: "boolean" },
       dump: { type: "string" },
@@ -92,6 +94,7 @@ if (values.talia && !existsSync(values.talia)) {
 const command = talia || (values.against === "upstream" ? UPSTREAM_COMMAND : values.against);
 const write = values.write ?? (values["no-write"] ? false : command !== UPSTREAM_COMMAND);
 const ignored = readIgnored();
+const notYet = { rules: values.known ? readIgnored(join(PARITY, "known.tsv")) : [], used: new Set() };
 const list = readList();
 const route = httpRouter(list.rows);
 
@@ -127,7 +130,7 @@ async function play(scenario) {
     }
     // A scenario that does not work against upstream says nothing about the target.
     if (reference.error) return { error: `against upstream itself: ${reference.error.message}`, steps: [] };
-    return { steps: judge(withoutRaces(reference, scenario.racing), withoutRaces(target, scenario.racing), ignored), error: target.error?.message };
+    return { steps: judge(withoutRaces(reference, scenario.racing), withoutRaces(target, scenario.racing), ignored, notYet), error: target.error?.message };
   } finally {
     if (values.keep) console.error(`${scenario.name}: kept ${root}`);
     else {
@@ -191,6 +194,7 @@ const failed = results.filter((result) => result !== "pass").length;
 console.log(
   `\n${results.length - failed} of ${results.length} scenarios pass, ${((Date.now() - began) / 1000).toFixed(1)}s`,
 );
+for (const rule of notYet.used) console.log(`left out, talia does not say it yet: ${rule.path.join(".")} (${rule.reason})`);
 
 const known = new Set(list.rows.map(rowId));
 const unlisted = [...statuses.keys()].filter((row) => !known.has(row)).sort();
