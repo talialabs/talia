@@ -1,0 +1,342 @@
+//! The purge of deleted threads' content: the effect `thread-content.purge` and
+//! the sweep for what it could not take yet
+//! (`ProjectionMaintenance.ts:72-92, 478-718`).
+//!
+//! What stays of a thread is its row, as a tombstone named "Deleted thread", the
+//! two events that say it was made and deleted, and the records that storage
+//! cleanup and usage history read.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use async_trait::async_trait;
+use talia_kernel::{EffectError, EffectHandler, PendingEffect, cause};
+use talia_model::ThreadId;
+use talia_store::rusqlite::{Connection, params};
+use tokio_util::sync::CancellationToken;
+
+use crate::Log;
+use crate::error::Failure;
+
+/// Titles default to the first message, so a tombstone cannot keep the real one.
+const DELETED_TITLE: &str = "Deleted thread";
+const BATCH: usize = 50;
+/// The first sweep, and the time between sweeps (`DatabaseStorage.ts`).
+const FIRST_SWEEP: Duration = Duration::from_secs(60);
+const SWEEP_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
+
+/// Every table by thread that holds conversation text.
+const CONTENT_TABLES: [&str; 11] = [
+    "orchestration_v2_turn_item_positions",
+    "orchestration_v2_projection_turn_items",
+    "orchestration_v2_projection_messages",
+    "orchestration_v2_projection_nodes",
+    "orchestration_v2_projection_runs",
+    "orchestration_v2_projection_subagents",
+    "orchestration_v2_projection_context_handoffs",
+    "orchestration_v2_projection_runtime_requests",
+    "orchestration_v2_projection_plans",
+    "mcp_app_model_context",
+    // A legacy thread's transcript source.
+    "projection_thread_messages",
+];
+
+/// Events a purged thread keeps besides the last one.
+const KEPT_EVENTS: &str = "event_type IN ('thread.created', 'thread.deleted')
+  OR (event_type = 'run.updated' AND json_extract(payload_json, '$.status') = 'running')";
+
+/// `?1` is the thread; each statement commits on its own, and a thread that an
+/// import brought back in between is left alone.
+const STILL_DELETED: &str = "EXISTS (SELECT 1 FROM orchestration_v2_projection_threads
+  WHERE thread_id = ?1 AND deleted_at IS NOT NULL)";
+
+const TOMBSTONE: &str = "(SELECT json_remove(json_set(payload_json, '$.title', 'Deleted thread'),
+  '$.guestShare') FROM orchestration_v2_projection_threads WHERE thread_id = ?1)";
+
+/// `purgeableThreads`: the deleted threads whose content nothing still reads.
+/// With a thread, that one and the deleted sources it may have been the last to
+/// show; without, every one that has something left.
+fn purgeable(conn: &Connection, only: Option<&str>) -> Result<Vec<String>, Failure> {
+    let candidates = match only {
+        None => "SELECT thread_id FROM orchestration_v2_projection_threads
+              WHERE deleted_at IS NOT NULL"
+            .to_owned(),
+        Some(_) => "SELECT ?1
+              UNION
+              SELECT json_extract(fork.payload_json, '$.forkedFrom.threadId')
+              FROM candidate
+              JOIN orchestration_v2_projection_threads AS fork
+                ON fork.thread_id = candidate.thread_id
+              WHERE json_extract(fork.payload_json, '$.forkedFrom.type') = 'run'"
+            .to_owned(),
+    };
+    // A delete's own purge always runs; the sweep only takes threads with
+    // something left.
+    let left = match only {
+        Some(_) => "1 = 1".to_owned(),
+        None => left_over(),
+    };
+    // Live run forks and waiting merge-backs still read their sources.
+    let sql = format!(
+        "WITH RECURSIVE shown(thread_id) AS (
+            SELECT CASE WHEN json_valid(payload_json)
+              THEN json_extract(payload_json, '$.forkedFrom.threadId') END
+            FROM orchestration_v2_projection_threads
+            WHERE deleted_at IS NULL
+              AND (CASE WHEN json_valid(payload_json)
+                THEN json_extract(payload_json, '$.forkedFrom.type') END) = 'run'
+            UNION
+            SELECT transfer.source_thread_id
+            FROM orchestration_v2_projection_context_transfers AS transfer
+            JOIN orchestration_v2_projection_threads AS target
+              ON target.thread_id = transfer.target_thread_id
+            WHERE transfer.type = 'merge_back' AND transfer.status = 'pending'
+              AND target.deleted_at IS NULL
+            UNION
+            SELECT json_extract(fork.payload_json, '$.forkedFrom.threadId')
+            FROM shown
+            JOIN orchestration_v2_projection_threads AS fork ON fork.thread_id = shown.thread_id
+            WHERE json_extract(fork.payload_json, '$.forkedFrom.type') = 'run'
+          ),
+          candidate(thread_id) AS ({candidates})
+          SELECT thread.thread_id
+          FROM candidate
+          JOIN orchestration_v2_projection_threads AS thread
+            ON thread.thread_id = candidate.thread_id
+          WHERE thread.deleted_at IS NOT NULL
+            AND thread.thread_id NOT IN (SELECT thread_id FROM shown WHERE thread_id IS NOT NULL)
+            -- Earlier effects still read the thread; a later purge or sweep takes it.
+            AND NOT EXISTS (
+              SELECT 1 FROM orchestration_v2_effect_outbox AS effect
+              WHERE effect.thread_id = thread.thread_id
+                AND effect.status IN ('pending', 'running')
+                AND effect.effect_type NOT IN ('thread-content.purge', 'thread-title.generate')
+            )
+            -- A live parent settles its delegated task from this child's runs.
+            AND NOT EXISTS (
+              SELECT 1 FROM orchestration_v2_projection_subagents AS task
+              JOIN orchestration_v2_projection_threads AS parent
+                ON parent.thread_id = task.thread_id
+              WHERE task.child_thread_id = thread.thread_id
+                AND task.status IN ('idle', 'pending', 'running', 'waiting')
+                AND parent.deleted_at IS NULL
+            )
+            AND {left}"
+    );
+    let mut statement = conn.prepare(&sql)?;
+    let id = |row: &talia_store::rusqlite::Row<'_>| row.get::<_, String>(0);
+    let rows = match only {
+        Some(thread) => statement.query_map(params![thread], id)?,
+        None => statement.query_map(params![], id)?,
+    };
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+/// Whether a purge would still change anything of `thread`.
+fn left_over() -> String {
+    let stream = "FROM orchestration_events
+          INDEXED BY idx_orchestration_events_agent_stream_sequence
+        WHERE application_event_version = 2
+          AND aggregate_kind = 'thread'
+          AND stream_id = thread.thread_id";
+    let tables: String = CONTENT_TABLES
+        .iter()
+        .map(|table| {
+            format!(" OR EXISTS (SELECT 1 FROM {table} WHERE thread_id = thread.thread_id)")
+        })
+        .collect();
+    format!(
+        "(thread.title <> '{DELETED_TITLE}'
+          -- A thread renamed to the placeholder still has its first title in thread.created.
+          OR EXISTS (SELECT 1 {stream}
+            AND event_type IN ('thread.created', 'thread.deleted')
+            AND json_extract(payload_json, '$.title') IS NOT '{DELETED_TITLE}')
+          OR json_type(thread.payload_json, '$.guestShare') IS NOT NULL
+          -- An interrupted pass leaves events the purge does not keep.
+          OR EXISTS (SELECT 1 {stream}
+            AND event_type NOT IN ('thread.created', 'thread.deleted')
+            AND NOT (event_type = 'run.updated'
+              AND json_extract(payload_json, '$.status') = 'running'))
+          OR EXISTS (SELECT 1 FROM orchestration_v2_effect_outbox AS effect
+            WHERE effect.thread_id = thread.thread_id
+              AND effect.effect_type <> 'thread-content.purge'
+              AND (effect.status IN ('succeeded', 'cancelled')
+                OR (effect.status = 'failed' AND effect.last_error IS NOT NULL)))
+          {tables})"
+    )
+}
+
+impl Log {
+    /// Removes the content of deleted threads: of `thread` and the sources it
+    /// released, or of every deleted thread. Returns the rows removed.
+    pub async fn purge_deleted(&self, thread: Option<&ThreadId>) -> Result<u64, PurgeError> {
+        self.purge(thread.map(ThreadId::as_str).map(str::to_owned))
+            .await
+            .map_err(PurgeError)
+    }
+
+    async fn purge(&self, only: Option<String>) -> Result<u64, Failure> {
+        let store = self.store();
+        let threads = store
+            .read(move |conn| purgeable(conn, only.as_deref()))
+            .await?;
+        let now = self.0.now().to_string();
+        let mut purged = 0;
+        for thread in threads {
+            let thread: Arc<str> = thread.into();
+            let run = |sql: String| {
+                let thread = Arc::clone(&thread);
+                store.write(move |tx| -> Result<usize, Failure> {
+                    Ok(tx.execute(&sql, params![&*thread])?)
+                })
+            };
+            run(format!(
+                "UPDATE orchestration_events
+                SET payload_json = json_remove(
+                  json_set(payload_json, '$.title', '{DELETED_TITLE}'), '$.guestShare')
+                WHERE application_event_version = 2 AND aggregate_kind = 'thread'
+                  AND stream_id = ?1
+                  AND event_type IN ('thread.created', 'thread.deleted')
+                  AND {STILL_DELETED}"
+            ))
+            .await?;
+            // The last row holds the stream's position, so any other one becomes
+            // the tombstone. Before the deletes, so that it never borrows a
+            // prompt from a row already gone.
+            run(format!(
+                "UPDATE orchestration_events
+                SET event_type = 'thread.deleted', payload_json = {TOMBSTONE}, metadata_json = '{{}}'
+                WHERE sequence = (SELECT MAX(sequence) FROM orchestration_events
+                    WHERE application_event_version = 2 AND aggregate_kind = 'thread'
+                      AND stream_id = ?1)
+                  AND NOT ({KEPT_EVENTS})
+                  AND {STILL_DELETED}"
+            ))
+            .await?;
+            // In batches, so that a huge thread never holds the writer for long.
+            for table in CONTENT_TABLES {
+                let batch = format!(
+                    "DELETE FROM {table}
+                    WHERE rowid IN (SELECT rowid FROM {table} WHERE thread_id = ?1 LIMIT {BATCH})
+                      AND {STILL_DELETED}"
+                );
+                loop {
+                    let removed = run(batch.clone()).await?;
+                    purged += removed as u64;
+                    if removed < BATCH {
+                        break;
+                    }
+                }
+            }
+            // Newest first: a row borrowing its prompt goes before the one it
+            // borrows from.
+            let events = format!(
+                "DELETE FROM orchestration_events
+                WHERE sequence IN (
+                    SELECT sequence FROM orchestration_events
+                      INDEXED BY idx_orchestration_events_agent_stream_sequence
+                    WHERE application_event_version = 2 AND aggregate_kind = 'thread'
+                      AND stream_id = ?1
+                      AND NOT ({KEPT_EVENTS})
+                      AND sequence < (SELECT MAX(sequence) FROM orchestration_events
+                        WHERE application_event_version = 2 AND aggregate_kind = 'thread'
+                          AND stream_id = ?1)
+                    ORDER BY sequence DESC
+                    LIMIT {BATCH})
+                  AND {STILL_DELETED}"
+            );
+            loop {
+                let removed = run(events.clone()).await?;
+                purged += removed as u64;
+                if removed < BATCH {
+                    break;
+                }
+            }
+            // Settled requests can hold answers and titles. A failed one stays
+            // as the mark that keeps a deleted thread's worktree; its text goes.
+            run(format!(
+                "DELETE FROM orchestration_v2_effect_outbox
+                WHERE thread_id = ?1 AND status IN ('succeeded', 'cancelled')
+                  AND {STILL_DELETED}"
+            ))
+            .await?;
+            run(format!(
+                "UPDATE orchestration_v2_effect_outbox
+                SET payload_json = CASE
+                    WHEN json_type(payload_json, '$.title') = 'text'
+                      THEN json_set(payload_json, '$.title', '{DELETED_TITLE}')
+                    ELSE json_remove(payload_json, '$.feedback', '$.answers')
+                  END,
+                  last_error = NULL
+                WHERE thread_id = ?1 AND status = 'failed' AND {STILL_DELETED}"
+            ))
+            .await?;
+            // No import refills it.
+            let (id, at) = (Arc::clone(&thread), now.clone());
+            store
+                .write(move |tx| -> Result<usize, Failure> {
+                    let sql = format!(
+                        "UPDATE orchestration_v2_legacy_imports SET transcript_imported_at = ?2
+                        WHERE thread_id = ?1 AND transcript_imported_at IS NULL
+                          AND {STILL_DELETED}"
+                    );
+                    Ok(tx.execute(&sql, params![&*id, at])?)
+                })
+                .await?;
+            // Last, because the new title is what marks the purge as done.
+            run(format!(
+                "UPDATE projection_threads SET title = '{DELETED_TITLE}'
+                WHERE thread_id = ?1 AND {STILL_DELETED}"
+            ))
+            .await?;
+            run(format!(
+                "UPDATE orchestration_v2_projection_threads
+                SET title = '{DELETED_TITLE}', payload_json = {TOMBSTONE}
+                WHERE thread_id = ?1 AND deleted_at IS NOT NULL"
+            ))
+            .await?;
+        }
+        Ok(purged)
+    }
+
+    /// Takes now and then what a delete could not: what a fork still showed, what
+    /// failed, and what an import brought along deleted.
+    pub(crate) async fn sweep(&self, stop: CancellationToken) {
+        let clock = Arc::clone(&self.0.env.get().clock);
+        let mut wait = FIRST_SWEEP;
+        while stop.run_until_cancelled(clock.sleep(wait)).await.is_some() {
+            match stop.run_until_cancelled(self.purge(None)).await {
+                Some(Ok(0)) => {}
+                Some(Ok(rows)) => tracing::info!(rows, "purged deleted threads"),
+                Some(Err(error)) => tracing::warn!(%error, "could not purge deleted threads"),
+                None => return,
+            }
+            wait = SWEEP_INTERVAL;
+        }
+    }
+}
+
+/// Deleted threads' content could not be removed.
+#[derive(Debug, thiserror::Error)]
+#[error("could not purge deleted threads")]
+pub struct PurgeError(#[source] Failure);
+
+/// Handles `thread-content.purge`.
+pub(crate) struct Purge(pub Log);
+
+#[async_trait]
+impl EffectHandler for Purge {
+    async fn execute(
+        &self,
+        effect: &PendingEffect,
+        _will_retry: bool,
+        _cancelled: CancellationToken,
+    ) -> Result<(), EffectError> {
+        let purged = self.0.purge_deleted(Some(&effect.thread_id)).await;
+        purged.map(drop).map_err(|error| EffectError {
+            message: error.to_string(),
+            retry: true,
+            cause: Some(cause(error)),
+        })
+    }
+}

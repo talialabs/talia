@@ -10,7 +10,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use talia_app::{Feature, Registry, Want};
+use talia_app::{EnvironmentCapabilities, Feature, Registry, Want};
 use talia_kernel::{
     Cause, CommandHandler, ContextHandoffs, Decide, DispatchError, Env, ForkHandoffs, ForkHistory,
     ForkPlan, ForkStart, HandoffError, ImportedHistory, MergeHandoff, MergeHistory,
@@ -196,5 +196,8 @@ impl Feature for CmdFork {
         for command in Forks::COMMANDS {
             app.command(command, forks.clone());
         }
+        // Without it the web app does not offer `/side`.
+        app.slot::<EnvironmentCapabilities>()
+            .announce(&["sideChats"]);
     }
 }

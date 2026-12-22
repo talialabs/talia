@@ -14,6 +14,7 @@
 //   {"project": id, "folder", "tracked"}  a project in $ROOT/folder
 //   {"thread": id, "project", "worktree"} an idle thread, titled by its id
 //   {"set": patch}                        server.updateSettings
+// A case with `"github": true` has a `gh` that leads to github.mjs.
 // What a model is asked is kept in $ROOT/asked, the schema and then the prompt;
 // it answers with $ROOT/answer when there is one.
 // `$ROOT` stands for the case's folder everywhere and `$BASE` for the server's
@@ -28,6 +29,7 @@ import { join } from "node:path";
 import { openClient } from "../../../../parity/lib/run/client.mjs";
 import { createRoot, createSandbox, removeRoot } from "../../../../parity/lib/run/sandbox.mjs";
 import { freePort, startServer } from "../../../../parity/lib/run/server.mjs";
+import { serveGitHub, writeGh } from "./github.mjs";
 
 const here = import.meta.dirname;
 const command = "node {upstream}/apps/server/src/bin.ts serve --port {port} --host 127.0.0.1 --base-dir {base_dir} {project}";
@@ -98,13 +100,19 @@ async function record(name) {
   const sandbox = createSandbox(top, "server");
   const root = join(sandbox.dir, "case");
   mkdirSync(root);
-  const { setup, steps } = JSON.parse(text.replaceAll("$ROOT", () => root).replaceAll("$BASE", () => sandbox.base));
+  const { setup, steps, github } = JSON.parse(text.replaceAll("$ROOT", () => root).replaceAll("$BASE", () => sandbox.base));
   const sh = (line) =>
     execFileSync("/bin/bash", ["-euc", line], { cwd: root, env: sandbox.env, stdio: ["ignore", "pipe", "pipe"] }).toString();
   let server;
   let client;
+  let closeGitHub;
   try {
     noting(sandbox, root);
+    if (github) {
+      const socket = join(sandbox.dir, "gh.sock");
+      writeGh(sandbox.bin, root, socket);
+      closeGitHub = await serveGitHub(socket, root);
+    }
     setup.forEach(sh);
     server = await startServer({ command, upstream: process.env.TALIA_UPSTREAM, sandbox, port: await freePort() });
     client = await openClient(await signIn(server));
@@ -178,6 +186,7 @@ async function record(name) {
   } finally {
     await client?.close();
     await server?.stop();
+    closeGitHub?.();
     removeRoot(top);
   }
 }

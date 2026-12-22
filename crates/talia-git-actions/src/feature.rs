@@ -9,7 +9,7 @@ use serde::de::DeserializeOwned;
 use talia_app::{Feature, Need, Registry, RpcError, RpcRequest, ServerOptions};
 use talia_contracts::DateTimeUtc;
 use talia_git::{GitDriver, GitSettings};
-use talia_kernel::{Env, SettingsReader, SourceControlModel};
+use talia_kernel::{Env, PullRequestCreation, Reads, SettingsReader, SourceControlModel};
 use talia_store::Store;
 use talia_vcs::GitActionHost;
 
@@ -193,6 +193,8 @@ impl Feature for GitActionsFeature {
             services,
             host: app.wants::<dyn GitActionHost>(),
             model: app.wants::<dyn SourceControlModel>(),
+            creation: app.wants::<dyn PullRequestCreation>(),
+            reads: app.wants::<dyn Reads>(),
         };
         app.stream("git.runStackedAction", actions);
     }

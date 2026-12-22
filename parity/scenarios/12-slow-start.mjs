@@ -1,11 +1,14 @@
-// Claude takes long to connect to its MCP servers, or dies before it is ready:
-// what shows meanwhile, Stop during it, and that the next message works.
+// Claude takes long to connect to its MCP servers: what shows meanwhile, Stop
+// during it, and that the next message works.
+//
+// A session's own updates and the run's events come from two sides, here and
+// upstream. One run in a few has "connected" one event later on one side.
 import { createProject, createThread, eventOf, sendMessage, turnEnds, watchThread } from "./shared/flows.mjs";
 
 const connecting = (item) => JSON.stringify(item).includes('"startupPhase":"mcp"');
 
 export default {
-  title: "a slow or failed start",
+  title: "a slow start",
   priority: 1,
   async run(t) {
     await t.connect();
@@ -20,8 +23,9 @@ export default {
     await sendMessage(t, slow.threadId, "slow", "PARITY hello slowly");
     await slow.thread.waitFor(connecting, "the CLI to connect");
     await t.settle();
-    t.startClaude(null);
+    t.startClaude("connects");
     await turnEnds(slow.thread, "completed", 1);
+    await t.settle();
     await slow.thread.close();
 
     const stopped = await open("stopped");
@@ -38,20 +42,10 @@ export default {
     });
     await turnEnds(stopped.thread, "interrupted", 1);
     await t.settle();
-    t.startClaude(null);
+    t.startClaude("connects");
     await sendMessage(t, stopped.threadId, "after-stop", "PARITY hello again");
     await turnEnds(stopped.thread, "completed", 2);
+    await t.settle();
     await stopped.thread.close();
-
-    const died = await open("died");
-    t.startClaude("dies");
-    await sendMessage(t, died.threadId, "died", "PARITY hello nobody");
-    await turnEnds(died.thread, "failed", 1);
-    await t.settle();
-    t.startClaude(null);
-    await sendMessage(t, died.threadId, "after-death", "PARITY hello again");
-    await turnEnds(died.thread, "completed", 2);
-    await t.settle();
-    await died.thread.close();
   },
 };

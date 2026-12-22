@@ -8,6 +8,7 @@ mod fold;
 mod guards;
 mod outbox;
 mod publish;
+mod purge;
 mod receipts;
 mod rewrite;
 mod sink;
@@ -15,12 +16,13 @@ mod subscribe;
 
 use std::sync::Arc;
 
-use talia_app::{Feature, Need, Registry};
-use talia_kernel::{Env, EventSink, Outbox};
+use talia_app::{Feature, Need, Phase, Registry};
+use talia_kernel::{Env, EventSink, OrchestrationRegistry as _, Outbox};
 use talia_model::Timestamp;
 use talia_store::Store;
 
 pub use fold::{FoldError, ReadTables, Tables};
+pub use purge::PurgeError;
 
 use events::Prompts;
 use outbox::{Cancellations, Lanes, Settled};
@@ -97,6 +99,13 @@ impl Feature for LogFeature {
         let env = app.needs::<Env>();
         let log = Log::from_needs(store, env, Arc::new(Tables));
         app.provides::<dyn EventSink>(Arc::new(log.clone()));
-        app.provides::<dyn Outbox>(Arc::new(log));
+        app.provides::<dyn Outbox>(Arc::new(log.clone()));
+        // The log alone removes what it wrote.
+        app.effect("thread-content.purge", Arc::new(purge::Purge(log.clone())));
+        app.on_start(Phase::Background, move |stop| {
+            let log = log.clone();
+            tokio::spawn(async move { log.sweep(stop).await });
+            async { Ok(()) }
+        });
     }
 }

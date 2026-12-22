@@ -110,6 +110,13 @@ pub struct Projects {
     variables: Arc<BTreeMap<OsString, OsString>>,
 }
 
+impl Projects {
+    /// Where `~` points.
+    pub(crate) fn home(&self) -> &str {
+        &self.home
+    }
+}
+
 pub struct Parts {
     pub store: Need<Store>,
     pub env: Need<Env>,
