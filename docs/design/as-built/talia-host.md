@@ -51,7 +51,7 @@ The environment and home are handed in (`Machine`), so tests use a temporary one
   machines. `TALIA_PRESSURE_ROOT` puts a folder in place of `/` for the walk.
 - `HostMachine`: how loaded the computer is, for `t3_environment_read`, with
   the levels of the same sampler.
-- OTLP export of traces and logs (`export/`, `otelEnvironment.ts`,
+- OTLP export of traces, metrics and logs (`export/`, `otelEnvironment.ts`,
   `cli/config.ts`): the `OTEL_*` variables, `T3CODE_OTLP_*` and the saved
   addresses, read once at start; `http/json` and `http/protobuf`; upstream's
   batching, retries and pause; `observability` in the config, addresses
@@ -76,7 +76,10 @@ The environment and home are handed in (`Machine`), so tests use a temporary one
 - A broken JSON file names no server; upstream's parser takes what it can read of one.
 - Adding a found server copies it into the settings, as in upstream, but nothing in
   talia hands the settings' `mcpServers` to an agent yet.
-- No metrics are sent yet, and the browser's spans are not taken in. A saved
+- Metrics: the calls (count by method and outcome, duration), the server's
+  memory and processor share, and failed export attempts; none of upstream's
+  others (git, runs, turns, webhooks, secrets, event loop). The browser's
+  spans are not taken in. A saved
   address is read at start only; `server.checkOtlpEndpoint` still adds no
   headers. No address from a desktop bootstrap. An unreadable `T3CODE_OTLP_*`
   setting warns and stops that export; upstream does not start.

@@ -12,7 +12,8 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 use super::environment::{self, Endpoint, Protocol, Saved, Signal, Source};
-use super::send::{self, Exporter};
+use super::metrics::{DURATION, Metrics, REQUESTS, Usage};
+use super::send::{self, Exporter, With};
 use super::{otlp, proto};
 
 fn read(file: &str) -> Value {
@@ -225,11 +226,15 @@ async fn batches_are_sent_retried_and_given_up_after_a_while() {
         &endpoint,
         "1",
         send::client().unwrap(),
-        Arc::new(Told {
-            clock: clock.clone(),
-            sleeps: told,
-        }),
-        Box::new(|items| json!({"items": items})),
+        With {
+            clock: Arc::new(Told {
+                clock: clock.clone(),
+                sleeps: told,
+            }),
+            wrap: Box::new(|items| json!({"items": items})),
+            snapshot: None,
+            metrics: Arc::default(),
+        },
     )
     .unwrap();
     tokio::spawn(Arc::clone(&exporter).run(CancellationToken::new()));
@@ -293,8 +298,65 @@ fn an_address_with_a_user_name_is_not_sent_to() {
         &endpoint,
         "1",
         send::client().unwrap(),
-        Arc::new(ManualClock::default()),
-        Box::new(|_| Value::Null),
+        With {
+            clock: Arc::new(ManualClock::default()),
+            wrap: Box::new(|_| Value::Null),
+            snapshot: None,
+            metrics: Arc::default(),
+        },
     );
     assert!(exporter.is_none());
+}
+
+#[test]
+fn metrics_add_up_as_effect_reports_them() {
+    let mut metrics = Metrics::default();
+    let method = |name: &str| ("method", name.to_owned());
+    for (name, millis) in [("a", 0.25), ("a", 3.0), ("b", 1e12)] {
+        metrics.count(REQUESTS, vec![method(name)]);
+        metrics.time(
+            DURATION,
+            vec![method(name)],
+            Duration::from_secs_f64(millis / 1000.0),
+        );
+    }
+    let usage = |seconds| Usage {
+        resident_bytes: Some(4096),
+        cpu: Some(Duration::from_secs(seconds)),
+    };
+    let first = metrics.snapshot("1", "2", Duration::ZERO, usage(1));
+    // No share of the processor before there is something to compare with.
+    let names = |all: &[Value]| -> Vec<String> {
+        all.iter()
+            .map(|one| one["name"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    assert_eq!(
+        names(&first),
+        [
+            "t3_rpc_requests_total",
+            "t3_rpc_request_duration",
+            "t3_server_resident_bytes"
+        ]
+    );
+    let requests = &first[0]["sum"];
+    assert_eq!(requests["isMonotonic"], true);
+    assert_eq!(requests["dataPoints"].as_array().unwrap().len(), 2);
+    assert_eq!(requests["dataPoints"][0]["asDouble"], 2);
+    let durations = &first[1]["histogram"]["dataPoints"][0];
+    assert_eq!(durations["count"], 2);
+    assert_eq!(durations["bucketCounts"].as_array().unwrap().len(), 35);
+    assert_eq!(durations["explicitBounds"].as_array().unwrap().len(), 34);
+    // Up to 0.5 ms, then up to 4 ms.
+    assert_eq!(durations["bucketCounts"][0], 1);
+    assert_eq!(durations["bucketCounts"][3], 1);
+    assert_eq!(
+        first[1]["histogram"]["dataPoints"][1]["bucketCounts"][34],
+        1
+    );
+    let second = metrics.snapshot("1", "3", Duration::from_secs(10), usage(6));
+    assert_eq!(
+        second.last().unwrap()["gauge"]["dataPoints"][0]["asDouble"],
+        0.5
+    );
 }

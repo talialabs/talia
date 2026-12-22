@@ -84,8 +84,6 @@ pub struct Options {
     pub test_session: Option<String>,
     /// Where the log's warnings go for the diagnostics page.
     pub recorder: Recorder,
-    /// A variable that asks for metrics, which are not sent.
-    pub unheeded: Option<&'static str>,
 }
 
 #[derive(Debug)]
@@ -141,14 +139,9 @@ const UNBUILT_VARIABLES: &[&str] = &[
     "T3CODE_TRACE_MAX_BYTES",
     "T3CODE_TRACE_MAX_FILES",
     "T3CODE_TRACE_BATCH_WINDOW_MS",
-    "T3CODE_OTLP_METRICS_URL",
 ];
 /// The flags of `T3CODE_FEATURE_FLAGS` that turn on what is not built.
 const UNBUILT_FLAGS: &[&str] = &["secret_providers", "home_widgets"];
-
-/// Where OpenTelemetry's own variables send metrics to. Other programs set
-/// them too, so they are only mentioned.
-const TELEMETRY_VARIABLES: &[&str] = &["OTEL_EXPORTER_OTLP_METRICS_ENDPOINT"];
 
 fn boolean(name: &str, value: &str) -> Result<bool, UsageError> {
     // The words of Effect's `Config.Boolean`.
@@ -514,10 +507,6 @@ pub fn parse(
             None => Level::INFO,
         },
         test_session,
-        unheeded: TELEMETRY_VARIABLES
-            .iter()
-            .copied()
-            .find(|name| (around.env)(name).is_some_and(|value| !value.trim().is_empty())),
     })))
 }
 
@@ -768,11 +757,6 @@ mod tests {
         );
         assert!(flags("home_widgets=true").is_err());
         assert!(flags("home_widgets,home_widgets=false,github_app_client_id=x").is_ok());
-        let telemetry = read("OTEL_EXPORTER_OTLP_METRICS_ENDPOINT", "http://x").unwrap();
-        assert_eq!(
-            telemetry.unheeded,
-            Some("OTEL_EXPORTER_OTLP_METRICS_ENDPOINT")
-        );
     }
 
     #[test]

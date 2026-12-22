@@ -23,6 +23,7 @@ use tokio_util::sync::CancellationToken;
 use url::Url;
 
 use super::environment::{Endpoint, Protocol};
+use super::metrics::{FAILURES, Metrics};
 use super::proto;
 
 const BATCH: usize = 1000;
@@ -53,6 +54,19 @@ pub(super) fn client() -> Option<Pool> {
 
 /// One request's body from a batch.
 pub(super) type Wrap = Box<dyn Fn(&[Value]) -> Value + Send + Sync>;
+/// The items of one request of a signal that is read at each interval
+/// instead of queued.
+pub(super) type Snapshot = Box<dyn Fn() -> Vec<Value> + Send + Sync>;
+
+/// What a signal's sender is built from, besides where it sends.
+pub(super) struct With {
+    pub clock: Arc<dyn Clock>,
+    pub wrap: Wrap,
+    /// Read at each interval, for a signal that is not queued.
+    pub snapshot: Option<Snapshot>,
+    /// Counts the failed attempts.
+    pub metrics: Arc<Mutex<Metrics>>,
+}
 
 /// Where the requests of one endpoint go.
 struct Target {
@@ -155,6 +169,9 @@ pub(super) struct Exporter {
     interval: Duration,
     clock: Arc<dyn Clock>,
     wrap: Wrap,
+    snapshot: Option<Snapshot>,
+    /// Counts the failed attempts.
+    metrics: Arc<Mutex<Metrics>>,
     queue: Mutex<Queue>,
     some: Notify,
     full: Notify,
@@ -166,15 +183,22 @@ impl Exporter {
         endpoint: &Endpoint,
         version: &str,
         client: Pool,
-        clock: Arc<dyn Clock>,
-        wrap: Wrap,
+        with: With,
     ) -> Option<Arc<Self>> {
+        let With {
+            clock,
+            wrap,
+            snapshot,
+            metrics,
+        } = with;
         Some(Arc::new(Self {
             signal,
             target: Target::new(client, endpoint, version)?,
             interval: Duration::from_millis(endpoint.interval_ms),
             clock,
             wrap,
+            snapshot,
+            metrics,
             queue: Mutex::new(Queue {
                 items: VecDeque::new(),
                 paused_until: None,
@@ -217,6 +241,14 @@ impl Exporter {
     /// Sends until `stop`.
     pub(super) async fn run(self: Arc<Self>, stop: CancellationToken) {
         let rounds = async {
+            if let Some(snapshot) = &self.snapshot {
+                loop {
+                    self.clock.sleep(self.interval).await;
+                    if !self.pausing() {
+                        self.deliver(&snapshot()).await;
+                    }
+                }
+            }
             loop {
                 while self.queue().items.is_empty() {
                     self.some.notified().await;
@@ -236,7 +268,14 @@ impl Exporter {
 
     /// Sends what is queued, for as long as a stopping server waits.
     pub(super) async fn flush(&self) {
-        let _ = timeout(&*self.clock, LAST, self.drain()).await;
+        let last = async {
+            match &self.snapshot {
+                Some(snapshot) if !self.pausing() => self.deliver(&snapshot()).await,
+                Some(_) => {}
+                None => self.drain().await,
+            }
+        };
+        let _ = timeout(&*self.clock, LAST, last).await;
     }
 
     async fn drain(&self) {
@@ -249,19 +288,29 @@ impl Exporter {
             if batch.is_empty() {
                 return;
             }
-            let body = self.target.body(&(self.wrap)(&batch));
-            if let Err(failed) = self.send(body).await {
-                let mut queue = self.queue();
-                queue.items.clear();
-                queue.paused_until = Some(self.clock.monotonic() + PAUSE);
-                drop(queue);
-                tracing::warn!(
-                    signal = self.signal,
-                    reason = failed.reason(),
-                    "Disabling exporter for 60 seconds"
-                );
-                return;
-            }
+            self.deliver(&batch).await;
+        }
+    }
+
+    fn pausing(&self) -> bool {
+        let until = self.queue().paused_until;
+        until.is_some_and(|until| self.clock.monotonic() < until)
+    }
+
+    /// One request. When it is lost, so is what is queued, and nothing more
+    /// is sent for a minute.
+    async fn deliver(&self, items: &[Value]) {
+        let body = self.target.body(&(self.wrap)(items));
+        if let Err(failed) = self.send(body).await {
+            let mut queue = self.queue();
+            queue.items.clear();
+            queue.paused_until = Some(self.clock.monotonic() + PAUSE);
+            drop(queue);
+            tracing::warn!(
+                signal = self.signal,
+                reason = failed.reason(),
+                "Disabling exporter for 60 seconds"
+            );
         }
     }
 
@@ -272,6 +321,16 @@ impl Exporter {
                 Ok(()) => return Ok(()),
                 Err(failed) => failed,
             };
+            self.metrics
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .count(
+                    FAILURES,
+                    vec![
+                        ("signal", self.signal.to_owned()),
+                        ("reason", failed.reason()),
+                    ],
+                );
             match failed.again() {
                 Some(wait) if tries < RETRIES => self.clock.sleep(wait).await,
                 _ => return Err(failed),

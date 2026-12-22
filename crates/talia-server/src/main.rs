@@ -131,9 +131,6 @@ fn main() -> ExitCode {
     if let Err(error) = read {
         tracing::warn!(%error, "the login shell's PATH was not taken up");
     }
-    if let Some(name) = options.unheeded {
-        tracing::warn!("talia sends no metrics yet: {name} is ignored for them");
-    }
     let runtime = match tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()

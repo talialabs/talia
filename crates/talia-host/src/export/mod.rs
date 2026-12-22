@@ -1,10 +1,12 @@
-//! Export of traces and logs over OTLP (`observability/Observability.ts`,
-//! `serverLogger.ts`), and the `observability` part of the config. The server's
-//! trace recorder hands [`Exports`] what it writes.
+//! Export of traces, metrics and logs over OTLP
+//! (`observability/Observability.ts`, `serverLogger.ts`), and the
+//! `observability` part of the config. The server's trace recorder hands
+//! [`Exports`] what it writes.
 //!
 //! The addresses and headers can hold secrets; only [`send`] sends them.
 
 mod environment;
+mod metrics;
 mod otlp;
 mod proto;
 mod send;
@@ -12,6 +14,7 @@ mod send;
 mod tests;
 
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::time::Duration;
 
 use serde_json::{Map, Value, json};
 use talia_app::{ClientSession, ConfigPart, Need, Registry, ServerOptions};
@@ -20,7 +23,8 @@ use talia_settings::redact_url;
 use tokio_util::sync::CancellationToken;
 
 use environment::{Resolved, Saved, Signal};
-use send::{Exporter, Wrap};
+use metrics::{DURATION, Metrics, REQUESTS, Usage};
+use send::{Exporter, Snapshot, With, Wrap};
 
 /// `package.json` of the upstream server talia matches.
 const VERSION: &str = "0.1.17";
@@ -31,40 +35,60 @@ const EARLY: usize = 1000;
 enum State {
     /// Spans and log records that came before the start.
     Waiting([Vec<Value>; 2]),
-    Running([Option<Arc<Exporter>>; 2]),
+    Running([Option<Arc<Exporter>>; 3]),
     #[default]
     Unused,
 }
 
-const SPANS: usize = 0;
-const LOGS: usize = 1;
+/// Where each queued kind stands among the waiting items, and among the
+/// exporters.
+const SPANS: (usize, Signal) = (0, Signal::Traces);
+const LOGS: (usize, Signal) = (1, Signal::Logs);
 
 /// What goes to the collectors. A clone is the same one. Until
 /// [`HostFeature`](crate::HostFeature) has started, it keeps the first items.
 #[derive(Clone)]
-pub struct Exports(Arc<Mutex<State>>);
+pub struct Exports {
+    state: Arc<Mutex<State>>,
+    metrics: Arc<Mutex<Metrics>>,
+}
 
 impl Default for Exports {
     fn default() -> Self {
-        Self(Arc::new(Mutex::new(State::Waiting(Default::default()))))
+        Self {
+            state: Arc::new(Mutex::new(State::Waiting(Default::default()))),
+            metrics: Arc::default(),
+        }
     }
 }
 
 impl Exports {
     fn state(&self) -> std::sync::MutexGuard<'_, State> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn push(&self, kind: usize, item: impl FnOnce() -> Value) {
+    fn push(&self, (waiting, signal): (usize, Signal), item: impl FnOnce() -> Value) {
         match &mut *self.state() {
-            State::Waiting(early) if early[kind].len() < EARLY => early[kind].push(item()),
+            State::Waiting(early) if early[waiting].len() < EARLY => early[waiting].push(item()),
             State::Running(exporters) => {
-                if let Some(exporter) = &exporters[kind] {
+                if let Some(exporter) = &exporters[signal as usize] {
                     exporter.push(item());
                 }
             }
             State::Waiting(_) | State::Unused => {}
         }
+    }
+
+    /// Counts a call a client made: how it ended (`success`, `failure` or
+    /// `interrupt`) and how long it took.
+    pub fn call(&self, method: &str, outcome: &str, took: Duration) {
+        let mut metrics = self.metrics.lock().unwrap_or_else(PoisonError::into_inner);
+        let method = ("method", method.to_owned());
+        metrics.count(
+            REQUESTS,
+            vec![method.clone(), ("outcome", outcome.to_owned())],
+        );
+        metrics.time(DURATION, vec![method], took);
     }
 
     /// A record of the trace file, which is already without secrets.
@@ -143,10 +167,7 @@ impl Plan {
                 Signal::Metrics => "otlpMetrics",
                 Signal::Logs => "otlpLogs",
             };
-            // Metrics are not sent yet.
-            let endpoint = resolved.endpoints[signal as usize]
-                .as_ref()
-                .filter(|_| signal != Signal::Metrics);
+            let endpoint = resolved.endpoints[signal as usize].as_ref();
             if let Some(endpoint) = endpoint {
                 all.insert(format!("{title}Url"), json!(redact_url(&endpoint.url)));
                 all.insert(format!("{title}Source"), json!(endpoint.source.name()));
@@ -184,20 +205,29 @@ impl Plan {
             operator: &resolved.attributes,
         });
         let client = send::client();
-        let exporters = [Signal::Traces, Signal::Logs].map(|signal| {
+        let exporters = Signal::ALL.map(|signal| {
             let endpoint = resolved.endpoints[signal as usize].as_ref()?;
             let resource = resource.clone();
+            let mut snapshot: Option<Snapshot> = None;
             let wrap: Wrap = match signal {
+                Signal::Traces => Box::new(move |items| otlp::traces(&resource, VERSION, items)),
                 Signal::Logs => Box::new(move |items| otlp::logs(&resource, VERSION, items)),
-                _ => Box::new(move |items| otlp::traces(&resource, VERSION, items)),
+                Signal::Metrics => {
+                    snapshot = Some(snapshots(Arc::clone(&exports.metrics), Env::clone(&env)));
+                    Box::new(move |items| otlp::metrics(&resource, items))
+                }
             };
             let exporter = Exporter::new(
                 signal.name(),
                 endpoint,
                 VERSION,
                 client.clone()?,
-                Arc::clone(&env.clock),
-                wrap,
+                With {
+                    clock: Arc::clone(&env.clock),
+                    wrap,
+                    snapshot,
+                    metrics: Arc::clone(&exports.metrics),
+                },
             );
             if exporter.is_none() {
                 tracing::warn!(
@@ -212,7 +242,8 @@ impl Plan {
         }
         let mut state = exports.state();
         if let State::Waiting(early) = std::mem::take(&mut *state) {
-            for (items, exporter) in early.into_iter().zip(&exporters) {
+            let [traces, _, logs] = &exporters;
+            for (items, exporter) in early.into_iter().zip([traces, logs]) {
                 if let Some(exporter) = exporter {
                     for item in items {
                         exporter.push(item);
@@ -222,6 +253,17 @@ impl Plan {
         }
         *state = State::Running(exporters);
     }
+}
+
+/// The metrics as they stand, each time they are asked for.
+fn snapshots(metrics: Arc<Mutex<Metrics>>, env: Env) -> Snapshot {
+    let nanos = |millis: i64| (i128::from(millis) * 1_000_000).to_string();
+    let start = nanos(env.clock.now_millis());
+    Box::new(move || {
+        let mut metrics = metrics.lock().unwrap_or_else(PoisonError::into_inner);
+        let now = nanos(env.clock.now_millis());
+        metrics.snapshot(&start, &now, env.clock.monotonic(), Usage::of_self())
+    })
 }
 
 struct Config(Arc<Plan>);

@@ -2486,6 +2486,51 @@ async function loggedWarning(walk) {
   }
 }
 
+/** A collector named in the environment gets all three signals, and the settings say where they go. */
+async function telemetryExport(walk) {
+  const { page, origin, settle, shoot, sandbox } = walk;
+  const got = new Map();
+  const collector = createHttpServer((request, response) => {
+    const chunks = [];
+    request.on("data", (chunk) => chunks.push(chunk));
+    request.on("end", () => {
+      got.set(request.url, (got.get(request.url) ?? "") + Buffer.concat(chunks).toString());
+      response.writeHead(200).end();
+    });
+  });
+  await new Promise((resolve) => collector.listen(0, "127.0.0.1", resolve));
+  const address = `http://127.0.0.1:${collector.address().port}`;
+  const set = {
+    OTEL_EXPORTER_OTLP_ENDPOINT: address,
+    OTEL_EXPORTER_OTLP_PROTOCOL: "http/json",
+    T3CODE_OTLP_EXPORT_INTERVAL_MS: "500",
+  };
+  Object.assign(sandbox.env, set);
+  try {
+    await walk.restart();
+    // The form is for one environment, which the address names.
+    const { environmentId } = await (await fetch(`${origin}/.well-known/t3/environment`)).json();
+    await page.goto(`${origin}/settings/diagnostics?machine=${environmentId}`);
+    const running = page.getByText(`Running: ${address}/v1/traces`);
+    await running.waitFor({ timeout: 30_000 });
+    await running.scrollIntoViewIfNeeded();
+    await settle(500, 1_000);
+    await shoot("telemetry-export");
+    const sent = (signal, text) => got.get(`/v1/${signal}`)?.includes(text);
+    await waitUntil(
+      () => sent("traces", "ws.rpc.") && sent("metrics", "t3_rpc_requests_total") && sent("logs", "ready on"),
+      "the collector has all three signals",
+      30_000,
+    );
+  } finally {
+    for (const name of Object.keys(set)) delete sandbox.env[name];
+    await walk.restart();
+    await page.goto(origin);
+    collector.closeAllConnections();
+    collector.close();
+  }
+}
+
 /** What a phone shows one after the other: a changed file, the threads, the settings. */
 async function smallWindow(walk) {
   const { page, settle, shoot } = walk;
@@ -4409,6 +4454,7 @@ const IMPORTED = [
   { name: "a new thread in a worktree of the imported home", run: worktree, needs: ["an old long thread"] },
   { name: "undo with files in a worktree of its own", run: undo, needs: ["an old long thread"] },
   { name: "a warning of the server on the diagnostics page", run: loggedWarning, needs: ["add a project"], ours: true },
+  { name: "telemetry sent to a collector", run: telemetryExport, needs: ["add a project"], ours: true },
   { name: "the warning that memory runs short", run: memoryWarning, needs: ["add a project"], ours: true },
   { name: "a page that loses its connection in a turn", run: lidClosed, needs: ["an old long thread"] },
   { name: "these threads after a restart", run: restartAgain, needs: ["an old long thread"] },
@@ -5408,6 +5454,7 @@ const STEPS = [
   { name: "a message found by its words", run: find, needs: ["add a project"] },
   { name: "a server in a terminal, and the diagnostics page", run: diagnostics, needs: ["add a project"], ours: true },
   { name: "a warning of the server on the diagnostics page", run: loggedWarning, needs: ["add a project"], ours: true },
+  { name: "telemetry sent to a collector", run: telemetryExport, needs: ["add a project"], ours: true },
   { name: "the warning that memory runs short", run: memoryWarning, needs: ["add a project"], ours: true },
   { name: "a page that loses its connection in a turn", run: lidClosed, needs: ["add a project"] },
   { name: "these threads after a restart", run: restartAgain, needs: ["add a project"] },

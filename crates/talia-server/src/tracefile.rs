@@ -298,6 +298,12 @@ impl Open {
     fn write(&self, exit: &Value) {
         let env = &self.traces.env;
         let took = env.clock.monotonic().saturating_sub(self.started);
+        let outcome = match exit["_tag"].as_str() {
+            Some("Success") => "success",
+            Some("Interrupted") => "interrupt",
+            _ => "failure",
+        };
+        self.traces.exports.call(&self.method, outcome, took);
         let start = i128::from(self.started_millis) * 1_000_000;
         let end = start + i128::try_from(took.as_nanos()).unwrap_or(0);
         let span_id: String = self.traces.id().chars().take(16).collect();

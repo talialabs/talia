@@ -186,3 +186,10 @@ pub(crate) fn logs(resource: &Value, version: &str, records: &[Value]) -> Value 
         "scopeLogs": [{"scope": {"name": "talia", "version": version}, "logRecords": records}],
     }]})
 }
+
+pub(crate) fn metrics(resource: &Value, metrics: &[Value]) -> Value {
+    json!({"resourceMetrics": [{
+        "resource": resource,
+        "scopeMetrics": [{"scope": {"name": "t3code-server"}, "metrics": metrics}],
+    }]})
+}
