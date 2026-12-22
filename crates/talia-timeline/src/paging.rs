@@ -33,6 +33,10 @@ pub struct Cursor {
     /// The item's ordinal, for a row of the thread itself.
     pub ordinal: Option<u64>,
     pub inclusive: bool,
+    /// The page is of a folded turn (`dt`), and whether its subagents are
+    /// folded with it (`ds`).
+    pub deferred_turn: bool,
+    pub deferred_subagents: Option<bool>,
 }
 
 impl Cursor {
@@ -44,6 +48,8 @@ impl Cursor {
             position: row.position,
             ordinal: (row.visibility == Visibility::Local).then(|| item::ordinal(&row.item)),
             inclusive: false,
+            deferred_turn: false,
+            deferred_subagents: None,
         }
     }
 
@@ -60,6 +66,12 @@ impl Cursor {
         if self.inclusive {
             payload.insert("inclusive".into(), true.into());
         }
+        if self.deferred_turn {
+            payload.insert("dt".into(), true.into());
+            if let Some(subagents) = self.deferred_subagents {
+                payload.insert("ds".into(), subagents.into());
+            }
+        }
         let text = talia_json::stringify(&Value::Object(payload));
         general_purpose::URL_SAFE_NO_PAD.encode(text)
     }
@@ -75,6 +87,7 @@ impl Cursor {
             payload
                 .get(key)
                 .and_then(Value::as_str)
+                .filter(|text| !text.is_empty())
                 .map(str::to_owned)
                 .ok_or(Error::InvalidCursor)
         };
@@ -84,14 +97,15 @@ impl Cursor {
                 .and_then(Value::as_u64)
                 .ok_or(Error::InvalidCursor)
         };
+        let flag = |key: &str| match payload.get(key) {
+            None => Ok(None),
+            Some(value) => value.as_bool().map(Some).ok_or(Error::InvalidCursor),
+        };
         if number("v")? != 1 {
             return Err(Error::InvalidCursor);
         }
         Ok(Self {
-            snapshot_sequence: payload
-                .get("seq")
-                .and_then(Value::as_u64)
-                .ok_or(Error::InvalidCursor)?,
+            snapshot_sequence: number("seq")?,
             source_thread_id: text("st")?,
             source_item_id: text("si")?,
             position: number("p")?,
@@ -99,8 +113,43 @@ impl Cursor {
                 None => None,
                 Some(_) => Some(number("o")?),
             },
-            inclusive: payload.get("inclusive").and_then(Value::as_bool) == Some(true),
+            inclusive: flag("inclusive")? == Some(true),
+            deferred_turn: flag("dt")? == Some(true),
+            deferred_subagents: flag("ds")?,
         })
+    }
+
+    /// Where the rows before this cursor end among `rows`, the history oldest
+    /// first (`findCursorEndIndex`).
+    pub fn end_index(&self, rows: &[VisibleItem]) -> usize {
+        let in_thread = |row: &VisibleItem| row.source_thread_id.as_str() == self.source_thread_id;
+        let by_identity = rows
+            .iter()
+            .position(|row| in_thread(row) && row.source_item_id.as_str() == self.source_item_id);
+        if let Some(found) = by_identity {
+            return found + usize::from(self.inclusive);
+        }
+        // A rollback can hide the anchor and shift every newer row's position.
+        let boundary = match self.ordinal {
+            Some(ordinal) => rows.iter().position(|row| {
+                row.visibility == Visibility::Local && in_thread(row) && {
+                    let at = item::ordinal(&row.item);
+                    at > ordinal
+                        || (at == ordinal
+                            && row.source_item_id.as_str() >= self.source_item_id.as_str())
+                }
+            }),
+            // Inclusive deferred cursors carry source ordinals, older ones
+            // positions.
+            None => rows.iter().position(|row| {
+                if self.inclusive {
+                    in_thread(row) && item::ordinal(&row.item) > self.position
+                } else {
+                    row.position >= self.position
+                }
+            }),
+        };
+        boundary.unwrap_or(rows.len())
     }
 }
 
@@ -266,6 +315,8 @@ mod tests {
             position: 0,
             ordinal: Some(3),
             inclusive: false,
+            deferred_turn: true,
+            deferred_subagents: Some(false),
         };
         assert_eq!(Cursor::decode(&cursor.encode()).ok(), Some(cursor));
         assert!(Cursor::decode("").is_err());

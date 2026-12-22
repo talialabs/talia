@@ -5,6 +5,7 @@ pub mod bounded;
 pub mod dedupe;
 mod detail;
 mod error;
+pub mod history;
 pub mod item;
 pub mod paging;
 pub mod policy;
