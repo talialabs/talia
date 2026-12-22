@@ -104,7 +104,8 @@ impl From<GitHubError> for ReadFailure {
                 CredentialError::CliMissing { .. } => Reason::MissingTool,
                 CredentialError::NotSignedIn { .. }
                 | CredentialError::HostDisabled { .. }
-                | CredentialError::SecretUnresolved { .. } => Reason::Unauthenticated,
+                | CredentialError::SecretUnresolved { .. }
+                | CredentialError::AppSession { .. } => Reason::Unauthenticated,
                 CredentialError::CliFailed { .. } | CredentialError::CliTimeout { .. } => {
                     Reason::Failed
                 }
