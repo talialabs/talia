@@ -2671,7 +2671,8 @@
         107,
         108,
         109,
-        109
+        110,
+        110
       ]
     },
     {
@@ -2705,9 +2706,10 @@
         106,
         7,
         107,
+        111,
+        112,
         110,
-        109,
-        109
+        110
       ]
     },
     {
@@ -2736,13 +2738,14 @@
         "isError": false
       },
       "github": [
-        111,
-        112,
         113,
-        7,
         114,
         115,
-        116
+        7,
+        116,
+        117,
+        118,
+        119
       ]
     },
     {
@@ -2769,9 +2772,9 @@
         "isError": true
       },
       "github": [
-        117,
-        118,
-        119,
+        120,
+        121,
+        122,
         7
       ]
     },
@@ -2801,13 +2804,14 @@
       },
       "github": [
         67,
-        120,
-        121,
-        7,
-        122,
-        108,
         123,
-        123
+        124,
+        7,
+        125,
+        126,
+        109,
+        127,
+        127
       ]
     },
     {
@@ -2842,7 +2846,106 @@
         107,
         108,
         109,
-        109
+        110,
+        110
+      ]
+    },
+    {
+      "label": "a shortened head",
+      "caller": "full",
+      "tool": "pull_request_merge",
+      "arguments": {
+        "number": 43,
+        "expectedHeadSha": "1111111"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"host\":\"github.com\",\"repository\":\"acme/app\",\"number\":43,\"url\":\"https://github.com/acme/app/pull/43\",\"state\":\"open\"}"
+          }
+        ],
+        "structuredContent": {
+          "host": "github.com",
+          "repository": "acme/app",
+          "number": 43,
+          "url": "https://github.com/acme/app/pull/43",
+          "state": "open"
+        },
+        "isError": false
+      },
+      "github": [
+        104,
+        105,
+        106,
+        7,
+        107,
+        108,
+        109,
+        110,
+        110
+      ]
+    },
+    {
+      "label": "too short a head",
+      "caller": "full",
+      "tool": "pull_request_merge",
+      "arguments": {
+        "number": 43,
+        "expectedHeadSha": "111111"
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "PullRequestForgeError"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Pull request operation runAction failed: The head is now 1111111111111111111111111111111111111111, not 111111. Review the new commits first."
+          }
+        ],
+        "isError": true
+      },
+      "github": [
+        104,
+        105,
+        106,
+        7
+      ]
+    },
+    {
+      "label": "by rebase",
+      "caller": "full",
+      "tool": "pull_request_merge",
+      "arguments": {
+        "number": 43,
+        "expectedHeadSha": "1111111111111111111111111111111111111111",
+        "method": "rebase"
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "PullRequestForgeError"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Pull request operation runAction failed: The rebase merge method is unavailable for main. Allowed methods: merge, squash."
+          }
+        ],
+        "isError": true
+      },
+      "github": [
+        104,
+        105,
+        106,
+        7,
+        107
       ]
     },
     {
@@ -2912,17 +3015,17 @@
         "isError": false
       },
       "github": [
-        124,
-        125,
-        7,
-        126,
-        127,
         128,
         129,
+        7,
         130,
         131,
         132,
-        133
+        133,
+        134,
+        135,
+        136,
+        137
       ]
     },
     {
@@ -2959,10 +3062,10 @@
         "isError": false
       },
       "github": [
-        124,
-        125,
+        128,
+        129,
         7,
-        126
+        130
       ]
     },
     {
@@ -2998,12 +3101,12 @@
         "isError": false
       },
       "github": [
-        124,
-        125,
+        128,
+        129,
         7,
-        134,
-        135,
-        136
+        138,
+        139,
+        140
       ]
     },
     {
@@ -3039,8 +3142,8 @@
         "isError": false
       },
       "github": [
-        124,
-        125,
+        128,
+        129,
         7
       ]
     },
@@ -3077,10 +3180,10 @@
         "isError": false
       },
       "github": [
-        124,
-        125,
+        128,
+        129,
         7,
-        137
+        141
       ]
     },
     {
@@ -3107,8 +3210,8 @@
         "isError": true
       },
       "github": [
-        124,
-        125,
+        128,
+        129,
         7
       ]
     },
@@ -3136,8 +3239,8 @@
         "isError": false
       },
       "github": [
-        138,
-        139,
+        142,
+        143,
         7
       ]
     },
@@ -3165,8 +3268,8 @@
         "isError": true
       },
       "github": [
-        138,
-        139,
+        142,
+        143,
         7
       ]
     },
@@ -3247,18 +3350,18 @@
         "isError": false
       },
       "github": [
-        124,
-        125,
+        128,
+        129,
         7,
-        140,
-        141,
-        142,
-        143,
         144,
         145,
         146,
         147,
-        148
+        148,
+        149,
+        150,
+        151,
+        152
       ]
     },
     {
@@ -3292,11 +3395,11 @@
         "isError": false
       },
       "github": [
-        124,
-        125,
+        128,
+        129,
         7,
-        140,
-        149
+        144,
+        153
       ]
     },
     {
@@ -3334,13 +3437,13 @@
         "isError": false
       },
       "github": [
-        150,
-        151,
-        7,
-        152,
-        153,
         154,
-        155
+        155,
+        7,
+        156,
+        157,
+        158,
+        159
       ]
     },
     {
@@ -3367,8 +3470,8 @@
         "isError": false
       },
       "github": [
-        138,
-        139,
+        142,
+        143,
         7
       ]
     },
@@ -3396,8 +3499,8 @@
         "isError": true
       },
       "github": [
-        124,
-        125,
+        128,
+        129,
         7
       ]
     },
@@ -3456,18 +3559,18 @@
         "isError": false
       },
       "github": [
-        124,
-        125,
+        128,
+        129,
         7,
-        140,
-        141,
-        142,
-        143,
         144,
         145,
         146,
         147,
-        148
+        148,
+        149,
+        150,
+        151,
+        152
       ]
     },
     {
@@ -3612,12 +3715,12 @@
         "isError": false
       },
       "github": [
-        109,
+        110,
         104,
-        156,
+        160,
         72,
         104,
-        157
+        161
       ],
       "opening": {
         "cwd": "/work/one",
@@ -3658,8 +3761,8 @@
         "isError": false
       },
       "github": [
-        158,
-        159,
+        162,
+        163,
         72
       ],
       "opening": {
@@ -3701,8 +3804,8 @@
         "isError": false
       },
       "github": [
-        158,
-        160
+        162,
+        164
       ],
       "opening": {
         "cwd": "/work/one",
@@ -17135,9 +17238,41 @@
         "method": "POST",
         "path": "/graphql",
         "body": {
+          "name": "PullRequestMergeMessage",
+          "variables": {
+            "owner": "Acme",
+            "name": "App",
+            "number": 43,
+            "method": "MERGE"
+          }
+        }
+      },
+      "reply": {
+        "body": {
+          "data": {
+            "rateLimit": {
+              "cost": 1
+            },
+            "repository": {
+              "pullRequest": {
+                "isMergeQueueEnabled": false,
+                "headRefOid": "1111111111111111111111111111111111111111",
+                "viewerMergeBodyText": "What it does\n\nCo-authored-by: Claude <noreply@anthropic.com>\n"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/graphql",
+        "body": {
           "name": "MergePullRequest",
           "variables": {
             "input": {
+              "commitBody": "What it does",
               "expectedHeadOid": "1111111111111111111111111111111111111111",
               "mergeMethod": "MERGE",
               "pullRequestId": "PR_1"
@@ -17212,9 +17347,41 @@
         "method": "POST",
         "path": "/graphql",
         "body": {
+          "name": "PullRequestMergeMessage",
+          "variables": {
+            "owner": "Acme",
+            "name": "App",
+            "number": 43,
+            "method": "SQUASH"
+          }
+        }
+      },
+      "reply": {
+        "body": {
+          "data": {
+            "rateLimit": {
+              "cost": 1
+            },
+            "repository": {
+              "pullRequest": {
+                "isMergeQueueEnabled": false,
+                "headRefOid": "1111111111111111111111111111111111111111",
+                "viewerMergeBodyText": "What it does\n\nCo-authored-by: Claude <noreply@anthropic.com>\n"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/graphql",
+        "body": {
           "name": "MergePullRequest",
           "variables": {
             "input": {
+              "commitBody": "What it does",
               "expectedHeadOid": "1111111111111111111111111111111111111111",
               "mergeMethod": "SQUASH",
               "pullRequestId": "PR_1"
@@ -17938,9 +18105,41 @@
         "method": "POST",
         "path": "/graphql",
         "body": {
+          "name": "PullRequestMergeMessage",
+          "variables": {
+            "owner": "Acme",
+            "name": "App",
+            "number": 32,
+            "method": "MERGE"
+          }
+        }
+      },
+      "reply": {
+        "body": {
+          "data": {
+            "rateLimit": {
+              "cost": 1
+            },
+            "repository": {
+              "pullRequest": {
+                "isMergeQueueEnabled": false,
+                "headRefOid": "1111111111111111111111111111111111111111",
+                "viewerMergeBodyText": "What it does\n\nCo-authored-by: Claude <noreply@anthropic.com>\n"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/graphql",
+        "body": {
           "name": "EnablePullRequestAutoMerge",
           "variables": {
             "input": {
+              "commitBody": "What it does",
               "expectedHeadOid": "1111111111111111111111111111111111111111",
               "mergeMethod": "MERGE",
               "pullRequestId": "PR_1"
@@ -18952,6 +19151,37 @@
                 },
                 "id": "PR_1",
                 "isMergeQueueEnabled": false
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/graphql",
+        "body": {
+          "name": "PullRequestMergeMessage",
+          "variables": {
+            "owner": "Acme",
+            "name": "App",
+            "number": 42,
+            "method": "MERGE"
+          }
+        }
+      },
+      "reply": {
+        "body": {
+          "data": {
+            "rateLimit": {
+              "cost": 1
+            },
+            "repository": {
+              "pullRequest": {
+                "isMergeQueueEnabled": false,
+                "headRefOid": "1111111111111111111111111111111111111111",
+                "viewerMergeBodyText": "What it does\n\nCo-authored-by: Claude <noreply@anthropic.com>\n"
               }
             }
           }

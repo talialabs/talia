@@ -699,6 +699,13 @@ impl ForgeTool {
         self.link(&calling, &thread, &located.target).await?;
 
         let mut notes = Vec::new();
+        if input.get("stack") != Some(&Value::Bool(false))
+            && let Some(base) = &opened.stacked_on
+        {
+            notes.push(format!(
+                "Its base is {base}, not the default branch, and it was not put into a native stack, which this server cannot do yet."
+            ));
+        }
         if opened.hooks_skipped {
             notes.push(HOOKS_SKIPPED.to_owned());
         }

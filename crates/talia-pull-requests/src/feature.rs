@@ -76,6 +76,7 @@ struct Services {
     repositories: Repositories,
     listing: Listing,
     live: Arc<Live>,
+    settings: Arc<dyn SettingsReader>,
 }
 
 /// Made at its first use: features get their services only after all have
@@ -84,6 +85,17 @@ struct Services {
 struct Shared(Arc<LazyLock<Services, Box<dyn FnOnce() -> Services + Send>>>);
 
 impl Shared {
+    /// The setting `removeAgentCreditsOnMerge` of the project `input` names.
+    fn removes_agent_credits(&self, input: &Value) -> bool {
+        let settings = self.0.settings.current();
+        let own = input["projectId"].as_str().and_then(|wanted| {
+            let mut overrides = settings.project_settings_overrides.iter();
+            let (_, own) = overrides.find(|(id, _)| id.as_str() == wanted)?;
+            own.remove_agent_credits_on_merge
+        });
+        own.unwrap_or(settings.remove_agent_credits_on_merge)
+    }
+
     /// Readers hold what is no longer so of the pull request `input` names.
     async fn changed(&self, input: &Value, reason: &'static str) {
         let reference = serde_json::from_value::<PullRequestRef>(input.clone()).ok();
@@ -97,7 +109,16 @@ impl Shared {
     }
 
     /// A write on a pull request.
-    async fn act(&self, method: &str, input: Value) -> Result<Value, RpcError> {
+    async fn act(&self, method: &str, mut input: Value) -> Result<Value, RpcError> {
+        if method == "runAction"
+            && matches!(
+                input["action"].as_str(),
+                Some("merge" | "enable-auto-merge")
+            )
+        {
+            // The server's to decide, whatever a client sent.
+            input["removeAgentCreditsOnMerge"] = self.removes_agent_credits(&input).into();
+        }
         let done = self.0.listing.act(method, &input).await;
         // A refusal means readers hold what is no longer so.
         self.changed(&input, "mutation").await;
@@ -330,6 +351,7 @@ impl Needs {
             repositories,
             listing,
             live,
+            settings: Arc::clone(self.settings.get()),
         }
     }
 }

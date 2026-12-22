@@ -445,6 +445,17 @@ export const answer = (request: Seen): Reply => {
         },
       });
     }
+    case "PullRequestMergeMessage":
+      return graphql({
+        repository: {
+          pullRequest: {
+            isMergeQueueEnabled: false,
+            headRefOid: sha,
+            viewerMergeBodyText:
+              "What it does\n\nCo-authored-by: Claude <noreply@anthropic.com>\n",
+          },
+        },
+      });
     case "PullRequestSubject":
       return graphql({
         repository: { pullRequest: { id: "PR_1" } },

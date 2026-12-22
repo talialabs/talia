@@ -356,6 +356,9 @@ const calls: ReadonlyArray<Call> = [
   merge("a head that moved", { number: 33, expectedHeadSha: "2".repeat(40) }),
   merge("a draft", { number: 42, expectedHeadSha: sha }),
   merge("by a limited caller", { number: 43, expectedHeadSha: sha }, "limited"),
+  merge("a shortened head", { number: 43, expectedHeadSha: sha.slice(0, 7) }),
+  merge("too short a head", { number: 43, expectedHeadSha: sha.slice(0, 6) }),
+  merge("by rebase", { number: 43, expectedHeadSha: sha, method: "rebase" }),
 
   logs("the failed ones", { number: 50 }),
   logs("one by name", { number: 50, check: " TESTS ", tailLines: 2 }),
@@ -516,7 +519,11 @@ const service = Layer.unwrap(
 const pullRequests = service.pipe(
   Layer.provide(
     Layer.mock(ServerSettings.ServerSettingsService)({
-      getSettings: Effect.succeed(DEFAULT_SERVER_SETTINGS),
+      // Merges then take agents' credits out of the commit message.
+      getSettings: Effect.succeed({
+        ...DEFAULT_SERVER_SETTINGS,
+        removeAgentCreditsOnMerge: true,
+      }),
       subscribeChanges: PubSub.unbounded<never>().pipe(Effect.flatMap(PubSub.subscribe)),
     }),
   ),

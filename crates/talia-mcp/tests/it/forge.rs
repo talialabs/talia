@@ -183,6 +183,7 @@ impl AgentPullRequests for Opener {
             draft: (input.title != "unlisted" && !existing)
                 .then_some(input.draft && input.title != "ready"),
             hooks_skipped: false,
+            stacked_on: None,
         })
     }
 }
@@ -306,6 +307,8 @@ async fn replay(name: &str, skipped: &[&str]) {
         sink.get().write(write).await.unwrap();
     }
 
+    // As the recorder's settings.
+    world.set(json!({ "removeAgentCreditsOnMerge": true }));
     let mut signed_in = HashMap::new();
     let mut wrong = Vec::new();
     for call in recorded["calls"].as_array().unwrap() {

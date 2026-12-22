@@ -20,6 +20,7 @@ mod linked;
 mod links;
 mod list;
 mod live;
+mod merge_message;
 mod options;
 mod remote;
 mod repository;
