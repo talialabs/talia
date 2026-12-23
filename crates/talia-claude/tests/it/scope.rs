@@ -112,7 +112,13 @@ async fn a_cli_without_a_scope_is_not_spared_with_the_server() {
     session.start(&json!({"text": "Hello"})).await;
     assert_eq!(session.terminal().await["status"], "completed");
     let score = std::fs::read_to_string(dir.join("score")).unwrap();
-    assert_eq!(score, "300\n");
+    // A Mac has no OOM score: that the CLI started is all there is to see.
+    let theirs = if cfg!(target_os = "macos") {
+        "\n"
+    } else {
+        "300\n"
+    };
+    assert_eq!(score, theirs);
     session.runtime.close().await;
     scopes.close().await;
     session.rest().await;

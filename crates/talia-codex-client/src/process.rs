@@ -74,7 +74,7 @@ pub trait Control: Send + Sync {
     /// SIGKILL to the process and its group, without waiting.
     fn kill(&self);
     /// Whether it has processes of its own beside it in its group, such as the
-    /// git of a plugin marketplace. Only known where there is a `/proc`.
+    /// git of a plugin marketplace.
     async fn busy(&self) -> bool {
         false
     }
@@ -98,14 +98,14 @@ struct Watcher {
 }
 
 /// Starts the shell that ends the group and what carries the marker once the pipe
-/// to it closes without a line, as it does when talia is killed. Where there is
-/// no `/proc` it could find nothing.
+/// to it closes without a line, as it does when talia is killed. It reads `/proc`,
+/// or `ps` on a Mac, and does nothing elsewhere.
 ///
 /// It is started after the app-server, whose group it joins. A talia that is
 /// killed in between leaves an app-server that was asked for nothing yet, and
 /// ends with its stdin.
 fn watch(group: u32, path: Option<&OsStr>, marker: &str) -> Option<Watcher> {
-    if !cfg!(target_os = "linux") || marker.is_empty() {
+    if !cfg!(any(target_os = "linux", target_os = "macos")) || marker.is_empty() {
         return None;
     }
     let mut shell = tokio::process::Command::new("/bin/sh");
@@ -278,7 +278,13 @@ async fn read_stderr(mut pipe: ChildStderr, tail: &Mutex<String>) {
 
 /// Kills every process whose environment carries the marker.
 fn kill_marked(marker: &str) {
-    let wanted = format!("{PROCESS_MARKER}={marker}").into_bytes();
+    let line = format!("{PROCESS_MARKER}={marker}");
+    if cfg!(target_os = "macos") {
+        // But an app that the agent opened, as upstream has it.
+        talia_mac::end_marked(&line);
+        return;
+    }
+    let wanted = line.into_bytes();
     let Ok(entries) = std::fs::read_dir("/proc") else {
         return;
     };
@@ -326,6 +332,9 @@ impl Running {
 /// Whether the group that `leader` leads has a member that this process did
 /// not start. The watcher is one it did.
 fn has_company(leader: u32) -> bool {
+    if cfg!(target_os = "macos") {
+        return has_company_on_mac(leader);
+    }
     let Ok(processes) = std::fs::read_dir("/proc") else {
         return false;
     };
@@ -345,6 +354,21 @@ fn has_company(leader: u32) -> bool {
         fields.next() == Some(group.as_str())
             && !matches!(state, Some("Z" | "X"))
             && parent != Some(ours.as_str())
+    })
+}
+
+/// [`has_company`] on a Mac. When that cannot be told, there is company: what
+/// is idle gets closed.
+fn has_company_on_mac(leader: u32) -> bool {
+    let (Some(all), Ok(group), Ok(ours)) = (
+        talia_mac::processes(),
+        i32::try_from(leader),
+        i32::try_from(std::process::id()),
+    ) else {
+        return true;
+    };
+    all.iter().any(|process| {
+        process.group == group && process.pid != group && process.parent != ours && !process.zombie
     })
 }
 
@@ -410,6 +434,11 @@ impl Drop for Running {
     }
 }
 
+/// A Mac numbers these three otherwise.
+const SIGBUS: i32 = if cfg!(target_os = "macos") { 10 } else { 7 };
+const SIGUSR1: i32 = if cfg!(target_os = "macos") { 30 } else { 10 };
+const SIGUSR2: i32 = if cfg!(target_os = "macos") { 31 } else { 12 };
+
 /// The name Node gives a signal.
 pub(crate) fn signal_name(signal: i32) -> String {
     let name = match signal {
@@ -419,12 +448,12 @@ pub(crate) fn signal_name(signal: i32) -> String {
         4 => "SIGILL",
         5 => "SIGTRAP",
         6 => "SIGABRT",
-        7 => "SIGBUS",
+        SIGBUS => "SIGBUS",
         8 => "SIGFPE",
         9 => "SIGKILL",
-        10 => "SIGUSR1",
+        SIGUSR1 => "SIGUSR1",
         11 => "SIGSEGV",
-        12 => "SIGUSR2",
+        SIGUSR2 => "SIGUSR2",
         13 => "SIGPIPE",
         14 => "SIGALRM",
         15 => "SIGTERM",

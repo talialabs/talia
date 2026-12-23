@@ -360,7 +360,6 @@ async fn a_turn_does_not_start_in_a_checkout_that_goes() -> Result<()> {
     Ok(())
 }
 
-#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn a_program_in_one_checkout_keeps_the_folder() -> Result<()> {
     let shop = shop(false, &[]).await?;

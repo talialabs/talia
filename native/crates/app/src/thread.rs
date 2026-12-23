@@ -208,9 +208,10 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         // What a row asks for is named by its pane.
         main.pane(),
     );
+    let written = talia_native_client::time::hour12();
     let deps = (
         entry.version,
-        (dark, shown.look.math),
+        (dark, shown.look.math, written),
         now,
         tight,
         (drawn, around.clone()),

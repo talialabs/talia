@@ -41,6 +41,8 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> 
                 .fill(look.raised)
                 .child(banner)
         }));
+    // This app's own, whatever the server shown here says.
+    page = page.children(crate::access_extras_view::this_app(look, app));
     // Nothing of what was heard holds for a server that refuses this app.
     if main.access_refused() {
         return page;

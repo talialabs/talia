@@ -103,11 +103,12 @@ fn pid_in(pid_file: &Path) -> u32 {
 
 /// Whether the process still runs; a zombie has stopped.
 fn alive(pid: u32) -> bool {
-    std::fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|stat| {
-        stat.rsplit(')')
-            .next()
-            .is_some_and(|rest| !rest.trim_start().starts_with('Z'))
-    })
+    let said = std::process::Command::new("ps")
+        .args(["-o", "stat=", "-p", &pid.to_string()])
+        .output()
+        .expect("ps");
+    let state = String::from_utf8_lossy(&said.stdout);
+    !state.trim().is_empty() && !state.trim().starts_with('Z')
 }
 
 /// Waits for a process that has been signalled to stop.
@@ -256,14 +257,22 @@ async fn a_runtime_that_goes_away_leaves_no_processes() {
     exited(sleeper).await;
 }
 
+/// A Mac has no `setsid` program; `perl` does what it does.
+const SETSID: &str = if cfg!(target_os = "macos") {
+    "setsid() { exec /usr/bin/perl -MPOSIX -e 'setsid; exec @ARGV' \"$@\"; }\n"
+} else {
+    ""
+};
+
 #[tokio::test]
 async fn the_marker_finds_children_that_left_the_group() {
     let sandbox = Sandbox::new();
-    let executable = sandbox.shell(
+    let executable = sandbox.shell(&format!(
+        "{SETSID}{}",
         r#"setsid sh -c 'echo $$ > "$HOME/escaped.pid.partial"; mv "$HOME/escaped.pid.partial" "$HOME/escaped.pid"; echo "{\"type\":\"ready\"}"; exec sleep 600 >/dev/null 2>&1' &
 read -r _
 read -r _ <"$HOME/leave""#,
-    );
+    ));
     let status = std::process::Command::new("mkfifo")
         .arg(sandbox.path("leave"))
         .status()
