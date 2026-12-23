@@ -243,15 +243,26 @@ impl Drop for Marked<'_> {
 impl Shared {
     /// `interruptTurn`. `false` when Codex did not confirm it in time.
     pub(super) async fn interrupt(self: &Arc<Self>, input: &InterruptTurn) -> Result<bool, Failed> {
-        let restart = input.request_runtime_restart;
         let starting = self.lock().events.stop_starting(&input.provider_turn_id);
+        let native = super::native_id(&input.provider_thread);
+        let _stop = native.map(|native| self.stops_goal(native));
+        let goal = match native {
+            Some(native) => self.pause_for_stop(native, &input.provider_turn_id).await,
+            None => (Vec::new(), false),
+        };
+        let (of_goal, was_held) = goal;
+        let mut input = input.clone();
+        // A run that only waited for its goal is over by now.
+        input.request_runtime_restart |= was_held;
+        let restart = input.request_runtime_restart;
         if let Some(run) = starting {
-            return self.interrupt_starting(input, run).await;
+            return self.interrupt_starting(&input, run).await;
         }
-        let targets = self.lock().events.stopping(
+        let (roots, targets) = self.lock().events.stopping(
             &input.provider_turn_id,
             &input.provider_thread.id,
             restart,
+            &of_goal,
         );
         if targets.is_empty() {
             if restart {
@@ -263,7 +274,6 @@ impl Shared {
             ))
             .into());
         }
-        let roots = self.lock().events.runs_of(&targets);
         self.stop_all(roots, targets).await
     }
 
