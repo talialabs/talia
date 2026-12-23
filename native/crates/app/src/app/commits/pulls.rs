@@ -438,8 +438,14 @@ impl Main {
         self.disarm_pull_branch() | self.disarm_merge() | self.drop_stack_question()
     }
 
-    /// The same for the merge button alone: a press anywhere but on it, which another button
-    /// that asks must survive.
+    /// The same for one page's merge button alone: a press anywhere but on it.
+    pub(crate) fn disarm_merge_of(&mut self, key: &str) {
+        if let Some(page) = self.commits.pulls.pages.get_mut(key) {
+            page.armed = None;
+        }
+    }
+
+    /// Every page's merge button.
     pub(crate) fn disarm_merge(&mut self) -> bool {
         let mut any = false;
         for page in self.commits.pulls.pages.values_mut() {
