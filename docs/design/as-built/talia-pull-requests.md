@@ -541,12 +541,26 @@ that lower layers may have landed, and a stack without a revision is not acted o
 - Upstream reads no checks alone for this host: `pullRequests.checks` answers null and the watch does
   not poll running checks.
 - No viewed ticks (upstream's provider has none). A linked pull request's stack is not synced.
-- Missing: publishing (`createRepository`) and discovery's account name, a branch's own pull
-  request, one opened as a thread ("Check out" says so).
+- Missing: publishing (`createRepository`) and discovery's account name.
 - Check logs and re-runs (`gitcafe_logs.rs`; `tests/upstream/gitcafe_logs.mjs`): a log is one the
   GitHub mirror ran, only a GitCafe Actions run can run again. Unlike upstream, a re-run that fails
   after another run started is said per check, and one without a clear answer says so.
 - A host that answers "too many requests" is not left alone afterwards, as upstream leaves it.
+
+## GitCafe: a checkout's pull request (`branch/gitcafe.rs`, `gitcafe_repository.rs`)
+
+A branch's own pull request (a fork's by `owner:branch`), one named by number or page, opening
+one, checking one out as a thread (a fork's as `pr-<n>/<branch>`), the default branch and the
+addresses to clone, the Add-project lookup too. `tests/it/gitcafe_branch.rs` replays the `forge`
+cases of `tests/upstream/gitcafe.mjs` against a stand-in and a repository on disk; no real host
+was asked. The `cafe` CLI is not run. As upstream: GitCafe is not told of a draft, and there is
+no forced checkout. Unlike upstream: a branch's list stops after 10 pages, an opening with no
+clear answer says that it may have been done, a branch name from the host that git could
+read as an option or a refspec is refused, and a checkout in the folder never points a local
+branch that exists at another upstream: it is moved forward to the pull request's head, or the
+checkout fails. The Git menu and the agents' tool open a pull request (`talia-git-actions`,
+`tests/it/gitcafe.rs`), and a thread's checkout asks GitCafe for no `refs/pull/<n>/head`.
+`PullRequestsFeature::with_hosted_stand` gives a test a host of its own.
 
 ## TanStack Source: pull request pages, acting and publishing
 

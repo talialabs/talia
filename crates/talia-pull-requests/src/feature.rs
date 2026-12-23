@@ -1,6 +1,6 @@
 //! What this crate adds to the server.
 
-use crate::hosted::{Api, LoginSettings, Logins, Network, Processes};
+use crate::hosted::{Api, Http, LoginSettings, Logins, Network, Processes, Tools};
 use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -660,6 +660,7 @@ struct Needs {
     shells: Want<dyn ProjectShells>,
     sign_ins: Want<dyn SignInStore>,
     web: Web,
+    hosted: Option<(Arc<dyn Http>, Arc<dyn Tools>)>,
     store: Need<Store>,
     model: Want<dyn ReviewGuideModel>,
     stopping: CancellationToken,
@@ -704,16 +705,17 @@ impl Needs {
             .collect();
         let forge_env = self.environment.clone();
         // GitCafe and TanStack Source are asked over this.
+        let (http, tools) = match self.hosted {
+            Some(own) => own,
+            None => (Network::shared(), Arc::new(Processes) as Arc<dyn Tools>),
+        };
         let logins = Logins::new(
-            Arc::new(Processes),
+            tools,
             hosts,
             Arc::clone(&env.clock),
             options.cwd.to_string_lossy().into_owned(),
         );
-        let hosted = Arc::new(Api {
-            http: Network::shared(),
-            logins,
-        });
+        let hosted = Arc::new(Api { http, logins });
         let discovery = Discovery::new(
             github.clone(),
             Arc::clone(&settings),
@@ -1192,6 +1194,7 @@ pub struct PullRequestsFeature {
     environment: Vec<(OsString, OsString)>,
     endpoints: EndpointsFor,
     web: Web,
+    hosted: Option<(Arc<dyn Http>, Arc<dyn Tools>)>,
 }
 
 impl PullRequestsFeature {
@@ -1202,7 +1205,16 @@ impl PullRequestsFeature {
             environment: environment.into_iter().collect(),
             endpoints: Arc::new(api_endpoints),
             web: Arc::new(web_address),
+            hosted: None,
         }
+    }
+
+    /// What `GitCafe` and TanStack Source are asked over, and what their tokens
+    /// are read from, for a test with a host of its own.
+    #[must_use]
+    pub fn with_hosted_stand(mut self, http: Arc<dyn Http>, tools: Arc<dyn Tools>) -> Self {
+        self.hosted = Some((http, tools));
+        self
     }
 
     /// Where the sign-in pages of a host are, for such a test.
@@ -1814,6 +1826,7 @@ impl Feature for PullRequestsFeature {
 
     fn register(&self, app: &mut Registry) {
         let needs = Needs {
+            hosted: self.hosted.clone(),
             environment: self.environment.clone(),
             endpoints: Arc::clone(&self.endpoints),
             options: app.needs::<ServerOptions>(),
