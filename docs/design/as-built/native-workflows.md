@@ -22,10 +22,15 @@ Where it lives: `client/src/workflows.rs` and `workflows/` (requests and pure ru
 `app/src/app/workflows.rs` and `workflows/` (state), `app/src/workflows_view.rs` and
 `workflows_view/`.
 
+- Below 720 wide the list and the picked row take turns ("Back to the list", Escape, Return).
+- The list is narrowed by workflow under "All runs", by kind of question under "Needs you", where
+  the order is the oldest or the newest first.
+- The question before quitting or closing names each unsaved file and its server, and brings the
+  window back first (not tried on a hidden window: headless has none).
+
 ## What is missing
 
-- The linked item beside a run, and filters by workflow, kind and order.
-- The narrow window, where the web shows the list or the run, not both.
+- The linked item beside a run.
 - Runs of linked environments, and opening their threads.
 - Markers at the lines of a definition's problems; they are listed with their line numbers.
 - The opening block that stands in place of the script in a workflow's own thread.

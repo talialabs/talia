@@ -2,7 +2,7 @@
 
 use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
 
-use rune::{CloseResponse, Env, Key, KeyEvent, Mods, QuitResponse, Runtime};
+use rune::{CloseResponse, Env, Key, KeyEvent, Mods, QuitResponse, Runtime, Shell};
 use serde_json::{Value, json};
 use talia_native::app::pages::Page;
 use talia_native::app::{App, close_requested, quit_requested};
@@ -780,7 +780,14 @@ fn the_app_does_not_go_while_a_draft_is_unsaved_without_being_asked() {
     assert!(runtime.find("parting-yes").is_none());
     assert_eq!(close(&mut runtime), CloseResponse::Defer);
     assert!(said(&runtime).contains("Close without saving?"));
+    assert!(said(&runtime).contains("ship.ts on "), "{}", said(&runtime));
     assert!(draft(&runtime).contains('x'));
+    press(&mut runtime, Key::Escape);
+    assert!(runtime.find("parting-yes").is_none());
+    assert_eq!(close(&mut runtime), CloseResponse::Defer);
+    runtime.take_shell_request();
+    runtime.click("parting-yes");
+    assert_eq!(runtime.take_shell_request(), Some(Shell::Close));
 }
 
 #[test]
@@ -812,6 +819,20 @@ fn a_late_save_or_delete_is_not_taken_for_a_later_opening_of_the_file() {
     write_more(&mut runtime, "kept");
     answered(&mut runtime, number, changed());
     assert!(draft(&runtime).contains("kept"), "{source}");
+
+    // Left while "Checking…" and opened again: the saved text read before the save's answer is
+    // another's change to this opening, which takes it.
+    let (mut runtime, _) = editing();
+    write_more(&mut runtime, "// ");
+    let (number, sent) = save(&mut runtime);
+    click(&mut runtime, "definitions-crumb");
+    click(&mut runtime, "definition-leave-yes");
+    click(&mut runtime, "definition-ship.ts");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.set_definitions(&on_disk(&sent));
+    settle(&mut runtime);
+    answered(&mut runtime, number, changed());
+    assert_eq!(draft(&runtime), sent);
 }
 
 #[test]
@@ -936,6 +957,22 @@ fn a_question_closed_elsewhere_keeps_its_place_and_takes_no_answer() {
     typed(&mut runtime, "j");
     assert!(runtime.find("workflow-choice-Ship").is_some());
     assert!(!said(&runtime).contains("Closed elsewhere"));
+
+    // The answer that got no reply may be what closed it.
+    let mut runtime = scene("workflows");
+    two_questions(&mut runtime);
+    click(&mut runtime, "workflow-choice-Ship");
+    let (number, _) = calls(&runtime, "workflows.answer").pop().expect("sent");
+    unanswered(&mut runtime, number);
+    told(
+        &mut runtime,
+        json!({"_tag": "changed", "runs": [], "removed": [], "questions": [],
+        "closed": [{"runId": "r-release", "name": "ship"}]}),
+    );
+    let words = said(&runtime);
+    assert!(words.contains("perhaps by your answer"), "{words}");
+    assert!(!words.contains("closed somewhere else"), "{words}");
+    assert!(runtime.find("workflow-choice-Ship").is_none());
 }
 
 #[test]
@@ -984,6 +1021,65 @@ fn pairing_again_keeps_a_definition_being_written() {
     assert_eq!(draft(&runtime), written);
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+#[test]
+fn a_draft_on_a_server_that_is_not_shown_is_asked_about() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (home, away) = (Home::new(), Home::new());
+    let (server, other, first, second) = tokio.block_on(async {
+        let mut links = Vec::new();
+        let server = Server::start(&home, 0).await;
+        let other = Server::start(&away, 0).await;
+        for one in [&server, &other] {
+            let session = one.pair().await;
+            let on = settings::patch("workflowsEnabled", true.into());
+            call(&session, settings::UPDATE, &on).await;
+            links.push(one.new_pairing_url(&session).await);
+        }
+        let second = links.pop().expect("a link");
+        (server, other, links.pop().expect("a link"), second)
+    });
+    let host = host_with(Store::in_home(&home.path().join("home")), now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &first);
+    let shows = |key: &'static str| move |runtime: &Runtime<App>| runtime.find(key).is_some();
+    until(&mut runtime, "the button", shows("open-workflows"));
+    runtime.click("open-workflows");
+    until(&mut runtime, "the page", shows("workflows-definitions"));
+    runtime.click("workflows-definitions");
+    until(&mut runtime, "the files", shows("definition-new"));
+    runtime.click("definition-new");
+    until(&mut runtime, "the name's field", shows("definition-name"));
+    runtime.click("definition-name");
+    enter(&mut runtime, "tides");
+    until(&mut runtime, "the editor", shows("definition-editor"));
+    runtime.click("definition-editor");
+    type_in(&mut runtime, "// half written");
+
+    runtime.click("environments");
+    until(&mut runtime, "the menu", shows("add-environment"));
+    runtime.click("add-environment");
+    until(&mut runtime, "the form", shows("link"));
+    runtime.click("link");
+    enter(&mut runtime, &second);
+    until(&mut runtime, "the other server", shows("open-workflows"));
+    let mut asked = None;
+    runtime.update(|app, tx| asked = Some(close_requested(app, tx)));
+    settle(&mut runtime);
+    assert_eq!(asked, Some(CloseResponse::Defer));
+    assert!(
+        said(&runtime).contains("tides.ts on "),
+        "{}",
+        said(&runtime)
+    );
+    drop(runtime);
+    tokio.block_on(async {
+        server.kill().await;
+        other.kill().await;
+    });
 }
 
 #[test]

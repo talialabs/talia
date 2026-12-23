@@ -121,6 +121,7 @@ pub struct App {
     clock: fn() -> Millis,
     /// The app or its window is asked to go while a draft is unsaved.
     parting: Option<Parting>,
+    parting_drafts: Vec<String>,
     /// The clipboard's picture, for a paste. Tests give their own.
     pub clipboard: fn() -> Option<Picture>,
     /// Where a file that is downloaded goes. Without one there is nothing to download with.
@@ -403,6 +404,7 @@ impl App {
             now: clock(),
             clock,
             parting: None,
+            parting_drafts: Vec::new(),
             store,
             keeper: None,
             waker: None,
@@ -656,8 +658,11 @@ pub enum Parting {
 }
 
 /// A quit waits for the person's word while a definition file is not saved.
-pub fn quit_requested(app: &mut App, _tx: &mut Tx) -> QuitResponse {
+pub fn quit_requested(app: &mut App, tx: &mut Tx) -> QuitResponse {
     if app.ask_before(Parting::Quit) {
+        // The question is in the window, which may be hidden or minimised.
+        tx.unhide_app();
+        tx.focus_window("main");
         QuitResponse::Defer
     } else {
         QuitResponse::Quit
@@ -676,25 +681,37 @@ pub fn close_requested(app: &mut App, _tx: &mut Tx) -> CloseResponse {
 impl App {
     /// True when the person is asked: some server's screen, shown or not, holds a draft.
     fn ask_before(&mut self, parting: Parting) -> bool {
-        let mut unsaved = self.main().is_some_and(Main::definition_dirty);
-        unsaved |= self
-            .machines
-            .every_parked()
-            .any(|main| main.definition_dirty());
+        self.read_machines();
+        let current = self.machines.current.as_deref().unwrap_or_default();
+        let shown = self.main().map(|main| (current, main));
+        let drafts: Vec<String> = (shown.into_iter())
+            .chain(self.machines.every_parked_by_id())
+            .filter(|(_, main)| main.definition_dirty())
+            .map(|(id, main)| {
+                let file = main.definition_file().map_or("", |open| open.name.as_str());
+                let server = (self.machines.known.iter())
+                    .find(|one| one.environment_id == id)
+                    .map_or("this server", |one| one.label.as_str());
+                format!("{file} on {server}")
+            })
+            .collect();
+        let unsaved = !drafts.is_empty();
         if unsaved {
             self.parting = Some(parting);
+            self.parting_drafts = drafts;
         }
         unsaved
+    }
+
+    /// What would be lost, each as "file on server".
+    #[must_use]
+    pub fn parting_drafts(&self) -> &[String] {
+        &self.parting_drafts
     }
 
     #[must_use]
     pub fn parting(&self) -> Option<Parting> {
         self.parting
-    }
-
-    /// The dialog is put away, and everything stays.
-    pub(crate) fn keep_on(&mut self) {
-        self.parting = None;
     }
 
     pub fn answer_parting(&mut self, yes: bool, tx: &mut Tx) {

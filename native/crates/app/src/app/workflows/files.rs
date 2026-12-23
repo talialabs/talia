@@ -40,8 +40,9 @@ pub struct State {
 }
 
 enum Out {
-    /// The text it writes, and the change on disk that had been shown.
-    Save(String, Option<u64>),
+    /// The text it writes, the change on disk that had been shown, and the opening it was asked
+    /// from.
+    Save(String, Option<u64>, u64),
     Delete,
 }
 
@@ -64,7 +65,11 @@ impl State {
             return;
         };
         match old.out.into_iter().find(|(name, _)| *name == open.name) {
-            Some((_, Out::Save(sent, overwrote))) => open.unanswered = Some((sent, overwrote)),
+            Some((_, Out::Save(sent, overwrote, id))) if id == open.id => {
+                open.unanswered = Some((sent, overwrote));
+            }
+            // Sent from an earlier opening: what is read says what became of it.
+            Some((_, Out::Save(..))) => {}
             Some((name, Out::Delete)) => self.delete_said = Some(Deleted::unanswered(name)),
             None => {}
         }
@@ -254,6 +259,7 @@ impl Main {
                     open.stale = None;
                 }
                 open.failure = None;
+                open.problems.clear();
                 open.saved = true;
                 source.clone_into(&mut open.base);
                 source.clone_into(&mut open.seen);
@@ -265,7 +271,8 @@ impl Main {
                 // A change that lands while a save is out is never the save's own unless it is
                 // the saved text itself (`diskChange`).
                 let changed = match state.out.get(&open.name) {
-                    Some(Out::Save(saving, _)) => saving != source,
+                    // From an earlier opening of the file, it is a change like any other to this one.
+                    Some(Out::Save(saving, _, id)) if *id == open.id => saving != source,
                     _ if open.base == source => {
                         // With nothing left to save, the warning of a change that a save has
                         // since replaced is all that is left of that change.
@@ -300,19 +307,22 @@ impl Main {
             }
         }
         // A delete that did not say it was done, and the file is gone.
-        let gone = (state.delete_said.as_ref()).is_some_and(|said| {
-            said.unanswered
-                && said
-                    .at
-                    .as_deref()
-                    .is_some_and(|at| files.file(at).is_none())
-        });
+        let gone = (state.delete_said.as_ref())
+            .filter(|said| said.unanswered)
+            .and_then(|said| said.at.clone())
+            .filter(|at| files.file(at).is_none());
         state.files = Some(files);
-        if gone && !self.definition_dirty() {
-            let state = &mut self.workflows.files;
-            state.open = None;
-            state.editor = None;
-            state.delete_said = None;
+        if let Some(at) = gone {
+            // Only the file that was deleted closes, and not over what was written since.
+            let at_open = (self.definition_file()).is_some_and(|open| open.name == at);
+            if !(at_open && self.definition_dirty()) {
+                let state = &mut self.workflows.files;
+                state.delete_said = None;
+                if at_open {
+                    state.open = None;
+                    state.editor = None;
+                }
+            }
         }
     }
 
@@ -439,13 +449,14 @@ impl Main {
         let source = editor.text.clone();
         open.failure = None;
         open.unanswered = None;
+        open.problems.clear();
         // Saving over a change on disk that was already shown is a choice.
         let overwrote = open.stale;
         let (id, name) = (open.id, open.name.clone());
         let call = Call::change(definitions::SAVE, definitions::save(&name, &source));
         state
             .out
-            .insert(name.clone(), Out::Save(source.clone(), overwrote));
+            .insert(name.clone(), Out::Save(source.clone(), overwrote, id));
         self.call(call, move |main, answer| {
             main.workflows.files.out.remove(&name);
             let in_view = main.definition_in_view(id);

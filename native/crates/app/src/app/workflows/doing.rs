@@ -67,6 +67,8 @@ pub enum Deciding<'a> {
     Unanswered,
     /// The question was closed somewhere else.
     Closed,
+    /// Closed after an answer that got no reply, which may be what closed it.
+    ClosedUnanswered,
     Sending(&'a str),
     Refused(&'a str),
     Answered(&'a str),
@@ -177,14 +179,16 @@ impl Main {
                 // What changed comes over the stream.
                 Ok(_) => main.read_run(),
                 Err(refusal) => {
-                    let problem = if unanswered(&refusal) {
+                    let (title, problem) = if unanswered(&refusal) {
                         main.read_run();
-                        UNANSWERED.to_owned()
+                        (format!("No answer about {run_id}"), UNANSWERED.to_owned())
                     } else {
-                        format!("{failed}: {}", refusal.text)
+                        (
+                            format!("{failed} {run_id}"),
+                            format!("{failed}: {}", refusal.text),
+                        )
                     };
                     if !main.run_in_view(&run_id) {
-                        let title = format!("{failed} {run_id}");
                         main.notify(Notice::error(title).text(problem.clone()));
                     }
                     main.workflows.doing.problem = Some((run_id, problem));
@@ -246,7 +250,7 @@ impl Main {
         doing.sending.contains_key(key)
             || doing.answered.contains_key(key)
             || self.closed_elsewhere(key)
-            || (doing.fresh.get(key)).is_some_and(|since| now - since < TOO_SOON)
+            || (doing.fresh.get(key)).is_some_and(|since| (0..TOO_SOON).contains(&(now - since)))
     }
 
     #[must_use]
@@ -257,7 +261,11 @@ impl Main {
         } else if let Some(choice) = doing.sending.get(key) {
             Deciding::Sending(choice)
         } else if self.closed_elsewhere(key) {
-            Deciding::Closed
+            if doing.unanswered.contains(key) {
+                Deciding::ClosedUnanswered
+            } else {
+                Deciding::Closed
+            }
         } else if doing.unanswered.contains(key) {
             Deciding::Unanswered
         } else if let Some(problem) = doing.refused.get(key) {

@@ -80,6 +80,11 @@ impl State {
         self.parked.iter_mut().map(|(_, main)| &mut **main)
     }
 
+    /// The servers that are not shown, each with its environment.
+    pub(super) fn every_parked_by_id(&self) -> impl Iterator<Item = (&str, &Main)> {
+        self.parked.iter().map(|(id, main)| (id.as_str(), &**main))
+    }
+
     /// The screen of a server that is not shown, for what the list says of it.
     #[must_use]
     pub fn parked(&self, environment_id: &str) -> Option<&Main> {

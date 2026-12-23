@@ -288,7 +288,10 @@ impl Main {
         // "Needs you" passes over what was answered; "All runs" stops at every row.
         let all = self.workflows.scope == Scope::All;
         let next = list::step(&rows, from, forward, |key| {
-            all || !matches!(self.deciding(key), Deciding::Answered(_) | Deciding::Closed)
+            all || !matches!(
+                self.deciding(key),
+                Deciding::Answered(_) | Deciding::Closed | Deciding::ClosedUnanswered
+            )
         })
         .map(|row| (row.key.clone(), row.run_id.clone()));
         if let Some((key, run)) = next

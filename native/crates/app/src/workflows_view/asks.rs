@@ -20,8 +20,8 @@ pub(super) fn preview(look: &Look, main: &Main, question: &Arc<Question>, asked:
     if let Deciding::Answered(choice) = state {
         return answered(look, choice);
     }
-    if state == Deciding::Closed {
-        return closed(look);
+    if matches!(state, Deciding::Closed | Deciding::ClosedUnanswered) {
+        return closed(look, state == Deciding::ClosedUnanswered);
     }
     let locked = matches!(state, Deciding::Sending(_));
     let armed = match state {
@@ -240,16 +240,16 @@ pub(super) fn pressed(app: &mut App) -> Option<&mut Main> {
     Some(main)
 }
 
-fn closed(look: &Look) -> El {
-    el().key("workflow-closed").role("status").child(
-        text(
-            "This question was closed somewhere else, so nothing here can answer it. Press J for \
-             the next one.",
-        )
-        .font(SMALL)
-        .color(look.muted)
-        .wrap(),
-    )
+fn closed(look: &Look, perhaps_by_us: bool) -> El {
+    let words = if perhaps_by_us {
+        "No answer came; it is closed now, perhaps by your answer. Press J for the next one."
+    } else {
+        "This question was closed somewhere else, so nothing here can answer it. Press J for the \
+         next one."
+    };
+    el().key("workflow-closed")
+        .role("status")
+        .child(text(words).font(SMALL).color(look.muted).wrap())
 }
 
 /// The key that picks a choice.
@@ -290,7 +290,9 @@ fn status(look: &Look, state: Deciding) -> Option<El> {
             "No answer came; it may have been done.".to_owned(),
             look.failed,
         ),
-        Deciding::Open | Deciding::Answered(_) | Deciding::Closed => return None,
+        Deciding::Open | Deciding::Answered(_) | Deciding::Closed | Deciding::ClosedUnanswered => {
+            return None;
+        }
     };
     let cancel = matches!(state, Deciding::Armed(_) | Deciding::NeedsReason(_))
         .then(|| small_button(look, "workflow-disarm", "Cancel", |main| main.disarm()));

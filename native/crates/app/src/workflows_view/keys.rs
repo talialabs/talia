@@ -21,7 +21,10 @@ fn question(main: &Main) -> Option<Arc<Question>> {
     let question = main.picked_workflow_row()?.ask?;
     let open = !matches!(
         main.deciding(&question.key()),
-        Deciding::Answered(_) | Deciding::Sending(_) | Deciding::Closed
+        Deciding::Answered(_)
+            | Deciding::Sending(_)
+            | Deciding::Closed
+            | Deciding::ClosedUnanswered
     );
     open.then_some(question)
 }

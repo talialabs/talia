@@ -60,15 +60,16 @@ impl Main {
         };
         self.workflows.in_thread.stopping = Some(workflow.to_owned());
         let call = Call::change(tool::STOP, tool::stop(&thread, workflow));
-        self.call(call, |main, answer| {
+        let name = workflow.to_owned();
+        self.call(call, move |main, answer| {
             main.workflows.in_thread.stopping = None;
             if let Err(refusal) = answer {
-                let why = if unanswered(&refusal) {
-                    UNANSWERED.to_owned()
+                let (title, why) = if unanswered(&refusal) {
+                    (format!("No answer about {name}"), UNANSWERED.to_owned())
                 } else {
-                    refusal.text
+                    ("Could not stop workflow".to_owned(), refusal.text)
                 };
-                main.notify(Notice::error("Could not stop workflow").text(why));
+                main.notify(Notice::error(title).text(why));
             }
         });
     }

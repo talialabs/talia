@@ -136,12 +136,13 @@ pub fn dialogs(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
 /// Before the app or its window goes with a definition file that is not saved.
 pub fn parting(app: &App, look: &Look, window: (f32, f32)) -> Option<El> {
     let parting = app.parting()?;
-    let (title, about) = (
-        match parting {
-            Parting::Quit => "Quit without saving?",
-            Parting::Close => "Close without saving?",
-        },
-        "A workflow file has changes that are not saved. They are lost.",
+    let title = match parting {
+        Parting::Quit => "Quit without saving?",
+        Parting::Close => "Close without saving?",
+    };
+    let about = format!(
+        "Not saved, and what was written is lost: {}.",
+        app.parting_drafts().join(", ")
     );
     let choice = |key: &str, label: &str, variant: ButtonVariant, yes: bool| {
         Button::new(label.to_owned())
@@ -162,9 +163,11 @@ pub fn parting(app: &App, look: &Look, window: (f32, f32)) -> Option<El> {
         .fill(look.raised)
         .border(1.0, look.line)
         .box_shadow(look.raised_shadow)
-        .modal(true, App::keep_on)
+        .modal_tx(true, |app: &mut App, tx: &mut Tx| {
+            app.answer_parting(false, tx)
+        })
         .child(strong(look, title.to_owned()))
-        .child(words(look, about))
+        .child(words(look, &about))
         .child(
             row()
                 .gap(8.0)
@@ -438,6 +441,7 @@ fn list_column(
             let done = match main.deciding(&row.key) {
                 Deciding::Answered(choice) => Some(format!("Answered {choice}")),
                 Deciding::Closed => Some("Closed elsewhere".to_owned()),
+                Deciding::ClosedUnanswered => Some("Closed".to_owned()),
                 _ => None,
             };
             line(
@@ -470,7 +474,7 @@ fn list_column(
         .filter(|row| {
             matches!(
                 main.deciding(&row.key),
-                Deciding::Answered(_) | Deciding::Closed
+                Deciding::Answered(_) | Deciding::Closed | Deciding::ClosedUnanswered
             )
         })
         .count();
