@@ -2,7 +2,7 @@
 //! that did not come the limits are read again before another can be sent.
 
 use serde_json::{Value, json};
-use talia_native_client::time::Millis;
+use talia_native_client::time::{Millis, millis};
 use talia_native_client::usage::pools::{self, Offer};
 use talia_native_client::{Call, Refusal, tools, trackers, updates};
 
@@ -18,7 +18,7 @@ const SETTLED: Millis = 60_000;
 
 /// A credit that may have been used: nothing more is redeemed for its login until it is known.
 #[derive(Clone)]
-struct Lock {
+pub(super) struct Lock {
     input: Value,
     login: String,
     /// The credits the login had when it was sent.
@@ -28,8 +28,15 @@ struct Lock {
     sent: Millis,
 }
 
-/// What a person's refresh may open: the lock, and when its limits were last read before it.
-type Due = Vec<(String, Millis, Millis)>;
+/// What a person's refresh may open: the lock, and the time its reading has to be newer than.
+pub(super) type Due = Vec<(Lock, Millis)>;
+
+impl Lock {
+    /// Whether it is about the same credits: of this login, or sent in the same words.
+    fn holds(&self, login: &str, input: &Value) -> bool {
+        self.login == login || self.input == *input
+    }
+}
 
 #[derive(Default)]
 pub struct State {
@@ -74,7 +81,8 @@ impl Main {
     /// Why this login's credits wait.
     #[must_use]
     pub fn credit_held(&self, offer: &Offer) -> Option<&'static str> {
-        let held = self.credit.locks.iter().any(|one| one.login == offer.login);
+        let mut locks = self.credit.locks.iter();
+        let held = locks.any(|one| one.holds(&offer.login, &offer.input));
         held.then_some(
             "A credit may have been used. Refresh reads the limits again; a minute after \
              sending, that opens it.",
@@ -193,7 +201,9 @@ impl Main {
 
     fn lock_credits(&mut self) {
         if let Some(lock) = self.credit.sent.clone() {
-            self.credit.locks.retain(|one| one.login != lock.login);
+            self.credit
+                .locks
+                .retain(|one| !one.holds(&lock.login, &lock.input));
             self.credit.locks.push(lock);
         }
         self.open_credit_locks();
@@ -221,8 +231,11 @@ impl Main {
             .iter()
             .filter(|one| now - one.sent >= SETTLED);
         due.map(|one| {
-            let read = pools::checked_at(config, &one.input).unwrap_or(one.read);
-            (one.login.clone(), one.sent, read.max(one.read))
+            // A source's accounts reach the configuration after the answer, so theirs is the
+            // time at sending: their credit is sent by its id, and no second one goes with it.
+            let shown = pools::checked_at(config, &one.input)
+                .filter(|_| !one.input["sourceId"].is_string());
+            (one.clone(), shown.map_or(one.read, |at| at.max(one.read)))
         })
         .collect()
     }
@@ -232,19 +245,18 @@ impl Main {
         let mut locks = std::mem::take(&mut self.credit.locks);
         let config = self.server_config().value();
         locks.retain(|one| {
-            let Some((.., before)) =
-                (due.iter()).find(|(login, sent, _)| *login == one.login && *sent == one.sent)
-            else {
+            let mut begun = due.iter();
+            let Some((_, before)) = begun.find(|(due, _)| {
+                due.login == one.login && due.input == one.input && due.sent == one.sent
+            }) else {
                 return true;
             };
-            // The answer lists the instances; a source's accounts are in the configuration.
-            let mut listed = answer["providers"].as_array().into_iter().flatten();
-            let from = if listed.any(|it| it["instanceId"] == one.input["instanceId"]) {
-                answer
+            let read = if one.input["sourceId"].is_string() {
+                pools::checked_at(config, &one.input)
             } else {
-                config
+                read_by(answer, &one.input)
             };
-            pools::checked_at(from, &one.input).is_none_or(|read| read <= *before)
+            read.is_none_or(|read| read <= *before)
         });
         self.credit.locks = locks;
     }
@@ -256,6 +268,16 @@ impl Main {
     }
 }
 
+/// When the instance's limits were read, if the check that this answer is of read them: a
+/// check stamps the instance and its limits with one time. One that failed to read leaves
+/// the limits of before, and a turn's report stamps the limits alone.
+fn read_by(answer: &Value, input: &Value) -> Option<Millis> {
+    let mut providers = answer["providers"].as_array()?.iter();
+    let provider = providers.find(|one| one["instanceId"] == input["instanceId"])?;
+    let checked = millis(provider["checkedAt"].as_str()?)?;
+    pools::checked_at(answer, input).filter(|read| *read == checked)
+}
+
 impl State {
     /// The server was paired again: the locks go over to its new screen, and what was on its
     /// way cannot be answered any more.
@@ -265,7 +287,8 @@ impl State {
         if old.running
             && let Some(lock) = old.sent
         {
-            self.locks.retain(|one| one.login != lock.login);
+            self.locks
+                .retain(|one| !one.holds(&lock.login, &lock.input));
             self.locks.push(lock);
             self.said = Some("No answer came: the credit may have been used.".to_owned());
         }

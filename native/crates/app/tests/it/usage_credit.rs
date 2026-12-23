@@ -113,11 +113,25 @@ fn held(runtime: &mut Runtime<App>) -> bool {
     held
 }
 
-/// The person refreshes; `read` is what arrives before the answer.
-fn refresh(runtime: &mut Runtime<App>, read: impl Fn(&mut Runtime<App>)) {
+/// The person refreshes, and the answer lists the providers, each changed by `change`.
+fn refresh(runtime: &mut Runtime<App>, change: impl Fn(&mut Value)) {
     press(runtime, "read-limits-again");
-    read(runtime);
-    answer(runtime, REFRESH, Ok(json!({"providers": []})));
+    let asked = sent(runtime, REFRESH).pop().expect("a refresh").1;
+    let mut providers = main_of(runtime).server_config().value()["providers"].clone();
+    for provider in providers.as_array_mut().expect("providers") {
+        change(provider);
+    }
+    // A full check, where a lock may open.
+    assert_eq!(asked["fresh"], true);
+    answer(runtime, REFRESH, Ok(json!({"providers": providers})));
+}
+
+/// As a check leaves an instance whose limits it read.
+fn read_at(at: &'static str) -> impl Fn(&mut Value) {
+    move |provider| {
+        provider["checkedAt"] = json!(at);
+        provider["usageLimits"]["checkedAt"] = json!(at);
+    }
 }
 
 #[test]
@@ -130,20 +144,23 @@ fn a_turns_report_opens_nothing_and_a_late_refresh_does() {
     checked(&mut runtime, "2099-01-01T00:00:00.000Z");
     assert!(held(&mut runtime));
     // A refresh so soon may have read before the redemption was done.
-    refresh(&mut runtime, |runtime| {
-        checked(runtime, "2099-01-02T00:00:00.000Z");
-    });
+    refresh(&mut runtime, read_at("2099-01-02T00:00:00.000Z"));
     assert!(held(&mut runtime));
     PASSED.store(61_000, SeqCst);
-    refresh(&mut runtime, |runtime| {
-        checked(runtime, "2099-01-03T00:00:00.000Z");
-    });
+    // The answer comes first and the configuration has the limits only later.
+    refresh(&mut runtime, read_at("2099-01-03T00:00:00.000Z"));
+    assert!(!held(&mut runtime));
+    assert_eq!(
+        sent(&runtime, REFRESH).pop().expect("sent").1["limitsOnly"],
+        Value::Null
+    );
+    reported(&mut runtime, read_at("2099-01-03T00:00:00.000Z"));
     assert!(!held(&mut runtime));
     assert_eq!(sent(&runtime, CONSUME).len(), 1);
 }
 
 #[test]
-fn a_read_that_ends_during_the_redemption_opens_nothing() {
+fn a_failed_read_opens_nothing() {
     static PASSED: AtomicI64 = AtomicI64::new(0);
     let mut runtime = scene_timed("usage-limits", || scenes::NOW + PASSED.load(SeqCst));
     lose_the_first(&mut runtime, |runtime| {
@@ -151,14 +168,16 @@ fn a_read_that_ends_during_the_redemption_opens_nothing() {
     });
     assert!(held(&mut runtime));
     PASSED.store(61_000, SeqCst);
-    // `Ok` where nothing was read, and `Ok` where the reading failed.
-    refresh(&mut runtime, |_| ());
+    // The check keeps the old limits, and a turn's report makes their time newer.
+    checked(&mut runtime, "2099-01-02T00:00:00.000Z");
+    refresh(&mut runtime, |provider| {
+        provider["checkedAt"] = json!("2099-01-03T00:00:00.000Z");
+        provider["usageLimits"]["checkedAt"] = json!("2099-01-04T00:00:00.000Z");
+    });
     assert!(held(&mut runtime));
-    refresh(&mut runtime, |runtime| {
-        reported(runtime, |provider| {
-            provider["usageLimits"]["checkedAt"] = json!("2099-01-02T00:00:00.000Z");
-            provider["usageLimits"]["unavailable"] = json!({"reason": "probeFailed"});
-        });
+    refresh(&mut runtime, |provider| {
+        read_at("2099-01-05T00:00:00.000Z")(provider);
+        provider["usageLimits"]["unavailable"] = json!({"reason": "probeFailed"});
     });
     assert!(main_of(&runtime).credit_unsure());
 }

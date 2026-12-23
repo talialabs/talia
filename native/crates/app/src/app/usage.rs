@@ -363,7 +363,12 @@ impl Main {
         } else {
             self.credit_refresh_begins(now)
         };
-        let payload = json!({"limitsOnly": true, "fresh": !automatic});
+        // Where a lock may open, the answer has to list the providers, as a full check's does.
+        let payload = if due.is_empty() {
+            json!({"limitsOnly": true, "fresh": !automatic})
+        } else {
+            json!({"fresh": true})
+        };
         let call = Call::read(usage::pools::REFRESH, payload).within(SCAN);
         self.call(call, move |main, answer| {
             if let Ok(answer) = answer {
