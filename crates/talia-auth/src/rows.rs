@@ -151,13 +151,17 @@ pub(crate) fn session(conn: &Connection, id: &str) -> Result<Option<Session>> {
     Ok(conn.first(&format!("{SESSION} WHERE session_id = ?1"), [id])?)
 }
 
-pub(crate) fn insert_session(conn: &Connection, session: &Session) -> Result<()> {
+pub(crate) fn insert_session(
+    conn: &Connection,
+    session: &Session,
+    proof_key: Option<&str>,
+) -> Result<()> {
     let client = &session.client;
     conn.run(
         "INSERT INTO auth_sessions (session_id, subject, scopes, method, client_label, \
          client_ip_address, client_user_agent, client_device_type, client_os, client_browser, \
          issued_at, expires_at, revoked_at, proof_key_thumbprint) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, NULL, NULL)",
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, NULL, ?13)",
         params![
             session.id,
             session.subject,
@@ -171,6 +175,7 @@ pub(crate) fn insert_session(conn: &Connection, session: &Session) -> Result<()>
             client.browser,
             Time(session.issued_at),
             Time(session.expires_at),
+            proof_key,
         ],
     )?;
     Ok(())
@@ -323,13 +328,14 @@ pub(crate) fn insert_link(conn: &Connection, link: &Link, credential: &str) -> R
     conn.run(
         "INSERT INTO auth_pairing_links (id, credential, method, scopes, subject, label, \
          proof_key_thumbprint, requires_connect_approval, created_at, expires_at, consumed_at, \
-         revoked_at) VALUES (?1, ?2, 'one-time-token', ?3, ?4, ?5, NULL, 0, ?6, ?7, NULL, NULL)",
+         revoked_at) VALUES (?1, ?2, 'one-time-token', ?3, ?4, ?5, ?6, 0, ?7, ?8, NULL, NULL)",
         params![
             link.id,
             credential,
             Json(&link.scopes),
             link.subject,
             link.label,
+            link.proof_key,
             Time(link.created_at),
             Time(link.expires_at),
         ],
@@ -337,13 +343,13 @@ pub(crate) fn insert_link(conn: &Connection, link: &Link, credential: &str) -> R
     Ok(())
 }
 
-/// Moves the end of a session that has not ended.
-pub(crate) fn extend_session(conn: &Connection, id: &str, expires_at: DateTimeUtc) -> Result<()> {
-    conn.run(
+/// Moves the end of a session that was not revoked; false for one that was.
+pub(crate) fn extend_session(conn: &Connection, id: &str, expires_at: DateTimeUtc) -> Result<bool> {
+    let changed = conn.run(
         "UPDATE auth_sessions SET expires_at = ?1 WHERE session_id = ?2 AND revoked_at IS NULL",
         params![Time(expires_at), id],
     )?;
-    Ok(())
+    Ok(changed > 0)
 }
 
 /// Spends a code for a link: `consume_link`, but every scope of `required` has
@@ -377,12 +383,13 @@ pub(crate) fn consume_link_with(
 }
 
 /// Spends a code, if it can be spent now: one statement, so that of two
-/// requests with one code only one gets a row back. The caller has no proof
-/// key, so a code bound to one never matches, nor does an agent's.
+/// requests with one code only one gets a row back. A code bound to a key is
+/// only for who proved to hold `proof_key`; an agent's never matches.
 pub(crate) fn consume_link(
     conn: &Connection,
     credential: &str,
     requested: Option<&[Scope]>,
+    proof_key: Option<&str>,
     now: DateTimeUtc,
 ) -> Result<Option<Link>> {
     Ok(conn.first(
@@ -390,7 +397,8 @@ pub(crate) fn consume_link(
             "UPDATE auth_pairing_links SET consumed_at = :now \
              WHERE credential = :credential AND revoked_at IS NULL AND consumed_at IS NULL \
              AND expires_at > :now AND subject NOT LIKE 'mcp-approval:%' \
-             AND proof_key_thumbprint IS NULL AND requires_connect_approval = 0 \
+             AND (proof_key_thumbprint IS NULL OR proof_key_thumbprint = :key) \
+             AND requires_connect_approval = 0 \
              AND (:any OR EXISTS (SELECT 1 FROM json_each(:requested) AS requested \
              WHERE requested.value IN (SELECT value FROM json_each(auth_pairing_links.scopes)))) \
              RETURNING {LINK_COLUMNS}"
@@ -398,6 +406,7 @@ pub(crate) fn consume_link(
         named_params! {
             ":now": Time(now),
             ":credential": credential,
+            ":key": proof_key,
             ":any": requested.is_none(),
             ":requested": Json(requested.unwrap_or_default()),
         },

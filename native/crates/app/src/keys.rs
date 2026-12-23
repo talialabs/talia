@@ -24,7 +24,7 @@ pub fn letter(event: &KeyEvent) -> Option<char> {
 pub(crate) fn new_thread(app: &mut App, tx: &mut Tx) {
     if let Some(main) = app.main_mut() {
         main.new_thread();
-        composer::focus(tx);
+        composer::focus(main, tx);
     }
 }
 

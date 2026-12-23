@@ -17,6 +17,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::feature::Services;
 use crate::tasks::{Asker, Created, Creation, Plan, left_out_detail, require_some_repository};
+use crate::worktree_base;
 
 /// The calling thread as it is stored.
 #[derive(Clone, Debug)]
@@ -264,7 +265,7 @@ async fn single(
         path: None,
     };
     let creating = git_for(host, git, &request.thread_id).await;
-    let made = creating.create_worktree(&wanted, &settings, None).await;
+    let made = worktree_base::create_worktree(&creating, &wanted, &settings, None).await;
     let made = made.map_err(failed("Unable to create the worktree"))?;
     Ok(Made {
         path: made.path,

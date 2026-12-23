@@ -66,7 +66,7 @@ the thread's model.
 
 ## Refused, "… is not available on this server yet"
 
-- Plans, guest messages.
+- Plans.
 - A message to a delegated thread that already gave its result (upstream makes it a new task).
 
 Different from upstream without a refusal:

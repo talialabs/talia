@@ -57,7 +57,7 @@ mod route;
 mod rpc;
 mod server;
 
-pub use body_deadline::BodyDeadline;
+pub use body_deadline::{BodyDeadline, GuestPass};
 pub use invocation::{browser_setup_command, shell_word};
 pub use lifecycle::{HookError, HookFuture, Phase, StartHook, StopHook};
 pub use refusals::{Refusals, Sender};
