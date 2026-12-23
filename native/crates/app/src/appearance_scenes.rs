@@ -1,6 +1,8 @@
 //! Fonts, sizes, themes, contrast, the width of the conversation: made-up data for its pictures.
 
-use talia_native_client::appearance::{BLACK_CHROME, CONTRAST, Face, SEPARATE};
+use talia_native_client::appearance::{
+    BLACK_CHROME, CONTRAST, Face, SEPARATE, SURFACE_STYLE, Style,
+};
 
 use crate::app::App;
 use crate::app::appearance::Open;
@@ -47,6 +49,36 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
         scenes::tools(app, false);
         black(app);
     }),
+    ("style-flat", |app| styled(app, false, Style::Flat)),
+    ("style-flat-dark", |app| styled(app, true, Style::Flat)),
+    ("style-soft", |app| styled(app, false, Style::Soft)),
+    ("style-soft-dark", |app| styled(app, true, Style::Soft)),
+    ("style-gloss", |app| styled(app, false, Style::Gloss)),
+    ("style-gloss-dark", |app| styled(app, true, Style::Gloss)),
+    ("style-accent", |app| styled(app, false, Style::AccentGloss)),
+    ("style-accent-dark", |app| {
+        styled(app, true, Style::AccentGloss)
+    }),
+    ("style-outline", |app| styled(app, false, Style::Outline)),
+    ("style-outline-dark", |app| {
+        styled(app, true, Style::Outline)
+    }),
+    ("style-page", |app| {
+        settings_scenes::page(app, false, Page::Appearance);
+        wear(app, Style::Gloss);
+    }),
+    ("style-page-dark", |app| {
+        settings_scenes::page(app, true, Page::Appearance);
+        wear(app, Style::Gloss);
+    }),
+    ("style-dialog", |app| {
+        restore(app, false);
+        wear(app, Style::AccentGloss);
+    }),
+    ("style-dialog-dark", |app| {
+        restore(app, true);
+        wear(app, Style::AccentGloss);
+    }),
 ];
 
 /// Black chrome, without keeping it: all scenes of a test run share the device's file.
@@ -55,6 +87,20 @@ fn black(app: &mut App) {
     let mut device = main.device().clone();
     device.set(BLACK_CHROME, true.into());
     app.restyle(&device);
+}
+
+/// A style, without keeping it either.
+fn wear(app: &mut App, style: Style) {
+    let Some(main) = app.main() else { return };
+    let mut device = main.device().clone();
+    device.set(SURFACE_STYLE, style.value().into());
+    app.restyle(&device);
+}
+
+/// A thread in a style.
+fn styled(app: &mut App, dark: bool, style: Style) {
+    scenes::tools(app, dark);
+    wear(app, style);
 }
 
 /// The page with every font of its own, and "Advanced" unfolded.

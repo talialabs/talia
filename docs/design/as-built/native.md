@@ -2872,6 +2872,15 @@ palette, the appearance cycle) is the light appearance with the window and the
 sidebar in the dark look on black (`Look::chrome`, `App::chrome_dark`). The web
 app's notch, the black tab cut into the pane, is in the tile's picture only.
 
+**Style** (`surfaceStyle`, `style_view.rs`): the web app's six, chosen from
+cards with sample buttons. `surface_style.rs` makes one `Finishes` from the
+worn look (the recipes of `index.css`), which `Look::wear` puts on the cards,
+the message field and its send button, the ready-made buttons, menus and
+dialogs. "Standard" leaves the app as it is drawn. Rune's ready-made buttons
+take a fill and shadows but no gradient, so a button's finish is inset shadows,
+and the web app's gradient rims are a plain line. Filled red buttons keep their
+look.
+
 Missing: the previews under the fonts. The other rows of the web app's page
 (motion, app icon and so on) are not of row 55.
 

@@ -394,7 +394,7 @@ impl Look {
     /// A card of the settings: `element` on the raised ground.
     pub(crate) fn card_face(&self, element: El) -> El {
         match &self.finishes {
-            Some(finishes) => finishes.card.cover(element),
+            Some(finishes) => finishes.settings.cover(element),
             None => element.fill(self.raised),
         }
     }

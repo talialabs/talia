@@ -168,7 +168,12 @@ impl Finish {
         let fill = if self.split() {
             let upper = halfway(a, b);
             let lower = layer(kit, upper, halfway(c, d));
-            shadows.push(inside(-BUTTON / 2.0, 0.01, lower));
+            // The kit's buttons take no gradient: the lower half is a shadow from below, whose
+            // sides are pushed out so that only its edge along the middle shows.
+            shadows.push(Shadow {
+                spread: -2.0,
+                ..inside(-BUTTON / 2.0 - 2.0, 3.0, lower)
+            });
             upper
         } else if a == d {
             // The kit's own sheen over a solid button is covered: a flat style has none.
@@ -194,6 +199,8 @@ pub(crate) struct Finishes {
     pub raised: Finish,
     /// Panels, cards.
     pub card: Finish,
+    /// The cards of the settings.
+    pub settings: Finish,
     /// The message field.
     pub composer: Finish,
     /// The send button.
@@ -230,22 +237,25 @@ pub(crate) fn finishes(style: Style, ground: Ground) -> Option<Finishes> {
 
 fn flat(g: Ground) -> Finishes {
     let (p, b) = (g.primary, g.background);
-    let (primary, high, middle, pill) = if g.dark {
+    let (primary, high, middle, banner, pill) = if g.dark {
         let high = at_least(shift(b, 0.073), 0.268_734);
-        (shift(p, -0.012), high, shift(b, 0.026), shift(b, -0.037))
+        let (middle, banner) = (shift(b, 0.026), shift(b, 0.048));
+        (shift(p, -0.012), high, middle, banner, shift(b, -0.037))
     } else {
-        let high = shift(b, 0.03);
-        (shift(p, 0.018), high, shift(b, 0.015), shift(b, -0.021))
+        let (high, middle, banner) = (shift(b, 0.03), shift(b, 0.015), shift(b, -0.015));
+        (shift(p, 0.018), high, middle, banner, shift(b, -0.021))
     };
     let raised = Finish::flat(high);
+    let line = g.words.alpha(0.1);
     Finishes {
         lit: Finish::flat(primary),
         raised,
-        card: raised,
+        card: Finish::flat(middle).rim(line),
+        settings: Finish::flat(banner).rim(line),
         composer: raised,
         pill: Finish::flat(pill),
         tray: middle,
-        popover: raised.rim(g.words.alpha(0.1)),
+        popover: raised.rim(line),
     }
 }
 
@@ -274,6 +284,7 @@ fn soft(g: Ground) -> Finishes {
         lit: lit.shadow(2.0, shadow),
         raised,
         card: raised,
+        settings: raised,
         composer: raised,
         pill: pill.shadow(2.0, shadow),
         tray,
@@ -339,14 +350,23 @@ fn gloss(g: Ground) -> Finishes {
     } else {
         shift(b, 0.022)
     };
+    // The split is the controls' alone: cards, menus and dialogs fall smoothly.
+    let (top, bottom) = if g.dark {
+        let s = at_least(b, 0.195_734);
+        (shift(s, 0.065), shift(s, 0.04))
+    } else {
+        (shift(b, 0.03), b)
+    };
+    let card = Finish::soft(top, bottom).shadow(2.0, shadow);
     Finishes {
         lit: lit.shadow(2.0, shadow),
         raised,
-        card: raised,
+        card,
+        settings: card,
         composer: Finish::flat(field).shadow(2.0, shadow),
         pill: pill.shadow(3.0, pill_shadow),
         tray,
-        popover: Finish::flat(raised.middle()).shadow(2.0, shadow),
+        popover: Finish::flat(card.middle()).shadow(2.0, shadow),
     }
 }
 
@@ -406,10 +426,12 @@ fn outline(g: Ground) -> Finishes {
         )
     };
     let raised = Finish::flat(fill).rim(line(control));
+    let card = Finish::flat(tray).rim(line(container));
     Finishes {
         lit,
         raised,
-        card: Finish::flat(fill).rim(line(container)),
+        card,
+        settings: card,
         composer: raised,
         pill: Finish::flat(pill).rim(line(pill_line)),
         tray,
