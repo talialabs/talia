@@ -8,10 +8,11 @@ use serde_json::{Value, json};
 use talia_native::app::settings::Page;
 use talia_native::app::upkeep::Field;
 use talia_native::app::{App, Server};
-use talia_native::{SIZE, host_with};
+use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::attached::{File, Source};
 use talia_native_client::threads::actions::archive;
-use talia_native_client::{Action, Event, Refusal, Store};
+use talia_native_client::upkeep::Age;
+use talia_native_client::{Action, Event, Machine, Refusal, Store};
 use talia_native_testing::{Home, PROJECT, Server as Talia, call};
 
 use crate::server::{now, until};
@@ -1082,4 +1083,301 @@ fn a_database_the_session_cannot_rewrite_gives_the_command_and_can_be_put_away()
 
     let runtime = scene("settings-maintenance");
     assert!(runtime.find("database-head").is_none());
+}
+
+/// As picking "Lighthouse" in the head does.
+fn pick_project(runtime: &mut Runtime<App>, project: Option<&str>) {
+    let project = project.map(str::to_owned);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_settings_scope(project);
+    });
+    settle(runtime);
+}
+
+fn choose_mode(runtime: &mut Runtime<App>, mode: &str) {
+    click(runtime, "worktree-cleanup-mode-trigger");
+    click(runtime, &format!("worktree-cleanup-mode-option-{mode}"));
+}
+
+#[test]
+fn a_project_is_given_rules_of_its_own_or_none() {
+    let mut runtime = scene("settings-maintenance");
+    assert!(runtime.find("worktree-cleanup-mode-trigger").is_none());
+    pick_project(&mut runtime, Some("p1"));
+    // It inherits: there are no rules to set, and what all projects share is not changed here.
+    assert!(runtime.find("upkeep-worktreeOnMerge").is_none());
+    assert!(runtime.find("keep-awake").is_none());
+    assert!(runtime.find("provider-checks").is_none());
+    assert!(said(&runtime).contains("Set for all projects"));
+    // What deletes for the whole machine is not on a project's page.
+    assert!(runtime.find("delete-now").is_none());
+    assert!(!said(&runtime).contains("Delete old rotated logs"));
+
+    choose_mode(&mut runtime, "custom");
+    let patch = asked(&runtime)[0].2["patch"].clone();
+    let written = &patch["projectSettingsOverrides"]["p1"]["worktreeCleanup"];
+    assert_eq!(written["mode"], "custom", "{patch}");
+    assert_eq!(written["rules"]["worktreeAfterDays"], 45, "{patch}");
+    assert!(patch["storageCleanup"].is_null(), "{patch}");
+
+    // A rule is the project's, built on what was just sent.
+    click(&mut runtime, "upkeep-worktreeOnMerge");
+    let patch = asked(&runtime)[1].2["patch"].clone();
+    let written = &patch["projectSettingsOverrides"]["p1"]["worktreeCleanup"];
+    assert_eq!(written["rules"]["worktreeOnMerge"], false, "{patch}");
+    assert_eq!(written["rules"]["worktreeAfterDays"], 45, "{patch}");
+    assert!(patch["storageCleanup"].is_null(), "{patch}");
+
+    choose_mode(&mut runtime, "off");
+    let patch = asked(&runtime)[2].2["patch"].clone();
+    let written = &patch["projectSettingsOverrides"]["p1"]["worktreeCleanup"];
+    assert_eq!(written["mode"], "off", "{patch}");
+    assert!(runtime.find("upkeep-worktreeOnMerge").is_none());
+
+    // All projects are not touched by any of it.
+    pick_project(&mut runtime, None);
+    assert!(runtime.find("worktree-cleanup-mode-trigger").is_none());
+    assert!(runtime.find("keep-awake").is_some());
+}
+
+#[test]
+fn a_switch_in_a_project_is_the_projects() {
+    let mut runtime = scene("settings-maintenance");
+    pick_project(&mut runtime, Some("p1"));
+    click(&mut runtime, "continue-threads");
+    let patch = asked(&runtime)[0].2["patch"].clone();
+    assert_eq!(
+        patch["projectSettingsOverrides"]["p1"]["continueThreadsAfterServerUpdate"], false,
+        "{patch}"
+    );
+    assert!(
+        patch["continueThreadsAfterServerUpdate"].is_null(),
+        "{patch}"
+    );
+    assert!(said(&runtime).contains("Set for this project"));
+}
+
+#[test]
+fn a_delete_question_does_not_outlive_what_it_was_asked_about() {
+    let mut runtime = scene("settings-maintenance");
+    click(&mut runtime, "delete-now");
+    assert!(runtime.find("delete-now-question").is_some());
+    pick_project(&mut runtime, Some("p1"));
+    assert!(runtime.find("delete-now-question").is_none());
+    // Nor does it come back with all projects.
+    pick_project(&mut runtime, None);
+    assert!(runtime.find("delete-now-question").is_none());
+    assert!(asked(&runtime).is_empty());
+}
+
+/// The list of the two, which a scene's store does not keep across a switch.
+fn name_the_machines(runtime: &mut Runtime<App>) {
+    runtime.update(|app, _| {
+        let current = app.machines.current.clone();
+        let known = |label: &str| {
+            let environment_id = format!("environment-{label}");
+            Machine {
+                current: current.as_ref() == Some(&environment_id),
+                environment_id,
+                label: label.to_owned(),
+                origin: format!("https://{label}.example.test"),
+            }
+        };
+        app.machines.known = vec![known("workshop"), known("attic")];
+    });
+    settle(runtime);
+}
+
+/// "workshop" shown with "attic" connected beside it.
+fn two_machines() -> Runtime<App> {
+    let mut runtime = scene("settings-maintenance");
+    runtime.update(|app, _| {
+        app.put_aside_scripted("environment-attic");
+        let (_, fill) = { scenes::ALL.iter() }
+            .find(|(name, _)| *name == "settings-maintenance")
+            .expect("the scene");
+        fill(app);
+        let attic = app.scripted_aside("environment-attic").expect("attic");
+        attic.close_settings();
+        attic.environment = "attic".into();
+        app.machines.current = Some("environment-workshop".to_owned());
+    });
+    name_the_machines(&mut runtime);
+    runtime
+}
+
+#[test]
+fn picking_another_machine_shows_the_page_there_and_drops_the_question() {
+    let mut runtime = two_machines();
+    click(&mut runtime, "delete-now");
+    assert!(said(&runtime).contains("Delete now on workshop?"));
+    runtime.update(|app, tx| app.settings_of_machine("environment-attic", Page::Maintenance, tx));
+    settle(&mut runtime);
+    assert_eq!(
+        runtime.state.machines.current.as_deref(),
+        Some("environment-attic")
+    );
+    assert_eq!(main_of(&runtime).settings_page(), Some(Page::Maintenance));
+    assert!(runtime.find("delete-now-question").is_none());
+    assert!(asked(&runtime).is_empty());
+
+    // Back by the picker itself: nothing waits, and nothing was sent to either.
+    name_the_machines(&mut runtime);
+    click(&mut runtime, "settings-machine-trigger");
+    click(&mut runtime, "settings-machine-option-environment-workshop");
+    assert_eq!(
+        runtime.state.machines.current.as_deref(),
+        Some("environment-workshop")
+    );
+    assert_eq!(main_of(&runtime).settings_page(), Some(Page::Maintenance));
+    assert!(runtime.find("delete-now-question").is_none());
+    assert!(asked(&runtime).is_empty());
+}
+
+#[test]
+fn one_machine_is_not_picked() {
+    let runtime = scene("settings-maintenance");
+    assert!(runtime.find("settings-machine-trigger").is_none());
+}
+
+/// Project "p1" given 100 days of inactivity by typing them, after the rule was off: what was sent,
+/// and the server's settings before any of it.
+fn typed_100_in_a_project() -> (Runtime<App>, Value) {
+    let mut runtime = scene("settings-maintenance");
+    let before = main_of(&runtime).server_config().settings().clone();
+    pick_project(&mut runtime, Some("p1"));
+    choose_mode(&mut runtime, "custom");
+    click(&mut runtime, "age-inactive-trigger");
+    runtime.key(KeyEvent::from(Key::Home));
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    click(&mut runtime, "age-inactive-trigger");
+    runtime.key(KeyEvent::from(Key::End));
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    click(&mut runtime, "days-inactive");
+    runtime.key(KeyEvent::from(Key::End));
+    for _ in 0..4 {
+        runtime.key(KeyEvent::from(Key::Backspace));
+    }
+    type_in(&mut runtime, "100");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert_eq!(asked(&runtime).len(), 3, "{:?}", asked(&runtime));
+    (runtime, before)
+}
+
+/// The settings after the server has taken this change of the project.
+fn after_it(settings: &mut Value, payload: &Value) -> Value {
+    settings["projectSettingsOverrides"]["p1"] =
+        payload["patch"]["projectSettingsOverrides"]["p1"].clone();
+    settings.clone()
+}
+
+fn news(runtime: &mut Runtime<App>, settings: Value) {
+    let event = json!({"version": 1, "type": "settingsUpdated", "payload": {"settings": settings}});
+    runtime.update(|app, _| app.main_mut().expect("the main screen").configured(&event));
+    settle(runtime);
+}
+
+fn answered(runtime: &mut Runtime<App>, number: u64, settings: Value) {
+    let answer = Ok(settings);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.heard(Event::Answered { number, answer });
+    });
+    settle(runtime);
+}
+
+fn inactive_field(runtime: &Runtime<App>) -> String {
+    let field = main_of(runtime).upkeep_field(Field::Days(Age::Inactive));
+    field.text.clone()
+}
+
+/// The field shows the 100 days that hold, and Return in it sends nothing more.
+fn holds_100(runtime: &mut Runtime<App>) {
+    let rule = main_of(runtime).cleanup_rules().age(Age::Inactive);
+    assert_eq!(rule, Some(100));
+    assert_eq!(inactive_field(runtime), "100");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(runtime);
+    assert_eq!(asked(runtime).len(), 3, "{:?}", asked(runtime));
+}
+
+#[test]
+fn a_typed_age_of_a_project_stays_when_the_answer_comes_before_the_news() {
+    let (mut runtime, mut settings) = typed_100_in_a_project();
+    for (number, _, payload) in asked(&runtime) {
+        let now = after_it(&mut settings, &payload);
+        answered(&mut runtime, number, now);
+    }
+    holds_100(&mut runtime);
+}
+
+#[test]
+fn a_typed_age_of_a_project_stays_when_the_news_comes_before_the_answer() {
+    let (mut runtime, mut settings) = typed_100_in_a_project();
+    for (number, _, payload) in asked(&runtime) {
+        let now = after_it(&mut settings, &payload);
+        news(&mut runtime, now.clone());
+        answered(&mut runtime, number, now);
+    }
+    holds_100(&mut runtime);
+}
+
+#[test]
+fn a_refused_age_of_a_project_leaves_the_field_with_what_holds() {
+    let (mut runtime, mut settings) = typed_100_in_a_project();
+    let calls = asked(&runtime);
+    for (number, _, payload) in &calls[..2] {
+        let now = after_it(&mut settings, payload);
+        answered(&mut runtime, *number, now);
+    }
+    refuse(&mut runtime, calls[2].0, "not allowed");
+    assert_eq!(main_of(&runtime).cleanup_rules().age(Age::Inactive), None);
+    assert_ne!(inactive_field(&runtime), "100");
+}
+
+#[test]
+fn return_in_a_field_nobody_typed_in_saves_nothing_over_a_rule() {
+    let mut runtime = scene("settings-maintenance");
+    click(&mut runtime, "age-inactive-trigger");
+    runtime.key(KeyEvent::from(Key::End));
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    click(&mut runtime, "days-inactive");
+    // As a field that was left behind the rule would be.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.upkeep_field_mut(Field::Days(Age::Inactive))
+            .replace_text("8".to_owned());
+    });
+    settle(&mut runtime);
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert!(asked(&runtime).is_empty(), "{:?}", asked(&runtime));
+}
+
+#[test]
+fn a_number_typed_for_a_project_is_dropped_when_its_rules_are_taken_away_elsewhere() {
+    let mut runtime = scene("settings-maintenance");
+    let mut settings = main_of(&runtime).server_config().settings().clone();
+    pick_project(&mut runtime, Some("p1"));
+    choose_mode(&mut runtime, "custom");
+    let (number, _, payload) = asked(&runtime)[0].clone();
+    let now = after_it(&mut settings, &payload);
+    answered(&mut runtime, number, now);
+    click(&mut runtime, "age-inactive-trigger");
+    runtime.key(KeyEvent::from(Key::End));
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    click(&mut runtime, "days-inactive");
+    type_in(&mut runtime, "1");
+    let sent = asked(&runtime).len();
+    // Another client turns the project's cleanup off.
+    settings["projectSettingsOverrides"]["p1"] = json!({"worktreeCleanup": {"mode": "off"}});
+    news(&mut runtime, settings);
+    pick_project(&mut runtime, None);
+    assert_eq!(asked(&runtime).len(), sent, "{:?}", asked(&runtime));
 }

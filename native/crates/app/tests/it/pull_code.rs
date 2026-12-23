@@ -6,6 +6,7 @@ use talia_native::app::notices::Kind;
 use talia_native::app::pull_code::Tab;
 use talia_native::app::{App, Main};
 use talia_native::{issues_scenes, pull_code_scenes, scenes};
+use talia_native_client::pull_code::DIFF;
 use talia_native_client::{NOT_REACHED, Refusal};
 
 use crate::pulls::{asked, heard, press, says};
@@ -67,11 +68,11 @@ fn the_code_tab_lists_the_files_in_review_order_with_the_viewed_ones_folded() {
     assert!(!folded(&runtime, "src/lamp.test.ts"));
     assert!(says(&runtime, "Changed since viewed"));
     assert_eq!(
-        last(&runtime, "pullRequests.diff"),
+        last(&runtime, DIFF),
         json!({"projectId": "p1", "host": "github.com", "repository": "Harbour/Lighthouse",
             "number": 44})
     );
-    assert_eq!(asked(&runtime, "pullRequests.diff").len(), 1);
+    assert_eq!(asked(&runtime, DIFF).len(), 1);
 }
 
 #[test]
@@ -119,13 +120,10 @@ fn a_refused_mark_is_taken_back_and_a_lost_answer_is_not_called_a_failure() {
 fn a_withheld_file_is_asked_for_by_itself() {
     let mut runtime = scene("pull-code");
     press(&mut runtime, "pull-load:pnpm-lock.yaml");
-    assert_eq!(
-        last(&runtime, "pullRequests.diff")["path"],
-        "pnpm-lock.yaml"
-    );
+    assert_eq!(last(&runtime, DIFF)["path"], "pnpm-lock.yaml");
     heard(
         &mut runtime,
-        "pullRequests.diff",
+        DIFF,
         json!({"patch": "diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml\n--- a/pnpm-lock.yaml\n\
                 +++ b/pnpm-lock.yaml\n@@ -1 +1 @@\n-a\n+b\n",
             "truncated": false, "nextCursor": null}),
@@ -162,17 +160,13 @@ fn the_next_page_is_read_when_it_is_asked_for_and_a_failure_can_be_tried_again()
     settle(&mut runtime);
     press(&mut runtime, "pull-tab-code");
     forgotten(&mut runtime);
-    heard(
-        &mut runtime,
-        "pullRequests.diff",
-        pull_code_scenes::page(Some("2")),
-    );
+    heard(&mut runtime, DIFF, pull_code_scenes::page(Some("2")));
     press(&mut runtime, "pull-code-load");
-    assert_eq!(last(&runtime, "pullRequests.diff")["cursor"], "2");
-    refused(&mut runtime, "pullRequests.diff", "PullRequestError");
+    assert_eq!(last(&runtime, DIFF)["cursor"], "2");
+    refused(&mut runtime, DIFF, "PullRequestError");
     assert!(says(&runtime, "Retry"));
     press(&mut runtime, "pull-code-load");
-    assert_eq!(last(&runtime, "pullRequests.diff")["cursor"], "2");
+    assert_eq!(last(&runtime, DIFF)["cursor"], "2");
 }
 
 #[test]
@@ -181,12 +175,8 @@ fn one_commit_is_read_by_itself_and_its_marks_name_no_version() {
     press(&mut runtime, "pull-code-scope");
     press(&mut runtime, "pull-scope:2222222bbbb");
     forgotten(&mut runtime);
-    assert_eq!(last(&runtime, "pullRequests.diff")["commit"], "2222222bbbb");
-    heard(
-        &mut runtime,
-        "pullRequests.diff",
-        pull_code_scenes::page(None),
-    );
+    assert_eq!(last(&runtime, DIFF)["commit"], "2222222bbbb");
+    heard(&mut runtime, DIFF, pull_code_scenes::page(None));
     press(&mut runtime, "viewed:src/lamp.ts");
     let sent = last(&runtime, "pullRequests.setFilesViewed");
     assert_eq!(

@@ -1061,8 +1061,7 @@ fn pairing_again_keeps_a_definition_being_written() {
     until(&mut runtime, "the form", shows("link"));
     runtime.click("link");
     enter(&mut runtime, &second);
-    until(&mut runtime, "the server again", shows("open-workflows"));
-    runtime.click("open-workflows");
+    // The page's tab is there again.
     until(&mut runtime, "the draft", shows("definition-editor"));
     assert_eq!(draft(&runtime), written);
     drop(runtime);

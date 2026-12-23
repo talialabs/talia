@@ -88,14 +88,7 @@ fn may_orchestrate(caller: &AgentCaller) -> Result<(), AgentToolFailure> {
 /// What to tell of an error: the most specific sentence of it and its causes
 /// (`userFacingDispatchErrorMessage`), or its own.
 fn told(error: &DispatchError) -> String {
-    let mut messages = vec![error.to_string()];
-    let mut cause = std::error::Error::source(error);
-    while let Some(error) = cause {
-        messages.push(error.to_string());
-        cause = error.source();
-    }
-    let sentence = rules::dispatch_error_message(messages.iter().map(String::as_str));
-    sentence.unwrap_or(&messages[0]).to_owned()
+    rules::user_facing_error(error).unwrap_or_else(|| error.to_string())
 }
 
 /// The run an agent is working in (`latestActiveRun`).

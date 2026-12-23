@@ -20,7 +20,7 @@ impl Main {
     pub fn workflow_beside(&self) -> Option<&Reference> {
         let (run, reference) = self.workflows.beside.shown.as_ref()?;
         let picked = self.workflows.picked.as_ref();
-        (self.page() == Some(Page::Workflows) && picked.is_some_and(|(_, id)| id == run))
+        (self.shows_page(Page::Workflows) && picked.is_some_and(|(_, id)| id == run))
             .then_some(reference)
     }
 

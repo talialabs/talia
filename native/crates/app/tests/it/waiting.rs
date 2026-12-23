@@ -10,8 +10,9 @@ use talia_native_client::shell::{Section, ThreadRow};
 use talia_native_client::{Action, Event, NOT_CONNECTED, NOT_REACHED, Refusal, Store, View};
 use talia_native_testing::{Home, Server};
 
-use crate::one_list::{pair_both, serve, started};
+use crate::one_list::{pair_both, serve, serve_signed_in, started};
 use crate::server::until;
+use crate::threads::choose;
 use crate::window::{actions, main_of};
 use crate::{scene, settle};
 
@@ -154,14 +155,15 @@ fn a_waiting_settle_the_server_refuses_is_said() {
 }
 
 #[test]
-fn a_waiting_settle_outlives_the_app_and_goes_to_its_own_server() {
+fn what_waits_outlives_the_app_and_is_done_once_on_its_own_server() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
     let (first, second, own) = (Home::new(), Home::new(), Home::new());
     let (a, link_a) = serve(&tokio, &first, "one", "First thread");
-    let (b, link_b) = serve(&tokio, &second, "two", "Second thread");
+    let (b, session, link_b) = serve_signed_in(&tokio, &second, "two", "Second thread");
     let folder = own.path().join("home");
     let store = Store::in_home(&folder);
     let (id_a, id_b) = pair_both(&store, &link_a, &link_b);
+    tokio.block_on(b.create_thread(&session, "three", "Third thread"));
     let ids = [id_a.as_str(), id_b.as_str()];
     let waits = |runtime: &Runtime<App>, id: &str| {
         of_any(runtime, &ids, id, |row| row.pending) == Some(true)
@@ -169,34 +171,78 @@ fn a_waiting_settle_outlives_the_app_and_goes_to_its_own_server() {
     let settled = |runtime: &Runtime<App>, id: &str| {
         of_any(runtime, &ids, id, |row| row.settled) == Some(true)
     };
+    let snoozed = |runtime: &Runtime<App>, id: &str| {
+        of_any(runtime, &ids, id, |row| row.snooze.is_some()) == Some(true)
+    };
     let port = b.port();
     let mut runtime = started(&store);
     until(&mut runtime, "both servers' threads", |runtime| {
-        runtime.find("one/card").is_some() && runtime.find("two/card").is_some()
+        ["one/card", "two/card", "three/card"]
+            .iter()
+            .all(|card| runtime.find(card).is_some())
     });
     tokio.block_on(b.kill());
     // Pressed until the app has seen that the server is gone.
     runtime.click("two/card/row-settle");
-    until(&mut runtime, "the change to wait", |runtime| {
+    until(&mut runtime, "the settle to wait", |runtime| {
         waits(runtime, "two")
+    });
+    runtime.click("three/card/row-snooze");
+    settle(&mut runtime);
+    choose(&mut runtime, "In 1 hour");
+    until(&mut runtime, "the snooze to wait", |runtime| {
+        waits(runtime, "three")
     });
     assert!(!waits(&runtime, "one"));
     drop(runtime);
 
     let mut runtime = started(&store);
     until(&mut runtime, "what waits, after a start", |runtime| {
-        waits(runtime, "two")
+        waits(runtime, "two") && waits(runtime, "three")
     });
+    assert_eq!(set_aside(&second), Vec::<String>::new());
     let b = tokio.block_on(Server::start(&second, port));
-    until(&mut runtime, "the server's own settle", |runtime| {
-        settled(runtime, "two") && !waits(runtime, "two")
+    until(&mut runtime, "the server's own answers", |runtime| {
+        settled(runtime, "two")
+            && snoozed(runtime, "three")
+            && !waits(runtime, "two")
+            && !waits(runtime, "three")
     });
-    assert!(!settled(&runtime, "one"));
+    assert!(!settled(&runtime, "one") && !snoozed(&runtime, "one"));
     drop(runtime);
+
+    // Another start finds nothing left to send.
+    let mut runtime = started(&store);
+    until(&mut runtime, "the server's list", |runtime| {
+        settled(runtime, "two") && snoozed(runtime, "three")
+    });
+    assert!(!waits(&runtime, "two") && !waits(&runtime, "three"));
+    drop(runtime);
+    let once = ["three thread.snoozed", "two thread.settled"];
+    assert_eq!(set_aside(&second), once);
+    assert_eq!(set_aside(&first), Vec::<String>::new());
     tokio.block_on(async {
         a.kill().await;
         b.kill().await;
     });
+}
+
+/// Every settle and snooze in the server's own history, and what took one back.
+fn set_aside(home: &Home) -> Vec<String> {
+    const READ: &str = "import sqlite3, sys
+for row in sqlite3.connect(sys.argv[1]).execute(\"select stream_id || ' ' || event_type \"
+    \"from orchestration_events where event_type in ('thread.settled', 'thread.snoozed', \"
+    \"'thread.unsettled', 'thread.unsnoozed') order by 1\"):
+    print(row[0])";
+    let history = home.path().join("base/userdata/statev2.sqlite");
+    let read = std::process::Command::new("python3")
+        .args(["-I", "-c", READ])
+        .arg(history)
+        .output()
+        .expect("python3");
+    assert!(read.status.success(), "{read:?}");
+    let rows = String::from_utf8(read.stdout).expect("text");
+    rows.lines().map(str::to_owned).collect()
 }
 
 /// The row of a thread, on whichever server's screen has it.

@@ -199,6 +199,9 @@ impl Main {
 
     /// The pencil of an added model: opens its name and options, and closes them again.
     pub fn toggle_model_editor(&mut self, slug: &str) {
+        if self.providers_read_only() {
+            return;
+        }
         let Some(editor) = &self.providers.editor else {
             return;
         };

@@ -350,3 +350,10 @@ fn a_picture_that_failed_is_asked_for_again_when_its_row_is_new() {
     });
     assert_eq!(times(&runtime, "gone.png"), 2);
 }
+
+#[test]
+fn a_video_of_an_answer_is_a_player_and_no_broken_picture() {
+    let runtime = scene("answer-pictures");
+    assert!(runtime.find("media-2").is_some(), "its player");
+    assert!(!says(&runtime, "run"), "no picture stands for it");
+}

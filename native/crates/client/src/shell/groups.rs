@@ -13,6 +13,8 @@ use crate::wire::Project;
 /// The keys of this device's choices, as the web app's client settings have them.
 pub const MODE: &str = "sidebarProjectGroupingMode";
 pub const OVERRIDES: &str = "sidebarProjectGroupingOverrides";
+/// The mode switching grouping on goes back to (`t3code:last-enabled-project-grouping-mode`).
+pub const LAST_MODE: &str = "lastEnabledProjectGroupingMode";
 
 /// What a checkout joins by (`SidebarProjectGroupingMode`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
