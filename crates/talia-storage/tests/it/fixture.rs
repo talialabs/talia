@@ -179,6 +179,7 @@ impl BranchPullRequests for PullRequests {
             head_sha: Some(sha),
             pr: Some(pr),
             failed: false,
+            failure: None,
         }
     }
 

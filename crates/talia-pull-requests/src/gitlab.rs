@@ -31,6 +31,8 @@ pub(crate) enum GlabError {
     Missing,
     #[error("GitLab CLI is not authenticated. Run `glab auth login` and retry.")]
     SignedOut,
+    #[error("GitLab API rate limit exceeded.")]
+    RateLimited,
     #[error("Merge request not found.")]
     NotFound,
     #[error("GitLab CLI command failed.")]
@@ -44,6 +46,7 @@ impl GlabError {
         match self {
             Self::Missing => "GitLabCliUnavailableError",
             Self::SignedOut => "GitLabCliAuthenticationError",
+            Self::RateLimited => "GitLabCliRateLimitError",
             Self::NotFound => "GitLabMergeRequestNotFoundError",
             Self::Failed => "GitLabCliCommandError",
             Self::Unreadable => "GitLabMergeRequestListDecodeError",
@@ -58,10 +61,27 @@ impl GlabError {
         }
     }
 
+    /// `classifyNonZeroExit` with `classifyGlabFailure`.
     fn said(stderr: &str) -> Self {
         let said = stderr.to_lowercase();
-        if said.contains("glab auth login") || said.contains("invalid_grant") {
+        let any = |of: &[&str]| of.iter().any(|it| said.contains(it));
+        if any(&[
+            "glab auth login",
+            "invalid_grant",
+            "authentication failed",
+            "not logged in",
+            "no oauth token",
+            "unauthorized",
+        ]) {
             Self::SignedOut
+        } else if any(&[
+            "api rate limit",
+            "rate limit exceeded",
+            "secondary rate limit",
+            "too many requests",
+            "http 429",
+        ]) {
+            Self::RateLimited
         } else if said.contains("not found") || said.contains("(http 404)") {
             Self::NotFound
         } else {
