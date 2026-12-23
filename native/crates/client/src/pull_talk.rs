@@ -9,6 +9,7 @@ use serde_json::Value;
 
 use crate::Store;
 use crate::commits::pulls::Detail;
+use crate::device::before_replacing;
 use crate::lenient;
 use crate::pull_code::comments::Held;
 use crate::pull_review;
@@ -289,6 +290,7 @@ impl Store {
 
     fn write_pull_drafts(&self, all: &BTreeMap<String, Drafts>) -> std::io::Result<()> {
         let bytes = serde_json::to_vec(all).map_err(std::io::Error::other)?;
+        before_replacing(&self.folder().join(DRAFTS))?;
         write_private(self.folder(), DRAFTS, &bytes)
     }
 

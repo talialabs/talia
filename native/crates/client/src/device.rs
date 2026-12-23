@@ -5,6 +5,7 @@
 
 use std::fs::File;
 use std::io;
+use std::path::Path;
 use std::sync::atomic::Ordering;
 
 use serde::de::IgnoredAny;
@@ -27,27 +28,13 @@ impl Store {
     }
 
     /// Writes a file in one step, so that no reader sees half of it, and leaves the old one as
-    /// it was when that does not work. One that is there and cannot be read, as another user's,
-    /// is left alone and is an error, and a `.json` one that is not whole is set aside as
-    /// `<name>.bad`: whoever read it took it for none. To be called with [`Store::hold_choices`].
+    /// it was when that does not work. What stands there goes through [`before_replacing`]. To be
+    /// called with [`Store::hold_choices`].
     pub(crate) fn put_file(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
         let file = self.folder().join(name);
-        let half = match std::fs::read(&file) {
-            Ok(old) => {
-                name.ends_with(".json") && serde_json::from_slice::<IgnoredAny>(&old).is_err()
-            }
-            Err(error) if error.kind() == io::ErrorKind::NotFound => false,
-            Err(error) => return Err(error),
-        };
+        before_replacing(&file)?;
         let new = self.folder().join(format!("{name}.new"));
         std::fs::write(&new, bytes)
-            .and_then(|()| {
-                if half {
-                    std::fs::rename(&file, self.folder().join(format!("{name}.bad")))
-                } else {
-                    Ok(())
-                }
-            })
             .and_then(|()| std::fs::rename(&new, &file))
             .inspect_err(|_| {
                 let _ = std::fs::remove_file(&new);
@@ -66,6 +53,26 @@ impl Store {
     pub fn choices_kept(&self) -> u64 {
         self.kept_count().load(Ordering::Relaxed)
     }
+}
+
+/// To be called before a file is written anew from what was read of it: whoever read one that
+/// cannot be read, or is not whole, took it for none. One that is there and cannot be read, as
+/// another user's, is an error, so that it is left alone. A `.json` one that is not whole is
+/// copied to `<name>.bad` first.
+pub(crate) fn before_replacing(file: &Path) -> io::Result<()> {
+    let old = match std::fs::read(file) {
+        Ok(old) => old,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error),
+    };
+    if file.extension().is_some_and(|end| end == "json")
+        && serde_json::from_slice::<IgnoredAny>(&old).is_err()
+    {
+        let mut bad = file.to_path_buf().into_os_string();
+        bad.push(".bad");
+        std::fs::copy(file, bad)?;
+    }
+    Ok(())
 }
 
 #[cfg(all(test, target_os = "linux"))]
@@ -125,6 +132,22 @@ mod tests {
             changed.map(drop).expect_err("refused").kind(),
             io::ErrorKind::PermissionDenied
         );
+    }
+
+    #[test]
+    fn comments_half_written_are_set_aside_before_the_next_one() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path());
+        let half = r#"{"here":{"github.com/keeper/lamp#7":{"text":"The wick needs trimm"#;
+        std::fs::write(folder.path().join("pull-drafts.json"), half).expect("written");
+        let draft = crate::pull_talk::Draft {
+            text: "Another word".to_owned(),
+            ..Default::default()
+        };
+        let drafts = [("github.com/keeper/lamp#8".to_owned(), draft)].into();
+        store.keep_pull_drafts("here", &drafts).expect("kept");
+        let bad = std::fs::read_to_string(folder.path().join("pull-drafts.json.bad"));
+        assert_eq!(bad.expect("what stood there"), half);
     }
 
     #[test]
