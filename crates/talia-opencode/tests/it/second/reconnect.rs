@@ -326,7 +326,7 @@ async fn a_steer_that_was_read_meanwhile_is_told_so() {
         );
         let told: Vec<SteerStatus> = { seen.iter() }
             .filter_map(|event| match event {
-                AdapterEvent::SteerUpdated { status, .. } => Some(status.clone()),
+                AdapterEvent::SteerUpdated { status, .. } => Some(*status),
                 _ => None,
             })
             .collect();
@@ -383,7 +383,7 @@ async fn a_script_that_is_over_no_longer_counts() {
     second.server.world().jobs = vec![runs];
     second.lose();
     let seen = second.back().await;
-    let left = seen.into_iter().filter_map(tasks).last().unwrap();
+    let left = seen.into_iter().rev().find_map(tasks).unwrap();
     assert_eq!(left.as_array().unwrap().len(), 1);
     assert_eq!(left[0]["taskId"], "job_2");
     second.server.world().jobs.clear();
