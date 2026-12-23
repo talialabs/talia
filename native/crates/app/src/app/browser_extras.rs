@@ -54,7 +54,7 @@ pub struct Offered {
     pub tab: String,
     pub download: Download,
     pub state: Saving,
-    /// Its tab was shown when or after it was saved.
+    /// The card saying where it was saved has been drawn.
     pub seen: bool,
 }
 
@@ -90,6 +90,19 @@ pub struct Pointer {
 #[derive(Default)]
 pub struct Kept {
     pub offered: Vec<Offered>,
+}
+
+impl Kept {
+    /// Those of the screen this one takes the place of. What was still coming there never
+    /// answers here.
+    pub(super) fn take_over(&mut self, old: Kept) {
+        self.offered = old.offered;
+        for one in &mut self.offered {
+            if one.state == Saving::Saving {
+                one.state = Saving::Failed("The download broke off.".to_owned());
+            }
+        }
+    }
 }
 
 /// What is one pane's: what its tab asks, and its menus.
@@ -425,20 +438,14 @@ impl Main {
                 Ok(saved) => Saving::Saved(saved["path"].as_str().unwrap_or_default().into()),
                 Err(refusal) => Saving::Failed(refusal.text),
             };
-            main.see_browser_downloads();
         });
     }
 
-    /// What was saved for the shown tab is seen.
-    fn see_browser_downloads(&mut self) {
-        let Some((_, thread, tab)) = self.browser_watched() else {
-            return;
-        };
-        let (thread, tab) = (thread.to_owned(), tab.to_owned());
-        for one in &mut self.browser_extras.offered {
-            if one.thread == thread && one.tab == tab && matches!(one.state, Saving::Saved(_)) {
-                one.seen = true;
-            }
+    /// The card that says where this one was saved has been drawn.
+    pub fn see_browser_download(&mut self, id: &str) {
+        let offered = self.browser_extras.offered.iter_mut();
+        if let Some(one) = offered.into_iter().find(|one| one.download.id == id) {
+            one.seen = true;
         }
     }
 
@@ -493,7 +500,6 @@ impl Main {
             return;
         };
         let tab = tab.to_owned();
-        self.see_browser_downloads();
         let size = self
             .browser_tab(&tab)
             .and_then(|tab| tab.shown.viewport.size());

@@ -40,7 +40,6 @@ pub enum Page {
 
 /// Pages the web app has and this app does not show yet: whoever builds one takes its line away.
 const NOT_BUILT: &[Page] = &[
-    Page::Keybindings,
     Page::Projects,
     Page::Worktrees,
     Page::Access,
@@ -342,6 +341,7 @@ impl Main {
             // Also when only the providers changed: a thread that is begun before the server has
             // looked at them has no model until then.
             self.aim_drafts();
+            self.aim_new_task();
             self.sync_sign_in();
             // What a provider can do decides which messages have the button to edit them.
             self.refold();

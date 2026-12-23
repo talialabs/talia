@@ -5,10 +5,12 @@
 //!
 //! The addresses and headers can hold secrets; only [`send`] sends them.
 
+mod browser;
 mod environment;
 mod metrics;
 mod otlp;
 mod proto;
+mod sample;
 mod send;
 #[cfg(test)]
 mod tests;
@@ -18,12 +20,16 @@ use std::time::Duration;
 
 use serde_json::{Map, Value, json};
 use talia_app::{ClientSession, ConfigPart, Need, Registry, ServerOptions};
-use talia_kernel::{Env, SettingsReader};
+use talia_kernel::{Env, Exporting, SettingsReader, SignalExport};
+use talia_prims::Clock;
+use talia_prims::meter::{self, Instrument, Labels, Meter};
 use talia_settings::redact_url;
 use tokio_util::sync::CancellationToken;
 
-use environment::{Resolved, Saved, Signal};
-use metrics::{DURATION, Metrics, REQUESTS, Usage};
+pub use browser::BrowserRecords;
+pub use environment::check_export_environment;
+use environment::{Protocol, Resolved, Saved, Signal};
+use metrics::Metrics;
 use send::{Exporter, Snapshot, With, Wrap};
 
 /// `package.json` of the upstream server talia matches.
@@ -79,16 +85,37 @@ impl Exports {
         }
     }
 
+    /// Takes a batch of spans the web app sent of itself (`http.ts:755-812`):
+    /// passes it on to the traces collector as it came and answers with the
+    /// records the trace file gets, which may still hold secrets. Call it
+    /// within the async runtime; it reads the whole batch first, so not on a
+    /// thread that runs tasks.
+    #[must_use]
+    pub fn browser(&self, batch: &[u8]) -> BrowserRecords {
+        let data = talia_json::from_slice::<Value>(batch).unwrap_or_default();
+        let collector = match &*self.state() {
+            State::Running(exporters) => exporters[Signal::Traces as usize].clone(),
+            State::Waiting(_) | State::Unused => None,
+        };
+        if let Some(collector) = collector
+            && !data.is_null()
+        {
+            collector.forward(&data);
+        }
+        browser::records(data)
+    }
+
+    fn metrics(&self) -> std::sync::MutexGuard<'_, Metrics> {
+        self.metrics.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// Counts a call a client made: how it ended (`success`, `failure` or
     /// `interrupt`) and how long it took.
     pub fn call(&self, method: &str, outcome: &str, took: Duration) {
-        let mut metrics = self.metrics.lock().unwrap_or_else(PoisonError::into_inner);
-        let method = ("method", method.to_owned());
-        metrics.count(
-            REQUESTS,
-            vec![method.clone(), ("outcome", outcome.to_owned())],
-        );
-        metrics.time(DURATION, vec![method], took);
+        let mut metrics = self.metrics();
+        let method = ("method", method);
+        metrics.count(&meter::RPC_REQUESTS, &[method, ("outcome", outcome)]);
+        metrics.time(&meter::RPC_DURATION, &[method], took);
     }
 
     /// A record of the trace file, which is already without secrets.
@@ -123,6 +150,30 @@ impl Exports {
             State::Running(exporters) => exporters.iter().flatten().cloned().collect(),
             State::Waiting(_) | State::Unused => Vec::new(),
         }
+    }
+}
+
+/// The counting of the whole server, as [`meter::install`] takes it.
+struct Metering {
+    exports: Exports,
+    clock: Arc<dyn Clock>,
+}
+
+impl Meter for Metering {
+    fn monotonic(&self) -> Duration {
+        self.clock.monotonic()
+    }
+
+    fn count(&self, instrument: &'static Instrument, labels: Labels<'_>) {
+        self.exports.metrics().count(instrument, labels);
+    }
+
+    fn time(&self, instrument: &'static Instrument, labels: Labels<'_>, took: Duration) {
+        self.exports.metrics().time(instrument, labels, took);
+    }
+
+    fn set(&self, instrument: &'static Instrument, labels: Labels<'_>, value: f64) {
+        self.exports.metrics().set(instrument, labels, value);
     }
 }
 
@@ -161,6 +212,12 @@ impl Plan {
         );
         all.insert("localTracingEnabled".to_owned(), json!(true));
         let resolved = self.resolved();
+        // With a collector, which gets all of them, the app samples none away.
+        let collected = resolved.endpoints[Signal::Traces as usize].is_some();
+        all.insert(
+            "browserTraceUpload".to_owned(),
+            json!({"gzip": true, "sampleRoutineSpans": !collected}),
+        );
         for signal in Signal::ALL {
             let title = match signal {
                 Signal::Traces => "otlpTraces",
@@ -179,6 +236,21 @@ impl Plan {
         }
         all.insert("relayTracingAllowed".to_owned(), json!(false));
         Value::Object(all)
+    }
+
+    fn metering(&self, exports: &Exports) -> Metering {
+        Metering {
+            exports: exports.clone(),
+            clock: Arc::clone(&self.env.get().clock),
+        }
+    }
+
+    /// Counts from here on, if the metrics have somewhere to go: nothing is
+    /// counted for nobody. The settings must have been read.
+    fn count(&self, exports: &Exports) {
+        if self.resolved().endpoints[Signal::Metrics as usize].is_some() {
+            meter::install(Arc::new(self.metering(exports)));
+        }
     }
 
     /// Starts a sender for each signal that has an address.
@@ -240,6 +312,11 @@ impl Plan {
         for exporter in exporters.iter().flatten() {
             tokio::spawn(Arc::clone(exporter).run(stop.clone()));
         }
+        if exporters[Signal::Metrics as usize].is_some() {
+            let metering = self.metering(exports);
+            let stop = stop.clone();
+            tokio::spawn(async move { sample::run(&metering, stop).await });
+        }
         let mut state = exports.state();
         if let State::Waiting(early) = std::mem::take(&mut *state) {
             let [traces, _, logs] = &exporters;
@@ -260,10 +337,26 @@ fn snapshots(metrics: Arc<Mutex<Metrics>>, env: Env) -> Snapshot {
     let nanos = |millis: i64| (i128::from(millis) * 1_000_000).to_string();
     let start = nanos(env.clock.now_millis());
     Box::new(move || {
-        let mut metrics = metrics.lock().unwrap_or_else(PoisonError::into_inner);
+        let metrics = metrics.lock().unwrap_or_else(PoisonError::into_inner);
         let now = nanos(env.clock.now_millis());
-        metrics.snapshot(&start, &now, env.clock.monotonic(), Usage::of_self())
+        metrics.snapshot(&start, &now)
     })
+}
+
+impl Exporting for Plan {
+    fn signal(&self, signal: &str) -> SignalExport {
+        let resolved = self.resolved();
+        let endpoint = Signal::ALL
+            .into_iter()
+            .find(|one| one.name() == signal)
+            .and_then(|one| resolved.endpoints[one as usize].as_ref());
+        let protocol = endpoint.map_or(resolved.protocol, |endpoint| endpoint.protocol);
+        SignalExport {
+            url: endpoint.map(|endpoint| endpoint.url.clone()),
+            headers: endpoint.map_or_else(Vec::new, |endpoint| endpoint.headers.clone()),
+            protobuf: protocol == Protocol::Protobuf,
+        }
+    }
 }
 
 struct Config(Arc<Plan>);
@@ -287,9 +380,17 @@ pub(crate) fn register(app: &mut Registry, machine: Arc<crate::Machine>) {
         env: app.needs::<Env>(),
         resolved: OnceLock::new(),
     });
+    app.provides::<dyn Exporting>(Arc::clone(&plan) as Arc<dyn Exporting>);
     app.slot::<talia_app::ConfigParts>()
         .0
         .push(Arc::new(Config(Arc::clone(&plan))));
+    // Before the recovery, whose work is what an operator looks for after a
+    // crash; upstream counts from its first moment.
+    let (counting, counted) = (Arc::clone(&plan), exports.clone());
+    app.on_start(talia_app::Phase::Configure, move |_| {
+        counting.count(&counted);
+        async { Ok(()) }
+    });
     let started = exports.clone();
     app.on_start(talia_app::Phase::Background, move |stop| {
         plan.start(&started, &stop);

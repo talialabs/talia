@@ -52,13 +52,10 @@ pub(crate) fn refusal(version: Option<&str>) -> Option<String> {
     })
 }
 
-/// Why no thread and no text runs on an OpenCode 2.
-pub(crate) fn unusable_second(version: &str) -> Option<String> {
-    is_second_generation(version)
-        .then(|| "OpenCode 2 is not supported by this server yet. Use OpenCode 1.x.".to_owned())
-}
-
-/// Why nothing is asked of a server of this version.
+/// Why nothing is asked of a server of this version in the first protocol. An
+/// OpenCode 2 gets here only when it came after the last check.
 pub(crate) fn unusable(version: &str) -> Option<String> {
-    unusable_second(version).or_else(|| refusal(Some(version)))
+    is_second_generation(version)
+        .then(|| "OpenCode is version 2 now. Refresh the provider, then try again.".to_owned())
+        .or_else(|| refusal(Some(version)))
 }

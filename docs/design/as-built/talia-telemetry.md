@@ -50,6 +50,11 @@ address it was saved for, and no redirect is followed.
   subscribes. Elsewhere it reads through `sysinfo`, as upstream's sidecar does.
 - It keeps an hour of readings, at most 3600 of them or 20000 process entries.
 - Names, never command lines.
+- A process without a reading in the last half minute shows its average since the
+  monitor last saw it, which is at latest when the server started. A process
+  never seen before shows 0 %. Both are what `sysinfo` in upstream's sidecar says.
+- A retry empties the history. Upstream accepts a retry only when its sidecar is
+  gone, and the next one starts with none (`NativeTelemetryClient.ts`).
 
 ## Missing, and where it differs
 
@@ -59,11 +64,6 @@ address it was saved for, and no redirect is followed.
   desktop app's. Also no desktop processes, and no attribution to a provider or a terminal: every process below
   the server is a `server-child`. Upstream's collector does not produce
   `provider-root` or `terminal-root` either.
-- A process seen for the first time, or again after half a minute, shows 0 % of
-  the processor for one reading; upstream shows its collector's own average.
-- A retry empties the history, as a restart of upstream's sidecar does.
-- A permission-mode question about a removed managed worktree is not moved to the
-  project's folder first.
 - A text generator's key that names a secret provider is read through
   `SecretReader` when the API is asked, and only then.
 - talia exports no telemetry, so `checkOtlpEndpoint` only tries the address.

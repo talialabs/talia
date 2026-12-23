@@ -551,5 +551,241 @@
     "schedule"
    ]
   }
+ },
+ "lists": {
+  "layout": [
+   {
+    "command": "layout.splitRight",
+    "title": "New pane to the right",
+    "terms": [
+     "split"
+    ]
+   },
+   {
+    "command": "layout.splitDown",
+    "title": "New pane below",
+    "terms": [
+     "split"
+    ]
+   },
+   {
+    "command": "layout.fill",
+    "title": "Fill the window",
+    "terms": [
+     "maximize"
+    ]
+   },
+   {
+    "command": "layout.focusLeft",
+    "title": "Focus pane on the left",
+    "terms": []
+   },
+   {
+    "command": "layout.focusRight",
+    "title": "Focus pane on the right",
+    "terms": []
+   },
+   {
+    "command": "layout.focusUp",
+    "title": "Focus pane above",
+    "terms": []
+   },
+   {
+    "command": "layout.focusDown",
+    "title": "Focus pane below",
+    "terms": []
+   },
+   {
+    "command": "layout.moveLeft",
+    "title": "Move pane left",
+    "terms": [
+     "swap"
+    ]
+   },
+   {
+    "command": "layout.moveRight",
+    "title": "Move pane right",
+    "terms": [
+     "swap"
+    ]
+   },
+   {
+    "command": "layout.moveUp",
+    "title": "Move pane up",
+    "terms": [
+     "swap"
+    ]
+   },
+   {
+    "command": "layout.moveDown",
+    "title": "Move pane down",
+    "terms": [
+     "swap"
+    ]
+   },
+   {
+    "command": "layout.focusFirstColumn",
+    "title": "Focus first column",
+    "terms": []
+   },
+   {
+    "command": "layout.focusLastColumn",
+    "title": "Focus last column",
+    "terms": []
+   },
+   {
+    "command": "layout.cycleColumnWidth",
+    "title": "Column width ⅓ ½ ⅔",
+    "terms": [
+     "resize"
+    ]
+   },
+   {
+    "command": "layout.centerColumn",
+    "title": "Center column",
+    "terms": []
+   },
+   {
+    "command": "layout.pullLeft",
+    "title": "Pull pane into the left column",
+    "terms": []
+   },
+   {
+    "command": "layout.pullRight",
+    "title": "Push pane out to its own column",
+    "terms": []
+   },
+   {
+    "command": "layout.overview",
+    "title": "Workspaces overview",
+    "terms": [
+     "overview",
+     "workspaces",
+     "zoom out"
+    ]
+   },
+   {
+    "command": "layout.focusWorkspaceDown",
+    "title": "Focus workspace below",
+    "terms": [
+     "workspace"
+    ]
+   },
+   {
+    "command": "layout.focusWorkspaceUp",
+    "title": "Focus workspace above",
+    "terms": [
+     "workspace"
+    ]
+   },
+   {
+    "command": "layout.moveToWorkspaceDown",
+    "title": "Move pane to the workspace below",
+    "terms": [
+     "workspace"
+    ]
+   },
+   {
+    "command": "layout.moveToWorkspaceUp",
+    "title": "Move pane to the workspace above",
+    "terms": [
+     "workspace"
+    ]
+   },
+   {
+    "command": "layout.moveWorkspaceDown",
+    "title": "Move workspace down",
+    "terms": [
+     "workspace",
+     "reorder"
+    ]
+   },
+   {
+    "command": "layout.moveWorkspaceUp",
+    "title": "Move workspace up",
+    "terms": [
+     "workspace",
+     "reorder"
+    ]
+   }
+  ],
+  "beside": [
+   {
+    "kind": "browser",
+    "title": "Browser",
+    "letter": "b"
+   },
+   {
+    "kind": "terminal",
+    "title": "Terminal",
+    "letter": "t"
+   },
+   {
+    "kind": "files",
+    "title": "Files",
+    "letter": "f"
+   },
+   {
+    "kind": "diff",
+    "title": "Diff",
+    "letter": "d"
+   },
+   {
+    "kind": "pull-request",
+    "title": "Pull request",
+    "letter": "p"
+   },
+   {
+    "kind": "pull-requests",
+    "title": "Linked items",
+    "letter": "l"
+   },
+   {
+    "kind": "side-chat",
+    "title": "Side chat",
+    "letter": "s"
+   },
+   {
+    "kind": "device",
+    "title": "Device",
+    "letter": "m"
+   },
+   {
+    "kind": "subagents",
+    "title": "Subagents",
+    "letter": "a"
+   },
+   {
+    "kind": "new-thread",
+    "title": "New thread",
+    "letter": "n"
+   }
+  ],
+  "open-besideList": {
+   "title": "Open beside…",
+   "terms": [
+    "open beside",
+    "side pane",
+    "diff",
+    "files",
+    "browser",
+    "pull request",
+    "linked pull requests",
+    "device",
+    "terminal"
+   ]
+  },
+  "layoutList": {
+   "title": "Layout…",
+   "terms": [
+    "layout",
+    "panes",
+    "columns",
+    "split",
+    "focus pane",
+    "move pane",
+    "workspaces"
+   ]
+  }
  }
 }
