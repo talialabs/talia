@@ -17,6 +17,8 @@ pub struct RunView {
     pub thread: String,
     pub name: String,
     pub detail: Arc<Detail>,
+    /// The [`Script::tag`], once the server has taken the command.
+    pub typed: Option<u64>,
 }
 
 /// What it takes to run one.
@@ -32,6 +34,8 @@ pub struct Script {
     pub worktree: bool,
     /// The server ends it when the thread settles.
     pub stop_on_settle: bool,
+    /// Who asked for this run can know it again by this.
+    pub tag: u64,
 }
 
 pub(super) struct Run {
@@ -77,6 +81,7 @@ impl Run {
             thread: script.thread.clone(),
             name: script.name.clone(),
             detail: Arc::new(Detail::loading()),
+            typed: None,
         };
         Self {
             script,
@@ -113,6 +118,10 @@ impl Run {
             "threadId": self.script.thread, "terminalId": self.terminal,
             "data": format!(" {command}\r"),
         })
+    }
+
+    pub(super) fn typed(&mut self) {
+        self.view.typed = Some(self.script.tag);
     }
 
     pub(super) fn close(&self) -> Value {
@@ -173,6 +182,7 @@ mod tests {
                 root: "/repo".to_owned(),
                 worktree: true,
                 stop_on_settle: true,
+                tag: 1,
             },
             "terminal:1".to_owned(),
         )

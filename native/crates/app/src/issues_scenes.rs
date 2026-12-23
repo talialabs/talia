@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use crate::app::issues::IssueViews;
+use crate::app::issues::{IssueViews, Wording};
 use rune::TextEdit;
 use serde_json::{Value, json};
 use talia_native_client::issues::{Link, Order, Part, Status};
@@ -101,9 +101,9 @@ pub fn detail() -> Value {
     let more = json!({
         "writable": true,
         "capabilities": {"comment": true, "search": true, "labels": true, "assignees": true,
-            "reactions": true},
+            "reactions": true, "edit": true},
         "viewerPermissions": {"setState": true, "comment": true, "labels": true,
-            "assignees": true},
+            "assignees": true, "edit": true},
         "states": [{"category": "open", "name": "Reopen"},
             {"category": "done", "name": "Close as completed", "closeReason": "completed"},
             {"category": "dropped", "name": "Close as not planned", "closeReason": "not_planned"}],
@@ -194,6 +194,17 @@ pub fn react(app: &mut App, dark: bool) {
     if let Some(main) = app.main_mut() {
         main.toggle_issue_reactions("react-add:c1");
     }
+}
+
+/// One issue while its title and text are being rewritten.
+pub fn rewrite(app: &mut App, dark: bool) {
+    open(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let Some(id) = main.issues.selected().map(str::to_owned) else {
+        return;
+    };
+    main.edit_issue_text(&id, Wording::Title);
+    main.edit_issue_text(&id, Wording::Body);
 }
 
 /// The picker of one issue's labels.
