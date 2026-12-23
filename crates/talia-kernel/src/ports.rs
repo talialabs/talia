@@ -2304,6 +2304,13 @@ pub trait BackgroundWork: Send + Sync {
     /// `shouldRunScopeWork` for the `vcs-status` of this folder, named as the
     /// client that reports it did.
     fn status_work(&self, cwd: &str) -> bool;
+
+    /// `shouldRunScopeWork` for `provider-status`: whether a client asks for
+    /// the periodic work on all providers, or on `instance` alone.
+    fn provider_work(&self, instance: Option<&str>) -> bool {
+        let _ = instance;
+        true
+    }
 }
 
 /// Whether a program still runs in one of a thread's terminals
@@ -2839,7 +2846,8 @@ pub enum SignalDelivery {
     Delivered,
     /// Nothing waits for it yet; it is kept.
     Buffered,
-    /// A retry of one that already ended its wait, or an answer to a question that has closed.
+    /// A retry of one that already ended its wait. (A new signal to a question that has closed
+    /// is kept: only a person's answer is bound to one asking.)
     AlreadyDelivered,
 }
 

@@ -44,7 +44,66 @@ pub(crate) fn watched(registered: &Registered) -> Vec<(String, &Definition, &Tri
     watched
 }
 
+/// The id `daily` gives now for one it gave when ids followed the spelling
+/// (`daily:9:00:all`, `daily:09:00:3,1,1`; `currentScheduleId`). Any other id is
+/// returned as it is.
+fn current_schedule_id(id: &str) -> String {
+    let current = || {
+        let (time, days) = id.strip_prefix("daily:")?.rsplit_once(':')?;
+        let (hour, minute) = time.trim().split_once(':')?;
+        let number = |text: &str, digits: std::ops::RangeInclusive<usize>| {
+            let written = digits.contains(&text.len()) && text.bytes().all(|b| b.is_ascii_digit());
+            written.then(|| text.parse::<u8>().ok()).flatten()
+        };
+        let hour = number(hour, 1..=2).filter(|hour| *hour < 24)?;
+        let minute = number(minute, 2..=2).filter(|minute| *minute < 60)?;
+        let mut on = std::collections::BTreeSet::new();
+        if days != "all" && !days.is_empty() {
+            for day in days.split(',') {
+                on.insert(number(day, 1..=1).filter(|day| *day < 7)?);
+            }
+        }
+        let days = if on.is_empty() || on.len() == 7 {
+            "all".to_owned()
+        } else {
+            let on: Vec<String> = on.iter().map(u8::to_string).collect();
+            on.join(",")
+        };
+        Some(format!("daily:{hour:02}:{minute:02}:{days}"))
+    };
+    current().unwrap_or_else(|| id.to_owned())
+}
+
+/// The id each watched trigger's state is kept under (`stateId`): a daily
+/// schedule saved under an id that followed its spelling keeps that one, for its
+/// next time and the keys of its runs, so a time it has started is not started
+/// again.
+fn under_saved_ids(watched: &mut [(String, &Definition, &Trigger)], saved: &[String]) {
+    for (id, definition, trigger) in watched {
+        if trigger.kind != "schedule" || saved.contains(id) {
+            continue;
+        }
+        let prefix = format!("{}/", definition.name);
+        let same = |held: &&String| {
+            let held = held.strip_prefix(&prefix);
+            held.is_some_and(|held| Some(current_schedule_id(held)) == trigger.id)
+        };
+        if let Some(earlier) = saved.iter().filter(same).min() {
+            id.clone_from(earlier);
+        }
+    }
+}
+
 impl Engine {
+    async fn saved_ids(&self) -> Result<Vec<String>> {
+        self.store
+            .read(|conn| -> Result<_> {
+                let held: Vec<One> = conn.all("SELECT trigger_id FROM workflow_triggers", [])?;
+                Ok(held.into_iter().map(|One(id)| id).collect())
+            })
+            .await
+    }
+
     pub(crate) async fn next_of(&self, id: &str) -> Result<Option<String>> {
         let id = id.to_owned();
         self.store
@@ -80,10 +139,9 @@ impl Engine {
         if !registered.loaded {
             return Ok(());
         }
-        let kept: Vec<String> = watched(&registered)
-            .into_iter()
-            .map(|(id, ..)| id)
-            .collect();
+        let mut kept = watched(&registered);
+        under_saved_ids(&mut kept, &self.saved_ids().await?);
+        let kept: Vec<String> = kept.into_iter().map(|(id, ..)| id).collect();
         self.store
             .write(move |tx| -> Result<_> {
                 let held: Vec<One> = tx.all("SELECT trigger_id FROM workflow_triggers", [])?;
@@ -102,7 +160,9 @@ impl Engine {
     pub(crate) async fn fire_schedules(self: &Arc<Self>) -> Result<()> {
         let now = self.now();
         let registered = self.registered();
-        for (id, definition, trigger) in watched(&registered) {
+        let mut schedules = watched(&registered);
+        under_saved_ids(&mut schedules, &self.saved_ids().await?);
+        for (id, definition, trigger) in schedules {
             if trigger.kind != "schedule" {
                 continue;
             }
@@ -151,5 +211,26 @@ impl Engine {
 impl Trigger {
     fn schedule(&self) -> Option<ScheduledTaskSchedule> {
         serde_json::from_value(self.schedule.clone()?).ok()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::current_schedule_id;
+
+    #[test]
+    fn reads_an_id_that_followed_its_spelling() {
+        for (held, now) in [
+            ("daily:9:00:all", "daily:09:00:all"),
+            ("daily:09:00:3,1,1", "daily:09:00:1,3"),
+            ("daily: 9:05 :", "daily:09:05:all"),
+            ("daily:23:59:0,1,2,3,4,5,6", "daily:23:59:all"),
+            ("daily:24:00:all", "daily:24:00:all"),
+            ("daily:9:00:7", "daily:9:00:7"),
+            ("daily:9:0:all", "daily:9:0:all"),
+            ("every:60000", "every:60000"),
+        ] {
+            assert_eq!(current_schedule_id(held), now, "{held}");
+        }
     }
 }

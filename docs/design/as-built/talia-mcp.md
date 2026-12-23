@@ -55,6 +55,14 @@ The server's own MCP server, `t3-code`: every session of an agent gets it.
 
 The text agents get about these tools is upstream's (`talia-claude`'s `data/mcp-instructions.json`). While tools are missing, `McpSession::missing_tools` names them and `talia-claude` leaves out every line that names one of them, and a heading with nothing left under it. A line that names a built and a missing tool goes too. With every tool offered the text is untouched.
 
+## What an answer is kept for
+
+An agent that reports only a summary of an MCP result (`agy`) would lose what the
+client shows of these tools: a page of `html_render`, an image, an id. `kept.rs` keeps
+every answer to a thread's agent, at the one place where a tool's answer leaves, and
+`talia-acp` takes it back for the call it shows (`McpSessions`, `talia-provider`
+`tool_results.rs`, upstream's `McpProviderSessions`). A new tool needs nothing for it.
+
 ## Home Screen widgets
 
 `t3_widget_set`, `t3_widget_list` and `t3_widget_delete` (`tools/widgets.rs`) over `talia-widgets`, registered by `WidgetToolsFeature` only when `T3CODE_FEATURE_FLAGS` turns `home_widgets` on, as upstream's server does. Their definitions are a file of their own (`data/widget-tools.json`) and their arguments are decoded by upstream's schema (`talia-schema`), because the advertised one merges the elements' union. `tests/upstream/TaliaMcpWidgets.test.ts` records upstream's answers with the flag on; `tests/it/widgets.rs` makes the same calls. `talia-prims::feature_flags` reads the list as upstream does, one bad switch turning every flag off (also the GitHub App's client id in `talia-pull-requests`); the warning is logged once, by `WidgetToolsFeature`. Claude's and Codex's orchestration texts carry upstream's line on `t3_widget_set`, which `offered` leaves out while the tool is missing.
@@ -63,7 +71,7 @@ The text agents get about these tools is upstream's (`talia-claude`'s `data/mcp-
 
 `page/` is upstream's `HtmlRender.ts` and `htmlRender.ts`: the refusal of viewport height units, the script and `<meta>` tags put into the page, local images made into `data:` URIs, and which files may be read (`path` only for a full-access thread; never the server's `secrets/` or database). The page is stored as `attachments/<thread>-<uuid>-html.html`; `talia-web` already serves such ids sandboxed, and `talia-timeline` and `talia-shell` already read the `htmlRender` reference in the result. `data/html_bootstrap.html` and `data/entities.json` are upstream's (`data/LICENSE.upstream`).
 
-The browser is a port, `talia_kernel::PageRenderer`, which talia-preview brings (its notes, "Drawing an agent's page"). `html_render` also keeps what it was given (`McpSessions::record_page`), for an adapter whose agent leaves the result out of what it reports. `page/theme.rs` makes the theme that goes behind the page's address: upstream's T3 colours with the measuring fonts (`data/render_themes.json`), with the colours of whoever looks at the thread (`subscribeHtmlPreviewTheme`) over them when their mode is the one drawn (`tests/upstream/themes.record.mjs`, compared by `page::theme::tests`).
+The browser is a port, `talia_kernel::PageRenderer`, which talia-preview brings (its notes, "Drawing an agent's page"). `page/theme.rs` makes the theme that goes behind the page's address: upstream's T3 colours with the measuring fonts (`data/render_themes.json`), with the colours of whoever looks at the thread (`subscribeHtmlPreviewTheme`) over them when their mode is the one drawn (`tests/upstream/themes.record.mjs`, compared by `page::theme::tests`).
 
 ## Secrets
 
@@ -239,7 +247,7 @@ talia-server's `first_turn/agent_tools.rs`.
 
 ## Missing
 
-- The OpenCode adapter does not ask for a page its agent left out of a result (`take_page`); the ACP adapters do.
+- The OpenCode adapter does not ask for a page its agent left out of a result (`take_html_render`); the ACP adapters do.
 - A local image of a page is checked and then opened by name (`page/files.rs`), much as upstream does: one swapped for a pipe in between holds a thread for good. It takes a full-access thread.
 - The rest of preview; the rest of devices (interaction, recording).
 - The methods for events and skills.

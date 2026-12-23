@@ -2603,6 +2603,7 @@ dependencies = [
  "talia-model",
  "talia-prims",
  "talia-provider",
+ "talia-timeline",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -3588,6 +3589,7 @@ dependencies = [
  "anyhow",
  "async-trait",
  "axum",
+ "flate2",
  "futures-util",
  "http-body-util",
  "hyper",
@@ -4014,6 +4016,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "talia-contracts",
+ "talia-json",
  "talia-model",
  "talia-prims",
  "thiserror 2.0.21",
@@ -4426,6 +4429,7 @@ dependencies = [
 name = "talia-service"
 version = "0.0.0"
 dependencies = [
+ "rustix",
  "serde",
  "talia-json",
  "talia-prims",

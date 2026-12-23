@@ -3,20 +3,11 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 use std::time::Duration;
 
-use talia_prims::timeout;
-use tokio::process::Command;
-
+use crate::manager::{SHORT, STOP, State, Unreachable, last_sentences, run, usual_unit};
 use crate::unit::UNIT;
 use crate::{Around, Refused};
-
-/// For what only asks or tells.
-const SHORT: Duration = Duration::from_secs(20);
-/// Longer than the unit gives the server to stop, so that systemd's answer
-/// comes first.
-const STOP: Duration = Duration::from_secs(120);
 
 /// A user manager that loads its units again tells systemd-oomd that nobody
 /// watches the user's memory any more, and with that switches off the
@@ -37,54 +28,6 @@ case $duration in "" | infinity | "[not set]") ;; *) set -- "$@" "ManagedOOMMemo
 exec systemctl --user set-property --runtime -- -.slice "$@"
 "#;
 
-pub struct Ran {
-    pub ok: bool,
-    pub said: String,
-    pub complained: String,
-}
-
-/// None when there is no such program.
-pub async fn run(
-    around: &Around,
-    program: &str,
-    arguments: &[&str],
-    limit: Duration,
-) -> Result<Option<Ran>, Refused> {
-    let mut command = Command::new(program);
-    command
-        .args(arguments)
-        .env("LC_ALL", "C")
-        .stdin(Stdio::null())
-        .kill_on_drop(true);
-    if let Some(path) = &around.path {
-        command.env("PATH", path);
-    }
-    // A shell that did not come from a login has it unset, and `systemctl
-    // --user` finds the manager by it. The folder comes with the manager.
-    let usual = || Some(PathBuf::from(format!("/run/user/{}", around.uid)));
-    let folder = around.runtime_dir.clone();
-    if let Some(folder) = folder.or_else(|| usual().filter(|folder| folder.is_dir())) {
-        command.env("XDG_RUNTIME_DIR", folder);
-    }
-    let what = || format!("{program} {}", arguments.join(" "));
-    let Some(output) = timeout(&*around.clock, limit, command.output()).await else {
-        return Err(Refused(format!(
-            "`{}` did not answer in {} seconds.",
-            what(),
-            limit.as_secs()
-        )));
-    };
-    match output {
-        Ok(output) => Ok(Some(Ran {
-            ok: output.status.success(),
-            said: String::from_utf8_lossy(&output.stdout).into_owned(),
-            complained: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
-        })),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(Refused(format!("Could not run `{}`: {error}", what()))),
-    }
-}
-
 /// `KEY=value` lines.
 fn properties(text: &str) -> HashMap<String, String> {
     text.lines()
@@ -94,38 +37,9 @@ fn properties(text: &str) -> HashMap<String, String> {
 }
 
 /// The user's service manager, which answered.
-pub struct Manager<'a> {
+pub struct Systemd<'a> {
     around: &'a Around,
     unit: PathBuf,
-}
-
-/// What the manager says of the unit.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct State {
-    /// `active`, `activating`, `deactivating`, `failed`, `inactive`.
-    pub active: String,
-    /// More exactly: `auto-restart` between an end and the next try.
-    pub sub: String,
-    /// The process of the server, while there is one.
-    pub pid: Option<u32>,
-    /// Why it ended: `exit-code`, `signal`, `oom-kill`, `start-limit-hit`, …
-    pub result: String,
-    pub exit_status: String,
-    /// When the process was started, in the machine's own time.
-    pub since: String,
-    /// The same in milliseconds since 1970, if it was ever started.
-    pub since_millis: Option<i64>,
-    /// How often it was started again by itself.
-    pub restarts: u32,
-    /// Whether it starts with the machine.
-    pub enabled: bool,
-}
-
-impl State {
-    /// Whether the manager has work with it: it runs, or starts, or stops.
-    pub fn is_up(&self) -> bool {
-        !matches!(self.active.as_str(), "" | "inactive" | "failed")
-    }
 }
 
 /// The folder the manager reads the user's own units from: the shell's
@@ -172,23 +86,9 @@ fn paths(list: &str) -> Option<Vec<String>> {
     }
 }
 
-/// Where the units of the user are when the manager does not say.
-pub fn usual_unit(around: &Around) -> PathBuf {
-    let config = around.config_home.clone();
-    let config = config.unwrap_or_else(|| around.home.join(".config"));
-    config.join("systemd/user").join(UNIT)
-}
-
-/// The user's manager cannot be asked.
-pub struct Unreachable {
-    pub why: Refused,
-    /// False on a machine without systemd.
-    pub has_systemd: bool,
-}
-
-impl<'a> Manager<'a> {
+impl<'a> Systemd<'a> {
     pub async fn reach(around: &'a Around) -> Result<Self, Unreachable> {
-        let because = |why, has_systemd| Unreachable { why, has_systemd };
+        let because = |why, has_manager| Unreachable { why, has_manager };
         let ask = ["--user", "show", "--property=UnitPath"];
         let ran = run(around, "systemctl", &ask, SHORT).await;
         let Some(ran) = ran.map_err(|why| because(why, true))? else {
@@ -329,6 +229,11 @@ impl<'a> Manager<'a> {
         let mut ask = vec![
             "--user",
             &own,
+            // One that ended before the journal looked at it has no unit there,
+            // only the name of its program. This is seen on a busy machine.
+            "+",
+            "SYSLOG_IDENTIFIER=talia",
+            "_TRANSPORT=stdout",
             "--lines=200",
             "--no-pager",
             "--quiet",
@@ -340,29 +245,6 @@ impl<'a> Manager<'a> {
         let said = ran.ok().flatten().filter(|ran| ran.ok).map(|ran| ran.said);
         last_sentences(&said.unwrap_or_default())
     }
-}
-
-/// The last lines, without the list of options that follows a wrong one.
-fn last_sentences(said: &str) -> Vec<String> {
-    let mut lines: Vec<&str> = said
-        .lines()
-        .filter(|line| !line.trim().is_empty())
-        .collect();
-    if let Some(usage) = lines.iter().rposition(|line| line.starts_with("Usage: ")) {
-        lines.truncate(usage);
-        // Each try says the same.
-        return lines
-            .last()
-            .map(|line| (*line).to_owned())
-            .into_iter()
-            .collect();
-    }
-    let last = lines.len().saturating_sub(3);
-    lines
-        .split_off(last)
-        .into_iter()
-        .map(str::to_owned)
-        .collect()
 }
 
 /// Whether the process with this `/proc/<pid>/cgroup` is part of the service,
@@ -396,14 +278,6 @@ mod tests {
                     /tmp/run/systemd/user.control /tmp/run/systemd/user";
         assert_eq!(units_of(said, Some(Path::new("/tmp/run"))), None);
         assert_eq!(units_of("\"/not closed", None), None);
-    }
-
-    #[test]
-    fn a_wrong_option_is_not_buried_under_the_list() {
-        let said = "no port\n\nUsage: talia\n  --port\nno port\n\nUsage: talia\n  --port\n";
-        assert_eq!(last_sentences(said), ["no port"]);
-        assert_eq!(last_sentences("a\nb\nc\nd\n"), ["b", "c", "d"]);
-        assert!(last_sentences("").is_empty());
     }
 
     #[test]
