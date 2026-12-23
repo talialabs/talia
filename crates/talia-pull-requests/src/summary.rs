@@ -20,6 +20,7 @@ use crate::answers::About;
 use crate::github::{CredentialError, GitHub, GitHubError};
 use crate::kept::Kept;
 use crate::list::lock;
+use crate::readings::Readings;
 use crate::remote;
 use crate::repository::{self, Locator};
 
@@ -168,6 +169,7 @@ pub struct Summaries {
     checkouts: Mutex<HashMap<String, Checkout>>,
     /// What outlives a restart.
     kept: Option<Arc<Kept>>,
+    readings: Arc<Readings>,
 }
 
 type Checkout = Arc<OnceCell<Option<Locator>>>;
@@ -187,6 +189,7 @@ impl Summaries {
             held: Mutex::default(),
             checkouts: Mutex::default(),
             kept: None,
+            readings: Arc::default(),
         }
     }
 
@@ -194,6 +197,13 @@ impl Summaries {
     #[must_use]
     pub fn with_kept(mut self, kept: Arc<Kept>) -> Self {
         self.kept = Some(kept);
+        self
+    }
+
+    /// Notes what is read where the diffs look.
+    #[must_use]
+    pub fn with_readings(mut self, readings: Arc<Readings>) -> Self {
+        self.readings = readings;
         self
     }
 
@@ -263,6 +273,13 @@ impl Summaries {
                 (read, self.clock.now_millis())
             }
         };
+        let about = About::new(
+            reference.project_id.as_str(),
+            &repository.host,
+            &repository.name_with_owner(),
+            reference.number,
+        );
+        self.readings.note(about, &read);
         if supersedes(previous.as_ref(), &read) {
             *held = Some(Held {
                 value: read.clone(),

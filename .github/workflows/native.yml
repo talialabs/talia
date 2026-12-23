@@ -46,7 +46,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [0, 1, 2]
+        # `main` gets what the complete runs tested before; part 0 checks it once more and saves the cache.
+        part: ${{ fromJSON(github.event_name == 'push' && '[0]' || '[0, 1, 2]') }}
     steps:
       - uses: actions/checkout@v4
       - run: rustup show

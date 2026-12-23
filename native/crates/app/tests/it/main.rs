@@ -60,6 +60,7 @@ mod keys;
 mod link;
 mod links;
 mod live_html;
+mod local_env;
 mod machines;
 mod many;
 mod math;

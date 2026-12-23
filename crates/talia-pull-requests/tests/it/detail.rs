@@ -44,7 +44,7 @@ async fn a_pull_request_is_read_as_upstream_reads_it() -> anyhow::Result<()> {
 
 /// What the recorded case `name` answers, request by request, with an `etag`
 /// on the REST reads that answers 304 when asked with it.
-fn replaying(name: &str) -> anyhow::Result<impl FnMut(&Seen) -> Option<Answer> + use<>> {
+pub(crate) fn replaying(name: &str) -> anyhow::Result<impl FnMut(&Seen) -> Option<Answer> + use<>> {
     let recorded: Vec<Value> =
         serde_json::from_str(include_str!("../upstream/expected/detail.json"))?;
     let case = recorded.into_iter().find(|case| case["name"] == name);
