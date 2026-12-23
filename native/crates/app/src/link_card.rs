@@ -5,6 +5,7 @@
 use rune::{El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::{ButtonVariant, Select, SelectOption, TextInput};
 use talia_native_client::link_request::{ACCESS, ACCESS_LIMIT, Asked, State, destination};
+use talia_native_client::store::Machine;
 use talia_native_client::thread::Item;
 
 use crate::app::link::{Card, Dialog};
@@ -21,6 +22,7 @@ pub fn view(item: &Item, asked: &Asked, shown: &Shown) -> El {
             asked,
             card,
             shown.link_cards.allowed(),
+            shown.machines,
             shown.look,
         ),
         _ => line(asked, shown.look),
@@ -48,15 +50,39 @@ fn line(asked: &Asked, look: &Look) -> El {
         )
 }
 
-fn title(asked: &Asked) -> String {
-    match &asked.url {
-        Some(_) => format!("Link {} to this environment", asked.target()),
-        None => "Link a machine to this environment".to_owned(),
+/// What this app calls the environment the agent named, when it knows it.
+fn named<'a>(asked: &Asked, machines: &'a [Machine]) -> Option<&'a str> {
+    let id = asked.machine.as_deref()?;
+    let known = machines.iter().find(|one| one.environment_id == id);
+    known.map(|one| one.label.as_str())
+}
+
+fn title(asked: &Asked, machines: &[Machine]) -> String {
+    match (&asked.url, named(asked, machines)) {
+        (Some(_), _) => format!("Link {} to this environment", asked.target()),
+        (None, Some(label)) => format!("Link {label} to this environment"),
+        (None, None) => "Link a machine to this environment".to_owned(),
     }
 }
 
-fn pending(item: &str, asked: &Asked, card: &Card, allowed: bool, look: &Look) -> El {
-    let title = title(asked);
+/// The agent named an environment this app cannot put a name to.
+fn unknown(asked: &Asked, machines: &[Machine], look: &Look) -> Option<El> {
+    let unknown = asked.machine.is_some() && named(asked, machines).is_none();
+    unknown.then(|| {
+        let said = "The agent named a machine this app does not know.";
+        row().key("unknown-machine").child(words(look, said))
+    })
+}
+
+fn pending(
+    item: &str,
+    asked: &Asked,
+    card: &Card,
+    allowed: bool,
+    machines: &[Machine],
+    look: &Look,
+) -> El {
+    let title = title(asked, machines);
     let head = row()
         .gap(8.0)
         .items_center()
@@ -130,6 +156,7 @@ fn pending(item: &str, asked: &Asked, card: &Card, allowed: bool, look: &Look) -
             .child(head)
             .children(reason)
             .children(hint)
+            .children(unknown(asked, machines, look))
             .children(error)
             .child(actions),
     )
@@ -146,9 +173,14 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         "Agents here can then launch, message and wait on threads there. Revoke it in that \
          machine's Sharing & access.",
     )];
+    content.extend(unknown(&open.asked, &app.machines.known, look));
     content.extend(address(open, look));
     content.extend(warning(open, look));
     content.push(code(open, look));
+    if open.stale() {
+        let said = "The address changed. Paste the code again.";
+        content.push(row().key("stale-code").child(words(look, said)));
+    }
     // The access list opens over the dialog, so it goes into the layer after it.
     let mut over = Vec::new();
     content.push(access(open, look, &mut over));
@@ -178,9 +210,10 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                 Main::link_machine,
             )),
     );
-    let name = match open.asked.url {
-        Some(_) => format!("Link {}", open.asked.target()),
-        None => "Link a machine".to_owned(),
+    let name = match (&open.asked.url, named(&open.asked, &app.machines.known)) {
+        (Some(_), _) => format!("Link {}", open.asked.target()),
+        (None, Some(label)) => format!("Link {label}"),
+        (None, None) => "Link a machine".to_owned(),
     };
     let body = col()
         .gap(12.0)

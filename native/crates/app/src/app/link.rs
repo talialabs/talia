@@ -33,6 +33,8 @@ pub struct Dialog {
     /// What is typed, when the agent gave no address.
     typed: TextEdit,
     pub code: TextEdit,
+    /// Where the address led when the code was typed: it goes nowhere else.
+    code_for: String,
     pub access: String,
     /// The access list is open.
     pub choosing: bool,
@@ -58,7 +60,20 @@ impl Dialog {
     /// Whether "Link" has something to send.
     #[must_use]
     pub fn complete(&self) -> bool {
-        !self.busy && !self.address().trim().is_empty() && !self.code.text.trim().is_empty()
+        let typed = !self.address().trim().is_empty() && !self.code.text.trim().is_empty();
+        !self.busy && typed && !self.stale()
+    }
+
+    /// The address was changed to another place after the code was typed.
+    #[must_use]
+    pub fn stale(&self) -> bool {
+        !self.code.text.is_empty() && self.code_for != link::destination(self.address())
+    }
+
+    fn drop_stale_code(&mut self) {
+        if self.stale() {
+            self.code = TextEdit::new("").secure();
+        }
     }
 }
 
@@ -101,6 +116,14 @@ impl Links {
         self.attempt += 1;
     }
 
+    /// The keyboard leaves the pane. A link that is being made keeps its dialog, so that what the
+    /// server says of it is seen.
+    pub(super) fn leave(&mut self) {
+        if !self.dialog.as_ref().is_some_and(|open| open.busy) {
+            self.close();
+        }
+    }
+
     pub(super) fn clear(&mut self) {
         self.close();
         self.cards.clear();
@@ -125,10 +148,10 @@ impl Main {
     /// went.
     pub(super) fn keep_links(&mut self) {
         // While the thread is not there, nothing says that a card went.
-        let Some(thread) = self.thread() else {
+        let Some(items) = self.card_items() else {
             return;
         };
-        let open: Vec<(String, Asked)> = (thread.items.iter())
+        let open: Vec<(String, Asked)> = items
             .filter_map(|item| match &item.kind {
                 Kind::Link(asked) if asked.state == link::State::Pending => {
                     Some((item.id.clone(), (**asked).clone()))
@@ -211,6 +234,7 @@ impl Main {
             asked,
             typed: TextEdit::new(""),
             code: TextEdit::new("").secure(),
+            code_for: String::new(),
             choosing: false,
             busy: false,
             error: None,
@@ -230,11 +254,16 @@ impl Main {
     }
 
     pub fn link_code_mut(&mut self) -> Option<&mut TextEdit> {
-        self.link_cards.dialog.as_mut().map(|open| &mut open.code)
+        let open = self.link_cards.dialog.as_mut()?;
+        open.drop_stale_code();
+        open.code_for = link::destination(open.address());
+        Some(&mut open.code)
     }
 
     pub fn link_address_mut(&mut self) -> Option<&mut TextEdit> {
-        self.link_cards.dialog.as_mut().map(|open| &mut open.typed)
+        let open = self.link_cards.dialog.as_mut()?;
+        open.drop_stale_code();
+        Some(&mut open.typed)
     }
 
     pub fn toggle_link_access(&mut self) {
@@ -264,6 +293,7 @@ impl Main {
         let Some(call) = link::link(
             &open.asked.thread,
             &open.item,
+            open.asked.machine.as_deref(),
             open.address(),
             &open.access,
             &open.code.text,

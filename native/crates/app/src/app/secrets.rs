@@ -131,14 +131,8 @@ impl Pane {
 }
 
 impl Main {
-    /// Another server is shown: what was typed here goes.
-    pub(super) fn wipe_secrets(&mut self) {
-        self.secrets.clear();
-        self.refold();
-    }
-
     fn asked(&self, item: &str) -> Option<&Request> {
-        let mut items = self.thread()?.items.iter();
+        let mut items = self.card_items()?;
         match &items.find(|one| one.id == item)?.kind {
             Kind::Secret(asked) if asked.open() => Some(asked),
             _ => None,
@@ -148,10 +142,10 @@ impl Main {
     /// Makes the form of every card that can be answered and drops the others.
     pub(super) fn keep_secret_forms(&mut self) {
         // While the thread is not there, nothing says that a card went.
-        let Some(thread) = self.thread() else {
+        let Some(items) = self.card_items() else {
             return;
         };
-        let open: Vec<(String, Option<Form>)> = (thread.items.iter())
+        let open: Vec<(String, Option<Form>)> = items
             .filter_map(|item| match &item.kind {
                 Kind::Secret(asked) if asked.open() => {
                     let new = self.secrets.form(&item.id).is_none();

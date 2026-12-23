@@ -120,13 +120,14 @@ impl Main {
     /// Asks about the servers when a notice appears, and closes the dialog of one that went.
     pub(super) fn keep_mcp_sign_ins(&mut self) {
         // While the thread is not there, nothing says that a notice went.
-        let Some(thread) = self.thread() else {
+        let Some(items) = self.card_items() else {
             return;
         };
-        let notices = thread.items.iter().filter_map(|item| asked(item));
+        let items: Vec<_> = items.collect();
+        let notices = items.iter().filter_map(|item| asked(item));
         let latest = notices.map(|asked| asked.at).max();
         let gone = (self.mcp.dialog.as_ref())
-            .is_some_and(|open| !thread.items.iter().any(|item| item.id == open.item));
+            .is_some_and(|open| !items.iter().any(|item| item.id == open.item));
         let read_for = latest.zip(self.selected.clone());
         if gone {
             self.mcp.close();
@@ -168,8 +169,8 @@ impl Main {
 
     /// "Sign in" of a card.
     pub fn begin_mcp_sign_in(&mut self, item: &str) {
-        let found = self.thread().and_then(|thread| {
-            let item = thread.items.iter().find(|one| one.id == item)?;
+        let found = self.card_items().and_then(|mut items| {
+            let item = items.find(|one| one.id == item)?;
             asked(item).cloned()
         });
         let Some(asked) = found else { return };

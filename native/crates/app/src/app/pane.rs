@@ -640,7 +640,7 @@ impl Main {
         self.threads.menu = None;
         // Nor are a card's dialog and lists, and what is typed into a dialog is not kept unseen.
         self.mcp.close();
-        self.link_cards.close();
+        self.link_cards.leave();
         self.handoff_cards.close_lists();
     }
 

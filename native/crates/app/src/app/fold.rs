@@ -20,10 +20,7 @@ fn place(row: &ThreadRow) -> Place<'_> {
 
 impl Main {
     pub(super) fn refold(&mut self) {
-        self.keep_secret_forms();
-        self.keep_mcp_sign_ins();
-        self.keep_handoffs();
-        self.keep_links();
+        self.keep_cards();
         let asks = { self.thread_row() }.is_some_and(|row| row.state == ThreadState::NeedsInput);
         let thread = self.thread().filter(|_| self.held.is_none());
         let mut rows = thread.map_or_else(Vec::new, |thread| {
@@ -67,6 +64,14 @@ impl Main {
         });
         self.rows = entries.collect();
         self.refold_side();
+    }
+
+    /// Makes and drops what the cards that wait for an answer need.
+    pub(super) fn keep_cards(&mut self) {
+        self.keep_secret_forms();
+        self.keep_mcp_sign_ins();
+        self.keep_handoffs();
+        self.keep_links();
     }
 
     pub(super) fn aside(&self, row: &Row) -> Aside {

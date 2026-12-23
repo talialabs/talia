@@ -4,6 +4,7 @@
 use rune::{El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::{ButtonVariant, Select, SelectOption};
 use talia_native_client::handoff_request::{Asked, State, can_take, line as line_of};
+use talia_native_client::store::Machine;
 use talia_native_client::thread::Item;
 
 use crate::app::handoff_request::{Form, List};
@@ -18,7 +19,8 @@ const TITLE_LINE: &str = "Move this thread";
 pub fn view(item: &Item, asked: &Asked, shown: &Shown) -> El {
     match shown.handoffs.form(&item.id) {
         Some(form) if asked.state == State::Pending => {
-            card(&item.id, form, shown.handoffs.allowed(), shown.look)
+            let allowed = shown.handoffs.allowed();
+            card(&item.id, form, allowed, shown.machines, shown.look)
         }
         _ => line(asked, shown.look),
     }
@@ -45,7 +47,22 @@ fn line(asked: &Asked, look: &Look) -> El {
         )
 }
 
-fn card(item: &str, form: &Form, allowed: bool, look: &Look) -> El {
+/// Why the list has nothing to choose, or not what the agent suggested.
+fn missing(form: &Form, machines: &[Machine]) -> Option<String> {
+    let targets = form.offered.as_ref()?.as_ref().ok()?;
+    let unlinked = form
+        .suggested_machine()
+        .filter(|id| !targets.iter().any(|one| one.environment_id == *id));
+    if let Some(id) = unlinked {
+        let known = machines.iter().find(|one| one.environment_id == id);
+        let name = known.map_or("The suggested machine", |one| one.label.as_str());
+        return Some(format!("{name} is not linked to this server."));
+    }
+    let none = !targets.iter().any(can_take);
+    none.then(|| "No linked machine can take this thread. Link one first.".to_owned())
+}
+
+fn card(item: &str, form: &Form, allowed: bool, machines: &[Machine], look: &Look) -> El {
     let off = form.busy || !allowed;
     let title = row()
         .gap(8.0)
@@ -85,12 +102,18 @@ fn card(item: &str, form: &Form, allowed: bool, look: &Look) -> El {
         ))),
         None => None,
     };
-    let retry = failed.is_some().then(|| {
+    let short = missing(form, machines);
+    let again = match (failed, &short) {
+        (Some(_), _) => Some("Try again"),
+        (None, Some(_)) => Some("Check again"),
+        (None, None) => None,
+    };
+    let retry = again.map(|again| {
         let item = item.to_owned();
         button(
             look,
             "retry",
-            "Try again",
+            again,
             ButtonVariant::Ghost,
             false,
             move |main| {
@@ -141,6 +164,7 @@ fn card(item: &str, form: &Form, allowed: bool, look: &Look) -> El {
                         .build_trigger(&look.kit),
                 ),
             )
+            .children(short.map(|said| row().key("unlinked").child(words(look, said))))
             .children(project)
             .children(problem)
             .child(actions),

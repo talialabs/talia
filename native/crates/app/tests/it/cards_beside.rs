@@ -6,6 +6,8 @@ use serde_json::{Value, json};
 use talia_native::app::{App, PaneId, Server};
 use talia_native_client::Action;
 
+use crate::forks::side_faults::{hear, item, side_scene};
+use crate::mcp_sign_in::press;
 use crate::window::main_of;
 use crate::{scene, settle};
 
@@ -77,4 +79,81 @@ fn a_card_beside_answers_for_its_own_thread() {
     let main = main_of(&runtime);
     let right = main.pane_ref(right).expect("the right pane");
     assert!(right.link_cards.dialog().is_none());
+}
+
+/// A card that waits can still be answered after a look at another server.
+#[test]
+fn every_card_that_waits_can_be_answered_after_another_server_was_shown() {
+    let back = |name: &str| {
+        let mut runtime = scene(name);
+        runtime.update(talia_native::app::App::look_away_and_back);
+        settle(&mut runtime);
+        runtime
+    };
+    let mut runtime = back("secret");
+    press(&mut runtime, "Decline");
+    assert_eq!(sent(&runtime, "secrets.answerRequest").len(), 1);
+
+    let mut runtime = back("handoff-card");
+    press(&mut runtime, "Not now");
+    assert_eq!(sent(&runtime, "threadHandoff.cancel").len(), 1);
+
+    let mut runtime = back("link");
+    press(&mut runtime, "Review link…");
+    assert!(main_of(&runtime).link_cards.dialog().is_some());
+
+    let mut runtime = back("mcp-sign-in");
+    press(&mut runtime, "Sign in");
+    assert!(main_of(&runtime).mcp.dialog().is_some());
+}
+
+/// A side chat's own agent asks: its cards are answered there, for its thread.
+#[test]
+fn a_card_of_a_side_chat_is_answered_in_the_side_chat() {
+    let mut runtime = side_scene("conversation");
+    let items = [
+        item(
+            "token",
+            "secret_request",
+            json!({"secretStatus": "pending", "label": "A token", "reason": "To try it"}),
+        ),
+        item(
+            "move",
+            "handoff_request",
+            json!({"handoffStatus": "pending"}),
+        ),
+        item(
+            "reach",
+            "link_request",
+            json!({"linkStatus": "pending", "reason": "To deploy",
+                "url": "https://studio.tail.example/pair"}),
+        ),
+        item(
+            "notice",
+            "system_notice",
+            json!({"providerThreadId": "p", "message": "logs needs a sign-in",
+                "mcpSignIn": {"server": "logs", "requested": true}}),
+        ),
+    ];
+    hear(&mut runtime, &items, &json!([]));
+
+    press(&mut runtime, "Decline");
+    let answers = sent(&runtime, "secrets.answerRequest");
+    assert_eq!(answers.len(), 1);
+    assert_eq!(answers[0]["threadId"], "thread-aside");
+    assert_eq!(answers[0]["turnItemId"], "token");
+
+    press(&mut runtime, "Not now");
+    let answers = sent(&runtime, "threadHandoff.cancel");
+    assert_eq!(
+        answers,
+        [json!({"threadId": "thread-aside", "turnItemId": "move"})]
+    );
+
+    press(&mut runtime, "Review link…");
+    assert!(main_of(&runtime).link_cards.dialog().is_some());
+    press(&mut runtime, "Cancel");
+
+    press(&mut runtime, "Sign in");
+    assert!(main_of(&runtime).mcp.dialog().is_some());
 }

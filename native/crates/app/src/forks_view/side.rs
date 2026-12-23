@@ -318,7 +318,6 @@ fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str) -> El {
                     tight,
                     pictures: main.sent_pictures(),
                     code: &main.code_blocks,
-                    // A side chat has no forms: its cards are lines.
                     pane: main.pane(),
                     secrets: &main.secrets,
                     handoffs: &main.handoff_cards,
@@ -328,7 +327,14 @@ fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str) -> El {
                 };
                 let now =
                     matches!(line, Row::Working { paused: None, .. }).then_some(app.now / 1_000);
-                let deps = (revision, dark, now, main.code_blocks.version());
+                // The pane's revision moves when something of a card does.
+                let deps = (
+                    revision,
+                    main.revision,
+                    dark,
+                    now,
+                    main.code_blocks.version(),
+                );
                 memo(line.key(), deps, || rows::view(line, &shown))
             },
         )

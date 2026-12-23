@@ -100,7 +100,8 @@ pub(crate) fn read(item: &mut TurnItem, local: bool) -> Option<Request> {
         "cancelled" => State::Ended,
         _ => return None,
     };
-    let label = item.label.take().unwrap_or_default();
+    // A label cannot build lines of its own on the card.
+    let label = crate::one_line(&item.label.take().unwrap_or_default());
     let named = item.fields.is_array();
     let word = |field: &Value, name: &str| field[name].as_str().unwrap_or_default().to_owned();
     let inputs = match item.fields.as_array() {

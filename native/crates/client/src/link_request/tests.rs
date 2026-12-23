@@ -57,6 +57,7 @@ fn what_answers_it_is_what_the_web_app_sends() {
             _ => link(
                 "thread",
                 "item",
+                None,
                 answer["target"]["url"].as_str().unwrap(),
                 answer["access"].as_str().unwrap(),
                 answer["pairingCode"].as_str().unwrap(),
@@ -67,10 +68,25 @@ fn what_answers_it_is_what_the_web_app_sends() {
 }
 
 #[test]
+fn the_machine_the_agent_named_goes_along() {
+    let call = link(
+        "thread",
+        "item",
+        Some("studio"),
+        "https://box",
+        "auto",
+        "PAIR",
+    )
+    .expect("both are there");
+    assert_eq!(call.payload["answer"]["environmentId"], json!("studio"));
+}
+
+#[test]
 fn a_pairing_code_is_not_printed_and_its_request_is_not_sent_again() {
     let call = link(
         "thread",
         "item",
+        None,
         "https://box.example",
         "auto",
         "PAIR-CODE-1",

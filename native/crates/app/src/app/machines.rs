@@ -232,8 +232,9 @@ impl App {
         match std::mem::replace(&mut self.screen, Screen::Pairing(Box::default())) {
             Screen::Main(mut main) => {
                 // What is typed into a card of this server is not kept while another is shown.
+                // The forms are made anew when it is shown again.
                 main.each_pane(|main| {
-                    main.wipe_secrets();
+                    main.secrets.clear();
                     main.close_agent_sign_in();
                     main.handoff_cards.clear();
                     main.link_cards.clear();
@@ -262,6 +263,8 @@ impl App {
             return false;
         };
         main.aside = false;
+        // The cards' forms were dropped when it was put aside.
+        main.each_pane(|main| main.refold());
         // The window may have been left or come back to while it was put aside.
         main.window_is(!self.away, self.time());
         // One that waits to try again does so now.
@@ -288,6 +291,18 @@ impl App {
         }
         self.tell_trouble();
         true
+    }
+
+    /// What a look at another server and back does to this one, for a test that has only one.
+    #[doc(hidden)]
+    pub fn look_away_and_back(&mut self, tx: &mut Tx) {
+        let id = self
+            .machines
+            .current
+            .get_or_insert_with(|| "here".to_owned());
+        let id = id.clone();
+        self.park();
+        self.show_parked(&id, Some(tx));
     }
 
     pub fn switch_machine(&mut self, environment_id: &str, tx: &mut Tx) {

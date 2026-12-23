@@ -36,6 +36,12 @@ pub struct Form {
 }
 
 impl Form {
+    /// The machine the agent suggests.
+    #[must_use]
+    pub fn suggested_machine(&self) -> Option<&str> {
+        self.asked.as_ref()?.machine.as_deref()
+    }
+
     /// The machine the card is on.
     #[must_use]
     pub fn target(&self) -> Option<&Target> {
@@ -144,10 +150,10 @@ impl Main {
     /// Makes the form of every card that can be answered and drops the others.
     pub(super) fn keep_handoffs(&mut self) {
         // While the thread is not there, nothing says that a card went.
-        let Some(thread) = self.thread() else {
+        let Some(items) = self.card_items() else {
             return;
         };
-        let open: Vec<(String, Asked)> = (thread.items.iter())
+        let open: Vec<(String, Asked)> = items
             .filter_map(|item| match &item.kind {
                 Kind::Handoff(asked) if asked.state == handoff::State::Pending => {
                     Some((item.id.clone(), (**asked).clone()))
@@ -240,9 +246,17 @@ impl Main {
     pub fn toggle_handoff_list(&mut self, item: &str, list: List) {
         // The list is drawn for the pane with the keyboard only.
         self.focus_pane(self.pane());
+        let mut ask = None;
         self.change_handoff(item, |form| {
             form.open = (form.open != Some(list)).then_some(list);
+            // One may have been linked since they were asked for.
+            if form.open == Some(List::Machine) {
+                ask = form.asked.as_ref().map(|asked| asked.thread.clone());
+            }
         });
+        if let Some(thread) = ask {
+            self.ask_machines(item.to_owned(), &thread);
+        }
     }
 
     pub fn close_handoff_list(&mut self, item: &str) {

@@ -23,7 +23,7 @@ pub fn view(item: &Item, asked: &Asked, told: Option<&Card>, look: &Look) -> El 
             look,
         ),
         Some(told) if !told.allowed => line(
-            format!("{name} needs a sign-in in T3 Code"),
+            format!("{name} needs a sign-in"),
             &icons::PLUG,
             look.text,
             look,

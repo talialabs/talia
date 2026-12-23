@@ -132,3 +132,8 @@ pub use pairing::Pairing;
 pub use rpc::Refusal;
 pub use store::{Locked, Machine, Opened, Session, Store, Unopened, Vault};
 pub use transport::Trust;
+
+/// `text` with each run of white space as one space, as a web page draws it.
+pub(crate) fn one_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}

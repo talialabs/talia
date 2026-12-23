@@ -90,6 +90,8 @@ pub struct Asked {
     pub state: State,
     /// The address the agent gave.
     pub url: Option<String>,
+    /// The environment the agent named, which the server holds the answer to.
+    pub machine: Option<String>,
     pub reason: String,
     /// The machine or the hint the agent named, for the user to recognise it.
     pub hint: Option<String>,
@@ -133,8 +135,10 @@ pub(crate) fn read(item: &TurnItem, local: bool) -> Option<Asked> {
         thread: item.thread_id.clone(),
         state,
         url: item.url.clone(),
-        reason: item.reason.clone().unwrap_or_default(),
-        hint: item.hint.clone(),
+        machine: item.environment_id.clone(),
+        // Neither can build lines of its own on the card.
+        reason: crate::one_line(item.reason.as_deref().unwrap_or_default()),
+        hint: item.hint.as_deref().map(crate::one_line),
         access: item.requested_access.clone(),
     })
 }
@@ -151,19 +155,30 @@ pub fn decline(thread: &str, item: &str) -> Call {
 }
 
 /// "Link": the server pairs with the machine at `address` with `code`. Nothing without both,
-/// since the server refuses it.
+/// since the server refuses it. A `machine` the agent named goes along, so that the server notices
+/// an address that leads to another one.
 #[must_use]
-pub fn link(thread: &str, item: &str, address: &str, access: &str, code: &str) -> Option<Call> {
+pub fn link(
+    thread: &str,
+    item: &str,
+    machine: Option<&str>,
+    address: &str,
+    access: &str,
+    code: &str,
+) -> Option<Call> {
     let (address, code) = (address.trim(), code.trim());
     if address.is_empty() || code.is_empty() {
         return None;
     }
-    let answer: Value = json!({
+    let mut answer: Value = json!({
         "type": "link",
         "urls": [address],
         "access": access,
         "pairingCode": code,
     });
+    if let Some(machine) = machine {
+        answer["environmentId"] = json!(machine);
+    }
     let payload = json!({ "threadId": thread, "turnItemId": item, "answer": answer });
     Some(Call::change(METHOD, payload).private().within(SLOW))
 }

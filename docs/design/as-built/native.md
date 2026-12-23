@@ -609,21 +609,27 @@ more than the web app does. A card's `failure` is words where an error's is an o
 an object made the whole thread unreadable.
 
 The four cards below keep their state in the `Pane` (forms, dialogs, lists), because it belongs to
-the thread on the screen: it is made when the pane's rows are, and goes when the pane leaves the
-thread. A card in the pane without the keyboard answers for its own thread; its dialog or list is
-drawn for the keyboard's pane only, so opening one takes the keyboard, and it closes when the
-keyboard leaves. A side chat has no forms: its cards are lines. Each call that carries something
-typed is marked `Call::private()`, which keeps the payload out of `Debug`.
+the thread on the screen: it is made when the pane's rows are (`keep_cards`), and goes when the pane
+leaves the thread. Another server clears it, and showing this one again makes it anew. A side chat
+beside the thread has the same forms. A card in the pane without the keyboard answers for its own
+thread; its dialog or list is drawn for the keyboard's pane only, so opening one takes the keyboard,
+and it closes when the keyboard leaves (the link's dialog stays while a link is under way). Each call
+that carries something typed is marked `Call::private()`, which keeps the payload out of `Debug`.
+
+A refused answer is told in the web app's sentence for the server's reason (`secret::failure`,
+`link_request::failure`); a reason the app does not know is "Could not answer the request."
 
 ### The secret card
 
 `client/src/secret.rs`, `app/src/app/secrets.rs`, `app/src/secret_card.rs`. What is typed goes one
 way: a secure `TextInput` → a `TextEdit` in `Secrets` (no history, nothing copied out, wiped when
 dropped) → `Request::save` → `Call::change("secrets.answerRequest").private()` → the socket. It is in
-no draft, notice or log; the call does not print its payload; of a refusal only the server's two
-typed errors are shown. A form goes when its card is answered, and all of them when another thread
-or server is shown. Not built: values taken from a password manager's reference (the web app's
-`SecretSourceSelect`), and pasting into the card from the message field.
+no draft, notice or log; the call does not print its payload; of a refusal only the server's
+reason is read, never its text. A form goes when its card is answered, and all of them when another
+thread or server is shown. Missing: a value taken from a password manager's reference (the web
+app's `SecretSourceSelect`; it offers it only when the server's config says
+`secretRequestReferences`, which talia's server does not say yet), and pasting into the card from
+the message field.
 
 Rune gives a secure field no name in the element list, so a test finds it by its path; and it asks
 for a field's `TextEdit` when nothing was typed, so typing does not clear the card's error.
@@ -646,8 +652,9 @@ on the notices that do not ask (they are plain lines).
 the card the agent raises; "Continue on another machine" of the thread's menu is `handoff`, whose
 machines, projects and permission check the card reuses. The card asks
 the server which linked machines can take the thread, names the one it is on, and sends nothing
-until "Move" or "Not now". A lost answer says the server did not answer and leaves the card as it
-was. A session without `orchestration:operate` gets the reason instead of the buttons.
+until "Move" or "Not now". A machine that is not linked is said on the card, and opening the list
+asks the server for the machines again. A lost answer says the server did not answer and leaves the
+card as it was. A session without `orchestration:operate` gets the reason instead of the buttons.
 
 Not built, so hidden: "Link and move" (link from the card), "Add project and move", synced
 projects, and the machines' own icons.
@@ -658,8 +665,10 @@ projects, and the machines' own icons.
 machine to the agents, so: the dialog shows the address the pairing code will go to (scheme and
 host) and says this app cannot tell whose it is; the code stands in a masked field with no history
 and no copy, goes only into `peerLinks.answerRequest`, is not printed and is never sent again by
-itself. The dialog, and the code with it, goes on "Cancel", on a link made, when its card goes and
-when another thread or server is shown. A session without `access:write` gets a line.
+itself. A code is bound to the address it was typed for: a changed address empties it and says so.
+The machine the agent named is shown and goes back with the answer. The dialog, and the code with
+it, goes on "Cancel", on a link made, when its card goes and when another thread or server is shown.
+A session without `access:write` gets a line.
 
 Not built: picking a machine that is already known, a code minted on a connected machine, and "use
 the existing link". The address and the code are typed by hand.
