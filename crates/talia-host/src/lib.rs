@@ -60,7 +60,7 @@ impl Machine {
 
 pub struct HostFeature(pub Machine);
 
-pub use export::Exports;
+pub use export::{BrowserRecords, Exports, check_export_environment};
 
 impl Default for HostFeature {
     fn default() -> Self {
@@ -154,10 +154,8 @@ impl Feature for HostFeature {
             let (resources, env) = (Arc::clone(&resources), env.clone());
             let server = server.clone();
             async move {
-                let now = env.get().clock.now_millis();
-                tokio::task::spawn_blocking(move || resources.read(now, &server.get().base_dir))
-                    .await
-                    .map_err(lost)?
+                let base = server.get().base_dir.clone();
+                resources.read(env.get().clock.as_ref(), base).await
             }
         });
 

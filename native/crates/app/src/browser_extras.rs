@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use rune::{Color, El, FileDialogError, FileDialogOptions, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, TextInput};
 use talia_native_client::attached::bytes;
+use talia_native_client::browser::origin;
 use talia_native_client::browser_extras::{Chooser, endings};
 
 use crate::app::browser_extras::{Asked, MOST_OFFERED, Offered, Saving};
@@ -63,6 +64,8 @@ fn field(
     challenge: String,
     pane: PaneId,
 ) -> El {
+    let key = format!("{key}:{challenge}");
+    let typed_for = challenge.clone();
     TextInput::new(edit)
         .label(name)
         .placeholder(name)
@@ -70,7 +73,10 @@ fn field(
         .height(28.0)
         .text_style(SMALL)
         .on_edit(move |app: &mut App| {
-            app.text_in(pane, |pane| Some(of(pane.extras.sign_in_mut()?)))
+            app.text_in(pane, |pane| {
+                let asked = pane.extras.sign_in_mut()?;
+                (asked.challenge == typed_for).then(|| of(asked))
+            })
         })
         .on_submit(move |app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
@@ -219,10 +225,9 @@ fn choose(look: &Look, chooser: &Chooser, asked: (u64, String), off: bool) -> El
 fn chooser(look: &Look, main: &Main, tab: &str) -> Option<El> {
     let open = main.browser_chooser()?;
     let asked = main.browser_picker()?;
-    let page = main.browser_tab(tab).map(|tab| match tab.title.trim() {
-        "" => tab.url.clone(),
-        title => format!("“{title}” at {}", tab.url),
-    });
+    let page = main.browser_tab(tab);
+    let from = page.map(|tab| origin(&tab.url));
+    let title = page.map(|tab| tab.title.trim()).unwrap_or_default();
     let off = main.browser_sending();
     Some(
         card(look)
@@ -233,10 +238,16 @@ fn chooser(look: &Look, main: &Main, tab: &str) -> Option<El> {
                 look,
                 format!(
                     "{} asks for {}.",
-                    page.as_deref().unwrap_or("The page"),
+                    from.as_deref().unwrap_or("The page"),
                     if open.multiple { "files" } else { "a file" },
                 ),
             ))
+            .children((!title.is_empty()).then(|| {
+                text(format!("“{title}”"))
+                    .font(TINY)
+                    .color(look.muted)
+                    .truncate()
+            }))
             .child(
                 row()
                     .gap(8.0)
@@ -316,10 +327,26 @@ fn offered(look: &Look, offered: &Offered, can_save: bool) -> El {
                 .grow(1.0)
                 .min_w(0.0)
                 .child(words_line(look, format!("Downloaded {name}")))
-                .child(text(said).font(TINY).color(look.muted).wrap()),
+                .child(said_line(look, offered, said)),
         )
         .children(save)
         .children(close)
+}
+
+/// Where a download stands. Drawn with a path, it has been seen.
+fn said_line(look: &Look, offered: &Offered, said: String) -> El {
+    let line = text(said).font(TINY).color(look.muted).wrap();
+    if offered.seen || !matches!(offered.state, Saving::Saved(_)) {
+        return line;
+    }
+    let id = offered.download.id.clone();
+    el().key(format!("browser-download:saved:{id}"))
+        .on_layout_tx(move |app: &mut App, _: [f32; 4], _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.see_browser_download(&id);
+            }
+        })
+        .child(line)
 }
 
 fn words_line(look: &Look, words: String) -> El {
@@ -342,9 +369,15 @@ pub fn overlays(look: &Look, main: &Main, tab: &str, yours: bool, can_save: bool
         );
     }
     let thread = main.thread_id();
-    let of_tab: Vec<&Offered> = (main.browser_extras.offered.iter())
+    let mut of_tab: Vec<&Offered> = (main.browser_extras.offered.iter())
         .filter(|one| Some(one.thread.as_str()) == thread && one.tab == tab)
         .collect();
+    // What was pressed shows how it goes, wherever it stood.
+    of_tab.sort_by_key(|one| match one.state {
+        Saving::Saving | Saving::Failed(_) => 0,
+        Saving::Saved(_) => 1,
+        Saving::Offered => 2,
+    });
     let mut downloads: Vec<El> = (of_tab.iter().take(MOST_OFFERED))
         .map(|one| offered(look, one, can_save))
         .collect();

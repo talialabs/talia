@@ -26,6 +26,8 @@ pub fn read<T: DeserializeOwned>(value: Value) -> T {
 
 /// The gate that opens when a question is shown.
 pub const SHOWN: &str = "shown";
+/// Opened when a turn has ended.
+pub const ENDED: &str = "ended";
 
 /// Gives each process its script once its session id is known, which every line
 /// of it carries.
@@ -352,6 +354,18 @@ impl Session {
         assert_eq!(request.thread_id.as_str(), "thread-1");
         assert_eq!(request.provider_thread_id, self.thread.id);
         json!({"detail": request.detail, "notification": request.notification})
+    }
+
+    /// Waits until the CLI has the answer to a question of its own.
+    pub async fn answered(&self) {
+        let played = &self.scripts.played;
+        soon("the answer to the question", async {
+            let answer = |line: &String| line.contains(r#""type":"control_response""#);
+            while !played.lines().iter().any(answer) {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await;
     }
 
     pub fn set_mcp(&self, session: &Value) {
@@ -753,6 +767,9 @@ impl Session {
             self.thread = (**thread).clone();
         }
         let event = encode::event(&event);
+        if event["type"] == "turn.terminal" {
+            self.scripts.played.gates.open(ENDED);
+        }
         if summary(&event) == "runtime_request.updated pending" {
             self.scripts.played.gates.open(SHOWN);
         }
@@ -815,6 +832,9 @@ pub fn summary(event: &Value) -> String {
     words.extend(event["chunk"].as_str());
     if event["type"] == "prompt_suggestion.updated" {
         words.extend(event["text"].as_str());
+    }
+    if own && event["promptDropped"] == true {
+        words.push("prompt dropped");
     }
     words.join(" ")
 }

@@ -3,6 +3,7 @@
 
 use serde_json::{Map, Value, json};
 
+use crate::model_list::ModelList;
 use crate::model_names;
 use crate::wire::ModelSelection;
 
@@ -17,13 +18,22 @@ pub const MODES: [(&str, &str); 4] = [
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Catalog {
     pub providers: Vec<Provider>,
+    /// What the model list shows: every provider and model, older ones too.
+    pub list: ModelList,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Provider {
     pub instance: String,
     pub name: String,
+    /// The program behind it.
+    pub driver: String,
+    /// Its name where its models need it to be told from another account's
+    /// (`shouldShowInstanceBadge`).
+    pub badge: Option<String>,
     pub models: Vec<Model>,
+    /// Those the lists no longer offer, which a subagent may have run on.
+    pub legacy: Vec<Model>,
     /// The access modes it takes.
     pub modes: Vec<&'static str>,
     /// Its commands and skills.
@@ -36,6 +46,8 @@ pub struct Model {
     pub name: String,
     /// What stands on the button.
     pub short: String,
+    /// Other names it goes by.
+    pub aliases: Vec<String>,
     /// Its effort and the like.
     pub traits: Vec<Trait>,
 }
@@ -45,6 +57,12 @@ pub struct Trait {
     pub id: String,
     pub label: String,
     pub choices: Vec<Choice>,
+    /// One of several, not a switch.
+    pub select: bool,
+    /// It says how hard the model thinks.
+    pub reasoning: bool,
+    /// For the model's reasoning control, the values the effort keys step through; else empty.
+    pub steps: Vec<Value>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -76,16 +94,19 @@ impl Catalog {
     /// Reads the answer of `server.getConfig`. A provider that is off or has no model is left out.
     #[must_use]
     pub fn read(config: &Value) -> Self {
-        let providers = list(config, "providers").iter().filter_map(|provider| {
-            if provider["enabled"] == json!(false) || provider["installed"] == json!(false) {
-                return None;
-            }
+        let off = |one: &Value| one["enabled"] == json!(false) || one["installed"] == json!(false);
+        let listed = list(config, "providers").iter().filter(|one| !off(one));
+        let providers = listed.filter_map(|provider| {
             let instance = text(provider, "instanceId");
-            let models: Vec<Model> = list(provider, "models")
-                .iter()
-                .filter(|model| model["isLegacy"] != json!(true))
-                .map(|one| model(&text(provider, "driver"), one))
-                .collect();
+            let driver = text(provider, "driver");
+            let read = |legacy: bool| -> Vec<Model> {
+                list(provider, "models")
+                    .iter()
+                    .filter(|model| (model["isLegacy"] == json!(true)) == legacy)
+                    .map(|one| model(&driver, one))
+                    .collect()
+            };
+            let models = read(false);
             let takes: Vec<&str> = list(provider, "supportedRuntimeModes")
                 .iter()
                 .filter_map(Value::as_str)
@@ -96,8 +117,12 @@ impl Catalog {
                 name if name.is_empty() => instance.clone(),
                 name => name,
             };
+            let legacy = read(true);
             (!models.is_empty()).then(|| Provider {
+                badge: badge(config, provider),
+                legacy,
                 instance,
+                driver,
                 name,
                 models,
                 modes: modes.collect(),
@@ -106,6 +131,7 @@ impl Catalog {
         });
         Self {
             providers: providers.collect(),
+            list: ModelList::read(config),
         }
     }
 
@@ -122,6 +148,26 @@ impl Catalog {
             .iter()
             .find(|one| one.slug == selection.model)
     }
+}
+
+/// `shouldShowInstanceBadge`: an account with a colour, or one of several of the same program.
+fn badge(config: &Value, provider: &Value) -> Option<String> {
+    let on = |one: &Value| one["enabled"] != json!(false);
+    let kin = |one: &&Value| {
+        one["driver"] == provider["driver"]
+            && (!on(provider) || on(one))
+            && (provider["driver"] != "acpRegistry"
+                || one["acpRegistryAgentId"] == provider["acpRegistryAgentId"])
+    };
+    let coloured = provider["accentColor"].as_str();
+    let coloured = coloured.and_then(crate::providers::accent).is_some();
+    (coloured || list(config, "providers").iter().filter(kin).count() > 1).then(|| {
+        crate::usage::login_name(
+            &text(provider, "instanceId"),
+            &text(provider, "driver"),
+            &text(provider, "displayName"),
+        )
+    })
 }
 
 fn model(driver: &str, model: &Value) -> Model {
@@ -148,8 +194,12 @@ fn model(driver: &str, model: &Value) -> Model {
             }
             _ => return None,
         };
+        let id = text(descriptor, "id");
         (!choices.is_empty()).then(|| Trait {
-            id: text(descriptor, "id"),
+            select: descriptor["type"] == json!("select"),
+            reasoning: descriptor["role"] == json!("reasoning"),
+            steps: steps(descriptor, &id, &choices),
+            id,
             label: text(descriptor, "label"),
             choices,
         })
@@ -163,8 +213,70 @@ fn model(driver: &str, model: &Value) -> Model {
             &text(model, "shortName"),
             &text(model, "subProvider"),
         ),
+        aliases: list(model, "aliases")
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect(),
         traits: traits.collect(),
     }
+}
+
+impl Provider {
+    /// Its models, those the lists no longer offer among them.
+    pub fn every(&self) -> impl Iterator<Item = &Model> {
+        self.models.iter().chain(&self.legacy)
+    }
+
+    /// The model with this slug.
+    #[must_use]
+    pub fn known(&self, slug: &str) -> Option<&Model> {
+        self.every().find(|model| model.slug == slug)
+    }
+}
+
+/// `REASONING_EFFORT_OPTION_IDS`.
+const REASONING: &[&str] = &[
+    "reasoningEffort",
+    "effort",
+    "reasoning",
+    "variant",
+    "reasoning_effort",
+    "thinking_level",
+    "thought_level",
+    "thinking",
+];
+
+/// The levels of a reasoning control that can be picked (`isReasoningSelect`,
+/// `selectableProviderOptionChoices`): none for another option, or with fewer than two.
+fn steps(descriptor: &Value, id: &str, choices: &[Choice]) -> Vec<Value> {
+    let reasoning = descriptor["role"] == "reasoning" || REASONING.contains(&id);
+    if descriptor["type"] != "select" || !reasoning {
+        return Vec::new();
+    }
+    let injected = list(descriptor, "promptInjectedValues");
+    let steps: Vec<Value> = choices
+        .iter()
+        .map(|choice| choice.value.clone())
+        .filter(|value| !injected.contains(value))
+        .collect();
+    if steps.len() < 2 { Vec::new() } else { steps }
+}
+
+/// The level above the chosen one, or below with `down`, going round (`getReasoningTraitStep`).
+#[must_use]
+pub fn step(selection: &ModelSelection, one: &Trait, down: bool) -> Option<Value> {
+    let current = &chosen(selection, one)?.value;
+    let mut ordered: Vec<&Value> = one.choices.iter().map(|choice| &choice.value).collect();
+    if down {
+        ordered.reverse();
+    }
+    let at = ordered.iter().position(|value| *value == current)?;
+    let after = ordered[at + 1..].iter().chain(&ordered[..at]);
+    after
+        .copied()
+        .find(|value| one.steps.contains(value))
+        .cloned()
 }
 
 /// The value a trait has: what the selection says, or its default.
