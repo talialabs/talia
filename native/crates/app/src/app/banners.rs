@@ -130,7 +130,9 @@ impl Main {
     /// The thread's branch and the checked out one, where they differ.
     fn branches(&self) -> Option<(String, String)> {
         let row = self.thread_row()?;
-        let checkout = self.view.changes.as_ref()?;
+        // Without the folder's own status there is nothing to say and nothing to record.
+        let changes = self.view.changes.as_ref();
+        let checkout = changes.filter(|checkout| checkout.cwd == row.cwd)?;
         let (was, now) = banners::branch_mismatch(
             row.branch.as_deref(),
             checkout.branch.as_deref(),

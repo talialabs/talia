@@ -71,7 +71,7 @@ impl Worker {
                     if changed {
                         let payload = vcs::preview_request(&cwd);
                         let origin = Origin::Diff { cwd };
-                        self.call(link, "review.getDiffPreview", payload, origin)
+                        self.call_again(link, "review.getDiffPreview", payload, origin)
                             .await?;
                     }
                 }
@@ -192,8 +192,8 @@ impl Worker {
                         run.opened = true;
                         run.attach(link).await?;
                         let input = run.input();
-                        self.call(link, "terminal.write", input, Origin::Other)
-                            .await
+                        let origin = Origin::Typed { terminal };
+                        self.call(link, "terminal.write", input, origin).await
                     }
                     Some(Followup::Message(sending)) => self.step(link, sending).await,
                     Some(Followup::Branch(thread, branch)) => {
@@ -241,6 +241,14 @@ impl Worker {
             }
             Origin::Switch { thread, branch } => Some(Followup::Branch(thread, branch)),
             Origin::Terminal { terminal } => Some(Followup::Opened { terminal }),
+            Origin::Typed { terminal } => {
+                let run = self.run.as_mut().filter(|run| run.terminal == terminal);
+                if let Some(run) = run {
+                    run.typed();
+                    self.publish_run();
+                }
+                None
+            }
             Origin::Diff { cwd } => Some(Followup::Diff {
                 cwd,
                 preview: value.as_ref().and_then(vcs::preview),
@@ -260,14 +268,20 @@ impl Worker {
     }
 
     pub(super) fn unsent(&self, origin: Origin, refusal: Refusal) {
+        // What the server did not refuse itself it may have, unless nothing was sent.
+        let lost = refusal.tag == NOT_REACHED && !refusal.never_sent();
         let reason = refusal.text.as_str();
         match origin {
             Origin::Called { number } => self.tell(Event::Answered {
                 number,
                 answer: Err(refusal),
             }),
-            Origin::Message(sending) => self.not_sent(sending.thread, sending.message, reason),
-            Origin::Terminal { .. } => self.fail(reason),
+            Origin::Message(sending) => {
+                // Before the last step nothing of the message itself has gone.
+                let maybe_arrived = lost && sending.at_message();
+                self.not_sent(sending.thread, sending.message, reason, maybe_arrived);
+            }
+            Origin::Terminal { .. } | Origin::Typed { .. } => self.fail(reason),
             Origin::Request {
                 thread,
                 request,
@@ -277,6 +291,7 @@ impl Worker {
                 request,
                 feedback,
                 reason: reason.to_owned(),
+                maybe_arrived: lost,
             }),
             Origin::Other | Origin::Switch { .. } => self.fail(reason),
             // The counts of the status stay.

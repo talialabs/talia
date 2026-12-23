@@ -205,9 +205,10 @@ fn item_row(item: &Item, shown: &Shown) -> El {
                 shown,
             )
         }
-        Kind::Assistant { text, streaming } => {
-            said(look, &item.id, text, *streaming, shown.code).pb(10.0)
-        }
+        // As deep as under an answer with its copy button, which it becomes when the turn ends.
+        Kind::Assistant { text, streaming } => col()
+            .pb(10.0)
+            .child(said(look, &item.id, text, *streaming, shown.code)),
         Kind::Plan { text, streaming } => plan::card(item, text, *streaming, shown),
         Kind::Reasoning { text, .. } => {
             let words = work::line(item, shown.root);
@@ -298,7 +299,13 @@ fn user(item: &Item, words: &str, attached: &[Attached], comments: Vec<El>, show
                 .color(look.muted)
                 .font_features([(*b"tnum", 1)])
         }))
-        .child(row().gap(2.0).children(user_buttons(item, words, shown)));
+        // A moved thread's message can come without its time.
+        .child(
+            row()
+                .key("buttons")
+                .gap(2.0)
+                .children(user_buttons(item, words, shown)),
+        );
     col()
         .hover_group()
         .pt(24.0)

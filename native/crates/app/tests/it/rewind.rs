@@ -651,6 +651,7 @@ fn a_message_on_its_way_holds_a_rewind_back() {
             thread: "t1".into(),
             message,
             reason: "Not connected.".into(),
+            maybe_arrived: false,
         });
     });
     settle(&mut runtime);

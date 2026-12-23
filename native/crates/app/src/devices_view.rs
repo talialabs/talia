@@ -560,8 +560,9 @@ fn list(look: &Look, main: &Main, service: &Service, layer: &mut Vec<El>) -> El 
             .key("device-stop-all")
         });
         children.push(
+            // By key: notices and groups come and go above it.
             row()
-                .key("device-list-buttons")
+                .key("device-actions")
                 .gap(8.0)
                 .child(refresh.key("device-refresh"))
                 .children(all),
@@ -920,9 +921,10 @@ fn workspace(
         .min_h(0.0)
         .children(error)
         .children(saved)
+        // By key: the notices come above it.
         .child(
             row()
-                .key("device-work")
+                .key("device-workspace")
                 .grow(1.0)
                 .w_full()
                 .min_h(0.0)

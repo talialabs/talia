@@ -160,7 +160,9 @@ fn row_menu(look: &Look, main: &Main, link: &Link) -> Menu {
     let (copied, opened) = (link.url.clone(), link.url.clone());
     let dismisses = link.source == "stack";
     let (unlinked, toggled) = (which.clone(), which.key());
-    Menu::new(key)
+    let watch = main.watch_entry(&which);
+    let watched = which.clone();
+    let mut menu = Menu::new(key)
         .label(label)
         .trigger(trigger)
         .open(main.linked_menu() == Some(which.key().as_str()))
@@ -187,8 +189,22 @@ fn row_menu(look: &Look, main: &Main, link: &Link) -> Menu {
                         }
                     });
                 }),
-        )
-        .separator()
+        );
+    if let Some(watching) = watch {
+        menu = menu.item(
+            MenuItem::new(if watching {
+                "Stop watching"
+            } else {
+                "Watch for changes"
+            })
+            .key("pull-watch")
+            .icon(&icons::EYE)
+            .on_select(move |app: &mut App| {
+                act(app, |main| main.set_watching(&watched, !watching));
+            }),
+        );
+    }
+    menu.separator()
         .item(
             MenuItem::new(if dismisses {
                 "Dismiss from thread"
