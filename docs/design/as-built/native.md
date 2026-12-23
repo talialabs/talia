@@ -387,7 +387,9 @@ task).
   settle, snooze, rename, regenerate title, mark unread, "Move to project…" (`threads.moveWorkspace`, its own dialog),
   "Continue on another machine…", "Turn into project" (`projects.createFromThread`), "Auto-settle behavior"
   (`thread.auto-settle.set`), copy link and others, project settings, archive, delete. "Rename thread" writes over the
-  title in the tab; a double click does not (nor does it in the web app's desktop). A row's menu gains "Move to
+  title in the tab; a double click does not (nor does it in the web app's desktop). This field and the list's save when
+  they are left, also for another window, with what is typed by then, as a browser's field does; the web app drops the
+  edit when a press on a button left it, which is not copied. A row's menu gains "Move to
   project…" and "Turn into project" ("Organize" holds both). How a new title ended is said when the list says it
   (`lastTitleRegeneration`): "Title kept" or why it failed.
 - Not built: dismissing "Woke" from the clock button, the link to the settings of the listed times, the menu's entries
