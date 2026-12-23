@@ -28,6 +28,7 @@ fn worker() -> (
     let (actions, inbox) = mpsc::unbounded_channel();
     let (publisher, _view) = watch::channel(View {
         connection: State::START,
+        retry_in: Default::default(),
         shell: Arc::default(),
         thread: None,
         changes: None,
@@ -57,6 +58,7 @@ fn worker() -> (
         commands: Vec::new(),
         followed: Vec::new(),
         watches: Default::default(),
+        kept: None,
     };
     (worker, actions, said)
 }

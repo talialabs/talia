@@ -14,9 +14,9 @@ mod event;
 pub mod failure;
 mod input;
 mod mcp;
-mod pages;
 mod session;
 mod sign_in;
+mod tool_results;
 
 pub use approvals::{ApprovalRequest, ApprovalRequests, KeptApproval};
 pub use apps::{AppContextNotes, McpApps};
@@ -40,3 +40,4 @@ pub use session::{
     ProviderAdapter, SessionFeatures, SessionRuntime, UnmatchedTasks,
 };
 pub use sign_in::{McpSignIn, McpSignInError, oauth_callback_url, pasted_url};
+pub use tool_results::ToolAnswer;

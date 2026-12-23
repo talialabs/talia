@@ -20,7 +20,7 @@ pub use doctor::{
     DoctorError, Inspection, LegacyOnly, Unchecked, compact, inspect, remove_legacy_database,
 };
 pub use error::{Error, Result};
-pub use files::StateDir;
+pub use files::{StateDir, refuse_if_missing};
 pub use migrations::{Applied, HEAD, History, MigrationProgress, check, manifest};
 pub use ownership::{OWNER_WATCH_INTERVAL, OwnerLock, is_owner_lock_held};
 pub use reclaim::{DatabaseSize, RewriteError, format_bytes};

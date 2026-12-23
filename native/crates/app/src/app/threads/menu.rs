@@ -1,6 +1,7 @@
 //! The menu of a thread's row and what its entries do (`useThreadActionMenu`,
 //! `useThreadActions`). Deleting is apart.
 
+use crate::app::notices::Notice;
 use std::sync::Arc;
 
 use rune::{PointerPress, TextEdit};
@@ -107,9 +108,8 @@ impl Main {
             Copied::Path => Some(row.cwd.clone()).filter(|path| !path.is_empty()),
         };
         if text.is_none() && what == Copied::Path {
-            self.notice = Some(
-                "Path unavailable. This thread does not have a workspace path to copy.".into(),
-            );
+            let notice = Notice::error("Path unavailable");
+            self.notify(notice.text("This thread does not have a workspace path to copy."));
         }
         text
     }
@@ -153,9 +153,8 @@ impl Main {
             return;
         };
         let Some(until) = preset.until(now) else {
-            self.notice = Some(
-                "Could not snooze thread. That snooze time has passed. Choose another time.".into(),
-            );
+            let notice = Notice::error("Could not snooze thread");
+            self.notify(notice.text("That snooze time has passed. Choose another time."));
             return;
         };
         let command = self.new_id("command");
@@ -173,7 +172,7 @@ impl Main {
         let (id, project) = (row.id.clone(), row.project_id.clone());
         self.call(Call::command(payload), move |main, answer| {
             if let Err(refusal) = answer {
-                main.notice = Some(format!("{}. {}", action.failed(), refusal.text));
+                main.notify(Notice::error(action.failed()).text(refusal.text));
                 return;
             }
             // Unless the user has gone elsewhere since.
@@ -244,7 +243,7 @@ impl Main {
         };
         let title = rename.text.text.trim().to_owned();
         if title.is_empty() {
-            self.notice = Some("Thread title cannot be empty".into());
+            self.notify(Notice::warning("Thread title cannot be empty"));
             return;
         }
         if title == rename.original {
@@ -254,7 +253,7 @@ impl Main {
         let payload = actions::rename(&command, &rename.thread, &title);
         self.call(Call::command(payload), |main, answer| {
             if let Err(refusal) = answer {
-                main.notice = Some(format!("{}. {}", RowAction::Rename.failed(), refusal.text));
+                main.notify(Notice::error(RowAction::Rename.failed()).text(refusal.text));
             }
         });
     }

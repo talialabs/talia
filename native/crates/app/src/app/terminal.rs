@@ -3,6 +3,7 @@
 //! it is known how large it is. It is followed until the tab is closed, whichever tab or thread is
 //! shown meanwhile.
 
+use crate::app::notices::Notice;
 use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
 
@@ -796,9 +797,9 @@ impl Main {
     fn refuses_close(&mut self) -> bool {
         let connected = matches!(self.view.connection, Connection::Connected { .. });
         if !connected {
-            self.notice = Some(
-                "Not connected: the terminal stays open until its shell can be ended.".to_owned(),
-            );
+            self.notify(Notice::warning(
+                "Not connected: the terminal stays open until its shell can be ended.",
+            ));
         }
         !connected
     }
@@ -835,12 +836,12 @@ impl Main {
         // Never sent twice: by then the id can be another client's new shell.
         self.call(Call::change("terminal.close", payload), |main, answer| {
             if let Err(refusal) = answer {
-                main.notice = Some(if refusal.tag == NOT_REACHED {
+                main.notify(Notice::error(if refusal.tag == NOT_REACHED {
                     "The server did not answer: the terminal's shell may still be running."
                         .to_owned()
                 } else {
                     refusal.text
-                });
+                }));
             }
         });
     }

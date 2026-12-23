@@ -1,0 +1,838 @@
+{
+ "files": {
+  "home/.claude/projects/p/one.jsonl": "{\"type\":\"assistant\",\"timestamp\":\"2026-12-11T09:00:00.000Z\",\"sessionId\":\"s1\",\"requestId\":\"req_m1\",\"message\":{\"id\":\"m1\",\"model\":\"claude-haiku-4-5-20251001\",\"role\":\"assistant\",\"content\":[],\"usage\":{\"input_tokens\":10,\"output_tokens\":1}}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-12-11T09:00:01.000Z\",\"sessionId\":\"s1\",\"requestId\":\"req_m2\",\"message\":{\"id\":\"m2\",\"model\":\"claude-haiku-4-5-20251001\",\"role\":\"assistant\",\"content\":[],\"usage\":{\"input_tokens\":10,\"output_tokens\":2}}}\n",
+  "home/second/projects/p/two.jsonl": "{\"type\":\"assistant\",\"timestamp\":\"2026-12-11T10:00:00.000Z\",\"sessionId\":\"s1\",\"requestId\":\"req_m3\",\"message\":{\"id\":\"m3\",\"model\":\"claude-haiku-4-5-20251001\",\"role\":\"assistant\",\"content\":[],\"usage\":{\"input_tokens\":10,\"output_tokens\":4}}}\n",
+  "home/muse-home/sessions/ms-1/session.jsonl": "{\"schema_version\":1,\"record_type\":\"event\",\"payload_type\":\"runtime.session\",\"payload_schema_version\":1,\"id\":\"e1\",\"recorded_at\":1796986800000000,\"stream\":{\"kind\":\"session\",\"id\":\"ms-1\"},\"payload\":{\"event\":{\"kind\":\"model_completed\",\"model\":\"muse-spark\",\"usage\":{\"input_tokens\":30,\"output_tokens\":3}}}}\n"
+ },
+ "programs": {
+  "home/bin/slow-muse": "#!/bin/sh\n[ \"$1\" = serve ] || { echo \"muse 1.0.0\"; exit 0; }\nread -r line\nsleep 3\nid=${line#*\\\"id\\\":}\nid=${id%%,*}\nprintf '{\"jsonrpc\":\"2.0\",\"id\":%s,\"result\":{\"museHome\":\"{root}/home/muse-home\",\"schema\":{\"version\":1,\"fingerprint\":\"made-up\"},\"serverInfo\":{\"name\":\"muse\",\"version\":\"1.0.0\"},\"capabilities\":{}}}\\n' \"$id\"\nwhile read -r line; do :; done\n"
+ },
+ "database": [
+  "CREATE TABLE message (id TEXT PRIMARY KEY, session_id TEXT, time_created INTEGER, time_updated INTEGER, data TEXT)",
+  "CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, seq INTEGER, time_created INTEGER, data TEXT)",
+  "INSERT INTO message (id, session_id, time_created, time_updated, data) VALUES ('kept', 's-a', 1796972400000, 1796972400000, '{\"role\":\"assistant\",\"modelID\":\"gpt-test\",\"providerID\":\"openai\",\"tokens\":{\"input\":100,\"output\":11}}')",
+  "INSERT INTO message (id, session_id, time_created, time_updated, data) VALUES ('quiet', 's-a', 1796972401000, 1796972401000, '{\"role\":\"assistant\",\"modelID\":\"gpt-test\",\"providerID\":\"openai\",\"tokens\":{\"input\":100,\"output\":22}}')",
+  "INSERT INTO message (id, session_id, time_created, time_updated, data) VALUES ('touched', 's-a', 1796972402000, 1796972402000, '{\"role\":\"assistant\",\"modelID\":\"gpt-test\",\"providerID\":\"openai\",\"tokens\":{\"input\":100,\"output\":33}}')",
+  "INSERT INTO message (id, session_id, time_created, time_updated, data) VALUES ('removed', 's-a', 1796972403000, 1796972403000, '{\"role\":\"assistant\",\"modelID\":\"gpt-test\",\"providerID\":\"openai\",\"tokens\":{\"input\":100,\"output\":44}}')",
+  "INSERT INTO session_message (id, session_id, type, seq, time_created, data) VALUES ('untimed', 's-b', 'assistant', 1, 1796972404000, '{\"role\":\"assistant\",\"modelID\":\"gpt-test\",\"providerID\":\"openai\",\"tokens\":{\"input\":100,\"output\":55}}')"
+ ],
+ "changes": [
+  "UPDATE message SET data = '{\"role\":\"assistant\",\"modelID\":\"gpt-test\",\"providerID\":\"openai\",\"tokens\":{\"input\":100,\"output\":99}}' WHERE id = 'quiet'",
+  "UPDATE message SET data = '{\"role\":\"assistant\",\"modelID\":\"gpt-test\",\"providerID\":\"openai\",\"tokens\":{\"input\":100,\"output\":88}}', time_updated = 1796976000000 WHERE id = 'touched'",
+  "DELETE FROM message WHERE id = 'removed'",
+  "INSERT INTO message (id, session_id, time_created, time_updated, data) VALUES ('added', 's-a', 1796972405000, 1796972405000, '{\"role\":\"assistant\",\"modelID\":\"gpt-test\",\"providerID\":\"openai\",\"tokens\":{\"input\":100,\"output\":66}}')",
+  "UPDATE session_message SET data = '{\"role\":\"assistant\",\"modelID\":\"gpt-test\",\"providerID\":\"openai\",\"tokens\":{\"input\":100,\"output\":77}}' WHERE id = 'untimed'"
+ ],
+ "accounts": {
+  "claudeAgent": {
+   "driver": "claudeAgent",
+   "usageAccess": "allowed"
+  },
+  "second": {
+   "driver": "claudeAgent",
+   "usageAccess": "allowed",
+   "config": {
+    "homePath": "~/second"
+   },
+   "environment": [
+    {
+     "name": "MADE_UP_SECRET",
+     "value": "not-a-secret",
+     "sensitive": true
+    },
+    {
+     "name": "UNRELATED",
+     "value": "x",
+     "sensitive": false
+    }
+   ]
+  },
+  "opencode": {
+   "driver": "opencode",
+   "enabled": true,
+   "usageAccess": "allowed"
+  },
+  "pi": {
+   "driver": "pi",
+   "enabled": true,
+   "usageAccess": "allowed",
+   "config": {
+    "launchArgs": "--session-dir {root}/home/pi"
+   }
+  },
+  "codex": {
+   "driver": "codex",
+   "usageAccess": "denied"
+  }
+ },
+ "muse": {
+  "muse": {
+   "driver": "muse",
+   "enabled": true,
+   "usageAccess": "allowed",
+   "config": {
+    "binaryPath": "{root}/home/bin/slow-muse"
+   }
+  }
+ },
+ "settings": {
+  "usagePriceOverrides": {
+   "my-model": {
+    "inputCostPerMillionTokens": 10,
+    "outputCostPerMillionTokens": 20
+   }
+  },
+  "usageModelAliases": {
+   "work-name": "gpt-test"
+  }
+ },
+ "prices": {
+  "claude-haiku-4-5-20251001": {
+   "input_cost_per_token": 0.000001,
+   "output_cost_per_token": 0.000005
+  },
+  "gpt-test": {
+   "input_cost_per_token": 0.000002,
+   "output_cost_per_token": 0.000008
+  }
+ },
+ "restarted": {
+  "keys": [
+   "[\"UTC\",\"2026-12-10\",\"2026-12-12\",\"day\",null,{\"usageHistoryRetentionDays\":92,\"usagePriceOverrides\":{\"my-model\":{\"inputCostPerMillionTokens\":10,\"outputCostPerMillionTokens\":20}},\"usageModelAliases\":{\"work-name\":\"gpt-test\"},\"providerInstances\":[[\"claudeAgent\",\"claudeAgent\",true,\"allowed\",null,null,null,null,null,[]],[\"codex\",\"codex\",true,\"denied\",null,null,null,null,null,[]],[\"opencode\",\"opencode\",true,\"allowed\",null,null,null,null,null,[]],[\"pi\",\"pi\",true,\"allowed\",null,null,null,\"{root}/home/pi\",null,[]],[\"second\",\"claudeAgent\",true,\"allowed\",null,\"~/second\",null,null,null,[]]]}]",
+   "[\"Europe/Berlin\",\"2026-12-10\",\"2026-12-12\",\"day\",{\"exclude\":[{\"provider\":\"claude\",\"model\":\"nothing\"}]},{\"usageHistoryRetentionDays\":92,\"usagePriceOverrides\":{\"my-model\":{\"inputCostPerMillionTokens\":10,\"outputCostPerMillionTokens\":20}},\"usageModelAliases\":{\"work-name\":\"gpt-test\"},\"providerInstances\":[[\"claudeAgent\",\"claudeAgent\",true,\"allowed\",null,null,null,null,null,[]],[\"codex\",\"codex\",true,\"denied\",null,null,null,null,null,[]],[\"opencode\",\"opencode\",true,\"allowed\",null,null,null,null,null,[]],[\"pi\",\"pi\",true,\"allowed\",null,null,null,\"{root}/home/pi\",null,[]],[\"second\",\"claudeAgent\",true,\"allowed\",null,\"~/second\",null,null,null,[]]]}]"
+  ],
+  "contractVersion": 6,
+  "answers": [
+   {
+    "input": {
+     "sinceDay": "2026-12-10",
+     "untilDay": "2026-12-12",
+     "timeZone": "UTC",
+     "provisional": true
+    },
+    "answer": {
+     "contractVersion": 6,
+     "timeZone": "UTC",
+     "sinceDay": "2026-12-10",
+     "untilDay": "2026-12-12",
+     "buckets": [
+      {
+       "day": "2026-12-11",
+       "provider": "claude",
+       "model": "claude-haiku-4-5-20251001",
+       "sourcePath": "{root}/home/.claude/projects",
+       "totals": {
+        "uncachedInputTokens": 20,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 3,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.000035,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.00002,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.000015
+       },
+       "costSource": "modelPriced",
+       "records": 2,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "claude",
+       "model": "claude-haiku-4-5-20251001",
+       "sourcePath": "{root}/home/second/projects",
+       "totals": {
+        "uncachedInputTokens": 10,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 4,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00003,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.00001,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.00002
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "opencode",
+       "model": "gpt-test",
+       "sourcePath": "{root}/home/.local/share/opencode",
+       "totals": {
+        "uncachedInputTokens": 500,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 165,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00232,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.001,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.00132
+       },
+       "costSource": "modelPriced",
+       "records": 5,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 2
+      }
+     ],
+     "accessRequests": [],
+     "pricing": {
+      "status": "cached",
+      "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+      "fetchedAt": "now",
+      "knownModels": 2
+     },
+     "sources": [
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "claude",
+        "resolvedHomePath": "{root}/home/.claude/projects",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null,
+       "refreshing": true
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "claude",
+        "resolvedHomePath": "{root}/home/second/projects",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null,
+       "refreshing": true
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "pi",
+        "resolvedHomePath": "{root}/home/pi",
+        "volumeId": ""
+       },
+       "status": "missing",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "No transcript directory on this environment."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "pi",
+        "resolvedHomePath": "{root}/home/.pi/agent/sessions",
+        "volumeId": ""
+       },
+       "status": "missing",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "No transcript directory on this environment."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "opencode",
+        "resolvedHomePath": "{root}/home/.local/share/opencode",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 2,
+       "message": null,
+       "refreshing": true
+      }
+     ]
+    }
+   },
+   {
+    "input": {
+     "sinceDay": "2026-12-10",
+     "untilDay": "2026-12-12",
+     "timeZone": "Europe/Berlin",
+     "modelFilter": {
+      "exclude": [
+       {
+        "provider": "claude",
+        "model": "nothing"
+       }
+      ]
+     },
+     "provisional": true
+    },
+    "answer": {
+     "contractVersion": 6,
+     "timeZone": "Europe/Berlin",
+     "sinceDay": "2026-12-10",
+     "untilDay": "2026-12-12",
+     "buckets": [
+      {
+       "day": "2026-12-11",
+       "provider": "claude",
+       "model": "claude-haiku-4-5-20251001",
+       "sourcePath": "{root}/home/.claude/projects",
+       "totals": {
+        "uncachedInputTokens": 20,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 3,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.000035,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.00002,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.000015
+       },
+       "costSource": "modelPriced",
+       "records": 2,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "claude",
+       "model": "claude-haiku-4-5-20251001",
+       "sourcePath": "{root}/home/second/projects",
+       "totals": {
+        "uncachedInputTokens": 10,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 4,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00003,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.00001,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.00002
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "opencode",
+       "model": "gpt-test",
+       "sourcePath": "{root}/home/.local/share/opencode",
+       "totals": {
+        "uncachedInputTokens": 500,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 165,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00232,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.001,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.00132
+       },
+       "costSource": "modelPriced",
+       "records": 5,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 2
+      }
+     ],
+     "modelFilter": {
+      "exclude": [
+       {
+        "provider": "claude",
+        "model": "nothing"
+       }
+      ]
+     },
+     "accessRequests": [],
+     "pricing": {
+      "status": "cached",
+      "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+      "fetchedAt": "now",
+      "knownModels": 2
+     },
+     "sources": [
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "claude",
+        "resolvedHomePath": "{root}/home/.claude/projects",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null,
+       "refreshing": true
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "claude",
+        "resolvedHomePath": "{root}/home/second/projects",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null,
+       "refreshing": true
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "pi",
+        "resolvedHomePath": "{root}/home/pi",
+        "volumeId": ""
+       },
+       "status": "missing",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "No transcript directory on this environment."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "pi",
+        "resolvedHomePath": "{root}/home/.pi/agent/sessions",
+        "volumeId": ""
+       },
+       "status": "missing",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "No transcript directory on this environment."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "opencode",
+        "resolvedHomePath": "{root}/home/.local/share/opencode",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 2,
+       "message": null,
+       "refreshing": true
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "databases": {
+  "input": {
+   "sinceDay": "2026-12-10",
+   "untilDay": "2026-12-12",
+   "timeZone": "UTC",
+   "awaitRefresh": true
+  },
+  "before": {
+   "contractVersion": 6,
+   "timeZone": "UTC",
+   "sinceDay": "2026-12-10",
+   "untilDay": "2026-12-12",
+   "buckets": [
+    {
+     "day": "2026-12-11",
+     "provider": "opencode",
+     "model": "gpt-test",
+     "sourcePath": "{root}/home/.local/share/opencode",
+     "totals": {
+      "uncachedInputTokens": 500,
+      "cachedInputTokens": 0,
+      "cacheCreationTokens": 0,
+      "outputTokens": 165,
+      "reasoningTokens": 0
+     },
+     "costUsd": 0.00232,
+     "cacheSavingsUsd": 0,
+     "categoryCostUsd": {
+      "input": 0.001,
+      "cacheRead": 0,
+      "cacheWrite": 0,
+      "output": 0.00132
+     },
+     "costSource": "modelPriced",
+     "records": 5,
+     "unpricedRecords": 0,
+     "unpricedTokens": 0,
+     "sessions": 2
+    }
+   ],
+   "accessRequests": [
+    {
+     "instanceId": "claudeAgent",
+     "driver": "claudeAgent",
+     "provider": "claude",
+     "paths": [
+      "{root}/home/.claude/projects"
+     ]
+    },
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "provider": "codex",
+     "paths": [
+      "{root}/home/.codex/sessions",
+      "{root}/home/.codex/archived_sessions",
+      "{root}/base/userdata/usage/codex-samples/636f646578"
+     ]
+    }
+   ],
+   "pricing": {
+    "status": "cached",
+    "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+    "fetchedAt": "now",
+    "knownModels": 2
+   },
+   "sources": [
+    {
+     "fingerprint": {
+      "hostId": "this-machine",
+      "provider": "opencode",
+      "resolvedHomePath": "{root}/home/.local/share/opencode",
+      "volumeId": ""
+     },
+     "status": "ok",
+     "scannedFiles": 1,
+     "skippedFiles": 0,
+     "malformedRecords": 0,
+     "distinctSessions": 2,
+     "message": null
+    }
+   ]
+  },
+  "after": {
+   "contractVersion": 6,
+   "timeZone": "UTC",
+   "sinceDay": "2026-12-10",
+   "untilDay": "2026-12-12",
+   "buckets": [
+    {
+     "day": "2026-12-11",
+     "provider": "opencode",
+     "model": "gpt-test",
+     "sourcePath": "{root}/home/.local/share/opencode",
+     "totals": {
+      "uncachedInputTokens": 500,
+      "cachedInputTokens": 0,
+      "cacheCreationTokens": 0,
+      "outputTokens": 264,
+      "reasoningTokens": 0
+     },
+     "costUsd": 0.0031119999999999997,
+     "cacheSavingsUsd": 0,
+     "categoryCostUsd": {
+      "input": 0.001,
+      "cacheRead": 0,
+      "cacheWrite": 0,
+      "output": 0.002112
+     },
+     "costSource": "modelPriced",
+     "records": 5,
+     "unpricedRecords": 0,
+     "unpricedTokens": 0,
+     "sessions": 2
+    }
+   ],
+   "accessRequests": [
+    {
+     "instanceId": "claudeAgent",
+     "driver": "claudeAgent",
+     "provider": "claude",
+     "paths": [
+      "{root}/home/.claude/projects"
+     ]
+    },
+    {
+     "instanceId": "codex",
+     "driver": "codex",
+     "provider": "codex",
+     "paths": [
+      "{root}/home/.codex/sessions",
+      "{root}/home/.codex/archived_sessions",
+      "{root}/base/userdata/usage/codex-samples/636f646578"
+     ]
+    }
+   ],
+   "pricing": {
+    "status": "cached",
+    "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+    "fetchedAt": "now",
+    "knownModels": 2
+   },
+   "sources": [
+    {
+     "fingerprint": {
+      "hostId": "this-machine",
+      "provider": "opencode",
+      "resolvedHomePath": "{root}/home/.local/share/opencode",
+      "volumeId": ""
+     },
+     "status": "ok",
+     "scannedFiles": 1,
+     "skippedFiles": 0,
+     "malformedRecords": 0,
+     "distinctSessions": 2,
+     "message": null
+    }
+   ]
+  }
+ },
+ "muses": {
+  "meanwhile": {
+   "input": {
+    "sinceDay": "2026-12-10",
+    "untilDay": "2026-12-12",
+    "timeZone": "UTC"
+   },
+   "answer": {
+    "contractVersion": 6,
+    "timeZone": "UTC",
+    "sinceDay": "2026-12-10",
+    "untilDay": "2026-12-12",
+    "buckets": [
+     {
+      "day": "2026-12-11",
+      "provider": "claude",
+      "model": "claude-haiku-4-5-20251001",
+      "sourcePath": "{root}/home/.claude/projects",
+      "totals": {
+       "uncachedInputTokens": 20,
+       "cachedInputTokens": 0,
+       "cacheCreationTokens": 0,
+       "outputTokens": 3,
+       "reasoningTokens": 0
+      },
+      "costUsd": 0.000035,
+      "cacheSavingsUsd": 0,
+      "categoryCostUsd": {
+       "input": 0.00002,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "output": 0.000015
+      },
+      "costSource": "modelPriced",
+      "records": 2,
+      "unpricedRecords": 0,
+      "unpricedTokens": 0,
+      "sessions": 1
+     }
+    ],
+    "accessRequests": [
+     {
+      "instanceId": "codex",
+      "driver": "codex",
+      "provider": "codex",
+      "paths": [
+       "{root}/home/.codex/sessions",
+       "{root}/home/.codex/archived_sessions",
+       "{root}/base/userdata/usage/codex-samples/636f646578"
+      ]
+     }
+    ],
+    "pricing": {
+     "status": "cached",
+     "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+     "fetchedAt": "now",
+     "knownModels": 2
+    },
+    "sources": [
+     {
+      "fingerprint": {
+       "hostId": "this-machine",
+       "provider": "claude",
+       "resolvedHomePath": "{root}/home/.claude/projects",
+       "volumeId": ""
+      },
+      "status": "ok",
+      "scannedFiles": 1,
+      "skippedFiles": 0,
+      "malformedRecords": 0,
+      "distinctSessions": 1,
+      "message": null
+     },
+     {
+      "fingerprint": {
+       "hostId": "this-machine",
+       "provider": "muse",
+       "resolvedHomePath": "{root}/home/bin/slow-muse",
+       "volumeId": ""
+      },
+      "status": "ok",
+      "scannedFiles": 0,
+      "skippedFiles": 0,
+      "malformedRecords": 0,
+      "distinctSessions": 0,
+      "message": null,
+      "refreshing": true
+     }
+    ]
+   }
+  },
+  "waited": {
+   "input": {
+    "sinceDay": "2026-12-10",
+    "untilDay": "2026-12-12",
+    "timeZone": "UTC",
+    "awaitRefresh": true
+   },
+   "answer": {
+    "contractVersion": 6,
+    "timeZone": "UTC",
+    "sinceDay": "2026-12-10",
+    "untilDay": "2026-12-12",
+    "buckets": [
+     {
+      "day": "2026-12-11",
+      "provider": "claude",
+      "model": "claude-haiku-4-5-20251001",
+      "sourcePath": "{root}/home/.claude/projects",
+      "totals": {
+       "uncachedInputTokens": 20,
+       "cachedInputTokens": 0,
+       "cacheCreationTokens": 0,
+       "outputTokens": 3,
+       "reasoningTokens": 0
+      },
+      "costUsd": 0.000035,
+      "cacheSavingsUsd": 0,
+      "categoryCostUsd": {
+       "input": 0.00002,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "output": 0.000015
+      },
+      "costSource": "modelPriced",
+      "records": 2,
+      "unpricedRecords": 0,
+      "unpricedTokens": 0,
+      "sessions": 1
+     },
+     {
+      "day": "2026-12-11",
+      "provider": "muse",
+      "model": "muse-spark",
+      "sourcePath": "{root}/home/muse-home/sessions",
+      "totals": {
+       "uncachedInputTokens": 30,
+       "cachedInputTokens": 0,
+       "cacheCreationTokens": 0,
+       "outputTokens": 3,
+       "reasoningTokens": 0
+      },
+      "costUsd": 0,
+      "cacheSavingsUsd": 0,
+      "costSource": "unpriced",
+      "records": 1,
+      "unpricedRecords": 1,
+      "unpricedTokens": 33,
+      "sessions": 1
+     }
+    ],
+    "accessRequests": [
+     {
+      "instanceId": "codex",
+      "driver": "codex",
+      "provider": "codex",
+      "paths": [
+       "{root}/home/.codex/sessions",
+       "{root}/home/.codex/archived_sessions",
+       "{root}/base/userdata/usage/codex-samples/636f646578"
+      ]
+     }
+    ],
+    "pricing": {
+     "status": "cached",
+     "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+     "fetchedAt": "now",
+     "knownModels": 2
+    },
+    "sources": [
+     {
+      "fingerprint": {
+       "hostId": "this-machine",
+       "provider": "claude",
+       "resolvedHomePath": "{root}/home/.claude/projects",
+       "volumeId": ""
+      },
+      "status": "ok",
+      "scannedFiles": 1,
+      "skippedFiles": 0,
+      "malformedRecords": 0,
+      "distinctSessions": 1,
+      "message": null
+     },
+     {
+      "fingerprint": {
+       "hostId": "this-machine",
+       "provider": "muse",
+       "resolvedHomePath": "{root}/home/muse-home/sessions",
+       "volumeId": ""
+      },
+      "status": "ok",
+      "scannedFiles": 1,
+      "skippedFiles": 0,
+      "malformedRecords": 0,
+      "distinctSessions": 1,
+      "message": null
+     }
+    ]
+   }
+  }
+ }
+}
