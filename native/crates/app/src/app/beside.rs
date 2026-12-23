@@ -623,6 +623,7 @@ impl Main {
         self.commit_typed();
         // A question about a profile's data is of this server: not asked over the next one.
         self.leave_profile_question();
+        self.leave_draft_row();
         self.keep_unsent();
         self.keep_pull_talk();
         self.drop_link_forms();
@@ -673,6 +674,7 @@ impl Main {
 
     /// Another server on the window has the keyboard: what is only up while one is here is closed.
     fn leave_front(&mut self) {
+        self.leave_draft_row();
         self.beside.behind = true;
         self.commit_typed();
         // What waits to be confirmed is asked over the window, and this one has it no longer.

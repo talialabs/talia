@@ -12,7 +12,7 @@ use talia_native_client::{Session, Store};
 use talia_native_testing::{Home, PATIENCE, PROJECT, Server, call};
 
 use crate::keyboard::{letter, step};
-use crate::machines::open;
+use crate::machines::{draft, open, write};
 use crate::palette::chord;
 use crate::server::{now, until};
 use crate::threads::{choose, git, right_click, wait_out_a_double_click};
@@ -711,4 +711,134 @@ fn a_mark_on_a_row_of_another_server_opens_it_there() {
     drop(runtime);
     tokio.block_on(a.kill());
     tokio.block_on(b.kill());
+}
+
+/// The drafts in the list from the top: what each says, and the path of its row.
+fn drafts(runtime: &Runtime<App>) -> Vec<(String, String)> {
+    let mut rows: Vec<(f32, String, String)> = { runtime.elements().into_iter() }
+        .filter_map(|one| {
+            let name = one.accessible_name.as_deref()?;
+            let (says, _) = name.split_once(", Unsent draft, ")?;
+            Some((one.rect[1], says.to_owned(), one.path.to_string()))
+        })
+        .collect();
+    rows.sort_by(|one, other| one.0.total_cmp(&other.0));
+    { rows.into_iter() }
+        .map(|(_, says, path)| (says, path))
+        .collect()
+}
+
+fn says(runtime: &Runtime<App>) -> Vec<String> {
+    drafts(runtime).into_iter().map(|(says, _)| says).collect()
+}
+
+fn draft_row(runtime: &Runtime<App>, words: &str) -> String {
+    let found = drafts(runtime).into_iter().find(|(says, _)| says == words);
+    found.unwrap_or_else(|| panic!("no draft {words}")).1
+}
+
+fn draft_menu(runtime: &mut Runtime<App>, words: &str) {
+    let row = draft_row(runtime, words);
+    let (x, y) = runtime.find(&row).expect("the row");
+    runtime.pointer_move(x, y);
+    settle(runtime);
+    runtime.secondary_down(x, y);
+    runtime.secondary_up(x, y);
+    settle(runtime);
+}
+
+/// A new thread of the shown server with these words in its field.
+fn draft_with(runtime: &mut Runtime<App>, words: &str) {
+    press_once_live(runtime, "new-thread");
+    until(runtime, "the new thread", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.new_draft().is_some()) && runtime.find("message").is_some()
+    });
+    write(runtime, words);
+    settle(runtime);
+}
+
+#[test]
+fn the_drafts_of_every_server_stand_above_the_threads_and_stay_on_their_own() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second, own) = (Home::new(), Home::new(), Home::new());
+    let (a, link_a) = serve(&tokio, &first, "one", "First thread");
+    let (b, link_b) = serve(&tokio, &second, "two", "Second thread");
+    let store = Store::in_home(&own.path().join("home"));
+    let (id_a, id_b) = pair_both(&store, &link_a, &link_b);
+    let mut runtime = started(&store);
+    until(&mut runtime, "both servers' threads", |runtime| {
+        open(runtime) == Some("two") && runtime.find("one/card").is_some()
+    });
+    until_beside_is_live(&mut runtime, &id_a);
+    let current = |runtime: &Runtime<App>| runtime.state.machines.current.clone();
+
+    let shown_tab = |runtime: &Runtime<App>| {
+        let main = runtime.state.main()?;
+        main.tab_pane()?.active.clone()
+    };
+    draft_with(&mut runtime, "Written on the second");
+    let tab = shown_tab(&runtime);
+    runtime.click("one/card");
+    until(&mut runtime, "the first server", |runtime| {
+        open(runtime) == Some("one")
+    });
+    assert_eq!(says(&runtime), ["Written on the second"]);
+    draft_with(&mut runtime, "Written on the first");
+    runtime.click("one/card");
+    until(&mut runtime, "its thread", |runtime| {
+        open(runtime) == Some("one")
+    });
+    // The latest begun first, whichever server has it.
+    let both = ["Written on the first", "Written on the second"];
+    assert_eq!(says(&runtime), both);
+
+    // The keys through the list stop at both, and go to the server of each.
+    step(&mut runtime, true);
+    settle(&mut runtime);
+    assert_eq!(draft(&runtime), both[1]);
+    assert_eq!(current(&runtime).as_ref(), Some(&id_b));
+    assert_eq!(says(&runtime), both);
+    step(&mut runtime, true);
+    settle(&mut runtime);
+    assert_eq!(draft(&runtime), both[0]);
+    assert_eq!(current(&runtime).as_ref(), Some(&id_a));
+
+    // So does a press, and what is typed then is the second one's.
+    let row = draft_row(&runtime, both[1]);
+    runtime.click(&row);
+    settle(&mut runtime);
+    assert_eq!(current(&runtime).as_ref(), Some(&id_b));
+    assert!(tab.is_some());
+    assert_eq!(shown_tab(&runtime), tab, "its tab is there again");
+    write(&mut runtime, "!");
+    assert_eq!(draft(&runtime), "Written on the second!");
+
+    // The first one's is thrown away and taken back from here, and nothing of this one changes.
+    draft_menu(&mut runtime, both[0]);
+    choose(&mut runtime, "Discard draft");
+    until(&mut runtime, "it is gone, and offered back", |runtime| {
+        says(runtime) == [both[1]] && runtime.find("undo-last").is_some()
+    });
+    assert_eq!(draft(&runtime), "Written on the second!");
+    assert_eq!(current(&runtime).as_ref(), Some(&id_b));
+    runtime.click("undo-last");
+    until(&mut runtime, "both again", |runtime| says(runtime) == both);
+    assert_eq!(draft(&runtime), "Written on the second!");
+    assert_eq!(current(&runtime).as_ref(), Some(&id_b));
+
+    // One that is thrown away on its own server leaves the other.
+    draft_menu(&mut runtime, both[1]);
+    choose(&mut runtime, "Discard draft");
+    until(&mut runtime, "only the first one's", |runtime| {
+        says(runtime) == [both[0]]
+    });
+    let there = runtime.state.machines.parked(&id_a).expect("beside");
+    assert_eq!(there.listed_drafts()[0].preview, both[0]);
+
+    drop(runtime);
+    tokio.block_on(async {
+        a.kill().await;
+        b.kill().await;
+    });
 }

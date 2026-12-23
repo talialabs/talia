@@ -156,6 +156,15 @@ impl Main {
     /// The new threads that stand at the head of the list, the latest begun first.
     #[must_use]
     pub fn listed_drafts(&self) -> Vec<DraftRow> {
+        self.drafts_begun(true)
+            .into_iter()
+            .map(|(_, row)| row)
+            .collect()
+    }
+
+    /// The same, each with when it was begun. With `here` this is the server with the keyboard:
+    /// elsewhere no draft is the open one.
+    pub(crate) fn drafts_begun(&self, here: bool) -> Vec<(u64, DraftRow)> {
         let mut listed: Vec<(u64, usize, DraftRow)> = { self.threads.drafts.iter().enumerate() }
             .filter(|(_, draft)| {
                 matches!(draft.stage, Stage::Writing | Stage::Asked(_))
@@ -164,7 +173,7 @@ impl Main {
             })
             .filter_map(|(at, draft)| {
                 let id = &draft.row.id;
-                let open = self.thread_id() == Some(id.as_str());
+                let open = here && self.thread_id() == Some(id.as_str());
                 let says = match &self.threads.listed.arrived {
                     Some((of, says)) if open && of == id => says.clone(),
                     _ => self.draft_says(draft),
@@ -179,7 +188,15 @@ impl Main {
             })
             .collect();
         listed.sort_by_key(|(begun, at, _)| std::cmp::Reverse((*begun, *at)));
-        listed.into_iter().map(|(.., row)| row).collect()
+        { listed.into_iter() }
+            .map(|(begun, _, row)| (begun, row))
+            .collect()
+    }
+
+    /// The keyboard goes to another server: when it is back, the row says what is written by then.
+    /// The menu of a row is not left open.
+    pub(in crate::app) fn leave_draft_row(&mut self) {
+        self.threads.listed = State::default();
     }
 
     /// Keeps what the open new thread's row says from when the keyboard came to it.

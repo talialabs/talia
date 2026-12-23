@@ -16,6 +16,7 @@ use talia_native_client::time::Millis;
 use super::folders;
 use super::settings::Page;
 use super::thread_groups::Entry;
+use super::threads::drafts::DraftRow;
 use super::tidy::working_shelf;
 use super::{App, Main, Screen};
 use crate::composer;
@@ -333,6 +334,28 @@ impl App {
             .collect()
     }
 
+    /// The new threads of every server that something is written in, each with its server, the
+    /// latest begun first (`useSidebarDrafts`). A search is not for them, and lists none.
+    pub(crate) fn every_draft(&self, main: &Main) -> Vec<(Arc<str>, DraftRow)> {
+        if !main.thread_query().is_empty() {
+            return Vec::new();
+        }
+        let (narrowed, shown) = (self.narrowed(main), self.shown_server());
+        let mut found: Vec<(u64, Arc<str>, DraftRow)> = { self.every_screen(main) }
+            .filter(|(server, _)| !main.hides(server))
+            .flat_map(|(server, screen)| {
+                let (of, here) = (Arc::<str>::from(server), server == shown);
+                { screen.drafts_begun(here).into_iter() }
+                    .filter(|(_, draft)| screen.lists(&draft.project, narrowed))
+                    .map(move |(begun, draft)| (begun, Arc::clone(&of), draft))
+            })
+            .collect();
+        found.sort_by_key(|(begun, ..)| std::cmp::Reverse(*begun));
+        { found.into_iter() }
+            .map(|(_, server, draft)| (server, draft))
+            .collect()
+    }
+
     /// Where `thread.next`, `thread.previous` and `thread.jump` stop with more than one server,
     /// each by its row's key, its server and its thread: `all` as the sidebar has it, a folded
     /// shelf left out (`orderedThreadKeys`).
@@ -385,12 +408,9 @@ impl App {
             Section::Settled => settled,
             Section::Unlisted => false,
         }));
-        // The shown server's drafts stand above them, and are not listed while a search is.
-        let listed_here = main.thread_query().is_empty() && !main.hides(self.shown_server());
-        let drafts = listed_here.then(|| main.listed_drafts());
-        let shown = Arc::<str>::from(self.shown_server());
-        { drafts.into_iter().flatten() }
-            .map(|draft| (draft.id.clone(), Arc::clone(&shown), draft.id))
+        // The drafts stand above them.
+        { self.every_draft(main).into_iter() }
+            .map(|(server, draft)| (draft.id.clone(), server, draft.id))
             .chain(listed.map(|it| (it.key.clone(), Arc::clone(&it.server), it.row.id.clone())))
             .collect()
     }

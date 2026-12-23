@@ -411,9 +411,11 @@ impl Main {
         found.map(|draft| draft.row.id.clone())
     }
 
+    /// The time of day, so that the drafts of several servers have one order.
     fn next_begun(&self) -> u64 {
         let begun = self.threads.drafts.iter().map(|draft| draft.begun);
-        begun.max().unwrap_or_default() + 1
+        let now = u64::try_from(self.outbox_time()).unwrap_or_default();
+        now.max(begun.max().unwrap_or_default() + 1)
     }
 
     /// The group a new thread was begun in.
