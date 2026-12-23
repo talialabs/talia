@@ -111,6 +111,11 @@ impl App {
     }
 }
 
+/// The settings with a field: the table's, and the writing instructions, which are drawn apart.
+fn fields_of() -> impl Iterator<Item = &'static Setting> {
+    preferences::all().chain([&preferences::INSTRUCTIONS])
+}
+
 impl Main {
     /// Reads what this device chose, at the start.
     pub fn load_preferences(&mut self, store: Store) {
@@ -315,7 +320,7 @@ impl Main {
         self.sync_snooze_options();
         let typed =
             |one: &&Setting| matches!(one.control, Control::Number { .. } | Control::Text { .. });
-        for one in preferences::all().filter(typed) {
+        for one in fields_of().filter(typed) {
             let said = words(&self.setting_value(one));
             let draft = self.preferences.fields.entry(one.id).or_default();
             if !draft.dirty && draft.edit.text != said {
@@ -330,7 +335,7 @@ impl Main {
             let draft = self.preferences.fields.get(one.id);
             draft.is_some_and(|draft| draft.dirty)
         };
-        let typed: Vec<&'static Setting> = preferences::all().filter(typed).collect();
+        let typed: Vec<&'static Setting> = fields_of().filter(typed).collect();
         for one in typed {
             self.commit_setting(one);
         }

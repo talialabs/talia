@@ -180,8 +180,10 @@ pub(crate) fn way_back(
 ) -> Option<El> {
     let settings = main.held_settings();
     match main.settings_scope() {
-        Some(project) if preferences::scoped(key) => preferences::overridden(&settings, project, key)
-            .then(|| arrow(look, id, label, move |main| main.inherit(key))),
+        Some(project) if preferences::scoped(key) => {
+            preferences::overridden(&settings, project, key)
+                .then(|| arrow(look, id, label, move |main| main.inherit(key)))
+        }
         Some(_) => None,
         None => changed.then(|| arrow(look, id, label, reset)),
     }
@@ -373,8 +375,9 @@ pub(crate) fn control(
             })
             .build(&look.kit)
             .key(key)
-            .on_focus_change(move |app: &mut App, focused, _: &mut Tx| {
-                if !focused {
+            // The editor inside takes the focus, not the field's box.
+            .on_focus_within_change(move |app: &mut App, within, _: &mut Tx| {
+                if !within {
                     commit(app, one);
                 }
             }),

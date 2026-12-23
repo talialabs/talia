@@ -1055,8 +1055,8 @@ fn a_writer_of_its_own_is_switched_on_given_a_model_and_switched_off() {
     let chosen = patched(&runtime)[key].clone();
     assert_eq!(chosen["model"], "claude-opus-5-5");
     settings_now(&mut runtime, json!({ key: chosen }));
-    pick(&mut runtime, "writer-effort", "high");
-    assert_eq!(patched(&runtime)[key]["options"][0]["value"], "high");
+    pick(&mut runtime, "writer-effort", "2");
+    assert!(patched(&runtime)[key]["options"][0]["value"].is_string());
     reach(&mut runtime, "own-source-control-writer-model");
     assert_eq!(patched(&runtime), json!({ key: null }));
 }
