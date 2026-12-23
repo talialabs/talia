@@ -48,8 +48,16 @@ fn refuse(runtime: &mut Runtime<App>, number: u64, why: &str) {
     settle(runtime);
 }
 
-fn click(runtime: &mut Runtime<App>, key: &str) {
+/// Scrolls what is named into view, as a person does before pressing it.
+fn show(runtime: &mut Runtime<App>, key: &str) {
     assert!(runtime.find(key).is_some(), "no {key}");
+    let named = key.to_owned();
+    runtime.update(move |_, tx| tx.scroll_into_view(named));
+    settle(runtime);
+}
+
+fn click(runtime: &mut Runtime<App>, key: &str) {
+    show(runtime, key);
     runtime.click(key);
     settle(runtime);
 }
@@ -433,6 +441,28 @@ fn new_worktrees_start_from_the_remote_and_populate_submodules_as_chosen() {
 }
 
 #[test]
+fn the_updates_switches_are_saved_and_put_back() {
+    let mut runtime = scene("settings-maintenance");
+    // Both are on unless switched off, so there is nothing to put back.
+    assert!(runtime.find("reset-provider-checks").is_none());
+    click(&mut runtime, "provider-checks");
+    click(&mut runtime, "continue-threads");
+    let calls = asked(&runtime);
+    assert_eq!(
+        calls.iter().map(|one| one.2.clone()).collect::<Vec<_>>(),
+        [
+            json!({"patch": {"enableProviderUpdateChecks": false}}),
+            json!({"patch": {"continueThreadsAfterServerUpdate": false}}),
+        ]
+    );
+    click(&mut runtime, "reset-continue-threads");
+    assert_eq!(
+        asked(&runtime)[2].2,
+        json!({"patch": {"continueThreadsAfterServerUpdate": true}})
+    );
+}
+
+#[test]
 fn a_real_server_fills_the_page_diagnostics() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
     let home = Home::new();
@@ -458,6 +488,7 @@ fn a_real_server_fills_the_page_diagnostics() {
     until(&mut runtime, "the way there", |runtime| {
         runtime.find("view-diagnostics").is_some()
     });
+    show(&mut runtime, "view-diagnostics");
     runtime.click("view-diagnostics");
     until(&mut runtime, "every answer", |runtime| {
         runtime.state.main().is_some_and(|main| {

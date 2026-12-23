@@ -49,6 +49,7 @@ pub(crate) fn maintenance(look: &Look, app: &App, main: &Main, layer: &mut Vec<E
     if !main.can_clean("storageCleanup") {
         return page
             .child(worktrees)
+            .child(updates(look, main))
             .child(background::rows(look, main, layer))
             .child(to_diagnostics(look, main));
     }
@@ -70,8 +71,74 @@ pub(crate) fn maintenance(look: &Look, app: &App, main: &Main, layer: &mut Vec<E
             artifacts,
         ))
         .children(run)
+        .child(updates(look, main))
         .child(background::rows(look, main, layer))
         .child(to_diagnostics(look, main))
+}
+
+/// The two switches about updates; what there is to update is on About and in the sidebar.
+fn updates(look: &Look, main: &Main) -> El {
+    let settings = main.upkeep_settings();
+    let checks = settings["enableProviderUpdateChecks"] != false;
+    let goes_on = settings["continueThreadsAfterServerUpdate"] != false;
+    let checking = update_row(
+        look,
+        "provider-checks",
+        (
+            "Provider update checks",
+            "Check installed provider CLIs for newer available versions and fetch model catalog \
+             updates. When off, new models may not appear.",
+        ),
+        (checks, "Check provider versions"),
+        "Reset provider update checks to default",
+        Main::set_checks_providers,
+    );
+    let going_on = update_row(
+        look,
+        "continue-threads",
+        (
+            "Continue threads after restarts",
+            "Resume interrupted threads after an update, crash, or restart.",
+        ),
+        (goes_on, "Continue threads after restarts"),
+        "Reset continue threads after restarts to default",
+        Main::set_continues_threads,
+    );
+    section(
+        look,
+        "updates",
+        "Updates",
+        vec![
+            marked(look, main, "provider-update-checks", checking),
+            marked(look, main, "continue-threads-after-server-update", going_on),
+        ],
+    )
+}
+
+/// A switch that is on unless somebody switched it off.
+fn update_row(
+    look: &Look,
+    key: &'static str,
+    (title, about): (&str, &str),
+    (on, label): (bool, &str),
+    reset: &'static str,
+    set: fn(&mut Main, bool),
+) -> El {
+    let back = (!on).then(|| {
+        back_to(look, &format!("reset-{key}"), reset, move |main| {
+            set(main, true);
+        })
+    });
+    let control =
+        switch(look, on)
+            .key(key)
+            .label(label.to_owned())
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    set(main, !on);
+                }
+            });
+    setting(look, title, about, back, vec![control])
 }
 
 fn to_diagnostics(look: &Look, main: &Main) -> El {

@@ -72,6 +72,12 @@ pub const BUILT: &[&str] = &[
     "storage-worktrees",
     "storage-worktree-keep-when",
     "storage-delete-now",
+    "worktree-submodules",
+    "provider-update-checks",
+    "continue-threads-after-server-update",
+    "background-activity",
+    "keep-awake-while-agents-work",
+    "diagnostics",
 ];
 
 /// A setting as the search knows it.

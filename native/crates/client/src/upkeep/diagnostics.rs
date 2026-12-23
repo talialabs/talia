@@ -413,9 +413,12 @@ pub fn sampling(interval_ms: u64) -> String {
     if interval_ms < 1_000 {
         return format!("Sampling every {interval_ms} ms");
     }
-    #[expect(clippy::cast_precision_loss, reason = "an interval of seconds")]
-    let seconds = interval_ms as f64 / 1_000.0;
-    let words = short(rounded(seconds, 1), 1);
+    // `toLocaleString` rounds the figure as it is written: 2.05 is 2.1, unlike `toFixed`.
+    let tenths = interval_ms.saturating_add(50) / 100;
+    let words = match tenths % 10 {
+        0 => format!("{}", tenths / 10),
+        rest => format!("{}.{rest}", tenths / 10),
+    };
     let unit = if interval_ms == 1_000 {
         "second"
     } else {

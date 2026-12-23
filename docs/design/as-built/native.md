@@ -994,8 +994,8 @@ Only tried with scripted answers, not against a server with a fake GitHub: react
 
 ## Settings: defaults, theme, accounts
 
-- The web app's switch "Start from remote" (Worktrees, "Creation") is under "New threads" on the Threads page until
-  this app has that page: `settings_page::start_from_remote_row`.
+- The web app's switch "Start from remote" (Worktrees, "Creation") is on that page and, for one
+  project, under "New threads" on the Threads page (`threads_page::start_from_remote_row`).
 - A Codex the server runs itself is told from the user's own by the way `chatgpt-change-account` in its sign-in
   state: both have a way `chatgpt`. Its card lists the saved ChatGPT accounts. It cannot be installed from here.
 - The rows carry the web app's setting ids (`preferences_view::marked`); the search finds them once
@@ -1054,8 +1054,8 @@ bring it:
 
 - Worktrees and Maintenance (`upkeep_view.rs`, `upkeep_view/background.rs`, `app/upkeep.rs`,
   `client/upkeep.rs`): the cleanup rules, "Delete now", the last run, place of worktrees, "Start
-  from remote", submodules, branch names, background activity and its dialog, "Keep awake", the way
-  to Diagnostics.
+  from remote", submodules, branch names, the two "Updates" switches, background activity and its
+  dialog, "Keep awake", the way to Diagnostics.
 - A setting is shown as **last sent** (`upkeep_settings`), so a second press undoes the first and
   "Off" goes out while the age before it is on its way. A refusal takes it back; a broken connection
   says it may not be saved.
@@ -1074,9 +1074,10 @@ bring it:
   (`diagnostics_tick`, from the frame).
 - `client/tests/upstream/diagnostics.mjs` records the web app's figures, names, folded trees and
   background-activity patches; the Rust is compared with them.
-- Missing: "Updates" (Maintenance, another area), the choice of machines or a project (belongs above
-  the first section; `client/upkeep.rs` reads only the machine's rules), the database notice, locks
-  by a managed policy, the web's feedback row (it goes to another team).
+- Missing: the choice of machines or a project (belongs above the first section; `client/upkeep.rs`
+  reads only the machine's rules), the database notice, locks by a managed policy, the web's
+  feedback row (it goes to another team). "Start from remote" is also still on the Threads page,
+  which has the project picker; take it from there when Worktrees has one.
 - Tried against a real server: the "unchanged" rule on a branch that was merged, and a worktree with
   an untracked file. "Pull request is merged" needs a forge and is not tried from this app. The
   Diagnostics page and a signal are tried only with made-up answers.

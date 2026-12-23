@@ -409,6 +409,19 @@ impl Main {
         self.save_upkeep(settings::patch("newWorktreesStartFromOrigin", json!(on)));
     }
 
+    /// Whether the server looks for newer versions of the agents' programs.
+    pub fn set_checks_providers(&mut self, on: bool) {
+        self.save_upkeep(settings::patch("enableProviderUpdateChecks", json!(on)));
+    }
+
+    /// Whether threads that were interrupted go on after an update, a crash or a restart.
+    pub fn set_continues_threads(&mut self, on: bool) {
+        self.save_upkeep(settings::patch(
+            "continueThreadsAfterServerUpdate",
+            json!(on),
+        ));
+    }
+
     /// `recursive`, `top-level` or `none`; null takes it back to what a project's file says.
     pub fn set_submodules(&mut self, value: Value) {
         self.save_upkeep(settings::patch("worktreeSubmodules", value));
