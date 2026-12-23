@@ -28,8 +28,9 @@ use crate::states::{Teller, states};
 /// How long a person has to finish.
 pub const TIMEOUT: Duration = Duration::from_secs(300);
 
-/// Why something was not done, in words for the user: never a code, a link or
-/// what an agent said.
+/// Why something was not done, in words for the user. They may hold what an
+/// agent said of it, and the last lines a login command printed, with what was
+/// typed there if the command echoed it: so they are not for a log.
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
 #[error("{detail}")]
 pub struct Refused {

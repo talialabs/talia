@@ -14,7 +14,7 @@ use regex::Regex;
 use rustix::process::{Pid, Signal, kill_process};
 use talia_prims::Clock;
 use talia_prims::js::{trim, trim_end, utf16_len};
-use talia_terminal::process::{ProcessInfo, table, terminate};
+use talia_terminal::process::{table, terminate};
 use talia_terminal::pty::{self, PtyEvent, PtyProcess};
 use talia_terminal::shell::Environment;
 use tokio::sync::watch;
@@ -116,37 +116,20 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 /// Every process in the session that the command leads, also one that asked to
-/// outlive its terminal. Reads files: not for an async worker.
-fn kill_session(leader: i32, strays: &[ProcessInfo]) {
+/// outlive its terminal. One with a session of its own is left alone, as
+/// upstream leaves it: it may be the person's browser. Reads files: not for an
+/// async worker.
+fn kill_session(leader: i32) {
     let processes = table().unwrap_or_default();
-    let left = processes.iter().filter(|process| {
-        let stray = |one: &ProcessInfo| one.pid == process.pid && one.name == process.name;
-        !process.zombie && (process.session == leader || strays.iter().any(stray))
-    });
+    let left = processes
+        .iter()
+        .filter(|process| !process.zombie && process.session == leader);
     for pid in left.filter_map(|process| Pid::from_raw(process.pid)) {
         let _ = kill_process(pid, Signal::KILL);
     }
 }
 
-/// Those the command started that have a session of their own, while they can
-/// still be told by their parents. Reads files: not for an async worker.
-fn strays(leader: i32) -> Vec<ProcessInfo> {
-    let processes = table().unwrap_or_default();
-    let mut found = vec![leader];
-    let mut next = 0;
-    while let Some(&parent) = found.get(next) {
-        next += 1;
-        let children = processes.iter().filter(|process| process.parent == parent);
-        found.extend(children.map(|process| process.pid));
-    }
-    let mut strays = processes;
-    strays.retain(|process| {
-        process.pid != leader && process.session != leader && found.contains(&process.pid)
-    });
-    strays
-}
-
-/// The running command. It and all it started end with this.
+/// The running command. What its terminal holds ends with this.
 struct Running {
     process: PtyProcess,
     ended: bool,
@@ -154,12 +137,14 @@ struct Running {
 
 impl Running {
     async fn end(&mut self, clock: &Arc<dyn Clock>) {
+        // One that ended by itself leaves what asked to outlive its terminal,
+        // and its number is not looked up again for more than that.
+        let cut_short = !self.process.has_exited();
         let leader = self.process.pid();
-        let looked = tokio::task::spawn_blocking(move || strays(leader));
-        let strays = looked.await.unwrap_or_default();
         terminate(&self.process, clock, GRACE).await;
-        let killed = tokio::task::spawn_blocking(move || kill_session(leader, &strays));
-        let _ = killed.await;
+        if cut_short {
+            let _ = tokio::task::spawn_blocking(move || kill_session(leader)).await;
+        }
         self.ended = true;
     }
 }
@@ -167,8 +152,8 @@ impl Running {
 impl Drop for Running {
     /// Of an attempt that was dropped half-way: there is nobody to wait.
     fn drop(&mut self) {
-        if !self.ended {
-            kill_session(self.process.pid(), &[]);
+        if !self.ended && !self.process.has_exited() {
+            kill_session(self.process.pid());
             self.process.signal(Signal::KILL);
         }
     }
@@ -241,8 +226,9 @@ fn typed(process: &PtyProcess, given: &Given) -> Result<(), Refused> {
     Ok(())
 }
 
-/// Runs the command until it ends, with the client's hands on it. Nothing of it
-/// runs any more when this returns.
+/// Runs the command until it ends, with the client's hands on it. It has ended
+/// when this returns, and with it what was in its session: all of it if the
+/// attempt was given up, and else what did not ask to outlive its terminal.
 pub async fn log_in(
     command: Command<'_>,
     attempt: &Attempt,

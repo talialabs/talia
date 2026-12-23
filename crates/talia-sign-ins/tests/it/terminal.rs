@@ -357,6 +357,8 @@ async fn a_watcher_that_reads_nothing_gets_the_newest_screen_alone() {
 
 #[cfg(target_os = "linux")]
 mod ends {
+    use rustix::process::{Pid, Signal, kill_process};
+
     use super::*;
 
     /// Whether the process is there and not only waiting to be collected.
@@ -365,19 +367,31 @@ mod ends {
         stat.is_ok_and(|stat| !stat.rsplit_once(") ").unwrap().1.starts_with('Z'))
     }
 
-    /// The command, its child and one that left its session, all of which
-    /// refuse to go.
-    async fn waiting(world: &mut World) -> (String, Vec<String>) {
+    /// A process that left the session of the sign-in, which the test ends.
+    struct Apart(String);
+
+    impl Drop for Apart {
+        fn drop(&mut self) {
+            if let Some(pid) = Pid::from_raw(self.0.parse().unwrap()) {
+                let _ = kill_process(pid, Signal::KILL);
+            }
+        }
+    }
+
+    /// The command and its child, which refuse to go, and one that left their
+    /// session: it may be the person's browser, and nothing ends it.
+    async fn waiting(world: &mut World) -> (String, Vec<String>, Apart) {
         let flow = world.start("wait").await;
         until(&mut world.own, shows("Waiting\r\n")).await;
-        let pids: Vec<String> = world
+        let mut pids: Vec<String> = world
             .file("pids")
             .split_whitespace()
             .map(str::to_owned)
             .collect();
         assert_eq!(pids.len(), 3);
         assert!(pids.iter().all(|pid| runs(pid)), "{pids:?}");
-        (flow, pids)
+        let apart = Apart(pids.pop().unwrap());
+        (flow, pids, apart)
     }
 
     async fn gone(pids: &[String]) {
@@ -421,16 +435,17 @@ mod ends {
     #[tokio::test]
     async fn a_cancelled_attempt_leaves_no_process() {
         let mut world = World::new(real()).await;
-        let (flow, pids) = waiting(&mut world).await;
+        let (flow, pids, apart) = waiting(&mut world).await;
         let state = world.flow.cancel("own", &flow).await.unwrap();
         assert!(state["interaction"].is_null());
         gone(&pids).await;
+        assert!(runs(&apart.0), "it went beyond the session");
     }
 
     #[tokio::test]
     async fn a_server_that_stops_leaves_no_process() {
         let mut world = World::new(real()).await;
-        let (_, pids) = waiting(&mut world).await;
+        let (_, pids, _apart) = waiting(&mut world).await;
         world.flow.close().await;
         gone(&pids).await;
     }
@@ -441,7 +456,7 @@ mod ends {
         // command has to go.
         let clock = ManualClock::default();
         let mut world = World::new(Arc::new(clock.clone())).await;
-        let (_, pids) = waiting(&mut world).await;
+        let (_, pids, _apart) = waiting(&mut world).await;
         clock.advance(talia_sign_ins::flow::TIMEOUT).await;
         let failed = async {
             loop {
