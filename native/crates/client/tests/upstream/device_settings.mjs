@@ -1,6 +1,6 @@
 // Writes expected/device-settings.json: how the web app's Devices settings change the list of SSH
 // hosts, read a written host, say how a source stands and which version a tool shows, from its own
-// code. Needs `. scripts/upstream-env.sh`, then `node device_settings.mjs`.
+// code, and the same for the lists of Expo and Simlock hosts. Needs `. scripts/upstream-env.sh`, then `node device_settings.mjs`.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -191,9 +191,86 @@ const shown = [
   tool(null, "1.3.0", []),
 ].map((one) => ({ tool: one, shown: version(one) }));
 
+// Expo and Simlock hosts: the list's changes, the words of the limits and the origins taken.
+const words = `const mSource = (text) => text;
+const msg = (parts, ...values) =>
+  String.raw(
+    { raw: parts },
+    ...values.map((one) => (typeof one === "object" ? Object.values(one)[0] : one)),
+  );
+const part = msg;
+const plural = (of, forms) => (Object.values(of)[0] === 1 ? forms.one : forms.other);
+`;
+const web = "apps/web/src/components/settings";
+const eas = show(`${web}/easDeviceHostsSettings.logic.ts`);
+const simlock = show(`${web}/simlockDeviceHostsSettings.logic.ts`);
+const expo = await module(
+  "eas.ts",
+  words +
+    between(eas, "export function updateEasDeviceHosts", "/** True once") +
+    eas.slice(eas.indexOf("export function easSessionLimits")),
+);
+const pool = await module(
+  "simlock.ts",
+  words +
+    between(simlock, "export function updateSimlockDeviceHosts", "/** Why the shared") +
+    between(simlock, "export function simlockLeaseLimits", "export interface SimlockHost"),
+);
+const one = (id, accessToken) => ({ kind: "eas", id, label: id, accessToken });
+const saved = [one("a", "\u2022\u2022\u2022"), one("b", { provider: "v", reference: "op://v/i/f" })];
+const cloud = [];
+for (const list of [[], saved]) {
+  for (const host of [one("a", ""), one("b", "typed"), one("new", "typed")]) {
+    for (const keep of [false, true]) {
+      const result = expo.updateEasDeviceHosts(list, host, false, keep);
+      cloud.push({ list, host, keep, result });
+    }
+    cloud.push({ list, host, remove: true, result: pool.updateSimlockDeviceHosts(list, host, true) });
+  }
+}
+const limits = [1, 2].flatMap((count) => {
+  const easHost = { maxConcurrentSessions: count, maxSessionMinutes: 30, idleMinutes: 10 };
+  const simHost = { maxLeases: count, maxLeaseMinutes: 60 };
+  return [
+    { kind: "eas", host: easHost, words: expo.easSessionLimits(easHost) },
+    { kind: "simlock", host: simHost, words: pool.simlockLeaseLimits(simHost) },
+  ];
+});
+const pattern = /gatewayUrl: TrimmedNonEmptyString\.check\(Schema\.isPattern\(\/(.*)\/\)\)/.exec(device)[1];
+const origins = [
+  "http://gateway.test",
+  "https://gateway.test:4700",
+  "https://gateway.test:4700/",
+  "https://gateway.test/path",
+  "https://gateway.test//",
+  "https://",
+  "https:///",
+  "gateway.test",
+  "ftp://gateway.test",
+  "https://gate way.test",
+  "HTTPS://gateway.test",
+].map((url) => ({ url, taken: new RegExp(pattern).test(url) }));
+
+// Whether the server takes two addresses of a gateway as one.
+const secrets = show("apps/server/src/settingsSecrets.ts");
+const { destination } = await module(
+  "destination.ts",
+  `export ${between(secrets, "const destination", "/** Per provider driver")}`,
+);
+const gateways = [
+  ["https://gateway.test", "https://gateway.test/"],
+  ["https://gateway.test", "HTTPS://Gateway.Test"],
+  ["https://gateway.test:443", "https://gateway.test"],
+  ["http://gateway.test:80/", "http://gateway.test"],
+  ["https://gateway.test:80", "https://gateway.test"],
+  ["https://gateway.test:4700", "https://gateway.test"],
+  ["http://gateway.test", "https://gateway.test"],
+  ["https://gateway.test", "https://other.test"],
+].map(([one, other]) => ({ one, other, same: destination(one) === destination(other) }));
+
 rmSync(temp, { recursive: true, force: true });
 mkdirSync(new URL("./expected", import.meta.url), { recursive: true });
 writeFileSync(
   new URL("./expected/device-settings.json", import.meta.url),
-  `${JSON.stringify({ updates, removed, parsed, statuses, shown }, null, 1)}\n`,
+  `${JSON.stringify({ updates, removed, parsed, statuses, shown, cloud, limits, origins, gateways }, null, 1)}\n`,
 );

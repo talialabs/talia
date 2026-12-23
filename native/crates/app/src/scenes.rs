@@ -387,6 +387,8 @@ const FIRST: &[(&str, Scene)] = &[
     ("links-thread", |app| links_scenes::thread(app, true)),
     ("links-details", |app| links_scenes::folded(app, false)),
     ("links-math", |app| links_scenes::math(app, false)),
+    ("links-paths", |app| links_scenes::paths(app, false)),
+    ("links-paths-dark", |app| links_scenes::paths(app, true)),
     ("links-forges", |app| links_scenes::forges(app, false)),
     ("links-forges-dark", |app| links_scenes::forges(app, true)),
     ("links-menu", |app| {
@@ -715,6 +717,14 @@ const FIRST: &[(&str, Scene)] = &[
     ("diff", |app| diff(app, false, diff_scenes::opened)),
     ("diff-dark", |app| diff(app, true, diff_scenes::opened)),
     ("diff-split", |app| diff(app, false, diff_scenes::split)),
+    ("diff-long", |app| diff(app, false, diff_scenes::long)),
+    ("diff-long-dark", |app| diff(app, true, diff_scenes::long)),
+    ("diff-long-split", |app| {
+        diff(app, false, diff_scenes::long_split)
+    }),
+    ("diff-long-split-dark", |app| {
+        diff(app, true, diff_scenes::long_split)
+    }),
     ("diff-comment", |app| {
         diff(app, false, diff_scenes::commented)
     }),

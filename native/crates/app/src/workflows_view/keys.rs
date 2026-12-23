@@ -10,6 +10,7 @@ use talia_native_client::workflows::list::{self, Choice};
 use crate::app::pages::Page;
 use crate::app::workflows::{Deciding, Scope};
 use crate::app::{App, Main};
+use crate::pane_view;
 
 const REASON: &str = "workflow-reason";
 
@@ -88,7 +89,7 @@ pub(crate) fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         }
         Key::Text(typed) => match typed.as_str() {
             "j" | "k" => main.step_workflow_row(typed == "j"),
-            "/" => tx.focus_when_shown("workflows-filter", false),
+            "/" => pane_view::focus(main, tx, "workflows-filter"),
             "l" => {
                 if hidden {
                     return false;
@@ -100,7 +101,7 @@ pub(crate) fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
                     return false;
                 };
                 main.add_reason(&question.key());
-                tx.focus_when_shown(REASON, false);
+                pane_view::focus(main, tx, REASON);
             }
             "o" => {
                 let asks = main
@@ -136,7 +137,7 @@ fn arm(main: &mut Main, typed: &str, tx: &mut Tx) -> bool {
     main.arm_choice(&question, &choice);
     if matches!(main.deciding(&question.key()), Deciding::NeedsReason(_)) {
         main.add_reason(&question.key());
-        tx.focus_when_shown(REASON, false);
+        pane_view::focus(main, tx, REASON);
     } else {
         // A button that has the keyboard would take the Return for itself.
         tx.blur();

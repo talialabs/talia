@@ -190,6 +190,59 @@
         { "read": "project" },
         { "sh": "cat \"$WORKTREE/dep/dep.txt\"" }
       ]
+    },
+    {
+      "name": "an undo of a repository project whose folder a command lays out",
+      "setup": [
+        "repository shop app.txt",
+        "printf '%s' '{\"worktreeLayout\": {\"create\": \"echo \\\"$T3_WORKTREE_BRANCH\\\" >> log.txt; git worktree prune; git worktree add -q \\\"$T3_WORKTREE_PROJECT_PATH\\\" \\\"$T3_WORKTREE_BRANCH\\\" 2>&- || git worktree add -q -b \\\"$T3_WORKTREE_BRANCH\\\" \\\"$T3_WORKTREE_PROJECT_PATH\\\" main; echo made > \\\"$T3_WORKTREE_PROJECT_PATH/generated.txt\\\"\"}}' > shop/t3.json"
+      ],
+      "root": "shop",
+      "tracked": [],
+      "steps": [
+        {
+          "approve": true
+        },
+        {
+          "create": {
+            "refName": "main",
+            "newRefName": "laid"
+          }
+        },
+        {
+          "sh": "rm -rf \"$WORKTREE\""
+        },
+        {
+          "undo": true
+        },
+        {
+          "sh": "cat \"$ROOT/shop/log.txt\""
+        },
+        {
+          "sh": "printf '%s' '{\"worktreeLayout\": {\"create\": \"echo failed >> log.txt; exit 1\"}}' > \"$ROOT/shop/t3.json\"; rm -rf \"$WORKTREE\""
+        },
+        {
+          "approve": true
+        },
+        {
+          "undo": true
+        },
+        {
+          "sh": "cat \"$ROOT/shop/log.txt\""
+        },
+        {
+          "sh": "printf '%s' '{\"worktreeLayout\": {\"create\": \"echo half >> log.txt; echo half > \\\"$T3_WORKTREE_ROOT/half\\\"; exit 1\"}}' > \"$ROOT/shop/t3.json\"; rm -rf \"$WORKTREE\""
+        },
+        {
+          "approve": true
+        },
+        {
+          "undo": true
+        },
+        {
+          "sh": "cat \"$ROOT/shop/log.txt\""
+        }
+      ]
     }
   ]
 }

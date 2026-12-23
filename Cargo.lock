@@ -4611,6 +4611,7 @@ dependencies = [
  "indexmap",
  "pulldown-cmark",
  "regex",
+ "rusqlite",
  "serde",
  "serde_json",
  "talia-contracts",

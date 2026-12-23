@@ -21,6 +21,8 @@ pub struct State {
     error: Option<String>,
     /// A read is under way, and whether another is wanted after it.
     reading: Option<bool>,
+    /// To be opened once they are read.
+    wanted: Option<String>,
     /// The reload of the definitions the list stood at when the files were last read.
     revision: Option<u64>,
     open: Option<Open>,
@@ -206,6 +208,25 @@ impl Main {
     pub fn open_definitions(&mut self) {
         self.workflows.files.shown = true;
         self.read_definitions();
+        self.note_page(Page::Workflows);
+    }
+
+    /// The page's tab says that the files are shown, and which one is open. What is written in one
+    /// stays where it is.
+    pub(super) fn take_chosen_file(&mut self, files: Option<Option<String>>) {
+        if self.definition_dirty() {
+            return;
+        }
+        let state = &mut self.workflows.files;
+        state.shown = files.is_some();
+        let file = files.flatten();
+        if state.open.as_ref().map(|open| &open.name) != file.as_ref() {
+            state.open = None;
+            state.editor = None;
+            // Its text is known once the files are read.
+            state.wanted = file;
+            self.read_definitions();
+        }
     }
 
     /// Reads the files again, one read at a time.
@@ -323,6 +344,12 @@ impl Main {
             .and_then(|said| said.at.clone())
             .filter(|at| files.file(at).is_none());
         state.files = Some(files);
+        if let Some(wanted) = state.wanted.take().filter(|_| state.open.is_none()) {
+            let known = |files: &Files| files.file(&wanted).is_some();
+            if state.files.as_ref().is_some_and(known) {
+                self.open_definition(&wanted);
+            }
+        }
         if let Some(at) = gone {
             // Only the file that was deleted closes, and not over what was written since.
             let at_open = (self.definition_file()).is_some_and(|open| open.name == at);
@@ -352,6 +379,8 @@ impl Main {
         state.editor = Some(TextEdit::new(&draft));
         state.delete_said = None;
         state.naming = None;
+        state.wanted = None;
+        self.note_page(Page::Workflows);
     }
 
     /// Asks for the name of a new file, or gives up asking.
@@ -439,7 +468,7 @@ impl Main {
 
     /// The open file of this opening is in front of the user.
     fn definition_in_view(&self, id: u64) -> bool {
-        self.page() == Some(Page::Workflows)
+        self.shows_page(Page::Workflows)
             && self.workflows.files.shown
             && self.definition_file().is_some_and(|open| open.id == id)
     }
@@ -644,8 +673,10 @@ impl Main {
         state.editor = None;
         state.delete_said = None;
         state.naming = None;
+        state.wanted = None;
         if to == Leave::Runs {
             state.shown = false;
         }
+        self.note_page(Page::Workflows);
     }
 }

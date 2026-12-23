@@ -202,6 +202,7 @@ fn menu(look: &Look, main: &Main, downloads: bool, id: &str) -> Vec<El> {
     let anchor = menu_key(id);
     let scrim = el()
         .key("plan-scrim")
+        .a11y_hidden()
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()

@@ -4,12 +4,13 @@ use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::{App, Main};
 use talia_native::pull_code_scenes::{self, comment_on};
-use talia_native::{issues_scenes, scenes};
+use talia_native::{SIZE, issues_scenes, scenes};
 use talia_native_client::{NOT_REACHED, Refusal, Store};
 
+use crate::changes::a_stuck_header_covers_the_lines;
 use crate::pulls::{asked, heard, press, says};
 use crate::window::main_of;
-use crate::{scene, settle};
+use crate::{scene, scene_in, settle};
 
 fn answered(runtime: &mut Runtime<App>, method: &str, value: Result<Value, Refusal>) {
     let main = runtime.state.main_mut().expect("the main screen");
@@ -119,6 +120,13 @@ fn held_comments_can_be_taken_out_and_conversations_off_the_diff_are_listed() {
     assert!(says(&runtime, "Is this still used?"));
     press(&mut runtime, "pull-held-delete:held-1");
     assert!(held(&runtime).is_empty());
+}
+
+#[test]
+fn a_file_name_that_stays_at_the_top_of_the_code_tab_has_no_lines_drawn_through_it() {
+    // Low enough for the few files of the scene to scroll.
+    let mut runtime = scene_in("pull-code", (SIZE.0, 320.0), || scenes::NOW);
+    a_stuck_header_covers_the_lines(&mut runtime, "pull-diff-files");
 }
 
 #[test]

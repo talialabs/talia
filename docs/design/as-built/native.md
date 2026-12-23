@@ -42,6 +42,9 @@ What `native/` does with a thread. The layout of the workspace is in
   head, so the app gives it a renderer of its own. A renderer, as a `diff`
   frame, keeps Rune from caching a text, so only a text with such a block has
   one.
+- A file header of one's own gets no background from rune-kit's `DiffView`,
+  so the lines show through the one that stays at the top. The diff panel and
+  the Code tab put theirs on `diff_panel::on_ground`.
 - A queued message is not a turn item: the list comes from the runs that wait
   and their messages.
 - Rune reads only text from the clipboard, so a pasted picture is read with
@@ -127,6 +130,16 @@ draft is kept as the words (`Main::draft_words`).
   the popover wait for the words; Escape drops the recording first. A thread
   left meanwhile gets the words in the chip's comment; a chip that is gone, in
   the message field. The live words stand under the field, not in it.
+
+## A path in code
+
+Inline code of an answer that names a file is a link to it (`client/src/code_path.rs`, the web
+app's rules, its answers recorded by `tests/upstream/code_path.mjs`). Unlike the web app: it is
+the code in the colour of a link, not a chip with an icon and the file's name alone; a press does
+not search the folder for a bare name that is not there; a folder stays plain code, since the file
+pane opens none. Rune keeps no parsed document for words with such a link, so it is only asked for
+where there is one. What surprised: a bare `notes.md` is no link in the web app either, only
+`notes.md:12` or a name with its folder.
 
 ## The terminal
 
@@ -480,7 +493,10 @@ task).
   another server shows that server.
   A server with `gitLabIssueSummaries` is asked for GitLab's issues together
   (`issues.summaries`, a tracker project at a time, 64 keys). An issue read on
-  its page updates its row's mark.
+  its page updates its row's mark. Until the server's configuration is heard a
+  GitLab issue is not asked about at all (read by itself it would never be read
+  with the others). `tests/it/served.rs` holds this, the hover card and the
+  screen reader's turn against talia's own server.
 - "Waiting to sync" (`client/src/threads/outbox.rs`, `app/src/app/outbox.rs`;
   upstream `threadTriageOutboxStore`): only settle and snooze wait, and only when the
   command never went out for want of a connection. One per thread, kept per
@@ -897,6 +913,16 @@ against the web's code by `tests/upstream/pull_branch.mjs`),
 - Not built: merging, arming or rebasing a whole stack. A layer offers only
   switching its auto-merge off, by the stack's number, and nothing while queued.
 
+The rest of the web's menu is a row on the page (`pull-branch`): copy link,
+number and checkout command (`tests/upstream/pull_checkout.mjs`; a Bitbucket
+clone's folder is `talia-pr-N`), draft, close, reopen, revert, delete branch,
+approve workflows. Close, revert, delete and approve take a second press under
+what they will do; a delete says when the pull request was not merged and names
+the open layer of a stack that stands on the branch. An approval names the head
+that was seen, which the server refuses once it moved, and is not offered past a
+newer head. A revert is sent once per head unless the host refused it.
+`tests/it/pull_real.rs` closes and reopens on a real server.
+
 From a pull request into a thread (`pull-ask`): `client/src/pull_ask.rs`,
 `app/src/app/pull_ask.rs` and `pull_ask_view.rs`.
 
@@ -1224,8 +1250,25 @@ the existing link". The address and the code are typed by hand.
 
 ## Pages, and usage
 
-`app/src/app/pages.rs` and `pages_view.rs`: a page is opened from the foot of
-the sidebar. `client/src/usage.rs` sums one environment's answer and words the
+`app/src/app/pages.rs` and `pages_view.rs`. Usage and the settings lie over the window.
+Issues, pull requests and workflows are tabs (`Content::Page`), one of each for a server's
+whole layout: the foot of the sidebar, the palette and a new tab go to the one that is there.
+
+- `Main::tab_page()` is the page of the pane that is worked for, `shows_page(..)` whether any
+  pane shows it. What runs by itself (lists that are followed, answers that come late) asks
+  the second; keys and what is said of "the open thread" ask the first.
+- A pane that shows a page has no thread (`sync_panes` leaves it). `sync_pages` runs after
+  every change of the tabs: a page that comes on the screen reads its lists, one that left stops.
+- What is chosen is in the tab's `href` in the web app's words (`client/src/tabs/href.rs`;
+  `note_page` writes it, `take_chosen` reads it), so it is there after a restart, when the
+  closed tab is opened again, and on the way back. A tab opened anew chooses nothing, but
+  workflows go on as they were left: a file may be half written.
+- Back and forward go through pages (`app/going.rs`, `Place`), and open one that was closed.
+- Each server has its own tabs. Picking another server on the workflows page closes that tab
+  here and opens it there; a server that is removed takes its tabs along.
+- A tab of a kind that cannot be read is left out, not the whole layout as in the web app.
+
+`client/src/usage.rs` sums one environment's answer and words the
 numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
 `app/src/usage_view.rs` and `usage_chart.rs` draw the sheet and its chart.
 
@@ -1448,7 +1491,9 @@ samples, where the transcript goes, the microphone), `app/src/app/dictation.rs`,
   `voice_mic_view.rs`); the microphone is closed when the page is left or
   another one is preferred. Rows move with their
   buttons or by their handle (Escape puts a dragged one back). No real
-  microphone or speaker was used by a test.
+  microphone or speaker was used by a test. "Refresh microphones" says what
+  came of the look and when (the list answers at once, so nothing else would
+  move), and is off, saying why, where there is no list to ask.
 - A provider's key is saved and removed from the same page
   (`dictation/keys.rs`, `app/dictation/key_form.rs`, `voice_keys_view.rs`). The
   server keeps it and never gives it out; the app holds what is typed only while
@@ -1583,7 +1628,7 @@ is the state, `tabs_view.rs` the strip, the new tab and the menu.
   there is more than one pane), answered in `View::beside` by id; `DetailsOf` and
   `LoadOlderOf` name the thread.
 - Not built: "Copy
-  link" and the like in the menu, pages as tabs and their rows in the launcher, subagents as
+  link" and the like in the menu, subagents as
   a surface, "No project" in the launcher, the parent's back link.
 
 Side by side. `lib.rs` `panes()` draws `Main::pane_columns()` (columns with their
@@ -1684,7 +1729,7 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `changes`, `termina
 - `Main::view` stays the server's. A pane reads its thread with `thread()`,
   `own_changes()` and `own_detail()`, never `view.thread`.
 - Rows are keyed by `revision`, which counts from another number in each pane and server.
-- Menus, dialogs, pages and the details are drawn for the pane with the keyboard only,
+- Menus, dialogs and the details are drawn for the pane with the keyboard only,
   but for the lists of a Diff tab, which hang on their pane's own buttons. A question that
   waits for a second press ends when the keyboard leaves (`lose_keyboard`).
 - What `tx` focuses or scrolls in a surface is named with its pane (`pane_view::focus`,
@@ -1722,7 +1767,7 @@ list it is placed there, over a message field it is added to the message, anywhe
 in the window it is carried to the panes, `drag_view::takes_rows`.)
 
 - What can be dragged: a tab, or several chosen with ⌘ and ⇧; the "+" (a new tab);
-  a thread of the list. To: a place among tabs, a side of a pane, the left and right
+  a thread of the list; the buttons of the pages at its foot. To: a place among tabs, a side of a pane, the left and right
   edge of all panes. A thread's menu has "Open to the side". Only threads of the
   shown server: the panes are one server's.
 - A drag only looks until it is dropped, and the drop is one `rearrange`. A change of the
@@ -1746,7 +1791,7 @@ in the window it is carried to the panes, `drag_view::takes_rows`.)
   a row (`Main::field_under`); of several chosen tabs, each that shows a thread.
 - A file, a diff, a terminal or another surface is a tab like any other here.
 - Not built: what only the web's scrolling workspaces have (the bottom edge, the double
-  click on an edge, hints), pages as tabs, rows of another server.
+  click on an edge, hints), rows of another server.
 
 ## A side chat's field
 
@@ -1819,6 +1864,8 @@ The web app's other toasts with a button, and why each is not here:
   browser takes no screenshots or recordings), "Copy command" (no triage),
   "Voice settings" (no raw audio option), "Open app" (no "use in another app"),
   the app's own update (it has none).
+- Missing too: the warning before sending an attached thread of another machine
+  (such a mention goes without its record; no way to attach one was found).
 - Not needed: "Copy message" (a refused message is put back into its field),
   "Open thread" after a retried first send (the thread keeps its id and "Open
   draft" is offered), "Copy" and "Save" in the browser (the desktop writes the
@@ -1854,7 +1901,21 @@ grapheme. No real screen reader has heard any of it: the tests read Rune's queue
 of announcements.
 
 A keybindings file the server cannot read is warned of once, with "Open
-keybindings.json".
+keybindings.json". Also said, as in the web app: a queued message cannot take
+`/side` with it, a long paste became a file (and which key keeps it in the
+words), a switch of the checkout that failed.
+
+Over the message field, the chosen provider that cannot be used as it stands is
+said with the way on (`client/src/sign_in.rs`, recorded from the web app's
+`ProviderStatusBanner.tsx`): not installed or signed out ("Set up …"), a version
+known to be broken or unsupported, no models, unavailable, limited ("Provider
+setup" or "Open terminal", and "Refresh").
+
+`tests/it/names.rs` goes over every scene: whatever can be pressed has a name, a
+field a name or a placeholder, a list its rows (a line alone that says there is
+nothing is no row), and a dialog holds the keyboard.
+The hover card and what stands within one pane are no such dialogs: the window
+beside them stays in use. A backdrop is hidden from a reader.
 
 #### A try with VoiceOver (for a person with a Mac)
 

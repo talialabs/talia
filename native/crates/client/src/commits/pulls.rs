@@ -270,6 +270,8 @@ pub struct Detail {
     pub changed_files: u64,
     pub head_branch: String,
     pub head_sha: Option<String>,
+    /// Where the source branch lives: another repository than this one for a fork.
+    pub head_repository_name_with_owner: Option<String>,
     pub base_branch: String,
     pub updated_at: Option<String>,
     pub created_at: String,

@@ -372,6 +372,7 @@ fn picker(
         .key("pick-search");
     let scrim = el()
         .key("pick-scrim")
+        .a11y_hidden()
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()

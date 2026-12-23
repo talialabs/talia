@@ -4,6 +4,7 @@
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 
+import { converted } from "./converted.mjs";
 import { scenarios } from "./scenarios.mjs";
 
 const here = NodePath.dirname(NodeURL.fileURLToPath(import.meta.url));
@@ -691,7 +692,8 @@ function kinds() {
 
 const alone = (thread) => ({ threads: [thread], events: thread.events });
 
-/** Every world by name: its threads, its events and those that come later. */
+/** Every world by name: its threads, its events and those that come later.
+ * `convert` fills the database before its events. */
 export const folded = {
   mixed: alone(mixed()),
   replies: alone(replies()),
@@ -704,4 +706,5 @@ export const folded = {
   family: family(),
   changing: changing(),
   kinds: kinds(),
+  converted: converted({ builder, fork, report: REPORT }),
 };
