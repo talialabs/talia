@@ -2,7 +2,7 @@
 //! (upstream `getRepositoryCloneUrls` of each provider's driver).
 
 mod azure;
-mod bitbucket;
+pub(crate) mod bitbucket;
 mod gitlab;
 
 use std::collections::HashMap;
