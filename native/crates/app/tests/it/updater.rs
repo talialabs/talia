@@ -30,6 +30,30 @@ fn shown(update: Update) -> Runtime<App> {
     runtime
 }
 
+/// The sign or "Install", the question, and "Restart to update" of the scenes, whose copy lies in a
+/// folder that is not there.
+#[test]
+fn what_cannot_be_installed_says_why_and_leads_to_its_page() {
+    let mut runtime = scene("release-fetched");
+    runtime.click("release-update");
+    settle(&mut runtime);
+    assert!(says(&runtime, "Install update 0.2.0 and restart talia?"));
+    runtime.click("update-restart");
+    let start = std::time::Instant::now();
+    while runtime.state.updater.preparing() {
+        assert!(start.elapsed().as_secs() < 20, "nothing was said");
+        runtime.update(|_, _| ());
+        settle(&mut runtime);
+    }
+    settle(&mut runtime);
+    assert!(runtime.find("update-question").is_none());
+    assert_eq!(runtime.take_shell_request(), None);
+    assert!(says(&runtime, "Could not install update"));
+    assert!(says(&runtime, "The folder of the app cannot be used"));
+    assert!(says(&runtime, "Open downloads"));
+    assert!(says(&runtime, "Update 0.2.0 did not apply"));
+}
+
 #[test]
 fn the_sign_and_the_about_page_say_what_the_update_is_at() {
     type Step = fn(&mut Update);
