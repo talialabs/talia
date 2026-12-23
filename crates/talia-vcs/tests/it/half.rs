@@ -193,6 +193,12 @@ async fn whole_worktrees_are_not_refused() -> Result<()> {
         ("unfilled", "--no-checkout", "true"),
         ("not-unlocked", "--lock --reason t3-create-test", "true"),
         ("new-lock", "", "git worktree lock ."),
+        // A first `git add` in it that was killed.
+        (
+            "add-killed",
+            "--no-checkout",
+            "touch \"$(git rev-parse --git-dir)/index.lock\"; echo mine > mine.txt",
+        ),
     ];
     for (name, how, then) in cases {
         server.sh(&format!(
@@ -365,5 +371,19 @@ async fn a_sparse_worktree_made_again_is_locked_while_git_fills_it() -> Result<(
     // And it is taken off again.
     let list = server.output("git -C repo worktree list --porcelain")?;
     assert!(!list.contains("locked"), "{list}");
+    Ok(())
+}
+
+/// git translates what it writes into its lock, and then the `index.lock` that a
+/// killed checkout leaves beside it is the only sign.
+#[tokio::test]
+async fn a_half_worktree_of_a_translated_git_is_refused() -> Result<()> {
+    let server = server().await?;
+    killed(&server, "one")?;
+    let thread = thread(&server, "one")?;
+    server.sh("echo initialisiere > repo/.git/worktrees/one/locked")?;
+    server.sh("touch repo/.git/worktrees/one/index.lock")?;
+    let said = refusal(&server, &thread).await?;
+    assert!(said.starts_with(UNFINISHED), "{said}");
     Ok(())
 }

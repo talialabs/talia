@@ -26,6 +26,7 @@ pub mod add_project;
 mod agent_sign;
 mod alerts_scenes;
 mod alerts_view;
+mod annotation_card;
 mod answer;
 pub mod app;
 mod appearance_scenes;
@@ -41,8 +42,6 @@ pub mod background_view;
 mod banners_view;
 mod browse_scenes;
 mod browse_view;
-pub mod browser_draw_scenes;
-mod browser_draw_view;
 mod browser_extras;
 mod browser_extras_more;
 pub mod browser_extras_scenes;
@@ -56,6 +55,7 @@ pub mod browser_scenes;
 mod browser_settings_scenes;
 mod browser_settings_view;
 mod browser_view;
+mod callouts;
 pub mod choose;
 pub mod clipboard;
 mod clone_banner;
@@ -279,6 +279,8 @@ pub mod surfaces;
 mod tables;
 mod tabs_scenes;
 mod tabs_view;
+pub mod task_line_scenes;
+mod task_line_view;
 pub mod terminal_scenes;
 pub mod terminal_view;
 mod text_generators_view;
@@ -325,6 +327,7 @@ mod voice_device_view;
 mod voice_engines_view;
 mod voice_keys_view;
 mod voice_mic_view;
+mod voice_models_view;
 mod voice_words_view;
 mod waits_scenes;
 mod warnings_view;
@@ -765,6 +768,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(quotes_view::popover(look, main))
         .children(viewer_view::view(look, main))
         .children(diff_comments::peek(look, main))
+        .children(annotation_card::peek(look, main))
         .children(html_view::dialog(app, main, dark, cx.window_size()))
         .children(mcp_frame_view::full(app, main, dark, cx.window_size()))
         .children(add_project::overlay(look, main))
