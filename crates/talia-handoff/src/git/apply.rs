@@ -429,6 +429,7 @@ async fn add_worktree(
     repo: &Repo,
     request: &ApplyRequest<'_>,
     folder: &str,
+    was_there: bool,
     private: &Private<'_>,
 ) -> Result<Option<String>, Refusal> {
     let root = undo.root.clone();
@@ -499,6 +500,11 @@ async fn add_worktree(
     // that was there before.
     if Path::new(folder).symlink_metadata().is_ok() {
         const SITS: &str = "A checkout already sits where this one would go.";
+        // What came to be there since the folder was chosen is no arrival that
+        // was cut off: a restore of a worktree at that path is making it.
+        if !was_there {
+            return Err(refused(SITS));
+        }
         // Arrivals that a kill cut off can have left one that git did not
         // finish. Upstream's sentence does not say which folder it means.
         let at = Path::new(folder);
@@ -655,7 +661,9 @@ pub(super) async fn apply_in(
         let folder_name = folder.to_str();
         let folder_name = folder_name.ok_or_else(|| refused("git worktree failed."))?;
         let folder_name = folder_name.to_owned();
-        let branch = add_worktree(&mut undo, &repo, request, &folder_name, &private).await?;
+        let was_there = folder.symlink_metadata().is_ok();
+        let branch =
+            add_worktree(&mut undo, &repo, request, &folder_name, was_there, &private).await?;
         drop((held, choosing));
         let folder = Path::new(&folder_name);
         let as_stored = check_out(&repo, folder, request, &modules, staged.as_deref()).await?;

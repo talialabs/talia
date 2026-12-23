@@ -17,6 +17,8 @@ use super::going::Place;
 use super::workflows::Scope;
 use super::*;
 
+pub mod panel;
+
 /// A page that exists.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
@@ -71,6 +73,7 @@ pub struct State {
     there: Vec<Page>,
     /// The way from one place to another is being noted already.
     pub(super) moving: bool,
+    panels: panel::Panels,
 }
 
 impl Main {
@@ -307,6 +310,7 @@ impl Main {
 
     /// Something else is chosen on the page: its tab is told.
     pub(super) fn note_page(&mut self, page: Page) {
+        self.take_into_panel(page);
         let Some(content) = self.page_content(page) else {
             return;
         };
@@ -333,7 +337,9 @@ impl Main {
                     scope: word("scope"),
                     key,
                 });
+                self.pages.panels.forget_pull();
                 self.hold_chosen_issue(issue);
+                self.take_into_panel(page);
             }
             Page::Pulls => {
                 let number = value("number").and_then(|number| number.parse().ok());
@@ -344,6 +350,7 @@ impl Main {
                     repository,
                     number,
                 }));
+                self.take_into_panel(page);
             }
             // Opened anew it is as it was left: a file may be half written.
             Page::Workflows if chosen.is_empty() => {}
@@ -361,6 +368,9 @@ impl Main {
             Page::Issues => {
                 if let Some(id) = self.issues.selected().map(str::to_owned) {
                     self.load_issue(&id, false);
+                }
+                if self.panel_pull().is_some() {
+                    self.load_shown_pull();
                 }
             }
             Page::Pulls => self.load_shown_pull(),

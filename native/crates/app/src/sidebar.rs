@@ -1556,9 +1556,13 @@ pub(crate) fn jump_hint(look: &Look, slot: El, keys: &str) -> El {
     )
 }
 
-/// A plain button of this app.
+/// A plain button of this app. Tab reaches it, and Return and Space press it.
 pub fn button(look: &Look, key: &str, words: &str, press: fn(&mut App, &mut Tx)) -> El {
     el().key(key)
+        .role("button")
+        .label(words)
+        .focusable(true)
+        .press_on_return()
         .self_start()
         .h(28.0)
         .px(10.0)

@@ -1,7 +1,9 @@
 //! The themes of the page Appearance (`ThemeSettings.tsx`, `ThemeImportDialog.tsx`) and the theme
 //! editor, which lies over the window so that what it changes is seen (`ThemeEditorPanel.tsx`).
 
-use rune::{Color, El, FileDialogOptions, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
+use rune::{
+    Color, El, FileDialogOptions, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text,
+};
 use rune_kit::{Button, ButtonVariant, ControlSize, TextArea, TextInput};
 use talia_native_client::theme_preview::Colors;
 use talia_native_client::themes::{self, Mode, Theme};
@@ -167,6 +169,12 @@ fn entry(
         )
         .on_press(move |app: &mut App| app.choose_theme(&chosen));
     let removing = main.theme_imports().removing.as_deref() == Some(id);
+    // The question takes the button's place, and the button the question's: the keyboard goes
+    // with them.
+    let (ask, keep) = (
+        format!("theme-remove-{key}"),
+        format!("theme-remove-no-{key}"),
+    );
     let actions = if removing {
         let gone = id.to_owned();
         vec![
@@ -178,13 +186,17 @@ fn entry(
                 .label(format!("Remove {label}")),
             // It has the keyboard, so that a second press of the key that asked says no.
             opened(
-                act(look, format!("theme-remove-no-{key}"), "Keep", |app| {
-                    if let Some(main) = app.main_mut() {
-                        main.ask_to_remove_theme(None);
-                    }
-                })
-                .press_on_return(),
-                format!("theme-remove-no-{key}"),
+                button("Keep", ButtonVariant::Neutral)
+                    .on_press(move |app: &mut App, tx: &mut Tx| {
+                        if let Some(main) = app.main_mut() {
+                            main.ask_to_remove_theme(None);
+                            tx.focus_when_shown(ask.as_str(), false);
+                        }
+                    })
+                    .build(&look.kit)
+                    .key(keep.clone())
+                    .press_on_return(),
+                keep,
             ),
         ]
     } else {
@@ -218,12 +230,16 @@ fn entry(
         if installed {
             let gone = id.to_owned();
             actions.push(
-                act(look, format!("theme-remove-{key}"), "Remove", move |app| {
-                    if let Some(main) = app.main_mut() {
-                        main.ask_to_remove_theme(Some(&gone));
-                    }
-                })
-                .label(format!("Remove {}", theme.label)),
+                button("Remove", ButtonVariant::Neutral)
+                    .on_press(move |app: &mut App, tx: &mut Tx| {
+                        if let Some(main) = app.main_mut() {
+                            main.ask_to_remove_theme(Some(&gone));
+                            tx.focus_when_shown(keep.as_str(), false);
+                        }
+                    })
+                    .build(&look.kit)
+                    .key(ask)
+                    .label(format!("Remove {}", theme.label)),
             );
         }
         actions
@@ -611,6 +627,20 @@ fn name_field(app: &mut App) -> &mut TextEdit {
     app.theme_name()
 }
 
+fn filter_field(app: &mut App) -> &mut TextEdit {
+    app.theme_filter()
+}
+
+/// Escape empties a filter that has words, and only then closes the editor.
+fn filter_key(app: &mut App, event: &KeyEvent, _: &mut Tx) -> bool {
+    let filter = app.theme_filter();
+    if event.key != Key::Escape || filter.text.is_empty() {
+        return false;
+    }
+    *filter = TextEdit::new("");
+    true
+}
+
 fn color_field(mode: Mode, role: &'static str) -> impl for<'a> Fn(&'a mut App) -> &'a mut TextEdit {
     move |app| app.theme_color(mode, role)
 }
@@ -665,7 +695,11 @@ pub(crate) fn editor(app: &App, dark: bool, height: f32) -> Option<El> {
     };
     let name = TextInput::new(&editor.name)
         .label("Theme name")
-        .placeholder("My theme")
+        .placeholder(if editor.editing.is_some() {
+            "Theme name"
+        } else {
+            "e.g. Rosewood"
+        })
         .width(None)
         .autofocus()
         .on_edit(name_field)
@@ -719,15 +753,45 @@ pub(crate) fn editor(app: &App, dark: bool, height: f32) -> Option<El> {
             ),
     ];
     if advanced {
+        let filter = TextInput::new(&editor.filter)
+            .label("Filter colors")
+            .placeholder("Filter colors")
+            .width(None)
+            .leading_icon(&icons::SEARCH)
+            .leading_icon_size(14.0)
+            .on_edit(filter_field)
+            .build(&look.kit)
+            .key("theme-filter")
+            .on_key_preview(filter_key);
+        body.push(filter);
+        let query = editor.filter.text.trim().to_lowercase();
+        let mut none = true;
         for (group, roles) in GROUPS {
+            let mut rows = roles.iter();
+            let rows: Vec<El> = rows
+                .by_ref()
+                .filter(|(_, name)| name.to_lowercase().contains(&query))
+                .filter_map(|(role, name)| color(look, editor, mode, role, name))
+                .collect();
+            if rows.is_empty() {
+                continue;
+            }
+            none = false;
             body.push(
                 text(group)
                     .key(format!("group-{group}"))
                     .font(TINY)
                     .color(look.muted),
             );
-            let rows = roles.iter();
-            body.extend(rows.filter_map(|(role, name)| color(look, editor, mode, role, name)));
+            body.extend(rows);
+        }
+        if none {
+            body.push(
+                text("No matches.")
+                    .key("theme-filter-none")
+                    .font(TINY)
+                    .color(look.muted),
+            );
         }
     } else {
         body.push(
@@ -762,7 +826,7 @@ pub(crate) fn editor(app: &App, dark: bool, height: f32) -> Option<El> {
             },
         ));
     let foot = row().key("theme-editor-foot").px(14.0).py(10.0).child(
-        button("Save theme", ButtonVariant::Contrast)
+        button(app.theme_save_words(mode), ButtonVariant::Contrast)
             .on_press(move |app: &mut App| app.save_theme(mode))
             .build(&look.kit)
             .key("theme-save")

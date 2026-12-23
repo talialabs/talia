@@ -68,7 +68,10 @@ impl Services {
         self.refuse_bound_worktree(cwd, &target, &real).await?;
         let git = &self.workflow.git;
         let folder = Path::new(&real);
-        let kept = self.program_to_wait_for(folder).await;
+        let kept = match crate::half::still_made(git, folder).await {
+            Some(reason) => Some(reason),
+            None => self.program_to_wait_for(folder).await,
+        };
         let kept = match kept {
             Some(reason) => Some(reason),
             None => reason_to_keep(git, folder, force).await,
