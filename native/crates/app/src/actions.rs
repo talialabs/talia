@@ -14,11 +14,12 @@ use talia_native_client::{
 };
 
 use crate::app::notices::Notice;
+use crate::app::settings::Page;
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::{icons, printed};
 
-const NAME: &str = "action-name";
+pub(crate) const NAME: &str = "action-name";
 const COMMAND: &str = "action-command";
 const PREVIEW: &str = "action-preview-url";
 /// Where this device keeps the action each project ran last.
@@ -45,6 +46,8 @@ pub struct Form {
     number: u64,
     /// The project it was opened for.
     project: String,
+    /// It was opened on the project's settings page, not on the details card.
+    pub on_page: bool,
     pub name: rune::TextEdit,
     pub command: rune::TextEdit,
     /// It runs by itself when a thread gets a worktree, and the agent waits for it.
@@ -93,28 +96,61 @@ enum Change {
     Import(String),
 }
 
+/// Whose actions are shown or changed: a project, the folder its `t3.json` is read in, and the
+/// list it was saved with itself. The details card has the open thread's, the settings page
+/// (`page`) the project's that it shows.
+struct Owner<'a> {
+    project: &'a str,
+    folder: &'a str,
+    own: &'a [Value],
+}
+
 impl Main {
+    fn owner(&self, page: bool) -> Option<Owner<'_>> {
+        if page {
+            if self.settings_page() != Some(Page::Projects) {
+                return None;
+            }
+            let (_, project) = self.project_page()?;
+            return Some(Owner {
+                project: &project.id,
+                folder: &project.workspace_root,
+                own: &project.scripts,
+            });
+        }
+        let thread = self.thread_row()?;
+        Some(Owner {
+            project: &thread.project_id,
+            folder: &thread.cwd,
+            own: &thread.actions,
+        })
+    }
+
     /// The actions of the open thread's project: those the settings give it.
     #[must_use]
     pub fn project_actions(&self) -> Vec<ProjectAction> {
-        self.thread_row().map_or_else(Vec::new, |thread| {
+        self.actions_of(false)
+    }
+
+    pub(crate) fn actions_of(&self, page: bool) -> Vec<ProjectAction> {
+        self.owner(page).map_or_else(Vec::new, |owner| {
             let settings = &self.server_config().value()["settings"];
-            actions::resolve(settings, &thread.project_id, &thread.actions)
+            actions::resolve(settings, owner.project, owner.own)
         })
     }
 
     /// Their saved entries, from which a changed list is made.
-    fn written_actions(&self) -> Vec<Value> {
-        self.thread_row().map_or_else(Vec::new, |thread| {
+    fn written_actions(&self, page: bool) -> Vec<Value> {
+        self.owner(page).map_or_else(Vec::new, |owner| {
             let settings = &self.server_config().value()["settings"];
-            actions::written(settings, &thread.project_id, &thread.actions)
+            actions::written(settings, owner.project, owner.own)
         })
     }
 
     /// The ids a new action must not take.
-    fn taken(&self) -> Vec<Value> {
+    fn taken(&self, page: bool) -> Vec<Value> {
         let mut taken = actions::everywhere(&self.server_config().value()["settings"]);
-        taken.extend(self.written_actions());
+        taken.extend(self.written_actions(page));
         taken
     }
 
@@ -256,22 +292,28 @@ impl Main {
     pub fn toggle_actions(&mut self) {
         self.actions_open = !self.actions_open;
         if self.actions_open {
-            self.read_offered();
+            self.read_offered(false);
         }
     }
 
     /// Opens the form for a new action, or puts away the one that is open.
     pub fn toggle_new_action(&mut self) {
         if self.action_form.take().is_none() {
-            self.open_form(Form::default());
+            self.open_form(Form::default(), false);
         }
     }
 
-    fn open_form(&mut self, mut form: Form) {
-        let Some(thread) = self.thread_row() else {
+    /// Opens the form for a new action of the project the settings page shows.
+    pub fn new_page_action(&mut self) {
+        self.open_form(Form::default(), true);
+    }
+
+    fn open_form(&mut self, mut form: Form, page: bool) {
+        let Some(owner) = self.owner(page) else {
             return;
         };
-        form.project = thread.project_id.clone();
+        form.project = owner.project.to_owned();
+        form.on_page = page;
         self.places.action_forms += 1;
         form.number = self.places.action_forms;
         self.actions_open = false;
@@ -280,13 +322,17 @@ impl Main {
 
     /// Opens the form of the action that has this id and command.
     pub fn edit_action(&mut self, id: &str, command: &str) {
-        let listed = self.project_actions();
+        self.edit_action_of(false, id, command);
+    }
+
+    pub(crate) fn edit_action_of(&mut self, page: bool, id: &str, command: &str) {
+        let listed = self.actions_of(page);
         let Some(action) = find(&listed, id, command) else {
             self.notify(Notice::error("Nothing was opened").text(PRESSED_GONE));
             return;
         };
         let draft = Draft::of(action);
-        self.open_form(Form {
+        let form = Form {
             name: rune::TextEdit::new(&draft.name),
             command: rune::TextEdit::new(&draft.command),
             setup: draft.setup,
@@ -302,21 +348,22 @@ impl Main {
                 command: action.command.clone(),
             }),
             ..Form::default()
-        });
+        };
+        self.open_form(form, page);
     }
 
     /// Looks after the settings or the list changed whether the action of the form is still the
     /// one it was opened for. Once it was not, it stays so: an action made anew under the same id
     /// is another one.
     pub(crate) fn follow_action_form(&mut self) {
-        let shown = self.shown_form();
-        let Some(saved) = shown
+        let shown = self.current_form();
+        let Some((page, saved)) = shown
             .filter(|form| !form.saving && !form.gone)
-            .and_then(|form| form.editing.as_ref())
+            .and_then(|form| Some((form.on_page, form.editing.as_ref()?)))
         else {
             return;
         };
-        if find(&self.project_actions(), &saved.id, &saved.command).is_none() {
+        if find(&self.actions_of(page), &saved.id, &saved.command).is_none() {
             self.lose_action();
         }
     }
@@ -336,22 +383,36 @@ impl Main {
         }
     }
 
-    /// The form, while the project it was opened for is the open one.
+    /// The form, while the project it was opened for is the one shown where it was opened.
+    fn current_form(&self) -> Option<&Form> {
+        let form = self.action_form.as_ref()?;
+        let owner = self.owner(form.on_page)?;
+        (form.project == owner.project).then_some(form)
+    }
+
+    /// The form of the details card, while the project it was opened for is the open one.
     #[must_use]
     pub fn shown_form(&self) -> Option<&Form> {
-        let project = &self.thread_row()?.project_id;
-        let form = self.action_form.as_ref();
-        form.filter(|form| form.project == *project)
+        self.current_form().filter(|form| !form.on_page)
+    }
+
+    /// The form of the project's settings page.
+    #[must_use]
+    pub fn page_form(&self) -> Option<&Form> {
+        self.current_form().filter(|form| form.on_page)
     }
 
     /// Saves what the form says. The form goes when the server has taken it.
     pub fn save_action(&mut self) {
-        if self.places.saving_actions || self.shown_form().is_none() {
+        let Some(page) = self.current_form().map(|form| form.on_page) else {
+            return;
+        };
+        if self.places.saving_actions {
             return;
         }
         let loaded = self.server_config().loaded();
-        let listed = self.project_actions();
-        let (written, taken) = (self.written_actions(), self.taken());
+        let listed = self.actions_of(page);
+        let (written, taken) = (self.written_actions(page), self.taken(page));
         let Some(form) = &mut self.action_form else {
             return;
         };
@@ -393,7 +454,7 @@ impl Main {
         form.saving = true;
         let number = form.number;
         let list = actions::with(&written, &draft.over(&before));
-        self.save_actions(&list, Change::Form(number));
+        self.save_actions(&list, Change::Form(number), page);
     }
 
     /// Asks whether to delete the action of the form.
@@ -418,26 +479,28 @@ impl Main {
         if self.places.saving_actions {
             return;
         }
-        let asked = self.shown_form().filter(|form| form.deleting);
-        let Some(saved) = asked.and_then(|form| form.editing.clone()) else {
+        let asked = self.current_form().filter(|form| form.deleting);
+        let Some((page, saved)) =
+            asked.and_then(|form| Some((form.on_page, form.editing.clone()?)))
+        else {
             return;
         };
         if !self.server_config().loaded() {
             self.refuse_form(UNLOADED);
-        } else if find(&self.project_actions(), &saved.id, &saved.command).is_none() {
+        } else if find(&self.actions_of(page), &saved.id, &saved.command).is_none() {
             self.lose_action();
         } else {
-            let list = actions::without(&self.written_actions(), &saved.id);
+            let list = actions::without(&self.written_actions(page), &saved.id);
             self.action_form = None;
-            self.save_actions(&list, Change::Delete);
+            self.save_actions(&list, Change::Delete, page);
         }
     }
 
-    fn save_actions(&mut self, list: &[Value], change: Change) {
-        let Some(thread) = self.thread_row() else {
+    fn save_actions(&mut self, list: &[Value], change: Change, page: bool) {
+        let Some(owner) = self.owner(page) else {
             return;
         };
-        let project = thread.project_id.clone();
+        let project = owner.project.to_owned();
         let call = actions::save(&self.held_settings(), &project, list);
         let number = self.hold_project_entry(&project, &call.payload);
         self.places.saving_actions = true;
@@ -477,9 +540,9 @@ impl Main {
         });
     }
 
-    /// Reads the `t3.json` of the open thread's folder again.
-    fn read_offered(&mut self) {
-        let Some(cwd) = self.thread_row().map(|thread| thread.cwd.clone()) else {
+    /// Reads the `t3.json` of the open thread's folder, or of the settings page's project, again.
+    pub(crate) fn read_offered(&mut self, page: bool) {
+        let Some(cwd) = self.owner(page).map(|owner| owner.folder.to_owned()) else {
             return;
         };
         if cwd.is_empty() {
@@ -489,31 +552,32 @@ impl Main {
         self.call(call, move |main, answer| {
             let contents = answer.as_ref().ok().and_then(file_link::contents);
             // A file that is not there, or of which only the beginning came, offers nothing.
-            let offered = contents.filter(|(_, cut)| !cut);
-            let offered = offered.map_or_else(Vec::new, |(text, _)| actions::offered(text));
+            let contents = contents.filter(|(_, cut)| !cut);
+            main.places.offered_invalid = contents.is_some_and(|(text, _)| actions::invalid(text));
+            let offered = contents.map_or_else(Vec::new, |(text, _)| actions::offered(text));
             main.places.offered = (cwd, offered);
         });
     }
 
     /// What the `t3.json` of the folder has that the project does not.
     #[must_use]
-    pub fn offered_actions(&self) -> Vec<Offered> {
+    pub fn offered_actions(&self, page: bool) -> Vec<Offered> {
         let (cwd, offered) = &self.places.offered;
-        if self.thread_row().is_none_or(|thread| thread.cwd != *cwd) {
+        if self.owner(page).is_none_or(|owner| owner.folder != cwd) {
             return Vec::new();
         }
-        let listed = self.project_actions();
+        let listed = self.actions_of(page);
         let new = actions::importable(offered, &listed);
         new.into_iter().cloned().collect()
     }
 
     /// Takes this offer into the project's actions. The file can have changed since the list was
     /// drawn, so a place in it would not do.
-    pub fn import_action(&mut self, shown: &Offered) {
+    pub fn import_action(&mut self, shown: &Offered, page: bool) {
         if self.places.saving_actions {
             return;
         }
-        let offered = self.offered_actions();
+        let offered = self.offered_actions(page);
         let Some(offer) = offered.iter().find(|offer| *offer == shown) else {
             let words = "t3.json or the project's actions changed just now.";
             self.notify(Notice::error("Nothing was imported").text(words));
@@ -524,9 +588,20 @@ impl Main {
             self.notify(Notice::error(title).text(UNLOADED));
             return;
         }
-        let list = actions::with(&self.written_actions(), &offer.action(&self.taken()));
+        let list = actions::with(
+            &self.written_actions(page),
+            &offer.action(&self.taken(page)),
+        );
         self.actions_open = false;
-        self.save_actions(&list, Change::Import(offer.name.clone()));
+        self.save_actions(&list, Change::Import(offer.name.clone()), page);
+    }
+
+    /// The settings page's folder has a `t3.json` that cannot be read as one.
+    #[must_use]
+    pub fn t3_file_invalid(&self) -> bool {
+        let (cwd, _) = &self.places.offered;
+        let shown = self.owner(true).is_some_and(|owner| owner.folder == cwd);
+        shown && self.places.offered_invalid
     }
 
     fn form(&mut self) -> Option<&mut Form> {
@@ -556,7 +631,7 @@ pub fn rows(look: &Look, main: &Main) -> Vec<El> {
     if main.actions_open {
         let all = listed.iter().enumerate();
         rows.extend(all.map(|(index, action)| other(look, index, action)));
-        rows.extend(offers(look, &main.offered_actions()));
+        rows.extend(offers(look, &main.offered_actions(false), false));
         rows.push(
             entry(
                 look,
@@ -586,8 +661,8 @@ pub fn rows(look: &Look, main: &Main) -> Vec<El> {
 }
 
 /// The actions of the repository's `t3.json` that can be taken in, with what each would run.
-fn offers(look: &Look, offered: &[Offered]) -> Vec<El> {
-    let heading = (!offered.is_empty()).then(|| {
+pub(crate) fn offers(look: &Look, offered: &[Offered], page: bool) -> Vec<El> {
+    let heading = (!page && !offered.is_empty()).then(|| {
         row()
             .key("offered-actions")
             .h(22.0)
@@ -611,7 +686,7 @@ fn offers(look: &Look, offered: &[Offered]) -> Vec<El> {
             .label(label)
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
-                    main.import_action(&shown);
+                    main.import_action(&shown, page);
                 }
             })
             .child(text("Import").font(TINY).color(look.muted));
@@ -622,7 +697,7 @@ fn offers(look: &Look, offered: &[Offered]) -> Vec<El> {
 
 /// A row that stands for this and nothing else: what it would start or change is part of its key,
 /// so that a press begun on it cannot end on a row that came into its place.
-fn pinned(parts: &(impl Hash + ?Sized), row: El) -> El {
+pub(crate) fn pinned(parts: &(impl Hash + ?Sized), row: El) -> El {
     let mut hasher = DefaultHasher::new();
     parts.hash(&mut hasher);
     col()
@@ -637,7 +712,7 @@ fn spoken(name: &str, mark: Option<&str>) -> String {
 }
 
 /// The icon an action is shown with (`ScriptIcon`).
-fn icon_of(name: &str) -> &'static Icon {
+pub(crate) fn icon_of(name: &str) -> &'static Icon {
     match name {
         "test" => &icons::FLASK,
         "lint" => &icons::LIST_CHECKS,
@@ -649,7 +724,7 @@ fn icon_of(name: &str) -> &'static Icon {
 }
 
 /// The sign at the start of a row.
-fn sign(look: &Look, drawn: &'static Icon) -> El {
+pub(crate) fn sign(look: &Look, drawn: &'static Icon) -> El {
     el().size(16.0, 16.0)
         .child(icon(drawn, 16.0).color(look.muted))
 }
@@ -798,7 +873,7 @@ pub(crate) fn not_stopped(refusal: &Refusal) -> String {
 }
 
 /// A button that is only a sign.
-fn small(key: &str, name: &str, sign: &'static Icon, look: &Look) -> El {
+pub(crate) fn small(key: &str, name: &str, sign: &'static Icon, look: &Look) -> El {
     el().key(key.to_owned())
         .role("button")
         .focusable(true)
@@ -840,7 +915,7 @@ fn other(look: &Look, index: usize, action: &ProjectAction) -> El {
     pinned(&(action.id(), &action.command, action.opens()), both)
 }
 
-fn form(look: &Look, typed: &Form, saving: bool) -> El {
+pub(crate) fn form(look: &Look, typed: &Form, saving: bool) -> El {
     let input = |edit: &rune::TextEdit,
                  key: &str,
                  label: &str,
@@ -1099,7 +1174,7 @@ fn answer(look: &Look, key: &str, words: &str, variant: ButtonVariant, press: fn
 
 /// What the user is asked before an action goes.
 pub fn question(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
-    let asked = main.shown_form().filter(|form| form.deleting);
+    let asked = main.current_form().filter(|form| form.deleting);
     let Some(saved) = asked.and_then(|form| form.editing.as_ref()) else {
         return;
     };

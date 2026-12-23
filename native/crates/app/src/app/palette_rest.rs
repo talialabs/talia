@@ -5,6 +5,7 @@ use rune::Tx;
 use serde_json::json;
 use talia_native_client::forks::lineage;
 use talia_native_client::palette_rest::{self as copy, PromptContext, Shown, Target};
+use talia_native_client::places::projects;
 use talia_native_client::settings as server_settings;
 use talia_native_client::tabs::{Content, Direction, Ids, Layout, NewTabAt, Open, Target as Held};
 use talia_native_client::thread_pulls;
@@ -333,11 +334,7 @@ impl Main {
 
     /// "Pin project" and "Unpin project".
     pub(crate) fn pin_project(&mut self, project: &str, pinned: bool) {
-        let payload = json!({
-            "type": "project.update", "commandId": self.new_id("command"),
-            "projectId": project, "pinned": pinned,
-        });
-        let call = Call::change("projects.mutate", payload);
+        let call = projects::organize(&self.new_id("command"), project, "pinned", pinned);
         self.call(call, move |main, answer| {
             if let Err(refusal) = answer {
                 let title = if pinned {

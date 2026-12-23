@@ -1,9 +1,11 @@
 //! Choosing a picture of the project, or of this machine, as its icon
 //! (`ProjectFaviconPickerDialog`).
 
+use std::collections::HashMap;
+use std::ops::Range;
 use std::path::PathBuf;
 
-use rune::TextEdit;
+use rune::{Pixels, TextEdit};
 use talia_native_client::project_setup as rules;
 
 use super::super::Main;
@@ -15,6 +17,24 @@ pub struct Files {
     /// The pictures the server last found, and for which words; none before the first answer.
     pub found: Option<(String, Vec<String>)>,
     pub problem: Option<String>,
+    /// The small pictures of the rows, by path: none while one is asked for, or if there is none
+    /// to be had.
+    pub(super) thumbnails: HashMap<String, Option<Pixels>>,
+    /// The rows that are drawn.
+    seen: Range<usize>,
+}
+
+impl Files {
+    #[must_use]
+    pub fn path(&self, index: usize) -> Option<&str> {
+        let (_, found) = self.found.as_ref()?;
+        found.get(index).map(String::as_str)
+    }
+
+    #[must_use]
+    pub fn thumbnail(&self, path: &str) -> Option<&Pixels> {
+        self.thumbnails.get(path)?.as_ref()
+    }
 }
 
 impl Main {
@@ -29,6 +49,8 @@ impl Main {
             query: TextEdit::new(""),
             found: None,
             problem: None,
+            thumbnails: HashMap::new(),
+            seen: 0..0,
         };
         self.close_choice();
         self.project_setup.files = Some(files);
@@ -67,10 +89,35 @@ impl Main {
                 Ok(answer) => {
                     files.found = Some((query, rules::image_files(&answer)));
                     files.problem = None;
+                    // The list says which rows are drawn only when their number changes.
+                    main.load_thumbnails();
                 }
                 Err(refusal) => files.problem = Some(refusal.text),
             }
         });
+    }
+
+    /// These rows are drawn: their pictures are asked for, and no others.
+    pub fn show_icon_files(&mut self, seen: Range<usize>) {
+        if let Some(files) = &mut self.project_setup.files {
+            files.seen = seen;
+        }
+        self.load_thumbnails();
+    }
+
+    fn load_thumbnails(&mut self) {
+        let Some(files) = &self.project_setup.files else {
+            return;
+        };
+        let wanted: Vec<String> = (files.seen.clone())
+            .filter_map(|index| files.path(index))
+            .filter(|path| !files.thumbnails.contains_key(*path))
+            .map(str::to_owned)
+            .collect();
+        let cwd = files.cwd.clone();
+        for path in wanted {
+            self.load_thumbnail(cwd.clone(), path);
+        }
     }
 
     /// Takes a picture as the icon.
