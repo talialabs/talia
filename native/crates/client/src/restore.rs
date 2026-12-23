@@ -9,9 +9,23 @@ use crate::details_card::items;
 use crate::layout_prefs;
 use crate::preferences::{self, Device};
 use crate::row_layout::{self, Layout};
+use crate::shell::groups;
 use crate::upkeep::background;
 use crate::window_frame::Confirm;
-use crate::{alerts, settings, snooze_options, themes};
+use crate::{alerts, browser_settings, proactive, settings, snooze_options, themes};
+
+/// Choices of this device that are put back with whatever is listed, and are not named there.
+pub const UNNAMED: [&str; 9] = [
+    browser_settings::VIEWPORT,
+    browser_settings::ZOOM,
+    browser_settings::APPEARANCE,
+    browser_settings::FRAME_RATE,
+    browser_settings::KEY_PRESSES,
+    browser_settings::MOUSE_PRESSES,
+    browser_settings::ENGINE,
+    browser_settings::CUSTOM_URL,
+    browser_settings::AUTO_SHOW,
+];
 
 /// What puts one line of the list back.
 #[derive(Clone, Debug, PartialEq)]
@@ -121,6 +135,8 @@ pub fn changed(now: &Now) -> Vec<(&'static str, Put)> {
     list.device("Effort display", "effortDisplay");
     list.device("Render math", "mathRenderingEnabled");
     list.device("Panel animations", appearance::PANEL_ANIMATION);
+    list.device("Show usage consumed", "usageLimitsShowUsed");
+    list.device("Time format", "timestampFormat");
     let start = alerts::Preferences::default();
     list.add(
         now.alerts.mode != start.mode,
@@ -137,6 +153,8 @@ pub fn changed(now: &Now) -> Vec<(&'static str, Put)> {
         "In-app notifications",
         Put::Alerts,
     );
+    list.device("Project Grouping", groups::MODE);
+    list.device("Project order", "sidebarProjectSortOrder");
     list.device("Working section", "sidebarWorkingShelfEnabled");
     list.table("Auto-settle inactive threads", "sidebarAutoSettleAfterDays");
     list.table(
@@ -181,10 +199,22 @@ pub fn changed(now: &Now) -> Vec<(&'static str, Put)> {
     list.device("Default diff file state", "diffFilesCollapsed");
     list.device("Diff whitespace changes", "diffIgnoreWhitespace");
     list.device("Diff layout", "diffLayout");
+    list.device(
+        "Open subagents, pull requests, and changes panels proactively",
+        proactive::KEY,
+    );
     list.device("Show skills in slash menu", "showSkillsInSlashMenu");
     list.device("Send shortcut", "sendShortcut");
+    list.device("Resize image attachments", "resizeImageAttachments");
     list.device("Follow-up behavior", "followUpBehavior");
     list.device("Open subagents and side chats in", "sideThreadOpenTarget");
+    list.device("Tool calls in chat", "toolCallVisibility");
+    list.device(
+        "Open threads at your last message",
+        "openThreadsAtLastUserMessage",
+    );
+    list.device("Screen reader announcements", "screenReaderAnnouncements");
+    list.device("Screen reader window title", "screenReaderWindowTitle");
     list.table("Response streaming", "responseStreamingMode");
     list.server(
         "Provider update checks",
@@ -223,6 +253,7 @@ pub fn changed(now: &Now) -> Vec<(&'static str, Put)> {
     list.table("Add project base directory", "addProjectBaseDirectory");
     list.table("Clone into host folders", "ghqCloneLayout");
     list.device("Unpin confirmation", "confirmThreadUnpin");
+    list.device("Archive confirmation", "confirmThreadArchive");
     list.device("Terminal close confirmation", "confirmTerminalClose");
     list.device("Delete confirmation", "confirmThreadDelete");
     list.add(

@@ -490,6 +490,102 @@ fn restoring_the_defaults_names_what_was_changed_asks_and_puts_it_back() {
 }
 
 #[test]
+fn every_choice_of_this_device_that_is_turned_over_is_named_and_put_back() {
+    let (_home, mut runtime) = alone();
+    // The scene chose a look: put it as it starts, and the server's model with it.
+    runtime.state.set_appearance(Appearance::System);
+    let mut settings = main_of(&runtime).server_config().settings().clone();
+    settings["textGenerationModelSelection"] = text_generation_default();
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.configured(&json!({"type": "settingsUpdated", "payload": {"settings": settings}}));
+    settle(&mut runtime);
+    assert!(runtime.state.restore_lines(main_of(&runtime)).is_empty());
+    let turned = [
+        ("usageLimitsShowUsed", json!(true)),
+        ("timestampFormat", json!("24-hour")),
+        ("sidebarProjectGroupingMode", json!("separate")),
+        ("sidebarProjectSortOrder", json!("manual")),
+        ("proactivePanelsEnabled", json!(true)),
+        ("resizeImageAttachments", json!(false)),
+        ("toolCallVisibility", json!("zen")),
+        ("openThreadsAtLastUserMessage", json!(true)),
+        ("screenReaderAnnouncements", json!("everything")),
+        ("screenReaderWindowTitle", json!(true)),
+        ("confirmThreadArchive", json!(true)),
+        // Put back with the others, and not named, as in the web app.
+        ("browserDefaultZoomFactor", json!(1.25)),
+    ];
+    let main = runtime.state.main_mut().expect("the main screen");
+    let starts: Vec<_> = { turned.iter() }
+        .map(|(key, _)| main.device().value(key))
+        .collect();
+    for ((key, value), start) in turned.iter().zip(&starts) {
+        assert_ne!(start, value, "{key} is not turned over");
+        main.keep_preference(key, value.clone());
+    }
+    settle(&mut runtime);
+
+    click(&mut runtime, "restore-defaults");
+    let said = format!("{:?}", runtime.elements());
+    let listed = "This will reset: Show usage consumed, Time format, Project Grouping, Project \
+        order, Open subagents, pull requests, and changes panels proactively, Resize image \
+        attachments, Tool calls in chat, Open threads at your last message, Screen reader \
+        announcements, Screen reader window title, Archive confirmation.";
+    assert!(said.contains(listed), "{said}");
+    wait_out_a_double_click(&mut runtime);
+    runtime.click("restore-confirm");
+    settle(&mut runtime);
+
+    let left = runtime.state.restore_lines(main_of(&runtime));
+    assert!(left.is_empty(), "{left:?}");
+    for ((key, _), start) in turned.iter().zip(&starts) {
+        assert_eq!(&main_of(&runtime).device().value(key), start, "{key}");
+    }
+}
+
+#[test]
+fn the_row_thread_details_counts_the_card_and_has_the_cards_menu() {
+    let (_home, mut runtime) = alone();
+    let said = |runtime: &Runtime<App>, words: &str| {
+        let elements = runtime.elements();
+        let mut names = elements
+            .iter()
+            .filter_map(|one| one.accessible_name.clone());
+        names.any(|name| name.contains(words))
+    };
+    click(&mut runtime, "thread-details-menu-trigger");
+    assert!(said(&runtime, "Thread details: 13 of 16 on"));
+    assert!(runtime.find("reset-thread-details").is_none());
+
+    // The menu stays for the next choice.
+    runtime.click("card-item-environment");
+    settle(&mut runtime);
+    runtime.click("card-item-gitActions");
+    runtime.click("card-item-tasks");
+    settle(&mut runtime);
+    assert!(!main_of(&runtime).card_shows("environment"));
+    assert!(said(&runtime, "Thread details: 14 of 16 on"));
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(runtime.find("card-item-environment").is_none());
+    let lines = runtime.state.restore_lines(main_of(&runtime));
+    assert!(lines.iter().any(|(label, _)| *label == "Thread details"));
+
+    click(&mut runtime, "reset-thread-details");
+    assert!(said(&runtime, "Thread details: 13 of 16 on"));
+    assert!(main_of(&runtime).card_is_first());
+
+    // The way back that the menu has closes it, as on the card.
+    click(&mut runtime, "thread-details-menu-trigger");
+    runtime.click("card-item-usage");
+    settle(&mut runtime);
+    // The last of the menu, which is longer than the room it has.
+    take(&mut runtime, Key::End);
+    assert!(runtime.find("card-items-reset").is_none());
+    assert!(main_of(&runtime).card_is_first());
+}
+
+#[test]
 fn black_chrome_is_the_light_appearance_with_a_dark_window() {
     let (_home, mut runtime) = alone();
     runtime.state.set_appearance(Appearance::Light);

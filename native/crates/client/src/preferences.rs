@@ -52,6 +52,7 @@ pub const BUILT: &[&str] = &[
     "shared-panel-width",
     "chat-width",
     "html-preview-width",
+    "thread-details-items",
     "interface-font",
     "prompt-font",
     "code-font",
