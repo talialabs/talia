@@ -547,14 +547,14 @@ mod tests {
         let mut client = known.pop().unwrap();
         // The server hears of the end a moment later.
         while !ask_for(&mut client, "/known").await.contains("200 OK") {}
-        let mut next = loop {
+        let last = b"GET / HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n";
+        loop {
             let mut next = TcpStream::connect(at).await.unwrap();
-            next.write_all(REQUEST).await.unwrap();
-            if heard(&mut next, "\r\n\r\n").await.contains("200 OK") {
-                break next;
+            next.write_all(last).await.unwrap();
+            if heard(&mut next, "never").await.contains("200 OK") {
+                break;
             }
-        };
-        let _ = next.shutdown().await;
+        }
     }
 
     /// Reads until there has been nothing for a moment; how much it was.

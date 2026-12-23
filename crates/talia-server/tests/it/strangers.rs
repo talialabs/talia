@@ -107,14 +107,24 @@ async fn slow_requests_of_strangers_leave_room_for_who_is_signed_in() {
     .await;
     pair(&server, code.body["credential"].as_str().expect("a code")).await;
 
-    let mut waited_for = 0;
-    for socket in &mut flood {
-        match told(socket).await {
-            None => waited_for += 1,
-            Some(status) => assert_eq!(status, "503"),
+    // The last ones have a moment before they need a place.
+    let settled = async {
+        loop {
+            let mut waited_for = Vec::new();
+            for mut socket in flood.drain(..) {
+                match told(&mut socket).await {
+                    None => waited_for.push(socket),
+                    Some(status) => assert_eq!(status, "503"),
+                }
+            }
+            if waited_for.len() <= BODIES {
+                return waited_for;
+            }
+            flood = waited_for;
         }
-    }
-    assert!((1..=BODIES).contains(&waited_for), "{waited_for}");
+    };
+    let waited_for = tokio::time::timeout(PATIENCE, settled).await;
+    assert!(!waited_for.expect("too many are waited for").is_empty());
     // One line, not a thousand.
     let lines = server.log.text();
     let lines = lines.matches("too many bodies are on their way").count();
