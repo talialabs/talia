@@ -767,6 +767,10 @@ impl Services {
             real.push((real_location(Path::new(worktree)).await, worktree));
         }
         for (checkout, recorded) in &real {
+            // The project's command cannot be told to leave one alone.
+            if crate::half::is_locked(checkout).await {
+                return false;
+            }
             let mut nested: Vec<PathBuf> = real
                 .iter()
                 .filter(|(other, _)| other != checkout)

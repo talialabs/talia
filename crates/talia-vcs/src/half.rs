@@ -14,7 +14,7 @@ use talia_git::{GitDriver, resolve_path};
 use crate::VcsError;
 use crate::feature::Services;
 use crate::records;
-use crate::tasks::is_unfinished;
+use crate::tasks::{is_gone, is_unfinished};
 use crate::undo::{as_git_writes, is_record_of, quoted};
 
 const WAIT: &str = "If git is still at work there, wait for it.";
@@ -22,9 +22,15 @@ const WAIT: &str = "If git is still at work there, wait for it.";
 /// How long a creation of this server's is waited for: a filter that hangs must
 /// not hold every terminal and git action for good.
 const CREATION_WAIT: Duration = Duration::from_secs(30);
+/// `git worktree add` has zeros in HEAD for some milliseconds before it names
+/// the branch.
+const UNNAMED_PAUSE: Duration = Duration::from_millis(100);
 /// Said of one that this server is still making: no command, which would take
 /// it from under the making.
 const STILL_MADE: &str = "This worktree is still being made. Try again when it is done.";
+/// The same for a removal, which nobody can ask for again once the thread is
+/// deleted.
+const STILL_MADE_STAYS: &str = "This worktree is still being made, so it stays.";
 
 /// This server was still making it after [`CREATION_WAIT`].
 struct StillMade;
@@ -43,6 +49,14 @@ struct Half {
 }
 
 impl Half {
+    /// Whether HEAD says neither a branch nor a commit: without the branch no
+    /// creation can be waited for.
+    fn is_unnamed(&self) -> bool {
+        let head = fs::read_to_string(self.record.join("HEAD")).unwrap_or_default();
+        let head = head.trim_end();
+        !head.is_empty() && head.bytes().all(|byte| byte == b'0')
+    }
+
     fn branch(&self) -> Option<String> {
         let head = fs::read_to_string(self.record.join("HEAD")).ok()?;
         Some(head.strip_prefix("ref: refs/heads/")?.trim_end().to_owned())
@@ -250,7 +264,12 @@ async fn settled(
     git: &GitDriver,
     look: impl Fn() -> Option<Half> + Clone + Send + 'static,
 ) -> Option<Result<Half, StillMade>> {
-    let half = looked(look.clone()).await?;
+    let mut half = looked(look.clone()).await?;
+    // One that was killed just then stays so, and is refused as it stands.
+    if half.is_unnamed() {
+        tokio::time::sleep(UNNAMED_PAUSE).await;
+        half = looked(look.clone()).await?;
+    }
     let Some(branch) = half.branch() else {
         return Some(Ok(half));
     };
@@ -277,7 +296,7 @@ async fn in_making(git: &GitDriver, folder: &Path) -> Option<Result<Half, StillM
 /// fills the folder, or a hook of it, runs in it.
 pub(crate) async fn still_made(git: &GitDriver, folder: &Path) -> Option<String> {
     let found = in_making(git, folder).await;
-    matches!(found, Some(Err(StillMade))).then(|| STILL_MADE.to_owned())
+    matches!(found, Some(Err(StillMade))).then(|| STILL_MADE_STAYS.to_owned())
 }
 
 /// Why a worktree is not removed while it is locked or git has not finished it,
@@ -286,7 +305,7 @@ pub(crate) async fn still_made(git: &GitDriver, folder: &Path) -> Option<String>
 /// of a making gets the unlock, which deletes nothing, as upstream advises.
 pub(crate) async fn held(git: &GitDriver, folder: &Path) -> Option<String> {
     let found = match in_making(git, folder).await {
-        Some(Err(StillMade)) => return Some(STILL_MADE.to_owned()),
+        Some(Err(StillMade)) => return Some(STILL_MADE_STAYS.to_owned()),
         Some(Ok(half)) if is_half(&half.record) => return Some(half.refusal("")),
         found => found.and_then(Result::ok),
     };
@@ -304,14 +323,28 @@ pub(crate) async fn held(git: &GitDriver, folder: &Path) -> Option<String> {
             "" => LOCKED.to_owned(),
             reason => format!("{LOCKED} Lock reason: {reason}"),
         };
-        Some(match found {
+        // A lock that somebody set since the first look is theirs to lift.
+        Some(match found.filter(|_| is_locked_in_making(&top.record)) {
+            // Without `--force`, so git keeps one with changed or new files.
             Some(cut_off) => format!(
                 "{said}. If its making was cut off, make sure that git and its hooks have \
-                 stopped and save your work, then run {} and delete it again.",
-                cut_off.command("unlock")
+                 stopped and save your work, then run {} and {}.",
+                cut_off.command("unlock"),
+                cut_off.command("remove")
             ),
             None => said,
         })
     })
     .await
+}
+
+/// Whether the worktree whose top folder is `folder` has a lock, anyone's. Also
+/// where that cannot be told.
+pub(crate) async fn is_locked(folder: &Path) -> bool {
+    let at = folder.to_owned();
+    let found = looked(move || {
+        let found = worktree_around(&at).filter(|it| it.at == at)?;
+        Some(!is_gone(found.record.join("locked")))
+    });
+    found.await.unwrap_or(true)
 }

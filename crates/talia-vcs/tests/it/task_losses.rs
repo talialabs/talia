@@ -367,6 +367,30 @@ async fn a_client_that_may_not_run_commands_starts_none() -> Result<()> {
     Ok(())
 }
 
+/// The project's command cannot be told to leave a checkout that a person
+/// locked, so it is not run.
+#[tokio::test]
+async fn the_remove_command_is_left_out_while_a_checkout_is_locked() -> Result<()> {
+    let shop = shop(false, &[("remove", REMOVE_ALL)]).await?;
+    let api = format!("{}/api", shop.made);
+    shop.server.sh(&format!(
+        "git -C shop/api worktree lock --reason mine {api}"
+    ))?;
+
+    let removed = shop.remove().await;
+    assert_eq!(removed["_tag"], "Failure", "{removed}");
+    let why = removed["cause"][0]["error"]["message"].as_str();
+    let why = why.context("a sentence")?;
+    assert!(
+        why.contains("locked, so it stays. Lock reason: mine"),
+        "{why}"
+    );
+    assert!(!why.contains("-f -f"), "{why}");
+    assert!(!shop.ran());
+    assert!(Path::new(&api).join(".git").is_file());
+    Ok(())
+}
+
 #[tokio::test]
 async fn work_that_came_while_the_command_waited_for_its_turn_stays() -> Result<()> {
     let command = format!("{WAIT_ONCE}; {REMOVE_ALL}");
