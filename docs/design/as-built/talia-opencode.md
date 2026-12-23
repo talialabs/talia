@@ -93,7 +93,6 @@ version: 2.x goes here, 1.x as before (`versionProbe.ts`).
   refused each; 45s of a silent stream or 3 minutes end it; it is removed
   again, also when the text fails or is given up. Images go along only to a
   server talia started.
-
 - `v2/usage.rs`: the budgets of a Console workspace (the Go plan's windows,
   each budget with the models or providers it is for, the workspace's name and
   its usage page), composed with the local Go key as `checkUsageLimits` does. A

@@ -211,6 +211,12 @@ async function turn(sessionID, inboxID, words) {
     tell(sessionID, "session.execution.failed", { error: { type: "unknown", message: "The scripted model failed." } });
     return;
   }
+  // As a used-up Console budget: 429, unlike an empty balance.
+  if (words.includes("QUOTA")) {
+    const error = { type: "provider.quota", status: 429, message: "The scripted budget is used up." };
+    tell(sessionID, "session.execution.failed", { error });
+    return;
+  }
   if (words.includes("HOLD")) {
     step("session.text.started", { ordinal: 0 });
     step("session.text.delta", { ordinal: 0, delta: "Holding until interrupted." });
