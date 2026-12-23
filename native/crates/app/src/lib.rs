@@ -777,6 +777,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     cx.zoom(zoom);
     cx.titlebar_height(44.0 * zoom.max(1.0));
     let dark = app.dark.unwrap_or_else(|| cx.system_dark());
+    app.still.set(cx.is_reduced_motion());
     let look = app.look(dark);
     let main = match &app.screen {
         Screen::Pairing(form) => {
@@ -784,7 +785,10 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             let quit = window_frame_view::quit_hint(app, dark);
             // Only the outermost element is told when the window loses the keyboard.
             return col()
-                .on_window_focus(|app: &mut App, focused, _: &mut Tx| app.window_focus(focused))
+                .on_window_focus(|app: &mut App, focused, tx: &mut Tx| {
+                    app.window_focus(focused);
+                    tx.wake_at_unix_key(terminal_view::WAKE, app.time());
+                })
                 .w_full()
                 .h_full()
                 .child(page)
@@ -805,7 +809,10 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     {
         let page = first_run_view::welcome(app, main, welcome, dark, cx.window_size()).grow(1.0);
         return (col().w_full().h_full().child(page))
-            .on_window_focus(|app: &mut App, focused, _: &mut Tx| app.window_focus(focused))
+            .on_window_focus(|app: &mut App, focused, tx: &mut Tx| {
+                app.window_focus(focused);
+                tx.wake_at_unix_key(terminal_view::WAKE, app.time());
+            })
             .children(updater_view::question(app, dark))
             .children(file_tools_view::quit_dialog(app, dark))
             .children(workflows_view::parting(app, look, cx.window_size()))
@@ -900,7 +907,10 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
                 main.own_input();
             }
         })
-        .on_window_focus(|app: &mut App, focused, _: &mut Tx| app.window_focus(focused))
+        .on_window_focus(|app: &mut App, focused, tx: &mut Tx| {
+            app.window_focus(focused);
+            tx.wake_at_unix_key(terminal_view::WAKE, app.time());
+        })
         .w_full()
         .h_full()
         .fill(app.look(app.chrome_dark(dark)).window)

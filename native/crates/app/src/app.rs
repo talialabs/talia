@@ -327,6 +327,8 @@ pub struct App {
     pub(crate) groups: thread_groups::Groups,
     /// The window does not have the user's eyes.
     pub(crate) away: bool,
+    /// The system asks for less motion, as the last frame was told.
+    pub(crate) still: std::cell::Cell<bool>,
     /// What the system last said of the network.
     network: Option<rune::NetworkStatus>,
     /// Whether there is a newer release of this program.
@@ -748,6 +750,7 @@ impl App {
             outside: outside::Waiting::default(),
             tidy: tidy::Shared::default(),
             away: false,
+            still: std::cell::Cell::new(false),
             network: None,
             dragging: drag::State::default(),
             second: second_machine::State::default(),
@@ -1330,8 +1333,9 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     if let Some(due) = app.follow_list(now) {
         tx.wake_at_unix_key(find::WAKE, due);
     }
+    let still = app.still.get() || app.away;
     changed |= app.each_on_window(|app| {
-        { app.main_mut() }.is_some_and(|main| main.tick(now, &mut wakes, tx))
+        { app.main_mut() }.is_some_and(|main| main.tick(now, still, &mut wakes, tx))
     });
     changed |= app.about_tick();
     changed |= app.files_tick_all(now, tx);
@@ -1447,7 +1451,7 @@ impl Main {
     }
 
     /// And after it.
-    fn tick(&mut self, now: Millis, wakes: &mut Wakes, tx: &mut Tx) -> bool {
+    fn tick(&mut self, now: Millis, still: bool, wakes: &mut Wakes, tx: &mut Tx) -> bool {
         self.each_pane(|main| {
             wakes.at(navigate::WAKE, main.find_tick(now));
             crate::navigate_view::show(main, tx);
@@ -1496,6 +1500,11 @@ impl Main {
         changed |= self.access_tick(now);
         wakes.at(browse::WAKE, self.browse_tick(now));
         wakes.at(device_settings::WAKE, self.ask_rights_again(now));
+        self.every_pane(|main| {
+            let (drawn, due) = main.terminal_tick(now, still);
+            changed |= drawn;
+            wakes.at(crate::terminal_view::WAKE, due);
+        });
         self.close_loose_file_pages();
         let (ran, due) = self.rest_tick(now);
         wakes.at(live_html::REST_WAKE, due);
