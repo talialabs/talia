@@ -6,8 +6,8 @@ use std::sync::Arc;
 
 use anyhow::{Result, anyhow};
 use serde_json::json;
-use talia_kernel::{FolderLease, MissingWorktree, ReplacedFolder};
-use talia_model::Thread;
+use talia_kernel::{FolderLease, MissingWorktree, ReplacedFolder, UndoAttempt};
+use talia_model::{CommandId, Thread};
 
 use crate::fixture::Server;
 use crate::restore::thread_at;
@@ -36,14 +36,47 @@ fn thread(server: &Server) -> Result<Thread> {
     thread_at("project", Some("one"), &format!("{}/{TREE}", server.root))
 }
 
+const UNDO: &str = "command:undo";
+
+/// Of an undo that is not tried again.
+pub fn only_attempt() -> UndoAttempt {
+    attempt(UNDO, false)
+}
+
+fn attempt(request: &str, will_retry: bool) -> UndoAttempt {
+    UndoAttempt {
+        request_id: CommandId::new(request).expect("not empty"),
+        will_retry,
+    }
+}
+
 async fn made(
     server: &Server,
     missing: MissingWorktree,
 ) -> Result<Option<Box<dyn ReplacedFolder>>> {
+    made_by(server, missing, only_attempt()).await
+}
+
+async fn made_by(
+    server: &Server,
+    missing: MissingWorktree,
+    attempt: UndoAttempt,
+) -> Result<Option<Box<dyn ReplacedFolder>>> {
     let lease = Some(Arc::new(FolderLease::new(())));
     let (thread, restores) = (thread(server)?, &server.restores);
-    let made = restores.make_again_for_undo(&thread, missing, lease).await;
-    made.map_err(|error| anyhow!("{error}"))
+    let made = restores.make_again_for_undo(&thread, missing, lease, attempt);
+    made.await.map_err(|error| anyhow!("{error}"))
+}
+
+/// What the message of the undo `request` names, of one that failed or worked.
+async fn named(server: &Server, request: &str, has_worked: bool) -> Result<Vec<String>> {
+    let (thread, request) = (thread(server)?, CommandId::new(request)?);
+    let restores = &server.restores;
+    let kept = restores
+        .kept_by_undos(&thread, &request, has_worked, 3)
+        .await;
+    assert_eq!(kept.more, 0);
+    Ok(kept.named)
 }
 
 async fn found(server: &Server) -> Result<Option<MissingWorktree>> {
@@ -151,7 +184,8 @@ async fn it_goes_back_when_the_undo_ends_before_it_is_merged() -> Result<()> {
     let replaced = made(&server, MissingWorktree::Leftover).await?;
     assert_eq!(read(&server, "a.txt").as_deref(), Some("one\n"));
     drop(replaced);
-    until(|| aside(&server).is_ok_and(|left| left.is_empty())).await;
+    assert_eq!(named(&server, UNDO, false).await?, [""; 0]);
+    assert!(aside(&server)?.is_empty());
 
     // Also when git cannot make the worktree.
     server.sh("cd repo; git worktree prune; git branch -q -D one")?;
@@ -241,7 +275,8 @@ async fn a_failed_retry_leaves_the_worktree_and_what_was_set_aside() -> Result<(
     leave_files(&server)?;
     killed(made(&server, MissingWorktree::Leftover).await?)?;
     server.sh(&format!("echo later > {TREE}/later"))?;
-    let again = made(&server, MissingWorktree::SetAside).await?;
+    let other = attempt("command:other", false);
+    let again = made_by(&server, MissingWorktree::SetAside, other).await?;
     assert!(again.is_some());
     drop(again);
     assert_eq!(read(&server, "later").as_deref(), Some("later\n"));
@@ -380,6 +415,83 @@ async fn a_folder_that_cannot_be_moved_does_not_keep_the_rest_from_it() -> Resul
     Ok(())
 }
 
+/// The first undo went on although a part could not be moved, and then deleted files.
+/// Only what had not arrived comes with the next one.
+#[tokio::test]
+async fn the_rest_of_a_merge_does_not_bring_back_what_an_undo_deleted() -> Result<()> {
+    let hook = "repo/.git/hooks/post-checkout";
+    for (mode, is_gone) in [("500", false), ("000", false), ("500", true)] {
+        let server = server().await?;
+        server.sh(&format!(
+            "cd repo; git checkout -q one; mkdir -p sub/deep; echo x > sub/x; echo x > sub/deep/x
+             git add -A; git commit -qm sub; git checkout -q -; cd ..
+             mkdir -p repo/.git/hooks; printf '#!/bin/sh\\necho hook > made\\n' > {hook}; chmod +x {hook}"
+        ))?;
+        leave_files(&server)?;
+        server.sh(&format!(
+            "cd {TREE}; echo old > made; mkdir sub/deep; echo old > sub/x; echo old > sub/deep/x
+             echo new > sub/deep/new; chmod {mode} sub/deep; chmod 500 sub"
+        ))?;
+        let replaced = made(&server, MissingWorktree::Leftover).await?;
+        let mut replaced = replaced.ok_or_else(|| anyhow!("nothing was set aside"))?;
+        replaced.merge().await;
+        assert_eq!(read(&server, "sub/new"), None);
+        // The files go back to a checkpoint that has none of these.
+        server.sh(&format!("cd {TREE}; rm -r a.txt made sub"))?;
+        replaced.discard().await;
+
+        server.sh(&format!(
+            "cd {TREE}/../.replaced-one-*/folder; chmod 700 sub; chmod 700 sub/deep"
+        ))?;
+        if is_gone {
+            server.sh(&format!("rm -r {TREE} {hook}"))?;
+        }
+        let missing = found(&server).await?;
+        let missing = missing.ok_or_else(|| anyhow!("{mode}: it was not found"))?;
+        let again = made(&server, missing).await?;
+        let mut again = again.ok_or_else(|| anyhow!("{mode}: it was not taken up"))?;
+        again.merge().await;
+        // A worktree made anew has these from its branch.
+        let of_branch = |contents| is_gone.then_some(contents);
+        assert_eq!(read(&server, "a.txt").as_deref(), of_branch("one\n"));
+        assert_eq!(read(&server, "sub/x").as_deref(), of_branch("x\n"));
+        assert_eq!(read(&server, "sub/deep/x").as_deref(), of_branch("x\n"));
+        assert_eq!(read(&server, "made"), None, "{mode} {is_gone}");
+        assert_eq!(read(&server, "sub/new").as_deref(), Some("new\n"));
+        assert_eq!(read(&server, "sub/deep/new").as_deref(), Some("new\n"));
+        again.discard().await;
+        assert!(aside(&server)?.is_empty(), "{mode} {is_gone}");
+    }
+    Ok(())
+}
+
+/// Without the list of what must not come back nothing is moved, now or later.
+#[tokio::test]
+async fn a_folder_of_which_nothing_can_be_noted_is_kept_as_it_is() -> Result<()> {
+    let server = server().await?;
+    leave_files(&server)?;
+    let replaced = made(&server, MissingWorktree::Leftover).await?;
+    let mut replaced = replaced.ok_or_else(|| anyhow!("nothing was set aside"))?;
+    server.sh(&format!(
+        "mkdir {TREE}/../$(ls -A {TREE}/.. | grep replaced)/superseded.new"
+    ))?;
+    replaced.merge().await;
+    replaced.discard().await;
+    assert_eq!(read(&server, ".env"), None);
+    let left = aside(&server)?;
+    assert_eq!(left.len(), 1);
+    for (name, contents) in [
+        ("a.txt", "changed\n"),
+        (".env", "key\n"),
+        ("sub/new", "new\n"),
+    ] {
+        let kept = std::fs::read_to_string(left[0].join("kept").join(name))?;
+        assert_eq!(kept, contents);
+    }
+    assert_eq!(found(&server).await?, None);
+    Ok(())
+}
+
 /// The server ends while a folder goes back: after the new checkout was moved
 /// away, or after the folder is in its place.
 #[tokio::test]
@@ -426,6 +538,7 @@ async fn an_undo_that_fails_leaves_what_an_earlier_one_set_aside() -> Result<()>
         &thread,
         MissingWorktree::Gone,
         Some(lease.clone()),
+        only_attempt(),
     );
     let replaced = making.await.map_err(|error| anyhow!("{error}"))?;
     drop(replaced.ok_or_else(|| anyhow!("it was not taken up"))?);
@@ -446,11 +559,73 @@ async fn a_checkout_with_work_in_it_gives_way_but_stays() -> Result<()> {
     let replaced = made(&server, MissingWorktree::Leftover).await?;
     server.sh(&format!("echo work > {TREE}/a.txt"))?;
     drop(replaced);
-    until(|| read(&server, "a.txt").as_deref() == Some("changed\n")).await;
+    // Who asks where it is gets the answer for when all has moved.
+    let kept = named(&server, UNDO, false).await?;
+    assert_eq!(read(&server, "a.txt").as_deref(), Some("changed\n"));
     let left = aside(&server)?;
     assert_eq!(left.len(), 1);
+    assert_eq!(kept, [left[0].to_string_lossy()]);
     let work = std::fs::read_to_string(left[0].join("changed/a.txt"))?;
     assert_eq!(work, "work\n");
+    Ok(())
+}
+
+/// Git says nothing of these unless it is asked, and the person's settings can keep
+/// it from saying more.
+#[tokio::test]
+async fn a_checkout_with_files_that_a_hook_made_gives_way_but_stays() -> Result<()> {
+    for (file, setting) in [
+        (".env", "true"),
+        (".env", "git config status.showUntrackedFiles no"),
+        ("node_modules/x", "true"),
+        ("made", "git config status.showUntrackedFiles no"),
+    ] {
+        let server = server().await?;
+        server.sh(&format!(
+            "cd repo; {setting}; echo node_modules >> .git/info/exclude; mkdir -p .git/hooks
+             printf '#!/bin/sh\\nmkdir -p node_modules; echo hook > {file}\\n' > .git/hooks/post-checkout
+             chmod +x .git/hooks/post-checkout"
+        ))?;
+        leave_files(&server)?;
+        let replaced = made(&server, MissingWorktree::Leftover).await?;
+        assert_eq!(read(&server, file).as_deref(), Some("hook\n"));
+        drop(replaced);
+        until(|| read(&server, "a.txt").as_deref() == Some("changed\n")).await;
+        assert_eq!(read(&server, ".env").as_deref(), Some("key\n"));
+        let left = aside(&server)?;
+        assert_eq!(left.len(), 1, "{file}");
+        let made = std::fs::read_to_string(left[0].join("changed").join(file))?;
+        assert_eq!(made, "hook\n");
+    }
+    Ok(())
+}
+
+/// One that git filled is no reason to keep the checkout, one with files of its own is.
+#[tokio::test]
+async fn a_checkout_gives_way_with_its_submodules_unless_they_have_files() -> Result<()> {
+    for has_files in [false, true] {
+        let server = server().await?;
+        server.sh(
+            "git config --global protocol.file.allow always; git init -q sub; cd sub
+             echo '*.log' > .gitignore; git add -A; git commit -qm sub
+             cd ../repo; git checkout -q one; git submodule --quiet add ../sub sub 2> /dev/null
+             git commit -qm sub; git checkout -q -",
+        )?;
+        leave_files(&server)?;
+        let replaced = made(&server, MissingWorktree::Leftover).await?;
+        assert_eq!(read(&server, "sub/.gitignore").as_deref(), Some("*.log\n"));
+        if has_files {
+            server.sh(&format!("echo mine > {TREE}/sub/a.log"))?;
+        }
+        drop(replaced);
+        until(|| read(&server, "a.txt").as_deref() == Some("changed\n")).await;
+        if has_files {
+            let left = aside(&server)?;
+            assert!(left[0].join("changed/sub/a.log").exists());
+        } else {
+            until(|| aside(&server).is_ok_and(|left| left.is_empty())).await;
+        }
+    }
     Ok(())
 }
 
@@ -491,5 +666,453 @@ async fn nothing_moves_when_the_branch_is_gone() -> Result<()> {
     assert_eq!(read(&server, ".env").as_deref(), Some("key\n"));
     // Nor is another worktree forgotten, whose folder may only be out of reach.
     server.sh("ls repo/.git/worktrees/elsewhere/HEAD")?;
+    Ok(())
+}
+
+/// One that was set aside by an undo which is over, with its message.
+async fn told(server: &Server) -> Result<PathBuf> {
+    let mut replaced = made(server, MissingWorktree::Leftover)
+        .await?
+        .ok_or_else(|| anyhow!("nothing was set aside"))?;
+    replaced.merge().await;
+    drop(replaced);
+    let left = aside(server)?;
+    assert_eq!(left.len(), 1);
+    Ok(left[0].clone())
+}
+
+/// The next undo that works would delete it otherwise, with the only copy of an edit.
+#[tokio::test]
+async fn what_a_message_named_is_never_deleted() -> Result<()> {
+    // The server is killed before `told` is there, after it, or not at all.
+    for (is_told, request) in [
+        (false, "command:next"),
+        (true, UNDO),
+        (true, "command:next"),
+    ] {
+        let server = server().await?;
+        leave_files(&server)?;
+        let folder = told(&server).await?;
+        let name = folder.to_string_lossy().into_owned();
+        if is_told {
+            assert_eq!(named(&server, UNDO, false).await?, [name.as_str()]);
+            assert_eq!(std::fs::read_to_string(folder.join("told"))?, UNDO);
+        }
+        let next = made_by(&server, MissingWorktree::SetAside, attempt(request, false)).await?;
+        let mut next = next.ok_or_else(|| anyhow!("it was not taken up"))?;
+        next.merge().await;
+        next.discard().await;
+        assert_eq!(found(&server).await?, None);
+        if !is_told {
+            assert!(aside(&server)?.is_empty());
+            continue;
+        }
+        let kept = std::fs::read_to_string(folder.join("kept/a.txt"))?;
+        assert_eq!(kept, "changed\n");
+        // Not again at each undo that works; one that fails names all there is.
+        let mut expected = vec![name.as_str()];
+        assert_eq!(named(&server, "command:later", false).await?, expected);
+        expected.retain(|_| request == UNDO);
+        assert_eq!(named(&server, request, true).await?, expected);
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn what_cannot_be_marked_as_named_is_not_named() -> Result<()> {
+    let server = server().await?;
+    leave_files(&server)?;
+    let folder = told(&server).await?.display().to_string();
+    server.sh(&format!("chmod 500 {folder}"))?;
+    let named = named(&server, UNDO, false).await?;
+    server.sh(&format!("chmod 700 {folder}"))?;
+    assert_eq!(named, [""; 0]);
+    Ok(())
+}
+
+/// Nobody misses folders without a file.
+#[tokio::test]
+async fn a_named_folder_of_which_all_arrived_is_not_kept() -> Result<()> {
+    let server = server().await?;
+    let id = thread(&server)?.id;
+    leave_aside(
+        &server,
+        "aaaa",
+        id.as_str(),
+        "mkdir -p sub/deep; echo 1 > sub/deep/x",
+    )?;
+    server.sh(&format!("git -C repo worktree add -q ../{TREE} one"))?;
+    server.sh(&format!("mkdir -p {TREE}/sub/deep"))?;
+    // It fails once all has moved.
+    let replaced = made(&server, MissingWorktree::SetAside).await?;
+    let mut replaced = replaced.ok_or_else(|| anyhow!("it was not taken up"))?;
+    replaced.merge().await;
+    drop(replaced);
+    assert_eq!(named(&server, UNDO, false).await?.len(), 1);
+    let replaced = made(&server, MissingWorktree::SetAside).await?;
+    let mut replaced = replaced.ok_or_else(|| anyhow!("it was not taken up"))?;
+    replaced.merge().await;
+    replaced.discard().await;
+    assert_eq!(read(&server, "sub/deep/x").as_deref(), Some("1\n"));
+    assert!(aside(&server)?.is_empty());
+    Ok(())
+}
+
+/// Git gives the worktree made next what it knew of this one, so a commit would land
+/// there.
+#[tokio::test]
+async fn a_checkout_that_gave_way_is_none_for_git() -> Result<()> {
+    // Or the server is killed right after the checkout was moved.
+    for is_killed in [false, true] {
+        let server = server().await?;
+        server.sh(
+            "git config --global protocol.file.allow always; git init -q sub; cd sub
+             echo sub > x; git add -A; git commit -qm sub
+             cd ../repo; git checkout -q one; git submodule --quiet add ../sub sub 2> /dev/null
+             git commit -qm sub; git checkout -q -",
+        )?;
+        leave_files(&server)?;
+        let replaced = made(&server, MissingWorktree::Leftover).await?;
+        // A repository of its own stays one.
+        server.sh(&format!(
+            "cd {TREE}; echo work > a.txt; echo work > sub/x; git init -q mine"
+        ))?;
+        if is_killed {
+            killed(replaced)?;
+            server.sh(&format!(
+                "cd {TREE}/..; mv one $(echo .replaced-one-*)/changed"
+            ))?;
+        } else {
+            drop(replaced);
+            let named = named(&server, UNDO, false).await?;
+            // Not only once another undo comes.
+            assert!(Path::new(&named[0]).join("changed/.git-was").is_file());
+            server.sh(&format!("rm -r {TREE}"))?;
+        }
+        let again = made(&server, MissingWorktree::Gone).await?;
+        let changed = aside(&server)?[0].join("changed");
+        server.sh(&format!(
+            "one=$(git -C repo rev-parse one)
+             for folder in . sub; do
+               cd {}/$folder; [ ! -e .git ]; [ -f .git-was ]
+               if git commit -qam lands 2> /dev/null; then exit 1; fi
+             done
+             [ -d ../mine/.git ]
+             [ $(git -C {}/repo rev-parse one) = $one ]",
+            changed.display(),
+            server.root
+        ))?;
+        assert_eq!(read(&server, "a.txt").as_deref(), Some("one\n"));
+        drop(again);
+    }
+    Ok(())
+}
+
+/// A hook that installs gigabytes would do it for each attempt, and all would stay.
+#[tokio::test]
+async fn all_attempts_of_an_undo_leave_one_checkout() -> Result<()> {
+    for exit in [0, 1] {
+        let server = server().await?;
+        server.sh(&format!(
+            "cd repo; echo node_modules >> .git/info/exclude; mkdir -p .git/hooks
+             printf '#!/bin/sh\\nmkdir node_modules; echo x > node_modules/x; echo >> {}/ran; exit {exit}\\n' > .git/hooks/post-checkout
+             chmod +x .git/hooks/post-checkout",
+            server.root
+        ))?;
+        leave_files(&server)?;
+        for nth in 1..=4 {
+            let missing = found(&server).await?;
+            let missing = missing.ok_or_else(|| anyhow!("{nth}: nothing is missing"))?;
+            let replaced = made_by(&server, missing, attempt(UNDO, nth < 4)).await;
+            assert_eq!(replaced.is_ok(), exit == 0, "{nth}");
+            drop(replaced);
+            // For when it has gone back, without the mark that a message leaves.
+            assert_eq!(named(&server, UNDO, false).await?.len(), 1);
+            let left = aside(&server)?;
+            assert_eq!(left.len(), 1, "{nth}");
+            assert_eq!(left[0].join("changed/node_modules/x").exists(), nth == 4);
+            assert_eq!(left[0].join("folder/.env").exists(), nth < 4);
+            if nth < 4 {
+                std::fs::remove_file(left[0].join("told"))?;
+            }
+        }
+        assert_eq!(read(&server, ".env").as_deref(), Some("key\n"));
+        server.sh("[ $(wc -l < ran) = 1 ]")?;
+    }
+    Ok(())
+}
+
+/// The next attempt has the checkout of the one before, and what came to it since.
+#[tokio::test]
+async fn a_later_attempt_goes_on_with_the_checkout_and_merges() -> Result<()> {
+    let server = server().await?;
+    leave_files(&server)?;
+    let first = made_by(&server, MissingWorktree::Leftover, attempt(UNDO, true)).await?;
+    server.sh(&format!("echo work > {TREE}/work"))?;
+    drop(first);
+    until(|| read(&server, "work").is_some()).await;
+    // A clean one goes, and the folder goes back at once.
+    let second = made_by(&server, MissingWorktree::SetAside, attempt(UNDO, true)).await?;
+    let mut second = second.ok_or_else(|| anyhow!("it was not taken up"))?;
+    second.merge().await;
+    second.discard().await;
+    assert_eq!(read(&server, "work").as_deref(), Some("work\n"));
+    assert_eq!(read(&server, ".env").as_deref(), Some("key\n"));
+    assert!(aside(&server)?.is_empty());
+    Ok(())
+}
+
+/// Status is silent about both.
+#[tokio::test]
+async fn a_checkout_with_work_that_status_hides_gives_way_but_stays() -> Result<()> {
+    for work in [
+        "git update-index --assume-unchanged a.txt; echo work > a.txt",
+        "git checkout -q --detach; echo work > a.txt; git commit -qam work",
+    ] {
+        let server = server().await?;
+        leave_files(&server)?;
+        let replaced = made(&server, MissingWorktree::Leftover).await?;
+        server.sh(&format!(
+            "cd {TREE}; {work}; [ -z \"$(git status --porcelain)\" ]"
+        ))?;
+        drop(replaced);
+        let named = named(&server, UNDO, false).await?;
+        assert_eq!(named.len(), 1, "{work}");
+        let kept = std::fs::read_to_string(Path::new(&named[0]).join("changed/a.txt"))?;
+        assert_eq!(kept, "work\n");
+    }
+    Ok(())
+}
+
+/// A hook of the repository that runs `script` in each new checkout.
+fn hook(server: &Server, script: &str) -> Result<()> {
+    server.sh(&format!(
+        "mkdir -p repo/.git/hooks; cat > repo/.git/hooks/post-checkout << 'END'
+#!/bin/sh
+{script}
+END
+chmod +x repo/.git/hooks/post-checkout"
+    ))
+}
+
+#[tokio::test]
+async fn a_folder_that_cannot_be_read_does_not_keep_the_rest_from_it() -> Result<()> {
+    for theirs in ["755", "000"] {
+        let server = server().await?;
+        hook(&server, "mkdir sub; echo x > sub/x; chmod 000 sub")?;
+        leave_files(&server)?;
+        server.sh(&format!(
+            "echo mine > {TREE}/mine; chmod {theirs} {TREE}/sub"
+        ))?;
+        let replaced = made(&server, MissingWorktree::Leftover).await?;
+        let mut replaced = replaced.ok_or_else(|| anyhow!("nothing was set aside"))?;
+        replaced.merge().await;
+        assert_eq!(read(&server, ".env").as_deref(), Some("key\n"));
+        assert_eq!(read(&server, "mine").as_deref(), Some("mine\n"));
+        // The files that go back can take the folder away.
+        server.sh(&format!("chmod 700 {TREE}/sub; rm -r {TREE}/sub"))?;
+        replaced.discard().await;
+        let left = aside(&server)?;
+        assert_eq!(left.len(), 1);
+        server.sh(&format!("chmod 700 {}/kept/sub", left[0].display()))?;
+        let new = std::fs::read_to_string(left[0].join("kept/sub/new"))?;
+        assert_eq!(new, "new\n");
+        assert_eq!(found(&server).await?, None);
+    }
+    Ok(())
+}
+
+/// Its files moved one by one into another repository make neither of the two.
+#[tokio::test]
+async fn a_repository_that_the_checkout_has_too_is_kept_whole() -> Result<()> {
+    let server = server().await?;
+    let vendor = "git init -q vendor; cd vendor; git commit -q --allow-empty -m";
+    hook(
+        &server,
+        &format!("unset GIT_DIR GIT_WORK_TREE; {vendor} theirs"),
+    )?;
+    leave_files(&server)?;
+    server.sh(&format!(
+        "cd {TREE}; {vendor} mine; git branch unpushed; echo new > new"
+    ))?;
+    let replaced = made(&server, MissingWorktree::Leftover).await?;
+    let mut replaced = replaced.ok_or_else(|| anyhow!("nothing was set aside"))?;
+    replaced.merge().await;
+    replaced.discard().await;
+    assert_eq!(read(&server, ".env").as_deref(), Some("key\n"));
+    let left = aside(&server)?;
+    assert_eq!(left.len(), 1);
+    server.sh(&format!(
+        "[ $(git -C {TREE}/vendor log --all --format=%s) = theirs ]; [ ! -e {TREE}/vendor/new ]
+         cd {}/kept/vendor; [ $(git log -1 --format=%s unpushed) = mine ]; [ -f new ]",
+        left[0].display()
+    ))?;
+    Ok(())
+}
+
+/// The person makes readable what could not be moved, and undoes again: in the worktree
+/// the undo would delete it.
+#[tokio::test]
+async fn what_a_message_named_is_not_moved_into_the_worktree() -> Result<()> {
+    let server = server().await?;
+    leave_files(&server)?;
+    server.sh(&format!(
+        "cd {TREE}; mkdir data; echo 1 > data/x; chmod 500 data"
+    ))?;
+    let replaced = made(&server, MissingWorktree::Leftover).await?;
+    let mut replaced = replaced.ok_or_else(|| anyhow!("nothing was set aside"))?;
+    replaced.merge().await;
+    replaced.discard().await;
+    let folder = named(&server, UNDO, true).await?;
+    assert_eq!(folder.len(), 1);
+    server.sh(&format!("chmod 700 {}/folder/data", folder[0]))?;
+    let next = attempt("command:next", false);
+    let next = made_by(&server, MissingWorktree::SetAside, next).await?;
+    let mut next = next.ok_or_else(|| anyhow!("it was not taken up"))?;
+    next.merge().await;
+    assert_eq!(read(&server, "data/x"), None);
+    server.sh(&format!("git -C {TREE} clean -fdq"))?;
+    next.discard().await;
+    let data = std::fs::read_to_string(Path::new(&folder[0]).join("kept/data/x"))?;
+    assert_eq!(data, "1\n");
+    assert_eq!(found(&server).await?, None);
+    Ok(())
+}
+
+/// A server that still runs in the folder writes where it is now.
+#[tokio::test]
+async fn what_is_written_after_the_merge_is_kept() -> Result<()> {
+    for (written, is_kept) in [
+        ("true", false),
+        ("echo log > new", true),
+        ("echo log > sub/log", true),
+    ] {
+        let server = server().await?;
+        leave_files(&server)?;
+        let replaced = made(&server, MissingWorktree::Leftover).await?;
+        let mut replaced = replaced.ok_or_else(|| anyhow!("nothing was set aside"))?;
+        replaced.merge().await;
+        let folder = aside(&server)?[0].clone();
+        server.sh(&format!(
+            "cd {}/folder; mkdir -p sub; {written}",
+            folder.display()
+        ))?;
+        replaced.discard().await;
+        assert_eq!(folder.join("kept").exists(), is_kept, "{written}");
+        assert_eq!(folder.exists(), is_kept, "{written}");
+    }
+    Ok(())
+}
+
+/// Git forgets them with the worktree, at the next prune.
+#[tokio::test]
+async fn commits_in_a_checkout_that_gave_way_are_not_lost() -> Result<()> {
+    // By this server, by the next undo after a kill, or by the start of a turn.
+    for way in ["drop", "undo", "turn"] {
+        let server = server().await?;
+        server.sh(
+            "git config --global protocol.file.allow always; git init -q sub; cd sub
+             echo sub > x; git add -A; git commit -qm sub
+             cd ../repo; git checkout -q one; git submodule --quiet add ../sub sub 2> /dev/null
+             git commit -qm sub; git checkout -q -",
+        )?;
+        leave_files(&server)?;
+        let replaced = made(&server, MissingWorktree::Leftover).await?;
+        server.sh(&format!(
+            "cd {TREE}; git checkout -q --detach; echo work > a.txt; git commit -qam work
+             cd sub; git checkout -q -b mine; echo work > x; git commit -qam mine
+             echo stash > x; git stash -q"
+        ))?;
+        if way == "drop" {
+            drop(replaced);
+            assert_eq!(named(&server, UNDO, false).await?.len(), 1);
+            server.sh(&format!("rm -r {TREE}"))?;
+        } else {
+            killed(replaced)?;
+            server.sh(&format!(
+                "cd {TREE}/..; mv one $(echo .replaced-one-*)/changed"
+            ))?;
+        }
+        let mut again = None;
+        if way == "turn" {
+            let thread = thread(&server)?;
+            let restored = server.restores.restore(&thread).await;
+            restored.map_err(|error| anyhow!("{error}"))?;
+        } else {
+            again = made(&server, MissingWorktree::Gone).await?;
+        }
+        let folder = aside(&server)?[0].clone();
+        let name = folder.to_string_lossy();
+        let random = name.rsplit('-').next().unwrap_or_default();
+        server.sh(&format!(
+            "[ $(git -C repo log -1 --format=%s refs/talia/undo/{random}) = work ]
+             cd {name}; [ -f changed/.git-was ]
+             its='git --git-dir=modules/sub --work-tree=changed/sub'
+             [ $($its log -1 --format=%s mine) = mine ]; [ $($its stash list | wc -l) = 1 ]"
+        ))?;
+        // The worktree made since has its own.
+        assert_eq!(read(&server, "sub/x").as_deref(), Some("sub\n"), "{way}");
+        server.sh(&format!("git -C {TREE}/sub status --porcelain"))?;
+        drop(again);
+    }
+    Ok(())
+}
+
+/// A worktree made since at the same place has the same record.
+#[tokio::test]
+async fn the_submodules_of_a_later_worktree_stay_where_they_are() -> Result<()> {
+    let server = server().await?;
+    server.sh(
+        "git config --global protocol.file.allow always; git init -q sub; cd sub
+         echo sub > x; git add -A; git commit -qm sub
+         cd ../repo; git checkout -q one; git submodule --quiet add ../sub sub 2> /dev/null
+         git commit -qm sub; git checkout -q -",
+    )?;
+    leave_files(&server)?;
+    killed(made(&server, MissingWorktree::Leftover).await?)?;
+    server.sh(&format!(
+        "cd {TREE}/..; changed=$(echo $PWD/.replaced-one-*)/changed; mv one $changed
+         cd {}/repo; git worktree prune; git worktree add -q ../{TREE} one
+         git -C ../{TREE} submodule --quiet update --init",
+        server.root
+    ))?;
+    let replaced = made(&server, MissingWorktree::SetAside).await?;
+    let folder = aside(&server)?[0].clone();
+    assert!(folder.join("changed/.git-was").exists());
+    assert!(!folder.join("modules").exists());
+    server.sh(&format!("git -C {TREE}/sub log -1 --format=%s > /dev/null"))?;
+    drop(replaced);
+    Ok(())
+}
+
+/// Those that no message has named come first, and only the named ones are marked.
+#[tokio::test]
+async fn folders_that_were_not_named_are_named_by_a_later_undo() -> Result<()> {
+    let server = server().await?;
+    let id = thread(&server)?.id;
+    server.sh(&format!("git -C repo worktree add -q ../{TREE} one"))?;
+    for random in ["a", "b", "c", "d", "e"] {
+        let script = "mkdir ../kept; echo x > ../kept/x; rmdir ../folder";
+        leave_aside(&server, random, id.as_str(), script)?;
+    }
+    let (thread, mut all) = (thread(&server)?, Vec::new());
+    for (request, only_new, expected) in [
+        ("command:one", false, (3, 2)),
+        ("command:one", true, (3, 2)),
+        ("command:two", true, (2, 0)),
+        ("command:three", true, (0, 0)),
+        ("command:three", false, (3, 2)),
+    ] {
+        let request_id = CommandId::new(request)?;
+        let kept = { &server.restores }.kept_by_undos(&thread, &request_id, only_new, 3);
+        let kept = kept.await;
+        assert_eq!((kept.named.len(), kept.more), expected, "{request}");
+        if request != "command:three" {
+            all.extend(kept.named);
+        }
+    }
+    all.sort();
+    all.dedup();
+    assert_eq!(all.len(), 5);
     Ok(())
 }

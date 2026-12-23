@@ -1,0 +1,200 @@
+//! What a merge does to the disk, step by step.
+
+use super::*;
+
+/// A worktree and what was set aside for it.
+struct Beside {
+    _root: tempfile::TempDir,
+    worktree: PathBuf,
+    aside: Aside,
+}
+
+/// `files` with their contents are in the folder set aside.
+fn beside(files: &[(&str, &str)]) -> Beside {
+    let root = tempfile::tempdir().unwrap();
+    let worktree = root.path().join("one");
+    fs::create_dir(&worktree).unwrap();
+    for (name, contents) in files {
+        write(&worktree, name, contents);
+    }
+    let (thread, request) = ("thread:t".to_owned(), "command:undo".to_owned());
+    let (thread, request) = (ThreadId::new(thread), CommandId::new(request));
+    let aside = Aside::set(&worktree, &thread.unwrap(), &request.unwrap(), "abcd").unwrap();
+    fs::create_dir(&worktree).unwrap();
+    Beside {
+        _root: root,
+        worktree,
+        aside,
+    }
+}
+
+fn write(folder: &Path, name: &str, contents: &str) {
+    let file = folder.join(name);
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::write(file, contents).unwrap();
+}
+
+/// Killed in the middle of the moves, the next merge would bring back what the undo
+/// deleted since.
+#[test]
+fn what_must_not_come_back_is_on_disk_before_anything_moves() {
+    let it = beside(&[("a.txt", "mine"), ("b.txt", "mine"), ("new", "new")]);
+    write(&it.worktree, "a.txt", "theirs");
+    let superseded = it.aside.note_superseded(&it.worktree).unwrap();
+    assert_eq!(superseded, BTreeSet::from(["a.txt".into()]));
+    // Nothing has moved, and what decides is already there.
+    assert_eq!(fs::read_dir(&it.worktree).unwrap().count(), 1);
+    assert_eq!(fs::read(it.aside.0.join(SUPERSEDED)).unwrap(), b"a.txt\0");
+
+    fs::rename(it.aside.0.join("folder/new"), it.worktree.join("new")).unwrap();
+    fs::remove_file(it.worktree.join("a.txt")).unwrap();
+    it.aside.merge(&it.worktree).unwrap();
+    assert!(!it.worktree.join("a.txt").exists());
+    assert_eq!(fs::read(it.worktree.join("b.txt")).unwrap(), b"mine");
+}
+
+/// The mark that keeps the rest comes no later than the list that leaves it out.
+#[test]
+fn a_folder_left_out_is_marked_with_the_list() {
+    let it = beside(&[("vendor/.git/HEAD", "mine")]);
+    write(&it.worktree, "vendor/.git/HEAD", "theirs");
+    it.aside.note_superseded(&it.worktree).unwrap();
+    assert!(it.aside.has(UNSURE) && it.aside.is_spared());
+}
+
+#[test]
+fn a_folder_that_the_undo_deleted_comes_back_only_for_what_is_new() {
+    let it = beside(&[("sub/x", "mine"), ("other/x", "mine"), ("other/new", "new")]);
+    for name in ["sub/x", "other/x"] {
+        write(&it.worktree, name, "theirs");
+    }
+    let mode = |mode| fs::Permissions::from_mode(mode);
+    fs::set_permissions(it.aside.0.join("folder/other"), mode(0o751)).unwrap();
+    it.aside.note_superseded(&it.worktree).unwrap();
+    for name in ["sub", "other"] {
+        fs::remove_dir_all(it.worktree.join(name)).unwrap();
+    }
+    it.aside.merge(&it.worktree).unwrap();
+    assert!(!it.worktree.join("sub").exists());
+    let other = it.worktree.join("other");
+    assert_eq!(fs::read_dir(&other).unwrap().count(), 1);
+    assert!(other.join("new").exists());
+    let kind = fs::metadata(other).unwrap();
+    assert_eq!(kind.permissions().mode() & 0o777, 0o751);
+}
+
+/// Neither it nor what is in it stops the merge of the rest.
+#[test]
+fn a_folder_that_neither_side_can_read_in_full_is_left_out() {
+    let it = beside(&[("sub/mine", "mine"), ("new", "new")]);
+    write(&it.worktree, "sub/x", "theirs");
+    write(&it.worktree, "sub/deep/x", "theirs");
+    let mode = |mode| fs::Permissions::from_mode(mode);
+    let closed = [it.aside.0.join("folder/sub"), it.worktree.join("sub/deep")];
+    for folder in &closed {
+        fs::set_permissions(folder, mode(0o000)).unwrap();
+    }
+    let _ = it.aside.merge(&it.worktree);
+    let superseded = fs::read(it.aside.0.join(SUPERSEDED));
+    for folder in &closed {
+        fs::set_permissions(folder, mode(0o700)).unwrap();
+    }
+    assert_eq!(superseded.unwrap(), b"sub/deep\0sub/x\0");
+    assert!(it.worktree.join("new").exists());
+    assert!(it.aside.is_spared());
+    assert!(it.aside.0.join("folder/sub/mine").exists());
+}
+
+/// Two folders can go back to one worktree, and those of others are no reason to wait.
+#[test]
+fn a_worktree_is_waited_for_until_its_last_folder_is_back() {
+    let all = GivingBack::default();
+    let is_waited_for = |name: &str| all.borrow().iter().any(|it| it == Path::new(name));
+    let (one, again) = (
+        GoingBack::new(&all, Path::new("one")),
+        GoingBack::new(&all, Path::new("one")),
+    );
+    drop(one);
+    assert!(is_waited_for("one") && !is_waited_for("two"));
+    drop(again);
+    assert!(!is_waited_for("one"));
+}
+
+/// The agent is there by then, and has a file where nothing was a moment ago.
+#[test]
+fn a_file_that_the_agent_makes_meanwhile_is_not_replaced() {
+    let it = beside(&[("x", "mine"), ("sub/x", "mine"), ("sub/new", "new")]);
+    let folder = it.aside.0.join("folder");
+    it.aside.note_superseded(&it.worktree).unwrap();
+    let superseded = it.aside.superseded().unwrap();
+    write(&it.worktree, "x", "theirs");
+    write(&it.worktree, "sub/x", "theirs");
+    for (name, is_dir) in [("x", false), ("sub", true)] {
+        let path = Path::new(name);
+        move_new(&folder, &it.worktree, path, is_dir, &superseded).unwrap();
+    }
+    for name in ["x", "sub/x"] {
+        assert_eq!(fs::read(it.worktree.join(name)).unwrap(), b"theirs");
+        assert_eq!(fs::read(folder.join(name)).unwrap(), b"mine");
+    }
+    assert!(it.worktree.join("sub/new").exists());
+    // Nothing else has this version.
+    assert_eq!(it.aside.others(&it.worktree).unwrap(), None);
+}
+
+/// Where the filesystem has no rename that refuses.
+#[test]
+fn a_link_replaces_nothing_either() {
+    let it = beside(&[("x", "mine"), ("new", "new")]);
+    let folder = it.aside.0.join("folder");
+    symlink("nowhere", folder.join("link")).unwrap();
+    write(&it.worktree, "x", "theirs");
+    let link = |name| link_new(&folder.join(name), &it.worktree.join(name));
+    assert_eq!(link("x").unwrap_err().kind(), ErrorKind::AlreadyExists);
+    assert_eq!(fs::read(it.worktree.join("x")).unwrap(), b"theirs");
+    link("new").unwrap();
+    link("link").unwrap();
+    assert!(fs::read_link(it.worktree.join("link")).is_ok());
+    assert_eq!(all_in(&folder).unwrap().len(), 1);
+}
+
+/// Between the look at a checkout and its removal somebody can work in it.
+#[test]
+fn a_checkout_worked_in_since_it_was_looked_at_stays() {
+    type Work = fn(&Path);
+    let works: [(&str, Work); 4] = [
+        (CHECKOUT, |_| ()),
+        (CHANGED, |it| write(it, "sub/new", "work")),
+        // As long as before.
+        (CHANGED, |it| write(it, "sub/x", "mint")),
+        (CHANGED, |it| fs::create_dir(it.join("empty")).unwrap()),
+    ];
+    for (expected, work) in works {
+        let it = beside(&[]);
+        write(&it.worktree, "sub/x", "mine");
+        // Git takes longer than the clock of the filesystem has steps; this does not.
+        let file = fs::File::open(it.worktree.join("sub/x")).unwrap();
+        file.set_modified(std::time::SystemTime::UNIX_EPOCH)
+            .unwrap();
+        let clean = listing(&it.worktree).unwrap();
+        work(&it.worktree);
+        it.aside.take_checkout(&it.worktree, Some(&clean)).unwrap();
+        assert!(it.aside.has(expected));
+        assert!(!it.worktree.exists());
+    }
+}
+
+/// Of a repository on another disk.
+#[test]
+fn a_copy_has_its_name_once_it_is_whole() {
+    let root = tempfile::tempdir().unwrap();
+    let (from, to) = (root.path().join("from"), root.path().join("modules"));
+    write(&from, "sub/HEAD", "x");
+    symlink("sub/HEAD", from.join("link")).unwrap();
+    // Of a copy that was cut off.
+    write(&root.path().join("modules.part"), "old", "old");
+    copy_whole(&from, &to).unwrap();
+    assert_eq!(fs::read(to.join("link")).unwrap(), b"x");
+    assert!(!to.join("old").exists());
+    assert_eq!(all_in(root.path()).unwrap().len(), 1);
+}

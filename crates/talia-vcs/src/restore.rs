@@ -11,8 +11,11 @@ use sha2::{Digest, Sha256};
 use talia_git::{
     GitDriver, NewWorktree, WorktreeEvent, WorktreeProgress, resolve_path, worktrees_directory,
 };
-use talia_kernel::{Cause, FolderLease, MissingWorktree, ReplacedFolder, WorktreeRestore, cause};
-use talia_model::Thread;
+use talia_kernel::{
+    Cause, FolderLease, KeptByUndos, MissingWorktree, ReplacedFolder, UndoAttempt, WorktreeRestore,
+    cause,
+};
+use talia_model::{CommandId, Thread};
 use tokio_util::sync::CancellationToken;
 
 use crate::broadcaster::real_folder;
@@ -259,7 +262,7 @@ impl Services {
         }
     }
 
-    fn imported_home(&self) -> Option<PathBuf> {
+    pub(crate) fn imported_home(&self) -> Option<PathBuf> {
         self.imported.as_ref()?.home()
     }
 
@@ -385,6 +388,9 @@ impl Services {
             forget(&mark).await.map_err(|error| failed(cause(error)))?;
             return Ok(true);
         }
+        // An undo that the server was killed in can have left one.
+        let saved = self.detach_changed(worktree, &thread.id).await;
+        saved.map_err(failed)?;
         let cwd = Path::new(&project.workspace_root);
         let recreated = self.check_out_again(cwd, worktree, &branch, git).await;
         if recreated.is_err() && exists_or(&worktree.join(".git"), false).await {
@@ -534,6 +540,18 @@ impl WorktreeRestore for Shared {
         self.restore_with(thread, Some(lease)).await
     }
 
+    async fn kept_by_undos(
+        &self,
+        thread: &Thread,
+        request_id: &CommandId,
+        only_new: bool,
+        most: usize,
+    ) -> KeptByUndos {
+        let services = self.get();
+        let kept = services.kept_by_undos(thread, request_id, only_new, most);
+        kept.await
+    }
+
     async fn missing_for_undo(
         &self,
         thread: &Thread,
@@ -548,8 +566,9 @@ impl WorktreeRestore for Shared {
         thread: &Thread,
         missing: MissingWorktree,
         lease: Option<Arc<FolderLease>>,
+        attempt: UndoAttempt,
     ) -> Result<Option<Box<dyn ReplacedFolder>>, Cause> {
-        self.make_again(thread, missing, lease).await
+        self.make_again(thread, missing, lease, attempt).await
     }
 
     async fn needs_set_up(&self, thread: &Thread) -> bool {

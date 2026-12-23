@@ -427,6 +427,11 @@ installs of the development tools.)
   fast-forwards to what was just fetched (`git merge --ff-only`) and does not run `git pull`, so
   it puts no changes aside and asks no remote a second time; with automatic fetching off it moves
   only to what you fetched yourself.
+- **An undo that puts files back** takes your edits of files that git tracks back too: that is what it
+  is for. When it had to make the thread's worktree again and other files were in the way, such as
+  an `.env` or new files, it does not delete what may be the only copy. The thread then says where
+  it is: a folder `.replaced-<name>-…` beside the worktree, with your files in `kept`, `changed` or
+  `folder`. Nothing deletes it by itself, so do that when you have looked. In `changed`, git's file is called `.git-was`, so git does not work there.
 - **The project's layout command** (`worktreeLayout.create` in `t3.json`) runs again when part of a
   task's folder is gone, as in T3 Code, but not while the rest of the folder holds work that is
   saved nowhere else: a command that begins with an empty folder would delete it. What is gone
