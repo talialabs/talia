@@ -4,10 +4,9 @@
 use std::collections::{BTreeSet, HashMap};
 use std::time::Duration;
 
-use rune_kit::diff::LineKind;
 use serde_json::Value;
 use talia_native_client::commits::refusal_words;
-use talia_native_client::pull_guide::{self, Answer, Excerpt, Row, Settled, Stop, Watch};
+use talia_native_client::pull_guide::{self, Answer, Settled, Watch};
 use talia_native_client::time::Millis;
 use talia_native_client::workflows::Pull;
 use talia_native_client::{Call, pull_review};
@@ -23,17 +22,6 @@ const AGAIN: Millis = 5_000;
 const WITHIN: Duration = Duration::from_secs(60);
 const HINT: &str = "Check the review guide model in Settings → Source control & issues.";
 
-/// A line of an excerpt as drawn.
-#[derive(Debug)]
-pub struct Quoted {
-    pub old: Option<u64>,
-    pub new: Option<u64>,
-    pub kind: LineKind,
-    pub text: String,
-    /// The letters of the notes about this line.
-    pub markers: Vec<String>,
-}
-
 #[derive(Default)]
 pub struct State {
     /// By page.
@@ -41,6 +29,8 @@ pub struct State {
     watches: HashMap<String, Waited>,
     /// By page and the guide's head.
     progress: HashMap<(String, String), Progress>,
+    /// The excerpts as diffs, and what is written under them.
+    pub(super) lines: super::pull_guide_lines::State,
     /// The number of the last read or press.
     number: u64,
 }
@@ -91,6 +81,7 @@ impl State {
         self.pages = old.pages;
         self.watches = old.watches;
         self.progress = old.progress;
+        self.lines = old.lines;
         self.number = old.number;
         for page in self.pages.values_mut() {
             page.reading = None;
@@ -140,37 +131,12 @@ impl Main {
         self.read_guide(shown.key, shown.payload);
     }
 
-    /// The lines of the diff an excerpt shows; none where the diff as read has none of them.
-    #[must_use]
-    pub fn guide_excerpt(&self, stop: &Stop, excerpt: &Excerpt) -> Option<Vec<Quoted>> {
-        let file = { self.pull_code()?.files().iter() }.find(|file| file.path == excerpt.path)?;
-        let lines: Vec<(usize, &rune_kit::diff::Line)> = { file.patch.hunks.iter().enumerate() }
-            .flat_map(|(at, hunk)| hunk.lines.iter().map(move |line| (at, line)))
-            .collect();
-        let rows: Vec<Row> = { lines.iter() }
-            .map(|(hunk, line)| Row {
-                old: line.old.map(u64::from),
-                new: line.new.map(u64::from),
-                hunk: *hunk,
-            })
-            .collect();
-        let shown = pull_guide::excerpt_rows(&rows, excerpt);
-        let quoted = shown.map(|at| Quoted {
-            old: rows[at].old,
-            new: rows[at].new,
-            kind: lines[at].1.kind,
-            text: lines[at].1.text.clone(),
-            markers: pull_guide::markers(stop, excerpt, &rows[at]),
-        });
-        let quoted: Vec<Quoted> = quoted.collect();
-        (!quoted.is_empty()).then_some(quoted)
-    }
-
     /// The diff comes in pages: the next ones are read until the files of the stop are there.
     pub(crate) fn want_guide_files(&mut self) {
         if self.pull_tab() != Tab::Guide {
             return;
         }
+        self.draw_guide_lines();
         let at = self.pull_guide_progress().position;
         let Some(stop) = (self.pull_guide())
             .and_then(|page| page.answer.as_ref()?.guide.as_ref()?.stops.get(at))
@@ -240,6 +206,7 @@ impl Main {
         let page = self.pull_guide.pages.entry(key.to_owned()).or_default();
         page.answer = Some(answer);
         page.error = None;
+        self.draw_guide_lines();
         match settled {
             None | Some((Settled::Waiting, ..)) => {}
             Some((Settled::Gone, ..)) => {

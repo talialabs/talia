@@ -7,6 +7,7 @@ use talia_native::app::settings::Page;
 use talia_native_client::appearance::{CONTRAST, Face, Width, chat_width, contrast, size};
 use talia_native_client::preferences::effort_bars;
 use talia_native_client::settings::{Appearance, UPDATE, text_generation_default};
+use talia_native_client::themes::open_vsx::Extension;
 use talia_native_client::themes::{self, Mode, color};
 
 use crate::threads::wait_out_a_double_click;
@@ -520,4 +521,40 @@ fn a_pasted_theme_shows_its_colours_before_it_is_added() {
     write(&mut runtime, "theme-pasted", file);
     assert!(runtime.find("theme-staged").is_some());
     assert!(themes::installed(main_of(&runtime).device()).is_empty());
+}
+
+#[test]
+fn themes_are_searched_for_from_the_dialog_that_adds_one() {
+    let mut runtime = scene("appearance");
+    click(&mut runtime, "theme-bring");
+    click(&mut runtime, "theme-search-open");
+    assert!(runtime.find("theme-query").is_some());
+    assert!(runtime.find("theme-popular-Nord").is_some());
+    assert!(runtime.find("theme-pasted").is_none());
+    assert!(runtime.find("theme-sorts").is_none());
+    click(&mut runtime, "theme-search-back");
+    assert!(runtime.find("theme-pasted").is_some());
+}
+
+#[test]
+fn an_installed_extension_is_replaced_only_after_a_question() {
+    let home = tempfile::tempdir().expect("a folder");
+    let folder = home.path().to_path_buf();
+    let mut runtime = scene_with(folder, "appearance", SIZE, || scenes::NOW);
+    let held = r##"{"version":1,"name":"Harbour","appearance":"dark","colors":{"canvas":"#001020"},
+        "collection":{"id":"open-vsx:keeper.harbour-night","label":"Harbour Night"}}"##;
+    click(&mut runtime, "theme-bring");
+    write(&mut runtime, "theme-pasted", held);
+    click(&mut runtime, "theme-add");
+    click(&mut runtime, "theme-bring");
+    let found = vec![Extension::made_up("keeper", "Harbour Night", "", 12.0)];
+    runtime.state.open_theme_search();
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.show_theme_results("harbour", found);
+    settle(&mut runtime);
+    click(&mut runtime, "theme-install-keeper.harbour-night");
+    assert!(runtime.find("theme-update-question").is_some());
+    click(&mut runtime, "theme-update-no");
+    assert!(runtime.find("theme-update-question").is_none());
+    assert_eq!(themes::installed(main_of(&runtime).device()).len(), 1);
 }

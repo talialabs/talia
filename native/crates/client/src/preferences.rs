@@ -169,6 +169,52 @@ pub const BUILT: &[&str] = &[
     "voice-transcription-destination",
     "app-version",
     "archive",
+    // Appearance
+    "sidebar-row-layout",
+    // Voice
+    "read-aloud",
+    "voice-microphone",
+    "microphone-test",
+    "dictation-shortcut-mode",
+    "speech-language",
+    "speech-dictionary",
+    "speech-project-dictionary",
+    "speech-silence-filtering",
+    "remove-filler-words",
+    "speech-post-processing",
+    "speech-post-processing-model",
+    "speech-correction-word",
+    // Providers and devices
+    "usage-providers",
+    "device-sources",
+    "device-hub",
+    "agent-device-access",
+    "device-platform-support",
+    // Sharing & access
+    "local-environment",
+    "connections-environment",
+    "environment-icon",
+    "network-access",
+    "tailscale-https",
+    "mcp-url",
+    "preview-tunnel",
+    // Environments
+    "linked-environments",
+    "load-balancing",
+    "pull-request-routing",
+    // Projects
+    "automatic-pull",
+    "project-actions",
+    "project-repositories",
+    // Source control's hosts
+    "source-control-host-github",
+    "source-control-host-gitcafe",
+    "source-control-host-tanstack-source",
+    "source-control-host-bitbucket",
+    // Maintenance, diagnostics, about
+    "git-fetch-interval",
+    "telemetry-export",
+    "open-source-licenses",
 ];
 
 /// A setting as the search knows it.
@@ -1386,6 +1432,12 @@ impl Device {
     #[must_use]
     pub fn on(&self, key: &str) -> bool {
         self.value(key) == json!(true)
+    }
+
+    /// What was chosen for a key, without the table's default and without a copy of it.
+    #[must_use]
+    pub fn kept(&self, key: &str) -> Option<&Value> {
+        self.0.get(key)
     }
 
     /// Keeps `value`, or forgets the key when it is what it would be anyway.
