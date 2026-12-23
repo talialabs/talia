@@ -1199,6 +1199,97 @@ async fn a_request_the_agent_makes_again_is_shown_until_its_output_comes() {
 
 /// What a subagent says and calls in its own session is read in its thread, and
 /// not in the one that started it.
+fn task(update: &str, more: &Value) -> Value {
+    let mut told = json!({"sessionUpdate": update, "toolCallId": "task-1"});
+    for (key, value) in more.as_object().unwrap() {
+        told[key] = value.clone();
+    }
+    told
+}
+
+/// The last status and the last words of the subagent that `events` tell of.
+fn subagent_shown(events: &[AdapterEvent]) -> (Value, Value) {
+    let mut shown = (Value::Null, Value::Null);
+    for event in events {
+        match event {
+            AdapterEvent::SubagentUpdated { subagent, .. } => {
+                shown.0 = serde_json::to_value(subagent).unwrap()["status"].clone();
+            }
+            AdapterEvent::TurnItemUpdated { item, .. } => {
+                let item = serde_json::to_value(item).unwrap();
+                if item["type"] == "assistant_message" {
+                    shown.1 = item["text"].clone();
+                }
+            }
+            _ => {}
+        }
+    }
+    shown
+}
+
+/// A subagent that works on after its turn is told of again in the next one,
+/// and then said to be over by its status alone, as updates may.
+#[tokio::test]
+async fn a_subagent_of_an_earlier_turn_ends_with_a_bare_status() {
+    let agent = Agent::new(usual());
+    let flavor = Plain {
+        subagents_outlive_turns: true,
+        ..Plain::default()
+    };
+    let over = |event: &AdapterEvent| matches!(event, AdapterEvent::TurnTerminal { .. });
+    let (mut session, prompt) = running(&agent, flavor, "full-access").await;
+    let works = json!({"title": "Task", "status": "in_progress",
+        "rawInput": {"subagentSession": "child-1"}});
+    agent.update(0, "native-1", task("tool_call", &works));
+    agent.reply(&prompt, json!({"stopReason": "end_turn"}));
+    let mut events = session.until(over).await;
+    let next = session.next_turn("again");
+    let prompt = session.start(next).await;
+    agent.update(0, "native-1", task("tool_call_update", &works));
+    let ends = json!({"status": "completed"});
+    agent.update(0, "native-1", task("tool_call_update", &ends));
+    agent.reply(&prompt, json!({"stopReason": "end_turn"}));
+    events.extend(session.until(over).await);
+    assert_eq!(subagent_shown(&events).0, "completed");
+}
+
+/// A message that takes the turn's place is no Stop: the subagent works on, and
+/// what it says is read in its thread.
+#[tokio::test]
+async fn a_subagent_works_on_when_a_message_takes_the_place_of_its_turn() {
+    let agent = Agent::new(usual());
+    let flavor = Plain {
+        subagents_outlive_turns: true,
+        ..Plain::default()
+    };
+    let over = |event: &AdapterEvent| matches!(event, AdapterEvent::TurnTerminal { .. });
+    let (mut session, prompt) = running(&agent, flavor, "full-access").await;
+    let input = json!({"subagentSession": "child-1"});
+    let works = json!({"title": "Task", "status": "in_progress", "rawInput": input});
+    agent.update(0, "native-1", task("tool_call", &works));
+    session.rest().await;
+    let replaced = session.replace();
+    agent.heard("session/cancel").await;
+    agent.reply(&prompt, json!({"stopReason": "cancelled"}));
+    let mut events = session.until(over).await;
+    replaced.await.unwrap().unwrap();
+    let next = session.next_turn("again");
+    let prompt = session.start(next).await;
+    let content = json!({"type": "text", "text": "Found it."});
+    let said = json!({"sessionUpdate": "agent_message_chunk", "content": content});
+    agent.update(0, "child-1", said);
+    let ends = json!({"status": "completed", "rawInput": input});
+    agent.update(0, "native-1", task("tool_call_update", &ends));
+    agent.reply(&prompt, json!({"stopReason": "end_turn"}));
+    let first = subagent_shown(&events).0;
+    events.extend(session.until(over).await);
+    let shown = subagent_shown(&events);
+    assert_eq!(
+        (first, shown),
+        (json!("running"), (json!("completed"), json!("Found it.")))
+    );
+}
+
 /// Its call has returned, it speaks on, and the turn ends before the words
 /// that were held back are written.
 #[tokio::test]
