@@ -350,6 +350,12 @@
       }));
       return { view: view(), elements, styleChanges };
     }
+    // The pointer is about something else now: nothing stays outlined under it.
+    if (op === "calm") {
+      hoverPoint = null;
+      hover.style.display = "none";
+      return true;
+    }
     // The nth selected node itself, for what only the page's own world can tell of it.
     if (op === "node") return Array.from(selected.keys())[arg] ?? null;
     return null;

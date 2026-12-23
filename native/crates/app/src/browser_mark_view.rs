@@ -1,30 +1,147 @@
-//! What is shown over the live page while its elements are marked: how many are selected, what is
-//! said of them, and the buttons that add it all to the message.
+//! What is shown over the live page while it is marked: the tools, the boxes and lines, and what
+//! is said of it all with the buttons that add it to the message.
 
-use rune::{El, Key, KeyEvent, Tx, col, el, row, text};
+use rune::{Color, Cursor, El, Key, KeyEvent, LineCap, Shape, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, TextArea};
+use talia_native_client::browser_draw::INK;
 
+use crate::app::browser_mark::{EDGE, MarkTool, STROKE};
 use crate::app::{App, Main, Screen};
-use crate::look::{Look, SMALL, TINY};
+use crate::look::{Look, SMALL, TINY_MEDIUM};
 
 const FIELD: &str = "browser-mark-comment";
 
-/// The panel at the bottom of the page. None while nothing is being picked.
-pub fn panel(look: &Look, main: &Main, tab: &str) -> Option<El> {
-    if !main.picking_element() {
+/// What stands over the page while it is marked: the boxes and lines, the tools at the top and
+/// the panel at the bottom.
+pub fn over(room: El, look: &Look, main: &Main, tab: &str) -> El {
+    let Some(tool) = main.mark_tool() else {
+        return room;
+    };
+    let room = if tool == MarkTool::Select {
+        room
+    } else {
+        room.cursor(Cursor::Crosshair)
+    };
+    room.children(shapes(main))
+        .child(tools(look, tool))
+        .children(panel(look, main, tab))
+}
+
+fn ink() -> Color {
+    Color::srgb_u8(INK[0], INK[1], INK[2])
+}
+
+/// The marked boxes and lines, where they are on the page.
+fn shapes(main: &Main) -> Vec<El> {
+    let marks = main.mark_shapes();
+    let Some((origin, one)) = (main.browser_place(0.0, 0.0)).zip(main.browser_place(1.0, 1.0))
+    else {
+        return Vec::new();
+    };
+    let scale = (one.0 - origin.0).max(0.000_1);
+    #[expect(clippy::cast_possible_truncation, reason = "points of a window")]
+    let place = move |(x, y): (f64, f64)| [origin.0 + x as f32 * scale, origin.1 + y as f32 * scale];
+    #[expect(clippy::cast_possible_truncation, reason = "points of a window")]
+    let (stroke, edge) = (STROKE as f32 * scale, EDGE as f32 * scale);
+    let mut over: Vec<El> = (marks.regions.iter().enumerate())
+        .map(|(number, &(x, y, width, height))| {
+            let [left, top] = place((x, y));
+            let [right, bottom] = place((x + width, y + height));
+            el().key(format!("browser-mark-region:{number}"))
+                .role("img")
+                .label("Marked region")
+                .absolute(left, top)
+                .size(right - left, bottom - top)
+                .radius(3.0)
+                .fill(ink().alpha(0.06))
+                .border(edge, ink())
+        })
+        .collect();
+    if !marks.strokes.is_empty() {
+        let strokes = marks.strokes;
+        let count = strokes.len();
+        over.push(
+            el().key("browser-mark-strokes")
+                .role("img")
+                .label(if count == 1 {
+                    "1 drawing".to_owned()
+                } else {
+                    format!("{count} drawings")
+                })
+                .absolute(0.0, 0.0)
+                .w_full()
+                .h_full()
+                .shape_with(move |_, _| {
+                    let mut shape = Shape::new();
+                    for points in &strokes {
+                        for two in points.windows(2) {
+                            let (from, to) = (place(two[0]), place(two[1]));
+                            shape = shape.line(from, to, stroke, LineCap::Round, ink());
+                        }
+                    }
+                    shape
+                }),
+        );
+    }
+    over
+}
+
+fn tools(look: &Look, on: MarkTool) -> El {
+    let tool = |words: &'static str, this: MarkTool| {
+        let chosen = on == this;
+        el().key(format!("browser-mark-tool:{words}"))
+            .role("button")
+            .label(words)
+            .checked(chosen)
+            .focusable(true)
+            .h(26.0)
+            .px(10.0)
+            .center()
+            .radius(7.0)
+            .fill(if chosen { look.hover } else { Color::TRANSPARENT })
+            .hover_fill(look.hover)
+            .child(
+                text(words)
+                    .font(TINY_MEDIUM)
+                    .color(if chosen { look.text } else { look.muted }),
+            )
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.take_mark_tool(this);
+                }
+            })
+    };
+    row()
+        .key("browser-mark-tools-room")
+        .absolute(0.0, 10.0)
+        .w_full()
+        .justify_center()
+        .child(
+            row()
+                .key("browser-mark-tools")
+                .role("group")
+                .label("Annotation tools")
+                .hit()
+                .gap(2.0)
+                .px(4.0)
+                .py(4.0)
+                .radius(9.0)
+                .fill(look.raised)
+                .border(1.0, look.line)
+                .child(tool("Select", MarkTool::Select))
+                .child(tool("Region", MarkTool::Region))
+                .child(tool("Draw", MarkTool::Draw))
+                .child(tool("Erase", MarkTool::Erase)),
+        )
+}
+
+/// The panel at the bottom of the page: what is said of the marked parts.
+fn panel(look: &Look, main: &Main, tab: &str) -> Option<El> {
+    let thread = main.thread_id()?.to_owned();
+    if main.marked() == 0 {
         return None;
     }
-    let thread = main.thread_id()?.to_owned();
-    let count = main.marked_elements();
-    let body = if count == 0 {
-        row().key("browser-mark-hint").child(
-            text("Press an element of the page. Shift adds more; Esc ends.")
-                .font(TINY)
-                .color(look.muted),
-        )
-    } else {
-        said(look, main, &thread, tab, count)?
-    };
+    let body = said(look, main, &thread, tab)?;
     Some(
         col()
             .key("browser-mark")
@@ -54,7 +171,7 @@ pub fn panel(look: &Look, main: &Main, tab: &str) -> Option<El> {
     )
 }
 
-fn said(look: &Look, main: &Main, thread: &str, tab: &str, count: usize) -> Option<El> {
+fn said(look: &Look, main: &Main, thread: &str, tab: &str) -> Option<El> {
     let comment = main.mark_comment(thread, tab)?;
     let (of_thread, of_tab) = (thread.to_owned(), tab.to_owned());
     let field = TextArea::new(comment)
@@ -65,7 +182,7 @@ fn said(look: &Look, main: &Main, thread: &str, tab: &str, count: usize) -> Opti
         // Return adds; Shift+Return begins a line; with ⌘ or Ctrl it sends.
         .on_submit(|app: &mut App, _: &mut Tx| submit(app, false))
         .on_key_preview(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
-            let sends = event.key == Key::Enter && (event.mods.logo || event.mods.ctrl);
+            let sends = event.key == Key::Enter && (event.mods.cmd || event.mods.ctrl || event.mods.logo);
             let ends = event.key == Key::Escape;
             if sends {
                 submit(app, true);
@@ -83,10 +200,11 @@ fn said(look: &Look, main: &Main, thread: &str, tab: &str, count: usize) -> Opti
         })
         .build(&look.kit)
         .key(FIELD);
-    let elements = if count == 1 {
-        "1 element".to_owned()
-    } else {
-        format!("{count} elements")
+    let count = main.marked_elements();
+    let elements = match count {
+        0 => String::new(),
+        1 => "1 element".to_owned(),
+        _ => format!("{count} elements"),
     };
     let off = main.mark_going() || !main.takes_drawing();
     let press = |words: &'static str, key: &'static str, variant, off: bool, send: bool| {

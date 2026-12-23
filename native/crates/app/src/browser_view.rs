@@ -374,7 +374,7 @@ pub(crate) fn page(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>, can
         room = room.children(
             browser_extras::sign_in(look, main, yours).or_else(|| dialog(look, main, live)),
         );
-        room = room.children(crate::browser_mark_view::panel(look, main, &tab.id));
+        room = crate::browser_mark_view::over(room, look, main, &tab.id);
         room = room.children(file.take());
         room = room.children(browser_extras::overlays(
             look, main, &tab.id, yours, can_save,

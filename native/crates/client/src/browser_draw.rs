@@ -291,11 +291,39 @@ pub fn lines(mark: &Mark) -> Vec<((f32, f32), (f32, f32))> {
     }
 }
 
-/// Draws the marks, `width` pixels wide, into the picture of the page.
+/// How much ink the inside of a marked box has, as upstream fills it.
+const FILL: f32 = 0.06;
+
+/// Lays a little ink on all of a box.
+fn tint(rgba: &mut [u8], (width, height): (u32, u32), a: (f32, f32), b: (f32, f32)) {
+    let held = |at: f32, most: u32| (at.round().max(0.0) as u32).min(most);
+    for row in held(a.1.min(b.1), height)..held(a.1.max(b.1), height) {
+        for column in held(a.0.min(b.0), width)..held(a.0.max(b.0), width) {
+            let at = (row as usize * width as usize + column as usize) * 4;
+            let Some(pixel) = rgba.get_mut(at..at + 3) else {
+                continue;
+            };
+            for (channel, ink) in pixel.iter_mut().zip(INK) {
+                let mixed = f32::from(*channel) * (1.0 - FILL) + f32::from(ink) * FILL;
+                *channel = mixed.round() as u8;
+            }
+        }
+    }
+}
+
+/// Draws the marks into the picture of the page: a line `width` pixels wide, and a box with an edge
+/// half as wide and a little ink inside, as upstream draws them.
 pub fn paint(rgba: &mut [u8], size: (u32, u32), marks: &[Mark], width: f32) {
     for mark in marks {
+        let edge = match mark {
+            &Mark::Region(a, b) => {
+                tint(rgba, size, a, b);
+                width / 2.0
+            }
+            Mark::Stroke(_) => width,
+        };
         for (from, to) in lines(mark) {
-            segment(rgba, size, from, to, width / 2.0);
+            segment(rgba, size, from, to, edge / 2.0);
         }
     }
 }

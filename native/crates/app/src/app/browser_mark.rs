@@ -5,10 +5,10 @@
 
 use std::collections::HashMap;
 
-use rune::{Key, TextEdit, Tx};
+use rune::{Key, KeyEvent, TextEdit, Tx};
 use serde_json::{Value, json};
-use talia_native_client::browser::{Control, Input};
-use talia_native_client::browser_draw::{Annotation, picked};
+use talia_native_client::browser::{Act, Button, Control, Input};
+use talia_native_client::browser_draw::{self, Annotation, Mark, picked};
 use talia_native_client::time::Millis;
 
 use crate::app::Main;
@@ -16,6 +16,57 @@ use crate::app::notices::Notice;
 
 /// How long a server has to answer.
 const ANSWER: Millis = 5_000;
+/// A dragged box smaller than this is a slip of the hand, in pixels of the page.
+const SMALLEST: f64 = 3.0;
+/// How wide a drawn line is, and the edge of a marked box, in pixels of the page (upstream's).
+pub const STROKE: f64 = 4.0;
+pub const EDGE: f64 = 2.0;
+
+/// What the pointer does on the page, upstream's four.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum MarkTool {
+    #[default]
+    Select,
+    Region,
+    Draw,
+    Erase,
+}
+
+/// A box or a line that is marked, in pixels of the page's view, where it stays as the page
+/// scrolls.
+#[derive(Clone, Debug, Default)]
+pub struct Marks {
+    /// Left, top, width, height.
+    pub regions: Vec<picked::Place>,
+    pub strokes: Vec<Vec<(f64, f64)>>,
+}
+
+/// The box round a line, with the room upstream gives it.
+fn bounds(points: &[(f64, f64)]) -> picked::Place {
+    let pad = STROKE + 3.0;
+    let edge = |start: f64, pick: fn(f64, f64) -> f64, of: fn(&(f64, f64)) -> f64| {
+        points.iter().map(of).fold(start, pick)
+    };
+    let left = edge(f64::INFINITY, f64::min, |at| at.0) - pad;
+    let top = edge(f64::INFINITY, f64::min, |at| at.1) - pad;
+    let right = edge(f64::NEG_INFINITY, f64::max, |at| at.0) + pad;
+    let bottom = edge(f64::NEG_INFINITY, f64::max, |at| at.1) + pad;
+    (left, top, right - left, bottom - top)
+}
+
+fn holds((left, top, width, height): picked::Place, (x, y): (f64, f64)) -> bool {
+    x >= left && x <= left + width && y >= top && y <= top + height
+}
+
+/// The box from one corner to the other.
+fn between(a: (f64, f64), b: (f64, f64)) -> picked::Place {
+    (
+        a.0.min(b.0),
+        a.1.min(b.1),
+        (a.0 - b.0).abs(),
+        (a.1 - b.1).abs(),
+    )
+}
 
 struct Submit {
     send: bool,
@@ -32,6 +83,11 @@ struct Marking {
     url: String,
     selected: usize,
     submit: Option<Submit>,
+    tool: MarkTool,
+    marks: Marks,
+    /// Where a press that drags a box or a line began, and the points since.
+    drag: Vec<(f64, f64)>,
+    pressing: bool,
 }
 
 #[derive(Default)]
@@ -62,6 +118,138 @@ impl Main {
     #[must_use]
     pub fn marked_elements(&self) -> usize {
         self.marking().map_or(0, |on| on.selected)
+    }
+
+    /// How much is marked: elements, boxes and lines.
+    #[must_use]
+    pub fn marked(&self) -> usize {
+        self.marking().map_or(0, |on| {
+            on.selected + on.marks.regions.len() + on.marks.strokes.len()
+        })
+    }
+
+    /// The tool in the hand, while the page is being marked.
+    #[must_use]
+    pub fn mark_tool(&self) -> Option<MarkTool> {
+        self.marking().map(|on| on.tool)
+    }
+
+    /// The boxes and lines to show over the page, the one being dragged among them.
+    #[must_use]
+    pub fn mark_shapes(&self) -> Marks {
+        let Some(on) = self.marking() else {
+            return Marks::default();
+        };
+        let mut marks = on.marks.clone();
+        match (on.tool, on.drag.first(), on.drag.last()) {
+            (MarkTool::Region, Some(&from), Some(&to)) if on.pressing => {
+                marks.regions.push(between(from, to));
+            }
+            (MarkTool::Draw, ..) if on.pressing => marks.strokes.push(on.drag.clone()),
+            _ => {}
+        }
+        marks
+    }
+
+    fn marking_mut(&mut self) -> Option<&mut Marking> {
+        self.marking()?;
+        self.browser_mark.on.as_mut()
+    }
+
+    pub fn take_mark_tool(&mut self, tool: MarkTool) {
+        let Some(on) = self.marking_mut() else {
+            return;
+        };
+        if on.tool == tool {
+            return;
+        }
+        on.tool = tool;
+        on.drag.clear();
+        on.pressing = false;
+        // The page no longer hears the pointer move: what it outlined under it goes.
+        if tool != MarkTool::Select {
+            self.send_browser(&json!({"type": "pick", "op": "calm"}));
+        }
+    }
+
+    /// The pointer on the page while a tool other than "Select" is in the hand. True when the page
+    /// is not to hear of it.
+    pub(super) fn mark_pointer(&mut self, act: Act, at: (f64, f64), button: Button) -> bool {
+        let Some(on) = self.marking_mut() else {
+            return false;
+        };
+        if on.tool == MarkTool::Select {
+            return false;
+        }
+        match act {
+            Act::Down if button == Button::Left => {
+                if on.tool == MarkTool::Erase {
+                    self.send_browser(&json!({"type": "pick", "op": "erase",
+                        "x": at.0, "y": at.1}));
+                } else {
+                    on.drag = vec![at];
+                    on.pressing = true;
+                }
+            }
+            Act::Move if on.pressing => {
+                if on.drag.last() != Some(&at) {
+                    on.drag.push(at);
+                }
+            }
+            Act::Up if on.pressing => {
+                on.pressing = false;
+                let mut drag = std::mem::take(&mut on.drag);
+                drag.push(at);
+                drag.dedup();
+                if on.tool == MarkTool::Draw {
+                    if drag.len() > 1 {
+                        on.marks.strokes.push(drag);
+                    }
+                    return true;
+                }
+                let (x, y, width, height) = between(drag[0], at);
+                if width >= SMALLEST && height >= SMALLEST {
+                    // The elements inside are selected; a box round none stays as a box.
+                    self.send_browser(&json!({"type": "pick", "op": "rect",
+                        "x": x, "y": y, "width": width, "height": height}));
+                }
+            }
+            _ => {}
+        }
+        true
+    }
+
+    /// The page answered a dragged box.
+    pub(super) fn element_boxed(&mut self, message: &Value) {
+        let number = |name: &str| message["rect"][name].as_f64();
+        let rect = (number("x"), number("y"), number("width"), number("height"));
+        let ((Some(x), Some(y), Some(width), Some(height)), Some(0)) =
+            (rect, message["found"].as_u64())
+        else {
+            return;
+        };
+        if let Some(on) = self.marking_mut() {
+            on.marks.regions.push((x, y, width, height));
+        }
+    }
+
+    /// The page answered the eraser: where it took no element, a box goes, or else a line.
+    pub(super) fn element_erased(&mut self, message: &Value) {
+        let at = message["x"].as_f64().zip(message["y"].as_f64());
+        let (Some(at), Some(false)) = (at, message["element"].as_bool()) else {
+            return;
+        };
+        let Some(on) = self.marking_mut() else {
+            return;
+        };
+        let marks = &mut on.marks;
+        if let Some(found) = marks.regions.iter().position(|one| holds(*one, at)) {
+            marks.regions.remove(found);
+        } else if let Some(found) =
+            (marks.strokes.iter()).position(|one| holds(bounds(one), at))
+        {
+            marks.strokes.remove(found);
+        }
     }
 
     /// Whether what is selected is on its way to the message.
@@ -156,6 +344,10 @@ impl Main {
             url: url.unwrap_or_default(),
             selected: 0,
             submit: None,
+            tool: MarkTool::default(),
+            marks: Marks::default(),
+            drag: Vec::new(),
+            pressing: false,
         });
     }
 
@@ -201,9 +393,8 @@ impl Main {
 
     /// "Add to message" and "Send": the server is asked for all of the selection.
     pub fn submit_marking(&mut self, send: bool, now: Millis) {
-        let ready = self
-            .marking()
-            .is_some_and(|on| on.selected > 0 && on.submit.is_none());
+        let ready =
+            self.marked() > 0 && self.marking().is_some_and(|on| on.submit.is_none());
         if !ready || !self.takes_drawing() || !self.room_for_one() {
             return;
         }
@@ -273,7 +464,13 @@ impl Main {
             },
             |view| view.0,
         );
-        let picture = picked::crop(&sent.places, view, (width, height))
+        let marks = (self.marking()).map(|on| on.marks.clone()).unwrap_or_default();
+        let mut rgba = rgba.clone();
+        paint(&mut rgba, (width, height), &marks, f64::from(width) / view.max(1.0));
+        let mut places = sent.places.clone();
+        places.extend(&marks.regions);
+        places.extend(marks.strokes.iter().map(|one| bounds(one)));
+        let picture = picked::crop(&places, view, (width, height))
             .map(|cut| (size_of(cut), cropped(&rgba, width, cut)));
         let page = self.browser_tab(tab);
         let page = page.map(|page| (page.url.clone(), page.title.clone()));
@@ -290,8 +487,8 @@ impl Main {
             comment: (self.mark_comment(thread, tab))
                 .map(|edit| edit.text.trim().to_owned())
                 .unwrap_or_default(),
-            regions: 0,
-            strokes: 0,
+            regions: marks.regions.len(),
+            strokes: marks.strokes.len(),
             elements: sent.elements,
             selected: sent.selected,
             changes: sent.changes,
@@ -344,15 +541,49 @@ impl Main {
         }
     }
 
-    /// Escape ends picking, and the page does not hear it.
-    pub(super) fn marking_key(&mut self, down: bool, key: &Key) -> bool {
+    /// Escape ends picking and V, R, D and E take a tool, as upstream has them; the page does not
+    /// hear those.
+    pub(super) fn marking_key(&mut self, down: bool, event: &KeyEvent) -> bool {
         let picking = self.picking_element() || self.asked_to_pick();
-        let ends = down && *key == Key::Escape && picking;
-        if ends {
+        if down && event.key == Key::Escape && picking {
             self.end_element_pick();
+            return true;
         }
-        ends
+        let mods = event.mods;
+        let plain = !(mods.cmd || mods.ctrl || mods.alt || mods.logo);
+        let Key::Text(text) = &event.key else {
+            return false;
+        };
+        let tool = match text.to_lowercase().as_str() {
+            "v" => MarkTool::Select,
+            "r" => MarkTool::Region,
+            "d" => MarkTool::Draw,
+            "e" => MarkTool::Erase,
+            _ => return false,
+        };
+        if !plain || !self.picking_element() {
+            return false;
+        }
+        if down {
+            self.take_mark_tool(tool);
+        }
+        true
     }
+}
+
+/// The boxes and lines onto a picture that has `scale` pixels for one of the page.
+fn paint(rgba: &mut [u8], size: (u32, u32), marks: &Marks, scale: f64) {
+    #[expect(clippy::cast_possible_truncation, reason = "pixels of a picture")]
+    let held = |(x, y): (f64, f64)| ((x * scale) as f32, (y * scale) as f32);
+    let mut drawn: Vec<Mark> = (marks.regions.iter())
+        .map(|&(x, y, w, h)| Mark::Region(held((x, y)), held((x + w, y + h))))
+        .collect();
+    drawn.extend((marks.strokes.iter()).map(|one| {
+        Mark::Stroke(one.iter().map(|at| held(*at)).collect())
+    }));
+    #[expect(clippy::cast_possible_truncation, reason = "pixels of a picture")]
+    let width = (STROKE * scale) as f32;
+    browser_draw::paint(rgba, size, &drawn, width);
 }
 
 fn size_of(cut: [u32; 4]) -> (u32, u32) {
