@@ -87,8 +87,8 @@ pub struct Part {
     pub lost: Option<String>,
     /// Nothing can be asked for now.
     pub off: bool,
-    /// A sign-in runs: only a cancel is taken.
-    pub signing_in: bool,
+    /// A sign-in or an update of the server runs: only a cancel is taken.
+    pub held: bool,
 }
 
 impl Main {
@@ -130,7 +130,7 @@ impl Main {
             read_only,
             pending,
             lost,
-            signing_in,
+            held: signing_in || self.server_updating(),
         })
     }
 
@@ -252,7 +252,7 @@ impl Main {
         let Some(part) = self.install_part(instance) else {
             return;
         };
-        if part.off || part.signing_in || part.shown.install.is_none() {
+        if part.off || part.held || part.shown.install.is_none() {
             return;
         }
         let call = Call::change(install::START, install::payload(instance));
@@ -274,7 +274,7 @@ impl Main {
 
     fn can_remove(&self, instance: &str) -> bool {
         { self.install_part(instance) }
-            .is_some_and(|part| !part.off && !part.signing_in && part.shown.remove)
+            .is_some_and(|part| !part.off && !part.held && part.shown.remove)
     }
 
     /// The press of "Remove": the question comes first.

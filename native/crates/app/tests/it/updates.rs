@@ -633,6 +633,17 @@ fn the_answer_to_a_start_holds_until_the_stream_tells() {
     assert!(runtime.find("install-cancel").is_some());
 }
 
+#[test]
+fn nothing_is_installed_while_the_server_is_updated() {
+    let mut runtime = scene("update-install");
+    runtime.update(|app, _| app.main_mut().expect("main").update_server());
+    settle(&mut runtime);
+    press(&mut runtime, "install-start");
+    assert!(nothing_was_installed(&runtime));
+    runtime.update(|app, _| app.main_mut().expect("main").update_provider("claudeAgent"));
+    assert!(called(&runtime, UPDATE_PROVIDER).is_empty());
+}
+
 /// What talia's own server says: who may update it, and that it never replaces itself. No
 /// program is run: the provider that is asked for does not exist.
 #[test]

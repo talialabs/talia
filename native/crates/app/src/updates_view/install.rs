@@ -68,7 +68,7 @@ fn buttons(look: &Look, part: &Part) -> Vec<El> {
             "install-remove",
             "Remove downloaded runtime",
             ButtonVariant::Ghost,
-            !part.off && !part.signing_in,
+            !part.off && !part.held,
             move |main| main.ask_remove_install(&id),
         ));
     }
@@ -78,7 +78,7 @@ fn buttons(look: &Look, part: &Part) -> Vec<El> {
             "install-start",
             label,
             ButtonVariant::Neutral,
-            !part.off && !part.signing_in,
+            !part.off && !part.held,
             move |main| main.start_install(&id),
         ));
     }

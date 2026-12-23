@@ -451,7 +451,11 @@ fn version(look: &Look, main: &Main, instance: &str) -> Option<El> {
                 Button::new(words.as_str())
                     .variant(ButtonVariant::Neutral)
                     .control_size(ControlSize::Regular)
-                    .disabled(updating)
+                    .disabled(
+                        updating
+                            || main.server_updating()
+                            || main.updates.installs.busy(instance),
+                    )
                     .on_press(move |app: &mut App| {
                         if let Some(main) = app.main_mut() {
                             main.update_provider(&of);

@@ -221,6 +221,7 @@ impl Main {
             .filter_map(|one| one["driver"].as_str())
             .collect();
         { update::one_click(self.providers_said()).into_iter() }
+            .filter(|_| !self.server_updating())
             .filter(|one| !busy.contains(one["driver"].as_str().unwrap_or_default()))
             .collect()
     }
@@ -346,7 +347,7 @@ impl Main {
         }
     }
 
-    fn server_updating(&self) -> bool {
+    pub(crate) fn server_updating(&self) -> bool {
         self.updates.run().is_some_and(|run| run.failed.is_none())
     }
 
@@ -647,7 +648,12 @@ impl Main {
 
     /// The press of a card's button: "Update now", "Install v1", "Reinstall".
     pub fn update_provider(&mut self, instance: &str) {
-        if !self.updates.may_manage() || self.updates.asked(instance) {
+        // A restart of the server would end the installer, and one installer at a time.
+        if !self.updates.may_manage()
+            || self.updates.asked(instance)
+            || self.updates.installs.busy(instance)
+            || self.server_updating()
+        {
             return;
         }
         let Some(provider) = self.provider_said(instance) else {
