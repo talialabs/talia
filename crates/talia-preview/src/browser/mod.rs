@@ -32,6 +32,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
 use serde_json::{Value, json};
+use talia_agent_scope::AgentScopes;
 use talia_prims::{Clock, DateTimeUtc, UuidSource, timeout};
 use tokio::sync::{OnceCell, mpsc};
 
@@ -57,6 +58,7 @@ pub struct Config {
     pub state_dir: PathBuf,
     /// The environment the browser starts with.
     pub environment: Vec<(OsString, OsString)>,
+    pub scopes: AgentScopes,
 }
 
 #[derive(Clone, Debug, thiserror::Error)]
@@ -703,6 +705,7 @@ impl ServerBrowser {
             sandbox: sandbox_wanted(&self.config.environment),
             environment: self.config.environment.clone(),
             user_agent: chrome::user_agent(),
+            scopes: self.config.scopes.clone(),
         };
         let browser = match launch(&asked).await {
             Ok(browser) => Arc::new(browser),
