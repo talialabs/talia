@@ -82,6 +82,10 @@ fn start_log(options: &Options, version: &str) {
 }
 
 fn main() -> ExitCode {
+    // Every request of this process goes by these, a helper's too.
+    talia_net::install(talia_net::Proxies::from_variables(|name| {
+        std::env::var(name).ok()
+    }));
     // `codex` runs this program for its tokens, in an environment of its own.
     let mut args = std::env::args_os().skip(1);
     match args.next() {

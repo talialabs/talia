@@ -70,15 +70,15 @@ impl Proxies {
     pub fn from_variables(variable: impl Fn(&str) -> Option<String>) -> Self {
         let asked = variable("NODE_USE_ENV_PROXY").as_deref() == Some("1")
             || variable("NODE_OPTIONS").is_some_and(|options| {
-                options.split_whitespace().any(|one| one == "--use-env-proxy")
+                options
+                    .split_whitespace()
+                    .any(|one| one == "--use-env-proxy")
             });
         if !asked {
             return Self::default();
         }
         // As undici reads them: the lower-case name first, even when empty.
-        let either = |name: &str| {
-            variable(name).or_else(|| variable(&name.to_ascii_uppercase()))
-        };
+        let either = |name: &str| variable(name).or_else(|| variable(&name.to_ascii_uppercase()));
         let named = |name: &str| {
             let value = either(name).filter(|value| !value.is_empty())?;
             let proxy = read(&value);
@@ -230,7 +230,10 @@ fn read(value: &str) -> Named {
 /// `NO_PROXY`, as `EnvHttpProxyAgent` splits it.
 fn exceptions(list: &str) -> Vec<Except> {
     let entries = list.split(|c: char| c == ',' || c.is_whitespace());
-    entries.filter(|entry| !entry.is_empty()).map(except).collect()
+    entries
+        .filter(|entry| !entry.is_empty())
+        .map(except)
+        .collect()
 }
 
 fn except(entry: &str) -> Except {
@@ -244,9 +247,9 @@ fn except(entry: &str) -> Except {
         inner.filter(|it| !it.is_empty()).map(str::to_owned)
     };
     // `[::1]:443`, then `[::1]`, `name:443`, a name, or a bare IPv6 address.
-    let bracketed_with_port = entry.rsplit_once(':').and_then(|(host, port)| {
-        Some((unbracketed(host)?, number(port)?))
-    });
+    let bracketed_with_port = entry
+        .rsplit_once(':')
+        .and_then(|(host, port)| Some((unbracketed(host)?, number(port)?)));
     let (host, port) = bracketed_with_port.unwrap_or_else(|| {
         let plain = unbracketed(entry).unwrap_or_else(|| entry.to_owned());
         let split = (plain.matches(':').count() == 1)
@@ -268,3 +271,5 @@ fn except(entry: &str) -> Except {
     }
 }
 
+#[cfg(test)]
+mod tests;

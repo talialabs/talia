@@ -214,7 +214,11 @@ for (const address of [
 }
 for (const url of ["http://[fd00::1]:81/", "http://10.1.2.3/"]) await record({ ...on, HTTP_PROXY: "socks5://PROXY" }, url);
 // Without the authority the proxy over TLS is refused: nothing goes to it.
-await record({ ...on, HTTP_PROXY: "https://TLSPROXY" }, plain);
+{
+  const env = { ...on, HTTP_PROXY: "https://TLSPROXY" };
+  const found = await decide(env, plain);
+  decisions.push({ env, url: plain, refused: found.direct === true });
+}
 for (const url of [plain, tlsUrl]) {
   const env = { ...on, HTTP_PROXY: "https://127.0.0.1:" + secured.address().port, NODE_EXTRA_CA_CERTS: path.join(fixtures, "ca.pem") };
   asked = [];

@@ -17,7 +17,6 @@ axum.workspace = true
 futures-util.workspace = true
 http-body-util.workspace = true
 hyper.workspace = true
-hyper-rustls.workspace = true
 hyper-util = { workspace = true, features = ["client-legacy", "http1"] }
 icu_normalizer.workspace = true
 icu_properties.workspace = true
@@ -36,6 +35,7 @@ talia-model = { path = "../talia-model" }
 talia-git = { path = "../talia-git" }
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
+talia-net = { path = "../talia-net" }
 talia-prims = { path = "../talia-prims" }
 talia-provider = { path = "../talia-provider" }
 talia-rules = { path = "../talia-rules" }

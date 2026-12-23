@@ -14,8 +14,7 @@ mod route;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-use http_body_util::Full;
-use hyper::body::{Body, Bytes};
+use hyper::body::Body;
 use hyper::{Request, Uri};
 use hyper_rustls::HttpsConnector;
 use hyper_util::client::legacy;
@@ -89,7 +88,7 @@ pub async fn dial(tls: ClientConfig, destination: Uri) -> Result<TokioIo<Stream>
 }
 
 /// A `hyper_util` client that gives a proxy its login.
-pub struct Client<B = Full<Bytes>, C = Connector> {
+pub struct Client<B, C = Connector> {
     pool: legacy::Client<C, B>,
     proxies: Arc<Proxies>,
 }
@@ -119,11 +118,7 @@ where
 impl Proxies {
     /// [`connector_within`] with these proxies.
     #[must_use]
-    pub fn connector(
-        self: &Arc<Self>,
-        tls: ClientConfig,
-        limit: Option<Duration>,
-    ) -> Connector {
+    pub fn connector(self: &Arc<Self>, tls: ClientConfig, limit: Option<Duration>) -> Connector {
         let route = Route::new(Arc::clone(self), tls.clone(), limit);
         hyper_rustls::HttpsConnectorBuilder::new()
             .with_tls_config(tls)

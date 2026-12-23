@@ -10,10 +10,6 @@ use http_body_util::{BodyExt as _, Empty, Limited};
 use hyper::Request;
 use hyper::body::Bytes;
 use hyper::header::{ACCEPT, USER_AGENT};
-use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
-use hyper_util::client::legacy::Client;
-use hyper_util::client::legacy::connect::HttpConnector;
-use hyper_util::rt::TokioExecutor;
 use serde_json::{Value, json};
 use talia_contracts::TrimmedNonEmptyString;
 use talia_contracts_rpc::{UsagePricing, UsagePricingStatus};
@@ -38,23 +34,20 @@ pub trait PriceSource: Send + Sync {
     async fn fetch(&self, url: &str, accept: &str) -> Option<Value>;
 }
 
-type Pool = Client<HttpsConnector<HttpConnector>, Empty<Bytes>>;
+type Pool = talia_net::Client<Empty<Bytes>>;
 
 /// The public list on GitHub.
 #[derive(Default)]
 pub(crate) struct Online(OnceLock<Option<Pool>>);
 
 fn connect() -> Option<Pool> {
-    let connector = HttpsConnectorBuilder::new()
-        .with_tls_config(
-            talia_tls::client_config()
-                .map_err(|error| tracing::warn!(%error, "no TLS for the model prices"))
-                .ok()?,
-        )
-        .https_only()
-        .enable_http1()
-        .build();
-    Some(Client::builder(TokioExecutor::new()).build(connector))
+    let mut connector = talia_net::connector(
+        talia_tls::client_config()
+            .map_err(|error| tracing::warn!(%error, "no TLS for the model prices"))
+            .ok()?,
+    );
+    connector.enforce_https();
+    Some(talia_net::client(connector))
 }
 
 #[async_trait]

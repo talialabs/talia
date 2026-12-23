@@ -11,8 +11,6 @@ license.workspace = true
 async-trait.workspace = true
 http-body-util.workspace = true
 hyper = { workspace = true }
-hyper-rustls.workspace = true
-hyper-util = { workspace = true, features = ["client-legacy", "http1"] }
 regex.workspace = true
 rustix = { workspace = true, features = ["param"] }
 serde.workspace = true
@@ -24,6 +22,7 @@ talia-contracts = { path = "../talia-contracts" }
 talia-contracts-rpc = { path = "../talia-contracts-rpc" }
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
+talia-net = { path = "../talia-net" }
 talia-prims = { path = "../talia-prims" }
 talia-settings = { path = "../talia-settings" }
 talia-tls = { path = "../talia-tls" }
