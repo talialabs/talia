@@ -407,6 +407,29 @@ fn send_a_key(runtime: &mut Runtime<App>) -> u64 {
     number
 }
 
+#[test]
+fn a_value_is_typed_while_the_answer_to_its_name_arrives() {
+    let mut runtime = tall("providers-second");
+    press(&mut runtime, "provider-var-add");
+    let rows = &main_of(&runtime).provider_editor().expect("a card").rows;
+    let id = rows.last().expect("the new row").id;
+    type_in(&mut runtime, &format!("provider-var-name-{id}"), "PASS");
+    // Leaving the name saves the row, and the answer comes before the first letter.
+    press(&mut runtime, &format!("provider-var-value-{id}"));
+    let (first, payload) = asked(&runtime);
+    let mut settings = as_it_is(&runtime);
+    settings["providerInstances"]["claude_work"]["environment"] = saved_variables(&payload).clone();
+    answer(&mut runtime, first, Ok(settings));
+    for letter in TYPED.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    return_key(&mut runtime);
+
+    let (number, payload) = asked(&runtime);
+    assert_ne!(first, number, "the value was not sent");
+    assert_eq!(saved_variables(&payload)[2]["value"], TYPED);
+}
+
 /// The settings the server has, as an answer says them.
 pub(crate) fn as_it_is(runtime: &Runtime<App>) -> Value {
     main_of(runtime).server_config().settings().clone()
