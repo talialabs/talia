@@ -2,8 +2,9 @@
 Type=Application
 Name=talia
 Comment=A window onto a talia server
-Exec=talia-desktop
+Exec=talia-desktop %F
 Icon=talia-desktop
 Terminal=false
 Categories=Development;
+MimeType=text/html;
 StartupWMClass=Rune

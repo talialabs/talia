@@ -32,6 +32,7 @@ pub use antigravity::Antigravity;
 pub use error::{Error, Result};
 pub use legacy::{Converted, Error as LegacyError, LegacyImporter};
 pub use park::{MovedThread, Stopped, SwitchedOff};
+pub use place::left_aside;
 pub use report::Report;
 pub use shared::ImportFeature;
 pub use sign_ins::SignIn;
@@ -61,22 +62,26 @@ pub type Progress = Box<dyn Fn(&str) + Send + Sync>;
 /// # Errors
 ///
 /// When the source cannot be imported, the target cannot be used, or something
-/// fails on the way. Then what was made so far is removed.
+/// fails on the way. Then what was made so far is removed, the target's folder
+/// too if it was not there before.
 pub async fn import(import: Import, env: &Env, progress: Progress) -> Result<Report> {
     let now = env.now().to_string();
     let plan = tokio::task::spawn_blocking({
         let now = now.clone();
         move || Plan::make(&import, &now)
     });
-    let (plan, lock) = joined(plan.await)?;
+    let (mut plan, lock) = joined(plan.await)?;
     let made = plan.fill(env, now, &progress).await;
     let result = match made {
         Ok(made) => place::put(&plan.staging, &plan.state, plan.backup.as_deref()).map(|()| made),
         Err(error) => Err(error),
     };
-    if result.is_err() {
+    match result {
+        Ok(_) => plan.claim.made.keep(),
         // The first error is the one to tell.
-        let _ = fs::remove_dir_all(&plan.staging);
+        Err(_) => {
+            let _ = fs::remove_dir_all(&plan.staging);
+        }
     }
     drop(lock);
     result
@@ -89,9 +94,56 @@ fn joined<T>(result: Result<T, tokio::task::JoinError>) -> T {
     }
 }
 
+/// The folders that were made for the target, the outermost first. Unless they
+/// are kept, those that are still empty go again when this is dropped: an import
+/// that did not happen must not leave a `~/.talia` that is in the way of what a
+/// person does next.
+struct Made(Vec<PathBuf>);
+
+impl Made {
+    /// `create_dir_all` that notes what was not there.
+    fn folders(target: &Path) -> Result<Self> {
+        let missing: Vec<&Path> = { target.ancestors() }
+            .take_while(|folder| !folder.exists())
+            .collect();
+        let mut made = Self(Vec::new());
+        for folder in missing.into_iter().rev() {
+            match fs::create_dir(folder) {
+                Ok(()) => made.0.push(folder.to_owned()),
+                // Made by somebody else just now: not ours to remove.
+                Err(error) if error.kind() == ErrorKind::AlreadyExists && folder.is_dir() => {}
+                Err(error) => return Err(file("create", folder)(error)),
+            }
+        }
+        Ok(made)
+    }
+
+    fn keep(&mut self) {
+        self.0.clear();
+    }
+}
+
+impl Drop for Made {
+    fn drop(&mut self) {
+        // `remove_dir` takes only an empty folder.
+        for folder in self.0.iter().rev() {
+            if fs::remove_dir(folder).is_err() {
+                break;
+            }
+        }
+    }
+}
+
+/// The target, while the import works on it.
+struct Claim {
+    /// Declared first, so dropped first: removed while the lock is still held.
+    made: Made,
+    /// The lock of [`lock_target`].
+    _lock: fs::File,
+}
+
 struct Plan {
-    /// The lock of [`lock_target`], until the plan is dropped.
-    _importing: fs::File,
+    claim: Claim,
     source: Source,
     target: PathBuf,
     state: PathBuf,
@@ -209,8 +261,16 @@ impl Plan {
         }
         let before = source.before()?;
         let state = target.join("userdata");
-        fs::create_dir_all(&target).map_err(file("create", &target))?;
-        let importing = lock_target(&target)?;
+        let mut made = Made::folders(&target)?;
+        let locked = lock_target(&target);
+        if matches!(locked, Err(Error::Importing(_))) {
+            // The folder is the other import's now, whoever made it.
+            made.keep();
+        }
+        let claim = Claim {
+            made,
+            _lock: locked?,
+        };
         let found = found_in(&target)?;
         if !import.replace && !found.is_empty() {
             return Err(Error::NotEmpty(target));
@@ -245,7 +305,7 @@ impl Plan {
             .is_ok()
             .then(|| target.join(format!("userdata.backup-{stamp}")));
         let plan = Self {
-            _importing: importing,
+            claim,
             staging: target.join(format!("{STAGING}{stamp}")),
             source,
             target,

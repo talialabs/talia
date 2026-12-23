@@ -138,7 +138,7 @@ impl Main {
 
     /// The key of the page that is shown, for a press on what is drawn of it.
     #[must_use]
-    pub(crate) fn pull_key(&self) -> Option<String> {
+    pub fn pull_key(&self) -> Option<String> {
         self.talk_key()
     }
 
@@ -455,6 +455,24 @@ impl Main {
             });
     }
 
+    /// Words being written over a comment that the host no longer has, and its id. They are
+    /// shown apart from the conversation until they are discarded.
+    #[must_use]
+    pub fn pull_rewrite_gone(&self) -> Option<(&str, &TextEdit)> {
+        let talk = self.pull_page()?.talk.as_ref()?;
+        let key = self.talk_key()?;
+        { self.pull_talk.rewrites.iter() }
+            .filter(|((page, id), _)| *page == key && pull_talk::body_of(talk, id).is_none())
+            .min_by_key(|((_, id), _)| id)
+            .map(|((_, id), one)| (id.as_str(), &one.field))
+    }
+
+    pub(crate) fn pull_gone_mut(&mut self) -> Option<&mut TextEdit> {
+        let at = (self.talk_key()?, self.pull_rewrite_gone()?.0.to_owned());
+        let one = self.pull_talk.rewrites.get_mut(&at)?;
+        Some(&mut one.field)
+    }
+
     pub fn cancel_pull_rewrite(&mut self, page: &str, id: &str) {
         if self.talk_key().as_deref() != Some(page) {
             return;
@@ -528,9 +546,12 @@ impl Main {
                 Err(refusal) => return main.rewrite_unread(&write, &refusal_words(&refusal)),
             };
             let Some(now) = now else {
-                return main.rewrite_unread(&write, "The comment was not found on the host.");
+                main.rewrite_unread(&write, "The comment was not found on the host.");
+                return main.reread_pull(write.shown);
             };
             let seen = main.time_noted();
+            let away = main.talk_key().as_ref() != Some(&at.0)
+                || main.pull_talk.editing.get(&at.0) != Some(&at.1);
             let Some(one) = main.pull_talk.rewrites.get_mut(&at) else {
                 main.pull_talk.sending.remove(&slot);
                 return;
@@ -539,6 +560,10 @@ impl Main {
                 one.from.clone_from(&now);
                 one.changed = Some((now, seen));
                 main.pull_talk.sending.remove(&slot);
+                // Where the newer text is not in sight, it is said.
+                if away {
+                    main.not_saved_over(write.failed, write.shown.number);
+                }
                 main.reread_pull(write.shown);
                 return;
             }
@@ -577,6 +602,15 @@ impl Main {
         let number = write.shown.number;
         let said = format!("#{number}: {words} Nothing was sent.");
         self.notify(Notice::error(write.failed).text(said));
+    }
+
+    /// A save that did not happen because the host's text is another one now.
+    pub(super) fn not_saved_over(&mut self, failed: &str, number: u64) {
+        let said = format!(
+            "#{number}: It was changed on the host since you began. Nothing was sent, and your \
+             words are kept."
+        );
+        self.notify(Notice::error(failed).text(said));
     }
 
     /// Opens the reply field of this thread; a second press closes it, keeping the words.

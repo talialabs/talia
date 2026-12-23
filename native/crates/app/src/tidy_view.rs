@@ -4,17 +4,20 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use rune::{
-    Cursor, Drag, El, Key, KeyEvent, Mods, Phase, PointerPress, Tx, col, el, icon, row, text,
+    Cursor, Drag, El, Key, KeyEvent, Mods, Phase, PointerPress, ScrollSpec, Tx, col, el, icon, row,
+    text,
 };
 use rune_kit::{Menu, MenuEntry, MenuItem};
+use talia_native_client::outside;
 use talia_native_client::tidy::{self, Pick, Several};
 
 use crate::app::notices::Notice;
 use crate::app::threads::menu::{RowMenu, Submenu};
 use crate::app::tidy as tidy_state;
 use crate::app::{App, Main};
-use crate::look::{Look, SMALL, TINY};
-use crate::{composer, icons, row_menu};
+use crate::find_view::choice;
+use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
+use crate::{composer, icons, row_menu, sidebar};
 
 /// The list's right edge, which is dragged; twice pressed, it is as wide as it was.
 #[must_use]
@@ -92,6 +95,136 @@ pub fn held_over(app: &mut App, over: bool, _: &mut Tx) {
     if let Some(main) = app.main_mut() {
         main.hold_files_over_list(over);
     }
+}
+
+/// The filter by machine, at the foot of the list of projects (`SidebarEnvironmentFilter`): there
+/// with more than one machine, or while one is filtered out.
+pub(crate) fn machine_filter(app: &App, look: &Look, main: &Main) -> Option<El> {
+    let known = &app.machines.known;
+    let hidden = main.hidden_servers();
+    let shown: Vec<&str> = { known.iter() }
+        .filter(|one| !hidden.contains(&one.environment_id))
+        .map(|one| one.label.as_str())
+        .collect();
+    let all = shown.len() == known.len();
+    if known.len() <= 1 && all {
+        return None;
+    }
+    let open = main.machines_open();
+    let words = tidy::machines_label(known.len(), &shown);
+    let line = row()
+        .key("machines-filter")
+        .h(30.0)
+        .px(8.0)
+        .gap(8.0)
+        .items_center()
+        .radius(6.0)
+        .role("button")
+        .focusable(true)
+        .expanded(open)
+        .label(words.clone())
+        .hover_fill(look.hover)
+        .on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.toggle_machines();
+            }
+        })
+        .child(icon(&icons::SERVER, 16.0).color(look.muted))
+        .child(
+            text(words)
+                .font(TINY_MEDIUM)
+                .color(look.text)
+                .grow(1.0)
+                .min_w(0.0)
+                .truncate(),
+        )
+        .child(icon(&icons::CHEVRON, 14.0).color(look.muted));
+    let choices = open.then(|| {
+        let sign = || el().w(16.0);
+        let every = choice(
+            look,
+            "machines-all".into(),
+            "All environments",
+            sign(),
+            Some(all),
+        )
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            let hidden = if all {
+                let known = app.machines.known.iter();
+                known.map(|one| one.environment_id.clone()).collect()
+            } else {
+                Vec::new()
+            };
+            show(app, hidden, tx);
+        });
+        let each = known.iter().map(|one| {
+            let id = one.environment_id.clone();
+            let listed = !hidden.contains(&id);
+            let here = outside::on_this_machine(&one.origin);
+            let key = format!("machine:{id}");
+            choice(look, key, &one.label, sign(), Some(listed))
+                .children(here.then(|| text("This machine").font(TINY).color(look.muted)))
+                .on_press(move |app: &mut App, tx: &mut Tx| {
+                    let Some(main) = app.main() else { return };
+                    let mut hidden = main.hidden_servers();
+                    match hidden.iter().position(|one| *one == id) {
+                        Some(at) => {
+                            hidden.remove(at);
+                        }
+                        None => hidden.push(id.clone()),
+                    }
+                    show(app, hidden, tx);
+                })
+        });
+        col()
+            .key("machines-choices")
+            .role("group")
+            .label("Filter environments")
+            .max_h(224.0)
+            .gap(1.0)
+            .scroll(ScrollSpec {
+                stick_bottom: false,
+            })
+            .child(every)
+            .children(each)
+    });
+    Some(
+        col()
+            .gap(1.0)
+            .child(el().h(1.0).my(3.0).fill(look.line))
+            .child(line)
+            .children(choices),
+    )
+}
+
+fn show(app: &mut App, hidden: Vec<String>, tx: &mut Tx) {
+    // Another list is read from its start.
+    tx.scroll_into_view(sidebar::LIST_TOP);
+    if let Some(due) = tidy_state::show_servers(app, hidden) {
+        tx.wake_at_unix_key(crate::app::find::WAKE, due);
+    }
+}
+
+/// Under the words of a list that the filter by machine has emptied.
+pub(crate) fn show_all(look: &Look) -> El {
+    row().child(
+        row()
+            .key("show-all-environments")
+            .h(24.0)
+            .px(8.0)
+            .items_center()
+            .radius(6.0)
+            .role("button")
+            .focusable(true)
+            .label("Show all environments")
+            .fill(look.hover)
+            .on_press(|app: &mut App, tx: &mut Tx| show(app, Vec::new(), tx))
+            .child(
+                text("Show all environments")
+                    .font(TINY_MEDIUM)
+                    .color(look.text),
+            ),
+    )
 }
 
 /// What the list says while files are held over it.
