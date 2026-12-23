@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# See prove-antigravity.mjs.
+set -euo pipefail
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=/dev/null
+. "$here/../../../scripts/upstream-env.sh"
+exec node "$here/prove-antigravity.mjs" "$@"

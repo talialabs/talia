@@ -47,6 +47,50 @@ pub struct Stopped {
     pub effects: usize,
 }
 
+/// What was switched off, by name, and what of it a person has to know to switch
+/// it on again.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SwitchedOff {
+    /// Projects with "Automatically pull".
+    pub pulling: Vec<String>,
+    /// That switch, for every project.
+    pub pulls_by_default: bool,
+    /// Scheduled tasks that were on.
+    pub tasks: Vec<String>,
+    /// Scheduled tasks that others start by an address.
+    pub webhooks: Vec<String>,
+}
+
+/// A project as its row has it.
+pub(crate) struct Project {
+    pub id: String,
+    pub title: String,
+    pub pulls: bool,
+}
+
+/// The titles of some scheduled tasks.
+fn tasks(conn: &Connection, which: &str) -> Result<Vec<String>, talia_store::Error> {
+    let sql = format!("SELECT title FROM scheduled_tasks WHERE {which} ORDER BY title, task_id");
+    let mut statement = conn.prepare(&sql)?;
+    let titles = statement.query_map([], |row| row.get(0))?;
+    Ok(titles.collect::<Result<_, _>>()?)
+}
+
+fn projects(conn: &Connection) -> Result<Vec<Project>, talia_store::Error> {
+    let mut statement = conn.prepare(
+        "SELECT project_id, title, auto_pull != 0 FROM projection_projects
+         WHERE deleted_at IS NULL ORDER BY title, project_id",
+    )?;
+    let rows = statement.query_map([], |row| {
+        Ok(Project {
+            id: row.get(0)?,
+            title: row.get(1)?,
+            pulls: row.get(2)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
 /// Rows that let a client or another machine in, or name an account whose
 /// token is not copied.
 const DROPPED: &[&str] = &[
@@ -86,8 +130,22 @@ fn has_table(conn: &Connection, table: &str) -> Result<bool, talia_store::Error>
 /// Threads whose rollback was asked for and not done yet.
 type Rollbacks = BTreeSet<ThreadId>;
 
-fn stop_rows(tx: &mut WriteTx<'_>, now: &str) -> Result<(Stopped, Rollbacks), talia_store::Error> {
+/// What [`stop_rows`] did.
+struct Rows {
+    stopped: Stopped,
+    off: SwitchedOff,
+    projects: Vec<Project>,
+    rollbacks: Rollbacks,
+}
+
+fn stop_rows(tx: &mut WriteTx<'_>, now: &str) -> Result<Rows, talia_store::Error> {
     let mut stopped = Stopped::default();
+    let off = SwitchedOff {
+        tasks: tasks(tx, "enabled != 0")?,
+        webhooks: tasks(tx, "webhook_token IS NOT NULL")?,
+        ..SwitchedOff::default()
+    };
+    let projects = projects(tx)?;
     for table in DROPPED {
         if has_table(tx, table)? {
             tx.execute(&format!("DELETE FROM {table}"), [])?;
@@ -150,7 +208,12 @@ fn stop_rows(tx: &mut WriteTx<'_>, now: &str) -> Result<(Stopped, Rollbacks), ta
         "UPDATE projection_projects SET auto_pull = 0 WHERE auto_pull != 0",
         [],
     )?;
-    Ok((stopped, rollbacks))
+    Ok(Rows {
+        stopped,
+        off,
+        projects,
+        rollbacks,
+    })
 }
 
 /// Threads that still hold work after recovery. A deleted thread is started by
@@ -205,9 +268,16 @@ fn nothing_continues() -> Result<NothingContinues> {
 #[error("talia-schema has no schema named {0}")]
 struct Missing(&'static str);
 
+/// What the import found and ended.
+pub(crate) struct Parked {
+    pub stopped: Stopped,
+    pub switched_off: SwitchedOff,
+    pub projects: Vec<Project>,
+}
+
 /// Ends everything. Afterwards a server that starts on the database has nothing
 /// to do until somebody asks it to.
-pub(crate) async fn stop_all(store: &Store, env: &Env) -> Result<Stopped> {
+pub(crate) async fn stop_all(store: &Store, env: &Env) -> Result<Parked> {
     // What is deleted here must not stay readable in the file.
     store
         .exclusive(|conn| -> Result<(), talia_store::Error> {
@@ -216,7 +286,8 @@ pub(crate) async fn stop_all(store: &Store, env: &Env) -> Result<Stopped> {
         })
         .await?;
     let now = env.now().to_string();
-    let (mut stopped, rollbacks) = store.write(move |tx| stop_rows(tx, &now)).await?;
+    let rows = store.write(move |tx| stop_rows(tx, &now)).await?;
+    let (mut stopped, rollbacks) = (rows.stopped, rows.rollbacks);
 
     let log = Arc::new(Log::new(store.clone(), env.clone()));
     let reads = Arc::new(SqlReads::new(store.clone()));
@@ -254,7 +325,11 @@ pub(crate) async fn stop_all(store: &Store, env: &Env) -> Result<Stopped> {
         };
         log.write(write).await.map_err(park)?;
     }
-    Ok(stopped)
+    Ok(Parked {
+        stopped,
+        switched_off: rows.off,
+        projects: rows.projects,
+    })
 }
 
 /// Some threads cannot be read, by a server neither.

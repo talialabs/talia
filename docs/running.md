@@ -31,8 +31,8 @@ minutes or more.
    With a large database this can take a minute or two while agents are busy: let it run. Do
    not update T3 Code before it, because the database of a newer one may be refused.
 
-   Read what it prints: what was stopped in the copy, which secrets have to be entered again,
-   what was left out. What it ends, it ends in the copy: T3 Code and its agents go on. "Nothing
+   Read what it prints: what was stopped or switched off in the copy, which secrets have to be
+   entered again, what was left out. What it ends, it ends in the copy: T3 Code and its agents go on. "Nothing
    was imported" is followed by the reason.
 
 4. **Start it:**
@@ -70,7 +70,7 @@ More on the import:
   that puts away everything made in talia since, accounts and threads too, in
   `~/.talia/userdata.backup-<time>`, and starts again from what T3 Code has now.
 - It needs one and a half times the size of `~/.t3/userdata/statev2.sqlite` plus that of
-  `~/.t3/userdata/attachments`, and says so if there is less. A database of 5 GB took 15 to
+  `~/.t3/userdata/attachments` and of Antigravity's conversations, and says so if there is less. A database of 5 GB took 15 to
   18 seconds here with little else going on, one of 1 GB up to 70 seconds on a busy disk.
 - Ctrl+C stops it, and nothing of T3 Code is changed. The half copy stays until the next
   `talia import`, which removes it; without one, `rm -r ~/.talia/userdata.importing-*` does.
@@ -248,11 +248,18 @@ in what both work with:
   when "Keep worktrees with local changes" is set to "Edited tracked files", where T3 Code deletes it
   with its files.
 - "Create PR" in the git menu asks nothing: it pushes the branch and creates the pull request.
-- Claude's sessions and Codex's conversations: the first message in an imported thread goes on
-  in a copy, so both apps can continue the same thread, each its own way.
+- Claude's sessions, Codex's and Antigravity's conversations: the first message in an imported thread
+  goes on in a copy, so both apps can continue the same thread, each its own way. Antigravity's login
+  is not copied: sign in again in Settings → Providers first.
 - Turns that ran, queued messages, scheduled tasks, pull request watches and delegated
-  tasks go on in T3 Code only. In the copy such a turn ended with "Server restarted", and
-  scheduled tasks are switched off.
+  tasks go on in T3 Code only. In the copy such a turn ended with "Server restarted".
+- Switched off in the copy, and named by the import, so that not both apps do it. Switch it off in
+  T3 Code before you switch it on here:
+  - "Automatically pull" of each project: Settings → Source control, for all or for the project you
+    choose there.
+  - Scheduled tasks: Settings → Scheduled tasks.
+  - The webhooks of scheduled tasks: edit the task there, enter its secret if it had one, and save. It
+    gets a new address, and whoever calls it needs that one.
 
 `--from` and `--to` name other folders than `~/.t3` and `~/.talia`.
 

@@ -1,7 +1,8 @@
 use std::fmt;
 use std::path::PathBuf;
 
-use crate::park::Stopped;
+use crate::antigravity::Antigravity;
+use crate::park::{Stopped, SwitchedOff};
 
 /// What was imported, for whoever asked for it.
 #[derive(Debug)]
@@ -12,10 +13,14 @@ pub struct Report {
     pub backup: Option<PathBuf>,
     /// The database migrations of the source and of the copy.
     pub migrations: (u32, u32),
-    pub projects: i64,
+    pub projects: usize,
     pub threads: i64,
     pub attachments: usize,
     pub stopped: Stopped,
+    pub switched_off: SwitchedOff,
+    pub antigravity: Antigravity,
+    /// Files that were not copied with the others, and why.
+    pub not_copied: Vec<(PathBuf, String)>,
     /// Settings whose secret has to be entered again.
     pub secrets: Vec<String>,
     /// Settings with their default again, and why.
@@ -24,6 +29,90 @@ pub struct Report {
     pub unreadable_settings: bool,
     /// Files that stayed behind.
     pub left_out: Vec<(&'static str, &'static str)>,
+}
+
+/// A name on one line: a terminal obeys what a title may hold.
+fn plain(name: &str) -> String {
+    name.replace(char::is_control, " ")
+}
+
+fn tell_files(f: &mut fmt::Formatter<'_>, files: &[(PathBuf, String)]) -> fmt::Result {
+    for (path, why) in files {
+        writeln!(f, "  {}: {}", plain(&path.to_string_lossy()), plain(why))?;
+    }
+    Ok(())
+}
+
+impl SwitchedOff {
+    fn tell(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let names = |f: &mut fmt::Formatter<'_>, names: &[String]| {
+            { names.iter() }.try_for_each(|name| writeln!(f, "    {}", plain(name)))
+        };
+        if self == &Self::default() {
+            return Ok(());
+        }
+        writeln!(
+            f,
+            "\nSwitched off in the copy, as the other app goes on with it. To have it here, switch it \
+             off there and on here:"
+        )?;
+        if self.pulls_by_default || !self.pulling.is_empty() {
+            let default = if self.pulls_by_default {
+                ", and by default for every project"
+            } else {
+                ""
+            };
+            writeln!(
+                f,
+                "  \"Automatically pull\" of these projects{default} (Settings > Source control, for \
+                 all or for the project you choose there):"
+            )?;
+            names(f, &self.pulling)?;
+        }
+        if !self.tasks.is_empty() {
+            writeln!(f, "  These scheduled tasks (Settings > Scheduled tasks):")?;
+            names(f, &self.tasks)?;
+        }
+        if !self.webhooks.is_empty() {
+            writeln!(
+                f,
+                "  The webhooks of these scheduled tasks. Their addresses and secrets are not copied. \
+                 Edit the task in Settings > Scheduled tasks, enter its secret if it had one, and \
+                 save: it gets a new address, which whoever calls it needs:"
+            )?;
+            names(f, &self.webhooks)?;
+        }
+        Ok(())
+    }
+}
+
+impl Antigravity {
+    fn tell(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self == &Self::default() {
+            return Ok(());
+        }
+        writeln!(
+            f,
+            "\nAntigravity: {} conversations were copied with what belongs to them. Nothing else of its \
+             folder was, and not its login.",
+            self.conversations
+        )?;
+        if !self.sign_in.is_empty() {
+            writeln!(f, "  Sign in again in Settings > Providers:")?;
+            for name in &self.sign_in {
+                writeln!(f, "    {}", plain(name))?;
+            }
+        }
+        if !self.not_copied.is_empty() {
+            writeln!(
+                f,
+                "  Not copied. A thread whose conversation is missing starts a new one and is given \
+                 what was said so far:"
+            )?;
+            tell_files(f, &self.not_copied)?;
+        }
+        Ok(())
+    }
 }
 
 impl fmt::Display for Report {
@@ -53,7 +142,6 @@ impl fmt::Display for Report {
                 "messages an agent had not read yet",
             ),
             (stopped.delegated_tasks, "delegated tasks"),
-            (stopped.scheduled_tasks, "scheduled tasks (switched off)"),
             (stopped.pull_request_watches, "pull request watches"),
             (stopped.workflow_runs, "workflow runs"),
             (stopped.guest_links, "guest links"),
@@ -63,6 +151,12 @@ impl fmt::Display for Report {
             for (count, what) in ended.iter().filter(|(count, _)| *count > 0) {
                 writeln!(f, "  {count} {what}")?;
             }
+        }
+        self.switched_off.tell(f)?;
+        self.antigravity.tell(f)?;
+        if !self.not_copied.is_empty() {
+            writeln!(f, "\nNot copied:")?;
+            tell_files(f, &self.not_copied)?;
         }
         if self.unreadable_settings {
             writeln!(f, "\nNot copied: settings.json, which is not valid JSON.")?;

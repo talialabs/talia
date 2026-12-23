@@ -3,6 +3,7 @@ mod client;
 mod clone_killed;
 mod commands;
 mod first_turn;
+mod import;
 mod install;
 mod lan;
 mod launches;
