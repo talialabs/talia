@@ -2,6 +2,7 @@
 // it was told and what it did, a question of its own that the person answers
 // in the calling thread, and its report on the call.
 import { openThread, sendMessage, turnEnds } from "./shared/flows.mjs";
+import { recordOpencode2 } from "./shared/opencode2.mjs";
 
 const card = (item) =>
   item.kind === "event" &&
@@ -56,5 +57,6 @@ export default {
         threadId: subagent.childThreadId,
       });
     }
+    recordOpencode2(t);
   },
 };

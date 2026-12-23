@@ -11,6 +11,7 @@ use talia_model::*;
 use talia_provider::AdapterEvent;
 use talia_rules::subagent_thread_title;
 
+use super::with_model;
 use super::{End, Shared, State, Thread, Turn};
 use crate::session::{Out, child_thread, record};
 
@@ -226,6 +227,50 @@ impl State {
         self.emit_call(out, &key);
     }
 
+    /// Whether `session` is `top` or one of its subagents' sessions.
+    fn is_under(&self, session: &str, top: &str) -> bool {
+        let mut current = session;
+        for _ in 0..=self.threads.len() {
+            if current == top {
+                return true;
+            }
+            let child = self.threads.get(current).and_then(|it| it.child.as_ref());
+            let Some(child) = child else {
+                return false;
+            };
+            current = &child.call.0;
+        }
+        false
+    }
+
+    /// Whether work runs beside the turns of `session`: a subagent's execution,
+    /// or a call in the background (`hasBackground`).
+    pub(super) fn has_background(&self, session: &str) -> bool {
+        let busy = self
+            .threads
+            .iter()
+            .any(|(id, it)| it.child.is_some() && it.busy && self.is_under(id, session));
+        busy || self.calls.iter().any(|((caller, _), call)| {
+            call.status == "running" && call.background && self.is_under(caller, session)
+        })
+    }
+
+    /// Says of `session` and those above it that work beneath them began or
+    /// ended (`syncRosterAncestors`).
+    pub(super) fn sync_roster(&mut self, out: &mut Out, session: &str) {
+        let mut current = Some(session.to_owned());
+        while let Some(session) = current {
+            let Some(thread) = self.threads.get(&session) else {
+                return;
+            };
+            current = thread.child.as_ref().map(|it| it.call.0.clone());
+            if thread.published != Some(self.has_background(&session)) {
+                let patch = json!({ "pendingBackgroundTasks": [], "updatedAt": out.now });
+                self.thread(out, &session, patch);
+            }
+        }
+    }
+
     /// The thread of a subagent's session, made when a call first names it.
     fn attach_child(&mut self, out: &mut Out, key: &CallKey, session: &str) -> Option<String> {
         if self.calls.get(key)?.child.is_some() {
@@ -330,10 +375,10 @@ impl State {
         let thread = self.threads.entry(session.to_owned()).or_insert_with(|| {
             Thread::new(provider_thread.clone(), directory.clone(), policy.clone())
         });
-        thread.record = provider_thread;
         thread.directory = directory;
         thread.policy = policy;
         thread.model = named.or_else(|| thread.model.take());
+        thread.record = with_model(&driver, &instance, provider_thread, thread.model.as_ref());
         if let Some(agent) = agent {
             thread.agent = agent;
         }
@@ -446,7 +491,7 @@ impl State {
 
     /// `emitSubagent`: the call's node and row in the thread it was made in,
     /// and the subagent itself.
-    fn emit_call(&self, out: &mut Out, key: &CallKey) {
+    fn emit_call(&mut self, out: &mut Out, key: &CallKey) {
         let Some(call) = self.calls.get(key) else {
             return;
         };
@@ -527,6 +572,7 @@ impl State {
             "prompt": call.prompt,
             "result": call.result,
         }));
+        self.sync_roster(out, &key.0);
     }
 }
 
