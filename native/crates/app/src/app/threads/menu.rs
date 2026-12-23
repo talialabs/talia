@@ -26,6 +26,8 @@ pub struct RowMenu {
     pub open: Option<Submenu>,
     /// The times alone, as the clock button of a row opens them.
     pub only_times: bool,
+    /// Of a row the search found: for that thread alone, and without "Rename".
+    pub found: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -67,7 +69,16 @@ impl Main {
             presets: snooze::presets(self.server_config().value(), now),
             open: None,
             only_times: false,
+            found: false,
         });
+    }
+
+    /// [`Main::open_row_menu`] on a row that the search found.
+    pub fn open_found_menu(&mut self, thread: &str, at: PointerPress, now: Millis) {
+        self.open_row_menu(thread, at, now);
+        if let Some(menu) = &mut self.threads.row_menu {
+            menu.found = true;
+        }
     }
 
     pub fn open_snooze_menu(&mut self, thread: &str, at: (f32, f32), now: Millis) {

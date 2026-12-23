@@ -14,7 +14,7 @@ use talia_native_client::background::{PullNews, Wake};
 use talia_native_client::events::{self, Author, Opens};
 use talia_native_client::file_link;
 use talia_native_client::sent;
-use talia_native_client::thread::{Item, Kind};
+use talia_native_client::thread::{Item, Kind, Status, Steer};
 
 use crate::app::conversation::Loaded;
 use crate::app::notices::Notice;
@@ -239,6 +239,54 @@ fn moved(shown: &Shown, from: Option<&str>) -> El {
         .child(line(shown.look, &icons::MONITOR_UP, words, &detail))
 }
 
+/// The mark of a message that was sent into a running turn (`UserMessageMeta`).
+pub(crate) fn steer_mark(look: &Look, item: &Item) -> Option<El> {
+    let Kind::User { steer, .. } = item.kind else {
+        return None;
+    };
+    let about = steer_about(steer?);
+    // Still pending: the agent has not come to it.
+    let unread = item.status == Status::Running;
+    let help = if unread {
+        "Waiting for the agent to read this. It reads steers between steps, after a running \
+         command finishes."
+    } else {
+        about
+    };
+    let word = |words: &str| text(words.to_owned()).font(TINY).color(look.faint);
+    Some(
+        row()
+            .key("steer")
+            .pr(4.0)
+            .gap(4.0)
+            .items_center()
+            .help(help)
+            .child(icon(&icons::REDO, 12.0).color(look.faint))
+            .child(word("steer"))
+            .children(unread.then(|| word("waiting to be read").ml(4.0))),
+    )
+}
+
+/// What the time of a steer says where the mark is left out.
+pub(crate) fn steer_about(steer: Steer) -> &'static str {
+    match steer {
+        Steer::Sent => "Steered the active turn",
+        Steer::Promoted => "Originally queued, then promoted to steer the active turn",
+    }
+}
+
+/// Right under your own message a steer reads as its continuation: only its time says so.
+pub(crate) fn steer_joins(item: &Item, shown: &Shown) -> bool {
+    shown.joined
+        && matches!(
+            item.kind,
+            Kind::User {
+                author: Author::You,
+                ..
+            }
+        )
+}
+
 /// How many lines of words stay in sight of a long message.
 const FOLDED_LINES: usize = 8;
 
@@ -295,18 +343,19 @@ fn own(
                     }),
             )
         });
-        col()
-            // Files that are folded or not come before it, and it stays the same bubble.
-            .key("bubble")
-            .role("article")
-            .label(name)
-            .max_w_frac(0.8)
-            .px(14.0)
-            .py(10.0)
-            .radius(14.0)
-            .fill(look.bubble)
-            .child(body)
-            .children(more)
+        look.bubble_face(
+            col()
+                // Files that are folded or not come before it, and it stays the same bubble.
+                .key("bubble")
+                .role("article")
+                .label(name)
+                .max_w_frac(0.8)
+                .px(14.0)
+                .py(10.0)
+                .radius(14.0),
+        )
+        .child(body)
+        .children(more)
     });
     let (plain, _) = events::chips(words, context, attached);
     col()
@@ -315,6 +364,7 @@ fn own(
         .gap(8.0)
         .items_end()
         .children(above)
+        .children(steer_mark(look, item).filter(|_| !steer_joins(item, shown)))
         .children(media::above(
             look,
             attached,
@@ -709,15 +759,17 @@ fn folded(item: &Item, shown: &Shown, words: &str, context: &Value, author: &Aut
     // A scheduled task's long prompt has them once it is open.
     let actions = (shown.open || !matches!(author, Author::Automation(_)))
         .then(|| rows::sent_actions(item, &copied, shown, origin));
-    let bubble = col()
-        // Files that are folded or not come before it, and it stays the same bubble.
-        .key("bubble")
-        .role("article")
-        .label(name)
-        // A truncated line has no width of its own: the bubble takes what it may.
-        .w_frac(0.8)
-        .radius(14.0)
-        .fill(look.bubble)
+    let bubble = look
+        .bubble_face(
+            col()
+                // Files that are folded or not come before it, and it stays the same bubble.
+                .key("bubble")
+                .role("article")
+                .label(name)
+                // A truncated line has no width of its own: the bubble takes what it may.
+                .w_frac(0.8)
+                .radius(14.0),
+        )
         .child(head)
         .children(inside);
     col()
@@ -727,6 +779,7 @@ fn folded(item: &Item, shown: &Shown, words: &str, context: &Value, author: &Aut
         .gap(8.0)
         .items_end()
         .child(bubble)
+        .children(steer_mark(look, item))
         .children(held(shown, context))
         .children(diff_comments::sent(look, context))
         .children(actions)
@@ -844,6 +897,7 @@ pub fn woken(item: &Item, wake: &Wake, shown: &Shown) -> El {
             "Open subagent",
             "Open subagent thread".to_owned(),
         )
+        .on_secondary_press(crate::small_menu_view::side(&thread))
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.open_related(&thread);

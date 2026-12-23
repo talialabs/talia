@@ -4,6 +4,7 @@
 use rune::{Env, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
+use talia_native::app::pages::Page;
 use talia_native::app::right::Surface;
 use talia_native::{SIZE, host_with};
 use talia_native_client::http::{environment, pair_blocking_expecting};
@@ -591,6 +592,63 @@ fn one_who_left_the_tab_is_not_moved_and_the_machine_is_connected() {
     });
     let open = runtime.state.main().and_then(|main| main.thread_id());
     assert_eq!(open, Some("one"));
+}
+
+#[test]
+fn one_who_opened_a_page_over_the_thread_stays_on_it() {
+    let two = two();
+    let mut runtime = two.app();
+    two.read(&mut runtime);
+    connect_now(&mut runtime);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the screen");
+        main.open_page(Page::Pulls);
+    });
+    until(&mut runtime, "the other machine", |runtime| {
+        runtime.state.machines.parked(&two.tower).is_some()
+    });
+    let main = runtime.state.main().expect("the screen");
+    assert_eq!(main.page(), Some(Page::Pulls));
+}
+
+#[test]
+fn one_on_the_pairing_screen_stays_there_and_the_machine_is_connected() {
+    let two = two();
+    let mut runtime = two.app();
+    two.read(&mut runtime);
+    connect_now(&mut runtime);
+    runtime.update(|app, _| app.add_machine());
+    until(&mut runtime, "the other machine", |runtime| {
+        runtime.state.machines.parked(&two.tower).is_some()
+    });
+    assert!(runtime.state.main().is_none());
+    assert!(runtime.state.machines.parked(&two.desk).is_some());
+}
+
+#[test]
+fn whether_to_replace_an_address_is_not_asked_over_something_else() {
+    let two = two();
+    let mut runtime = two.app();
+    let saved = Session {
+        origin: "http://127.0.0.1:1".to_owned(),
+        environment_id: two.tower.clone(),
+        label: "Tower".to_owned(),
+        token: "old".into(),
+    };
+    two.store().save(&saved).expect("saved");
+    two.read(&mut runtime);
+    connect_now(&mut runtime);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the screen");
+        main.open_surface(Surface::Subagents);
+    });
+    until(&mut runtime, "what it ended with", |runtime| {
+        says(runtime, "saved here with another address")
+    });
+    assert!(runtime.state.main().is_some());
+    let machines = two.store().machines();
+    let tower = { machines.iter() }.find(|one| one.environment_id == two.tower);
+    assert_eq!(tower.expect("Tower").origin, saved.origin);
 }
 
 #[test]

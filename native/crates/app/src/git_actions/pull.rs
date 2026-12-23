@@ -1,6 +1,7 @@
 //! A thread's pull request: its row in the card and its page in the panel.
 
 use crate::app::notices::Notice;
+use crate::small_menu_view::pull_number;
 use rune::{El, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Markdown, Spinner};
 use talia_native_client::commits::pulls::{self, Check, Detail, PullRef};
@@ -210,6 +211,13 @@ fn loaded(app: &App, look: &Look, main: &Main, page: &Page, detail: &Detail) -> 
                         .font(TINY_MEDIUM)
                         .color(colour(look, Some(detail.state.as_str()))),
                 )
+                .children(main.shown_pull().map(|shown| {
+                    let words = text(format!("#{}", shown.number))
+                        .key("pull-number")
+                        .font(TINY)
+                        .color(look.muted);
+                    pull_number(words, shown.number, &detail.url, &detail.provider)
+                }))
                 .child(el().grow(1.0))
                 .child(button(
                     look,
@@ -270,6 +278,7 @@ fn loaded(app: &App, look: &Look, main: &Main, page: &Page, detail: &Detail) -> 
         // By key: each of these appears above the ones below it.
         .children(pushed(look, main, page))
         .children(merging(look, main, page, detail).map(|merging| merging.key("pull-merging")))
+        .children(crate::pull_stack_view::card(look, main, page, detail))
         .child(checks(look, &detail.checks).key("pull-checks"))
         .children(crate::pull_edit_view::people(look, main, detail))
         .child(
@@ -370,6 +379,9 @@ fn merging(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El>
             _ if !detail.may_be_stacked() => None,
             Stack::Unknown => Some("Checking stack membership…"),
             Stack::Failed => Some("Couldn't check stack membership"),
+            Stack::Stacked if crate::app::pull_stack::OFFERED => {
+                Some("It is part of a stack, which is merged as a whole.")
+            }
             Stack::Stacked => Some("It is part of a stack; merge it in the browser."),
             Stack::Alone => None,
         };

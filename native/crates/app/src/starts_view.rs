@@ -292,6 +292,8 @@ pub(crate) fn frame(look: &Look, name: &str) -> El {
         .radius(12.0)
         .fill(look.raised)
         .box_shadow(look.raised_shadow)
+        // A press on a row leaves the caret in the search field.
+        .preserve_focus_on_press(true)
 }
 
 pub(crate) fn heading(look: &Look, key: String, words: &str) -> El {
@@ -313,6 +315,7 @@ pub(crate) fn line(look: &Look, key: String, label: String, on: Option<bool>) ->
             "menuitem"
         })
         .focusable(true)
+        .preserve_focus_on_press(true)
         .label(label)
         .h(28.0)
         .px(8.0)
@@ -430,6 +433,7 @@ fn ref_line(
     let line = line(look, key, label, Some(chosen));
     mark(line, look, lit)
         .disabled(busy)
+        .on_secondary_press(crate::small_menu_view::branch(&name))
         .child(icon(&icons::BRANCH, 12.0).color(look.muted))
         .child(words(look, &name))
         .children(badge.map(|badge| dim(look, badge)))

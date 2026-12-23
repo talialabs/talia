@@ -6,7 +6,7 @@ use rune_kit::{Button, ButtonVariant, TextArea};
 use talia_native_client::browser_draw::INK;
 
 use crate::app::browser_mark::{EDGE, MarkTool, STROKE};
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TINY_MEDIUM};
 
 const FIELD: &str = "browser-mark-comment";
@@ -178,6 +178,7 @@ fn panel(look: &Look, main: &Main, tab: &str) -> Option<El> {
 
 fn said(look: &Look, main: &Main, thread: &str, tab: &str) -> Option<El> {
     let comment = main.mark_comment(thread, tab)?;
+    let pane = main.pane();
     let (of_thread, of_tab) = (thread.to_owned(), tab.to_owned());
     let field = TextArea::new(comment)
         .label("Comment on what is selected")
@@ -198,11 +199,7 @@ fn said(look: &Look, main: &Main, thread: &str, tab: &str) -> Option<El> {
             sends || ends
         })
         .on_edit(move |app: &mut App| {
-            let field = match &mut app.screen {
-                Screen::Main(main) => main.mark_comment_mut(&of_thread, &of_tab),
-                Screen::Pairing(_) => None,
-            };
-            field.unwrap_or(&mut app.nowhere)
+            app.field_of(pane, |main| main.mark_comment_mut(&of_thread, &of_tab))
         })
         .build(&look.kit)
         .key(FIELD);
@@ -265,7 +262,7 @@ fn said(look: &Look, main: &Main, thread: &str, tab: &str) -> Option<El> {
 
 fn submit(app: &mut App, send: bool) {
     let now = app.time();
-    if let Screen::Main(main) = &mut app.screen {
+    if let Some(main) = app.main_mut() {
         main.submit_marking(send, now);
     }
 }

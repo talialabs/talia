@@ -102,6 +102,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::thread_menu_scenes::ALL,
     crate::thread_groups_scenes::ALL,
     crate::folders_scenes::ALL,
+    crate::turn_fold_scenes::ALL,
     crate::archive_scenes::ALL,
     crate::tabs_scenes::ALL,
     crate::drag_scenes::ALL,
@@ -118,12 +119,14 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::updates_scenes::ALL,
     crate::starts_scenes::ALL,
     crate::spread_scenes::ALL,
+    crate::beside_scenes::ALL,
     crate::ssh_scenes::ALL,
     crate::browse_scenes::ALL,
     crate::pdf_scenes::ALL,
     crate::file_tools_scenes::ALL,
     crate::viewer_scenes::ALL,
     crate::details_card_scenes::ALL,
+    crate::task_line_scenes::ALL,
     crate::preferences_scenes::ALL,
     crate::browser_settings_scenes::ALL,
     crate::providers_scenes::ALL,
@@ -142,9 +145,11 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::pull_review_scenes::ALL,
     crate::comment_help_scenes::ALL,
     crate::pull_branch_scenes::ALL,
+    crate::pull_stack_scenes::ALL,
     crate::pull_guide_scenes::ALL,
     crate::pull_media_scenes::ALL,
     crate::navigate_scenes::ALL,
+    crate::broadcast_scenes::ALL,
 ];
 
 pub const ALL: &[(&str, Scene)] = &joined::<{ count() }>();
@@ -178,6 +183,12 @@ const fn joined<const COUNT: usize>() -> [(&'static str, Scene); COUNT] {
 const FIRST: &[(&str, Scene)] = &[
     ("environments", |app| environments::scene(app, false)),
     ("environments-dark", |app| environments::scene(app, true)),
+    ("rename-environment", |app| {
+        environments::renaming(app, false)
+    }),
+    ("rename-environment-dark", |app| {
+        environments::renaming(app, true);
+    }),
     ("light", |app| tools(app, false)),
     ("dark", |app| tools(app, true)),
     ("git", |app| git(app, false)),
@@ -620,6 +631,18 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("unshown", |app| waits_scenes::unshown(app, false)),
     ("unshown-dark", |app| waits_scenes::unshown(app, true)),
+    ("lineage-remote", |app| {
+        forks_scenes::lineage_remote(app, false, "env-reef", "Reef")
+    }),
+    ("lineage-remote-dark", |app| {
+        forks_scenes::lineage_remote(app, true, "env-reef", "Reef")
+    }),
+    ("lineage-remote-away", |app| {
+        forks_scenes::lineage_remote(app, false, "env-cove", "Cove")
+    }),
+    ("lineage-remote-away-dark", |app| {
+        forks_scenes::lineage_remote(app, true, "env-cove", "Cove")
+    }),
     ("lineage", |app| forks_scenes::lineage(app, false)),
     ("lineage-dark", |app| forks_scenes::lineage(app, true)),
     ("lineage-unlisted", |app| {
@@ -643,6 +666,8 @@ const FIRST: &[(&str, Scene)] = &[
     ("events-running-dark", |app| {
         events_scenes::running(app, true)
     }),
+    ("events-steer", |app| events_scenes::steer(app, false)),
+    ("events-steer-dark", |app| events_scenes::steer(app, true)),
     ("events-senders", |app| events_scenes::senders(app, false)),
     ("events-senders-dark", |app| {
         events_scenes::senders(app, true)
@@ -1171,6 +1196,7 @@ fn pull(app: &mut App, dark: bool) {
     main.open_pull();
     let check = |name: &str, status: &str, description: &str| serde_json::json!({"name": name, "status": status, "description": description, "url": null});
     let detail = serde_json::json!({
+        "provider": "github",
         "title": "Start the fog signal at once",
         "body": "The signal waited for **two** readings. It now starts with the first one.",
         "url": "https://github.com/keeper/lighthouse/pull/12",
@@ -1227,6 +1253,7 @@ fn shell(first: ThreadState) -> ShellView {
         let mut row = ThreadRow::sample(id, title, project, state, NOW - minutes * MINUTE);
         row.branch = Some("feat/fog-signal".into());
         row.cwd = "/work/lighthouse".into();
+        row.root = "/work/lighthouse".into();
         let id = match project {
             "Lighthouse" => "p1",
             "Harbour map" => "p2",
@@ -1325,6 +1352,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
                 started: Some(NOW - 83_000),
                 completed: (*status != RunStatus::Running).then_some(NOW - 2_000),
                 stop_asked: false,
+                limited: false,
                 retry_preparation: false,
             })
             .collect(),
@@ -1338,6 +1366,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
         origins: Arc::default(),
         stop: None,
         tasks: None,
+        task_line: None,
         resume: Default::default(),
         stamps: Default::default(),
     }
@@ -1357,6 +1386,7 @@ pub(crate) fn item(id: &str, run: &str, status: Status, kind: Kind) -> Arc<Item>
 
 pub(crate) fn user(id: &str, run: &str, text: &str) -> Arc<Item> {
     let kind = Kind::User {
+        steer: None,
         text: text.into(),
         attachments: Vec::new(),
         context: serde_json::Value::Null,
@@ -1484,7 +1514,7 @@ pub(crate) fn tools(app: &mut App, dark: bool) {
 }
 
 /// The panel beside the thread, at the changes.
-fn diff(app: &mut App, dark: bool, then: fn(&mut App)) {
+pub(crate) fn diff(app: &mut App, dark: bool, then: fn(&mut App)) {
     tools(app, dark);
     then(app);
 }
@@ -1889,6 +1919,7 @@ fn sent_pictures(app: &mut App, dark: bool) {
     };
     let sent = |id: &str, run: &str, words: &str, attachments: Vec<serde_json::Value>| {
         let kind = Kind::User {
+            steer: None,
             text: words.into(),
             attachments,
             context: serde_json::Value::Null,

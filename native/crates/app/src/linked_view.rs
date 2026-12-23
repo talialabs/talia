@@ -9,6 +9,7 @@ use talia_native_client::timeline::Row;
 use crate::app::linked::{Connect, Read};
 use crate::app::right::Surface;
 use crate::app::{App, Main, PaneId};
+use crate::broadcast_view;
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::{icons, pane_view, thread};
 
@@ -31,7 +32,12 @@ pub fn pane(app: &App, main: &Main, dark: bool, machine: &str, thread: &str) -> 
     let via = main.machine_name().to_owned();
     let working = read.view().is_some_and(linked::working);
     let body = match read.view() {
-        Some(_) => conversation(dark, read, main.pane(), main.linked_revision()),
+        Some(_) => conversation(
+            dark,
+            read,
+            main.pane(),
+            broadcast_view::of_main(main, main.linked_revision()),
+        ),
         None => waiting(look, read, machine, thread),
     };
     let warning = read.view().and(read.failure()).map(|failure| {
@@ -289,56 +295,60 @@ fn conversation(dark: bool, read: &Read, pane: PaneId, revision: u64) -> El {
             80.0,
             move |app: &App, index| {
                 let read = app
-                    .main()
+                    .main_with(pane)
                     .and_then(|main| main.linked(&of_key.0, &of_key.1));
-                let row = read.and_then(|read| read.rows(app.main()?.pane()).get(index));
+                let row = read.and_then(|read| read.rows(pane).get(index));
                 row.map_or("", Row::key).into()
             },
-            move |app: &App, index| {
-                let Some(main) = app.main() else { return el() };
-                let Some(read) = main.linked(&of_row.0, &of_row.1) else {
-                    return el();
+            broadcast_view::rows(move |app: &App, index| {
+                let row = |main: &Main| {
+                    let Some(read) = main.linked(&of_row.0, &of_row.1) else {
+                        return el();
+                    };
+                    let lines = read.rows(pane);
+                    let Some(line) = lines.get(index) else {
+                        return el();
+                    };
+                    let tight = lines.get(index + 1).is_some_and(|next| match next {
+                        Row::Item(item) => crate::rows::is_step(item),
+                        Row::Group { .. } | Row::Live { .. } => true,
+                        _ => false,
+                    });
+                    let aside = main.linked_aside(read, line);
+                    let now = matches!(line, Row::Working { paused: None, .. })
+                        .then_some(app.now / 1_000);
+                    let deps = (
+                        main.linked_revision(),
+                        dark,
+                        now,
+                        main.code_blocks.version(),
+                        main.pane(),
+                        talia_native_client::time::hour12(),
+                        broadcast_view::on(app),
+                    );
+                    // It is built when it is scrolled to, so the walk over the pane misses it.
+                    memo(line.key(), deps, || {
+                        let look = app.look(dark);
+                        let open = main.open.contains(line.key());
+                        let row =
+                            rows::view(app, main, look, dark, read, line, &aside, open, tight);
+                        broadcast_view::shown(app, pane_view::own(main.pane(), row))
+                    })
                 };
-                let lines = read.rows(main.pane());
-                let Some(line) = lines.get(index) else {
-                    return el();
-                };
-                let tight = lines.get(index + 1).is_some_and(|next| match next {
-                    Row::Item(item) => crate::rows::is_step(item),
-                    Row::Group { .. } | Row::Live { .. } => true,
-                    _ => false,
-                });
-                let aside = main.linked_aside(read, line);
-                let now =
-                    matches!(line, Row::Working { paused: None, .. }).then_some(app.now / 1_000);
-                let deps = (
-                    main.linked_revision(),
-                    dark,
-                    now,
-                    main.code_blocks.version(),
-                    main.pane(),
-                    talia_native_client::time::hour12(),
-                );
-                // It is built when it is scrolled to, so the walk over the pane misses it.
-                memo(line.key(), deps, || {
-                    let look = app.look(dark);
-                    let open = main.open.contains(line.key());
-                    let row = rows::view(app, main, look, dark, read, line, &aside, open, tight);
-                    pane_view::own(main.pane(), row)
-                })
-            },
+                app.drawn_pane(pane, row).unwrap_or_else(el)
+            }),
         )
         .virtual_rows_version(revision)
         .virtual_row_estimates(move |app: &App, index| {
-            let read = app.main()?.linked(&of_height.0, &of_height.1)?;
-            Some(thread::estimate(read.rows(app.main()?.pane()).get(index)?))
+            let read = app.main_with(pane)?.linked(&of_height.0, &of_height.1)?;
+            Some(thread::estimate(read.rows(pane).get(index)?))
         })
         .on_visible_rows(move |app: &mut App, visible| {
             let asks = matches!(older, Older::More);
             if visible.start != 0 || !asks {
                 return false;
             }
-            let Some(main) = app.main_mut() else {
+            let Some(main) = app.main_with_mut(pane) else {
                 return false;
             };
             main.load_older_linked(&of_older.0, &of_older.1);

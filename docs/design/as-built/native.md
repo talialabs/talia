@@ -197,6 +197,12 @@ A tab below its thread: Ctrl/⌘ J, or a new tab → Terminal. `alacritty_termin
   with its own shell and keyboard focus. The split tabs are kept on the device for
   each server and thread (`client/src/terminal/kept.rs`); a part whose shell the
   server no longer has is left out when the app starts again.
+- A scrollbar where there is history; a middle click on Linux pastes the
+  terminal's selection; Ctrl+C off a Mac copies a selection and lets go of it (on
+  a Mac it stays the shell's); the tab's words say "Process running", "Last
+  command failed" or "Idle". "Add to chat" leaves out concealed text (SGR 8),
+  unlike a copy.
+- Not there: a blinking cursor; scrolling on while a drag rests past an edge.
 - Not tried: a Mac, an input method, a screen reader over the grid.
 
 ## The preview browser
@@ -454,6 +460,7 @@ task).
   thread's branch where it is not the one above (cut at the end, where the web
   app cuts the middle), and the preview; a record that says nothing gives way to
   the thread's last message, and a later run of its thread to that run's times.
+  A dot says that the subagent has a tab beside this thread.
   Under the pointer: the web app's card, as lines. A side chat's tab has no way
   back, as in the web app.
 - A workflow's row there folds: phases with how many agents are done and how
@@ -485,6 +492,7 @@ task).
   followed (the web app shows it over the link).
 - Not built: the web app's full-window form of the linked view (`/linked/…`,
   "Open subagents and side chats in: Main view", "Open in main view").
+- A dot in a row says that the subagent has a tab beside this thread.
 - A workspace's usage limit offers "Copy request for admin" under the
   conversation (`banners_view.rs`).
 
@@ -598,6 +606,12 @@ task).
   from the list's width; arrow keys step 16, pressed twice it goes back; not
   kept), and the card being arranged follows. Unlike the web app, Escape during
   the drag gives the earlier width back, as with the app's other edges.
+- A row's provider (`agent_sign::row_signs`, `SidebarProviderStack`): the sign
+  of the instance's driver, faint under it what the thread was handed off from,
+  and the tab of initials where another instance has the same sign or the account
+  has a colour (the model picker's rule, `shouldShowInstanceBadge`). The hover
+  card has the dot of the colour. The palette has no badge, as upstream's. The
+  faint signs lie over one another without the web app's cut-out.
 - Drafts (`app/src/app/threads/drafts.rs`, `drafts_view.rs`; the upstream file is
   `sidebar/SidebarDraftBlock.tsx`): a row for each new thread that something is
   written in, above the threads and not while searching; the latest begun first,
@@ -1002,8 +1016,37 @@ against the web's code by `tests/upstream/pull_branch.mjs`),
   who may not is told why. While it is armed, "Merge now" stays.
 - A lost answer or a 5xx is said as "it may have been done", and the page is read
   again.
-- Not built: merging, arming or rebasing a whole stack. A layer offers only
-  switching its auto-merge off, by the stack's number, and nothing while queued.
+- A layer of a stack offers on its own only switching auto-merge off, by the
+  stack's number, and nothing while queued; the rest is done to the whole stack.
+
+The whole stack (`pull-stack`): `client/src/pull_stack.rs` (held against the
+web's code by `tests/upstream/pull_stack.mjs`), `app/src/app/pull_stack.rs` and
+`pull_stack_view.rs`, a card on the page of any of its layers; scenes
+`pull-stack*`.
+
+- The layers, the top one first, and "Merge stack": asks, naming every layer it
+  lands with the commit sent for it, the base, the method and what stays open
+  above. No button of the question answers within a double click; Return says no.
+- After the yes the pull request and the stack are read once more. Where either
+  differs from what was asked about, nothing is sent; where only the stack
+  changed, the question comes again. Upstream sends at once and leaves this to
+  the server, which checks the heads but not the base.
+- One request, never sent again by itself. Then each layer is said to be merged,
+  not merged or unknown, from the stack as read afterwards; what was not read is
+  unknown, also after a refusal.
+- While a request is on its way, or after an answer that leaves it open, nothing
+  is written to any pull request of that stack, on whichever page or project,
+  until the result is dismissed or a read shows it all done. It is kept by the
+  stack's address in `pull-stacks.json`, over a new pairing and a quit. Upstream
+  dims only the menu that sent it.
+- The question names the failing or running checks of this page's pull request,
+  says that the other layers' checks were not read, and marks a layer whose head
+  moved since it was last seen. An arming says that later commits are merged too.
+- A layer that is closed, a draft or without a commit, and commits on this page
+  that were not seen, dim the button and say why.
+- "Rebase stack" goes the same way: the question says the branches are rebased
+  from the bottom up and that a failing layer leaves the earlier ones rebased;
+  each layer is then said to have a new head, not to, or to be unknown.
 
 The rest of the web's menu is a row on the page (`pull-branch`): copy link,
 number and checkout command (`tests/upstream/pull_checkout.mjs`; a Bitbucket
@@ -1026,9 +1069,11 @@ From a pull request into a thread (`pull-ask`): `client/src/pull_ask.rs`,
   a conversation of the Code tab, while a thread is beside: the pull request's
   chip once, then the remark's. A forge's words are used ("MR").
 - A GitHub review's chip takes its link and the line comments it posted, and
-  says when more may exist. A remark goes without its HTML comments; those in
-  indented code blocks are taken for comments too, and a long review is cut
-  between letters, not graphemes.
+  says when more may exist, and a long review is cut between letters, not
+  graphemes. A remark goes without its HTML comments: which those are is what the
+  Markdown reader says is raw HTML, as on the web, so one in code, after `\`, or
+  left open inside a line is seen. A record's words are cut to 16,000 UTF-16
+  units.
 - "Add to agent" beside "Add to review" in the Code tab: what was written and
   the chosen lines into the thread beside, else a new one. Not built: the same
   where the person may not comment on lines, which has no "+" here.
@@ -1200,6 +1245,8 @@ is compared with its code (`tests/upstream/writing.mjs`). The app's side is
 - Different: the field draws no bold, lists or code boxes, so the fences are
   seen. Tab does not indent an item. Return on a line that opens a block only
   starts a new line. No bigger field: the web's desktop app has no such control.
+
+Words in a line over the message field stand in a column, not a row: a row keeps them on one line and they run out of a narrow pane (217: the composer's notice, the warning over a link's words, "Asking <machine>…", the error of a question).
 
 ## A pasted key
 
@@ -1428,6 +1475,10 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   (`thread.pin`) pins the row that has the keyboard, here and in "Run on".
   The sidebar's filter by machine lists them first too. The web's settings scope
   picker has no counterpart here.
+- A new thread that waits for its machine to be chosen is looked at in the same
+  press, by Return and by the button alike (`composer::sends`), not left to the
+  next wake of the window. B3-19 (Return sent nothing) is not reproduced without
+  a screen: the tests of it passed before this too.
 - "Apply to" of the price dialog chooses the machines written to, starting from
   the page's choice. Each is written over its own connection, answers for itself
   and only a failed one is written again ("Retry failed saves"); after a lost
@@ -1776,8 +1827,16 @@ is the state, `tabs_view.rs` the strip, the new tab and the menu.
   there is more than one pane), answered in `View::beside` by id; `DetailsOf` and
   `LoadOlderOf` name the thread.
 - Not built: "Copy
-  link" and the like in the menu, subagents as
-  a surface, "No project" in the launcher, the parent's back link.
+  link" and the like in the menu, "No project" in the launcher, the parent's back link.
+
+- A tab's menu (`tabs_view::entries`) is the web app's for a tab of a pane
+  (`showLayoutTabMenu`): "Open in main view" of a side chat or subagent, "Keep open",
+  "Rename" of a device and "Copy path" of a file first, then what moves and closes
+  tabs; a thread's tab has these inside the thread's menu, with its "Copy link".
+  "Close to the right", "Close all" and "Duplicate" are not in it: the web app has
+  them only in its pop-out window and beside its pull request and issue pages.
+- Not built: "Mute tab" (the web app's needs Electron's audio; the server's browser
+  has no call for it), "No project" in the launcher, the parent's back link.
 
 Side by side. `lib.rs` `panes()` draws `Main::pane_columns()` (columns with their
 shares, panes with theirs) with a gap of 4 on each side of a border; `tabs_view::strip`
@@ -1820,7 +1879,9 @@ draws this instead of the conversation: `Main::held()` and `surface()` say which
   after the shown tab of those of its thread; else right of the conversation (terminals:
   below), 45% or what the user left; all that was put away comes back with it. Chosen in a
   new tab it takes that tab's place (`from_launcher`, `right.launcher`; whoever answers
-  later hands it to `surface_made`).
+  later hands it to `surface_made`). The surfaces of a new tab stand in two columns, in
+  one where the rows have less than 428 points; the arrow keys go through all rows of the
+  tab (`surfaces::neighbour`).
 - `open_surface` is the user's. What an agent or the server opens goes through
   `add_surface`, `put_surface(.., user: false)` or `reveal_tab_of`, which never take the
   keyboard and never open what the user put away.
@@ -1894,8 +1955,11 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `changes`, `termina
   the letters for whatever has the caret, and the two go together: a press in a pane takes the
   caret out of another (`pane_view::settle_caret`; Rune leaves it there when a link is pressed or
   the right button), and before a key the pane with the caret becomes the front one
-  (`follow_caret`). `tx.blur()` in `on_any_press` is wrong: it is done after the press has given
-  a field the focus. A test of a right click moves the pointer there first.
+  (`follow_caret`), except where the front one only shows more of that thread, such as its files
+  (`shows_more_of`). `tx.blur()` in `on_any_press` is wrong: it is done after the press has given
+  a field the focus. A test of a right click moves the pointer there first. While a menu is open
+  nothing wakes for the caret: `comes_back` looks again when it returns. After ten seconds the
+  menu's end gives the caret's pane the keyboard instead.
   So what opens a page without a press in it gives it the caret (`tabs_view::focus`), as the
   shortcuts, a new tab's letters and the picks of "Go to file" and "Search in all files" do. A
   test that opens one by a call presses in it before it types.
@@ -2121,6 +2185,77 @@ app does not update itself).
   it, so that only one is kept twice in memory.
 - A headless runtime keeps no `quitted()` after `tx.quit()`; a test reads
   `take_shell_request`.
+
+## Two servers on the window
+
+`app/beside.rs`, `beside_view.rs`, `client/src/beside.rs`. "Open to the side" in the menu of
+a thread's row puts it in a pane beside the one with the keyboard. When it is of another
+server, that server's panes come to the window: `[all panes of A][all panes of B]`.
+
+- Every server keeps its own `Main`, with its connection, tabs, fields and files. One is
+  `App::screen`, the one with the keyboard; the others are parked with `aside == false`.
+  `aside == true` is a server that is not on the window. `beside.behind` says that another
+  server has the keyboard, `beside.shares` that it is not alone.
+- What a handler of a pane does is done on the pane's server: `pane_view::own` gives every
+  handler its pane, and `App::enter_pane` lends that pane's server the place of
+  `App::main()` until the handler is done. A press in a pane, or the keyboard coming into
+  it, gives its server the keyboard for good (`pressed_in`, `keyboard_in`, `front_server`).
+  Pane ids are unique in the process, so a pane says its server. **An answer that is heard
+  later must carry the pane or the server**, never ask `app.main()` who asked:
+  `pane_view::Asked` for what belongs to a pane's thread, else `shown_server()` when it is asked
+  and `server_mut(..)` when it is heard. A number in an element's key is counted over all servers
+  (`watch_number`).
+- A field hands out its text, so it cannot be lent anything. It must find the text by its
+  pane: `app.text_in(pane, ..)` for what a pane has, `app.field_of(pane, ..)` for what a
+  server has once, `app.diff_of(pane, ..)`. A field that asks `app.screen` instead takes
+  nothing while its server has not got the keyboard (`pane_view::edited_in`); it does not
+  write into the other server.
+- What is drawn: `drawn_in(server, ..)` makes `App::main()` and `shown_server()` those of
+  the server that is drawn; `drawn_pane(pane, ..)` for a row that is drawn later.
+  `App::front_main()` is the one with the keyboard also then. `composer::focus`,
+  `tabs_view::focus` and `pane_view::focus` do nothing for a server behind: it must not take
+  the keyboard by itself.
+- Menus, dialogs, pages, the palette and the list are those of the server with the keyboard.
+  A server that loses it closes what was only up (`leave_front`). Its messages (toasts)
+  stand left of the others', and their buttons run on it (`notices_view::all`).
+  A commit dialog, the question before a push and the list of repositories stay: they are not
+  drawn while another server has the keyboard, and are there again with what was written when
+  theirs has it (`git_actions::layers` draws those of the front server only).
+- The caret and the keyboard go together over all servers: after a press `settle_caret`
+  takes the caret out of the pane of another server, and `follow_caret` gives the server of the
+  pane with the caret the keyboard before a key.
+- `poll` hears and ticks every server on the window (`each_on_window`), at least once a second.
+  What is done in `poll` for `app.main()` alone happens for the server with the keyboard only: a
+  new tick goes into `Main::tick_first` or `Main::tick`, with its next time in `Wakes`.
+- One switch closes the whole thing: `SEVERAL` in `app/beside.rs`. While it is false no thread of
+  another server opens to the side and the kept window is neither read nor written.
+- `Main` cannot change the window; it asks (`ask_window`), and `App::window_asks` does it
+  when no pane is worked for.
+- Kept in `window-servers.json`: which servers, from the left. What each shows is its own entry of
+  `tabs.json`. A server that is away has its panes from the local copy, with the banner over the
+  field and the word at its name; one whose token cannot be read has a stand-in with "Try again".
+- Dragging: a row goes among the panes of its own server only (`carry_row`, `drop_among_panes`),
+  and into a message field of any server (`drop_on_message`, which runs in the field's pane). The handlers of what is
+  carried are not wrapped by `pane_view::own`; they name the pane. An edge is between two
+  columns of one server.
+- Removing a server takes its panes along (`App::forget`, `window_forgets`): its neighbour gets
+  the keyboard if it had it, and the panes of the others stay as they are.
+- Off the window: the cross at its name, or closing its last tab (which is there again the
+  next time). Showing a server that is not on the window puts it in the place of the one with
+  the keyboard; the others stay.
+- Issues, pull requests and workflows are tabs, one of each for a server: with two servers the same
+  page can be on the window twice. A list on a page hangs on `pane_view::way_back(..)`, and
+  `leave_front` closes it, together with a merge that waits for its second press. Only the usage
+  page lies over both.
+- For a pane in a window of its own: lending needs only the pane's id (`enter_pane`, `drawn_pane`,
+  `field_of`), whichever window draws it. What hangs on one window: the server with the keyboard is
+  one for the whole app (`App::screen`, `keyboard_in`), so a window that gets the keyboard must call
+  `keyboard_in(pane, tx)`; menus, dialogs and questions are drawn by `lib.rs view` for that server
+  only, in the first window; and `beside.behind` stops `focus` for a server that is behind.
+- Other than in the web app: tabs of two servers are not in one strip, a tab is not dragged
+  between servers, another server opens to the side only, "Fill the window" fills the part of
+  the tab's own server, and a card under the pointer over a link shows only for the server with the
+  keyboard.
 
 ## Without a server
 
@@ -2957,6 +3092,15 @@ palette, the appearance cycle) is the light appearance with the window and the
 sidebar in the dark look on black (`Look::chrome`, `App::chrome_dark`). The web
 app's notch, the black tab cut into the pane, is in the tile's picture only.
 
+**Style** (`surfaceStyle`, `style_view.rs`): the web app's six, chosen from
+cards with sample buttons. `surface_style.rs` makes one `Finishes` from the
+worn look (the recipes of `index.css`), which `Look::wear` puts on the cards,
+the message field and its send button, the ready-made buttons, menus and
+dialogs. "Standard" leaves the app as it is drawn. Rune's ready-made buttons
+take a fill and shadows but no gradient, so a button's finish is inset shadows,
+and the web app's gradient rims are a plain line. Filled red buttons keep their
+look.
+
 Missing: the previews under the fonts. The other rows of the web app's page
 (motion, app icon and so on) are not of row 55.
 
@@ -2975,7 +3119,15 @@ the web app does it).
 - A file is bounded (256 KiB, 100 files and themes, names of 48, the nesting
   `serde_json` follows) and checked; only a plain file is read, and nothing it
   names is followed. `collection`, `css` and `syntax` are kept, and exported
-  again, but the last two are not yet used.
+  again; `css` is not yet used.
+- Code is coloured as the web app's two palettes have it
+  (`client/src/code_colours.rs`, recorded by `tests/upstream/code_colours.mjs`),
+  and a theme's `syntax` takes the whole palette's place, in code blocks, the
+  diffs, the file pane and the editors (`app/src/code_colours.rs` puts them on
+  the look). Rune tells 17 kinds of token apart, so a theme's finer names fall
+  to their kind; it has no italics, a Markdown code block no bold, and code no
+  kind names is the theme's `foreground` only in such a block. The theme editor's
+  preview shows the code colours of the theme that is edited.
 - The choice is per appearance (`themeLight`, `themeDark`), so a theme of one
   appearance takes that one only. `look.rs` maps the theme's roles to the look
   as the web app's sheet maps them to its variables.
@@ -2995,9 +3147,17 @@ app does not.
 as the web app asks from the page: up to eight openly licensed extensions, the
 package checked against its SHA-256 and the ZIP limits, read in memory only.
 `include` and `.tmTheme` files of a package are read. An installed package is
-replaced as a whole, after a question. A download cannot be stopped; closing the
-dialog drops its result. `tests/upstream/open_vsx.mjs` records the web app's own
-answers. No test asks the real registry.
+replaced as a whole, after a question. An import ends after two minutes (the web
+app waits on) and when its dialog closes. The registry's name, publisher and
+description are one line of at most 100, 100 and 300 letters, without control and
+direction characters; "Source" says its host in its hover text. The library of
+themes is parsed once for each change of it (`themes::reads` counts it for a test).
+`tests/upstream/open_vsx.mjs` records the web app's own answers. No test asks the
+real registry.
+
+A theme whose `menu.background` or list backgrounds are as light as its text stays
+unreadable on menus and chosen rows: the web app takes those colours the same way
+and writes on them with the theme's text colour, so this is left as it is there.
 
 #### How a theme looks before it is chosen
 
@@ -3010,18 +3170,27 @@ answers. No test asks the real registry.
   Classic" and back (`setThemeVariant`), which is no card of its own any more.
 - The palette's list of themes has the small circles; "Add theme" shows the
   swatches of the field's theme. All of it stands still.
-- Left out: the 3 point blur of a circle (the spots are soft as they are), and
-  the fan of variants of a collection's card: themes of one package are cards
-  of their own here.
+- The themes of one package share a card (`theme_collections.rs`): pointing at a
+  circle, or reaching it with the keyboard, fans out that appearance's variants,
+  and "Remove" asks which of them go. The fan appears at once, without the web
+  app's spring. Left out: the 3 point blur of a circle (the spots are soft as
+  they are).
 
-Previews of settings (`SurfaceStylePreview`, `PanelAnimationsPreview`): the app
-has no surface style and animates no panel, so neither setting is shown, and no
-"HTML preview width": a page is drawn in the column.
+#### "HTML preview width" and "Panel animations"
+
+- A page in a conversation may be wider than its messages, which stay where they
+  are (`preview_lane`, compared with `chatCanvasLayout.ts`). Not while a browser
+  or device floats over the conversation; an MCP app's row is never widened.
+- The sidebar, the details column and the panes open and close on an ease-out
+  of the chosen length, at once at zero and where the system asks for less
+  movement. `Main::move_panels` is called where one of them changes
+  (`tabs_view::focus` for the panes). `motion_preview.rs` is the little window
+  of the setting.
 
 Missing against the web app: the icons of search results (a palette sign
 instead); `color()` of culori's own `--hsv`, `--lab-d65` and `--lch-d65`; a
 theme's style sheet; editing a theme's name into another installed one does not
-merge them; code colours (built beside this).
+merge them.
 
 ### The themes of a server
 
@@ -3178,7 +3347,11 @@ their words, order and keys: new thread without a project, choose workspace (a n
 file, search project contents, pull requests, workflows, copy (what is in front, and the thread's
 link), prompt links, link a pull request, linked items, restart agent session, snooze and wake,
 regenerate title, continue on another machine, "Copy other", "Open beside…", "Layout…", the focus
-of the window's next and previous part, pin project, every setting as a row. In a split window an
+of the window's next and previous part, pin project, every setting as a row, find in the thread,
+subagents, split terminal, new project, the boring sidebar, "Use talia in another app (MCP)" (its
+window opens over Settings › Access) and the entries of the thread's own menu (new thread on the
+branch, move to project, turn into project, groups, auto-settle). A row the web app greys stays in
+the list and does nothing (`Command::Off`). In a split window an
 entry acts on the pane with the keyboard. `app/tests/it/palette_rest.rs` holds every entry of the
 web app as present or named as absent.
 
@@ -3189,13 +3362,10 @@ the address.
 
 Absent, each a row of its own (files under `apps/web/src`):
 
-- Find on a browser page (`preview.find`).
-- Subagents panel (`SurfaceLauncher.tsx` "subagents"), split terminal (`ThreadTerminalDrawer`).
-- New project (`hooks/useNewProject.ts`), new thread on the branch, move to project, turn into
-  project, thread groups, auto-settle per thread, pop out (`threadActionMenu.logic.ts`) as palette entries.
-- Share with a guest, use in another app (`components/mcp`), port forward
-  (`CommandPalettePortForwardItems.tsx`), triage, custom frontend, design system.
-- Change theme, app icon, theme editor (`CommandPaletteThemeItems.tsx`).
+- Find on a browser page: the web app has it only for the desktop app's own web view.
+- Pop out into a window (`threadActionMenu.logic.ts`): the app has no second window.
+- Share with a guest, triage, custom frontend, design system.
+- App icon (`CommandPaletteThemeItems.tsx`).
 - Fill the window, the sheet of shortcuts, rows of workspaces (`layout/`; the last behind Labs).
 
 ## Links of answers
@@ -3351,7 +3521,11 @@ an equation alone on its lines shows as a code block (the web app leaves the wor
 list with "Edit group" and "Ungroup threads". Which headings are turned is kept
 on the device. A heading's menu is the web app's: new thread in the group, pin,
 settle, snooze or wake, edit, ungroup (`app/thread_group_actions.rs`). The jump
-numbers count the list as it is drawn. The switch is on the Labs page
+numbers count the list as it is drawn. A thread under a heading has the web
+app's short row (`outline`; `folders_view::thread` with the project's icon): the
+title and the status's sign without its word, and under them the card's other
+lines, the pull request and the provider at the end. Missing: the tree's ticks
+(the line beside the group is straight). The switch is on the Labs page
 (`labs_view.rs`), with the other two Labs switches this app obeys (Workflows, MCP
 gateway), behind the web app's warning, shown once per device.
 
@@ -3600,6 +3774,9 @@ such a sign-in when this was written: tried with the scripted server only.
 Every field a press opens in place takes the keyboard through `app/src/opened.rs`
 (Rune's `autofocus` speaks to dialogs alone). A new such field goes through it,
 and into `tests/it/opened_fields.rs`.
+Rune's `autofocus` says nothing in a dialog that is already open (the settings
+are one), and did not reach the voice key's field in its own. The pairing link's
+field takes the keyboard unless a link filled it: Return would connect.
 
 ## What is asked before the server is reached
 
@@ -3621,6 +3798,37 @@ worktrees name no base and the server decides, as in the web app (`planComposerT
   says it of its primary server; here each server's notice is on that server's screen.
 
 Tried with the scripted server only.
+
+## Menus of a right press on what had none
+
+- One small menu (`app/small_menu.rs`, `small_menu_view.rs`): a list of words and acts at the pointer, one of which may have a list beside it. The web app's words and order.
+- A picture or video of a message: its full and relative path or address, "Open in file viewer", "Save image" or "Save video", "Copy image". A sent video is only saved.
+- A pull request's number (the list, the page, its code): "Copy link", "Open on GitHub" (or the host's name). A right press on a row of the thread's "Pull requests" opens that row's menu at the pointer.
+- A branch's name (the details card, both lists of branches, the new thread's button): "Copy branch name".
+- A row that opens a subagent or side chat: "Open in side panel", "Open in main view".
+- The microphone while it works: "Finish voice input", "Cancel voice input".
+- A workflow file's title: "Copy path", and "Open", "Reveal in …" and "Open with" where the server can.
+- A thread that the sidebar's search found: the thread's menu, for that one alone and without "Rename".
+
+## Broadcast mode (Labs)
+
+The switch is on the Labs page (`broadcastMode`, a setting of the device). While it is on, what
+looks like a mail address, an IP address, a key, a token or an amount of money is painted over.
+
+- One walk over the finished tree of elements does it (`broadcast_view.rs`, from `lib.rs::view`),
+  so no view knows of it. It only paints (`TextHighlight`), so copying, sending, saving and what a
+  screen reader is told are unchanged. Rows of long lists, memos and the diff's lines are built
+  later: their builders call `broadcast_view::rows`, `shown` or `line`, and a memo's version has
+  `broadcast_view::on(app)` in it. A test reads the sources and fails where a
+  `virtual_rows`, `memo` or `DiffView` has no such call.
+- The patterns are in `client/src/broadcast.rs`, compared with the web app's own on made-up texts
+  (`client/tests/upstream/broadcast.mjs`). What was found is kept with the text.
+- As in the web app: a form field with anything found in it is hidden whole; the message field and
+  the code editor only where something is found; fields for codes always; QR codes, the pairing
+  link, the names of pairing links and authorized clients are not shown at all, and nothing is
+  revoked meanwhile. The window's title is the app's name.
+- Not masked, as in the web app: the grid of a terminal (a canvas there), placeholders,
+  notifications and the menu bar.
 
 ## Calls of the server's own tools (213)
 
@@ -3646,6 +3854,12 @@ the panel "Subagents" (`Main::subagent_lines`) plus the threads of the list whos
 so nothing is read a second time. Unlike the web app: an archived subagent's thread is not listed, a
 row has a tooltip and no hover card, and "Close right panel" closes the "Subagents" tab.
 
+## A long refusal stays on its dialog (226)
+
+Words in a `row()` keep one line and run out of the window; a `col()` wraps them. A line that only
+carries words is a column; where a button or an icon stands beside them, the words take
+`.wrap().grow(1.0).min_w(0.0)`. `tests/it/dialog_errors.rs` checks it on the checkout dialog.
+
 ## A usage limit is said once
 
 While a thread stands at a usage limit the strip over the field is the one place that says so, as in
@@ -3653,5 +3867,59 @@ the web app: the run's limit error, Claude's pause notice and the provider's own
 are left out of the thread (`client/src/thread/limit.rs`, compared with upstream's own
 `deriveUsageLimitNoticeRows` in `tests/upstream/limit_rows.mjs`), and there is no "Run failed"
 strip. The rows are back once another run executes, and putting the limit's strip away brings none of
-them back. Where the strip is narrow its buttons take a second line. Missing: the web app's folded
-turn says "Limited at" (and "Failed after") where this app says "Worked for".
+them back. Where the strip is narrow its buttons take a second line.
+
+## Four settings of the web app: effort, panel width, machine name, window buttons
+
+"Effort display" draws the composer's effort as bars (`client/src/catalog.rs`, compared with
+upstream's `resolveEffortGlyph` in `tests/upstream/effort_bars.mjs`). "Shared panel width" keeps one
+width of the right panel for every thread; off, each thread keeps its own (`app/companions.rs`,
+`client/src/tabs/kept.rs`). "Rename environment" sends the server's `environmentName`; it is opened
+from the list of environments and from the heading of the connections page (`app/rename.rs`,
+`rename_view.rs`). "Hide window controls when the sidebar is collapsed" is shown on a Mac only, and
+has not been seen on a real Mac window.
+
+Not built: "Environment identification". In the web app it chooses the artwork or the version pill
+of a server whose version is a Dev or Nightly one, and nothing else. This app draws neither, and a
+talia server is neither, so the row would do nothing.
+
+## The task line over the message field
+
+The web app's `ComposerTaskStatus`: "Tasks", the step under way, a bar per step (one bar past
+twelve) and "1/3"; pressed, the list. It stands above the queue (`app/task_line_view.rs`).
+
+- Which list and when (`client/thread/task_line.rs`): the last `todo_list` item of the thread's
+  run at work, else of its latest run. While that run is at work the line stays, "All completed"
+  included. Once it is over, it stays only with a step left and no message on its way.
+  `tests/upstream/composer_tasks.mjs` records the web app's own answers.
+- It reads the turn's item, as the web app does, not the plan the details card reads: the card
+  takes the newest list of the whole thread and shows a step of an ended run as not started.
+- Open or closed is a pane's, by plan, and another thread starts closed.
+- Differs: the list scrolls past 320 points (the web app's grows), and a session's error does not
+  enter the rule for a run that a usage limit stopped.
+
+## Fold each turn's work
+
+The Labs switch (`turnWorkFoldEnabled`, this device's, off by default) makes one fold of a whole turn,
+however often it was steered or woken: "Worked for", "Stopped at", "Failed after" or "Limited at",
+open from the start when it failed. A turn that a subagent's report woke folds with the turn that
+launched it, and counts only the time each run worked. An attempt a later one replaced is under
+"Superseded attempt". A running turn's work stands under the "Working" line, showing its end until the
+line is pressed, with the tool calls shown open, "Thinking" at its end while nothing moves, and on the
+line "Reconnecting" or how many tests failed (`client/src/timeline/turn_fold.rs`, compared with the
+web app's `deriveMessagesTimelineRows` and `applyWorkingWindow` in `tests/upstream/turn_fold.mjs`;
+when "Thinking" shows is drawn code there, so no comparison covers it). With the switch off no row
+changes, and the web app too says "Worked for" then, not "Limited at". While a thread stands at a
+usage limit the limit's rows are left out, so the run is marked (`RunTimes::limited`) and its line
+says "Limited at" with no words under it; the strip says them.
+
+Missing, against the web app: with the switch off a replaced attempt has no fold; an attempt is known
+by its own node or provider turn, not by nodes under it; the running turn's closed window is a count of
+rows by estimated height, not a box that scrolls; the "Working" line has no chips for warnings, a
+failed setup or a waiting request.
+
+## Skipped runs kept
+
+Labs, under "Workflows" while that is on: how many skipped runs a workflow keeps
+(`workflowSkippedRunsKept`, the server's, 500 by default, at most 10,000). The web app's "Mixed"
+is for several environments chosen at once, which this app's settings do not do.

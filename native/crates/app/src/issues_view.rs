@@ -218,6 +218,8 @@ fn list(look: &Look, key: &str, label: &str, rows: Vec<El>) -> El {
         .fill(look.raised)
         .border(1.0, look.edge)
         .box_shadow(look.raised_shadow)
+        // A press on a row leaves the caret in the search field.
+        .preserve_focus_on_press(true)
         .on_key(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
             if event.key != Key::Escape {
                 return false;
@@ -657,6 +659,7 @@ pub(crate) fn choice(
         .key(key)
         .role("menuitemcheckbox")
         .focusable(true)
+        .preserve_focus_on_press(true)
         .label(words)
         .checked(on)
         .min_h(28.0)
@@ -995,7 +998,7 @@ fn listed(look: &Look, main: &Main, now: i64) -> Vec<El> {
     for (index, group) in groups.iter().enumerate() {
         rows.push(group_head(look, group, index > 0));
         let note = |key: String, words: String, color: Color| {
-            row()
+            col()
                 .key(key)
                 .pl(36.0)
                 .pr(12.0)
@@ -1548,7 +1551,7 @@ fn alerts(look: &Look, opened: &Opened) -> Vec<El> {
         .chain(opened.problem.clone())
         .enumerate()
         .map(|(index, words)| {
-            row()
+            col()
                 .key(format!("issue-alert:{index}"))
                 .role("alert")
                 .px(10.0)

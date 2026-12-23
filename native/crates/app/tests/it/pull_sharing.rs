@@ -146,7 +146,15 @@ fn a_pull_request_is_read_on_the_trusted_machine_until_it_is_turned_off() {
         "projectTitle": "Lighthouse", "workspaceRoot": "/w/lighthouse"});
     let routed = answer(&mut runtime, DESK, "pullRequests.routing", account.clone());
     assert!(routed.iter().any(|one| one["number"] == 44), "{routed:?}");
-    answer(&mut runtime, TOWER, "pullRequests.routingIdentity", account);
+    let mut identity = account;
+    let fields = identity.as_object_mut().expect("an account");
+    fields.retain(|name, _| !matches!(name.as_str(), "projectTitle" | "workspaceRoot"));
+    answer(
+        &mut runtime,
+        TOWER,
+        "pullRequests.routingIdentity",
+        identity,
+    );
     let read = answer(
         &mut runtime,
         TOWER,
@@ -232,7 +240,9 @@ fn drive(runtime: &mut Runtime<App>, told: &mut HashSet<(&'static str, u64)>) {
                     continue;
                 }
                 let reply: Reply = match method {
-                    "pullRequests.routing" | "pullRequests.routingIdentity" => Ok(account.clone()),
+                    "pullRequests.routing" => Ok(account.clone()),
+                    "pullRequests.routingIdentity" => Ok(json!({"host": "github.com",
+                        "accountId": "account", "provider": "github"})),
                     "pullRequests.invalidate" | "pullRequests.reportState" => Ok(Value::Null),
                     "pullRequests.detail" => Ok(talk_detail()),
                     "pullRequests.activity" => Ok(talk_activity()),

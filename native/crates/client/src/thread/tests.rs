@@ -239,6 +239,23 @@ fn waiting(fold: &ThreadFold) -> (bool, Reply, Option<Decision>) {
 }
 
 #[test]
+fn what_an_approval_asks_to_run_is_kept_whole() {
+    for bytes in [30_000, 200_000] {
+        let command = format!("{}\nrm -rf build", "x".repeat(bytes));
+        let mut fold = ThreadFold::new("t1");
+        let asked = approval("asked", 1, "command", json!({"prompt": command}));
+        fold.apply(snapshot(&[asked], "running", json!({})))
+            .expect("applied");
+        let view = fold.view();
+        let kept = view.items.iter().find_map(|item| match &item.kind {
+            Kind::Approval(approval) => Some(approval.prompt.clone()),
+            _ => None,
+        });
+        assert_eq!(kept, Some(command), "{bytes}");
+    }
+}
+
+#[test]
 fn an_approval_follows_its_request() {
     let mut fold = ThreadFold::new("t");
     let asked = approval("a", 1, "command", json!({}));

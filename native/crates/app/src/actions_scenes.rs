@@ -63,9 +63,12 @@ pub fn running(app: &mut App, dark: bool) {
     if let Some(row) = shell.threads.first_mut() {
         Arc::make_mut(row).actions = Arc::new(vec![
             json!({"id": "dev", "name": "Dev server", "command": "pnpm dev", "icon": "play",
-                   "previewUrl": "http://localhost:5173", "autoOpenPreview": true}),
-            json!({"id": "test", "name": "Test", "command": "cargo test", "icon": "test"}),
-            json!({"id": "lint", "name": "Lint", "command": "cargo clippy", "icon": "lint"}),
+                   "previewUrl": "http://localhost:5173", "autoOpenPreview": true,
+                   "runOnWorktreeCreate": false}),
+            json!({"id": "test", "name": "Test", "command": "cargo test", "icon": "test",
+                   "runOnWorktreeCreate": false}),
+            json!({"id": "lint", "name": "Lint", "command": "cargo clippy", "icon": "lint",
+                   "runOnWorktreeCreate": false}),
         ]);
     }
     main.set_config(&json!({

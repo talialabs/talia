@@ -94,6 +94,8 @@ pub fn code(look: &Look, main: &Main) -> Option<El> {
             .children(rows.into_iter().map(|one| language(look, one)));
         col()
             .key("language-list")
+            // A press on a row leaves the caret in the search field.
+            .preserve_focus_on_press(true)
             .gap(4.0)
             .child(search)
             .children(none)
@@ -116,6 +118,7 @@ fn language(look: &Look, one: Language) -> El {
         .key(row_key(&id))
         .role("menuitemradio")
         .focusable(true)
+        .preserve_focus_on_press(true)
         .label(one.name.as_str())
         .checked(one.current)
         .h(28.0)
@@ -244,7 +247,7 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let (pane, thread) = (main.pane(), main.thread_id().map(str::to_owned));
     tx.read_clipboard(move |app: &mut App, content, _| {
         let now = app.time();
-        let Some(main) = app.main_mut() else {
+        let Some(main) = app.main_with_mut(pane) else {
             return;
         };
         main.in_pane(pane, |main| {

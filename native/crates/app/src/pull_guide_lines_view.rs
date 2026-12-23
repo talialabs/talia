@@ -10,10 +10,10 @@ use rune_kit::{Button, ButtonVariant, ControlSize, TextArea};
 use talia_native_client::pull_guide::{self, Excerpt, File, Stop};
 
 use crate::app::pull_guide_lines::{At, DRAFT, Draft, Drawn, file_name, name};
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main, PaneId};
 use crate::diff_stat::grouped;
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
-use crate::{icons, pane_view};
+use crate::{broadcast_view, icons, pane_view};
 
 /// Room for the bar, both line numbers and the space beside the code.
 const GUTTER: f32 = 140.0;
@@ -29,17 +29,13 @@ fn act(app: &mut App, run: impl FnOnce(&mut Main)) {
     }
 }
 
-fn state<'a>(app: &'a App, at: &At) -> &'a DiffState {
-    let drawn = app.main().and_then(|main| main.guide_drawn(at));
+fn state<'a>(app: &'a App, pane: PaneId, at: &At) -> &'a DiffState {
+    let drawn = { app.main_with(pane) }.and_then(|main| main.guide_drawn(at));
     drawn.map_or(&app.no_diff, |drawn| &drawn.view)
 }
 
-fn state_mut<'a>(app: &'a mut App, at: &At) -> &'a mut DiffState {
-    let drawn = match &mut app.screen {
-        Screen::Main(main) => main.guide_drawn_mut(at),
-        Screen::Pairing(_) => None,
-    };
-    drawn.map_or(&mut app.no_diff, |drawn| &mut drawn.view)
+fn state_mut<'a>(app: &'a mut App, pane: PaneId, at: &At) -> &'a mut DiffState {
+    app.diff_of(pane, |main| Some(&mut main.guide_drawn_mut(at)?.view))
 }
 
 /// The key of the field under an excerpt.
@@ -181,12 +177,16 @@ fn diffs(
             });
         });
     };
+    let hidden = of.clone();
     let view = DiffView::new(
-        move |app: &App| state(app, &get),
-        move |app: &mut App| state_mut(app, &get_mut),
+        move |app: &App| state(app, pane, &get),
+        move |app: &mut App| state_mut(app, pane, &get_mut),
     )
     .key(key.clone())
     .whole(true)
+    .text_highlights(move |app: &App, file, at| {
+        broadcast_view::line(app, state(app, pane, &hidden).line_text(file, at))
+    })
     .comment_filter(move |_, _| free)
     .on_comment(move |app: &mut App, lines, tx: &mut Tx| begin(app, &plus, lines, tx))
     .on_select_event(move |app: &mut App, event, tx: &mut Tx| {
@@ -195,13 +195,17 @@ fn diffs(
         }
     })
     .annotation(move |app: &App, mark| {
-        pane_view::later(app, pane, |main| {
+        let card = pane_view::later(app, pane, |main| {
             annotation(app, main, dark, &marks, &notes, mark)
-        })
+        });
+        broadcast_view::shown(app, card)
     })
     // The head stands above, so that it stays while a long line is scrolled to.
     .header_height(0.0);
-    let list = apart(key, || view.build(app, &look.kit));
+    // What `apart` builds is a memo, which the walk over the frame does not look into.
+    let list = apart(key, || {
+        broadcast_view::shown(app, view.build(app, &look.kit))
+    });
     let columns = f32::from(u16::try_from(drawn.columns).unwrap_or(u16::MAX));
     let wide = GUTTER + columns * ADVANCE * look.code_font.size;
     col()
@@ -406,6 +410,7 @@ fn field(look: &Look, main: &Main, at: &At, draft: &Draft) -> El {
             .on_press(move |app: &mut App| act(app, |main| run(main, &of)))
             .build(&look.kit)
     };
+    let pane = main.pane();
     let (submit, escape, edit) = (at.clone(), at.clone(), at.clone());
     let area = TextArea::new(&draft.text)
         .label(label)
@@ -430,13 +435,7 @@ fn field(look: &Look, main: &Main, at: &At, draft: &Draft) -> El {
             }
             out
         })
-        .on_edit(move |app: &mut App| {
-            match &mut app.screen {
-                Screen::Main(main) => main.guide_draft_mut(&edit),
-                Screen::Pairing(_) => None,
-            }
-            .unwrap_or(&mut app.nowhere)
-        })
+        .on_edit(move |app: &mut App| app.field_of(pane, |main| main.guide_draft_mut(&edit)))
         .build(&look.kit)
         .key(field_key(at));
     let ask = if comments {

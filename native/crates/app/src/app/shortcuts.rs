@@ -402,8 +402,9 @@ const DONE: &[(&str, Reach, Run)] = &[
         Reach::Thread,
         surfaces::toggle_fill,
     ),
-    ("sidebar.toggle", Reach::Everywhere, |main, _| {
+    ("sidebar.toggle", Reach::Everywhere, |main, tx| {
         main.sidebar_hidden = !main.sidebar_hidden;
+        main.move_panels(tx);
         true
     }),
     ("layout.fill", Reach::List, tabs_view::fill),
@@ -487,7 +488,8 @@ const DONE: &[(&str, Reach, Run)] = &[
         commands::steer_queued(main)
     }),
     ("thread.stop", Reach::Thread, |main, _| commands::stop(main)),
-    ("threadPanel.toggle", Reach::Thread, |main, _| {
+    ("threadPanel.toggle", Reach::Thread, |main, tx| {
+        main.move_panels(tx);
         commands::toggle_details(main)
     }),
     ("usage.cost", Reach::List, |main, tx| {
@@ -787,7 +789,13 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     // With more than one server, or with groups, the list these go by is not the screen's rows as
     // they come.
     let Some(to) = to.filter(|_| by_list) else {
-        return main.run_command(&command, now, tx);
+        let ran = main.run_command(&command, now, tx);
+        // A send by a command of the field is looked at in the same press, as Return is.
+        if name.starts_with("composer.") {
+            app.spread_tick(tx);
+        }
+        app.window_asks(tx);
+        return ran;
     };
     if !main.reaches(name, Reach::List) {
         return false;

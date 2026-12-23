@@ -3,14 +3,16 @@
 //! the screen, measured in both themes (`native/looks` shows both).
 
 use rune::tok::{Family, TextStyle};
-use rune::{Color, Shadow, hex};
-use rune_kit::syntax::{Syntax, SyntaxTheme};
+use rune::{Color, El, Shadow, hex};
+use rune_kit::syntax::SyntaxTheme;
 use rune_kit::{Kit, Markdown, MarkdownStyle, PaletteSeed, TextAreaMetrics};
-use talia_native_client::appearance::Typography;
+use talia_native_client::appearance::{self, Style, Typography};
 use talia_native_client::preferences::Device;
 use talia_native_client::themes::{self, Colors, Mode, color as theme_color};
 
+use crate::app::theme_previews;
 use crate::forge_signs;
+use crate::surface_style::{self, Finishes, Ground};
 
 pub struct Look {
     /// What stands for the projects (`app/favicons.rs`).
@@ -54,6 +56,8 @@ pub struct Look {
     pub added: Color,
     pub removed: Color,
     pub markdown: MarkdownStyle,
+    /// The colours of code that is not Markdown (`code_colours.rs`).
+    pub(crate) code_theme: SyntaxTheme,
     /// The setting "Render math".
     pub math: bool,
     /// Links, and the chips of quotes in the message field.
@@ -72,6 +76,11 @@ pub struct Look {
     pub column: f32,
     /// [`Self::kit`] with the message field's font.
     pub field: Kit,
+    /// [`Self::kit`] as it is before the setting "Style", for the samples of the others.
+    plain: Kit,
+    /// What the styles are made from, and what the one that is worn comes to.
+    ground: Ground,
+    pub(crate) finishes: Option<Finishes>,
 }
 
 pub const BODY: TextStyle = TextStyle::new(14.0, 400.0);
@@ -87,21 +96,6 @@ pub const BADGE: TextStyle = TextStyle::new(8.0, 700.0);
 
 /// The space beside the conversation in a narrow window.
 pub const COLUMN_PAD: f32 = 24.0;
-
-/// The colours of the web app's code, which it gets from Pierre's themes, darkened in the light.
-const SYNTAX: [(Syntax, &str, &str); 11] = [
-    (Syntax::Keyword, "#b12251", "#ff678d"),
-    (Syntax::String, "#116a2d", "#5ecc71"),
-    (Syntax::Number, "#0b5267", "#68cdf2"),
-    (Syntax::Comment, "#5e5e5e", "#737373"),
-    (Syntax::Type, "#912ba7", "#d568ea"),
-    (Syntax::Function, "#693acf", "#9d6afb"),
-    (Syntax::Property, "#8f4e17", "#ffa359"),
-    (Syntax::Variable, "#8f4e17", "#ffa359"),
-    (Syntax::Parameter, "#4b4b4b", "#a3a3a3"),
-    (Syntax::Punctuation, "#4b4b4b", "#636363"),
-    (Syntax::Operator, "#006781", "#08c0ef"),
-];
 
 /// Gray, red, orange, amber, yellow, lime, green, emerald, teal, cyan, sky, blue, indigo, violet,
 /// purple, fuchsia, pink, rose.
@@ -303,20 +297,14 @@ impl Look {
     /// The colours of code, for what is not Markdown.
     #[must_use]
     pub fn syntax_theme(&self) -> SyntaxTheme {
-        let dark = self.kit.dark;
-        SYNTAX.iter().fold(
-            SyntaxTheme::from_kit(&self.kit),
-            |theme, (kind, light, night)| {
-                theme.with(*kind, color(if dark { night } else { light }))
-            },
-        )
+        self.code_theme
     }
 
     /// The look of the window and the sidebar under "Black chrome": the app's own dark one,
     /// whatever theme is chosen (`:root.black-chrome [data-chrome-scope]` of the web app's sheet).
     #[must_use]
     pub fn chrome(device: &Device) -> Self {
-        let [_, dark] = Self::wearing(device, [(true, None), (true, None)]);
+        let [_, dark] = Self::wearing(device, [(true, None, None), (true, None, None)]);
         dark
     }
 
@@ -325,30 +313,42 @@ impl Look {
     pub fn both(device: &Device) -> [Self; 2] {
         let worn = Mode::BOTH.map(|mode| {
             let theme = themes::chosen(device, mode)?;
-            theme.colors(mode).cloned()
+            Some((theme.colors(mode)?.clone(), theme.syntax.clone()))
+        });
+        let [light, night] = worn.each_ref().map(|worn| {
+            let colors = worn.as_ref().map(|worn| &worn.0);
+            (colors, worn.as_ref().and_then(|worn| worn.1.as_ref()))
         });
         Self::wearing(
             device,
-            [(false, worn[0].as_ref()), (true, worn[1].as_ref())],
+            [(false, light.0, light.1), (true, night.0, night.1)],
         )
     }
 
     /// The looks while a theme is edited: its colours for the light and the dark screen, or those
     /// of `only` for both.
     #[must_use]
-    pub fn preview(device: &Device, colors: &[Colors; 2], only: Option<Mode>) -> [Self; 2] {
+    pub fn preview(
+        device: &Device,
+        colors: &[Colors; 2],
+        only: Option<Mode>,
+        syntax: Option<&serde_json::Value>,
+    ) -> [Self; 2] {
         let of = |mode: Mode| {
             let mode = only.unwrap_or(mode);
             let dark = mode == Mode::Dark;
-            (dark, Some(&colors[usize::from(dark)]))
+            (dark, Some(&colors[usize::from(dark)]), syntax)
         };
         Self::wearing(device, Mode::BOTH.map(of))
     }
 
-    fn wearing(device: &Device, both: [(bool, Option<&Colors>); 2]) -> [Self; 2] {
+    fn wearing(
+        device: &Device,
+        both: [(bool, Option<&Colors>, Option<&serde_json::Value>); 2],
+    ) -> [Self; 2] {
         let typography = Typography::of(device);
         use_families(&typography);
-        both.map(|(dark, colors)| {
+        both.map(|(dark, colors, syntax)| {
             let mut look = Self::styled(dark, &typography, colors);
             // Tailwind's blue and orange, as the web app's "Blue & orange" of the diff colours.
             if device.value("diffColorScheme") == "blue-orange" {
@@ -359,8 +359,68 @@ impl Look {
                 look.kit.roles.removed = Some(look.removed);
             }
             look.math = device.value("mathRenderingEnabled") == true;
+            crate::code_colours::wear(&mut look, syntax);
+            let mode = if dark { Mode::Dark } else { Mode::Light };
+            look.ground.classic = colors.is_some()
+                && themes::chosen(device, mode)
+                    .is_some_and(|theme| theme.id == theme_previews::CLASSIC);
+            look.wear(appearance::style(device));
             look
         })
+    }
+
+    /// Puts the setting "Style" on the buttons, the surfaces, menus and dialogs.
+    fn wear(&mut self, style: Style) {
+        let Some(finishes) = surface_style::finishes(style, self.ground) else {
+            return;
+        };
+        surface_style::dress(&mut self.kit, &finishes);
+        self.raised = finishes.card.middle();
+        self.strip = finishes.tray;
+        self.bubble = finishes.bubble.middle();
+        self.raised_shadow = finishes.popover.edge();
+        self.finishes = Some(finishes);
+    }
+
+    /// The ready-made components as `style` has them, whichever is worn.
+    pub(crate) fn sample(&self, style: Style) -> Kit {
+        let mut kit = self.plain.clone();
+        if let Some(finishes) = surface_style::finishes(style, self.ground) {
+            surface_style::dress(&mut kit, &finishes);
+        }
+        kit
+    }
+
+    /// A card of the settings: `element` on the raised ground.
+    pub(crate) fn card_face(&self, element: El) -> El {
+        match &self.finishes {
+            Some(finishes) => finishes.settings.cover(element),
+            None => element.fill(self.raised),
+        }
+    }
+
+    /// The sidebar's open row.
+    pub(crate) fn open_face(&self, row: El) -> El {
+        match &self.finishes {
+            Some(finishes) => finishes.open.cover(row),
+            None => row.fill(self.card).box_shadow(self.raised_shadow),
+        }
+    }
+
+    /// What a person said.
+    pub(crate) fn bubble_face(&self, element: El) -> El {
+        match &self.finishes {
+            Some(finishes) => finishes.bubble.cover(element),
+            None => element.fill(self.bubble),
+        }
+    }
+
+    /// Where a message is written.
+    pub(crate) fn composer_face(&self, element: El) -> El {
+        match &self.finishes {
+            Some(finishes) => finishes.composer.cover(element),
+            None => element.fill(self.raised).box_shadow(self.raised_shadow),
+        }
     }
 
     /// What every Markdown of the app gets for its `words`: a source-control host's mark before a
@@ -368,6 +428,7 @@ impl Look {
     /// typesets on its own otherwise).
     #[must_use]
     pub fn typeset(&self, mut markdown: Markdown, words: &str) -> Markdown {
+        markdown = crate::broadcast_view::written(markdown);
         if words.contains("://") {
             let (dark, link) = (self.kit.dark, self.link);
             let icons = self.icons.clone();
@@ -489,9 +550,21 @@ impl Look {
             .table_column_rules(Some(of("border", "#eaeaea", "#212121")))
             .table_cell_padding(12.0, 6.5)
             .table_margin(PARAGRAPH, PARAGRAPH);
-        let markdown = SYNTAX.iter().fold(markdown, |style, (kind, light, night)| {
-            style.syntax(*kind, c(light, night))
-        });
+        let themed = theme.is_some();
+        let ground = Ground {
+            dark,
+            background: panel,
+            primary: kit.c.bg_contrast,
+            words: text,
+            // The web app's `--ring`, the same in the light and the dark.
+            ring: if themed {
+                kit.c.border_focus
+            } else {
+                color("#8aa4ff")
+            },
+            themed,
+            classic: false,
+        };
         let mut field = kit.clone();
         let mut written = lined(typography.prompt, 13.0, 13.0 * 1.35);
         written.family = named(&typography.prompt_family, Family::Sans);
@@ -502,10 +575,14 @@ impl Look {
         Self {
             icons: crate::app::favicons::Icons::default(),
             scale: typography.scale,
+            code_theme: SyntaxTheme::from_kit(&kit),
             code_font,
             terminal_font,
             column: typography.width.points().unwrap_or(100_000.0),
             field,
+            plain: kit.clone(),
+            ground,
+            finishes: None,
             kit,
             terminal_back: of("terminalBackground", "#f5f5f5", "#151515"),
             terminal_text: match theme {

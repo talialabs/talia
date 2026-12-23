@@ -4,6 +4,7 @@ pub mod agent;
 pub mod agent_model;
 mod limit;
 pub mod panel;
+pub mod task_line;
 
 use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
@@ -71,6 +72,8 @@ pub struct ThreadView {
     pub stop: Option<RunStop>,
     /// The steps of the agent's latest task list, where it wrote one.
     pub tasks: Option<Arc<[tasks::Step]>>,
+    /// The line of the task list over the message field, when it has one.
+    pub task_line: Option<task_line::TaskLine>,
     /// What deciding whether to offer a compaction looks at.
     pub resume: resume::Facts,
     /// When each item was made and ended, for how long its turn took.
@@ -104,6 +107,9 @@ pub struct RunTimes {
     /// A stop was asked for in the run, or landed in it (`interruptedRunIds`), whatever became of
     /// the run: that of a stopped subagent stands in a turn that goes on to its end.
     pub stop_asked: bool,
+    /// The thread stands at a usage limit with this run (`usageLimitRunId`): the rows that said so
+    /// are left out, so the run has to say it.
+    pub limited: bool,
     /// Its workspace could not be prepared, or was stopped while it was, and that can be tried
     /// again.
     pub retry_preparation: bool,
@@ -118,6 +124,15 @@ pub enum RunStatus {
     Interrupted,
     Failed,
     RolledBack,
+}
+
+/// How a message reached a turn that was already running.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Steer {
+    /// Sent into it.
+    Sent,
+    /// Queued first, then sent into it.
+    Promoted,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -145,6 +160,8 @@ pub enum Kind {
     /// The app of an MCP server that a call shows, after the call's own row.
     App(Box<crate::mcp_frame::Shown>),
     User {
+        /// Set on a message sent into a running turn.
+        steer: Option<Steer>,
         text: String,
         /// Its pictures and files, as the server stores them.
         attachments: Vec<Value>,
@@ -369,6 +386,11 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
         "user_message" => {
             let (author, shown) = events::author(item);
             Some(Kind::User {
+                steer: match item.input_intent.as_deref() {
+                    Some("steer") => Some(Steer::Sent),
+                    Some("promoted_queued_to_steer") => Some(Steer::Promoted),
+                    _ => None,
+                },
                 text: shown.unwrap_or_else(|| text(&mut item.text)),
                 attachments: item.attachments.take().unwrap_or_default(),
                 context: item.context.take(),
@@ -590,7 +612,8 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
         "approval_request" => Some(Kind::Approval(Approval {
             request: text(&mut item.request_id),
             what: text(&mut item.request_kind),
-            prompt: cut(text(&mut item.prompt)),
+            // Whole: it is what a person approves.
+            prompt: text(&mut item.prompt),
             reason: text(&mut item.reason),
             app: text(&mut item.app_name),
             options: item.options.take(),
@@ -641,6 +664,10 @@ struct Entry {
     app: Option<Arc<Item>>,
     /// Of an item that can go on after its turn.
     piece: Option<Arc<Piece>>,
+    /// Of a task list.
+    list: Option<Arc<task_line::List>>,
+    /// It says that a usage limit stopped its turn.
+    limit: bool,
 }
 
 /// An item that says the preparation of a run's workspace stopped, and how.
@@ -767,6 +794,8 @@ impl Entry {
         let app = shown_app(&item);
         let stamp = (Arc::from(item.id.as_str()), Stamp::of(&item));
         let refusal = limit::Refusal::of(&item);
+        let list = task_list(&item);
+        let limit = item.kind == "error" && item.failure["class"] == "usage_limit";
         let kind = kind(&mut item, local);
         let message = item.message_id.take();
         let interrupt = item.kind == "run_interrupt_request";
@@ -826,8 +855,31 @@ impl Entry {
             }),
             wire,
             piece,
+            list,
+            limit,
         }
     }
+}
+
+/// The steps of a `todo_list` item as the line over the message field reads them.
+fn task_list(item: &TurnItem) -> Option<Arc<task_line::List>> {
+    if item.kind != "todo_list" {
+        return None;
+    }
+    let steps = item.steps.iter().flatten().map(|step| tasks::Step {
+        id: step.id.clone(),
+        text: step.text.clone(),
+        status: match step.status.as_str() {
+            "running" => tasks::Progress::Running,
+            "completed" => tasks::Progress::Completed,
+            _ => tasks::Progress::Pending,
+        },
+        duration_ms: step.duration_ms,
+    });
+    Some(Arc::new(task_line::List {
+        plan: item.plan_id.clone().unwrap_or_else(|| item.id.clone()),
+        steps: steps.collect(),
+    }))
 }
 
 /// What an open row can ask the server for.
@@ -1600,7 +1652,7 @@ impl ThreadFold {
             })
             .filter_map(|entry| entry.wire.run.as_deref())
             .collect();
-        let repeats = limit::repeats(
+        let (limited, repeats) = limit::repeats(
             &self.runs,
             &self.entries,
             &self.sessions,
@@ -1618,6 +1670,7 @@ impl ThreadFold {
             runs: { self.runs.iter() }
                 .map(|run| RunTimes {
                     stop_asked: stops.contains(run.id.as_str()),
+                    limited: limited.as_deref() == Some(run.id.as_str()),
                     retry_preparation: self.retries_preparation(run),
                     ..run_times(run)
                 })
@@ -1639,13 +1692,9 @@ impl ThreadFold {
             origins: Arc::new(self.origins()),
             stop: self.run_stop(),
             tasks: self.tasks(),
+            task_line: self.task_line(),
             resume: self.resume(),
-            stamps: Arc::new(
-                self.entries
-                    .iter()
-                    .map(|entry| entry.stamp.clone())
-                    .collect(),
-            ),
+            stamps: Arc::new(self.stamps()),
         }
     }
 
@@ -1705,6 +1754,28 @@ impl ThreadFold {
             status: &run.status,
         });
         tasks::latest(&self.plans, &runs.collect::<Vec<_>>()).map(Into::into)
+    }
+
+    fn task_line(&self) -> Option<task_line::TaskLine> {
+        let of_run = |entry: &&Entry, run: &str| entry.wire.run.as_deref() == Some(run);
+        task_line::of(
+            &self.runs,
+            |run| {
+                let error = self.entries.iter().rfind(|entry| {
+                    entry.wire.kind == "error"
+                        && entry.wire.status == "failed"
+                        && of_run(entry, &run.id)
+                        && entry.wire.node == run.root_node_id
+                });
+                error.is_some_and(|entry| entry.limit)
+            },
+            |run| {
+                let mut entries = self.entries.iter().rev();
+                entries
+                    .find(|entry| entry.list.is_some() && of_run(entry, run))
+                    .and_then(|entry| entry.list.as_deref())
+            },
+        )
     }
 
     /// `workspacePreparationRetryRunIds`: the run prepares a workspace, stopped before the agent
@@ -1784,6 +1855,38 @@ impl ThreadFold {
             return Arc::new(item);
         }
         Arc::clone(item)
+    }
+
+    /// Each item's times, and the superseded attempt it was made in: that of its node, or of the
+    /// provider's turn it came in.
+    fn stamps(&self) -> crate::timeline::Stamps {
+        let superseded: Vec<_> = (self.attempts.iter())
+            .filter(|attempt| attempt.status == "superseded")
+            .map(|attempt| {
+                let of = crate::timeline::Superseded {
+                    id: attempt.id.clone(),
+                    ended: attempt
+                        .completed_at
+                        .as_deref()
+                        .and_then(crate::time::millis),
+                };
+                (attempt, Arc::new(of))
+            })
+            .collect();
+        (self.entries.iter())
+            .map(|entry| {
+                let (id, mut stamp) = entry.stamp.clone();
+                let wire = &entry.wire;
+                stamp.attempt = { superseded.iter() }
+                    .find(|(attempt, _)| {
+                        wire.run.as_ref() == Some(&attempt.run_id)
+                            && (wire.node.as_ref() == Some(&attempt.root_node_id)
+                                || wire.turn.is_some() && wire.turn == attempt.provider_turn_id)
+                    })
+                    .map(|(_, of)| Arc::clone(of));
+                (id, stamp)
+            })
+            .collect()
     }
 
     fn run_stop(&self) -> Option<RunStop> {
@@ -1965,6 +2068,7 @@ fn run_times(run: &Run) -> RunTimes {
         started: optional(run.started_at.as_ref()).or(optional(run.requested_at.as_ref())),
         completed: optional(run.completed_at.as_ref()),
         stop_asked: false,
+        limited: false,
         retry_preparation: false,
     }
 }

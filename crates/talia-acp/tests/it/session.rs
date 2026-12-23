@@ -828,6 +828,78 @@ async fn whole_messages_of_version_2_are_shown_as_upstream_shows_them() {
     }
 }
 
+/// A `plan` of version 1 has no name, so each turn's is a list of its own, as
+/// upstream's `emitPlan` has it (`context.plans`, `adapter.ts:9040`).
+#[tokio::test]
+async fn each_turn_shows_its_own_to_do_list() {
+    let agent = Agent::new(usual());
+    let input = open_input("full-access", None);
+    let mut session = Session::open(&agent, Plain::default(), input)
+        .await
+        .unwrap();
+    let mut lists = Vec::new();
+    for step in ["First", "Second"] {
+        let turn = session.next_turn("go");
+        let run = turn.run_id.clone();
+        let prompt = session.start(turn).await;
+        let entry = json!({"content": step, "priority": "medium", "status": "in_progress"});
+        agent.update(
+            0,
+            "native-1",
+            json!({"sessionUpdate": "plan", "entries": [entry]}),
+        );
+        agent.reply(&prompt, json!({"stopReason": "end_turn"}));
+        let over = |event: &AdapterEvent| matches!(event, AdapterEvent::TurnTerminal { .. });
+        for event in session.until(over).await {
+            let AdapterEvent::TurnItemUpdated { item, .. } = event else {
+                continue;
+            };
+            let item = serde_json::to_value(item).unwrap();
+            if item["type"] == "todo_list" {
+                lists.push((item["id"].clone(), item["runId"].clone(), json!(run)));
+            }
+        }
+    }
+    let of_its_turn = lists.iter().all(|(_, shown, run)| shown == run);
+    assert!(
+        of_its_turn && lists.first().map(|it| &it.0) != lists.last().map(|it| &it.0),
+        "(row, the run it is shown in, the run it was sent in): {lists:#?}"
+    );
+}
+
+/// A list with a `planId` is the session's: a later turn goes on writing the
+/// row of the turn that began it, also where the name is the one talia gives
+/// the list that has none.
+#[tokio::test]
+async fn a_named_to_do_list_stays_its_sessions() {
+    let agent = Agent::new(usual());
+    let input = open_input("full-access", None);
+    let mut session = Session::open(&agent, Plain::default(), input)
+        .await
+        .unwrap();
+    let mut rows = Vec::new();
+    for step in ["First", "Second"] {
+        let prompt = session.next_turn("go");
+        let prompt = session.start(prompt).await;
+        let entry = json!({"content": step, "priority": "medium", "status": "in_progress"});
+        let plan = json!({"type": "items", "planId": "legacy", "entries": [entry]});
+        let update = json!({"sessionUpdate": "plan_update", "plan": plan});
+        agent.update(0, "native-1", update);
+        agent.reply(&prompt, json!({"stopReason": "end_turn"}));
+        let over = |event: &AdapterEvent| matches!(event, AdapterEvent::TurnTerminal { .. });
+        for event in session.until(over).await {
+            if let AdapterEvent::TurnItemUpdated { item, .. } = event {
+                let item = serde_json::to_value(item).unwrap();
+                if item["type"] == "todo_list" {
+                    rows.push((item["id"].clone(), item["runId"].clone()));
+                }
+            }
+        }
+    }
+    assert!(rows.len() > 1, "{rows:?}");
+    assert!(rows.iter().all(|row| *row == rows[0]), "{rows:?}");
+}
+
 #[tokio::test]
 async fn a_permission_request_of_version_2_names_its_command() {
     let agent = second_version();
@@ -1127,6 +1199,35 @@ async fn a_request_the_agent_makes_again_is_shown_until_its_output_comes() {
 
 /// What a subagent says and calls in its own session is read in its thread, and
 /// not in the one that started it.
+/// Its call has returned, it speaks on, and the turn ends before the words
+/// that were held back are written.
+#[tokio::test]
+async fn the_last_words_of_a_subagent_that_is_over_are_written() {
+    let agent = Agent::new(usual());
+    let (mut session, prompt) = running(&agent, Plain::default(), "full-access").await;
+    let task = json!({"sessionUpdate": "tool_call", "toolCallId": "task-1", "title": "Task",
+        "status": "completed", "rawInput": {"subagentSession": "child-1"}});
+    agent.update(0, "native-1", task);
+    for text in ["The answer ", "is 42."] {
+        let content = json!({"type": "text", "text": text});
+        let said = json!({"sessionUpdate": "agent_message_chunk", "content": content});
+        agent.update(0, "child-1", said);
+    }
+    agent.reply(&prompt, json!({"stopReason": "end_turn"}));
+    let over = |event: &AdapterEvent| matches!(event, AdapterEvent::TurnTerminal { .. });
+    let mut events = session.until(over).await;
+    session.clock.advance(Duration::from_secs(10)).await;
+    events.extend(session.rest().await);
+    let said = events.iter().rev().find_map(|event| match event {
+        AdapterEvent::TurnItemUpdated { item, .. } => {
+            let item = serde_json::to_value(item).unwrap();
+            (item["type"] == "assistant_message").then(|| item["text"].clone())
+        }
+        _ => None,
+    });
+    assert_eq!(said, Some(json!("The answer is 42.")));
+}
+
 #[tokio::test]
 async fn a_subagent_is_heard_in_its_own_thread() {
     let agent = Agent::new(usual());
