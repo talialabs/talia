@@ -53,7 +53,7 @@ Here (`maintain.rs`):
 - 50 rows a write. Reading never rests: a read holds nobody up.
 - After writing it rests as long as the writes took.
 - When 4,000 frames of the write-ahead log wait to be copied back, it waits for
-  the checkpoint thread (a look every 20 ms, 5 s at most) and then copies what
+  the checkpoint thread (a look every 20 ms, 1 s at most) and then copies what
   was written meanwhile, on the writer's connection. Without this the log
   reaches the 20,000 frames at which a person's commit copies it. Where a
   reader holds the log, the pass goes on and waits again after as much more.

@@ -34,10 +34,12 @@ const SAYS: Duration = Duration::from_secs(5 * 60);
 /// (`CheckpointPolicy::frames`). Left to grow, the log reaches the size at which
 /// the writer copies it inside a commit, and whoever writes waits for that.
 const BACKLOG: i64 = 4_000;
-/// How often it looks whether that is done, and how often at most: a reader
-/// that holds the log cannot stop the job for good.
+/// How often it looks whether that is done, and how often at most. A reader
+/// that holds the log cannot stop the job. Nor is it worth waiting long: the
+/// checkpoint thread, held once, tries again only after `BACKLOG` new frames or
+/// `CheckpointPolicy::max_age`, and a job that waits writes none.
 const LOOK: Duration = Duration::from_millis(20);
-const LOOKS: u32 = 250;
+const LOOKS: u32 = 50;
 
 /// Leaves the database to others between the steps of a long job.
 pub(crate) struct Pace {
