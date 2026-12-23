@@ -65,8 +65,8 @@ fn sent(runtime: &Runtime<App>) -> Vec<(u64, Call)> {
                     "tools.",
                     "provider.mcpSignIn.",
                 ]
-                    .iter()
-                    .any(|start| call.method.starts_with(start))
+                .iter()
+                .any(|start| call.method.starts_with(start))
                     && !["mcpGateway.servers", "tools.agentMcpServers"].contains(&call.method) =>
             {
                 Some((*number, call.clone()))
@@ -549,7 +549,10 @@ fn what_could_not_be_started_is_listed_and_removed_from_its_row() {
     click(&mut runtime, &format!("{TILES}/actions/failed-remove"));
     let words = said(&runtime);
     assert!(words.contains("Remove plugin:maps:tiles?"), "{words}");
-    assert!(words.contains("The original config stays in place."), "{words}");
+    assert!(
+        words.contains("The original config stays in place."),
+        "{words}"
+    );
     click(&mut runtime, "mcp-remove-yes");
     let calls = sent(&runtime);
     let (_, call) = calls.last().expect("the change");
@@ -560,14 +563,20 @@ fn what_could_not_be_started_is_listed_and_removed_from_its_row() {
     );
     answer(&mut runtime, Err("Not now."));
     let words = said(&runtime);
-    assert!(words.contains("Couldn't remove plugin:maps:tiles"), "{words}");
+    assert!(
+        words.contains("Couldn't remove plugin:maps:tiles"),
+        "{words}"
+    );
     assert!(words.contains("Not now."), "{words}");
 
     // A project's own.
     click(&mut runtime, &format!("{BUOYS}/actions/failed-remove"));
     let words = said(&runtime);
     assert!(words.contains("/work/harbour-map"), "{words}");
-    assert!(words.contains("Agents stop getting it from talia."), "{words}");
+    assert!(
+        words.contains("Agents stop getting it from talia."),
+        "{words}"
+    );
     click(&mut runtime, "mcp-remove-yes");
     let calls = sent(&runtime);
     let (_, call) = calls.last().expect("the removal");
@@ -591,7 +600,10 @@ fn a_session_that_needs_a_sign_in_makes_it_and_its_thread_opens() {
     assert!(main_of(&runtime).mcp_sign_in().is_none());
     assert!(said(&runtime).contains("Signed in to tracker"));
 
-    click(&mut runtime, &format!("{TRACKER}/failed-said/failed-thread"));
+    click(
+        &mut runtime,
+        &format!("{TRACKER}/failed-said/failed-thread"),
+    );
     let main = main_of(&runtime);
     assert!(main.settings_page().is_none());
     assert_eq!(main.thread_id(), Some("t1"));

@@ -160,6 +160,12 @@ impl SourceControlModel for Texts {
     async fn ask(&self, question: ModelQuestion) -> Result<Value, String> {
         self.answer(question).await.map_err(|error| error.0)
     }
+
+    fn claude_writes(&self, project_id: Option<&str>) -> bool {
+        let project = project_id.unwrap_or_default();
+        let chosen = self.writer(project, "sourceControlWriterModelSelection");
+        chosen.is_ok_and(|(_, writer)| writer.is_claude())
+    }
 }
 
 #[async_trait]

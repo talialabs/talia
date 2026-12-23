@@ -27,11 +27,11 @@ fn press(runtime: &mut Runtime<App>, key: Key, mods: Mods) {
     settle(runtime);
 }
 
-fn letter(runtime: &mut Runtime<App>, letter: char) {
+pub(crate) fn letter(runtime: &mut Runtime<App>, letter: char) {
     press(runtime, Key::Command(letter), primary());
 }
 
-fn step(runtime: &mut Runtime<App>, back: bool) {
+pub(crate) fn step(runtime: &mut Runtime<App>, back: bool) {
     let mods = Mods {
         shift: true,
         ..primary()

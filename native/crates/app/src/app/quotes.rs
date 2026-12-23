@@ -26,6 +26,8 @@ pub struct State {
     /// Where "Cite" shows, for its shortcut: the comment opens there.
     pub at: std::cell::Cell<[f32; 2]>,
     pub editor: Option<Editor>,
+    /// The chip of a comment on lines whose card is open, and where it was pressed.
+    pub peek: Option<(String, [f32; 2])>,
 }
 
 /// The comment of one chip, while it is written.
@@ -198,7 +200,7 @@ impl Main {
             environment: self.quotes.environment.clone(),
             thread: thread.id.clone(),
             message: item.message.clone()?,
-            selector: quotes::selected(text, &parts)?,
+            selector: self.selector(text, &parts)?,
             comment: None,
         })
     }
@@ -247,8 +249,23 @@ impl Main {
         });
     }
 
+    /// Puts a link into the message field at the caret, as a chip that says `label`.
+    pub(super) fn insert_reference(&mut self, link: &str, label: &str) {
+        self.close_comment();
+        let (caret, _) = self.draft.range();
+        let words = self.draft_words();
+        let in_words = written_before(&self.draft, caret).len();
+        let (range, lead) = quotes::reference_insertion(&words, in_words);
+        self.draft.set_selection(caret, caret + range.len());
+        if !lead.is_empty() {
+            self.draft.insert(lead);
+        }
+        self.draft.insert_pill(link.to_owned(), &chip(label));
+        self.draft.insert(" ");
+    }
+
     /// Whether the field takes words now.
-    fn takes_quote(&self) -> bool {
+    pub(super) fn takes_quote(&self) -> bool {
         let asked = self.question().zip(self.ask());
         let Some((asked, ask)) = asked else {
             return true;
@@ -260,9 +277,10 @@ impl Main {
     /// A press on a quote's chip opens its comment. False for a chip of something else.
     pub fn open_comment(&mut self, link: &str, at: [f32; 2]) -> bool {
         let Some(found) = quotes::collect(link).into_iter().next() else {
-            return false;
+            return self.peek_line_comment(link, at);
         };
         self.close_comment();
+        self.quotes.peek = None;
         let said = found.quote.comment.clone().unwrap_or_default();
         let mut comment = TextEdit::new(said.as_str());
         comment.set_caret(said.len());
@@ -362,6 +380,7 @@ impl Main {
         self.close_comment();
         self.quotes.editor = None;
         self.quotes.cited = None;
+        self.quotes.peek = None;
     }
 
     /// "Save and send".
@@ -373,16 +392,20 @@ impl Main {
 
     /// Links that were pasted into the field become chips, as in the web app's editor.
     pub(crate) fn chips_for_links(&mut self) {
-        let marks = ["](t3-citation:", "](t3-context:"];
-        let raw = marks.iter().any(|mark| self.draft.text.contains(mark));
-        if !raw || quotes::chips(&self.draft.text).is_empty() {
-            return;
-        }
-        let (caret, _) = self.draft.range();
-        let after = self.draft.text.len() - caret;
-        let words = self.draft_words();
-        self.set_draft_words(&words);
-        let caret = self.draft.text.len().saturating_sub(after);
-        self.draft.set_caret(caret);
+        links_to_chips(&mut self.draft);
     }
+}
+
+/// The links in a field that are not chips yet become chips; the caret stays where it was.
+pub(crate) fn links_to_chips(edit: &mut TextEdit) {
+    let marks = ["](t3-citation:", "](t3-context:"];
+    let raw = marks.iter().any(|mark| edit.text.contains(mark));
+    if !raw || quotes::chips(&edit.text).is_empty() {
+        return;
+    }
+    let (caret, _) = edit.range();
+    let after = edit.text.len() - caret;
+    let words = written(edit);
+    put(edit, &words);
+    edit.set_caret(edit.text.len().saturating_sub(after));
 }

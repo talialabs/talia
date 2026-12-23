@@ -15,9 +15,9 @@ use talia_native_client::tools::{
 };
 use talia_native_client::{Call, NOT_REACHED, Refusal};
 
+use super::Main;
 use super::notices::Notice;
 use super::settings::Page;
-use super::Main;
 
 pub use attention::Own;
 
@@ -1013,9 +1013,7 @@ impl Main {
             Signer::Gateway(project) => {
                 tools::sign_in_complete(server, project.as_deref(), &callback)
             }
-            Signer::Session(session) => {
-                tools::session_sign_in_complete(session, server, &callback)
-            }
+            Signer::Session(session) => tools::session_sign_in_complete(session, server, &callback),
         };
         self.call(call, move |main, answer| {
             if main.tools.attempt != attempt {

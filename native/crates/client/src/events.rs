@@ -253,6 +253,8 @@ pub enum Opens {
     File(String),
     Thread(String),
     Page(String),
+    /// A picture of the message, by its attachment.
+    Picture(String),
     /// Its words, under the message.
     Details,
 }
@@ -288,7 +290,10 @@ pub fn chips(words: &str, context: &Value) -> (String, Vec<Chip>) {
                 .and_then(|record| record["pullRequest"]["url"].as_str())
                 .filter(|url| url.starts_with("https://") || url.starts_with("http://"))
                 .map_or(Opens::Nothing, |url| Opens::Page(url.to_owned())),
-            Some("terminal" | "element" | "preview-annotation") => Opens::Details,
+            Some("image") => {
+                text("attachmentId").map_or(Opens::Nothing, |id| Opens::Picture(id.to_owned()))
+            }
+            Some("terminal" | "element" | "preview-annotation" | "skill") => Opens::Details,
             Some(_) => Opens::Nothing,
         };
         chips.push(Chip {
@@ -313,6 +318,8 @@ pub struct Held {
     pub note: String,
     /// Text in a fixed width.
     pub code: String,
+    /// The skill this is, whose description and instructions the provider's list has.
+    pub skill: Option<String>,
 }
 
 /// Those of a message's contexts that open under it.
@@ -337,6 +344,7 @@ pub fn held(context: &Value) -> Vec<Held> {
                     title: format!("{} {lines}", text("terminalLabel")),
                     note: String::new(),
                     code: text("text"),
+                    skill: None,
                 })
             }
             "element" => Some(Held {
@@ -346,6 +354,7 @@ pub fn held(context: &Value) -> Vec<Held> {
                     selector => selector,
                 },
                 code: text("htmlPreview"),
+                skill: None,
             }),
             "preview-annotation" => {
                 let elements = record["elements"].as_array().into_iter().flatten();
@@ -354,6 +363,20 @@ pub fn held(context: &Value) -> Vec<Held> {
                     title: page(),
                     note: text("comment"),
                     code: selectors.collect::<Vec<_>>().join("\n"),
+                    skill: None,
+                })
+            }
+            "skill" => {
+                let name = text("name");
+                let title = match text("label") {
+                    label if label.is_empty() => name.clone(),
+                    label => label,
+                };
+                Some(Held {
+                    title,
+                    note: String::new(),
+                    code: String::new(),
+                    skill: Some(name),
                 })
             }
             _ => None,
@@ -482,5 +505,29 @@ mod tests {
         );
         assert_eq!(&shown[chips[1].range.clone()], "shell");
         assert_eq!(held(&context)[0].title, "shell lines 2-3");
+    }
+
+    #[test]
+    fn a_picture_opens_and_a_skill_tells_what_it_is_for() {
+        let context = json!({"records": [
+            {"kind": "image", "contextId": "a", "attachmentId": "p1", "name": "buoy.png"},
+            {"kind": "skill", "contextId": "b", "name": "tides", "label": "Tides"},
+            {"kind": "environment", "contextId": "c", "environmentId": "e", "label": "devbox"},
+        ]});
+        let words = "[buoy.png](t3-context://v1/image/a) [Tides](t3-context://v1/skill/b) \
+                     [devbox](t3-context://v1/environment/c)";
+        let (_, chips) = chips(words, &context);
+        let opens: Vec<&Opens> = chips.iter().map(|chip| &chip.opens).collect();
+        assert_eq!(
+            opens,
+            [
+                &Opens::Picture("p1".into()),
+                &Opens::Details,
+                &Opens::Nothing
+            ]
+        );
+        let held = held(&context);
+        assert_eq!(held.len(), 1);
+        assert_eq!(held[0].skill.as_deref(), Some("tides"));
     }
 }

@@ -12,7 +12,7 @@ use crate::{scene, settle};
 
 const PALETTE: &str = "palette";
 
-fn chord(runtime: &mut Runtime<App>) {
+pub(crate) fn chord(runtime: &mut Runtime<App>) {
     let mods = Mods {
         cmd: true,
         ctrl: !cfg!(target_os = "macos"),
@@ -72,8 +72,9 @@ fn first(runtime: &Runtime<App>) -> String {
 fn pick(runtime: &mut Runtime<App>, name: &str) {
     let at = rows(runtime).iter().position(|row| row.1 == name);
     let at = at.unwrap_or_else(|| panic!("no {name} in {:?}", rows(runtime)));
-    runtime.click(&format!("palette-{at}"));
-    settle(runtime);
+    // By the keys: a row may stand below what is shown.
+    runtime.update(|app, _| app.main_mut().expect("the main screen").palette_point(at));
+    press(runtime, Key::Enter);
 }
 
 fn commands(runtime: &Runtime<App>) -> Vec<Value> {
@@ -123,14 +124,25 @@ fn it_opens_with_the_actions_and_the_threads_last_used_but_the_open_one() {
         [
             "New thread in Lighthouse",
             "New thread in...",
+            "Link pull request to thread",
+            "Restart agent session",
             "Pin thread",
             "Settle thread",
+            "Snooze",
+            "Copy other",
             "Archive thread",
             "Delete",
+            "Go to file",
+            "Search project contents",
+            "Open beside…",
+            "Layout…",
             "Add project",
             "Change appearance",
+            "Open pull requests",
             "Open issues",
             "Open usage",
+            "Focus Next Workspace Area",
+            "Focus Previous Workspace Area",
             "Open settings",
             "Project settings",
         ]

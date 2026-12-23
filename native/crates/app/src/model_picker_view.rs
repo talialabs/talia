@@ -66,8 +66,8 @@ fn key_at(main: &Main) -> Option<String> {
 }
 
 fn close(app: &mut App, tx: &mut Tx) {
-    if app.main().is_some_and(|main| main.menu().is_none()) {
-        composer::focus(tx);
+    if let Some(main) = app.main().filter(|main| main.menu().is_none()) {
+        composer::focus(main, tx);
     }
 }
 
@@ -84,12 +84,12 @@ fn search_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
             }
         }
         Key::Enter => {
-            main.take_model_line();
+            main.take_model_line(event.mods.shift);
             close(app, tx);
         }
         Key::Escape => {
             main.close_menu();
-            composer::focus(tx);
+            composer::focus(main, tx);
         }
         _ => return false,
     }
@@ -256,9 +256,12 @@ fn model(
     favourite: bool,
     second: bool,
 ) -> El {
-    let on = main
-        .selection()
-        .is_some_and(|chosen| chosen.instance_id == entry.instance && chosen.model == model.slug);
+    let several = main.several_has(&entry.instance, &model.slug);
+    let on = several.unwrap_or_else(|| {
+        main.selection().is_some_and(|chosen| {
+            chosen.instance_id == entry.instance && chosen.model == model.slug
+        })
+    });
     let whose = model.backend.as_ref().unwrap_or(&entry.name);
     let mut label = model.name.clone();
     if second {
@@ -296,7 +299,11 @@ fn model(
     let (instance, slug) = (entry.instance.clone(), model.slug.clone());
     row()
         .key(row_key(main, &entry.instance, &model.slug))
-        .role("menuitemradio")
+        .role(if several.is_some() {
+            "menuitemcheckbox"
+        } else {
+            "menuitemradio"
+        })
         .focusable(true)
         .label(label)
         .checked(on)
@@ -311,8 +318,13 @@ fn model(
         .child(star(look, entry, model, favourite))
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
-                main.choose_model(&instance, &slug);
-                composer::focus(tx);
+                if tx.mods().shift && main.offers_several() {
+                    main.toggle_model(&instance, &slug);
+                    tx.focus(SEARCH, false);
+                } else {
+                    main.choose_model(&instance, &slug);
+                    composer::focus(main, tx);
+                }
             }
         })
 }

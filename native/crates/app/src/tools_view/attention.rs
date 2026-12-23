@@ -131,7 +131,14 @@ fn failure_row(look: &Look, main: &Main, failure: &Failure) -> El {
         .py(10.0)
         .gap(12.0)
         .items_center()
-        .child(col().grow(1.0).min_w(0.0).gap(2.0).child(title).child(status))
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(2.0)
+                .child(title)
+                .child(status),
+        )
         .child(actions)
 }
 
@@ -188,7 +195,10 @@ pub(super) fn projects(look: &Look, main: &Main) -> Vec<El> {
                 .gap(8.0)
                 .pb(14.0)
                 .child(heading(look, "This project's servers"))
-                .child(about(look, "Only agents working in this project get these."))
+                .child(about(
+                    look,
+                    "Only agents working in this project get these.",
+                ))
                 .child(
                     text(project.workspace_root.clone())
                         .font(TINY.mono())

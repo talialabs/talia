@@ -1,7 +1,6 @@
 //! One row of a thread. A row is built from its [`Row`] alone, so that `memo` can keep it: what else
 //! it depends on belongs into the version in `thread.rs`.
 
-use crate::app::notices::Notice;
 use std::rc::Rc;
 
 use std::collections::HashMap;
@@ -13,16 +12,19 @@ use talia_native_client::events::{self, Failure};
 use talia_native_client::store::Machine;
 use talia_native_client::thread::{Item, Kind, Older, Status, Tool};
 use talia_native_client::time::{Millis, clock, duration};
-use talia_native_client::timeline::Row;
+use talia_native_client::timeline::{Row, Warning};
 use talia_native_client::work::{self, Action as Did, Sign};
 
 use crate::app::code_blocks;
 use crate::app::conversation::Loaded;
+use crate::app::notices::Notice;
+use crate::app::viewer;
 use crate::app::{App, Aside, Main};
 use crate::look::{BODY, Look, PARAGRAPH, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::media;
 use crate::{
-    approval, ask, code_blocks_view, compaction, diff_stat, events_view, forks_view, icons, plan,
-    printed, subagent, tables,
+    approval, ask, code_blocks_view, compaction, diff_stat, events_view, forks_view, icons,
+    links_view, plan, printed, subagent, tables, warnings_view,
 };
 
 /// What a row needs besides itself.
@@ -37,10 +39,14 @@ pub struct Shown<'a> {
     pub tight: bool,
     /// Of sent messages, by attachment.
     pub pictures: &'a HashMap<String, Loaded>,
+    /// What answers name and show.
+    pub seen: &'a viewer::Seen,
     /// Which code blocks do not wrap.
     pub code: &'a code_blocks::State,
     /// The servers the app knows, by which a move names where it came from.
     pub machines: &'a [Machine],
+    /// What the links of answers are read against.
+    pub links: &'a Main,
 }
 
 pub fn view(row: &Row, shown: &Shown) -> El {
@@ -94,6 +100,7 @@ pub fn view(row: &Row, shown: &Shown) -> El {
             since,
             paused,
             compacting,
+            warnings,
         } => {
             // Whole seconds: a tenth would ask for ten frames a second.
             let took = |from: Millis, to: Millis| {
@@ -110,16 +117,21 @@ pub fn view(row: &Row, shown: &Shown) -> El {
                 (None, None) if *compacting => "Compacting\u{2026}".to_owned(),
                 (None, None) => "Working".to_owned(),
             };
-            working(look, words)
+            working(look, words, warnings, shown.open)
         }
     }
 }
 
-/// The line at the head of a running turn.
-fn working(look: &Look, words: String) -> El {
-    col().pt(13.0).pb(6.0).role("status").child(
+/// The line at the head of a running turn, with what the turn warns of at its end.
+fn working(look: &Look, words: String, warnings: &[Warning], open: bool) -> El {
+    let list = match open {
+        true => warnings_view::list(look, warnings),
+        false => Vec::new(),
+    };
+    let line = col().pt(13.0).pb(6.0).role("status").child(
         row()
             .h(32.0)
+            .gap(8.0)
             .items_center()
             .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
             .child(
@@ -127,8 +139,11 @@ fn working(look: &Look, words: String) -> El {
                     .font(SMALL_MEDIUM)
                     .color(look.muted)
                     .font_features([(*b"tnum", 1)]),
-            ),
-    )
+            )
+            .child(el().grow(1.0))
+            .children(warnings_view::chip(look, warnings, open)),
+    );
+    line.children(list)
 }
 
 fn earlier(look: &Look, older: Older) -> El {
@@ -181,9 +196,16 @@ fn chevron(look: &Look, open: bool) -> El {
     icon(way, 14.0).color(look.muted)
 }
 
+/// The pane's rows stay where they are, also while an answer streams.
+pub fn hold(app: &App, tx: &mut Tx) {
+    if let Some(main) = app.main() {
+        tx.release_stick_bottom(main.scroll_key());
+    }
+}
+
 /// The row stays where it is; what it shows comes under it.
 pub fn toggle(app: &mut App, tx: &mut Tx, key: &str) {
-    tx.release_stick_bottom(crate::thread::SCROLL);
+    hold(app, tx);
     if let Some(main) = app.main_mut() {
         main.toggle(key);
     }
@@ -194,9 +216,11 @@ fn item_row(item: &Item, shown: &Shown) -> El {
     match &item.kind {
         Kind::User { .. } => events_view::user(item, shown),
         // As deep as under an answer with its copy button, which it becomes when the turn ends.
-        Kind::Assistant { text, streaming } => col()
-            .pb(10.0)
-            .child(said(look, &item.id, text, *streaming, shown.code)),
+        Kind::Assistant { text, streaming } => {
+            col()
+                .pb(10.0)
+                .child(said(look, &item.id, text, *streaming, shown.links))
+        }
         Kind::Plan { text, streaming } => plan::card(item, text, *streaming, shown),
         Kind::Reasoning { text, .. } => {
             let words = work::line(item, shown.root);
@@ -233,9 +257,17 @@ fn item_row(item: &Item, shown: &Shown) -> El {
             worked(item, shown, &line, detail)
         }
         Kind::Todo(steps) => todo(item, shown, steps),
-        Kind::Stopped(text) => notice(look, &icons::STOPPED, "Run interrupted", text, look.muted),
-        Kind::Error(failed) => failure(item, failed, shown),
-        Kind::Notice { words, info, count } => warning(look, words, *info, *count),
+        Kind::Stopped(text) => {
+            let row = notice(look, &icons::STOPPED, "Run interrupted", text, look.muted);
+            events_view::retriable(look, row, shown.aside.events.retry.as_ref())
+        }
+        Kind::Error(failed) => {
+            let row = failure(item, failed, shown);
+            events_view::retriable(look, row, shown.aside.events.retry.as_ref())
+        }
+        Kind::Notice {
+            words, info, count, ..
+        } => warning(look, words, *info, *count),
         Kind::Created { .. } => events_view::created(look, item, false, shown.aside.events.opens),
         Kind::Unshown => unshown(look, item.status == Status::Running),
         Kind::Wake(wake) => events_view::woken(item, wake, shown),
@@ -332,7 +364,9 @@ pub fn action_button(
 }
 
 /// What the agent said, with a button under each table that copies it, as in the web app.
-pub fn said(look: &Look, id: &str, words: &str, streaming: bool, code: &code_blocks::State) -> El {
+pub fn said(look: &Look, id: &str, words: &str, streaming: bool, main: &Main) -> El {
+    let words = &*main.relabelled(words);
+    let code = &main.code_blocks;
     let parts = tables::parts(words);
     let count = parts.len();
     let parts = parts.into_iter().enumerate().map(|(index, part)| {
@@ -341,7 +375,29 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, code: &code_blo
         } else {
             format!("text:{id}:{index}")
         };
-        let text = markdown(look, key, part.words, streaming && index + 1 == count, code);
+        let text = links_view::wire(
+            look,
+            main,
+            part.words,
+            markdown(
+                look,
+                key.clone(),
+                part.words,
+                streaming && index + 1 == count,
+            ),
+        );
+        let text = media::inline(text, id, part.words, main.seen());
+        let text = code_blocks_view::frames(
+            text,
+            look,
+            &key,
+            part.words,
+            streaming && index + 1 == count,
+            code,
+        )
+        .build(&look.kit)
+        // It makes itself a group, and a selection would end with the message.
+        .selection_group(false);
         let copy = part.table.map(|table| {
             let key = format!("table:{id}:{index}");
             let button = code_blocks_view::table_button(look, &key, table, code);
@@ -355,11 +411,23 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, code: &code_blo
             .child(text)
             .children(copy)
     });
-    col()
+    let answer = col()
         .py(2.0)
         .role("article")
         .label("Answer")
-        .children(parts)
+        .children(parts);
+    // What it names is got when it is on screen, as a page's pictures are.
+    if streaming || !words.contains("![") {
+        return answer;
+    }
+    let item = id.to_owned();
+    let answer = answer.on_layout(move |app: &mut App, _| {
+        if let Some(main) = app.main_mut() {
+            main.want_answer_media(&item);
+        }
+    });
+    let played = media::played(look, id, words, main.seen());
+    answer.children(played)
 }
 
 /// The last answer of a turn: under it a row to copy it and the time it was said, there on the
@@ -394,7 +462,7 @@ fn answer(item: &Item, shown: &Shown) -> El {
     col()
         .hover_group()
         .pb(16.0)
-        .child(said(look, &item.id, words, false, shown.code))
+        .child(said(look, &item.id, words, false, shown.links))
         .child(meta)
 }
 
@@ -412,32 +480,12 @@ pub fn copy_button(ink: Color, hover: Color, key: &str, label: &str, copies: &st
         .child(icon(&icons::COPY, 12.0).color(ink))
 }
 
-fn markdown(
-    look: &Look,
-    key: String,
-    words: &str,
-    streaming: bool,
-    code: &code_blocks::State,
-) -> El {
-    let markdown = Markdown::new(words)
-        .key(key.clone())
+fn markdown(look: &Look, key: String, words: &str, streaming: bool) -> Markdown {
+    Markdown::new(words)
+        .key(key)
         .style(look.markdown.clone())
         .streaming(streaming)
         .selectable(true)
-        .on_link_tx(|app: &mut App, url: &str, tx: &mut Tx| {
-            // Pages open in the browser, files of the folder in the panel.
-            let page = url.starts_with("http://") || url.starts_with("https://");
-            let opened = page && tx.open_url(url).is_ok();
-            if let (false, Some(main)) = (opened, app.main_mut())
-                && (page || !main.open_link(url))
-            {
-                main.notify(Notice::error("Unable to open link").text(url.to_string()));
-            }
-        });
-    code_blocks_view::frames(markdown, look, &key, words, streaming, code)
-        .build(&look.kit)
-        // It makes itself a group, and a selection would end with the message.
-        .selection_group(false)
 }
 
 /// Whether the row is one step among the agent's work.
@@ -541,9 +589,18 @@ fn tool_row(item: &Item, tool: &Tool, shown: &Shown) -> El {
     };
     let detail = printed::opens(tool)
         .then(|| {
-            shown
-                .open
-                .then(|| printed::body(look, &item.id, tool, shown.aside))
+            shown.open.then(|| {
+                let body = printed::body(look, item, tool, shown.root, shown.aside);
+                let fetched = shown.aside.details.first().and_then(Option::as_deref);
+                let count = fetched.map_or(0, |detail| detail.pictures);
+                if tool.pictures.max(count) == 0 && tool.viewed.is_none() {
+                    return body;
+                }
+                let entries = viewer::tool_entries(item, tool, count);
+                col()
+                    .child(body)
+                    .child(media::of_tool(look, &item.id, entries, shown.seen))
+            })
         })
         .map(|body| body.unwrap_or_else(el));
     let mut row = worked(item, shown, &line, detail);

@@ -1,6 +1,9 @@
 //! The client against the real server with a scripted `claude`.
 
+mod dictation;
+mod first_run;
 mod glance;
+mod groups;
 mod merged;
 mod order;
 mod returns;

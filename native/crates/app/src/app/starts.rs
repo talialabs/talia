@@ -1,7 +1,9 @@
 //! Other ways to start a thread: without a project, from a pull request, in an earlier worktree:
 //! the state, and what changes it.
 
+pub(crate) mod create;
 pub(crate) mod pull;
+mod repositories;
 
 use std::collections::HashMap;
 
@@ -33,6 +35,12 @@ pub struct State {
     asking: bool,
     /// The pull requests a thread can start from.
     pub pulls: pull::Pulls,
+    /// A new project, or a repository looked up to clone it.
+    pub making: create::Making,
+    /// The repositories of the projects of several, by the project's id.
+    pub repositories: HashMap<String, talia_native_client::starts::repositories::Folders>,
+    /// The base branch typed for those of a folder that is none itself.
+    pub base: TextEdit,
 }
 
 pub struct List {
@@ -44,9 +52,9 @@ pub struct List {
 }
 
 struct Wanted {
-    draft: String,
-    /// The project the draft was in when it was asked for.
-    from: String,
+    /// The new thread to move there and the project it was in when that was asked for, or none
+    /// to open one there.
+    moved: Option<(String, String)>,
     project: String,
 }
 
@@ -84,7 +92,28 @@ impl Main {
         if self.starts.asking || self.draft_is_scratch() {
             return;
         }
-        let (draft, from) = (draft.row.id.clone(), draft.row.project_id.clone());
+        let moved = (draft.row.id.clone(), draft.row.project_id.clone());
+        self.ensure_scratch(Some(moved));
+    }
+
+    /// A new thread without a project (`chat.newWithoutProject`).
+    pub fn new_thread_without_project(&mut self) {
+        if self.scratch_root().is_none() {
+            // Nothing is known of a server that has not said what it is.
+            if !self.server_config().value().is_null() {
+                let notice = Notice::info("Can't start a thread without a project");
+                self.notify(
+                    notice.text("Off on this server: its data folder is inside a git repo"),
+                );
+            }
+            return;
+        }
+        if !self.starts.asking {
+            self.ensure_scratch(None);
+        }
+    }
+
+    fn ensure_scratch(&mut self, moved: Option<(String, String)>) {
         self.starts.asking = true;
         let call = Call::change("projects.ensureScratch", starts::ensure_scratch());
         self.call(call, move |main, answer| {
@@ -95,11 +124,7 @@ impl Main {
                         return;
                     };
                     let project = project.to_owned();
-                    main.starts.wanted = Some(Wanted {
-                        draft,
-                        from,
-                        project,
-                    });
+                    main.starts.wanted = Some(Wanted { moved, project });
                     main.open_scratch();
                 }
                 Err(refusal) => main.refused("Could not start without a project", &refusal),
@@ -119,13 +144,22 @@ impl Main {
         let Some(wanted) = self.starts.wanted.take() else {
             return;
         };
+        let Some((moved, from)) = wanted.moved else {
+            self.new_thread_in(&wanted.project);
+            return;
+        };
         // Not if another thread or project was chosen since.
-        let still = self.new_draft().is_some_and(|draft| {
-            draft.row.id == wanted.draft && draft.row.project_id == wanted.from
+        let Some(pane) = self.pane_of(&moved) else {
+            return;
+        };
+        self.in_pane(pane, |main| {
+            let still = main
+                .new_draft()
+                .is_some_and(|draft| draft.row.id == moved && draft.row.project_id == from);
+            if still {
+                main.choose_project(&wanted.project);
+            }
         });
-        if still {
-            self.choose_project(&wanted.project);
-        }
     }
 
     /// The worktree the new thread can take over (`previousWorktreeSeed`).
@@ -182,6 +216,12 @@ impl Main {
                 self.ask_open_pulls(project);
                 self.ask_folder(root);
                 self.search_refs();
+            }
+            Some(Menu::Repositories) => {
+                let id = draft.row.id.clone();
+                let base = self.repository_base(&project);
+                self.starts.base.replace_text(&base);
+                self.ask_repositories(&id);
             }
             Some(Menu::Mode) => {
                 if let Some(previous) = self.previous_worktree() {
@@ -404,6 +444,13 @@ impl Main {
 }
 
 impl Draft {
+    /// A new worktree can be chosen for it: its folder is a repository, or the project tracks
+    /// one in a folder.
+    #[must_use]
+    pub fn offers_worktree(&self) -> bool {
+        self.is_repo() || self.tracks
+    }
+
     /// The worktree of an earlier thread that this one takes.
     #[must_use]
     pub fn held(&self) -> Option<&str> {

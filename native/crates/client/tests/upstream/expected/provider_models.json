@@ -1,0 +1,9629 @@
+{
+ "lists": [
+  {
+   "name": "as reported",
+   "reported": [
+    {
+     "slug": "astra",
+     "name": "Astra",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "reasoningEffort",
+        "label": "reasoningEffort",
+        "type": "select",
+        "options": [
+         {
+          "id": "low",
+          "label": "low"
+         },
+         {
+          "id": "high",
+          "label": "high"
+         }
+        ]
+       },
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "fast",
+          "label": "Quick"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "sol",
+     "name": "Sol",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "thought_level",
+        "label": "thought_level",
+        "type": "select",
+        "options": [
+         {
+          "id": "on",
+          "label": "on"
+         }
+        ]
+       },
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "luna",
+     "name": "Luna",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "mini",
+     "name": "mini",
+     "isCustom": false,
+     "capabilities": null
+    },
+    {
+     "slug": "default",
+     "name": "Default",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "auto",
+     "name": "Auto",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "own-role",
+     "name": "Own role",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "depth",
+        "label": "depth",
+        "type": "select",
+        "options": [
+         {
+          "id": "a",
+          "label": "a"
+         }
+        ],
+        "role": "reasoning"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "tiered",
+     "name": "Tiered",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "x",
+          "label": "Fast"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "slow",
+     "name": "Slow",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "flex",
+          "label": "flex"
+         }
+        ]
+       },
+       {
+        "id": "thinking",
+        "label": "thinking",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "reported-own",
+     "name": "reported-own",
+     "isCustom": true,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "old",
+     "name": "Old",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     },
+     "isLegacy": true
+    }
+   ],
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "codex",
+      "displayName": "One"
+     }
+    }
+   },
+   "held": [],
+   "rows": [
+    {
+     "slug": "astra",
+     "name": "Astra",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "astra",
+      "Fast mode"
+     ],
+     "up": false,
+     "down": true
+    },
+    {
+     "slug": "sol",
+     "name": "Sol",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "sol",
+      "Fast mode"
+     ],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "luna",
+     "name": "Luna",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "luna",
+      "No reasoning"
+     ],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "mini",
+     "name": "mini",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "default",
+     "name": "Default",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "default"
+     ],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "auto",
+     "name": "Auto",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "auto"
+     ],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "own-role",
+     "name": "Own role",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "own-role"
+     ],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "tiered",
+     "name": "Tiered",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "tiered",
+      "Fast mode",
+      "No reasoning"
+     ],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "slow",
+     "name": "Slow",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "slow"
+     ],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "old",
+     "name": "Old",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "old",
+      "No reasoning"
+     ],
+     "up": true,
+     "down": false
+    }
+   ],
+   "canFilter": true,
+   "filters": [],
+   "bulk": {
+    "label": "Disable all",
+    "patch": {
+     "setModelsHidden": [
+      {
+       "provider": "one",
+       "model": "astra",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "sol",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "luna",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "mini",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "default",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "auto",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "own-role",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "tiered",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "slow",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "old",
+       "hidden": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "chosen",
+   "reported": [
+    {
+     "slug": "astra",
+     "name": "Astra",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "reasoningEffort",
+        "label": "reasoningEffort",
+        "type": "select",
+        "options": [
+         {
+          "id": "low",
+          "label": "low"
+         },
+         {
+          "id": "high",
+          "label": "high"
+         }
+        ]
+       },
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "fast",
+          "label": "Quick"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "sol",
+     "name": "Sol",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "thought_level",
+        "label": "thought_level",
+        "type": "select",
+        "options": [
+         {
+          "id": "on",
+          "label": "on"
+         }
+        ]
+       },
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "luna",
+     "name": "Luna",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "mini",
+     "name": "mini",
+     "isCustom": false,
+     "capabilities": null
+    },
+    {
+     "slug": "default",
+     "name": "Default",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "auto",
+     "name": "Auto",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "own-role",
+     "name": "Own role",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "depth",
+        "label": "depth",
+        "type": "select",
+        "options": [
+         {
+          "id": "a",
+          "label": "a"
+         }
+        ],
+        "role": "reasoning"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "tiered",
+     "name": "Tiered",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "x",
+          "label": "Fast"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "slow",
+     "name": "Slow",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "flex",
+          "label": "flex"
+         }
+        ]
+       },
+       {
+        "id": "thinking",
+        "label": "thinking",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "reported-own",
+     "name": "reported-own",
+     "isCustom": true,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "old",
+     "name": "Old",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     },
+     "isLegacy": true
+    }
+   ],
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "codex",
+      "displayName": "One",
+      "config": {
+       "binaryPath": "bin",
+       "customModels": [
+        "  typed-own  ",
+        {
+         "slug": "named-own",
+         "name": "  My model "
+        },
+        {
+         "slug": "optioned",
+         "capabilities": {
+          "optionDescriptors": [
+           {
+            "id": "effort",
+            "label": "effort",
+            "type": "select",
+            "options": [
+             {
+              "id": "low",
+              "label": "low"
+             }
+            ]
+           }
+          ]
+         }
+        },
+        {
+         "slug": "typed-own",
+         "name": "Second time"
+        },
+        "astra",
+        "reported-own",
+        "   ",
+        7,
+        {
+         "name": "no slug"
+        },
+        {
+         "slug": "plain",
+         "name": "plain",
+         "capabilities": {
+          "optionDescriptors": []
+         }
+        }
+       ]
+      }
+     }
+    },
+    "providerModelPreferences": {
+     "one": {
+      "hiddenModels": [
+       "luna",
+       "old",
+       "typed-own",
+       "gone-hidden"
+      ],
+      "modelOrder": [
+       "sol",
+       "named-own",
+       "luna",
+       "astra",
+       "sol"
+      ]
+     }
+    },
+    "favorites": [
+     {
+      "provider": "one",
+      "model": "tiered"
+     },
+     {
+      "provider": "one",
+      "model": "gone"
+     },
+     {
+      "provider": "one",
+      "model": "optioned"
+     },
+     {
+      "provider": "other",
+      "model": "astra"
+     }
+    ]
+   },
+   "held": [],
+   "rows": [
+    {
+     "slug": "tiered",
+     "name": "Tiered",
+     "custom": false,
+     "group": "favorite",
+     "hidden": false,
+     "details": [
+      "tiered",
+      "Fast mode",
+      "No reasoning"
+     ],
+     "up": false,
+     "down": true
+    },
+    {
+     "slug": "optioned",
+     "name": "optioned",
+     "custom": true,
+     "group": "favorite",
+     "hidden": false,
+     "details": [
+      "custom"
+     ],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "gone",
+     "name": "gone",
+     "custom": false,
+     "group": "favorite",
+     "hidden": false,
+     "details": [],
+     "up": true,
+     "down": false
+    },
+    {
+     "slug": "named-own",
+     "name": "My model",
+     "custom": true,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "named-own",
+      "custom"
+     ],
+     "up": false,
+     "down": true
+    },
+    {
+     "slug": "astra",
+     "name": "Astra",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "astra",
+      "Fast mode"
+     ],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "sol",
+     "name": "Sol",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "sol",
+      "Fast mode"
+     ],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "mini",
+     "name": "mini",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "default",
+     "name": "Default",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "default"
+     ],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "auto",
+     "name": "Auto",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "auto"
+     ],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "own-role",
+     "name": "Own role",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "own-role"
+     ],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "slow",
+     "name": "Slow",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "slow"
+     ],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "typed-own",
+     "name": "typed-own",
+     "custom": true,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "custom"
+     ],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "reported-own",
+     "name": "reported-own",
+     "custom": true,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "custom",
+      "Fast mode"
+     ],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "plain",
+     "name": "plain",
+     "custom": true,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "custom"
+     ],
+     "up": true,
+     "down": false
+    },
+    {
+     "slug": "luna",
+     "name": "Luna",
+     "custom": false,
+     "group": "hidden",
+     "hidden": true,
+     "details": [
+      "luna",
+      "No reasoning"
+     ],
+     "up": false,
+     "down": true
+    },
+    {
+     "slug": "old",
+     "name": "Old",
+     "custom": false,
+     "group": "hidden",
+     "hidden": true,
+     "details": [
+      "old",
+      "No reasoning"
+     ],
+     "up": true,
+     "down": false
+    }
+   ],
+   "canFilter": true,
+   "filters": [],
+   "bulk": {
+    "label": "Disable all",
+    "patch": {
+     "setModelsHidden": [
+      {
+       "provider": "one",
+       "model": "astra",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "sol",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "luna",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "mini",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "default",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "auto",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "own-role",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "tiered",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "slow",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "old",
+       "hidden": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "switched since opened",
+   "reported": [
+    {
+     "slug": "astra",
+     "name": "Astra",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "reasoningEffort",
+        "label": "reasoningEffort",
+        "type": "select",
+        "options": [
+         {
+          "id": "low",
+          "label": "low"
+         },
+         {
+          "id": "high",
+          "label": "high"
+         }
+        ]
+       },
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "fast",
+          "label": "Quick"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "sol",
+     "name": "Sol",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "thought_level",
+        "label": "thought_level",
+        "type": "select",
+        "options": [
+         {
+          "id": "on",
+          "label": "on"
+         }
+        ]
+       },
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "luna",
+     "name": "Luna",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "mini",
+     "name": "mini",
+     "isCustom": false,
+     "capabilities": null
+    },
+    {
+     "slug": "default",
+     "name": "Default",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "auto",
+     "name": "Auto",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "own-role",
+     "name": "Own role",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "depth",
+        "label": "depth",
+        "type": "select",
+        "options": [
+         {
+          "id": "a",
+          "label": "a"
+         }
+        ],
+        "role": "reasoning"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "tiered",
+     "name": "Tiered",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "x",
+          "label": "Fast"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "slow",
+     "name": "Slow",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "flex",
+          "label": "flex"
+         }
+        ]
+       },
+       {
+        "id": "thinking",
+        "label": "thinking",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "reported-own",
+     "name": "reported-own",
+     "isCustom": true,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "old",
+     "name": "Old",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     },
+     "isLegacy": true
+    }
+   ],
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "codex",
+      "displayName": "One",
+      "config": {
+       "binaryPath": "bin",
+       "customModels": [
+        "  typed-own  ",
+        {
+         "slug": "named-own",
+         "name": "  My model "
+        },
+        {
+         "slug": "optioned",
+         "capabilities": {
+          "optionDescriptors": [
+           {
+            "id": "effort",
+            "label": "effort",
+            "type": "select",
+            "options": [
+             {
+              "id": "low",
+              "label": "low"
+             }
+            ]
+           }
+          ]
+         }
+        },
+        {
+         "slug": "typed-own",
+         "name": "Second time"
+        },
+        "astra",
+        "reported-own",
+        "   ",
+        7,
+        {
+         "name": "no slug"
+        },
+        {
+         "slug": "plain",
+         "name": "plain",
+         "capabilities": {
+          "optionDescriptors": []
+         }
+        }
+       ]
+      }
+     }
+    },
+    "providerModelPreferences": {
+     "one": {
+      "hiddenModels": [
+       "luna",
+       "old",
+       "typed-own",
+       "gone-hidden"
+      ],
+      "modelOrder": [
+       "sol",
+       "named-own",
+       "luna",
+       "astra",
+       "sol"
+      ]
+     }
+    },
+    "favorites": [
+     {
+      "provider": "one",
+      "model": "tiered"
+     },
+     {
+      "provider": "one",
+      "model": "gone"
+     },
+     {
+      "provider": "one",
+      "model": "optioned"
+     },
+     {
+      "provider": "other",
+      "model": "astra"
+     }
+    ]
+   },
+   "held": [
+    [
+     "astra",
+     true
+    ],
+    [
+     "luna",
+     false
+    ],
+    [
+     "tiered",
+     true
+    ],
+    [
+     "typed-own",
+     true
+    ]
+   ],
+   "rows": [
+    {
+     "slug": "tiered",
+     "name": "Tiered",
+     "custom": false,
+     "group": "favorite",
+     "hidden": false,
+     "details": [
+      "tiered",
+      "Fast mode",
+      "No reasoning"
+     ],
+     "up": false,
+     "down": true
+    },
+    {
+     "slug": "optioned",
+     "name": "optioned",
+     "custom": true,
+     "group": "favorite",
+     "hidden": false,
+     "details": [
+      "custom"
+     ],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "gone",
+     "name": "gone",
+     "custom": false,
+     "group": "favorite",
+     "hidden": false,
+     "details": [],
+     "up": true,
+     "down": false
+    },
+    {
+     "slug": "named-own",
+     "name": "My model",
+     "custom": true,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "named-own",
+      "custom"
+     ],
+     "up": false,
+     "down": true
+    },
+    {
+     "slug": "luna",
+     "name": "Luna",
+     "custom": false,
+     "group": "visible",
+     "hidden": true,
+     "details": [
+      "luna",
+      "No reasoning"
+     ],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "sol",
+     "name": "Sol",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "sol",
+      "Fast mode"
+     ],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "mini",
+     "name": "mini",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "default",
+     "name": "Default",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "default"
+     ],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "auto",
+     "name": "Auto",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "auto"
+     ],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "own-role",
+     "name": "Own role",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "own-role"
+     ],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "slow",
+     "name": "Slow",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "slow"
+     ],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "typed-own",
+     "name": "typed-own",
+     "custom": true,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "custom"
+     ],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "reported-own",
+     "name": "reported-own",
+     "custom": true,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "custom",
+      "Fast mode"
+     ],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "plain",
+     "name": "plain",
+     "custom": true,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "custom"
+     ],
+     "up": true,
+     "down": false
+    },
+    {
+     "slug": "astra",
+     "name": "Astra",
+     "custom": false,
+     "group": "hidden",
+     "hidden": false,
+     "details": [
+      "astra",
+      "Fast mode"
+     ],
+     "up": false,
+     "down": true
+    },
+    {
+     "slug": "old",
+     "name": "Old",
+     "custom": false,
+     "group": "hidden",
+     "hidden": true,
+     "details": [
+      "old",
+      "No reasoning"
+     ],
+     "up": true,
+     "down": false
+    }
+   ],
+   "canFilter": true,
+   "filters": [],
+   "bulk": {
+    "label": "Disable all",
+    "patch": {
+     "setModelsHidden": [
+      {
+       "provider": "one",
+       "model": "astra",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "sol",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "luna",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "mini",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "default",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "auto",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "own-role",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "tiered",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "slow",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "old",
+       "hidden": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "nobody reasons",
+   "reported": [
+    {
+     "slug": "a",
+     "name": "a",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "b",
+     "name": "b",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    }
+   ],
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "codex",
+      "displayName": "One"
+     }
+    }
+   },
+   "held": [],
+   "rows": [
+    {
+     "slug": "a",
+     "name": "a",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [],
+     "up": false,
+     "down": true
+    },
+    {
+     "slug": "b",
+     "name": "b",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [],
+     "up": true,
+     "down": false
+    }
+   ],
+   "canFilter": false,
+   "filters": [],
+   "bulk": {
+    "label": "Disable all",
+    "patch": {
+     "setModelsHidden": [
+      {
+       "provider": "one",
+       "model": "a",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "b",
+       "hidden": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "eight",
+   "reported": [
+    {
+     "slug": "model-0",
+     "name": "Model 0",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "model-1",
+     "name": "Model 1",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "model-2",
+     "name": "Model 2",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "model-3",
+     "name": "Model 3",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "model-4",
+     "name": "Model 4",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "model-5",
+     "name": "Model 5",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "model-6",
+     "name": "Model 6",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "model-7",
+     "name": "Model 7",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    }
+   ],
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "codex",
+      "displayName": "One"
+     }
+    }
+   },
+   "filters": [
+    {
+     "typed": "model-1",
+     "left": [
+      "model-0",
+      "model-1",
+      "model-2",
+      "model-3",
+      "model-4",
+      "model-5",
+      "model-6",
+      "model-7"
+     ]
+    }
+   ],
+   "held": [],
+   "rows": [
+    {
+     "slug": "model-0",
+     "name": "Model 0",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "model-0"
+     ],
+     "up": false,
+     "down": true
+    },
+    {
+     "slug": "model-1",
+     "name": "Model 1",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "model-1"
+     ],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "model-2",
+     "name": "Model 2",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "model-2"
+     ],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "model-3",
+     "name": "Model 3",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "model-3"
+     ],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "model-4",
+     "name": "Model 4",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "model-4"
+     ],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "model-5",
+     "name": "Model 5",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "model-5"
+     ],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "model-6",
+     "name": "Model 6",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "model-6"
+     ],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "model-7",
+     "name": "Model 7",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "model-7"
+     ],
+     "up": true,
+     "down": false
+    }
+   ],
+   "canFilter": false,
+   "bulk": {
+    "label": "Disable all",
+    "patch": {
+     "setModelsHidden": [
+      {
+       "provider": "one",
+       "model": "model-0",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "model-1",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "model-2",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "model-3",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "model-4",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "model-5",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "model-6",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "model-7",
+       "hidden": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "more than eight",
+   "reported": [
+    {
+     "slug": "model-0",
+     "name": "Model 0",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "model-1",
+     "name": "Model 1",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "model-2",
+     "name": "Model 2",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "model-3",
+     "name": "Model 3",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "model-4",
+     "name": "Model 4",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "model-5",
+     "name": "Model 5",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "model-6",
+     "name": "Model 6",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "model-7",
+     "name": "Model 7",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "model-8",
+     "name": "Model 8",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "model-9",
+     "name": "Model 9",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "cafe",
+     "name": "Café ΟΔΟΣ",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "turk",
+     "name": "İstanbul",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    }
+   ],
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "codex",
+      "displayName": "One",
+      "config": {
+       "binaryPath": "bin",
+       "customModels": [
+        "extra"
+       ]
+      }
+     }
+    },
+    "favorites": [
+     {
+      "provider": "one",
+      "model": "gone"
+     },
+     {
+      "provider": "other",
+      "model": "astra"
+     }
+    ]
+   },
+   "filters": [
+    {
+     "typed": "",
+     "left": [
+      "gone",
+      "model-0",
+      "model-1",
+      "model-2",
+      "model-3",
+      "model-4",
+      "model-5",
+      "model-6",
+      "model-7",
+      "model-8",
+      "model-9",
+      "cafe",
+      "turk",
+      "extra"
+     ]
+    },
+    {
+     "typed": "  ",
+     "left": [
+      "gone",
+      "model-0",
+      "model-1",
+      "model-2",
+      "model-3",
+      "model-4",
+      "model-5",
+      "model-6",
+      "model-7",
+      "model-8",
+      "model-9",
+      "cafe",
+      "turk",
+      "extra"
+     ]
+    },
+    {
+     "typed": " MODEL 1 ",
+     "left": [
+      "model-1"
+     ]
+    },
+    {
+     "typed": "model-",
+     "left": [
+      "model-0",
+      "model-1",
+      "model-2",
+      "model-3",
+      "model-4",
+      "model-5",
+      "model-6",
+      "model-7",
+      "model-8",
+      "model-9"
+     ]
+    },
+    {
+     "typed": "Café",
+     "left": [
+      "cafe"
+     ]
+    },
+    {
+     "typed": "café",
+     "left": [
+      "cafe"
+     ]
+    },
+    {
+     "typed": "οδος",
+     "left": [
+      "cafe"
+     ]
+    },
+    {
+     "typed": "οδοσ",
+     "left": []
+    },
+    {
+     "typed": "İ",
+     "left": [
+      "turk"
+     ]
+    },
+    {
+     "typed": "i̇s",
+     "left": [
+      "turk"
+     ]
+    },
+    {
+     "typed": "gone",
+     "left": [
+      "gone"
+     ]
+    },
+    {
+     "typed": "nothing",
+     "left": []
+    }
+   ],
+   "held": [],
+   "rows": [
+    {
+     "slug": "gone",
+     "name": "gone",
+     "custom": false,
+     "group": "favorite",
+     "hidden": false,
+     "details": [],
+     "up": false,
+     "down": false
+    },
+    {
+     "slug": "model-0",
+     "name": "Model 0",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "model-0"
+     ],
+     "up": false,
+     "down": true
+    },
+    {
+     "slug": "model-1",
+     "name": "Model 1",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "model-1"
+     ],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "model-2",
+     "name": "Model 2",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "model-2"
+     ],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "model-3",
+     "name": "Model 3",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "model-3"
+     ],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "model-4",
+     "name": "Model 4",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "model-4"
+     ],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "model-5",
+     "name": "Model 5",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "model-5"
+     ],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "model-6",
+     "name": "Model 6",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "model-6"
+     ],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "model-7",
+     "name": "Model 7",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "model-7"
+     ],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "model-8",
+     "name": "Model 8",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "model-8"
+     ],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "model-9",
+     "name": "Model 9",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "model-9"
+     ],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "cafe",
+     "name": "Café ΟΔΟΣ",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "cafe"
+     ],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "turk",
+     "name": "İstanbul",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "turk"
+     ],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "extra",
+     "name": "extra",
+     "custom": true,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "custom"
+     ],
+     "up": true,
+     "down": false
+    }
+   ],
+   "canFilter": true,
+   "bulk": {
+    "label": "Disable all",
+    "patch": {
+     "setModelsHidden": [
+      {
+       "provider": "one",
+       "model": "model-0",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "model-1",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "model-2",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "model-3",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "model-4",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "model-5",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "model-6",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "model-7",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "model-8",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "model-9",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "cafe",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "turk",
+       "hidden": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "only a favourite",
+   "reported": [],
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "codex",
+      "displayName": "One"
+     }
+    },
+    "favorites": [
+     {
+      "provider": "one",
+      "model": "gone"
+     },
+     {
+      "provider": "other",
+      "model": "astra"
+     }
+    ]
+   },
+   "held": [],
+   "rows": [
+    {
+     "slug": "gone",
+     "name": "gone",
+     "custom": false,
+     "group": "favorite",
+     "hidden": false,
+     "details": [],
+     "up": false,
+     "down": false
+    }
+   ],
+   "canFilter": false,
+   "filters": [],
+   "bulk": null
+  },
+  {
+   "name": "nothing",
+   "reported": [],
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "codex",
+      "displayName": "One"
+     }
+    }
+   },
+   "held": [],
+   "rows": [],
+   "canFilter": false,
+   "filters": [],
+   "bulk": null
+  },
+  {
+   "name": "all hidden",
+   "reported": [
+    {
+     "slug": "model-0",
+     "name": "Model 0",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "model-1",
+     "name": "Model 1",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "model-2",
+     "name": "Model 2",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    }
+   ],
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "codex",
+      "displayName": "One",
+      "config": {
+       "binaryPath": "bin",
+       "customModels": [
+        "mine"
+       ]
+      }
+     }
+    },
+    "providerModelPreferences": {
+     "one": {
+      "hiddenModels": [
+       "model-0",
+       "model-1",
+       "model-2"
+      ],
+      "modelOrder": []
+     }
+    }
+   },
+   "held": [],
+   "rows": [
+    {
+     "slug": "mine",
+     "name": "mine",
+     "custom": true,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "custom"
+     ],
+     "up": false,
+     "down": false
+    },
+    {
+     "slug": "model-0",
+     "name": "Model 0",
+     "custom": false,
+     "group": "hidden",
+     "hidden": true,
+     "details": [
+      "model-0"
+     ],
+     "up": false,
+     "down": true
+    },
+    {
+     "slug": "model-1",
+     "name": "Model 1",
+     "custom": false,
+     "group": "hidden",
+     "hidden": true,
+     "details": [
+      "model-1"
+     ],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "model-2",
+     "name": "Model 2",
+     "custom": false,
+     "group": "hidden",
+     "hidden": true,
+     "details": [
+      "model-2"
+     ],
+     "up": true,
+     "down": false
+    }
+   ],
+   "canFilter": false,
+   "filters": [],
+   "bulk": {
+    "label": "Enable all",
+    "patch": {
+     "setModelsHidden": [
+      {
+       "provider": "one",
+       "model": "model-0",
+       "hidden": false
+      },
+      {
+       "provider": "one",
+       "model": "model-1",
+       "hidden": false
+      },
+      {
+       "provider": "one",
+       "model": "model-2",
+       "hidden": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "only own",
+   "reported": [],
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "codex",
+      "displayName": "One",
+      "config": {
+       "binaryPath": "bin",
+       "customModels": [
+        "mine"
+       ]
+      }
+     }
+    }
+   },
+   "held": [],
+   "rows": [
+    {
+     "slug": "mine",
+     "name": "mine",
+     "custom": true,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "custom"
+     ],
+     "up": false,
+     "down": false
+    }
+   ],
+   "canFilter": false,
+   "filters": [],
+   "bulk": null
+  },
+  {
+   "name": "antigravity",
+   "reported": [
+    {
+     "slug": "astra",
+     "name": "Astra",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "reasoningEffort",
+        "label": "reasoningEffort",
+        "type": "select",
+        "options": [
+         {
+          "id": "low",
+          "label": "low"
+         },
+         {
+          "id": "high",
+          "label": "high"
+         }
+        ]
+       },
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "fast",
+          "label": "Quick"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "sol",
+     "name": "Sol",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "thought_level",
+        "label": "thought_level",
+        "type": "select",
+        "options": [
+         {
+          "id": "on",
+          "label": "on"
+         }
+        ]
+       },
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "luna",
+     "name": "Luna",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "mini",
+     "name": "mini",
+     "isCustom": false,
+     "capabilities": null
+    },
+    {
+     "slug": "default",
+     "name": "Default",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "auto",
+     "name": "Auto",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "own-role",
+     "name": "Own role",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "depth",
+        "label": "depth",
+        "type": "select",
+        "options": [
+         {
+          "id": "a",
+          "label": "a"
+         }
+        ],
+        "role": "reasoning"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "tiered",
+     "name": "Tiered",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "x",
+          "label": "Fast"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "slow",
+     "name": "Slow",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "flex",
+          "label": "flex"
+         }
+        ]
+       },
+       {
+        "id": "thinking",
+        "label": "thinking",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "reported-own",
+     "name": "reported-own",
+     "isCustom": true,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "old",
+     "name": "Old",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     },
+     "isLegacy": true
+    }
+   ],
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "antigravity",
+      "displayName": "One",
+      "config": {
+       "binaryPath": "bin",
+       "customModels": [
+        "left-over"
+       ]
+      }
+     }
+    }
+   },
+   "held": [],
+   "rows": [
+    {
+     "slug": "astra",
+     "name": "Astra",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "astra",
+      "Fast mode"
+     ],
+     "up": false,
+     "down": true
+    },
+    {
+     "slug": "sol",
+     "name": "Sol",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "sol",
+      "Fast mode"
+     ],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "luna",
+     "name": "Luna",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "luna",
+      "No reasoning"
+     ],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "mini",
+     "name": "mini",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "default",
+     "name": "Default",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "default"
+     ],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "auto",
+     "name": "Auto",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "auto"
+     ],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "own-role",
+     "name": "Own role",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "own-role"
+     ],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "tiered",
+     "name": "Tiered",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "tiered",
+      "Fast mode",
+      "No reasoning"
+     ],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "slow",
+     "name": "Slow",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "slow"
+     ],
+     "up": true,
+     "down": true
+    },
+    {
+     "slug": "old",
+     "name": "Old",
+     "custom": false,
+     "group": "visible",
+     "hidden": false,
+     "details": [
+      "old",
+      "No reasoning"
+     ],
+     "up": true,
+     "down": false
+    }
+   ],
+   "canFilter": true,
+   "filters": [],
+   "bulk": {
+    "label": "Disable all",
+    "patch": {
+     "setModelsHidden": [
+      {
+       "provider": "one",
+       "model": "astra",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "sol",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "luna",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "mini",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "default",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "auto",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "own-role",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "tiered",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "slow",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "old",
+       "hidden": true
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "presses": [
+  {
+   "name": "hide",
+   "reported": [
+    {
+     "slug": "astra",
+     "name": "Astra",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "reasoningEffort",
+        "label": "reasoningEffort",
+        "type": "select",
+        "options": [
+         {
+          "id": "low",
+          "label": "low"
+         },
+         {
+          "id": "high",
+          "label": "high"
+         }
+        ]
+       },
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "fast",
+          "label": "Quick"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "sol",
+     "name": "Sol",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "thought_level",
+        "label": "thought_level",
+        "type": "select",
+        "options": [
+         {
+          "id": "on",
+          "label": "on"
+         }
+        ]
+       },
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "luna",
+     "name": "Luna",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "mini",
+     "name": "mini",
+     "isCustom": false,
+     "capabilities": null
+    },
+    {
+     "slug": "default",
+     "name": "Default",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "auto",
+     "name": "Auto",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "own-role",
+     "name": "Own role",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "depth",
+        "label": "depth",
+        "type": "select",
+        "options": [
+         {
+          "id": "a",
+          "label": "a"
+         }
+        ],
+        "role": "reasoning"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "tiered",
+     "name": "Tiered",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "x",
+          "label": "Fast"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "slow",
+     "name": "Slow",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "flex",
+          "label": "flex"
+         }
+        ]
+       },
+       {
+        "id": "thinking",
+        "label": "thinking",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "reported-own",
+     "name": "reported-own",
+     "isCustom": true,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "old",
+     "name": "Old",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     },
+     "isLegacy": true
+    }
+   ],
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "codex",
+      "displayName": "One",
+      "config": {
+       "binaryPath": "bin",
+       "customModels": [
+        "  typed-own  ",
+        {
+         "slug": "named-own",
+         "name": "  My model "
+        },
+        {
+         "slug": "optioned",
+         "capabilities": {
+          "optionDescriptors": [
+           {
+            "id": "effort",
+            "label": "effort",
+            "type": "select",
+            "options": [
+             {
+              "id": "low",
+              "label": "low"
+             }
+            ]
+           }
+          ]
+         }
+        },
+        {
+         "slug": "typed-own",
+         "name": "Second time"
+        },
+        "astra",
+        "reported-own",
+        "   ",
+        7,
+        {
+         "name": "no slug"
+        },
+        {
+         "slug": "plain",
+         "name": "plain",
+         "capabilities": {
+          "optionDescriptors": []
+         }
+        }
+       ]
+      }
+     }
+    },
+    "providerModelPreferences": {
+     "one": {
+      "hiddenModels": [
+       "luna",
+       "old",
+       "typed-own",
+       "gone-hidden"
+      ],
+      "modelOrder": [
+       "sol",
+       "named-own",
+       "luna",
+       "astra",
+       "sol"
+      ]
+     }
+    },
+    "favorites": [
+     {
+      "provider": "one",
+      "model": "tiered"
+     },
+     {
+      "provider": "one",
+      "model": "gone"
+     },
+     {
+      "provider": "one",
+      "model": "optioned"
+     },
+     {
+      "provider": "other",
+      "model": "astra"
+     }
+    ]
+   },
+   "press": {
+    "kind": "show",
+    "slug": "astra",
+    "shown": false
+   },
+   "patches": [
+    {
+     "setModelsHidden": [
+      {
+       "provider": "one",
+       "model": "astra",
+       "hidden": true
+      }
+     ]
+    }
+   ],
+   "after": {
+    "providerModelPreferences": {
+     "one": {
+      "hiddenModels": [
+       "luna",
+       "old",
+       "typed-own",
+       "gone-hidden",
+       "astra"
+      ],
+      "modelOrder": [
+       "sol",
+       "named-own",
+       "luna",
+       "astra",
+       "sol"
+      ]
+     }
+    },
+    "favorites": [
+     {
+      "provider": "one",
+      "model": "tiered"
+     },
+     {
+      "provider": "one",
+      "model": "gone"
+     },
+     {
+      "provider": "one",
+      "model": "optioned"
+     },
+     {
+      "provider": "other",
+      "model": "astra"
+     }
+    ]
+   }
+  },
+  {
+   "name": "show",
+   "reported": [
+    {
+     "slug": "astra",
+     "name": "Astra",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "reasoningEffort",
+        "label": "reasoningEffort",
+        "type": "select",
+        "options": [
+         {
+          "id": "low",
+          "label": "low"
+         },
+         {
+          "id": "high",
+          "label": "high"
+         }
+        ]
+       },
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "fast",
+          "label": "Quick"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "sol",
+     "name": "Sol",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "thought_level",
+        "label": "thought_level",
+        "type": "select",
+        "options": [
+         {
+          "id": "on",
+          "label": "on"
+         }
+        ]
+       },
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "luna",
+     "name": "Luna",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "mini",
+     "name": "mini",
+     "isCustom": false,
+     "capabilities": null
+    },
+    {
+     "slug": "default",
+     "name": "Default",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "auto",
+     "name": "Auto",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "own-role",
+     "name": "Own role",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "depth",
+        "label": "depth",
+        "type": "select",
+        "options": [
+         {
+          "id": "a",
+          "label": "a"
+         }
+        ],
+        "role": "reasoning"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "tiered",
+     "name": "Tiered",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "x",
+          "label": "Fast"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "slow",
+     "name": "Slow",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "flex",
+          "label": "flex"
+         }
+        ]
+       },
+       {
+        "id": "thinking",
+        "label": "thinking",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "reported-own",
+     "name": "reported-own",
+     "isCustom": true,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "old",
+     "name": "Old",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     },
+     "isLegacy": true
+    }
+   ],
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "codex",
+      "displayName": "One",
+      "config": {
+       "binaryPath": "bin",
+       "customModels": [
+        "  typed-own  ",
+        {
+         "slug": "named-own",
+         "name": "  My model "
+        },
+        {
+         "slug": "optioned",
+         "capabilities": {
+          "optionDescriptors": [
+           {
+            "id": "effort",
+            "label": "effort",
+            "type": "select",
+            "options": [
+             {
+              "id": "low",
+              "label": "low"
+             }
+            ]
+           }
+          ]
+         }
+        },
+        {
+         "slug": "typed-own",
+         "name": "Second time"
+        },
+        "astra",
+        "reported-own",
+        "   ",
+        7,
+        {
+         "name": "no slug"
+        },
+        {
+         "slug": "plain",
+         "name": "plain",
+         "capabilities": {
+          "optionDescriptors": []
+         }
+        }
+       ]
+      }
+     }
+    },
+    "providerModelPreferences": {
+     "one": {
+      "hiddenModels": [
+       "luna",
+       "old",
+       "typed-own",
+       "gone-hidden"
+      ],
+      "modelOrder": [
+       "sol",
+       "named-own",
+       "luna",
+       "astra",
+       "sol"
+      ]
+     }
+    },
+    "favorites": [
+     {
+      "provider": "one",
+      "model": "tiered"
+     },
+     {
+      "provider": "one",
+      "model": "gone"
+     },
+     {
+      "provider": "one",
+      "model": "optioned"
+     },
+     {
+      "provider": "other",
+      "model": "astra"
+     }
+    ]
+   },
+   "press": {
+    "kind": "show",
+    "slug": "luna",
+    "shown": true
+   },
+   "patches": [
+    {
+     "setModelsHidden": [
+      {
+       "provider": "one",
+       "model": "luna",
+       "hidden": false
+      }
+     ]
+    }
+   ],
+   "after": {
+    "providerModelPreferences": {
+     "one": {
+      "hiddenModels": [
+       "old",
+       "typed-own",
+       "gone-hidden"
+      ],
+      "modelOrder": [
+       "sol",
+       "named-own",
+       "luna",
+       "astra",
+       "sol"
+      ]
+     }
+    },
+    "favorites": [
+     {
+      "provider": "one",
+      "model": "tiered"
+     },
+     {
+      "provider": "one",
+      "model": "gone"
+     },
+     {
+      "provider": "one",
+      "model": "optioned"
+     },
+     {
+      "provider": "other",
+      "model": "astra"
+     }
+    ]
+   }
+  },
+  {
+   "name": "already shown",
+   "reported": [
+    {
+     "slug": "astra",
+     "name": "Astra",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "reasoningEffort",
+        "label": "reasoningEffort",
+        "type": "select",
+        "options": [
+         {
+          "id": "low",
+          "label": "low"
+         },
+         {
+          "id": "high",
+          "label": "high"
+         }
+        ]
+       },
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "fast",
+          "label": "Quick"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "sol",
+     "name": "Sol",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "thought_level",
+        "label": "thought_level",
+        "type": "select",
+        "options": [
+         {
+          "id": "on",
+          "label": "on"
+         }
+        ]
+       },
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "luna",
+     "name": "Luna",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "mini",
+     "name": "mini",
+     "isCustom": false,
+     "capabilities": null
+    },
+    {
+     "slug": "default",
+     "name": "Default",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "auto",
+     "name": "Auto",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "own-role",
+     "name": "Own role",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "depth",
+        "label": "depth",
+        "type": "select",
+        "options": [
+         {
+          "id": "a",
+          "label": "a"
+         }
+        ],
+        "role": "reasoning"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "tiered",
+     "name": "Tiered",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "x",
+          "label": "Fast"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "slow",
+     "name": "Slow",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "flex",
+          "label": "flex"
+         }
+        ]
+       },
+       {
+        "id": "thinking",
+        "label": "thinking",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "reported-own",
+     "name": "reported-own",
+     "isCustom": true,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "old",
+     "name": "Old",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     },
+     "isLegacy": true
+    }
+   ],
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "codex",
+      "displayName": "One",
+      "config": {
+       "binaryPath": "bin",
+       "customModels": [
+        "  typed-own  ",
+        {
+         "slug": "named-own",
+         "name": "  My model "
+        },
+        {
+         "slug": "optioned",
+         "capabilities": {
+          "optionDescriptors": [
+           {
+            "id": "effort",
+            "label": "effort",
+            "type": "select",
+            "options": [
+             {
+              "id": "low",
+              "label": "low"
+             }
+            ]
+           }
+          ]
+         }
+        },
+        {
+         "slug": "typed-own",
+         "name": "Second time"
+        },
+        "astra",
+        "reported-own",
+        "   ",
+        7,
+        {
+         "name": "no slug"
+        },
+        {
+         "slug": "plain",
+         "name": "plain",
+         "capabilities": {
+          "optionDescriptors": []
+         }
+        }
+       ]
+      }
+     }
+    },
+    "providerModelPreferences": {
+     "one": {
+      "hiddenModels": [
+       "luna",
+       "old",
+       "typed-own",
+       "gone-hidden"
+      ],
+      "modelOrder": [
+       "sol",
+       "named-own",
+       "luna",
+       "astra",
+       "sol"
+      ]
+     }
+    },
+    "favorites": [
+     {
+      "provider": "one",
+      "model": "tiered"
+     },
+     {
+      "provider": "one",
+      "model": "gone"
+     },
+     {
+      "provider": "one",
+      "model": "optioned"
+     },
+     {
+      "provider": "other",
+      "model": "astra"
+     }
+    ]
+   },
+   "press": {
+    "kind": "show",
+    "slug": "astra",
+    "shown": true
+   },
+   "patches": [],
+   "after": {
+    "providerModelPreferences": {
+     "one": {
+      "hiddenModels": [
+       "luna",
+       "old",
+       "typed-own",
+       "gone-hidden"
+      ],
+      "modelOrder": [
+       "sol",
+       "named-own",
+       "luna",
+       "astra",
+       "sol"
+      ]
+     }
+    },
+    "favorites": [
+     {
+      "provider": "one",
+      "model": "tiered"
+     },
+     {
+      "provider": "one",
+      "model": "gone"
+     },
+     {
+      "provider": "one",
+      "model": "optioned"
+     },
+     {
+      "provider": "other",
+      "model": "astra"
+     }
+    ]
+   }
+  },
+  {
+   "name": "star",
+   "reported": [
+    {
+     "slug": "astra",
+     "name": "Astra",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "reasoningEffort",
+        "label": "reasoningEffort",
+        "type": "select",
+        "options": [
+         {
+          "id": "low",
+          "label": "low"
+         },
+         {
+          "id": "high",
+          "label": "high"
+         }
+        ]
+       },
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "fast",
+          "label": "Quick"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "sol",
+     "name": "Sol",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "thought_level",
+        "label": "thought_level",
+        "type": "select",
+        "options": [
+         {
+          "id": "on",
+          "label": "on"
+         }
+        ]
+       },
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "luna",
+     "name": "Luna",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "mini",
+     "name": "mini",
+     "isCustom": false,
+     "capabilities": null
+    },
+    {
+     "slug": "default",
+     "name": "Default",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "auto",
+     "name": "Auto",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "own-role",
+     "name": "Own role",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "depth",
+        "label": "depth",
+        "type": "select",
+        "options": [
+         {
+          "id": "a",
+          "label": "a"
+         }
+        ],
+        "role": "reasoning"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "tiered",
+     "name": "Tiered",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "x",
+          "label": "Fast"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "slow",
+     "name": "Slow",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "flex",
+          "label": "flex"
+         }
+        ]
+       },
+       {
+        "id": "thinking",
+        "label": "thinking",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "reported-own",
+     "name": "reported-own",
+     "isCustom": true,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "old",
+     "name": "Old",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     },
+     "isLegacy": true
+    }
+   ],
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "codex",
+      "displayName": "One",
+      "config": {
+       "binaryPath": "bin",
+       "customModels": [
+        "  typed-own  ",
+        {
+         "slug": "named-own",
+         "name": "  My model "
+        },
+        {
+         "slug": "optioned",
+         "capabilities": {
+          "optionDescriptors": [
+           {
+            "id": "effort",
+            "label": "effort",
+            "type": "select",
+            "options": [
+             {
+              "id": "low",
+              "label": "low"
+             }
+            ]
+           }
+          ]
+         }
+        },
+        {
+         "slug": "typed-own",
+         "name": "Second time"
+        },
+        "astra",
+        "reported-own",
+        "   ",
+        7,
+        {
+         "name": "no slug"
+        },
+        {
+         "slug": "plain",
+         "name": "plain",
+         "capabilities": {
+          "optionDescriptors": []
+         }
+        }
+       ]
+      }
+     }
+    },
+    "providerModelPreferences": {
+     "one": {
+      "hiddenModels": [
+       "luna",
+       "old",
+       "typed-own",
+       "gone-hidden"
+      ],
+      "modelOrder": [
+       "sol",
+       "named-own",
+       "luna",
+       "astra",
+       "sol"
+      ]
+     }
+    },
+    "favorites": [
+     {
+      "provider": "one",
+      "model": "tiered"
+     },
+     {
+      "provider": "one",
+      "model": "gone"
+     },
+     {
+      "provider": "one",
+      "model": "optioned"
+     },
+     {
+      "provider": "other",
+      "model": "astra"
+     }
+    ]
+   },
+   "press": {
+    "kind": "star",
+    "slug": "astra"
+   },
+   "patches": [
+    {
+     "setModelFavorites": [
+      {
+       "provider": "one",
+       "model": "astra",
+       "favorite": true
+      }
+     ]
+    }
+   ],
+   "after": {
+    "providerModelPreferences": {
+     "one": {
+      "hiddenModels": [
+       "luna",
+       "old",
+       "typed-own",
+       "gone-hidden"
+      ],
+      "modelOrder": [
+       "sol",
+       "named-own",
+       "luna",
+       "astra",
+       "sol"
+      ]
+     }
+    },
+    "favorites": [
+     {
+      "provider": "one",
+      "model": "tiered"
+     },
+     {
+      "provider": "one",
+      "model": "gone"
+     },
+     {
+      "provider": "one",
+      "model": "optioned"
+     },
+     {
+      "provider": "other",
+      "model": "astra"
+     },
+     {
+      "provider": "one",
+      "model": "astra"
+     }
+    ]
+   }
+  },
+  {
+   "name": "unstar",
+   "reported": [
+    {
+     "slug": "astra",
+     "name": "Astra",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "reasoningEffort",
+        "label": "reasoningEffort",
+        "type": "select",
+        "options": [
+         {
+          "id": "low",
+          "label": "low"
+         },
+         {
+          "id": "high",
+          "label": "high"
+         }
+        ]
+       },
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "fast",
+          "label": "Quick"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "sol",
+     "name": "Sol",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "thought_level",
+        "label": "thought_level",
+        "type": "select",
+        "options": [
+         {
+          "id": "on",
+          "label": "on"
+         }
+        ]
+       },
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "luna",
+     "name": "Luna",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "mini",
+     "name": "mini",
+     "isCustom": false,
+     "capabilities": null
+    },
+    {
+     "slug": "default",
+     "name": "Default",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "auto",
+     "name": "Auto",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "own-role",
+     "name": "Own role",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "depth",
+        "label": "depth",
+        "type": "select",
+        "options": [
+         {
+          "id": "a",
+          "label": "a"
+         }
+        ],
+        "role": "reasoning"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "tiered",
+     "name": "Tiered",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "x",
+          "label": "Fast"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "slow",
+     "name": "Slow",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "flex",
+          "label": "flex"
+         }
+        ]
+       },
+       {
+        "id": "thinking",
+        "label": "thinking",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "reported-own",
+     "name": "reported-own",
+     "isCustom": true,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "old",
+     "name": "Old",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     },
+     "isLegacy": true
+    }
+   ],
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "codex",
+      "displayName": "One",
+      "config": {
+       "binaryPath": "bin",
+       "customModels": [
+        "  typed-own  ",
+        {
+         "slug": "named-own",
+         "name": "  My model "
+        },
+        {
+         "slug": "optioned",
+         "capabilities": {
+          "optionDescriptors": [
+           {
+            "id": "effort",
+            "label": "effort",
+            "type": "select",
+            "options": [
+             {
+              "id": "low",
+              "label": "low"
+             }
+            ]
+           }
+          ]
+         }
+        },
+        {
+         "slug": "typed-own",
+         "name": "Second time"
+        },
+        "astra",
+        "reported-own",
+        "   ",
+        7,
+        {
+         "name": "no slug"
+        },
+        {
+         "slug": "plain",
+         "name": "plain",
+         "capabilities": {
+          "optionDescriptors": []
+         }
+        }
+       ]
+      }
+     }
+    },
+    "providerModelPreferences": {
+     "one": {
+      "hiddenModels": [
+       "luna",
+       "old",
+       "typed-own",
+       "gone-hidden"
+      ],
+      "modelOrder": [
+       "sol",
+       "named-own",
+       "luna",
+       "astra",
+       "sol"
+      ]
+     }
+    },
+    "favorites": [
+     {
+      "provider": "one",
+      "model": "tiered"
+     },
+     {
+      "provider": "one",
+      "model": "gone"
+     },
+     {
+      "provider": "one",
+      "model": "optioned"
+     },
+     {
+      "provider": "other",
+      "model": "astra"
+     }
+    ]
+   },
+   "press": {
+    "kind": "star",
+    "slug": "tiered"
+   },
+   "patches": [
+    {
+     "setModelFavorites": [
+      {
+       "provider": "one",
+       "model": "tiered",
+       "favorite": false
+      }
+     ]
+    }
+   ],
+   "after": {
+    "providerModelPreferences": {
+     "one": {
+      "hiddenModels": [
+       "luna",
+       "old",
+       "typed-own",
+       "gone-hidden"
+      ],
+      "modelOrder": [
+       "sol",
+       "named-own",
+       "luna",
+       "astra",
+       "sol"
+      ]
+     }
+    },
+    "favorites": [
+     {
+      "provider": "one",
+      "model": "gone"
+     },
+     {
+      "provider": "one",
+      "model": "optioned"
+     },
+     {
+      "provider": "other",
+      "model": "astra"
+     }
+    ]
+   }
+  },
+  {
+   "name": "down",
+   "reported": [
+    {
+     "slug": "astra",
+     "name": "Astra",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "reasoningEffort",
+        "label": "reasoningEffort",
+        "type": "select",
+        "options": [
+         {
+          "id": "low",
+          "label": "low"
+         },
+         {
+          "id": "high",
+          "label": "high"
+         }
+        ]
+       },
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "fast",
+          "label": "Quick"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "sol",
+     "name": "Sol",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "thought_level",
+        "label": "thought_level",
+        "type": "select",
+        "options": [
+         {
+          "id": "on",
+          "label": "on"
+         }
+        ]
+       },
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "luna",
+     "name": "Luna",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "mini",
+     "name": "mini",
+     "isCustom": false,
+     "capabilities": null
+    },
+    {
+     "slug": "default",
+     "name": "Default",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "auto",
+     "name": "Auto",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "own-role",
+     "name": "Own role",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "depth",
+        "label": "depth",
+        "type": "select",
+        "options": [
+         {
+          "id": "a",
+          "label": "a"
+         }
+        ],
+        "role": "reasoning"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "tiered",
+     "name": "Tiered",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "x",
+          "label": "Fast"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "slow",
+     "name": "Slow",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "flex",
+          "label": "flex"
+         }
+        ]
+       },
+       {
+        "id": "thinking",
+        "label": "thinking",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "reported-own",
+     "name": "reported-own",
+     "isCustom": true,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "old",
+     "name": "Old",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     },
+     "isLegacy": true
+    }
+   ],
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "codex",
+      "displayName": "One",
+      "config": {
+       "binaryPath": "bin",
+       "customModels": [
+        "  typed-own  ",
+        {
+         "slug": "named-own",
+         "name": "  My model "
+        },
+        {
+         "slug": "optioned",
+         "capabilities": {
+          "optionDescriptors": [
+           {
+            "id": "effort",
+            "label": "effort",
+            "type": "select",
+            "options": [
+             {
+              "id": "low",
+              "label": "low"
+             }
+            ]
+           }
+          ]
+         }
+        },
+        {
+         "slug": "typed-own",
+         "name": "Second time"
+        },
+        "astra",
+        "reported-own",
+        "   ",
+        7,
+        {
+         "name": "no slug"
+        },
+        {
+         "slug": "plain",
+         "name": "plain",
+         "capabilities": {
+          "optionDescriptors": []
+         }
+        }
+       ]
+      }
+     }
+    },
+    "providerModelPreferences": {
+     "one": {
+      "hiddenModels": [
+       "luna",
+       "old",
+       "typed-own",
+       "gone-hidden"
+      ],
+      "modelOrder": [
+       "sol",
+       "named-own",
+       "luna",
+       "astra",
+       "sol"
+      ]
+     }
+    },
+    "favorites": [
+     {
+      "provider": "one",
+      "model": "tiered"
+     },
+     {
+      "provider": "one",
+      "model": "gone"
+     },
+     {
+      "provider": "one",
+      "model": "optioned"
+     },
+     {
+      "provider": "other",
+      "model": "astra"
+     }
+    ]
+   },
+   "press": {
+    "kind": "move",
+    "slug": "sol",
+    "down": true
+   },
+   "patches": [
+    {
+     "setProviderModelOrder": {
+      "provider": "one",
+      "modelOrder": [
+       "tiered",
+       "optioned",
+       "gone",
+       "named-own",
+       "astra",
+       "mini",
+       "sol",
+       "default",
+       "auto",
+       "own-role",
+       "slow",
+       "typed-own",
+       "reported-own",
+       "plain",
+       "luna",
+       "old"
+      ]
+     }
+    }
+   ],
+   "after": {
+    "providerModelPreferences": {
+     "one": {
+      "hiddenModels": [
+       "luna",
+       "old",
+       "typed-own",
+       "gone-hidden"
+      ],
+      "modelOrder": [
+       "tiered",
+       "optioned",
+       "gone",
+       "named-own",
+       "astra",
+       "mini",
+       "sol",
+       "default",
+       "auto",
+       "own-role",
+       "slow",
+       "typed-own",
+       "reported-own",
+       "plain",
+       "luna",
+       "old"
+      ]
+     }
+    },
+    "favorites": [
+     {
+      "provider": "one",
+      "model": "tiered"
+     },
+     {
+      "provider": "one",
+      "model": "gone"
+     },
+     {
+      "provider": "one",
+      "model": "optioned"
+     },
+     {
+      "provider": "other",
+      "model": "astra"
+     }
+    ]
+   }
+  },
+  {
+   "name": "up",
+   "reported": [
+    {
+     "slug": "astra",
+     "name": "Astra",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "reasoningEffort",
+        "label": "reasoningEffort",
+        "type": "select",
+        "options": [
+         {
+          "id": "low",
+          "label": "low"
+         },
+         {
+          "id": "high",
+          "label": "high"
+         }
+        ]
+       },
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "fast",
+          "label": "Quick"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "sol",
+     "name": "Sol",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "thought_level",
+        "label": "thought_level",
+        "type": "select",
+        "options": [
+         {
+          "id": "on",
+          "label": "on"
+         }
+        ]
+       },
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "luna",
+     "name": "Luna",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "mini",
+     "name": "mini",
+     "isCustom": false,
+     "capabilities": null
+    },
+    {
+     "slug": "default",
+     "name": "Default",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "auto",
+     "name": "Auto",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "own-role",
+     "name": "Own role",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "depth",
+        "label": "depth",
+        "type": "select",
+        "options": [
+         {
+          "id": "a",
+          "label": "a"
+         }
+        ],
+        "role": "reasoning"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "tiered",
+     "name": "Tiered",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "x",
+          "label": "Fast"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "slow",
+     "name": "Slow",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "flex",
+          "label": "flex"
+         }
+        ]
+       },
+       {
+        "id": "thinking",
+        "label": "thinking",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "reported-own",
+     "name": "reported-own",
+     "isCustom": true,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "old",
+     "name": "Old",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     },
+     "isLegacy": true
+    }
+   ],
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "codex",
+      "displayName": "One",
+      "config": {
+       "binaryPath": "bin",
+       "customModels": [
+        "  typed-own  ",
+        {
+         "slug": "named-own",
+         "name": "  My model "
+        },
+        {
+         "slug": "optioned",
+         "capabilities": {
+          "optionDescriptors": [
+           {
+            "id": "effort",
+            "label": "effort",
+            "type": "select",
+            "options": [
+             {
+              "id": "low",
+              "label": "low"
+             }
+            ]
+           }
+          ]
+         }
+        },
+        {
+         "slug": "typed-own",
+         "name": "Second time"
+        },
+        "astra",
+        "reported-own",
+        "   ",
+        7,
+        {
+         "name": "no slug"
+        },
+        {
+         "slug": "plain",
+         "name": "plain",
+         "capabilities": {
+          "optionDescriptors": []
+         }
+        }
+       ]
+      }
+     }
+    },
+    "providerModelPreferences": {
+     "one": {
+      "hiddenModels": [
+       "luna",
+       "old",
+       "typed-own",
+       "gone-hidden"
+      ],
+      "modelOrder": [
+       "sol",
+       "named-own",
+       "luna",
+       "astra",
+       "sol"
+      ]
+     }
+    },
+    "favorites": [
+     {
+      "provider": "one",
+      "model": "tiered"
+     },
+     {
+      "provider": "one",
+      "model": "gone"
+     },
+     {
+      "provider": "one",
+      "model": "optioned"
+     },
+     {
+      "provider": "other",
+      "model": "astra"
+     }
+    ]
+   },
+   "press": {
+    "kind": "move",
+    "slug": "astra",
+    "down": false
+   },
+   "patches": [
+    {
+     "setProviderModelOrder": {
+      "provider": "one",
+      "modelOrder": [
+       "tiered",
+       "optioned",
+       "gone",
+       "astra",
+       "named-own",
+       "sol",
+       "mini",
+       "default",
+       "auto",
+       "own-role",
+       "slow",
+       "typed-own",
+       "reported-own",
+       "plain",
+       "luna",
+       "old"
+      ]
+     }
+    }
+   ],
+   "after": {
+    "providerModelPreferences": {
+     "one": {
+      "hiddenModels": [
+       "luna",
+       "old",
+       "typed-own",
+       "gone-hidden"
+      ],
+      "modelOrder": [
+       "tiered",
+       "optioned",
+       "gone",
+       "astra",
+       "named-own",
+       "sol",
+       "mini",
+       "default",
+       "auto",
+       "own-role",
+       "slow",
+       "typed-own",
+       "reported-own",
+       "plain",
+       "luna",
+       "old"
+      ]
+     }
+    },
+    "favorites": [
+     {
+      "provider": "one",
+      "model": "tiered"
+     },
+     {
+      "provider": "one",
+      "model": "gone"
+     },
+     {
+      "provider": "one",
+      "model": "optioned"
+     },
+     {
+      "provider": "other",
+      "model": "astra"
+     }
+    ]
+   }
+  },
+  {
+   "name": "up among favourites",
+   "reported": [
+    {
+     "slug": "astra",
+     "name": "Astra",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "reasoningEffort",
+        "label": "reasoningEffort",
+        "type": "select",
+        "options": [
+         {
+          "id": "low",
+          "label": "low"
+         },
+         {
+          "id": "high",
+          "label": "high"
+         }
+        ]
+       },
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "fast",
+          "label": "Quick"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "sol",
+     "name": "Sol",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "thought_level",
+        "label": "thought_level",
+        "type": "select",
+        "options": [
+         {
+          "id": "on",
+          "label": "on"
+         }
+        ]
+       },
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "luna",
+     "name": "Luna",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "mini",
+     "name": "mini",
+     "isCustom": false,
+     "capabilities": null
+    },
+    {
+     "slug": "default",
+     "name": "Default",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "auto",
+     "name": "Auto",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "own-role",
+     "name": "Own role",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "depth",
+        "label": "depth",
+        "type": "select",
+        "options": [
+         {
+          "id": "a",
+          "label": "a"
+         }
+        ],
+        "role": "reasoning"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "tiered",
+     "name": "Tiered",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "x",
+          "label": "Fast"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "slow",
+     "name": "Slow",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "flex",
+          "label": "flex"
+         }
+        ]
+       },
+       {
+        "id": "thinking",
+        "label": "thinking",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "reported-own",
+     "name": "reported-own",
+     "isCustom": true,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "old",
+     "name": "Old",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     },
+     "isLegacy": true
+    }
+   ],
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "codex",
+      "displayName": "One",
+      "config": {
+       "binaryPath": "bin",
+       "customModels": [
+        "  typed-own  ",
+        {
+         "slug": "named-own",
+         "name": "  My model "
+        },
+        {
+         "slug": "optioned",
+         "capabilities": {
+          "optionDescriptors": [
+           {
+            "id": "effort",
+            "label": "effort",
+            "type": "select",
+            "options": [
+             {
+              "id": "low",
+              "label": "low"
+             }
+            ]
+           }
+          ]
+         }
+        },
+        {
+         "slug": "typed-own",
+         "name": "Second time"
+        },
+        "astra",
+        "reported-own",
+        "   ",
+        7,
+        {
+         "name": "no slug"
+        },
+        {
+         "slug": "plain",
+         "name": "plain",
+         "capabilities": {
+          "optionDescriptors": []
+         }
+        }
+       ]
+      }
+     }
+    },
+    "providerModelPreferences": {
+     "one": {
+      "hiddenModels": [
+       "luna",
+       "old",
+       "typed-own",
+       "gone-hidden"
+      ],
+      "modelOrder": [
+       "sol",
+       "named-own",
+       "luna",
+       "astra",
+       "sol"
+      ]
+     }
+    },
+    "favorites": [
+     {
+      "provider": "one",
+      "model": "tiered"
+     },
+     {
+      "provider": "one",
+      "model": "gone"
+     },
+     {
+      "provider": "one",
+      "model": "optioned"
+     },
+     {
+      "provider": "other",
+      "model": "astra"
+     }
+    ]
+   },
+   "press": {
+    "kind": "move",
+    "slug": "optioned",
+    "down": false
+   },
+   "patches": [
+    {
+     "setProviderModelOrder": {
+      "provider": "one",
+      "modelOrder": [
+       "optioned",
+       "tiered",
+       "gone",
+       "named-own",
+       "astra",
+       "sol",
+       "mini",
+       "default",
+       "auto",
+       "own-role",
+       "slow",
+       "typed-own",
+       "reported-own",
+       "plain",
+       "luna",
+       "old"
+      ]
+     }
+    }
+   ],
+   "after": {
+    "providerModelPreferences": {
+     "one": {
+      "hiddenModels": [
+       "luna",
+       "old",
+       "typed-own",
+       "gone-hidden"
+      ],
+      "modelOrder": [
+       "optioned",
+       "tiered",
+       "gone",
+       "named-own",
+       "astra",
+       "sol",
+       "mini",
+       "default",
+       "auto",
+       "own-role",
+       "slow",
+       "typed-own",
+       "reported-own",
+       "plain",
+       "luna",
+       "old"
+      ]
+     }
+    },
+    "favorites": [
+     {
+      "provider": "one",
+      "model": "tiered"
+     },
+     {
+      "provider": "one",
+      "model": "gone"
+     },
+     {
+      "provider": "one",
+      "model": "optioned"
+     },
+     {
+      "provider": "other",
+      "model": "astra"
+     }
+    ]
+   }
+  },
+  {
+   "name": "over the end of the favourites",
+   "reported": [
+    {
+     "slug": "astra",
+     "name": "Astra",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "reasoningEffort",
+        "label": "reasoningEffort",
+        "type": "select",
+        "options": [
+         {
+          "id": "low",
+          "label": "low"
+         },
+         {
+          "id": "high",
+          "label": "high"
+         }
+        ]
+       },
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "fast",
+          "label": "Quick"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "sol",
+     "name": "Sol",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "thought_level",
+        "label": "thought_level",
+        "type": "select",
+        "options": [
+         {
+          "id": "on",
+          "label": "on"
+         }
+        ]
+       },
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "luna",
+     "name": "Luna",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "mini",
+     "name": "mini",
+     "isCustom": false,
+     "capabilities": null
+    },
+    {
+     "slug": "default",
+     "name": "Default",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "auto",
+     "name": "Auto",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "own-role",
+     "name": "Own role",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "depth",
+        "label": "depth",
+        "type": "select",
+        "options": [
+         {
+          "id": "a",
+          "label": "a"
+         }
+        ],
+        "role": "reasoning"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "tiered",
+     "name": "Tiered",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "x",
+          "label": "Fast"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "slow",
+     "name": "Slow",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "flex",
+          "label": "flex"
+         }
+        ]
+       },
+       {
+        "id": "thinking",
+        "label": "thinking",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "reported-own",
+     "name": "reported-own",
+     "isCustom": true,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "old",
+     "name": "Old",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     },
+     "isLegacy": true
+    }
+   ],
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "codex",
+      "displayName": "One",
+      "config": {
+       "binaryPath": "bin",
+       "customModels": [
+        "  typed-own  ",
+        {
+         "slug": "named-own",
+         "name": "  My model "
+        },
+        {
+         "slug": "optioned",
+         "capabilities": {
+          "optionDescriptors": [
+           {
+            "id": "effort",
+            "label": "effort",
+            "type": "select",
+            "options": [
+             {
+              "id": "low",
+              "label": "low"
+             }
+            ]
+           }
+          ]
+         }
+        },
+        {
+         "slug": "typed-own",
+         "name": "Second time"
+        },
+        "astra",
+        "reported-own",
+        "   ",
+        7,
+        {
+         "name": "no slug"
+        },
+        {
+         "slug": "plain",
+         "name": "plain",
+         "capabilities": {
+          "optionDescriptors": []
+         }
+        }
+       ]
+      }
+     }
+    },
+    "providerModelPreferences": {
+     "one": {
+      "hiddenModels": [
+       "luna",
+       "old",
+       "typed-own",
+       "gone-hidden"
+      ],
+      "modelOrder": [
+       "sol",
+       "named-own",
+       "luna",
+       "astra",
+       "sol"
+      ]
+     }
+    },
+    "favorites": [
+     {
+      "provider": "one",
+      "model": "tiered"
+     },
+     {
+      "provider": "one",
+      "model": "gone"
+     },
+     {
+      "provider": "one",
+      "model": "optioned"
+     },
+     {
+      "provider": "other",
+      "model": "astra"
+     }
+    ]
+   },
+   "press": {
+    "kind": "move",
+    "slug": "named-own",
+    "down": false
+   },
+   "patches": [],
+   "after": {
+    "providerModelPreferences": {
+     "one": {
+      "hiddenModels": [
+       "luna",
+       "old",
+       "typed-own",
+       "gone-hidden"
+      ],
+      "modelOrder": [
+       "sol",
+       "named-own",
+       "luna",
+       "astra",
+       "sol"
+      ]
+     }
+    },
+    "favorites": [
+     {
+      "provider": "one",
+      "model": "tiered"
+     },
+     {
+      "provider": "one",
+      "model": "gone"
+     },
+     {
+      "provider": "one",
+      "model": "optioned"
+     },
+     {
+      "provider": "other",
+      "model": "astra"
+     }
+    ]
+   }
+  },
+  {
+   "name": "disable all",
+   "reported": [
+    {
+     "slug": "astra",
+     "name": "Astra",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "reasoningEffort",
+        "label": "reasoningEffort",
+        "type": "select",
+        "options": [
+         {
+          "id": "low",
+          "label": "low"
+         },
+         {
+          "id": "high",
+          "label": "high"
+         }
+        ]
+       },
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "fast",
+          "label": "Quick"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "sol",
+     "name": "Sol",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "thought_level",
+        "label": "thought_level",
+        "type": "select",
+        "options": [
+         {
+          "id": "on",
+          "label": "on"
+         }
+        ]
+       },
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "luna",
+     "name": "Luna",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "mini",
+     "name": "mini",
+     "isCustom": false,
+     "capabilities": null
+    },
+    {
+     "slug": "default",
+     "name": "Default",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "auto",
+     "name": "Auto",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "own-role",
+     "name": "Own role",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "depth",
+        "label": "depth",
+        "type": "select",
+        "options": [
+         {
+          "id": "a",
+          "label": "a"
+         }
+        ],
+        "role": "reasoning"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "tiered",
+     "name": "Tiered",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "x",
+          "label": "Fast"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "slow",
+     "name": "Slow",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "flex",
+          "label": "flex"
+         }
+        ]
+       },
+       {
+        "id": "thinking",
+        "label": "thinking",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "reported-own",
+     "name": "reported-own",
+     "isCustom": true,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "old",
+     "name": "Old",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     },
+     "isLegacy": true
+    }
+   ],
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "codex",
+      "displayName": "One",
+      "config": {
+       "binaryPath": "bin",
+       "customModels": [
+        "  typed-own  ",
+        {
+         "slug": "named-own",
+         "name": "  My model "
+        },
+        {
+         "slug": "optioned",
+         "capabilities": {
+          "optionDescriptors": [
+           {
+            "id": "effort",
+            "label": "effort",
+            "type": "select",
+            "options": [
+             {
+              "id": "low",
+              "label": "low"
+             }
+            ]
+           }
+          ]
+         }
+        },
+        {
+         "slug": "typed-own",
+         "name": "Second time"
+        },
+        "astra",
+        "reported-own",
+        "   ",
+        7,
+        {
+         "name": "no slug"
+        },
+        {
+         "slug": "plain",
+         "name": "plain",
+         "capabilities": {
+          "optionDescriptors": []
+         }
+        }
+       ]
+      }
+     }
+    },
+    "providerModelPreferences": {
+     "one": {
+      "hiddenModels": [
+       "luna",
+       "old",
+       "typed-own",
+       "gone-hidden"
+      ],
+      "modelOrder": [
+       "sol",
+       "named-own",
+       "luna",
+       "astra",
+       "sol"
+      ]
+     }
+    },
+    "favorites": [
+     {
+      "provider": "one",
+      "model": "tiered"
+     },
+     {
+      "provider": "one",
+      "model": "gone"
+     },
+     {
+      "provider": "one",
+      "model": "optioned"
+     },
+     {
+      "provider": "other",
+      "model": "astra"
+     }
+    ]
+   },
+   "press": {
+    "kind": "bulk"
+   },
+   "patches": [
+    {
+     "setModelsHidden": [
+      {
+       "provider": "one",
+       "model": "astra",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "sol",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "luna",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "mini",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "default",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "auto",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "own-role",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "tiered",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "slow",
+       "hidden": true
+      },
+      {
+       "provider": "one",
+       "model": "old",
+       "hidden": true
+      }
+     ]
+    }
+   ],
+   "after": {
+    "providerModelPreferences": {
+     "one": {
+      "hiddenModels": [
+       "typed-own",
+       "gone-hidden",
+       "astra",
+       "sol",
+       "luna",
+       "mini",
+       "default",
+       "auto",
+       "own-role",
+       "tiered",
+       "slow",
+       "old"
+      ],
+      "modelOrder": [
+       "sol",
+       "named-own",
+       "luna",
+       "astra",
+       "sol"
+      ]
+     }
+    },
+    "favorites": [
+     {
+      "provider": "one",
+      "model": "tiered"
+     },
+     {
+      "provider": "one",
+      "model": "gone"
+     },
+     {
+      "provider": "one",
+      "model": "optioned"
+     },
+     {
+      "provider": "other",
+      "model": "astra"
+     }
+    ]
+   }
+  },
+  {
+   "name": "enable all",
+   "reported": [
+    {
+     "slug": "model-0",
+     "name": "Model 0",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "model-1",
+     "name": "Model 1",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "model-2",
+     "name": "Model 2",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    }
+   ],
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "codex",
+      "displayName": "One"
+     }
+    },
+    "providerModelPreferences": {
+     "one": {
+      "hiddenModels": [
+       "model-0",
+       "model-1",
+       "model-2",
+       "kept"
+      ],
+      "modelOrder": []
+     }
+    }
+   },
+   "press": {
+    "kind": "bulk"
+   },
+   "patches": [
+    {
+     "setModelsHidden": [
+      {
+       "provider": "one",
+       "model": "model-0",
+       "hidden": false
+      },
+      {
+       "provider": "one",
+       "model": "model-1",
+       "hidden": false
+      },
+      {
+       "provider": "one",
+       "model": "model-2",
+       "hidden": false
+      }
+     ]
+    }
+   ],
+   "after": {
+    "providerModelPreferences": {
+     "one": {
+      "hiddenModels": [
+       "kept"
+      ],
+      "modelOrder": []
+     }
+    },
+    "favorites": []
+   }
+  },
+  {
+   "name": "remove an ordered one",
+   "reported": [
+    {
+     "slug": "astra",
+     "name": "Astra",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "reasoningEffort",
+        "label": "reasoningEffort",
+        "type": "select",
+        "options": [
+         {
+          "id": "low",
+          "label": "low"
+         },
+         {
+          "id": "high",
+          "label": "high"
+         }
+        ]
+       },
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "fast",
+          "label": "Quick"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "sol",
+     "name": "Sol",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "thought_level",
+        "label": "thought_level",
+        "type": "select",
+        "options": [
+         {
+          "id": "on",
+          "label": "on"
+         }
+        ]
+       },
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "luna",
+     "name": "Luna",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "mini",
+     "name": "mini",
+     "isCustom": false,
+     "capabilities": null
+    },
+    {
+     "slug": "default",
+     "name": "Default",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "auto",
+     "name": "Auto",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "own-role",
+     "name": "Own role",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "depth",
+        "label": "depth",
+        "type": "select",
+        "options": [
+         {
+          "id": "a",
+          "label": "a"
+         }
+        ],
+        "role": "reasoning"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "tiered",
+     "name": "Tiered",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "x",
+          "label": "Fast"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "slow",
+     "name": "Slow",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "flex",
+          "label": "flex"
+         }
+        ]
+       },
+       {
+        "id": "thinking",
+        "label": "thinking",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "reported-own",
+     "name": "reported-own",
+     "isCustom": true,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "old",
+     "name": "Old",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     },
+     "isLegacy": true
+    }
+   ],
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "codex",
+      "displayName": "One",
+      "config": {
+       "binaryPath": "bin",
+       "customModels": [
+        "  typed-own  ",
+        {
+         "slug": "named-own",
+         "name": "  My model "
+        },
+        {
+         "slug": "optioned",
+         "capabilities": {
+          "optionDescriptors": [
+           {
+            "id": "effort",
+            "label": "effort",
+            "type": "select",
+            "options": [
+             {
+              "id": "low",
+              "label": "low"
+             }
+            ]
+           }
+          ]
+         }
+        },
+        {
+         "slug": "typed-own",
+         "name": "Second time"
+        },
+        "astra",
+        "reported-own",
+        "   ",
+        7,
+        {
+         "name": "no slug"
+        },
+        {
+         "slug": "plain",
+         "name": "plain",
+         "capabilities": {
+          "optionDescriptors": []
+         }
+        }
+       ]
+      }
+     }
+    },
+    "providerModelPreferences": {
+     "one": {
+      "hiddenModels": [
+       "luna",
+       "old",
+       "typed-own",
+       "gone-hidden"
+      ],
+      "modelOrder": [
+       "sol",
+       "named-own",
+       "luna",
+       "astra",
+       "sol"
+      ]
+     }
+    },
+    "favorites": [
+     {
+      "provider": "one",
+      "model": "tiered"
+     },
+     {
+      "provider": "one",
+      "model": "gone"
+     },
+     {
+      "provider": "one",
+      "model": "optioned"
+     },
+     {
+      "provider": "other",
+      "model": "astra"
+     }
+    ]
+   },
+   "press": {
+    "kind": "remove",
+    "slug": "named-own"
+   },
+   "patches": [
+    {
+     "setProviderModelOrder": {
+      "provider": "one",
+      "modelOrder": [
+       "sol",
+       "luna",
+       "astra",
+       "sol"
+      ]
+     }
+    }
+   ],
+   "after": {
+    "providerModelPreferences": {
+     "one": {
+      "hiddenModels": [
+       "luna",
+       "old",
+       "typed-own",
+       "gone-hidden"
+      ],
+      "modelOrder": [
+       "sol",
+       "luna",
+       "astra",
+       "sol"
+      ]
+     }
+    },
+    "favorites": [
+     {
+      "provider": "one",
+      "model": "tiered"
+     },
+     {
+      "provider": "one",
+      "model": "gone"
+     },
+     {
+      "provider": "one",
+      "model": "optioned"
+     },
+     {
+      "provider": "other",
+      "model": "astra"
+     }
+    ]
+   }
+  },
+  {
+   "name": "remove a favourite",
+   "reported": [
+    {
+     "slug": "astra",
+     "name": "Astra",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "reasoningEffort",
+        "label": "reasoningEffort",
+        "type": "select",
+        "options": [
+         {
+          "id": "low",
+          "label": "low"
+         },
+         {
+          "id": "high",
+          "label": "high"
+         }
+        ]
+       },
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "fast",
+          "label": "Quick"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "sol",
+     "name": "Sol",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "thought_level",
+        "label": "thought_level",
+        "type": "select",
+        "options": [
+         {
+          "id": "on",
+          "label": "on"
+         }
+        ]
+       },
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "luna",
+     "name": "Luna",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "mini",
+     "name": "mini",
+     "isCustom": false,
+     "capabilities": null
+    },
+    {
+     "slug": "default",
+     "name": "Default",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "auto",
+     "name": "Auto",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "own-role",
+     "name": "Own role",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "depth",
+        "label": "depth",
+        "type": "select",
+        "options": [
+         {
+          "id": "a",
+          "label": "a"
+         }
+        ],
+        "role": "reasoning"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "tiered",
+     "name": "Tiered",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "x",
+          "label": "Fast"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "slow",
+     "name": "Slow",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "flex",
+          "label": "flex"
+         }
+        ]
+       },
+       {
+        "id": "thinking",
+        "label": "thinking",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "reported-own",
+     "name": "reported-own",
+     "isCustom": true,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "old",
+     "name": "Old",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     },
+     "isLegacy": true
+    }
+   ],
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "codex",
+      "displayName": "One",
+      "config": {
+       "binaryPath": "bin",
+       "customModels": [
+        "  typed-own  ",
+        {
+         "slug": "named-own",
+         "name": "  My model "
+        },
+        {
+         "slug": "optioned",
+         "capabilities": {
+          "optionDescriptors": [
+           {
+            "id": "effort",
+            "label": "effort",
+            "type": "select",
+            "options": [
+             {
+              "id": "low",
+              "label": "low"
+             }
+            ]
+           }
+          ]
+         }
+        },
+        {
+         "slug": "typed-own",
+         "name": "Second time"
+        },
+        "astra",
+        "reported-own",
+        "   ",
+        7,
+        {
+         "name": "no slug"
+        },
+        {
+         "slug": "plain",
+         "name": "plain",
+         "capabilities": {
+          "optionDescriptors": []
+         }
+        }
+       ]
+      }
+     }
+    },
+    "providerModelPreferences": {
+     "one": {
+      "hiddenModels": [
+       "luna",
+       "old",
+       "typed-own",
+       "gone-hidden"
+      ],
+      "modelOrder": [
+       "sol",
+       "named-own",
+       "luna",
+       "astra",
+       "sol"
+      ]
+     }
+    },
+    "favorites": [
+     {
+      "provider": "one",
+      "model": "tiered"
+     },
+     {
+      "provider": "one",
+      "model": "gone"
+     },
+     {
+      "provider": "one",
+      "model": "optioned"
+     },
+     {
+      "provider": "other",
+      "model": "astra"
+     }
+    ]
+   },
+   "press": {
+    "kind": "remove",
+    "slug": "optioned"
+   },
+   "patches": [
+    {
+     "setProviderModelOrder": {
+      "provider": "one",
+      "modelOrder": [
+       "sol",
+       "named-own",
+       "luna",
+       "astra",
+       "sol"
+      ]
+     }
+    },
+    {
+     "setModelFavorites": [
+      {
+       "provider": "one",
+       "model": "optioned",
+       "favorite": false
+      }
+     ]
+    }
+   ],
+   "after": {
+    "providerModelPreferences": {
+     "one": {
+      "hiddenModels": [
+       "luna",
+       "old",
+       "typed-own",
+       "gone-hidden"
+      ],
+      "modelOrder": [
+       "sol",
+       "named-own",
+       "luna",
+       "astra",
+       "sol"
+      ]
+     }
+    },
+    "favorites": [
+     {
+      "provider": "one",
+      "model": "tiered"
+     },
+     {
+      "provider": "one",
+      "model": "gone"
+     },
+     {
+      "provider": "other",
+      "model": "astra"
+     }
+    ]
+   }
+  },
+  {
+   "name": "remove with nothing chosen",
+   "reported": [],
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "codex",
+      "displayName": "One",
+      "config": {
+       "binaryPath": "bin",
+       "customModels": [
+        "mine"
+       ]
+      }
+     }
+    }
+   },
+   "press": {
+    "kind": "remove",
+    "slug": "mine"
+   },
+   "patches": [
+    {
+     "setProviderModelOrder": {
+      "provider": "one",
+      "modelOrder": []
+     }
+    }
+   ],
+   "after": {
+    "providerModelPreferences": {
+     "one": {
+      "hiddenModels": [],
+      "modelOrder": []
+     }
+    },
+    "favorites": []
+   }
+  }
+ ],
+ "own": [
+  {
+   "name": "the first",
+   "reported": [
+    {
+     "slug": "astra",
+     "name": "Astra",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "reasoningEffort",
+        "label": "reasoningEffort",
+        "type": "select",
+        "options": [
+         {
+          "id": "low",
+          "label": "low"
+         },
+         {
+          "id": "high",
+          "label": "high"
+         }
+        ]
+       },
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "fast",
+          "label": "Quick"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "sol",
+     "name": "Sol",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "thought_level",
+        "label": "thought_level",
+        "type": "select",
+        "options": [
+         {
+          "id": "on",
+          "label": "on"
+         }
+        ]
+       },
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "luna",
+     "name": "Luna",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "mini",
+     "name": "mini",
+     "isCustom": false,
+     "capabilities": null
+    },
+    {
+     "slug": "default",
+     "name": "Default",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "auto",
+     "name": "Auto",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "own-role",
+     "name": "Own role",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "depth",
+        "label": "depth",
+        "type": "select",
+        "options": [
+         {
+          "id": "a",
+          "label": "a"
+         }
+        ],
+        "role": "reasoning"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "tiered",
+     "name": "Tiered",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "x",
+          "label": "Fast"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "slow",
+     "name": "Slow",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "flex",
+          "label": "flex"
+         }
+        ]
+       },
+       {
+        "id": "thinking",
+        "label": "thinking",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "reported-own",
+     "name": "reported-own",
+     "isCustom": true,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "old",
+     "name": "Old",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     },
+     "isLegacy": true
+    }
+   ],
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "codex",
+      "displayName": "One"
+     }
+    }
+   },
+   "type": "  claude-next \t",
+   "error": null,
+   "entry": {
+    "driver": "codex",
+    "displayName": "One",
+    "config": {
+     "customModels": [
+      "claude-next"
+     ]
+    }
+   }
+  },
+  {
+   "name": "beside the others",
+   "reported": [
+    {
+     "slug": "astra",
+     "name": "Astra",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "reasoningEffort",
+        "label": "reasoningEffort",
+        "type": "select",
+        "options": [
+         {
+          "id": "low",
+          "label": "low"
+         },
+         {
+          "id": "high",
+          "label": "high"
+         }
+        ]
+       },
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "fast",
+          "label": "Quick"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "sol",
+     "name": "Sol",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "thought_level",
+        "label": "thought_level",
+        "type": "select",
+        "options": [
+         {
+          "id": "on",
+          "label": "on"
+         }
+        ]
+       },
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "luna",
+     "name": "Luna",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "mini",
+     "name": "mini",
+     "isCustom": false,
+     "capabilities": null
+    },
+    {
+     "slug": "default",
+     "name": "Default",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "auto",
+     "name": "Auto",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "own-role",
+     "name": "Own role",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "depth",
+        "label": "depth",
+        "type": "select",
+        "options": [
+         {
+          "id": "a",
+          "label": "a"
+         }
+        ],
+        "role": "reasoning"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "tiered",
+     "name": "Tiered",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "x",
+          "label": "Fast"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "slow",
+     "name": "Slow",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "flex",
+          "label": "flex"
+         }
+        ]
+       },
+       {
+        "id": "thinking",
+        "label": "thinking",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "reported-own",
+     "name": "reported-own",
+     "isCustom": true,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "old",
+     "name": "Old",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     },
+     "isLegacy": true
+    }
+   ],
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "codex",
+      "displayName": "One",
+      "config": {
+       "binaryPath": "bin",
+       "customModels": [
+        "  typed-own  ",
+        {
+         "slug": "named-own",
+         "name": "  My model "
+        },
+        {
+         "slug": "optioned",
+         "capabilities": {
+          "optionDescriptors": [
+           {
+            "id": "effort",
+            "label": "effort",
+            "type": "select",
+            "options": [
+             {
+              "id": "low",
+              "label": "low"
+             }
+            ]
+           }
+          ]
+         }
+        },
+        {
+         "slug": "typed-own",
+         "name": "Second time"
+        },
+        "astra",
+        "reported-own",
+        "   ",
+        7,
+        {
+         "name": "no slug"
+        },
+        {
+         "slug": "plain",
+         "name": "plain",
+         "capabilities": {
+          "optionDescriptors": []
+         }
+        }
+       ]
+      }
+     }
+    }
+   },
+   "type": "new-one",
+   "error": null,
+   "entry": {
+    "driver": "codex",
+    "displayName": "One",
+    "config": {
+     "binaryPath": "bin",
+     "customModels": [
+      "typed-own",
+      {
+       "slug": "named-own",
+       "name": "My model"
+      },
+      {
+       "slug": "optioned",
+       "capabilities": {
+        "optionDescriptors": [
+         {
+          "id": "effort",
+          "label": "effort",
+          "type": "select",
+          "options": [
+           {
+            "id": "low",
+            "label": "low"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      "astra",
+      "reported-own",
+      "plain",
+      "new-one"
+     ]
+    }
+   }
+  },
+  {
+   "name": "over a config that is none",
+   "reported": [
+    {
+     "slug": "astra",
+     "name": "Astra",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "reasoningEffort",
+        "label": "reasoningEffort",
+        "type": "select",
+        "options": [
+         {
+          "id": "low",
+          "label": "low"
+         },
+         {
+          "id": "high",
+          "label": "high"
+         }
+        ]
+       },
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "fast",
+          "label": "Quick"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "sol",
+     "name": "Sol",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "thought_level",
+        "label": "thought_level",
+        "type": "select",
+        "options": [
+         {
+          "id": "on",
+          "label": "on"
+         }
+        ]
+       },
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "luna",
+     "name": "Luna",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "mini",
+     "name": "mini",
+     "isCustom": false,
+     "capabilities": null
+    },
+    {
+     "slug": "default",
+     "name": "Default",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "auto",
+     "name": "Auto",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "own-role",
+     "name": "Own role",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "depth",
+        "label": "depth",
+        "type": "select",
+        "options": [
+         {
+          "id": "a",
+          "label": "a"
+         }
+        ],
+        "role": "reasoning"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "tiered",
+     "name": "Tiered",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "x",
+          "label": "Fast"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "slow",
+     "name": "Slow",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "flex",
+          "label": "flex"
+         }
+        ]
+       },
+       {
+        "id": "thinking",
+        "label": "thinking",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "reported-own",
+     "name": "reported-own",
+     "isCustom": true,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "old",
+     "name": "Old",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     },
+     "isLegacy": true
+    }
+   ],
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "codex",
+      "displayName": "One",
+      "config": "nonsense"
+     }
+    }
+   },
+   "type": "new-one",
+   "error": null,
+   "entry": {
+    "driver": "codex",
+    "displayName": "One",
+    "config": {
+     "customModels": [
+      "new-one"
+     ]
+    }
+   }
+  },
+  {
+   "name": "nothing typed",
+   "reported": [
+    {
+     "slug": "astra",
+     "name": "Astra",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "reasoningEffort",
+        "label": "reasoningEffort",
+        "type": "select",
+        "options": [
+         {
+          "id": "low",
+          "label": "low"
+         },
+         {
+          "id": "high",
+          "label": "high"
+         }
+        ]
+       },
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "fast",
+          "label": "Quick"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "sol",
+     "name": "Sol",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "thought_level",
+        "label": "thought_level",
+        "type": "select",
+        "options": [
+         {
+          "id": "on",
+          "label": "on"
+         }
+        ]
+       },
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "luna",
+     "name": "Luna",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "mini",
+     "name": "mini",
+     "isCustom": false,
+     "capabilities": null
+    },
+    {
+     "slug": "default",
+     "name": "Default",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "auto",
+     "name": "Auto",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "own-role",
+     "name": "Own role",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "depth",
+        "label": "depth",
+        "type": "select",
+        "options": [
+         {
+          "id": "a",
+          "label": "a"
+         }
+        ],
+        "role": "reasoning"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "tiered",
+     "name": "Tiered",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "x",
+          "label": "Fast"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "slow",
+     "name": "Slow",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "flex",
+          "label": "flex"
+         }
+        ]
+       },
+       {
+        "id": "thinking",
+        "label": "thinking",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "reported-own",
+     "name": "reported-own",
+     "isCustom": true,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "old",
+     "name": "Old",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     },
+     "isLegacy": true
+    }
+   ],
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "codex",
+      "displayName": "One"
+     }
+    }
+   },
+   "type": "   ",
+   "error": "Enter a model slug."
+  },
+  {
+   "name": "built in",
+   "reported": [
+    {
+     "slug": "astra",
+     "name": "Astra",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "reasoningEffort",
+        "label": "reasoningEffort",
+        "type": "select",
+        "options": [
+         {
+          "id": "low",
+          "label": "low"
+         },
+         {
+          "id": "high",
+          "label": "high"
+         }
+        ]
+       },
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "fast",
+          "label": "Quick"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "sol",
+     "name": "Sol",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "thought_level",
+        "label": "thought_level",
+        "type": "select",
+        "options": [
+         {
+          "id": "on",
+          "label": "on"
+         }
+        ]
+       },
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "luna",
+     "name": "Luna",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "mini",
+     "name": "mini",
+     "isCustom": false,
+     "capabilities": null
+    },
+    {
+     "slug": "default",
+     "name": "Default",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "auto",
+     "name": "Auto",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "own-role",
+     "name": "Own role",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "depth",
+        "label": "depth",
+        "type": "select",
+        "options": [
+         {
+          "id": "a",
+          "label": "a"
+         }
+        ],
+        "role": "reasoning"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "tiered",
+     "name": "Tiered",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "x",
+          "label": "Fast"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "slow",
+     "name": "Slow",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "flex",
+          "label": "flex"
+         }
+        ]
+       },
+       {
+        "id": "thinking",
+        "label": "thinking",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "reported-own",
+     "name": "reported-own",
+     "isCustom": true,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "old",
+     "name": "Old",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     },
+     "isLegacy": true
+    }
+   ],
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "codex",
+      "displayName": "One",
+      "config": {
+       "binaryPath": "bin",
+       "customModels": [
+        "  typed-own  ",
+        {
+         "slug": "named-own",
+         "name": "  My model "
+        },
+        {
+         "slug": "optioned",
+         "capabilities": {
+          "optionDescriptors": [
+           {
+            "id": "effort",
+            "label": "effort",
+            "type": "select",
+            "options": [
+             {
+              "id": "low",
+              "label": "low"
+             }
+            ]
+           }
+          ]
+         }
+        },
+        {
+         "slug": "typed-own",
+         "name": "Second time"
+        },
+        "astra",
+        "reported-own",
+        "   ",
+        7,
+        {
+         "name": "no slug"
+        },
+        {
+         "slug": "plain",
+         "name": "plain",
+         "capabilities": {
+          "optionDescriptors": []
+         }
+        }
+       ]
+      }
+     }
+    }
+   },
+   "type": " astra ",
+   "error": "That model is already built in."
+  },
+  {
+   "name": "one the server calls own",
+   "reported": [
+    {
+     "slug": "astra",
+     "name": "Astra",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "reasoningEffort",
+        "label": "reasoningEffort",
+        "type": "select",
+        "options": [
+         {
+          "id": "low",
+          "label": "low"
+         },
+         {
+          "id": "high",
+          "label": "high"
+         }
+        ]
+       },
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "fast",
+          "label": "Quick"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "sol",
+     "name": "Sol",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "thought_level",
+        "label": "thought_level",
+        "type": "select",
+        "options": [
+         {
+          "id": "on",
+          "label": "on"
+         }
+        ]
+       },
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "luna",
+     "name": "Luna",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "mini",
+     "name": "mini",
+     "isCustom": false,
+     "capabilities": null
+    },
+    {
+     "slug": "default",
+     "name": "Default",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "auto",
+     "name": "Auto",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "own-role",
+     "name": "Own role",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "depth",
+        "label": "depth",
+        "type": "select",
+        "options": [
+         {
+          "id": "a",
+          "label": "a"
+         }
+        ],
+        "role": "reasoning"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "tiered",
+     "name": "Tiered",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "x",
+          "label": "Fast"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "slow",
+     "name": "Slow",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "flex",
+          "label": "flex"
+         }
+        ]
+       },
+       {
+        "id": "thinking",
+        "label": "thinking",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "reported-own",
+     "name": "reported-own",
+     "isCustom": true,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "old",
+     "name": "Old",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     },
+     "isLegacy": true
+    }
+   ],
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "codex",
+      "displayName": "One"
+     }
+    }
+   },
+   "type": "reported-own",
+   "error": null,
+   "entry": {
+    "driver": "codex",
+    "displayName": "One",
+    "config": {
+     "customModels": [
+      "reported-own"
+     ]
+    }
+   }
+  },
+  {
+   "name": "saved",
+   "reported": [
+    {
+     "slug": "astra",
+     "name": "Astra",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "reasoningEffort",
+        "label": "reasoningEffort",
+        "type": "select",
+        "options": [
+         {
+          "id": "low",
+          "label": "low"
+         },
+         {
+          "id": "high",
+          "label": "high"
+         }
+        ]
+       },
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "fast",
+          "label": "Quick"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "sol",
+     "name": "Sol",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "thought_level",
+        "label": "thought_level",
+        "type": "select",
+        "options": [
+         {
+          "id": "on",
+          "label": "on"
+         }
+        ]
+       },
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "luna",
+     "name": "Luna",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "mini",
+     "name": "mini",
+     "isCustom": false,
+     "capabilities": null
+    },
+    {
+     "slug": "default",
+     "name": "Default",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "auto",
+     "name": "Auto",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "own-role",
+     "name": "Own role",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "depth",
+        "label": "depth",
+        "type": "select",
+        "options": [
+         {
+          "id": "a",
+          "label": "a"
+         }
+        ],
+        "role": "reasoning"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "tiered",
+     "name": "Tiered",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "x",
+          "label": "Fast"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "slow",
+     "name": "Slow",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "flex",
+          "label": "flex"
+         }
+        ]
+       },
+       {
+        "id": "thinking",
+        "label": "thinking",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "reported-own",
+     "name": "reported-own",
+     "isCustom": true,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "old",
+     "name": "Old",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     },
+     "isLegacy": true
+    }
+   ],
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "codex",
+      "displayName": "One",
+      "config": {
+       "binaryPath": "bin",
+       "customModels": [
+        "  typed-own  ",
+        {
+         "slug": "named-own",
+         "name": "  My model "
+        },
+        {
+         "slug": "optioned",
+         "capabilities": {
+          "optionDescriptors": [
+           {
+            "id": "effort",
+            "label": "effort",
+            "type": "select",
+            "options": [
+             {
+              "id": "low",
+              "label": "low"
+             }
+            ]
+           }
+          ]
+         }
+        },
+        {
+         "slug": "typed-own",
+         "name": "Second time"
+        },
+        "astra",
+        "reported-own",
+        "   ",
+        7,
+        {
+         "name": "no slug"
+        },
+        {
+         "slug": "plain",
+         "name": "plain",
+         "capabilities": {
+          "optionDescriptors": []
+         }
+        }
+       ]
+      }
+     }
+    }
+   },
+   "type": "named-own",
+   "error": "That custom model is already saved."
+  },
+  {
+   "name": "256 units",
+   "reported": [
+    {
+     "slug": "astra",
+     "name": "Astra",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "reasoningEffort",
+        "label": "reasoningEffort",
+        "type": "select",
+        "options": [
+         {
+          "id": "low",
+          "label": "low"
+         },
+         {
+          "id": "high",
+          "label": "high"
+         }
+        ]
+       },
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "fast",
+          "label": "Quick"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "sol",
+     "name": "Sol",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "thought_level",
+        "label": "thought_level",
+        "type": "select",
+        "options": [
+         {
+          "id": "on",
+          "label": "on"
+         }
+        ]
+       },
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "luna",
+     "name": "Luna",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "mini",
+     "name": "mini",
+     "isCustom": false,
+     "capabilities": null
+    },
+    {
+     "slug": "default",
+     "name": "Default",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "auto",
+     "name": "Auto",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "own-role",
+     "name": "Own role",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "depth",
+        "label": "depth",
+        "type": "select",
+        "options": [
+         {
+          "id": "a",
+          "label": "a"
+         }
+        ],
+        "role": "reasoning"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "tiered",
+     "name": "Tiered",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "x",
+          "label": "Fast"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "slow",
+     "name": "Slow",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "flex",
+          "label": "flex"
+         }
+        ]
+       },
+       {
+        "id": "thinking",
+        "label": "thinking",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "reported-own",
+     "name": "reported-own",
+     "isCustom": true,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "old",
+     "name": "Old",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     },
+     "isLegacy": true
+    }
+   ],
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "codex",
+      "displayName": "One"
+     }
+    }
+   },
+   "type": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx🎈",
+   "error": null,
+   "entry": {
+    "driver": "codex",
+    "displayName": "One",
+    "config": {
+     "customModels": [
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx🎈"
+     ]
+    }
+   }
+  },
+  {
+   "name": "257 units",
+   "reported": [
+    {
+     "slug": "astra",
+     "name": "Astra",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "reasoningEffort",
+        "label": "reasoningEffort",
+        "type": "select",
+        "options": [
+         {
+          "id": "low",
+          "label": "low"
+         },
+         {
+          "id": "high",
+          "label": "high"
+         }
+        ]
+       },
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "fast",
+          "label": "Quick"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "sol",
+     "name": "Sol",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "thought_level",
+        "label": "thought_level",
+        "type": "select",
+        "options": [
+         {
+          "id": "on",
+          "label": "on"
+         }
+        ]
+       },
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "luna",
+     "name": "Luna",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "mini",
+     "name": "mini",
+     "isCustom": false,
+     "capabilities": null
+    },
+    {
+     "slug": "default",
+     "name": "Default",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "auto",
+     "name": "Auto",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "own-role",
+     "name": "Own role",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "depth",
+        "label": "depth",
+        "type": "select",
+        "options": [
+         {
+          "id": "a",
+          "label": "a"
+         }
+        ],
+        "role": "reasoning"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "tiered",
+     "name": "Tiered",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "x",
+          "label": "Fast"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "slow",
+     "name": "Slow",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "flex",
+          "label": "flex"
+         }
+        ]
+       },
+       {
+        "id": "thinking",
+        "label": "thinking",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "reported-own",
+     "name": "reported-own",
+     "isCustom": true,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "old",
+     "name": "Old",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     },
+     "isLegacy": true
+    }
+   ],
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "codex",
+      "displayName": "One"
+     }
+    }
+   },
+   "type": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx🎈",
+   "error": "Model slugs must be 256 characters or less."
+  },
+  {
+   "name": "case is kept",
+   "reported": [
+    {
+     "slug": "astra",
+     "name": "Astra",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "reasoningEffort",
+        "label": "reasoningEffort",
+        "type": "select",
+        "options": [
+         {
+          "id": "low",
+          "label": "low"
+         },
+         {
+          "id": "high",
+          "label": "high"
+         }
+        ]
+       },
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "fast",
+          "label": "Quick"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "sol",
+     "name": "Sol",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "thought_level",
+        "label": "thought_level",
+        "type": "select",
+        "options": [
+         {
+          "id": "on",
+          "label": "on"
+         }
+        ]
+       },
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "luna",
+     "name": "Luna",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "mini",
+     "name": "mini",
+     "isCustom": false,
+     "capabilities": null
+    },
+    {
+     "slug": "default",
+     "name": "Default",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "auto",
+     "name": "Auto",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "own-role",
+     "name": "Own role",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "depth",
+        "label": "depth",
+        "type": "select",
+        "options": [
+         {
+          "id": "a",
+          "label": "a"
+         }
+        ],
+        "role": "reasoning"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "tiered",
+     "name": "Tiered",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "x",
+          "label": "Fast"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "slow",
+     "name": "Slow",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "flex",
+          "label": "flex"
+         }
+        ]
+       },
+       {
+        "id": "thinking",
+        "label": "thinking",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "reported-own",
+     "name": "reported-own",
+     "isCustom": true,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "old",
+     "name": "Old",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     },
+     "isLegacy": true
+    }
+   ],
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "codex",
+      "displayName": "One"
+     }
+    }
+   },
+   "type": "Astra",
+   "error": null,
+   "entry": {
+    "driver": "codex",
+    "displayName": "One",
+    "config": {
+     "customModels": [
+      "Astra"
+     ]
+    }
+   }
+  },
+  {
+   "name": "one of several",
+   "reported": [
+    {
+     "slug": "astra",
+     "name": "Astra",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "reasoningEffort",
+        "label": "reasoningEffort",
+        "type": "select",
+        "options": [
+         {
+          "id": "low",
+          "label": "low"
+         },
+         {
+          "id": "high",
+          "label": "high"
+         }
+        ]
+       },
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "fast",
+          "label": "Quick"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "sol",
+     "name": "Sol",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "thought_level",
+        "label": "thought_level",
+        "type": "select",
+        "options": [
+         {
+          "id": "on",
+          "label": "on"
+         }
+        ]
+       },
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "luna",
+     "name": "Luna",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "mini",
+     "name": "mini",
+     "isCustom": false,
+     "capabilities": null
+    },
+    {
+     "slug": "default",
+     "name": "Default",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "auto",
+     "name": "Auto",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "own-role",
+     "name": "Own role",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "depth",
+        "label": "depth",
+        "type": "select",
+        "options": [
+         {
+          "id": "a",
+          "label": "a"
+         }
+        ],
+        "role": "reasoning"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "tiered",
+     "name": "Tiered",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "x",
+          "label": "Fast"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "slow",
+     "name": "Slow",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "flex",
+          "label": "flex"
+         }
+        ]
+       },
+       {
+        "id": "thinking",
+        "label": "thinking",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "reported-own",
+     "name": "reported-own",
+     "isCustom": true,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "old",
+     "name": "Old",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     },
+     "isLegacy": true
+    }
+   ],
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "codex",
+      "displayName": "One",
+      "config": {
+       "binaryPath": "bin",
+       "customModels": [
+        "  typed-own  ",
+        {
+         "slug": "named-own",
+         "name": "  My model "
+        },
+        {
+         "slug": "optioned",
+         "capabilities": {
+          "optionDescriptors": [
+           {
+            "id": "effort",
+            "label": "effort",
+            "type": "select",
+            "options": [
+             {
+              "id": "low",
+              "label": "low"
+             }
+            ]
+           }
+          ]
+         }
+        },
+        {
+         "slug": "typed-own",
+         "name": "Second time"
+        },
+        "astra",
+        "reported-own",
+        "   ",
+        7,
+        {
+         "name": "no slug"
+        },
+        {
+         "slug": "plain",
+         "name": "plain",
+         "capabilities": {
+          "optionDescriptors": []
+         }
+        }
+       ]
+      }
+     }
+    }
+   },
+   "remove": "named-own",
+   "error": null,
+   "entry": {
+    "driver": "codex",
+    "displayName": "One",
+    "config": {
+     "binaryPath": "bin",
+     "customModels": [
+      "typed-own",
+      {
+       "slug": "optioned",
+       "capabilities": {
+        "optionDescriptors": [
+         {
+          "id": "effort",
+          "label": "effort",
+          "type": "select",
+          "options": [
+           {
+            "id": "low",
+            "label": "low"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      "astra",
+      "reported-own",
+      "plain"
+     ]
+    }
+   }
+  },
+  {
+   "name": "the last",
+   "reported": [
+    {
+     "slug": "astra",
+     "name": "Astra",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "reasoningEffort",
+        "label": "reasoningEffort",
+        "type": "select",
+        "options": [
+         {
+          "id": "low",
+          "label": "low"
+         },
+         {
+          "id": "high",
+          "label": "high"
+         }
+        ]
+       },
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "fast",
+          "label": "Quick"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "sol",
+     "name": "Sol",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "thought_level",
+        "label": "thought_level",
+        "type": "select",
+        "options": [
+         {
+          "id": "on",
+          "label": "on"
+         }
+        ]
+       },
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "luna",
+     "name": "Luna",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "mini",
+     "name": "mini",
+     "isCustom": false,
+     "capabilities": null
+    },
+    {
+     "slug": "default",
+     "name": "Default",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "auto",
+     "name": "Auto",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "own-role",
+     "name": "Own role",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "depth",
+        "label": "depth",
+        "type": "select",
+        "options": [
+         {
+          "id": "a",
+          "label": "a"
+         }
+        ],
+        "role": "reasoning"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "tiered",
+     "name": "Tiered",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "x",
+          "label": "Fast"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "slug": "slow",
+     "name": "Slow",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "serviceTier",
+        "label": "serviceTier",
+        "type": "select",
+        "options": [
+         {
+          "id": "flex",
+          "label": "flex"
+         }
+        ]
+       },
+       {
+        "id": "thinking",
+        "label": "thinking",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "reported-own",
+     "name": "reported-own",
+     "isCustom": true,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "fastMode",
+        "label": "fastMode",
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "old",
+     "name": "Old",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     },
+     "isLegacy": true
+    }
+   ],
+   "settings": {
+    "providerInstances": {
+     "one": {
+      "driver": "codex",
+      "displayName": "One",
+      "config": {
+       "binaryPath": "bin",
+       "customModels": [
+        "mine"
+       ]
+      }
+     }
+    }
+   },
+   "remove": "mine",
+   "error": null,
+   "entry": {
+    "driver": "codex",
+    "displayName": "One",
+    "config": {
+     "binaryPath": "bin",
+     "customModels": []
+    }
+   }
+  }
+ ]
+}

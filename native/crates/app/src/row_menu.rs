@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use rune::{El, Tx};
 use rune_kit::{Menu, MenuEntry, MenuItem};
+use talia_native_client::glance;
 use talia_native_client::shell::ThreadRow;
 use talia_native_client::threads::actions::{self, RowAction};
 use talia_native_client::threads::snooze::Preset;
@@ -44,6 +45,18 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         menu = tabs_view::entries(main, menu).separator();
     }
     let entries = if open.only_times {
+        if glance::woke(row) {
+            let (id, of) = (row.id.clone(), Arc::clone(&server));
+            let dismiss = MenuItem::new("Dismiss Woke notification")
+                .key(format!("{KEY}-dismiss-woke"))
+                .on_select_tx(move |app: &mut App, tx: &mut Tx| {
+                    if let Some(main) = app.server_mut(&of) {
+                        main.dismiss_woke(&id);
+                        composer::focus_shown(app, tx);
+                    }
+                });
+            menu = menu.item(dismiss).separator();
+        }
         for preset in &open.presets {
             menu = menu.item(time_item(&server, &row.id, preset));
         }
@@ -106,6 +119,7 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
             if let Some(main) = app.server_mut(&of) {
                 if action == RowAction::CopyLink {
                     copy(main, tx, &id, Copied::Link);
+                    composer::focus_shown(app, tx);
                     return;
                 }
                 main.row_action(&id, action);
@@ -113,7 +127,7 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                     RowAction::Rename => tx.focus_when_shown(sidebar::RENAME, false),
                     // The question takes the keyboard itself.
                     RowAction::Delete => {}
-                    _ => composer::focus(tx),
+                    _ => composer::focus_shown(app, tx),
                 }
             }
         });
@@ -126,7 +140,6 @@ fn copy(main: &mut Main, tx: &mut Tx, thread: &str, what: Copied) {
     if let Some(text) = main.copied(thread, what) {
         tx.copy(text);
     }
-    composer::focus(tx);
 }
 
 /// What "Copy other" holds: the thread's name first, then where it works.
@@ -137,6 +150,7 @@ fn others(server: &Arc<str>, row: &ThreadRow) -> Vec<MenuEntry> {
             MenuItem::new(words).on_select_tx(move |app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.server_mut(&server) {
                     copy(main, tx, &id, what);
+                    composer::focus_shown(app, tx);
                 }
             }),
         )
@@ -169,7 +183,7 @@ fn time_item(server: &Arc<str>, thread: &str, preset: &Preset) -> MenuItem {
         let now = app.now;
         if let Some(main) = app.server_mut(&server) {
             main.snooze(&id, &preset, now);
-            composer::focus(tx);
+            composer::focus_shown(app, tx);
         }
     });
     if !when.is_empty() {

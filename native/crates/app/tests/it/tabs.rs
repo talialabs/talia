@@ -39,7 +39,7 @@ fn tabs(runtime: &Runtime<App>) -> Vec<String> {
     };
     { pane.tabs.iter() }
         .map(|tab| {
-            let title = main.tab_name(tab).title.to_owned();
+            let title = main.tab_name(tab).title.into_owned();
             let title = if tab.is_ghost() { title + "*" } else { title };
             if pane.active.as_ref() == Some(&tab.id) {
                 format!("[{title}]")
@@ -300,14 +300,12 @@ fn a_new_tab_does_not_answer_the_thread_behind_it() {
     assert_eq!(actions(&runtime).len(), asked);
 }
 
-#[test]
-fn the_tabs_are_there_after_a_restart() {
-    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
-    let home = Home::new();
+/// A server with three threads, and where the app keeps things.
+fn three_threads(tokio: &tokio::runtime::Runtime, home: &Home) -> (Server, Store) {
     let (server, session) = tokio.block_on(async {
-        let server = Server::start(&home, 0).await;
+        let server = Server::start(home, 0).await;
         let session = server.pair().await;
-        server.create_project(&home, &session).await;
+        server.create_project(home, &session).await;
         for (id, title) in [("one", "First"), ("two", "Second"), ("three", "Third")] {
             server.create_thread(&session, id, title).await;
         }
@@ -315,16 +313,25 @@ fn the_tabs_are_there_after_a_restart() {
     });
     let store = Store::in_home(&home.path().join("home"));
     store.save(&session).expect("a session");
-    let start = || {
-        let host = host_with(store.clone(), now);
-        let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
-        until(&mut runtime, "a thread", |runtime| {
-            let main = runtime.state.main();
-            main.is_some_and(|main| main.thread().is_some())
-        });
-        runtime
-    };
-    let mut runtime = start();
+    (server, store)
+}
+
+fn start(store: &Store) -> Runtime<App> {
+    let host = host_with(store.clone(), now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    until(&mut runtime, "a thread", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread().is_some())
+    });
+    runtime
+}
+
+#[test]
+fn the_tabs_are_there_after_a_restart() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (server, store) = three_threads(&tokio, &home);
+    let mut runtime = start(&store);
     runtime.update(|app, _| {
         let main = app.main_mut().unwrap();
         for thread in ["one", "two", "three"] {
@@ -341,13 +348,55 @@ fn the_tabs_are_there_after_a_restart() {
     assert!(before.contains(&"[Second]".to_owned()), "{before:?}");
     drop(runtime);
 
-    let mut runtime = start();
+    let mut runtime = start(&store);
     assert_eq!(tabs(&runtime), before);
     assert_eq!(main_of(&runtime).thread_id(), Some("two"));
     // Also the one that was closed.
     press(&mut runtime, 't', true);
     assert_eq!(tabs(&runtime).len(), before.len() + 1);
     assert_eq!(main_of(&runtime).thread_id(), Some("one"));
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+#[test]
+fn terminals_are_there_after_a_restart_also_those_put_away() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (server, store) = three_threads(&tokio, &home);
+    let open = |runtime: &mut Runtime<App>, thread: &str| {
+        runtime.update(|app, _| app.main_mut().unwrap().open_thread(thread));
+        until(runtime, "the thread", |runtime| {
+            main_of(runtime).thread().is_some()
+        });
+    };
+    let mut runtime = start(&store);
+    let mut terminals = Vec::new();
+    for thread in ["one", "two"] {
+        open(&mut runtime, thread);
+        runtime.update(|app, _| app.main_mut().unwrap().new_terminal());
+        runtime.frame(FRAME);
+        terminals.push(main_of(&runtime).held_terminal().unwrap().to_owned());
+    }
+    drop(runtime);
+
+    let mut runtime = start(&store);
+    let below = |runtime: &Runtime<App>| {
+        let main = main_of(runtime);
+        let panes = main.panes().into_iter();
+        let held = |main: &talia_native::app::Main| {
+            let thread = main.thread_id()?.to_owned();
+            Some((thread, main.held_terminal()?.to_owned()))
+        };
+        let held = panes.filter_map(|pane| main.with_pane(pane, held).flatten());
+        held.collect::<Vec<_>>()
+    };
+    let [first, second] = &terminals[..] else {
+        panic!("two terminals");
+    };
+    assert_eq!(below(&runtime), [("two".to_owned(), second.clone())]);
+    open(&mut runtime, "one");
+    assert_eq!(below(&runtime), [("one".to_owned(), first.clone())]);
     drop(runtime);
     tokio.block_on(server.kill());
 }
