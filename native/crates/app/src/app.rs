@@ -1184,8 +1184,8 @@ pub fn close_requested(app: &mut App, tx: &mut Tx) -> CloseResponse {
 }
 
 impl App {
-    /// True when the person is asked: some server's screen, shown or not, holds a draft, or a
-    /// typed secret that cannot be sent.
+    /// True when the person is asked: some server's screen, shown or not, holds a draft, a
+    /// typed secret that cannot be sent, or a comment box that was not added.
     fn ask_before(&mut self, parting: Parting) -> bool {
         self.read_machines();
         let current = self.machines.current.as_deref().unwrap_or_default();
@@ -1199,10 +1199,14 @@ impl App {
                 });
                 let secrets = main.unsendable_secrets().into_iter();
                 let secrets = secrets.map(|name| format!("the typed secret of {name}"));
+                // Words in a box on lines of a diff that were not added: no file has them.
+                let comments = main.open_comments().into_iter();
+                let comments = comments.map(|at| format!("the comment on {at}"));
                 let server = (self.machines.known.iter())
                     .find(|one| one.environment_id == id)
                     .map_or("this server", |one| one.label.as_str());
-                (file.into_iter().chain(secrets)).map(move |what| format!("{what} on {server}"))
+                (file.into_iter().chain(secrets).chain(comments))
+                    .map(move |what| format!("{what} on {server}"))
             })
             .collect();
         let unsaved = !drafts.is_empty();

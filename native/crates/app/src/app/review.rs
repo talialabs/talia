@@ -357,6 +357,17 @@ impl Main {
         taken
     }
 
+    /// The boxes that hold words and were not added, on a diff, a file or a pull request's
+    /// page, each as the file and the lines.
+    pub(super) fn open_comments(&self) -> Vec<String> {
+        let of_diffs = (self.review.writing.values())
+            .filter(|one| !one.text.text.trim().is_empty())
+            .map(|one| format!("{} {}", one.path, one.range_label()));
+        let mut open: Vec<String> = of_diffs.chain(self.open_pull_comments()).collect();
+        open.sort();
+        open
+    }
+
     /// Those of a thread that is gone.
     pub(super) fn forget_line_comments(&mut self, thread: &str) {
         self.review.records.remove(thread);

@@ -403,3 +403,46 @@ fn a_patch_that_is_read_again_moves_the_card_with_its_lines() {
     settle(&mut runtime);
     assert_eq!(context(&runtime)["rangeLabel"], "+3");
 }
+
+/// What is in a box that is still open is nowhere but in the box, so it stays while another thread
+/// is looked at.
+#[test]
+fn an_open_comment_box_keeps_its_words_over_another_thread() {
+    let mut runtime = scene("diff");
+    plus(&mut runtime, LINE);
+    enter_field(&mut runtime, "half a thought");
+    for thread in ["t2", "t1"] {
+        runtime.update(|app, _| app.main_mut().expect("main").open_thread(thread));
+        settle(&mut runtime);
+    }
+    assert!(says(&runtime, "Comment on lines +2"), "the box is gone");
+    assert!(says(&runtime, "half a thought"), "its words are gone");
+}
+
+#[test]
+fn a_quit_asks_before_it_takes_the_words_of_an_open_comment_box() {
+    let mut runtime = scene("diff");
+    plus(&mut runtime, LINE);
+    enter_field(&mut runtime, "half a thought");
+    // Whatever is shown when the app is left.
+    runtime.update(|app, _| app.main_mut().expect("main").open_thread("t2"));
+    settle(&mut runtime);
+    let asked = runtime.request_quit(rune::QuitReason::User);
+    settle(&mut runtime);
+    assert_eq!(asked, rune::QuitResponse::Defer);
+    let named = runtime.state.parting_drafts().join("\n");
+    assert!(named.contains("src/signal.rs +2"), "{named}");
+    click(&mut runtime, "parting-no");
+    assert!(runtime.state.parting().is_none());
+}
+
+/// An empty box has nothing to lose.
+#[test]
+fn an_empty_comment_box_holds_no_quit_up() {
+    let mut runtime = scene("diff");
+    plus(&mut runtime, LINE);
+    assert_eq!(
+        runtime.request_quit(rune::QuitReason::User),
+        rune::QuitResponse::Quit
+    );
+}
