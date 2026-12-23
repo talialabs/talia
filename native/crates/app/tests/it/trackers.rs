@@ -974,3 +974,121 @@ fn a_switch_not_answered_when_the_server_is_paired_again_is_mentioned() {
     crate::rewind::pair_the_same_again(&mut runtime);
     assert!(says(&runtime, "It may have been switched."));
 }
+
+/// Brings `key` into sight and presses it.
+fn reach(runtime: &mut Runtime<App>, key: &str) {
+    runtime.update(|_, tx| tx.scroll_center(key.to_owned()));
+    settle(runtime);
+    runtime.click(key);
+    settle(runtime);
+}
+
+/// Chooses the option at `at` of a select.
+fn pick(runtime: &mut Runtime<App>, select: &str, at: &str) {
+    reach(runtime, &format!("{select}-trigger"));
+    runtime.click(&format!("{select}-option-{at}"));
+    settle(runtime);
+}
+
+/// The last change of the settings that was asked for.
+fn patched(runtime: &Runtime<App>) -> Value {
+    let last = sent(runtime, "server.updateSettings").pop();
+    last.expect("a change")["patch"].clone()
+}
+
+/// The server's settings with `more` in them, as they come after a change.
+fn settings_now(runtime: &mut Runtime<App>, more: Value) {
+    let main = main_of_mut(runtime);
+    let mut config = main.server_config().value().clone();
+    for (key, value) in more.as_object().expect("settings") {
+        config["settings"][key] = value.clone();
+    }
+    main.set_config(&config);
+    settle(runtime);
+}
+
+/// Types into a field of several lines and leaves it, which sends it.
+fn write(runtime: &mut Runtime<App>, key: &str, words: &str) {
+    reach(runtime, key);
+    enter_quietly(runtime, words);
+    runtime.update(|_, tx| tx.blur());
+    settle(runtime);
+}
+
+#[test]
+fn the_writing_style_is_chosen_and_its_own_instructions_written() {
+    let mut runtime = scene("source-control");
+    let field = "set-source-control-writing-instructions";
+    assert!(runtime.find(field).is_none());
+    pick(&mut runtime, "set-source-control-writing-style", "2");
+    assert_eq!(
+        patched(&runtime),
+        json!({"sourceControlWritingStyle": {"mode": "custom"}})
+    );
+    settings_now(
+        &mut runtime,
+        json!({"sourceControlWritingStyle": {"mode": "custom"}}),
+    );
+    write(&mut runtime, field, "Be short.");
+    assert_eq!(
+        patched(&runtime),
+        json!({"sourceControlWritingStyle": {"customInstructions": "Be short."}})
+    );
+    reach(&mut runtime, "set-follow-change-request-templates");
+    assert_eq!(
+        patched(&runtime),
+        json!({"sourceControlWritingStyle": {"followChangeRequestTemplates": false}})
+    );
+}
+
+#[test]
+fn a_writer_of_its_own_is_switched_on_given_a_model_and_switched_off() {
+    let mut runtime = scene("source-control");
+    let key = "sourceControlWriterModelSelection";
+    assert!(runtime.find("writer-model-trigger").is_none());
+    reach(&mut runtime, "own-source-control-writer-model");
+    let start = patched(&runtime)[key].clone();
+    // It starts from the text generation model's provider, or the first that can.
+    assert!(start["instanceId"].is_string(), "{start}");
+    settings_now(&mut runtime, json!({ key: start }));
+    pick(&mut runtime, "writer-model", "claudeAgent\nclaude-opus-5-5");
+    let chosen = patched(&runtime)[key].clone();
+    assert_eq!(chosen["model"], "claude-opus-5-5");
+    settings_now(&mut runtime, json!({ key: chosen }));
+    pick(&mut runtime, "writer-effort", "high");
+    assert_eq!(patched(&runtime)[key]["options"][0]["value"], "high");
+    reach(&mut runtime, "own-source-control-writer-model");
+    assert_eq!(patched(&runtime), json!({ key: null }));
+}
+
+#[test]
+fn review_guides_are_switched_on_with_a_model_and_instructions() {
+    let mut runtime = scene("source-control");
+    let key = "reviewGuideModelSelection";
+    assert!(runtime.find("own-review-guide-model").is_none());
+    reach(&mut runtime, "set-review-guides");
+    assert_eq!(patched(&runtime), json!({"reviewGuidesEnabled": true}));
+    settings_now(&mut runtime, json!({"reviewGuidesEnabled": true}));
+    reach(&mut runtime, "own-review-guide-model");
+    assert!(patched(&runtime)[key]["model"].is_string());
+    write(&mut runtime, "set-review-guide-instructions", "Tests last.");
+    assert_eq!(
+        patched(&runtime),
+        json!({"reviewGuideInstructions": "Tests last."})
+    );
+}
+
+#[test]
+fn how_pull_requests_are_merged_is_set() {
+    let mut runtime = scene("source-control");
+    reach(&mut runtime, "set-remove-agent-credits-on-merge");
+    assert_eq!(
+        patched(&runtime),
+        json!({"removeAgentCreditsOnMerge": true})
+    );
+    pick(&mut runtime, "set-pull-request-merge-method", "2");
+    assert_eq!(
+        patched(&runtime),
+        json!({"pullRequestMergeMethod": "squash"})
+    );
+}
