@@ -336,10 +336,20 @@ impl Main {
                 if !self.is_front() && self.selected.as_deref() == Some(id_of(&target)) => {}
             Some(Content::Chat(target)) => self.open_thread(id_of(&target)),
             // What a new tab is opened from stays behind it, as long as it has a tab itself.
-            Some(Content::Launcher { .. }) => {
+            Some(Content::Launcher { context, .. }) => {
                 let left = { self.thread_id() }.is_some_and(|id| self.tab_of(id).is_none());
                 if left {
                     self.leave_thread();
+                }
+                // Opened from a surface, it has nothing behind it: its thread comes there, unless
+                // another pane has it.
+                let of = context.as_ref().map(id_of).filter(|id| {
+                    self.selected.is_none()
+                        && self.tab_of(id).is_some()
+                        && self.pane_of(id).is_none()
+                });
+                if let Some(id) = of {
+                    self.bring_behind(id);
                 }
             }
             Some(Content::Surface { .. }) => self.follow_held(),

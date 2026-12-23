@@ -130,8 +130,9 @@ fn offers(main: &Main) -> Vec<Opens> {
     offers
 }
 
-/// Opens it for the thread of the pane.
-fn open(main: &mut Main, letter: char) {
+/// Opens it for the thread of the pane. What has yet to be made gives the key of its field, which
+/// waits for the keyboard.
+fn open(main: &mut Main, letter: char) -> Option<String> {
     match letter {
         'b' => main.new_browser_tab(None),
         't' => main.new_terminal(),
@@ -141,17 +142,21 @@ fn open(main: &mut Main, letter: char) {
         'p' => main.open_pull(),
         'l' => main.open_surface(Surface::PullRequests),
         's' => {
-            main.new_side_chat(String::new());
+            let made = main.new_side_chat(String::new())?;
+            return Some(field(main, &Surface::Side(made)));
         }
         'm' => main.open_surface(Surface::Device(None)),
         _ => {}
     }
+    None
 }
 
 /// Opens it in the place of the new tab.
 fn choose(main: &mut Main, letter: char, tx: &mut Tx) {
-    main.from_launcher(|main| open(main, letter));
-    tabs_view::focus(main, tx);
+    match main.from_launcher(|main| open(main, letter)).flatten() {
+        Some(field) => tx.focus_when_shown(field, false),
+        None => tabs_view::focus(main, tx),
+    }
 }
 
 /// "Open for <thread>": what a new tab opens besides a thread.

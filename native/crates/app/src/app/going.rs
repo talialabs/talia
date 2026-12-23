@@ -120,6 +120,15 @@ impl Main {
             self.in_pane(pane, |main| main.switch(id));
             return;
         }
+        self.bring(id, Self::show_tab_of);
+    }
+
+    /// The thread is the pane's, behind the new tab that it shows.
+    pub(super) fn bring_behind(&mut self, id: &str) {
+        self.bring(id, |_, _| ());
+    }
+
+    fn bring(&mut self, id: &str, show: impl FnOnce(&mut Self, &str)) {
         self.put_away();
         let kept = self.drafts.remove(id).unwrap_or_default();
         self.set_draft_words(&kept);
@@ -132,7 +141,7 @@ impl Main {
         self.swap_queued_edit();
         self.settle_requests();
         self.refold();
-        self.show_tab_of(id);
+        show(self, id);
         if self.is_front() {
             self.act(Action::Open(self.streamed_thread(id)));
             self.disarm_pulls();

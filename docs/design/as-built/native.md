@@ -745,6 +745,14 @@ draws this instead of the conversation: `Main::held()` and `surface()` say which
   `in_message_of(thread, ..)`: the conversation may be nowhere on the screen.
 - `each_pane` and `of_panes` are the panes with a conversation; `every_pane` and
   `of_all_panes` are all of them. Whoever looks for a surface needs the second.
+- What is said in a pane without a message field goes on to its thread's field, or over
+  the window (`pass_notices_on`). A comment that is being written is kept by thread and
+  file (`review::Place`).
+- A new tab opened from a surface has that one's thread behind it (`bring_behind`), or the
+  pane that shows it: without either it would have nothing to open things for.
+- A list hangs on one exact key, never on a path: a button that two panes can both have
+  needs a key with its pane (`diff_panel::place`). The face of a tab in the background has
+  the key `other`, that of the shown one `tab` (tests: `beside::cross`).
 
 Panes (`app/src/app/pane.rs`, `app/src/pane_view.rs`). `Main` holds the panes of the
 shown workspace and derefs to the one that is worked for, so `main.draft` is that

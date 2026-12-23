@@ -591,6 +591,35 @@ fn a_terminal_from_a_new_tab_has_the_keyboard() {
     assert!(typed(&runtime).ends_with('b'), "{:?}", typed(&runtime));
 }
 
+/// A new tab from a surface that shares its thread's pane opens as much as one from the thread.
+#[test]
+fn a_new_tab_from_a_terminal_opens_things_for_its_thread() {
+    let mut runtime = scene("light");
+    crate::beside::new_tab(&mut runtime);
+    let offered = |runtime: &Runtime<App>| -> Vec<char> {
+        let letters = 'a'..='z';
+        letters
+            .filter(|letter| runtime.find(&format!("open:{letter}")).is_some())
+            .collect()
+    };
+    let from_thread = offered(&runtime);
+    assert!(from_thread.contains(&'t'), "{from_thread:?}");
+    runtime.click("open:t");
+    settle(&mut runtime);
+    // The key is the shell's while the terminal has the keyboard.
+    runtime.click("new-tab");
+    settle(&mut runtime);
+    assert_eq!(offered(&runtime), from_thread);
+    runtime.click("open:t");
+    settle(&mut runtime);
+    let main = runtime.state.main().expect("main");
+    assert!(
+        main.held_terminal()
+            .is_some_and(|it| it.starts_with("term-2"))
+    );
+    assert_eq!(main.panes().len(), 1);
+}
+
 #[test]
 fn several_terminals_have_numbers_and_each_its_own_shell() {
     let mut runtime = scene("terminal");
@@ -791,6 +820,9 @@ fn a_shell_of_the_server_is_typed_into_resized_interrupted_and_closed() {
             })
         },
     );
+    let tab = tab(&real.runtime, &real.id);
+    real.runtime.click(&tab);
+    settle(&mut real.runtime);
     real.runtime.click(&format!("screen:{}", real.id));
 
     // Ctrl+C ends what runs.
@@ -815,9 +847,15 @@ fn a_shell_of_the_server_is_typed_into_resized_interrupted_and_closed() {
         size.cols
     };
     let wide = told(&mut real, "first");
-    diff_beside(&mut real.runtime);
-    real.runtime.frame(FRAME);
-    real.runtime.frame(FRAME);
+    // The thread is behind the terminal's tab, so the diff opens next to that.
+    real.runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        let terminal = main.pane();
+        main.open_surface(Surface::Diff);
+        main.focus_pane(terminal);
+    });
+    settle(&mut real.runtime);
+    real.runtime.click(&format!("screen:{}", real.id));
     let narrow = told(&mut real, "second");
     assert!(wide > narrow, "{narrow} after {wide}");
 
