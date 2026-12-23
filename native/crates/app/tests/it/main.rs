@@ -104,6 +104,7 @@ mod pasted;
 mod pdf;
 mod places;
 mod preferences;
+mod pressure;
 mod proactive;
 mod project_account;
 mod project_setup;
