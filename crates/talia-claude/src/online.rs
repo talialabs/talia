@@ -7,10 +7,6 @@ use http_body_util::{BodyExt as _, Empty, Limited};
 use hyper::Request;
 use hyper::body::Bytes;
 use hyper::header::{ACCEPT, USER_AGENT};
-use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
-use hyper_util::client::legacy::Client;
-use hyper_util::client::legacy::connect::HttpConnector;
-use hyper_util::rt::TokioExecutor;
 
 /// Upstream's manifest, as its servers download it.
 pub const URL: &str = "https://raw.githubusercontent.com/pingdotgg/t3code/main/apps/server/src/provider/model-manifest.json";
@@ -38,7 +34,7 @@ impl ManifestSource for Nobody {
     }
 }
 
-type Pool = Client<HttpsConnector<HttpConnector>, Empty<Bytes>>;
+type Pool = talia_net::Client<Empty<Bytes>>;
 
 pub struct Online {
     url: String,
@@ -55,16 +51,12 @@ impl Online {
 }
 
 fn connect() -> Option<Pool> {
-    let connector = HttpsConnectorBuilder::new()
-        .with_tls_config(
-            talia_tls::client_config()
-                .map_err(|error| tracing::warn!(%error, "no TLS for the model manifest"))
-                .ok()?,
-        )
-        .https_or_http()
-        .enable_http1()
-        .build();
-    Some(Client::builder(TokioExecutor::new()).build(connector))
+    let connector = talia_net::connector(
+        talia_tls::client_config()
+            .map_err(|error| tracing::warn!(%error, "no TLS for the model manifest"))
+            .ok()?,
+    );
+    Some(talia_net::client(connector))
 }
 
 #[async_trait]

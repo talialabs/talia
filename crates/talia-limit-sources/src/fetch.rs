@@ -14,14 +14,10 @@ use hyper::header::{
     ACCEPT, ACCEPT_ENCODING, AUTHORIZATION, CONTENT_ENCODING, CONTENT_TYPE, USER_AGENT,
 };
 use hyper::{Method, Request};
-use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
-use hyper_util::client::legacy::Client;
-use hyper_util::client::legacy::connect::HttpConnector;
-use hyper_util::rt::TokioExecutor;
 use talia_prims::{Clock, timeout};
 use url::Url;
 
-type Pool = Client<HttpsConnector<HttpConnector>, Full<Bytes>>;
+type Pool = talia_net::Client<Full<Bytes>>;
 
 /// Why there is no answer. Nothing of what was answered is kept: a hub's
 /// answers can hold credentials.
@@ -51,12 +47,8 @@ pub(crate) struct Ask<'a> {
 pub(crate) struct Http(OnceLock<Pool>);
 
 fn pool(trusts: rustls::ClientConfig) -> Pool {
-    let connector = HttpsConnectorBuilder::new()
-        .with_tls_config(trusts)
-        .https_or_http()
-        .enable_http1()
-        .build();
-    Client::builder(TokioExecutor::new()).build(connector)
+    let connector = talia_net::connector(trusts);
+    talia_net::client(connector)
 }
 
 /// The code Node gives the same failure.
