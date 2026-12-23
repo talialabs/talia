@@ -69,6 +69,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         .children(notice)
         .child(
             row()
+                .key("field-row")
                 .pl(6.0)
                 .pr(8.0)
                 .py(8.0)
@@ -80,7 +81,9 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         )
         .children(choose::menu(look, main).filter(|_| !elsewhere));
     // The web app's field stands 4 points left of the conversation's words.
+    // By key: a subagent's question can appear between the conversation and this.
     col()
+        .key("under")
         .items_center()
         .pl(COLUMN_PAD)
         .pr(COLUMN_PAD + 8.0)
