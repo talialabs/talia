@@ -639,7 +639,11 @@ pub(crate) async fn fetched(
         .max(archive.size)
         .saturating_mul(2)
         .saturating_add(archive.size);
-    staging.check_room(needs).map_err(wrong)?;
+    // Room can come: this says nothing of the release.
+    staging.check_room(needs).map_err(|why| Unfit {
+        why: sentence(why),
+        for_good: false,
+    })?;
 
     progress.download(0, archive.size);
     let mut file = tempfile::tempfile().map_err(broken)?;
