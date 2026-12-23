@@ -181,6 +181,7 @@ fn find_asks_once_the_field_rests_and_steps_through_the_hits() {
     );
     assert_eq!(count(&runtime), "2/3");
     assert!(there(&runtime, "answer-1"), "the hit is in sight");
+    assert!(there(&runtime, "thread-find-hit"), "its words are marked");
     // A listed hit needs no request.
     press(&mut runtime, "thread-find-next");
     assert_eq!(count(&runtime), "3/3");

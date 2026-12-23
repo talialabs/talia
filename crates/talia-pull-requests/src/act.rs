@@ -227,6 +227,11 @@ impl Listing {
             self.azure_act(pages, method, &repository, input).await?;
             return Ok(repository.root);
         }
+        if let Some((glab, repository)) = self.on_gitlab(input).await {
+            let root = repository.root.clone();
+            self.gitlab_act(glab, &repository, method, input).await?;
+            return Ok(root);
+        }
         let repository = self.addressed(input).await?;
         let root = repository.root.clone();
         let done = self.acted(method, repository, input).await;
@@ -261,6 +266,9 @@ impl Listing {
             && let Some((gt, repository)) = self.on_forgejo(input).await
         {
             return self.forgejo_label_choices(gt, &repository, input).await;
+        }
+        if let Some((glab, repository)) = self.on_gitlab(input).await {
+            return self.gitlab_choices(glab, &repository, method, input).await;
         }
         if let Some((api, repository)) = self.on_bitbucket(input).await {
             if method == "labelCandidates" {

@@ -1,8 +1,8 @@
-//! The list over the message field for `@`, `/` and `$`: rows under their headings, the one the
+//! The list over the message field for `@`, `#`, `/` and `$`: rows under their headings, the one the
 //! keys are on, and which keys there are.
 
 use rune::{El, Icon, ScrollSpec, Tx, col, icon, row, text};
-use talia_native_client::places::{Kind, Sign};
+use talia_native_client::places::{self, Kind, Sign, State};
 
 use crate::app::App;
 use crate::app::places::Suggestions;
@@ -16,9 +16,13 @@ fn sign(sign: Sign) -> &'static Icon {
     match sign {
         Sign::File => &icons::FILE,
         Sign::Folder => &icons::FOLDER,
+        Sign::Thread => &icons::THREADS,
+        Sign::Machine => &icons::SERVER,
         Sign::Model => &icons::AGENT,
         Sign::Command => &icons::TERMINAL,
         Sign::Skill => &icons::TOOL,
+        Sign::Pull(State::Merged) => &icons::MERGE,
+        Sign::Pull(_) => &icons::PULL_REQUEST,
     }
 }
 
@@ -26,6 +30,7 @@ fn sign(sign: Sign) -> &'static Icon {
 fn name(kind: Kind) -> &'static str {
     match kind {
         Kind::Path => "Files and folders",
+        Kind::Pull => "Pull requests and threads",
         Kind::Slash => "Commands",
         Kind::Skill => "Skills",
     }
@@ -34,30 +39,68 @@ fn name(kind: Kind) -> &'static str {
 fn waits(kind: Kind) -> &'static str {
     match kind {
         Kind::Path => "Searching workspace files...",
+        Kind::Pull => "Loading pull requests...",
         Kind::Slash | Kind::Skill => "Searching workspace skills...",
+    }
+}
+
+fn heading(look: &Look, words: &str) -> El {
+    row()
+        .key(format!("group:{words}"))
+        .h(24.0)
+        .px(8.0)
+        .items_center()
+        .child(text(words.to_owned()).font(TINY).color(look.muted))
+}
+
+/// What the end of a pull request's row says, and whether it can still be merged.
+fn state(state: State) -> (&'static str, bool) {
+    match state {
+        State::Open => ("Open", true),
+        State::Draft => ("Draft", false),
+        State::Closed => ("Closed", false),
+        State::Merged => ("Merged", false),
     }
 }
 
 pub fn view(look: &Look, shown: &Suggestions<'_>) -> El {
     let mut rows = Vec::new();
     let mut group = None;
+    // `#` lists threads at once, but the forge can take seconds: the pull requests' place is held.
+    let pull = |one: &places::Row| matches!(one.sign, Sign::Pull(_));
+    if shown.kind == Kind::Pull
+        && shown.loading
+        && !shown.rows.is_empty()
+        && !shown.rows.iter().any(pull)
+    {
+        rows.push(heading(look, "Pull requests"));
+        rows.push(
+            row()
+                .key("suggestions-loading")
+                .role("status")
+                .h(32.0)
+                .px(8.0)
+                .gap(8.0)
+                .items_center()
+                .child(icon(&icons::PULL_REQUEST, 15.0).color(look.muted))
+                .child(text(waits(Kind::Pull)).font(TINY).color(look.muted)),
+        );
+    }
     for (index, one) in shown.rows.iter().enumerate() {
         if group != Some(&one.group) {
             group = Some(&one.group);
-            rows.push(
-                row()
-                    .key(format!("group:{}", one.group))
-                    .h(24.0)
-                    .px(8.0)
-                    .items_center()
-                    .child(text(one.group.clone()).font(TINY).color(look.muted)),
-            );
+            rows.push(heading(look, &one.group));
         }
         let active = index == shown.active;
         let pressed = one.id.clone();
         let label = format!("{}{}", one.prefix, one.label);
         // The names of commands are set in the code font; those of skills are not.
-        let font = if shown.kind == Kind::Slash && one.sign != Sign::Skill {
+        let stands = match one.sign {
+            Sign::Pull(at) => Some(state(at)),
+            _ => None,
+        };
+        let code = shown.kind == Kind::Slash && one.sign != Sign::Skill;
+        let font = if code || stands.is_some() {
             SMALL.mono()
         } else {
             SMALL_MEDIUM
@@ -84,7 +127,10 @@ pub fn view(look: &Look, shown: &Suggestions<'_>) -> El {
         let line = row()
             .key(format!("suggestion:{}", one.id))
             .role("option")
-            .label(label)
+            .label(match stands {
+                Some((words, _)) => format!("{label} {} {words}", one.description),
+                None => label,
+            })
             .a11y_selected(active)
             .px(8.0)
             .py(5.0)
@@ -94,7 +140,15 @@ pub fn view(look: &Look, shown: &Suggestions<'_>) -> El {
             .hover_fill(look.hover)
             .child(icon(sign(one.sign), 15.0).color(if active { look.text } else { look.muted }))
             .child(words)
-            .children(active.then(|| kbd(look, "↵")))
+            .children(
+                (!one.metadata.is_empty())
+                    .then(|| text(one.metadata.clone()).font(TINY).color(look.muted)),
+            )
+            .children(stands.map(|(words, open)| {
+                let color = if open { look.added } else { look.muted };
+                text(words).font(TINY_MEDIUM).color(color)
+            }))
+            .children((active && stands.is_none()).then(|| kbd(look, "↵")))
             // A press keeps the keyboard in the field.
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
@@ -109,7 +163,7 @@ pub fn view(look: &Look, shown: &Suggestions<'_>) -> El {
         let words = if shown.loading {
             waits(shown.kind)
         } else {
-            shown.empty
+            shown.empty.as_str()
         };
         col()
             .px(8.0)
@@ -124,7 +178,7 @@ pub fn view(look: &Look, shown: &Suggestions<'_>) -> El {
                     .gap(8.0)
                     .items_center()
                     .child(icon(&icons::SEARCH, 15.0).color(look.muted))
-                    .child(text(words).font(TINY_MEDIUM).color(look.muted)),
+                    .child(text(words.to_owned()).font(TINY_MEDIUM).color(look.muted)),
             )
     } else {
         col()

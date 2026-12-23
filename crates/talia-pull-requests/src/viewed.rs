@@ -1,6 +1,6 @@
-//! Which files of a pull request its reader has ticked off, which GitHub
-//! keeps (`viewed_here.rs` keeps them for the hosts that do not):
-//! `pullRequests.filesViewed` and `setFilesViewed`.
+//! Which files of a pull request its reader has ticked off:
+//! `pullRequests.filesViewed` and `setFilesViewed`. GitHub keeps them; for the
+//! other hosts they are kept here (`viewed_here.rs`).
 
 use std::fmt::Write;
 
@@ -35,6 +35,9 @@ impl Listing {
     /// The next read of the ticks of one pull request, or of every one, asks
     /// GitHub.
     pub(crate) fn forget_viewed(&self, input: Option<&Value>) {
+        // Held while the answers are dropped, so that none is put back.
+        let mut written = lock(&self.tick_epoch);
+        *written += 1;
         match input {
             Some(input) => {
                 // Whichever account they were read as.
@@ -56,13 +59,23 @@ impl Listing {
             return Ok(held);
         }
         let about = About::of(&repository, input["number"].as_u64().unwrap_or_default());
+        let since = *lock(&self.tick_epoch);
         let read = match Target::new("filesViewed", repository, input) {
             Ok(target) => self.read_viewed(&target).await,
             Err(refused) => Err(refused),
         };
         let answer = read.map_err(|refused| refused.0)?;
-        self.hold_about(key, about, answer.clone());
+        self.hold_ticks(since, key, about, &answer);
         Ok(answer)
+    }
+
+    /// Holds what a read found, unless ticks were written since it began: it
+    /// may not have seen them.
+    fn hold_ticks(&self, since: u64, key: String, about: About, answer: &Value) {
+        let written = lock(&self.tick_epoch);
+        if *written == since {
+            self.hold_about(key, about, answer.clone());
+        }
     }
 
     pub async fn set_files_viewed(&self, input: &Value) -> Result<(), Value> {
@@ -76,7 +89,7 @@ impl Listing {
         };
         // Ticking a file says nothing about the pull request: only the ticks
         // are read again, also after a write that got part of the way.
-        self.release(&key(input));
+        self.forget_viewed(Some(input));
         done.map_err(|refused| refused.0)
     }
 

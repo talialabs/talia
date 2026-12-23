@@ -12,6 +12,7 @@ use talia_kernel::{PullRequestCheckout as _, PullRequestCreation as _};
 use talia_prims::{SystemClock, SystemRandom, Uuids};
 use talia_pull_requests::{BranchLookup, Listing};
 use talia_shell::ProjectShells;
+use talia_store::{Options, StateDir, Store};
 
 use crate::fake::Fake;
 use crate::list::Projects;
@@ -513,5 +514,47 @@ esac
             assert!(read.is_err(), "{port}");
         }
     }
+    Ok(())
+}
+
+/// Forgejo keeps no ticks, so they are kept here, against the blob the diff
+/// says the head has.
+#[tokio::test]
+async fn a_ticked_file_is_dismissed_when_the_head_of_it_changes() -> anyhow::Result<()> {
+    let patch = |blob: &str| {
+        format!(
+            "diff --git a/src/a.rs b/src/a.rs\nindex 111..{blob} 100644\n\
+             --- a/src/a.rs\n+++ b/src/a.rs\n@@ -1 +1 @@\n-a\n+b\n"
+        )
+    };
+    let case = json!({ "asked": [
+        { "method": "GET", "path": "repos/acme/app/pulls/4.diff", "reply": { "text": patch("222") } },
+        { "method": "GET", "path": "user", "reply": { "body": { "login": "octo" } } },
+    ]});
+    let fake = Fake::start().await?;
+    replay(fake.dir.path(), &case)?;
+    let state = tempfile::tempdir()?;
+    let store = Store::open(Options::new(StateDir::new(state.path()))).await?;
+    let listing = Arc::into_inner(listing(&fake)?).expect("just made");
+    let listing = Arc::new(listing.with_store(store.clone()));
+    let mut input = json!({
+        "provider": "forgejo",
+        "host": HOST,
+        "projectId": "app",
+        "repository": "acme/app",
+        "number": 4,
+    });
+    input["files"] = json!([{ "path": "src/a.rs", "viewed": true }]);
+    listing.set_files_viewed(&input).await.expect("kept");
+    // The head has moved on.
+    std::fs::write(fake.dir.path().join("reply-0"), patch("333"))?;
+    // A head's blobs are held for a minute: a new listing reads them again.
+    let later = Arc::into_inner(self::listing(&fake)?).expect("just made");
+    let listing = later.with_store(store);
+    let read = listing.files_viewed(&input).await.expect("read");
+    assert_eq!(
+        read["files"],
+        json!([{ "path": "src/a.rs", "state": "dismissed" }])
+    );
     Ok(())
 }

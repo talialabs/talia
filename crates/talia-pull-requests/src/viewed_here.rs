@@ -1,9 +1,9 @@
 //! Files ticked as viewed on a host that keeps no ticks of its own
-//! (Bitbucket, Forgejo and Gitea, Azure DevOps): this server keeps them, each
+//! (GitLab, Bitbucket, Forgejo and Gitea, Azure DevOps): this server keeps them, each
 //! with the blob the head had when it was ticked
 //! (`pullRequestViewedFiles.ts` and `PullRequestFilesViewed.ts`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use rusqlite::params;
 use serde_json::{Value, json};
@@ -17,16 +17,30 @@ use crate::bitbucket_page::{self, repository_path};
 use crate::diff::file_revisions;
 use crate::forgejo::ForgejoCli;
 use crate::forgejo_page;
+use crate::gitlab::Glab;
+use crate::gitlab_act::{Call, failed};
 use crate::list::{Listing, Repository};
 
 /// The most ticks one read gives.
 const MOST: usize = 500;
 /// How long the blobs of a head are taken for what they were read as.
 const REVISIONS_MS: i64 = 60_000;
+/// How many paths one GraphQL request asks of a GitLab.
+const BLOB_PATHS: usize = 100;
+const BLOBS_QUERY: &str = "query($fullPath: ID!, $ref: String!, $paths: [String!]!) {
+  project(fullPath: $fullPath) {
+    repository {
+      blobs(ref: $ref, paths: $paths) {
+        nodes { path oid }
+      }
+    }
+  }
+}";
 
 /// A host that keeps no ticks, as far as they need it.
 #[derive(Clone, Copy)]
 pub(crate) enum Ticking<'a> {
+    GitLab(&'a Glab),
     Bitbucket(&'a Bitbucket),
     Forgejo(&'a ForgejoCli),
     Azure(&'a AzurePages),
@@ -39,6 +53,7 @@ impl Ticking<'_> {
     /// Upstream's name for the host's provider.
     fn kind(self) -> &'static str {
         match self {
+            Self::GitLab(_) => "gitlab",
             Self::Bitbucket(_) => "bitbucket",
             Self::Forgejo(_) => "forgejo",
             Self::Azure(_) => "azure-devops",
@@ -54,6 +69,10 @@ impl Ticking<'_> {
         operation: &str,
     ) -> Result<String, Value> {
         match self {
+            Self::GitLab(glab) => {
+                let read = listing.gitlab_viewer(glab, repository).await;
+                read.map_err(|error| failed(error, operation).0)
+            }
             Self::Bitbucket(api) => {
                 let read = waited_for(listing.bitbucket_viewer(api, &repository.host)).await;
                 read.map_err(|error| bitbucket_page::unavailable(&error, operation))
@@ -70,9 +89,20 @@ impl Ticking<'_> {
         }
     }
 
-    /// The blobs of the head, or what went wrong, for the log.
-    async fn blobs(self, repository: &Repository, number: u64) -> Result<Blobs, String> {
+    /// The blobs of the head, or what went wrong, for the log. GitLab is asked
+    /// about `paths` alone, so its answer is never the whole list.
+    async fn blobs(
+        self,
+        repository: &Repository,
+        number: u64,
+        paths: &[&str],
+    ) -> Result<Blobs, String> {
         match self {
+            Self::GitLab(glab) => {
+                let read = gitlab_revisions(glab, repository, number, paths).await;
+                let read = read.ok_or("the blobs could not be read")?;
+                Ok((read, false))
+            }
             Self::Bitbucket(api) => {
                 let path = repository_path(&repository.name).map_err(|error| error.tag())?;
                 let diff = api.get(&format!("{path}/pullrequests/{number}/diff")).await;
@@ -91,6 +121,62 @@ impl Ticking<'_> {
             }
         }
     }
+}
+
+/// What the head has of each of `paths` (`getFileRevisions`): empty for a file
+/// it no longer has, and left out where the host did not say.
+async fn gitlab_revisions(
+    glab: &Glab,
+    repository: &Repository,
+    number: u64,
+    paths: &[&str],
+) -> Option<HashMap<String, String>> {
+    let call = Call {
+        glab,
+        repository,
+        number,
+        operation: "filesViewed",
+    };
+    let [_, head, _] = call.diff_refs().await.ok()?;
+    let mut revisions = HashMap::new();
+    for some in paths.chunks(BLOB_PATHS) {
+        let variables = json!({ "fullPath": repository.name, "ref": head, "paths": some });
+        let (root, host) = (repository.root.as_str(), repository.host.as_str());
+        let answer = glab
+            .graphql(root, host, BLOBS_QUERY, variables)
+            .await
+            .ok()?;
+        let project = answer.get("data")?.get("project")?;
+        let Some(nodes) = project["repository"]["blobs"]["nodes"].as_array() else {
+            continue;
+        };
+        let found: HashSet<&str> = nodes
+            .iter()
+            .filter_map(|node| node["path"].as_str())
+            .collect();
+        for node in nodes {
+            if let (Some(path), Some(oid)) = (node["path"].as_str(), node["oid"].as_str()) {
+                revisions.insert(path.to_owned(), oid.to_owned());
+            }
+        }
+        for path in some.iter().filter(|path| !found.contains(*path)) {
+            revisions.insert((*path).to_owned(), String::new());
+        }
+    }
+    Some(revisions)
+}
+
+/// A repository as the table names it (`repositoryKeyFromRemote`): its host
+/// without a port, and its path without `.git`, in small letters.
+fn repository_key(repository: &Repository) -> String {
+    let host = &repository.host;
+    let bare = match host.rsplit_once(':') {
+        Some((bare, port)) if port.bytes().all(|b| b.is_ascii_digit()) => bare,
+        _ => host,
+    };
+    let name = repository.name.to_lowercase();
+    let name = name.strip_suffix(".git").unwrap_or(&name);
+    format!("{}/{name}", bare.to_lowercase())
 }
 
 /// Whose ticks, of which pull request, as the table names them.
@@ -188,6 +274,9 @@ async fn keep(
 impl Listing {
     /// The host of `input`'s pull request, where this server keeps its ticks.
     pub(crate) async fn ticked_here(&self, input: &Value) -> Option<(Ticking<'_>, Repository)> {
+        if let Some((glab, repository)) = self.on_gitlab(input).await {
+            return Some((Ticking::GitLab(glab), repository));
+        }
         if let Some((api, repository)) = self.on_bitbucket(input).await {
             return Some((Ticking::Bitbucket(api), repository));
         }
@@ -209,11 +298,11 @@ impl Listing {
     ) -> Result<Scope, Value> {
         // Without the account the ticks would be nobody's, and not found again.
         let viewer = host.viewer(self, repository, operation).await?;
-        // Upstream's `project.remote`.
-        let remote = repository
-            .keyed
-            .clone()
-            .unwrap_or_else(|| format!("{}/{}", repository.host, repository.name.to_lowercase()));
+        // Upstream's `project.remote`: only Azure DevOps has a key of its own.
+        let remote = match (host, &repository.keyed) {
+            (Ticking::Azure(_), Some(keyed)) => keyed.clone(),
+            _ => repository_key(repository),
+        };
         Ok(Scope {
             provider: host.kind(),
             host: repository.host.clone(),
@@ -232,11 +321,15 @@ impl Listing {
         number: u64,
         paths: &[&str],
     ) -> Result<HashMap<String, String>, String> {
-        let key = format!("{} revisions {} {number}", host.kind(), repository.key());
+        let mut key = format!("{} revisions {} {number}", host.kind(), repository.key());
+        // An answer about some paths is held for those alone.
+        if matches!(host, Ticking::GitLab(_)) {
+            key = format!("{key} {paths:?}");
+        }
         let read = match self.held(&key, REVISIONS_MS, REVISIONS_MS) {
             Some(held) => held,
             None => {
-                let (revisions, whole) = host.blobs(repository, number).await?;
+                let (revisions, whole) = host.blobs(repository, number, paths).await?;
                 let read = json!({ "revisions": revisions, "whole": whole });
                 let about = About::of(repository, number);
                 self.hold_about(key, about, read.clone());
