@@ -272,6 +272,31 @@ fn a_profile_is_made_named_chosen_and_used() {
 }
 
 #[test]
+fn every_button_of_a_profile_stays_on_a_narrow_page() {
+    for width in [700.0, SIZE.0] {
+        let size = (width, 1100.0);
+        let mut runtime = crate::scene_in("settings-browser", size, || scenes::NOW);
+        press(&mut runtime, "browser-profile-new");
+        let all = runtime.elements();
+        let rect = |key: &str| {
+            let one = (all.iter()).filter(|one| !one.exiting);
+            let mut one = one.filter(|one| one.key.as_deref() == Some(key));
+            one.next()
+                .unwrap_or_else(|| panic!("no {key} at {width}"))
+                .rect
+        };
+        let [left, _, wide, _] = rect("setting-browser-profiles");
+        for key in ["choose", "clear", "remove"] {
+            let [x, _, w, _] = rect(&format!("browser-profile-{key}:profile-1"));
+            assert!(
+                x >= left - 0.5 && x + w <= left + wide + 0.5,
+                "{key} from {x} for {w} leaves the page at {width}"
+            );
+        }
+    }
+}
+
+#[test]
 fn a_profile_is_removed_only_once_the_server_has_deleted_its_data() {
     let (_home, mut runtime) = alone();
     press(&mut runtime, "browser-profile-new");

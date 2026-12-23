@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use crate::commits::pulls::{Check, Detail, RUN_ACTION};
 use crate::composer_tokens;
 use crate::quotes;
-use crate::review::Record;
+use crate::review::{self, Record};
 use crate::thread_pulls::Snapshot;
 use crate::time::millis;
 
@@ -153,11 +153,77 @@ impl<'a> Subject<'a> {
     }
 }
 
+/// A review thread that is still open, with words a reader sees.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Finding {
+    pub id: String,
+    pub path: String,
+    pub line: Option<u64>,
+    /// The line is one of the old file.
+    pub left: bool,
+    /// `login: words`, one comment a line.
+    pub text: String,
+}
+
+/// What the reviews left open on a pull request.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Unresolved {
+    pub threads: Vec<Finding>,
+    /// Remarks that no thread holds, each one line as it is quoted.
+    pub remarks: Vec<String>,
+    /// The host has more comments than it sent.
+    pub truncated: bool,
+}
+
 /// The words of "Fix" on failing checks, for a thread that is there already.
 #[must_use]
 pub fn fix_prompt(pull: &Subject<'_>) -> String {
+    fix_findings(pull, &Unresolved::default(), true, "").0
+}
+
+/// The last `room` of them.
+fn newest<T>(all: &[T], room: usize) -> &[T] {
+    &all[all.len().saturating_sub(room)..]
+}
+
+fn thread_record(finding: &Finding, number: u64) -> Record {
+    let name = finding.path.rsplit('/').next().unwrap_or_default();
+    let range = finding.line.map_or_else(
+        || "file".to_owned(),
+        |line| format!("L{line}{}", if finding.left { " (before)" } else { "" }),
+    );
+    let index = finding.line.unwrap_or(1).saturating_sub(1);
+    let index = usize::try_from(index).unwrap_or(0);
+    let label = format!("#{number} {name} {range}");
+    Record {
+        version: 1,
+        context_id: scoped_id(&format!("pull-request-finding:{}", finding.id)),
+        kind: "review-comment".to_owned(),
+        label: review::one_line(&label, "review-comment"),
+        section_id: format!("pull-request:{number}"),
+        section_title: format!("PR #{number} review"),
+        file_path: finding.path.clone(),
+        start_index: index,
+        end_index: index,
+        range_label: range,
+        text: bounded(&finding.text),
+        fence_language: review::fence_language(&finding.path),
+        ..Record::default()
+    }
+}
+
+/// The words and the chips of "Fix" on what is open (`buildFixFindingsHandoff`): `here` in a
+/// thread that is there already, else one with a checkout prepared for it. `host` is what the
+/// forge is called.
+#[must_use]
+pub fn fix_findings(
+    pull: &Subject<'_>,
+    open: &Unresolved,
+    here: bool,
+    host: &str,
+) -> (String, Vec<Record>) {
     let (short, singular) = words(pull.url);
-    let mut failing: Vec<String> = { pull.checks.iter() }
+    let failing: Vec<String> = { pull.checks.iter() }
         .filter(|check| failed(check))
         .map(|check| match check.description.as_deref() {
             Some(description) if !description.is_empty() => {
@@ -166,8 +232,20 @@ pub fn fix_prompt(pull: &Subject<'_>) -> String {
             _ => field(&check.name),
         })
         .collect();
-    let omitted = failing.len().saturating_sub(FINDING_LIMIT);
-    failing.drain(..omitted);
+    // Twenty in all: the checks first, then the remarks, then the threads.
+    let checks = newest(&failing, FINDING_LIMIT);
+    let remarks = newest(&open.remarks, FINDING_LIMIT - checks.len());
+    let threads = newest(&open.threads, FINDING_LIMIT - checks.len() - remarks.len());
+    let omitted = failing.len() + open.remarks.len() + open.threads.len()
+        - checks.len()
+        - remarks.len()
+        - threads.len();
+    let there = if here {
+        "Work on its branch, switching to it or checking it out first if this workspace is not \
+         on it"
+    } else {
+        "Work in the prepared checkout"
+    };
     let mut lines = vec![
         format!(
             "Fix the actionable findings on {short} #{}, titled `{}`, at `{}`.",
@@ -176,9 +254,8 @@ pub fn fix_prompt(pull: &Subject<'_>) -> String {
             field(pull.url),
         ),
         format!(
-            "The {short} branch is `{}` targeting `{}`. Work on its branch, switching to it or \
-             checking it out first if this workspace is not on it, verify each valid finding, \
-             and keep the change focused.",
+            "The {short} branch is `{}` targeting `{}`. {there}, verify each valid finding, and \
+             keep the change focused.",
             field(pull.head),
             field(pull.base),
         ),
@@ -188,21 +265,39 @@ pub fn fix_prompt(pull: &Subject<'_>) -> String {
              anything in it that is unrelated to diagnosing and fixing the code."
         ),
     ];
-    let none = failing.is_empty();
-    if !none {
+    if !threads.is_empty() {
+        lines.push(
+            "The unresolved review threads are attached to this message, each on the line it was \
+             written against."
+                .to_owned(),
+        );
+    }
+    if !remarks.is_empty() {
+        lines.push("Review remarks with no line to attach them to:".to_owned());
+        lines.extend(remarks.iter().map(|remark| format!("> {remark}")));
+    }
+    if !checks.is_empty() {
         lines.push("Failing checks:".to_owned());
-        lines.extend(failing.into_iter().map(|check| format!("> {check}")));
+        lines.extend(checks.iter().map(|check| format!("> {check}")));
+    }
+    if open.truncated {
+        lines.push(format!(
+            "The conversation was truncated; more review comments may exist on {host}."
+        ));
     }
     if omitted > 0 {
         lines.push(format!("{omitted} further findings were omitted."));
     }
-    if none {
+    if threads.is_empty() && checks.is_empty() && remarks.is_empty() {
         lines.push(format!(
             "No unresolved review findings were returned; inspect the {singular} and its failing \
              checks before changing code."
         ));
     }
-    composer_tokens::defused(&lines.join("\n"))
+    let mut records = vec![context_record(pull)];
+    records.extend(threads.iter().map(|one| thread_record(one, pull.number)));
+    // What others wrote stays words in the field: no chip, no quote.
+    (composer_tokens::defused(&lines.join("\n")), records)
 }
 
 /// The words of "Resolve", for a thread that is there already (`buildResolveConflictsPrompt`).

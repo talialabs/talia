@@ -65,6 +65,7 @@ use crate::pasted_scenes;
 use crate::pulls_scenes;
 use crate::pullwork_scenes;
 use crate::quotes_scenes;
+use crate::raw_audio_scenes;
 use crate::read_aloud_scenes;
 use crate::release_scenes;
 use crate::rest_scenes;
@@ -141,9 +142,13 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::device_settings_scenes::ALL,
     crate::upkeep_scenes::ALL,
     crate::pull_code_scenes::ALL,
+    crate::pull_code_rows_scenes::ALL,
     crate::pull_timeline_scenes::ALL,
+    crate::pull_artifacts_scenes::ALL,
     crate::pull_review_scenes::ALL,
+    crate::pull_talk_list_scenes::ALL,
     crate::comment_help_scenes::ALL,
+    crate::pull_comment_scenes::ALL,
     crate::pull_branch_scenes::ALL,
     crate::pull_checks_scenes::ALL,
     crate::pull_stack_scenes::ALL,
@@ -339,6 +344,8 @@ const FIRST: &[(&str, Scene)] = &[
     ("voice-mic-test", |app| {
         dictation_scenes::mic_test(app, false)
     }),
+    ("raw-audio", |app| raw_audio_scenes::chips(app, false)),
+    ("raw-audio-dark", |app| raw_audio_scenes::chips(app, true)),
     ("read-aloud", |app| read_aloud_scenes::reading(app, false)),
     ("read-aloud-dark", |app| {
         read_aloud_scenes::reading(app, true)

@@ -1,7 +1,7 @@
 //! "Take snapshot" with the system stood in: no picture of a screen is taken here.
 
 use std::sync::mpsc::{self, Receiver};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use rune::privacy::{self, Permission, PermissionStatus};
 use rune::{
@@ -11,10 +11,11 @@ use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::settings::Page;
 use talia_native::app::snapshot_settings::{
-    Bound, Choices, ENABLED, Hotkeys, SHORTCUT, Sound, Step,
+    Bound, Choices, ENABLED, Hotkeys, INCLUDE_TEXT, RESUME, SHORTCUT, Sound, Step, unfit_on,
 };
 use talia_native::{SIZE, host_with};
 use talia_native_client::send::Picture;
+use talia_native_client::snapshot::app_text::Context;
 use talia_native_client::snapshot::{self, Ask, Desktop, Failure, Taken};
 use talia_native_client::{Action, Event, Refusal, Store};
 use talia_native_testing::{Home, Server};
@@ -35,6 +36,9 @@ struct Stood {
     waits: Option<Mutex<Receiver<()>>>,
     /// The window is so large that its picture is made smaller first.
     large: bool,
+    /// The system can read a window's text.
+    reads: bool,
+    icon: Option<String>,
 }
 
 impl Desktop for Stood {
@@ -66,6 +70,29 @@ impl Desktop for Stood {
 
     fn can_flash(&self) -> bool {
         true
+    }
+
+    fn can_read_text(&self) -> bool {
+        self.reads
+    }
+
+    fn take_with_text(&self, ask: &Ask) -> Result<(Taken, Option<Context>), Failure> {
+        let taken = self.take(ask)?;
+        let size = snapshot::png_size(&taken.png).expect("a PNG");
+        let tree = json!({
+            "format": "element-tree", "coordinateSpace": "captured-image",
+            "imageSize": {"width": size.0, "height": size.1}, "truncated": false,
+            "root": {"role": "window", "name": "Shopping", "children": [],
+                "bounds": {"x": 0, "y": 0, "width": size.0, "height": size.1}},
+        });
+        let read = ask.text.then(|| Context {
+            text: Some("oat milk".to_owned()),
+            tree: Some(tree),
+            icon: None,
+        });
+        let mut context = read.unwrap_or_default();
+        context.icon.clone_from(&self.icon);
+        Ok((taken, Some(context)))
     }
 }
 
@@ -177,7 +204,10 @@ fn the_picture_goes_into_the_draft_with_what_it_is_of() {
         tile.contains("Notes") && tile.contains("Shopping"),
         "{tile}"
     );
-    press(&mut runtime, "open-picture");
+    let mark = said(&runtime, "snap-shot-mark");
+    assert!(mark.contains("No accessibility data"), "{mark}");
+    press(&mut runtime, "snap-shot-mark");
+    assert!(runtime.find("snap-shot-no-data").is_some());
     let whole = said(&runtime, "snap-shot-source");
     assert!(
         whole.contains("Notes") && whole.contains("Shopping"),
@@ -418,9 +448,13 @@ fn a_failure_is_said_and_a_closed_chooser_is_not() {
 /// The system's answers are one for the whole process: the tests that set them take turns.
 static PRIVACY: Mutex<()> = Mutex::new(());
 
+fn turn() -> MutexGuard<'static, ()> {
+    PRIVACY.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 #[test]
 fn allow_says_that_it_asked_until_the_answer_is_known() {
-    let _turn = PRIVACY.lock().unwrap_or_else(PoisonError::into_inner);
+    let _turn = turn();
     let mut runtime = scene("snapshot-settings-set-up");
     let words = |runtime: &Runtime<App>| -> Vec<String> {
         { runtime.elements().into_iter() }
@@ -455,7 +489,7 @@ fn allow_says_that_it_asked_until_the_answer_is_known() {
 
 #[test]
 fn a_mac_that_has_not_allowed_it_is_asked_and_told() {
-    let _turn = PRIVACY.lock().unwrap_or_else(PoisonError::into_inner);
+    let _turn = turn();
     privacy::set_headless_status(Permission::ScreenRecording, PermissionStatus::Denied);
     let mut runtime = with(Stood {
         asks_leave: true,
@@ -750,4 +784,364 @@ fn the_sound_is_chosen_or_silenced() {
     assert!(chosen.flash);
     press(&mut runtime, "snap-shot-flash");
     assert!(!Choices::of(&runtime.state.snapshot_device()).flash);
+    // Heard from the page, without being chosen.
+    let chosen = Choices::of(&runtime.state.snapshot_device()).sound;
+    press(&mut runtime, "snap-shot-play-whoosh");
+    assert_eq!(runtime.state.snap.played, Some(Sound::Whoosh));
+    press(&mut runtime, "snap-shot-play-click");
+    assert_eq!(runtime.state.snap.played, Some(Sound::Click));
+    assert_eq!(Choices::of(&runtime.state.snapshot_device()).sound, chosen);
+}
+
+/// What the source of the draft's picture holds.
+fn source_of(runtime: &Runtime<App>) -> Value {
+    let [picture] = main_of(runtime).pictures() else {
+        panic!("one picture");
+    };
+    picture.source.as_deref().expect("a source").clone()
+}
+
+fn named_under(runtime: &Runtime<App>, key: &str) -> String {
+    let all = runtime.elements().into_iter();
+    let under = all.filter(|one| one.path.contains(key));
+    let words: Vec<String> = under
+        .filter_map(|one| one.accessible_name.or(one.text))
+        .collect();
+    words.join(" ")
+}
+
+/// Other tests draw the page's scenes at any moment, and the system's answers are one for the whole
+/// process: a scene that gave a leave would let this test's window be read.
+#[test]
+fn a_scene_drawn_beside_a_capture_gives_no_leave() {
+    let _turn = turn();
+    privacy::set_headless_status(Permission::Accessibility, PermissionStatus::Denied);
+    let mut runtime = with(Stood {
+        reads: true,
+        ..Stood::default()
+    });
+    for (name, _) in talia_native::scenes::ALL {
+        if name.starts_with("snapshot-") {
+            // Each is a screen of its own.
+            crate::still::forget();
+            scene(name);
+        }
+    }
+    crate::still::forget();
+    choose(&mut runtime);
+    answered(&mut runtime);
+    assert_eq!(source_of(&runtime).get("accessibleText"), None);
+    privacy::clear_headless_state();
+}
+
+#[test]
+fn the_window_s_text_goes_along_only_with_the_leave_to_read_it() {
+    let _turn = turn();
+    let reading = || Stood {
+        reads: true,
+        ..Stood::default()
+    };
+    privacy::set_headless_status(Permission::Accessibility, PermissionStatus::Denied);
+    privacy::take_open_settings_requests();
+    let mut runtime = with(reading());
+    choose(&mut runtime);
+    answered(&mut runtime);
+    assert_eq!(source_of(&runtime).get("accessibleText"), None);
+    let said = toasted(&runtime).expect("a notice");
+    assert_eq!(said.0, "Only the picture was added");
+    assert!(said.1.contains("Accessibility"), "{}", said.1);
+    // Nothing is asked of the system unasked.
+    assert!(privacy::take_open_settings_requests().is_empty());
+
+    privacy::set_headless_status(Permission::Accessibility, PermissionStatus::Granted);
+    let mut runtime = with(reading());
+    choose(&mut runtime);
+    answered(&mut runtime);
+    assert_eq!(toasted(&runtime), None);
+    assert_eq!(source_of(&runtime)["accessibleText"], "oat milk");
+    settle(&mut runtime);
+    // Seen on the tile, and a press on it shows the words.
+    assert!(runtime.find("snap-shot-mark").is_some());
+    let mark = named_under(&runtime, "snap-shot-mark");
+    assert!(mark.contains("View accessibility data"), "{mark}");
+    press(&mut runtime, "snap-shot-mark");
+    let shown = named_under(&runtime, "snap-shot-data");
+    assert!(shown.contains("element-tree"), "{shown}");
+
+    // Switched off, nothing is read.
+    let mut runtime = with(reading());
+    let main = runtime.state.main_mut().expect("main");
+    main.keep_preference(INCLUDE_TEXT, json!(false));
+    choose(&mut runtime);
+    answered(&mut runtime);
+    assert_eq!(source_of(&runtime).get("accessibleText"), None);
+    privacy::clear_headless_state();
+}
+
+#[test]
+fn the_elements_frames_follow_the_picture_made_smaller() {
+    let _turn = turn();
+    privacy::set_headless_status(Permission::Accessibility, PermissionStatus::Granted);
+    let mut runtime = with(Stood {
+        reads: true,
+        large: true,
+        ..Stood::default()
+    });
+    let main = runtime.state.main_mut().expect("main");
+    main.keep_preference("resizeImageAttachments", json!(true));
+    choose(&mut runtime);
+    answered(&mut runtime);
+    let [picture] = main_of(&runtime).pictures() else {
+        panic!("one picture");
+    };
+    let size = snapshot::png_size(&picture.bytes).expect("a PNG");
+    assert!(size.0 < 3000, "{size:?}");
+    let tree = &source_of(&runtime)["accessibility"];
+    assert_eq!(
+        tree["imageSize"],
+        json!({"width": size.0, "height": size.1})
+    );
+    assert_eq!(tree["root"]["bounds"]["width"], size.0);
+    privacy::clear_headless_state();
+}
+
+#[test]
+fn switching_the_text_on_asks_for_accessibility() {
+    let _turn = turn();
+    privacy::set_headless_status(Permission::Accessibility, PermissionStatus::Denied);
+    privacy::set_headless_status(Permission::ScreenRecording, PermissionStatus::Granted);
+    let mut runtime = with(Stood {
+        reads: true,
+        asks_leave: true,
+        ..Stood::default()
+    });
+    page(&mut runtime);
+    let said = |runtime: &Runtime<App>| named_under(runtime, "snap-shot-text-status");
+    // What other tests' presses left.
+    privacy::take_open_settings_requests();
+    assert!(said(&runtime).contains("Allow Accessibility"));
+    assert!(privacy::take_open_settings_requests().is_empty());
+    press(&mut runtime, "snap-shot-text");
+    assert!(!Choices::of(&runtime.state.snapshot_device()).text);
+    assert!(privacy::take_open_settings_requests().is_empty());
+    assert!(runtime.find("snap-shot-text-status").is_none());
+    press(&mut runtime, "snap-shot-text");
+    assert!(Choices::of(&runtime.state.snapshot_device()).text);
+    assert_eq!(privacy::take_open_settings_requests().len(), 1);
+
+    // The set-up waits for it while it is wanted.
+    runtime.update(|app, _| app.open_snapshot_setup(Step::Access, true));
+    settle(&mut runtime);
+    assert!(runtime.find("snap-shot-allow-text").is_some());
+    assert!(runtime.find("snap-shot-continue").is_none());
+    privacy::set_headless_status(Permission::Accessibility, PermissionStatus::Granted);
+    settle(&mut runtime);
+    assert!(runtime.find("snap-shot-continue").is_some());
+    privacy::clear_headless_state();
+
+    // A system that cannot read text has no switch, and says so.
+    let mut runtime = with(Stood::default());
+    page(&mut runtime);
+    assert!(runtime.find("snap-shot-text").is_none());
+    assert!(said(&runtime).contains("only provides a screenshot"));
+}
+
+#[test]
+fn a_snapshot_moves_into_the_draft_unless_that_or_motion_is_off() {
+    let moves = |runtime: &Runtime<App>| {
+        let source = source_of(runtime);
+        main_of(runtime).snapshot_arrives(&source)
+    };
+    let mut runtime = with(Stood::default());
+    choose(&mut runtime);
+    answered(&mut runtime);
+    settle(&mut runtime);
+    assert!(moves(&runtime));
+    // The system asks for less motion.
+    runtime.set_system_reduced_motion(true);
+    settle(&mut runtime);
+    runtime.update(|_, _| ());
+    assert!(!moves(&runtime));
+    runtime.set_system_reduced_motion(false);
+    settle(&mut runtime);
+    runtime.update(|_, _| ());
+    assert!(moves(&runtime));
+    // Seen from another thread and back, it is where it is.
+    let thread = main_of(&runtime).thread_id().expect("open").to_owned();
+    runtime.update(|app, _| app.main_mut().expect("main").open_thread("elsewhere"));
+    runtime.update(move |app, _| app.main_mut().expect("main").open_thread(&thread));
+    settle(&mut runtime);
+    assert!(!moves(&runtime));
+
+    let mut runtime = with(Stood::default());
+    page(&mut runtime);
+    press(&mut runtime, "snap-shot-animations");
+    assert!(!Choices::of(&runtime.state.snapshot_device()).animations);
+    runtime.update(|app, _| app.main_mut().expect("main").close_settings());
+    settle(&mut runtime);
+    choose(&mut runtime);
+    answered(&mut runtime);
+    assert!(!moves(&runtime));
+}
+
+/// Does what the client does with a capture, and says what was asked.
+fn tried(runtime: &mut Runtime<App>) -> Option<u32> {
+    let asked = actions(runtime)
+        .iter()
+        .rev()
+        .find_map(|action| match action {
+            Action::SnapShot { ask, .. } => Some(ask.not_process),
+            _ => None,
+        });
+    answered(runtime);
+    settle(runtime);
+    asked.expect("a capture was asked for")
+}
+
+fn mac() -> Stood {
+    Stood {
+        asks_leave: true,
+        ..Stood::default()
+    }
+}
+
+#[test]
+fn a_mac_s_set_up_tries_a_capture_before_it_goes_on() {
+    let _turn = turn();
+    privacy::set_headless_status(Permission::ScreenRecording, PermissionStatus::Granted);
+    let mut runtime = with(Stood {
+        fails: Some(|| Failure::NoWindow),
+        ..mac()
+    });
+    let keys = keyed(&mut runtime);
+    page(&mut runtime);
+    runtime.update(|app, _| app.open_snapshot_setup(Step::Access, true));
+    press(&mut runtime, "snap-shot-continue");
+    assert!(runtime.find("snap-shot-testing").is_some());
+    assert!(
+        runtime.find("snap-shot-continue").is_none(),
+        "one at a time"
+    );
+    assert_eq!(tried(&mut runtime), None, "this app is not passed over");
+    let said = named_under(&runtime, "snap-shot-test-failed");
+    assert!(said.contains("No window is available"), "{said}");
+    assert!(runtime.find("snap-shot-shortcut").is_none());
+
+    runtime.state.snapshots = Some(Arc::new(mac()));
+    press(&mut runtime, "snap-shot-continue");
+    tried(&mut runtime);
+    assert!(runtime.find("snap-shot-shortcut").is_some());
+    assert!(main_of(&runtime).pictures().is_empty(), "thrown away");
+    bound(&mut runtime, "ctrl+shift+2", Ok(()));
+    assert!(!asked(&keys).is_empty());
+    press(&mut runtime, "snap-shot-back");
+    assert!(runtime.find("snap-shot-continue").is_some());
+    // An answer of a step that was left changes nothing.
+    press(&mut runtime, "snap-shot-continue");
+    runtime.update(|app, _| app.close_snapshot_setup(true));
+    runtime.update(|app, _| app.open_snapshot_setup(Step::Access, true));
+    tried(&mut runtime);
+    assert!(runtime.find("snap-shot-shortcut").is_none());
+    privacy::clear_headless_state();
+}
+
+#[test]
+fn a_set_up_the_app_was_ended_in_opens_again() {
+    let _turn = turn();
+    privacy::set_headless_status(Permission::ScreenRecording, PermissionStatus::Denied);
+    let mut runtime = with(mac());
+    page(&mut runtime);
+    runtime.update(|app, _| app.open_snapshot_setup(Step::Access, false));
+    settle(&mut runtime);
+    press(&mut runtime, "snap-shot-allow-screen");
+    let kept = runtime.state.snapshot_device().value(RESUME);
+    assert_eq!(kept, "disabled");
+
+    // As after a restart.
+    runtime.update(|app, _| {
+        app.snap = Default::default();
+        app.main_mut().expect("main").close_settings();
+        app.resume_snapshot_setup();
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("snap-shot-setup").is_some());
+    press(&mut runtime, "snap-shot-later");
+    assert!(runtime.state.snapshot_device().value(RESUME).is_null());
+    assert!(!Choices::of(&runtime.state.snapshot_device()).enabled);
+    runtime.update(|app, _| {
+        app.main_mut().expect("main").close_settings();
+        app.resume_snapshot_setup();
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("snap-shot-setup").is_none());
+    privacy::clear_headless_state();
+}
+
+#[test]
+fn the_tile_shows_the_app_s_icon_where_there_is_one() {
+    let mut runtime = with(Stood::default());
+    choose(&mut runtime);
+    answered(&mut runtime);
+    settle(&mut runtime);
+    assert!(runtime.find("snap-shot-icon").is_none());
+
+    // An 8 by 8 PNG.
+    let url = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAD0lEQVR4nGM4QQAwjAwFACcRyAFnOMn1AAAAAElFTkSuQmCC".to_owned();
+    runtime.state.snapshots = Some(Arc::new(Stood {
+        icon: Some(url),
+        ..Stood::default()
+    }));
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        let thread = main.thread_id().expect("open").to_owned();
+        main.detach(&thread, 0);
+    });
+    choose(&mut runtime);
+    answered(&mut runtime);
+    settle(&mut runtime);
+    assert!(runtime.find("snap-shot-icon").is_some());
+}
+
+#[test]
+fn a_chord_of_the_menus_is_named_for_what_it_does() {
+    let rules = talia_native_client::shortcuts::defaults();
+    let said = |mac: bool, keys: &str| {
+        let chord: Shortcut = keys.parse().expect("a chord");
+        unfit_on(mac, &chord, rules)
+    };
+    let taken = |name: &str| Some(format!("talia already uses this for \"{name}\"."));
+    for (keys, name) in [
+        ("super+comma", "Settings"),
+        ("super+0", "Actual Size"),
+        ("ctrl+super+f", "Toggle Full Screen"),
+        ("super+h", "Hide"),
+        ("super+m", "Minimize"),
+        ("super+bracketleft", "Go back"),
+    ] {
+        assert_eq!(said(true, keys), taken(name), "{keys}");
+    }
+    // Elsewhere there is no menu bar, and Super belongs to the desktop.
+    for keys in ["super+comma", "ctrl+super+f", "super+h", "super+m"] {
+        assert_eq!(said(false, keys), None, "{keys}");
+    }
+    // What talia's own rules hold stays held there.
+    assert_eq!(said(false, "super+bracketleft"), taken("Go back"));
+}
+
+#[test]
+fn a_mac_s_set_up_goes_on_without_the_text_once_it_is_switched_off() {
+    let _turn = turn();
+    privacy::set_headless_status(Permission::ScreenRecording, PermissionStatus::Granted);
+    privacy::set_headless_status(Permission::Accessibility, PermissionStatus::Denied);
+    let mut runtime = with(Stood {
+        reads: true,
+        ..mac()
+    });
+    page(&mut runtime);
+    runtime.update(|app, _| app.open_snapshot_setup(Step::Access, false));
+    settle(&mut runtime);
+    assert!(runtime.find("snap-shot-continue").is_none());
+    press(&mut runtime, "snap-shot-text");
+    assert!(runtime.find("snap-shot-continue").is_some());
+    privacy::clear_headless_state();
 }

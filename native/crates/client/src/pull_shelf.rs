@@ -106,6 +106,12 @@ impl<K: OnPage, T> Shelf<K, T> {
         self.make_way();
     }
 
+    /// How many blocks are on the screen.
+    #[must_use]
+    pub fn watched(&self) -> usize {
+        self.seen.len()
+    }
+
     #[must_use]
     pub fn sees(&self, name: &str) -> bool {
         self.seen.contains_key(name)

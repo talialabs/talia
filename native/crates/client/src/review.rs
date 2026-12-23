@@ -5,6 +5,7 @@
 //! The record goes beside the words of the message, which point at it with a link that the field
 //! shows as a chip.
 
+use crate::outside::link::visible;
 use serde::{Deserialize, Serialize};
 
 const LABEL_MAX: usize = 200;
@@ -432,9 +433,13 @@ impl Record {
             version: 1,
             context_id: format!("review-comment_{id}"),
             kind: "review-comment".to_owned(),
-            label: one_line(&label(path, &excerpt.range_label), "review-comment"),
+            // The agent reads these three too, and none is used to find the lines again.
+            label: one_line(
+                &label(&visible(path), &excerpt.range_label),
+                "review-comment",
+            ),
             section_id: cut(&section.id, SECTION_MAX).to_owned(),
-            section_title: cut(title, SHORT_MAX).to_owned(),
+            section_title: cut(&visible(title), SHORT_MAX).to_owned(),
             file_path: cut(path, SHORT_MAX).to_owned(),
             start_index: excerpt.start_index,
             end_index: excerpt.end_index,
@@ -442,7 +447,7 @@ impl Record {
             text: clamped(text.trim(), TEXT_MAX),
             diff: clamped(&excerpt.diff, DIFF_MAX),
             fence_language: if file {
-                fence_language(path)
+                fence_language(&visible(path))
             } else {
                 "diff".to_owned()
             },
@@ -478,9 +483,19 @@ pub fn context<'a>(
     words: &str,
     records: impl IntoIterator<Item = &'a Record>,
 ) -> Option<serde_json::Value> {
-    let named: Vec<&Record> = { records.into_iter() }
+    let named: Vec<Record> = { records.into_iter() }
         .filter(|record| words.contains(&format!("]({})", record.href())))
         .take(RECORDS_MAX)
+        // Lines and names out of a checkout can be a stranger's: what shows as nothing in them
+        // does not go. The record kept here stays as it is, to find its lines again.
+        .map(|record| Record {
+            diff: visible(&record.diff),
+            file_path: visible(&record.file_path),
+            section_id: visible(&record.section_id),
+            section_title: visible(&record.section_title),
+            fence_language: visible(&record.fence_language),
+            ..record.clone()
+        })
         .collect();
     (!named.is_empty()).then(|| serde_json::json!({"version": 1, "records": named}))
 }
@@ -614,6 +629,46 @@ mod tests {
             id: "unstaged".to_owned(),
             title: "Working tree".to_owned(),
         }
+    }
+
+    #[test]
+    fn no_field_of_a_sent_comment_on_a_commit_or_a_file_holds_a_hidden_letter() {
+        let path = "la\u{E0052}mp.r\u{E0055}s";
+        let commit = Section {
+            id: "commit:abc".to_owned(),
+            title: "Lamp\u{E0052}".to_owned(),
+        };
+        let excerpt = Excerpt {
+            start_index: 0,
+            end_index: 0,
+            range_label: "1 lines".to_owned(),
+            diff: "lit\u{E0055}".to_owned(),
+            end: Spot::New(1),
+        };
+        for section in [commit, file_section(path)] {
+            let record = Record::new("c1", &section, path, &excerpt, "Why?");
+            // The label is in the words from the start, so it is clean as made.
+            let words = record.link();
+            let sent = context(&words, [&record]).expect("one record").to_string();
+            for one in [&words, &sent] {
+                assert!(!one.contains(['\u{E0052}', '\u{E0055}']), "{one}");
+            }
+        }
+    }
+
+    #[test]
+    fn what_is_sent_of_lines_and_names_keeps_no_hidden_letters() {
+        let record = Record {
+            context_id: "review-comment_c1".to_owned(),
+            kind: "review-comment".to_owned(),
+            file_path: "src/la\u{E0052}mp.rs".to_owned(),
+            diff: "+lit\u{E0055}".to_owned(),
+            ..Record::default()
+        };
+        let words = format!("Look [x]({})", record.href());
+        let sent = context(&words, [&record]).expect("one record");
+        assert_eq!(sent["records"][0]["filePath"], "src/lamp.rs");
+        assert_eq!(sent["records"][0]["diff"], "+lit");
     }
 
     #[test]

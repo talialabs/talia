@@ -4,6 +4,7 @@
 //! The web app marks pages only in its desktop app (`previewBridge.pickElement`); here the page is
 //! the server's, so what is drawn on is its last picture.
 
+use crate::outside::link::visible;
 use serde_json::{Value, json};
 
 pub mod card;
@@ -143,7 +144,9 @@ fn truncated(text: &str, max: usize) -> String {
 /// `previewAnnotationContextRecord`, without its picture, which the server has not stored yet.
 #[must_use]
 pub fn record(annotation: &Annotation) -> Value {
-    let title = annotation.page_title.as_deref();
+    // The title is the page's own words, and a chip with no comment is named by it.
+    let title = annotation.page_title.as_deref().map(visible);
+    let title = title.as_deref();
     let label = label(&annotation.comment, title);
     let changes: Vec<&picked::StyleChange> = annotation.changes.iter().take(CHANGES_MAX).collect();
     let said = |change: &&picked::StyleChange| {
@@ -191,7 +194,21 @@ pub fn record(annotation: &Annotation) -> Value {
     if annotation.strokes > 0 {
         record["strokeCount"] = annotation.strokes.into();
     }
+    // All but the comment comes from the page: nobody sees there what shows as nothing.
+    let comment = record["comment"].take();
+    unseen(&mut record);
+    record["comment"] = comment;
     record
+}
+
+/// Takes the letters that show as nothing out of every string of `value`.
+fn unseen(value: &mut Value) {
+    match value {
+        Value::String(text) => *text = visible(text),
+        Value::Array(all) => all.iter_mut().for_each(unseen),
+        Value::Object(all) => all.values_mut().for_each(unseen),
+        _ => {}
+    }
 }
 
 fn href(record: &Value) -> Option<String> {

@@ -36,6 +36,21 @@ fn the_card_shows_what_is_left_of_the_limits() {
 }
 
 #[test]
+fn a_press_on_a_limit_opens_the_usage_page_on_the_limits() {
+    let mut runtime = scene("limits");
+    runtime.click("limit-five_hour");
+    settle(&mut runtime);
+    assert_eq!(
+        main_of(&runtime).page(),
+        Some(talia_native::app::pages::Page::Usage)
+    );
+    assert_eq!(
+        main_of(&runtime).usage.metric,
+        talia_native::app::usage::Metric::Limits
+    );
+}
+
+#[test]
 fn the_folded_limits_open_and_close() {
     let mut runtime = scene("limits");
     runtime.click("limits-more");

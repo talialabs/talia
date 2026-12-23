@@ -10,6 +10,7 @@ use rune::{
 use rune_kit::Markdown;
 use talia_native_client::attached::Attached;
 use talia_native_client::pictures::{self, Media};
+use talia_native_client::raw_audio::voice_duration;
 use talia_native_client::timeline::Looked;
 
 use crate::app::conversation::{Loaded, Picture};
@@ -33,7 +34,8 @@ pub(crate) fn files_key(item: &str) -> String {
     format!("files:{item}")
 }
 
-/// The pictures, then the cards of the files. `all`: the folded ones too.
+/// The pictures, the players of the voice messages, then the cards of the other files. `all`:
+/// the folded ones too. `player` draws one voice message that lasts that many seconds.
 pub fn above(
     look: &Look,
     attached: &[Attached],
@@ -41,8 +43,19 @@ pub fn above(
     item: &str,
     all: bool,
     seen: &viewer::Seen,
+    player: impl Fn(&Attached, f32) -> El,
 ) -> Vec<El> {
     let (pictures, files): (Vec<_>, Vec<_>) = attached.iter().partition(|one| one.picture);
+    let mut recordings = Vec::new();
+    let files: Vec<&Attached> = files
+        .into_iter()
+        .filter(|one| {
+            let size = usize::try_from(one.size).unwrap_or(usize::MAX);
+            let total = voice_duration(&one.name, &one.mime, size);
+            recordings.extend(total.map(|total| player(one, total)));
+            total.is_none()
+        })
+        .collect();
     let shown = match pictures.as_slice() {
         [] => None,
         [one] => Some(lone(look, one, loaded.get(&one.id))),
@@ -78,6 +91,7 @@ pub fn above(
     });
     shown
         .into_iter()
+        .chain(recordings)
         .chain(files.iter().take(first).map(|file| sent(look, file, seen)))
         .chain(toggle)
         .collect()

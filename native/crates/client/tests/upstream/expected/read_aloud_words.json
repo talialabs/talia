@@ -1,0 +1,15 @@
+{"speech":[
+["Done 🎉 All tests pass ✅.","Done party popper All tests pass check mark button.","Done party popper All tests pass check mark button.",[]],
+["👍🏽 to that, and 🧑‍💻 ships it 🚀!","thumbs up to that, and technologist ships it rocket!","thumbs up to that, and technologist ships it rocket!",[]],
+["| Lamp | State |\n| --- | --- |\n| North | 🟢 |\n| South | 🔴 |\n","Lamp, State.\nNorth, green circle.\nSouth, red circle.","Lamp, State.\nNorth, green circle.\nSouth, red circle.",[]],
+["Flags 🇯🇵 🇨🇭, keys 1️⃣ #️⃣, marks © ® ™ ↔ and ❤️.","Flags flag japan flag switzerland, keys keycap 1 keycap number sign, marks copyright registered trade mark left right arrow and red heart.","Flags flag japan flag switzerland, keys keycap 1 keycap number sign, marks copyright registered trade mark left right arrow and red heart.",[]],
+["Code keeps it: `say 🚀` here 🚀, and 🤷‍♀️ .","Code keeps it: say 🚀 here rocket, and woman shrugging .","Code keeps it: say 🚀 here rocket, and woman shrugging .",[]],
+["🔥🔥 , then ⚠️ : careful.","fire fire , then warning : careful.","fire fire , then warning : careful.",[]],
+["The area is $\\pi r^2$, so $r = \\sqrt{\\frac{A}{\\pi}}$.","The area is $\\pi r^2$, so $r = \\sqrt{\\frac{A}{\\pi}}$.","The area is pi r squared, so r equals the square root of A over pi.",[["\\pi r^2",false,"pi r squared"],["r = \\sqrt{\\frac{A}{\\pi}}",false,"r equals the square root of A over pi"]]],
+["Energy:\n\n$$\nE = mc^2\n$$\n\nThat is all.","Energy:\n$$.\nE = mc^2.\n$$.\nThat is all.","Energy:\nE equals m c squared.\nThat is all.",[["E = mc^2",true,"E equals m c squared"]]],
+["It costs $5 a night, or $0.60 to $12.50 a season.","It costs $5 a night, or $0.60 to $12.50 a season.","It costs $5 a night, or $0.60 to $12.50 a season.",[]],
+["Inline \\(x^2 + y^2\\) and a block:\n\n\\[\n\\sum_{i=1}^{n} i\n\\]\n","Inline (x^2 + y^2) and a block:\n[.\n\\sum_{i=1}^{n} i.\n].","Inline x squared plus y squared and a block:\nthe sum from i equals 1 to n of i.",[["x^2 + y^2",false,"x squared plus y squared"],["\\sum_{i=1}^{n} i",true,"the sum from i equals 1 to n of i"]]],
+["Kept as code: `$x^2$` and `\\(y\\)`.","Kept as code: $x^2$ and \\(y\\).","Kept as code: $x^2$ and \\(y\\).",[]],
+["```math\nx_1 + x_2\n```\n\nAfter it.","After it.","x sub 1 plus x sub 2.\nAfter it.",[["x_1 + x_2",true,"x sub 1 plus x sub 2"]]]
+],
+"timing":{"text":"The lamp turns, slowly. Every ten seconds: 灯は点いています。 🚀 done","estimated":[[0,3,0],[4,8,0.438],[9,15,0.986],[16,23,1.973],[24,29,3.288],[30,33,3.945],[34,42,4.384],[43,52,5.589],[53,55,7.123],[56,60,7.452]],"levels":[{"seconds":0,"level":0},{"seconds":0.1,"level":0.5},{"seconds":0.2,"level":1},{"seconds":0.3,"level":0.25},{"seconds":0.4,"level":0.75}],"levelAt":[[-1,0],[0,0],[0.04,0],[0.06,0.5],[0.16,1],[0.26,0.25],[0.4,0.75],[0.45,0.75],[0.5,0.75],[0.6,0],[3,0]]}}

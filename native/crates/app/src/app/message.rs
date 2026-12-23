@@ -105,6 +105,7 @@ impl Main {
 
     /// `queue` has the message wait for the running turn to end.
     pub fn send_as(&mut self, tx: &mut Tx, queue: bool) {
+        self.own_input();
         if self.dictation_takes_send(queue) {
             return;
         }

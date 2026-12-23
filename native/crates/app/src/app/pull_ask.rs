@@ -1,4 +1,4 @@
-//! From a pull request's page into a thread: a question or an explanation, its checkout, and one
+//! From a pull request's page into a thread: a question or an explanation, and one
 //! remark of its conversation.
 
 use talia_native_client::pull_ask;
@@ -11,6 +11,8 @@ use super::notices::Notice;
 use super::pull_code::Tab;
 use super::right::Surface;
 
+const ADDED: &str = "Added to the composer";
+
 /// What the thread is asked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ask {
@@ -20,19 +22,20 @@ pub enum Ask {
 
 impl Main {
     /// The shown page's project, number and pull request.
-    fn pull_asked(&self, page: &str) -> Option<(String, u64)> {
+    pub(super) fn pull_asked(&self, page: &str) -> Option<(String, u64)> {
         let shown = self.shown_pull().filter(|shown| shown.key == page)?;
         let project = shown.payload["projectId"].as_str()?.to_owned();
         Some((project, shown.number))
     }
 
     /// Writes `prompt` and the chips of `records` into the message of the thread on the screen,
-    /// and says `added`.
+    /// and says `added` under `title`.
     pub(super) fn write_for_thread(
         &mut self,
         thread: &str,
         prompt: &str,
         records: Vec<Record>,
+        title: &'static str,
         added: &str,
     ) {
         let added = added.to_owned();
@@ -47,7 +50,7 @@ impl Main {
             if main.words_aside().is_some() {
                 main.say_kept_aside();
             } else {
-                main.notify(Notice::success("Added to the composer").text(added));
+                main.notify(Notice::success(title).text(added));
             }
         });
         for record in records {
@@ -87,7 +90,7 @@ impl Main {
         };
         let Some(thread) = thread else { return };
         let what = asked_words(term, &prompt);
-        self.write_for_thread(&thread, &prompt, vec![record], &what);
+        self.write_for_thread(&thread, &prompt, vec![record], ADDED, &what);
     }
 
     /// A question of a stop of the review guide, or the stop alone: into the thread beside the
@@ -123,7 +126,7 @@ impl Main {
             let Some(thread) = self.thread_id().map(str::to_owned) else {
                 return false;
             };
-            self.write_for_thread(&thread, prompt, records.into(), &what);
+            self.write_for_thread(&thread, prompt, records.into(), ADDED, &what);
             return true;
         }
         let words = |name: &str| shown.payload[name].as_str().map(str::to_owned);
@@ -133,7 +136,7 @@ impl Main {
         let Some(thread) = self.asked_thread(&project) else {
             return false;
         };
-        self.write_for_thread(&thread, prompt, records.into(), &what);
+        self.write_for_thread(&thread, prompt, records.into(), ADDED, &what);
         self.open_surface(Surface::PullRequest {
             project: Some(project),
             host: words("host"),
@@ -142,20 +145,6 @@ impl Main {
         });
         self.choose_pull_tab(Tab::Guide);
         true
-    }
-
-    /// A new thread on the pull request: the checkout dialog, with its address, asks where.
-    pub fn check_out_pull(&mut self, page: &str) {
-        let Some((project, _)) = self.pull_asked(page) else {
-            return;
-        };
-        let detail = self.pull_page().and_then(|page| page.detail.as_ref());
-        let Some(url) = detail.map(|detail| detail.url.clone()) else {
-            return;
-        };
-        if self.asked_thread(&project).is_some() {
-            self.open_checkout(&url);
-        }
     }
 
     /// "Add to chat" on a remark: the pull request's chip once, then the remark's.
@@ -179,7 +168,7 @@ impl Main {
         if !there.contains(&format!("]({})", reference.href())) {
             records.insert(0, reference);
         }
-        self.write_for_thread(&thread, "", records, "Read it over, then send.");
+        self.write_for_thread(&thread, "", records, ADDED, "Read it over, then send.");
     }
 
     /// "Add to agent" beside lines of the diff: what was written about them into the message of
@@ -210,7 +199,7 @@ impl Main {
             records.insert(0, reference);
         }
         self.end_pull_comment(page);
-        self.write_for_thread(&thread, &prompt, records, "Read it over, then send.");
+        self.write_for_thread(&thread, &prompt, records, ADDED, "Read it over, then send.");
     }
 
     fn own_draft_words_of(&mut self, thread: &str) -> String {
