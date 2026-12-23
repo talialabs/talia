@@ -253,9 +253,17 @@ fn words_changed_while_a_send_waits_are_not_sent() {
 #[test]
 fn the_settings_keep_what_each_machine_is_preferred_by() {
     let mut runtime = scene("spread-settings");
-    assert!(runtime.find("balancing-preference:env-tower").is_some());
-    runtime.update(|app, _| app.set_load_preference("env-tower", 0));
-    settle(&mut runtime);
+    // Folded until looked at, saying whether it is on.
+    assert!(runtime.find("balancing:env-tower").is_none());
+    for key in [
+        "balancing-head",
+        "balancing-preference:env-tower-trigger",
+        "balancing-preference:env-tower-option-Manual only",
+    ] {
+        assert!(runtime.find(key).is_some(), "no {key}");
+        runtime.click(key);
+        settle(&mut runtime);
+    }
     assert_eq!(runtime.state.balancing().preference("env-tower"), 0);
 }
 
