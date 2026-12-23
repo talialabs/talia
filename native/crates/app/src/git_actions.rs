@@ -115,6 +115,10 @@ pub fn editors(look: &Look, main: &Main) -> Option<El> {
 /// The web app's `editor.openFavorite`, `mod+o`.
 pub fn key(app: &mut App, event: &KeyEvent) -> bool {
     let mods = event.mods;
+    // Escape ends the question of a merge.
+    if event.key == Key::Escape {
+        return app.main_mut().is_some_and(Main::disarm_pulls);
+    }
     let typed = keys::letter(event) == Some('o');
     if !typed || !(mods.cmd || mods.ctrl) || mods.alt || mods.shift {
         return false;
@@ -199,6 +203,7 @@ pub fn under(look: &Look, main: &Main, now: Millis) -> Vec<El> {
     let mut rows = Vec::new();
     // Linked pull requests need no repository.
     rows.extend(main.thread_pull().map(|pull| pull::card_row(look, &pull)));
+    rows.extend(crate::thread_pulls_view::card(look, main));
     let Some(status) = main.git() else {
         return rows;
     };

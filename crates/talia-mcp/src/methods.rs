@@ -7,9 +7,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
+use talia_provider::McpSessions;
+
 use crate::caller::Caller;
 use crate::catalogue::{DEFINITIONS, Definition};
 use crate::exposure::{Loaded, Mode, TOOL_CALL, TOOL_SEARCH};
+use crate::kept;
 use crate::rpc::{INVALID_PARAMS, METHOD_NOT_FOUND, RESOURCE_NOT_FOUND, RpcFailure};
 use crate::tool::{ToolCall, ToolError, ToolOutput, Tools};
 
@@ -98,6 +101,8 @@ pub struct Methods<'a> {
     pub tools: &'a Tools,
     pub caller: &'a Arc<Caller>,
     pub loaded: &'a Loaded,
+    /// Where the answers are kept for the adapters.
+    pub sessions: &'a McpSessions,
     /// Set when a search listed more tools to the caller.
     pub list_changed: AtomicBool,
     pub server_version: &'a str,
@@ -189,6 +194,16 @@ impl From<ToolOutput> for CallResult {
             structured: output.structured,
             is_error: false,
         }
+    }
+}
+
+/// What a tool answered, and whether that is a failure. `None` for a failure
+/// that is no result of the tool's.
+fn answer_of(result: &Result<ToolOutput, ToolError>) -> Option<(&ToolOutput, bool)> {
+    match result {
+        Ok(output) => Some((output, false)),
+        Err(ToolError::Result(output)) => Some((output, true)),
+        Err(_) => None,
     }
 }
 
@@ -342,6 +357,22 @@ impl Methods<'_> {
                 }
             },
         };
+        // A tool that asked a client without a session for input is answered
+        // with the request in place of its result.
+        let asked = self
+            .caller
+            .input
+            .as_ref()
+            .and_then(|input| input.take_asked());
+        if let Some((requests, state)) = asked {
+            let rest = json!({ "inputRequests": requests, "requestState": state });
+            let rest = talia_json::stringify(&rest);
+            let info = talia_json::stringify(&server_info(self.server_version));
+            return Ok(format!(
+                r#"{{"_meta":{{"io.modelcontextprotocol/serverInfo":{info}}},"resultType":"input_required",{}"#,
+                &rest[1..]
+            ));
+        }
         if self.protocol == Protocol::Stateless {
             let mut meta = Map::new();
             meta.insert(
@@ -365,7 +396,12 @@ impl Methods<'_> {
         let refused = |problem| {
             Refused::InvalidArguments(format!("Invalid parameters for tool '{name}': {problem}"))
         };
-        let arguments = match definition.check(arguments) {
+        let kept = kept::Call::begin(self.sessions, self.caller, &arguments);
+        let checked = definition.check(arguments);
+        if let (true, Some(kept)) = (checked.is_err(), &kept) {
+            kept.refused(name);
+        }
+        let arguments = match checked {
             Ok(arguments) => arguments,
             Err(problem) => match (image_operation(name), refused(problem)) {
                 (Some(operation), Refused::InvalidArguments(message)) => {
@@ -379,7 +415,12 @@ impl Methods<'_> {
         let result = match self.tools.0.get(name) {
             Some(tool) => {
                 let caller = Arc::clone(self.caller);
-                tool.call(ToolCall { caller, arguments }).await
+                let checked = kept.is_some().then(|| arguments.clone());
+                let result = tool.call(ToolCall { caller, arguments }).await;
+                if let Some(kept) = kept {
+                    kept.answered(name, checked.as_ref(), answer_of(&result));
+                }
+                result
             }
             None => Ok(self.search(&arguments)),
         };

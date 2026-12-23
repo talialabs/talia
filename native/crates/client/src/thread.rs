@@ -51,6 +51,8 @@ pub struct Queued {
     pub run: String,
     pub text: String,
     pub attachments: usize,
+    /// A guest's message the owner can take away, not rewrite.
+    pub editable: bool,
 }
 
 /// The turns before those that are loaded.
@@ -136,6 +138,9 @@ pub enum Kind {
     Stopped(String),
     Error(String),
     Notice(String),
+    /// Something this client has no screen for: a card, or a kind it does not know. The agent may
+    /// wait for it while the item runs.
+    Unshown,
     Wake(Wake),
     /// The context was compacted, or could not be.
     Compaction {
@@ -250,7 +255,7 @@ impl Status {
     }
 }
 
-/// None for items that have no row: checkpoints, and what this client does not know.
+/// None for items that have no row, all of which ask the user nothing.
 fn kind(item: &mut TurnItem) -> Option<Kind> {
     let text = |field: &mut Option<String>| field.take().unwrap_or_default();
     let streaming = item.streaming;
@@ -372,11 +377,10 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
             ))
         }
         "run_interrupt_result" => Some(Kind::Stopped(text(&mut item.message))),
-        "error" => Some(Kind::Error(
-            item.failure
-                .take()
-                .map_or_else(String::new, |it| it.message),
-        )),
+        "error" => {
+            let said = item.failure.get("message").and_then(Value::as_str);
+            Some(Kind::Error(said.unwrap_or_default().to_owned()))
+        }
         "system_notice" => Some(Kind::Notice(text(&mut item.message))),
         // Upstream's `V2LifecycleRow`: a turn of another thread began this one, or else this is
         // the thread a fork of the agent's conversation went to.
@@ -432,7 +436,9 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
                 waiting: Waiting::default(),
             }))
         }
-        _ => None,
+        "checkpoint" | "run_interrupt_request" | "handoff" | "thread_created" => None,
+        // A card it has no screen for yet, or a kind that is newer than it.
+        _ => Some(Kind::Unshown),
     }
 }
 
@@ -569,6 +575,13 @@ pub(crate) struct Fetchable {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Gap(pub String);
 
+/// What the queue needs of a message.
+struct Said {
+    text: String,
+    attachments: usize,
+    editable: bool,
+}
+
 pub struct ThreadFold {
     id: String,
     sequence: Option<i64>,
@@ -584,7 +597,8 @@ pub struct ThreadFold {
     requests: HashMap<String, RuntimeRequest>,
     subagents: HashMap<String, agent::Record>,
     /// The user's messages: their text and how many pictures, by id.
-    said: HashMap<String, (String, usize)>,
+    /// The user's messages, without what tasks and watches send by themselves.
+    said: HashMap<String, Said>,
     /// What woke the agent with a command's last output, by turn and the server's line.
     tails: HashMap<(String, String), String>,
     cursor: Option<String>,
@@ -1091,13 +1105,15 @@ impl ThreadFold {
     fn queued(&self, starting: Option<&str>) -> Arc<[Queued]> {
         let waiting = { self.runs.iter() }
             .filter(|run| run.status == "queued" && starting != Some(run.id.as_str()));
-        let listed = waiting.filter_map(|run| {
-            let id = run.user_message_id.as_ref()?;
-            let (text, attachments) = self.said.get(id)?;
+        let mut waiting: Vec<&Run> = waiting.collect();
+        waiting.sort_by_key(|run| (run.queue_position.unwrap_or(run.ordinal), run.ordinal));
+        let listed = waiting.into_iter().filter_map(|run| {
+            let said = self.said.get(run.user_message_id.as_ref()?)?;
             Some(Queued {
                 run: run.id.clone(),
-                text: text.clone(),
-                attachments: *attachments,
+                text: said.text.clone(),
+                attachments: said.attachments,
+                editable: said.editable,
             })
         });
         listed.collect()
@@ -1166,14 +1182,20 @@ impl ThreadFold {
 
     fn hear(&mut self, message: Sent) {
         // `wakeMessageBody`: only a command's message is shown, and only with its output.
-        if let (Some(run), Some(told)) = (&message.run_id, &message.notification)
+        if let (Some(run), Some(summary)) =
+            (&message.run_id, message.notification["summary"].as_str())
             && message.text.contains("\nOutput tail:\n")
         {
             let body = message.text.trim().to_owned();
-            self.tails.insert((run.clone(), told.summary.clone()), body);
+            self.tails.insert((run.clone(), summary.to_owned()), body);
         }
-        if message.role == "user" {
-            let said = (message.text, message.attachments.len());
+        let by_itself = !message.delegated_completion.is_null() || !message.notification.is_null();
+        if message.role == "user" && !by_itself {
+            let said = Said {
+                editable: message.context["guest"].is_null(),
+                text: message.text,
+                attachments: message.attachments.len(),
+            };
             self.said.insert(message.id, said);
         }
     }

@@ -24,8 +24,10 @@ pub mod keyboard;
 pub mod machines;
 mod message;
 pub mod pages;
+pub mod palette;
 pub mod places;
 pub mod project;
+pub mod pulls;
 pub mod quotes;
 pub mod read_aloud;
 pub mod rewind;
@@ -36,6 +38,7 @@ pub mod scheduled;
 pub mod settings;
 pub mod sign_in;
 pub mod terminal;
+pub mod thread_pulls;
 pub mod threads;
 mod trial;
 pub mod turns;
@@ -55,6 +58,7 @@ use talia_native_client::requests::{self, Answer, Approval, Asked, Decision, Rep
 use talia_native_client::send::{Outgoing, Picture};
 use talia_native_client::shell::{Section, ThreadRow, ThreadState};
 use talia_native_client::thread::{Kind, Older, ThreadView};
+use talia_native_client::threads::snooze::wake_label_changes_in;
 use talia_native_client::time::{Millis, age_changes_in, working_changes_in};
 use talia_native_client::timeline::Row;
 use talia_native_client::{Action, Client, Event, Session, Store, View};
@@ -150,6 +154,7 @@ pub struct Main {
     pub sidebar_hidden: bool,
     /// The sidebar's shelves, as the user left them.
     pub working_open: Option<bool>,
+    pub snoozed_open: Option<bool>,
     pub settled_open: Option<bool>,
     /// Threads left behind, and threads gone back from.
     past: Vec<String>,
@@ -164,6 +169,8 @@ pub struct Main {
     closing: Option<Client>,
     /// What the server calls its machine.
     pub environment: String,
+    /// Where the server is and what it calls itself: what a link to a thread is made of.
+    pub address: Option<(String, String)>,
     /// The user has put the details card away.
     pub details_hidden: bool,
     /// The list of the project's other actions is open.
@@ -192,10 +199,13 @@ pub struct Main {
     pub code_blocks: code_blocks::State,
     pub read_aloud: read_aloud::State,
     pub pages: pages::State,
+    pub palette: palette::State,
     pub usage: usage::State,
     pub workflows: workflows::State,
     pub issues: issues::State,
+    pub pulls: pulls::State,
     pub issue_links: issue_links::State,
+    pub thread_pulls: thread_pulls::State,
     pub browser: browser::State,
     pub devices: devices::State,
     pub dictation: dictation::State,
@@ -390,10 +400,12 @@ impl App {
                 main.revision = SERVERS.fetch_add(1, Ordering::Relaxed) << 32;
                 main.environment = environment;
                 main.origin.clone_from(&origin);
+                main.address = Some((origin.clone(), environment_id.clone()));
                 main.sign_in = sign_in::State::at(&origin);
                 main.quotes.environment.clone_from(&environment_id);
                 main.load_scope(self.store.clone(), environment_id);
                 main.load_issue_views(self.store.clone());
+                main.load_pull_views(self.store.clone());
                 main.watch_config();
                 main.watch_clones();
                 Screen::Main(Box::new(main))
@@ -440,9 +452,10 @@ impl App {
         }
         let next = |then: Millis| self.now + age_changes_in(then, self.now);
         let ages = { main.view.shell.threads.iter() }
-            .map(|row| match row.since {
-                Some(since) => self.now + working_changes_in(self.now - since),
-                None => next(row.at),
+            .map(|row| match (&row.snooze, row.since) {
+                (Some(snooze), _) => self.now + wake_label_changes_in(snooze.until, self.now),
+                (None, Some(since)) => self.now + working_changes_in(self.now - since),
+                (None, None) => next(row.at),
             })
             .min();
         let counts = main.works_since().is_some() || main.setup_since().is_some();
@@ -491,11 +504,20 @@ pub fn setup(app: &mut App, waker: Waker) {
 pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     let mut changed = app.take_pairing();
     changed |= app.hear_parked();
+    let heard = app.time();
     if let Some(main) = app.main_mut() {
+        main.note_time(heard);
         changed |= main.take_news(tx);
     }
     changed |= crate::sign_in_view::open_waiting(app, tx);
     let now = (app.clock)();
+    // Nothing of the server says that a snooze is over.
+    if let Some(main) = app.main_mut()
+        && main.view.shell.wakes_due(now)
+    {
+        Arc::make_mut(&mut main.view.shell).wake(now);
+        changed = true;
+    }
     if let Some(main) = app.main_mut()
         && main.advance_at.is_some_and(|due| due <= now)
     {
@@ -509,6 +531,11 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         && let Some(due) = main.search_tick(now)
     {
         tx.wake_at_unix_key(find::WAKE, due);
+    }
+    if let Some(main) = app.main_mut()
+        && let Some(due) = main.palette_tick(now)
+    {
+        tx.wake_at_unix_key(palette::WAKE, due);
     }
     if let Some(main) = app.main_mut()
         && let Some(due) = main.visit(now)
@@ -525,6 +552,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     if let Some(main) = app.main_mut() {
         changed |= main.code_blocks.expire(now);
         changed |= main.issues_tick(now);
+        changed |= main.pulls_tick(now);
         changed |= main.tick_git(now);
     }
     changed |= alerts::tick(app, now, tx);
@@ -565,12 +593,14 @@ impl Main {
             search: TextEdit::new(""),
             sidebar_hidden: false,
             working_open: None,
+            snoozed_open: None,
             settled_open: None,
             past: Vec::new(),
             ahead: Vec::new(),
             drafts: HashMap::new(),
             notice: None,
             environment: String::new(),
+            address: None,
             details_hidden: false,
             actions_open: false,
             action_form: None,
@@ -590,10 +620,13 @@ impl Main {
             code_blocks: code_blocks::State::default(),
             read_aloud: read_aloud::State::default(),
             pages: pages::State::default(),
+            palette: palette::State::default(),
             usage: usage::State::default(),
             workflows: workflows::State::default(),
             issues: issues::State::default(),
+            pulls: pulls::State::default(),
             issue_links: issue_links::State::default(),
+            thread_pulls: thread_pulls::State::default(),
             browser: browser::State::default(),
             devices: devices::State::default(),
             dictation: dictation::State::default(),
@@ -687,6 +720,7 @@ impl Main {
         self.forget_started();
         self.launch_again();
         self.watch_setup();
+        self.watch_queued_edit();
         self.settle_requests();
         self.load_pictures();
         self.load_shown_file();

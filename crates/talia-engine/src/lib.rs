@@ -56,6 +56,7 @@ impl Feature for EngineFeature {
             delegation: app.wants(),
             ceiling: app.wants(),
             transcripts: app.wants(),
+            stops: app.wants(),
             tasks: Arc::clone(&tasks),
         }));
         let gate = Arc::new(Gate::default());

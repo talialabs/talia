@@ -107,3 +107,28 @@ async fn the_reason_of_an_end_is_looked_for_only_so_long() {
     assert!(!killed);
     assert!(took <= 6 * SECOND, "{took:?}");
 }
+
+/// Each answer comes in time, but always that the scope is still stopping.
+#[tokio::test]
+async fn a_scope_that_goes_on_stopping_is_watched_only_so_long() {
+    let world = World::new();
+    let (scopes, clock) = scopes(&world);
+    let launched = scopes.wrap(launch(&world.systemd.env(), "a")).await;
+    let stopping = Unit {
+        active_state: "deactivating".to_owned(),
+        ..Unit::default()
+    };
+    let unit = launched.unit.expect("a scope");
+    world.systemd.unit(&unit, &stopping).unwrap();
+    let start = clock.monotonic();
+    let mut asked = std::pin::pin!(scopes.oom_killed("a"));
+    let killed = loop {
+        tokio::select! {
+            killed = &mut asked => break killed,
+            () = tokio::time::sleep(Duration::from_millis(2)) => clock.advance(SECOND / 4).await,
+        }
+    };
+    let took = clock.monotonic() - start;
+    assert!(!killed);
+    assert!((5 * SECOND..=6 * SECOND).contains(&took), "{took:?}");
+}

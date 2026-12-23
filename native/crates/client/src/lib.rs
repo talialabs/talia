@@ -27,6 +27,13 @@ pub mod find;
 pub mod forks;
 pub mod http;
 pub mod issues;
+/// What the ranking of [`palette`] needs of JavaScript's strings: the server's file.
+#[path = "../../../../crates/talia-search/src/js.rs"]
+#[allow(
+    dead_code,
+    reason = "the server uses parts of it that a client does not"
+)]
+mod js;
 pub mod keyboard;
 pub mod limits;
 pub mod machines;
@@ -34,8 +41,12 @@ pub mod model_names;
 pub mod output;
 pub mod pages;
 pub mod pairing;
+pub mod palette;
 pub mod places;
+pub mod pull_list;
+pub mod pull_query;
 pub mod quotes;
+pub mod reactions;
 pub mod read_aloud;
 pub mod requests;
 pub mod retry;
@@ -52,6 +63,7 @@ pub mod store;
 mod term;
 pub mod terminal;
 pub mod thread;
+pub mod thread_pulls;
 pub mod threads;
 pub mod time;
 pub mod timeline;
