@@ -179,7 +179,7 @@ fn picked(runtime: &Runtime<App>) -> Vec<String> {
 }
 
 fn widths(runtime: &Runtime<App>) -> Vec<f64> {
-    let mut lefts: Vec<(f64, f64)> = { frames(runtime).iter() }
+    let mut lefts: Vec<(f64, f64)> = { frames(runtime).into_iter() }
         .map(|pane| (pane.frame.left, pane.frame.right - pane.frame.left))
         .collect();
     lefts.dedup_by(|one, other| one.0 == other.0);
@@ -546,7 +546,7 @@ fn an_edge_with_the_keyboard_goes_from_fraction_to_fraction() {
     let edge =
         { elements.iter() }.find(|one| one.accessible_name.as_deref() == Some("Resize column"));
     let path = edge.expect("an edge").path.clone();
-    runtime.update(move |_, tx| tx.focus(&path));
+    runtime.update(move |_, tx| tx.focus(&*path, true));
     settle(&mut runtime);
     key(&mut runtime, Key::Right, Mods::default());
     assert_eq!(
