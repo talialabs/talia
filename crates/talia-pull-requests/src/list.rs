@@ -792,12 +792,12 @@ impl Listing {
         if let Some((_, own)) = own {
             return Some(own.clone());
         }
-        // Another repository of a GitLab, a Bitbucket, an Origin or TanStack
-        // Source is read and acted on through any checkout on that host, the
-        // selected project's first.
+        // Another repository of a host is read and acted on through any
+        // checkout on it, the selected project's first (`requireProject`).
+        // An Azure DevOps repository has to be the checkout's own.
         if !matches!(
             wanted_kind,
-            "gitlab" | "bitbucket" | "cursor-origin" | tanstack::KIND
+            "gitlab" | "bitbucket" | "forgejo" | "gitcafe" | "cursor-origin" | tanstack::KIND
         ) {
             return None;
         }

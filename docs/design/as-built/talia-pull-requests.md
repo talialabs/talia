@@ -508,6 +508,13 @@ Not as upstream:
 
 When the lookup of a branch's pull request fails, storage clean-up shows why in upstream's words for GitHub and GitLab (`branch/words.rs`, `BranchPullRequest::failure`); for Forgejo, Bitbucket, Azure DevOps and Cursor Origin it says only that the pull request could not be read, since their words were not compared.
 
+## A pull request of a repository no project has
+
+As upstream's `requireProject`, any checkout on the same host reads and answers it (GitLab,
+Bitbucket, Forgejo, GitCafe, Cursor Origin, TanStack Source). Azure DevOps needs a checkout of
+that repository, as upstream. Not as upstream: codeberg.org is not read without any checkout
+(bitbucket.org and source.tanstack.com are).
+
 ## Next on these forges, not begun
 
 - Publishing: GitCafe (`GitCafeSourceControlProvider.ts`).

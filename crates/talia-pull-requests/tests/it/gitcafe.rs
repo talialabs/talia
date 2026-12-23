@@ -337,8 +337,8 @@ async fn a_pull_request_of_another_gitcafe_repository_is_read() -> anyhow::Resul
             assert!(listing.linked_summary(&case["input"]).await.is_some());
             continue;
         }
-        let said = call(&listing, method, &case["input"]).await;
-        assert!(said["error"].is_null(), "{}: {said}", case["name"]);
+        // `check` makes the call: a write must not be made twice.
+        assert!(case["answer"]["error"].is_null(), "{}", case["name"]);
         check(&listing, &stand, case).await;
     }
     Ok(())
