@@ -49,6 +49,7 @@ impl Kin {
             status: thread
                 .activity_run_status
                 .clone()
+                .flatten()
                 .unwrap_or_else(|| thread.status.clone()),
             provider_thread: thread.active_provider_thread_id.clone(),
         }

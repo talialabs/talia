@@ -98,7 +98,6 @@ pub struct Thread {
     pub worktree_path: Option<String>,
     pub lineage: Lineage,
     pub forked_from: Option<ForkSource>,
-    pub activity_run_status: Option<String>,
     pub active_provider_thread_id: Option<String>,
     pub active_run_id: Option<String>,
     // What being told of a thread needs (`alerts.rs`).
