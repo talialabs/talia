@@ -298,8 +298,9 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
     }
     let page = main.pull_key()?;
     let head = main.pull_page()?.seen_head().map(str::to_owned);
+    let drawn = page.clone();
     let send_with = move || {
-        let (page, head) = (page.clone(), head.clone());
+        let (page, head) = (drawn.clone(), head.clone());
         move |app: &mut App| {
             let Some(mode) = mode else { return };
             act(app, |main| {
@@ -334,7 +335,7 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
                     .on_press(move |app: &mut App| act(app, |main| main.set_pull_mode(one)))
             }))
     });
-    let plain = mode == Some("comment") && pull_talk::can_comment(detail);
+    let plain = !main.pull_reviewing();
     let (label, placeholder) = match mode {
         _ if plain => ("Comment", "Leave a comment"),
         Some("approve") => ("Review summary", "Summarize your review (optional)"),
@@ -377,12 +378,41 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
     .on_press(send_with())
     .build(&look.kit)
     .key("pull-send");
+    let also = pull_talk::follow_up(detail)
+        .filter(|_| plain)
+        .map(|action| {
+            let armed = action == "close" && main.pull_close_armed();
+            let words = match action {
+                "close" if armed => "Confirm close?",
+                "close" => "Close with comment",
+                _ => "Reopen with comment",
+            };
+            let page = page.clone();
+            Button::new(words)
+                .variant(ButtonVariant::Neutral)
+                .disabled(busy || main.pull_draft().text.trim().is_empty())
+                .on_press(move |app: &mut App| {
+                    let now = app.time();
+                    act(app, |main| main.comment_and(&page, action, now));
+                })
+                .build(&look.kit)
+                // Both labels as wide, so that the confirming press lands on the button.
+                .min_w(170.0)
+                .key(format!("pull-comment-{action}"))
+        });
     Some(
         card(look)
             .key("pull-composer")
             .children(choices)
             .child(field)
             .children(advisory)
-            .child(row().key("pull-sending").child(send)),
+            .child(
+                row()
+                    .key("pull-sending")
+                    .flex_wrap()
+                    .gap(8.0)
+                    .child(send)
+                    .children(also),
+            ),
     )
 }

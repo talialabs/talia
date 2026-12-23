@@ -280,7 +280,8 @@ fn item_row(item: &Item, shown: &Shown) -> El {
                 failed: false,
             };
             let detail = (!asked.questions.is_empty() || !asked.given.is_empty())
-                .then(|| ask::history(look, asked));
+                .then(|| ask::history(look, asked))
+                .map(|history| navigate_view::found(look, history, &item.id, shown));
             worked(item, shown, &line, detail)
         }
         Kind::Todo(steps) => todo(item, shown, steps),
@@ -549,11 +550,12 @@ pub fn copy_button(ink: Color, hover: Color, key: &str, label: &str, copies: &st
 }
 
 fn markdown(look: &Look, key: String, words: &str, streaming: bool) -> Markdown {
-    Markdown::new(words)
+    let markdown = Markdown::new(words)
         .key(key)
         .style(look.markdown.clone())
         .streaming(streaming)
-        .selectable(true)
+        .selectable(true);
+    look.typeset(markdown, words)
 }
 
 /// Whether the row is one step among the agent's work.

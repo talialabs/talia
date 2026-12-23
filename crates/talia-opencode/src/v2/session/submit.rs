@@ -110,6 +110,7 @@ impl Shared {
                 return self.command(native, turn, body, ends).await;
             }
         }
+        let skills = self.skills_mentioned(directory, &text).await;
         let (text, files) = self.prompt(&input.message).await;
         if !self.sending(native, turn) {
             return Ok(());
@@ -117,6 +118,9 @@ impl Shared {
         let mut body = json!({ "id": id, "text": text });
         if !files.is_empty() {
             body["files"] = Value::Array(files);
+        }
+        if !skills.is_empty() {
+            body["skills"] = Value::Array(skills);
         }
         let path = format!("{session}/prompt");
         self.call(Method::POST, &path, Some(body)).await?;

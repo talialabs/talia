@@ -3,12 +3,14 @@
 //! "… to default ref?".
 
 pub mod pull;
+pub mod repositories;
 
 use rune::{El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, Dialog, Spinner, TextArea};
-use talia_native_client::commits::{Item, Stacked, Status, elapsed};
+use talia_native_client::commits::{Item, Progress, Stacked, Status, elapsed};
 use talia_native_client::time::Millis;
 
+use crate::app::commits::Success;
 use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
@@ -18,8 +20,7 @@ pub const MESSAGE: &str = "commit-message";
 
 /// The row of the environment, which opens the list of editors where the server has any.
 pub fn environment(main: &Main, line: El) -> El {
-    let folder = main.thread_row().is_some_and(|row| !row.cwd.is_empty());
-    if !folder || main.editors().is_empty() {
+    if !opens(main) {
         return line;
     }
     line.key("environment")
@@ -28,6 +29,37 @@ pub fn environment(main: &Main, line: El) -> El {
         .expanded(main.commits.editors_open)
         .label(format!("Run on: {}", main.environment))
         .radius(7.0)
+        .on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.commits.editors_open = !main.commits.editors_open;
+            }
+        })
+}
+
+/// The open thread's folder can be opened in an editor of the server's machine.
+pub fn opens(main: &Main) -> bool {
+    let folder = main.thread_row().is_some_and(|row| !row.cwd.is_empty());
+    folder && !main.editors().is_empty()
+}
+
+/// The row that lists the editors, where "Open in" does not stand beside the environment.
+pub fn open_in(look: &Look, main: &Main) -> El {
+    let words = "Open in…";
+    row()
+        .key("open-in")
+        .role("button")
+        .focusable(true)
+        .expanded(main.commits.editors_open)
+        .label(words)
+        .h(28.0)
+        .pl(10.0)
+        .pr(8.0)
+        .gap(10.0)
+        .items_center()
+        .radius(7.0)
+        .hover_fill(look.hover)
+        .child(icon(&icons::CODE, 16.0).color(look.muted))
+        .child(text(words).font(SMALL_MEDIUM).color(look.title))
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.commits.editors_open = !main.commits.editors_open;
@@ -192,16 +224,21 @@ fn square(key: &str, name: &str) -> El {
         .center()
 }
 
-/// What stands under the branch: how an action goes on or what it has done, the list of actions, and
-/// "Initialize Git" for a folder that is none.
-pub fn under(look: &Look, main: &Main, now: Millis) -> Vec<El> {
+/// The linked pull requests, which need no repository.
+pub fn pulls(look: &Look, main: &Main) -> Vec<El> {
     let mut rows = Vec::new();
-    // Linked pull requests need no repository.
     rows.extend(
         main.thread_pull()
             .map(|pull| crate::pullwork_view::card(look, main, pull::card_row(look, &pull))),
     );
     rows.extend(crate::thread_pulls_view::card(look, main));
+    rows
+}
+
+/// What stands under the branch: how an action goes on or what it has done, the list of actions, and
+/// "Initialize Git" for a folder that is none.
+pub fn under(look: &Look, main: &Main, now: Millis) -> Vec<El> {
+    let mut rows = Vec::new();
     let Some(status) = main.git() else {
         return rows;
     };
@@ -209,9 +246,24 @@ pub fn under(look: &Look, main: &Main, now: Millis) -> Vec<El> {
         rows.push(initialize(look, main));
         return rows;
     }
-    if let Some(progress) = main.git_progress() {
+    let (progress, success) = (main.git_progress(), main.git_success());
+    rows.extend(outcome(look, progress, success, now));
+    if let Some(cwd) = main.status_folder().filter(|_| main.commits.menu) {
+        rows.push(menu(look, main, status, cwd));
+    }
+    rows
+}
+
+/// How an action goes on, or what it has done.
+fn outcome(
+    look: &Look,
+    progress: Option<&Progress>,
+    success: Option<&Success>,
+    now: Millis,
+) -> Option<El> {
+    if let Some(progress) = progress {
         let spent = progress.since.map(|since| elapsed(since, now));
-        rows.push(said(
+        return Some(said(
             look,
             "git-progress",
             Spinner::new().size(14.0).color(look.muted).build(&look.kit),
@@ -219,20 +271,16 @@ pub fn under(look: &Look, main: &Main, now: Millis) -> Vec<El> {
             spent,
             progress.output.as_deref(),
         ));
-    } else if let Some(success) = main.git_success() {
-        rows.push(said(
-            look,
-            "git-success",
-            icon(&icons::CHECK, 14.0).color(look.done),
-            &success.title,
-            None,
-            success.description.as_deref(),
-        ));
     }
-    if main.commits.menu {
-        rows.push(menu(look, main, status));
-    }
-    rows
+    let success = success?;
+    Some(said(
+        look,
+        "git-success",
+        icon(&icons::CHECK, 14.0).color(look.done),
+        &success.title,
+        None,
+        success.description.as_deref(),
+    ))
 }
 
 /// Two lines: what happens or has happened, and more of it.
@@ -312,7 +360,7 @@ fn choice(
     sign: &'static Icon,
     item: &Item,
     aside: Option<String>,
-    choose: fn(&mut Main),
+    choose: impl Fn(&mut Main) + 'static,
 ) -> El {
     let off = item.why.is_some();
     let ink = if off { look.faint } else { look.text };
@@ -346,9 +394,13 @@ fn choice(
     }
 }
 
-/// "Git actions".
-fn menu(look: &Look, main: &Main, status: &Status) -> El {
-    let items = main.git_items();
+/// "Git actions", of the thread's folder or of a listed repository: each acts on `cwd`.
+fn menu(look: &Look, main: &Main, status: &Status, cwd: &str) -> El {
+    let items = main.git_items_in(cwd);
+    let on = |act: fn(&mut Main, &str)| {
+        let cwd = cwd.to_owned();
+        move |main: &mut Main| act(main, &cwd)
+    };
     let term = status.term();
     let changed = status.files.len();
     let files = match changed {
@@ -383,53 +435,45 @@ fn menu(look: &Look, main: &Main, status: &Status) -> El {
                 .child(text("Git actions").font(TINY).color(look.muted)),
         )
         .children(items.commit.as_ref().map(|item| {
-            choice(look, "git-commit", &icons::COMMIT, item, files, |main| {
-                main.open_commit_dialog();
-            })
+            let act = on(Main::open_commit_dialog_in);
+            choice(look, "git-commit", &icons::COMMIT, item, files, act)
         }))
         .children(items.commit_push.as_ref().map(|item| {
-            choice(look, "git-commit-push", &icons::PUSH, item, None, |main| {
-                main.run_git(Stacked::CommitPush);
-            })
+            let act = on(|main, cwd| main.run_git_in(cwd, Stacked::CommitPush));
+            choice(look, "git-commit-push", &icons::PUSH, item, None, act)
         }))
         .children(items.push.as_ref().map(|item| {
-            choice(look, "git-push", &icons::PUSH_CLOUD, item, None, |main| {
-                main.run_git(Stacked::Push);
-            })
+            let act = on(|main, cwd| main.run_git_in(cwd, Stacked::Push));
+            choice(look, "git-push", &icons::PUSH_CLOUD, item, None, act)
         }))
-        .children(
-            items
-                .pull
-                .as_ref()
-                .map(|item| choice(look, "git-pull", &icons::PULL, item, None, Main::pull)),
-        )
+        .children(items.pull.as_ref().map(|item| {
+            let act = on(Main::pull_in);
+            choice(look, "git-pull", &icons::PULL, item, None, act)
+        }))
         .children(items.create.as_ref().map(|item| {
+            let act = on(|main, cwd| main.run_git_in(cwd, Stacked::CreatePr));
             let sign = &icons::PULL_REQUEST;
-            choice(look, "git-create", sign, item, None, |main| {
-                main.run_git(Stacked::CreatePr);
-            })
+            choice(look, "git-create", sign, item, None, act)
+        }))
+        .children(items.sync.as_ref().map(|item| {
+            let act = on(Main::sync_in);
+            choice(look, "git-sync", &icons::SYNC, item, None, act)
         }))
         .children(
-            items
-                .sync
-                .as_ref()
-                .map(|item| choice(look, "git-sync", &icons::SYNC, item, None, Main::sync)),
-        )
-        .children(
-            main.can_publish()
+            (main.status_folder() == Some(cwd) && main.can_publish())
                 .then(|| publish_row(look, main.git_busy())),
         )
         .children(detached.map(|words| warning(words, look.waiting)))
         .children(behind.map(|words| warning(words, look.waiting)))
         .children(
-            main.git_error()
+            main.git_error_in(cwd)
                 .map(|words| warning(words.to_owned(), look.failed)),
         )
         .on_key(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
             let Some(main) = app.main_mut().filter(|_| event.key == Key::Escape) else {
                 return false;
             };
-            main.commits.menu = false;
+            main.close_git_menus();
             true
         })
 }
@@ -502,7 +546,7 @@ fn commit_dialog(look: &Look, main: &Main, layers: &mut Vec<El>) {
     let Some(dialog) = &main.commits.dialog else {
         return;
     };
-    let status = main.git();
+    let status = main.dialog_status();
     let (chosen, all) = main.chosen_files();
     let branch = status
         .and_then(|status| status.ref_name.clone())
@@ -645,7 +689,7 @@ fn commit_dialog(look: &Look, main: &Main, layers: &mut Vec<El>) {
         .variant(ButtonVariant::Contrast)
         .shortcut(keys)
         .show_shortcut()
-        .disabled(chosen == 0 || main.git_busy())
+        .disabled(chosen == 0 || main.git_busy_in(&dialog.cwd))
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.submit_commit();
@@ -702,7 +746,7 @@ fn commit_dialog(look: &Look, main: &Main, layers: &mut Vec<El>) {
         .child(
             col()
                 .gap(14.0)
-                .children(folder(look, main))
+                .children(folder(look, main, &dialog.cwd))
                 .child(targets)
                 .child(files)
                 .child(
@@ -716,13 +760,16 @@ fn commit_dialog(look: &Look, main: &Main, layers: &mut Vec<El>) {
         .build(&look.kit, layers);
 }
 
-/// The project the commit goes into.
-fn folder(look: &Look, main: &Main) -> Option<El> {
-    let name = main.thread_row()?.project.clone();
+/// The project or the listed repository the commit goes into.
+fn folder(look: &Look, main: &Main, cwd: &str) -> Option<El> {
+    let (kind, name) = match main.repository_name(cwd) {
+        Some(name) => ("Repository", name),
+        None => ("Folder", main.thread_row()?.project.clone()),
+    };
     (!name.is_empty()).then(|| {
         row()
             .gap(6.0)
-            .child(text("Folder").font(TINY).color(look.muted))
+            .child(text(kind).font(TINY).color(look.muted))
             .child(text(name).font(TINY).color(look.text).truncate())
     })
 }
@@ -737,7 +784,8 @@ fn file_list(look: &Look, main: &Main, status: Option<&Status>) -> El {
             .py(8.0)
     };
     let Some(status) = status else {
-        return match main.git_error() {
+        let error = main.commits.dialog.as_ref();
+        return match error.and_then(|dialog| main.git_error_in(&dialog.cwd)) {
             Some(error) => quiet(error).color(look.failed).wrap(),
             None => row()
                 .py(8.0)

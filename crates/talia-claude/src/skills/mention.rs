@@ -118,6 +118,13 @@ pub fn has_mention(text: &str) -> bool {
     mentions(text).next().is_some()
 }
 
+/// The names `text` mentions, each once, in the order they come.
+pub fn mentioned(text: &str) -> Vec<&str> {
+    let mut seen = HashSet::new();
+    let names = mentions(text).map(|mention| mention.name);
+    names.filter(|name| seen.insert(*name)).collect()
+}
+
 /// `codexSkillMentionText`: any sign before a skill's name becomes a dollar,
 /// the only one Codex knows.
 pub fn with_dollar_signs(text: &str) -> String {

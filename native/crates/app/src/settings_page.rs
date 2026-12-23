@@ -10,6 +10,7 @@ use talia_native_client::wire::ModelSelection;
 use crate::access_view;
 use crate::app::settings::{Choice, Page};
 use crate::app::{App, Main};
+use crate::appearance_view;
 use crate::archive_view;
 use crate::dictation_view;
 use crate::icons;
@@ -53,6 +54,7 @@ const GROUPS: &[(&str, &[(Page, &Icon)])] = &[
             (Page::Providers, &icons::AGENT),
             (Page::Tools, &icons::PLUG),
             (Page::Threads, &icons::THREADS),
+            (Page::Browser, &icons::GLOBE),
             (Page::Scheduled, &icons::TIMER),
         ],
     ),
@@ -77,6 +79,7 @@ const GROUPS: &[(&str, &[(Page, &Icon)])] = &[
         &[
             (Page::Maintenance, &icons::HAMMER),
             (Page::Diagnostics, &icons::CHART),
+            (Page::Labs, &icons::FLASK),
             (Page::About, &icons::INFO),
             (Page::Archived, &icons::ARCHIVE),
         ],
@@ -130,7 +133,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
     let mut layer = Vec::new();
     let body = match page {
         Page::General => preferences_view::general(look, app, main, &mut layer),
-        Page::Appearance => appearance(look, app, main),
+        Page::Appearance => appearance(look, app, main, &mut layer),
         Page::Voice => col()
             .gap(24.0)
             .children(
@@ -147,6 +150,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
         Page::Chat => preferences_view::chat(look, app, main, &mut layer),
         Page::Diffs => preferences_view::diffs(look, app, main, &mut layer),
         Page::Keybindings => shortcuts_view::page(look, app, main, &mut layer),
+        Page::Browser => preferences_view::browser(look, main, &mut layer),
         Page::Tools => tools_view::tools(look, app, main, &mut layer),
         Page::Projects => project_setup_view::page(look, app, main, &mut layer),
         Page::SourceControl => trackers_view::page(look, main),
@@ -155,9 +159,13 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
         Page::Secrets => secrets_page_view::page(look, main),
         Page::Maintenance => upkeep_view::maintenance(look, app, main, &mut layer),
         Page::Diagnostics => upkeep_view::diagnostics(look, app, main, &mut layer),
+        Page::Labs => crate::labs_view::page(look, main, &mut layer),
         Page::About => updates_view::page(look, app, main),
         Page::Archived => archive_view::page(look, app, main, &mut layer),
-        Page::Links => crate::linking_view::page(look, main, app.now),
+        Page::Links => col()
+            .gap(12.0)
+            .child(crate::linking_view::page(look, main, app.now))
+            .children(crate::spread_view::settings(app, look)),
     };
     let problem = main.settings_problem().map(|words| {
         col().key("settings-problem").px(24.0).pb(8.0).child(
@@ -517,7 +525,7 @@ fn sketch(dark: bool, width: f32) -> El {
         )
 }
 
-fn appearance(look: &Look, app: &App, main: &Main) -> El {
+fn appearance(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
     let current = app.appearance();
     let width = (CONTENT - 2.0 * 16.0) / 3.0;
     let choice = |one: Appearance, name: &'static str| {
@@ -581,37 +589,10 @@ fn appearance(look: &Look, app: &App, main: &Main) -> El {
                 .child(choice(Appearance::Dark, "Dark")),
         );
     let modes = preferences_view::marked(look, main, "color-scheme", modes);
-    let wrap = word_wrap(look, app.word_wrap());
     col()
-        .gap(10.0)
-        .child(modes)
-        .child(preferences_view::marked(look, main, "word-wrap", wrap))
-}
-
-fn word_wrap(look: &Look, on: bool) -> El {
-    let words = col()
-        .grow(1.0)
-        .min_w(0.0)
-        .gap(2.0)
-        .child(text("Word wrap").font(SMALL_MEDIUM).color(look.text))
-        .child(
-            text("Wrap long lines in code blocks and diffs by default.")
-                .font(TINY)
-                .color(look.muted)
-                .wrap(),
-        );
-    let switch = switch(look, on)
-        .key("word-wrap")
-        .focusable(true)
-        .label("Wrap code and diffs by default")
-        .on_press(move |app: &mut App| app.set_word_wrap(!on));
-    row()
-        .mt(14.0)
         .gap(16.0)
-        .items_center()
-        .justify_between()
-        .child(words)
-        .child(switch)
+        .child(modes)
+        .child(appearance_view::page(look, app, main, layer))
 }
 
 fn sign(driver: &str) -> &'static Icon {

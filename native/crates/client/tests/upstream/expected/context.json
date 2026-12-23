@@ -1,0 +1,335 @@
+{
+ "segments": [
+  {
+   "usage": {
+    "usedTokens": 61000
+   },
+   "rows": [
+    [
+     "Used context",
+     61000
+    ]
+   ]
+  },
+  {
+   "usage": {
+    "usedTokens": 0
+   },
+   "rows": [
+    [
+     "Used context",
+     0
+    ]
+   ]
+  },
+  {
+   "usage": {
+    "usedTokens": 61000,
+    "inputTokens": 50000,
+    "cachedInputTokens": 40000,
+    "outputTokens": 11000,
+    "reasoningOutputTokens": 4000
+   },
+   "rows": [
+    [
+     "Cached input",
+     40000
+    ],
+    [
+     "New input",
+     10000
+    ],
+    [
+     "Output",
+     7000
+    ],
+    [
+     "Reasoning",
+     4000
+    ]
+   ]
+  },
+  {
+   "usage": {
+    "usedTokens": 61000,
+    "inputTokens": 50000,
+    "cachedInputTokens": 40000
+   },
+   "rows": [
+    [
+     "Cached input",
+     40000
+    ],
+    [
+     "New input",
+     10000
+    ],
+    [
+     "Other context",
+     11000
+    ]
+   ]
+  },
+  {
+   "usage": {
+    "usedTokens": 30000,
+    "inputTokens": 50000,
+    "cachedInputTokens": 40000,
+    "outputTokens": 11000
+   },
+   "rows": [
+    [
+     "Cached input",
+     30000
+    ]
+   ]
+  },
+  {
+   "usage": {
+    "usedTokens": 9000,
+    "cachedInputTokens": 4000,
+    "reasoningOutputTokens": 2000
+   },
+   "rows": [
+    [
+     "Cached input",
+     4000
+    ],
+    [
+     "Reasoning",
+     2000
+    ],
+    [
+     "Other context",
+     3000
+    ]
+   ]
+  },
+  {
+   "usage": {
+    "usedTokens": 9000,
+    "inputTokens": 2000,
+    "cachedInputTokens": 3000,
+    "outputTokens": 1000,
+    "reasoningOutputTokens": 1500
+   },
+   "rows": [
+    [
+     "Cached input",
+     2000
+    ],
+    [
+     "Reasoning",
+     1000
+    ],
+    [
+     "Other context",
+     6000
+    ]
+   ]
+  },
+  {
+   "usage": {
+    "usedTokens": 90000,
+    "breakdown": [
+     {
+      "kind": "messages",
+      "tokens": 40000
+     },
+     {
+      "kind": "system_tools",
+      "tokens": 12000
+     },
+     {
+      "kind": "system_prompt",
+      "tokens": 3000
+     },
+     {
+      "kind": "memory_files",
+      "tokens": 0
+     }
+    ]
+   },
+   "rows": [
+    [
+     "Messages",
+     40000
+    ],
+    [
+     "System tools",
+     12000
+    ],
+    [
+     "System prompt",
+     3000
+    ]
+   ]
+  },
+  {
+   "usage": {
+    "usedTokens": 90000,
+    "inputTokens": 80000,
+    "breakdown": [
+     {
+      "kind": "skills",
+      "tokens": 500
+     },
+     {
+      "kind": "other",
+      "tokens": 500
+     },
+     {
+      "kind": "custom_agents",
+      "tokens": 500
+     },
+     {
+      "kind": "mcp_tools",
+      "tokens": 900
+     },
+     {
+      "kind": "t3_tools",
+      "tokens": 900
+     }
+    ]
+   },
+   "rows": [
+    [
+     "MCP tools",
+     900
+    ],
+    [
+     "T3 Code tools",
+     900
+    ],
+    [
+     "Skills",
+     500
+    ],
+    [
+     "Other",
+     500
+    ],
+    [
+     "Custom agents",
+     500
+    ]
+   ]
+  },
+  {
+   "usage": {
+    "usedTokens": 90000,
+    "outputTokens": 1000,
+    "breakdown": [
+     {
+      "kind": "messages",
+      "tokens": 0
+     }
+    ]
+   },
+   "rows": [
+    [
+     "Output",
+     1000
+    ],
+    [
+     "Other context",
+     89000
+    ]
+   ]
+  }
+ ],
+ "tokens": [
+  [
+   0,
+   "0"
+  ],
+  [
+   1,
+   "1"
+  ],
+  [
+   999,
+   "999"
+  ],
+  [
+   1000,
+   "1k"
+  ],
+  [
+   1049,
+   "1k"
+  ],
+  [
+   1050,
+   "1.1k"
+  ],
+  [
+   1500,
+   "1.5k"
+  ],
+  [
+   9949,
+   "9.9k"
+  ],
+  [
+   9950,
+   "10k"
+  ],
+  [
+   9999,
+   "10k"
+  ],
+  [
+   10000,
+   "10k"
+  ],
+  [
+   10499,
+   "10k"
+  ],
+  [
+   10500,
+   "11k"
+  ],
+  [
+   61000,
+   "61k"
+  ],
+  [
+   199999,
+   "200k"
+  ],
+  [
+   999499,
+   "999k"
+  ],
+  [
+   999500,
+   "1m"
+  ],
+  [
+   999999,
+   "1m"
+  ],
+  [
+   1000000,
+   "1m"
+  ],
+  [
+   1049999,
+   "1m"
+  ],
+  [
+   1050000,
+   "1.1m"
+  ],
+  [
+   2000000,
+   "2m"
+  ],
+  [
+   12345678,
+   "12.3m"
+  ]
+ ]
+}

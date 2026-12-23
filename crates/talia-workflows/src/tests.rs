@@ -366,6 +366,31 @@ async fn a_version_that_is_no_integer_is_read_and_keeps_its_file() {
     assert!(said.contains("could not be read"), "{said}");
 }
 
+/// Before 23 Node.js does not give such a file the name `module.exports`, by
+/// which upstream knows it. `TALIA_NODE` says which one runs this.
+#[tokio::test]
+async fn a_file_without_import_or_export_is_a_definition() {
+    let defined = r#"
+T3.workflow("t", { version: 1, payload: Schema.Struct({}) }, Effect.fn(function* () {}));
+"#;
+    let Some(world) = world_of(defined).await else {
+        return;
+    };
+    let read = world.definitions.read().await;
+    assert_eq!(read.files[0].workflows, ["t@1"]);
+
+    // What a file exports has to be a workflow, in either form.
+    for exported in ["module.exports = { a: 1 };", "export default {};"] {
+        let refused = world.definitions.save("t.ts", exported).await;
+        assert!(!refused.changed);
+        let said = &refused.problems[0].message;
+        assert!(
+            said.starts_with("The default export is not a workflow or a list of them."),
+            "{said}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn a_new_host_ends_what_a_dead_server_left() {
     let home = tempfile::tempdir().unwrap();

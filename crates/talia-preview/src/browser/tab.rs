@@ -205,7 +205,9 @@ pub struct Tab {
     /// Cancelled when the tab closes.
     pub(crate) gone: CancellationToken,
     pub(crate) created: u64,
-    /// When an agent last used it, in milliseconds.
+    private: bool,
+    /// When an agent last used it, or a person last watched a private one, in
+    /// milliseconds.
     used_at: AtomicI64,
     initial_url: Option<String>,
     initial: OnceCell<Result<Navigated, String>>,
@@ -377,6 +379,7 @@ impl Tab {
             paused: Paused::default(),
             gone: CancellationToken::new(),
             created: place.created,
+            private: snapshot.reveal == Some(false) && snapshot.automation_owner.is_none(),
             used_at: AtomicI64::new(now),
             initial_url: match &snapshot.nav_status {
                 NavStatus::Loading { url, .. } if !popup => Some(url.clone()),
@@ -776,6 +779,13 @@ impl Tab {
 
     pub(crate) fn setting(&self) -> Viewport {
         self.lock().setting.clone()
+    }
+
+    /// A tab a person opened not to be shown, such as the page of a file. It
+    /// is nobody's but its viewer's: no agent's, it opens no tab, and it ends
+    /// when nobody watches.
+    pub(crate) fn private(&self) -> bool {
+        self.private
     }
 
     pub(crate) fn used_at(&self) -> i64 {
