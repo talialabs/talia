@@ -982,6 +982,12 @@ pub fn may_answer(session: &Value) -> bool {
     grants(session, "providers:manage")
 }
 
+/// Whether it may read this machine's files, so name one of them.
+#[must_use]
+pub fn may_read_files(session: &Value) -> bool {
+    grants(session, "filesystem:read")
+}
+
 /// And whether it may write the settings, so own prices of models.
 #[must_use]
 pub fn may_write_settings(session: &Value) -> bool {

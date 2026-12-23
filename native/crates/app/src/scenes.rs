@@ -300,6 +300,9 @@ const FIRST: &[(&str, Scene)] = &[
     ("voice-consent", |app| dictation_scenes::consent(app, false)),
     ("voice-cleanup", |app| dictation_scenes::cleanup(app, false)),
     ("speech-models", |app| dictation_scenes::models(app, false)),
+    ("speech-model-test", |app| {
+        dictation_scenes::model_test(app, false)
+    }),
     ("dictate-comment", |app| {
         dictation_scenes::comment(app, false)
     }),

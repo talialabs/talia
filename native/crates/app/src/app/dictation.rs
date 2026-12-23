@@ -13,8 +13,8 @@ use talia_native_client::client::Client;
 use talia_native_client::dictation::cleanup::cleanup_body;
 use talia_native_client::dictation::vocabulary::{Word, vocabulary};
 use talia_native_client::dictation::{
-    Ask, Capabilities, Capture, Chosen, ChosenMicrophone, Draft, Heard, ModelChange, Models, Offer,
-    Options, Shortcut, VoiceDevice, Way, change,
+    Ask, Capabilities, Capture, Chosen, ChosenMicrophone, Draft, Heard, Models, Offer, Options,
+    Shortcut, VoiceDevice, Way, change,
     order::{moved, preferred_id, remember},
     project_words,
 };
@@ -30,11 +30,13 @@ use crate::microphone::{Hear, Opened, REFUSED, Recording};
 use crate::speaker::Speaker;
 
 mod comment;
+mod engines;
 mod key_form;
 mod mic_test;
 mod words;
 
 use comment::{Note, Then};
+pub use engines::{ModelTest, TryPhase};
 pub use key_form::KeyForm;
 pub use mic_test::{MicTest, Played, SECONDS as TEST_SECONDS, Taking, TestPhase};
 pub use words::{Book, SHARED as SHARED_WORDS};
@@ -50,6 +52,10 @@ pub type Microphones = Rc<dyn Fn() -> Vec<ChosenMicrophone>>;
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Pick {
     Language,
+    /// Which hardware of the server transcribes.
+    Hardware,
+    /// When an idle model leaves the server's memory.
+    Unload,
 }
 
 const LEFT: &str = "Not sent: you left the thread. The words are in its message field.";
@@ -112,6 +118,7 @@ pub struct State {
     models_asked: u64,
     /// The model whose deletion waits for the user's word.
     deleting: Option<String>,
+    engines: engines::State,
     /// Why the server did not say what it offers.
     problem: Option<String>,
     /// A cloud provider waits for the user's consent on the settings page.
@@ -592,8 +599,7 @@ impl Main {
             return;
         }
         let number = self.dictation.number();
-        self.dictation.models_asked = number;
-        self.act(Action::Voice(Ask::Models { number }));
+        self.models_watched(number);
     }
 
     #[must_use]
@@ -623,18 +629,6 @@ impl Main {
     /// Asks the user before a model's file is deleted.
     pub fn confirm_delete_model(&mut self, id: Option<String>) {
         self.dictation.deleting = id;
-    }
-
-    pub fn change_speech_model(&mut self, change: ModelChange, id: &str) {
-        self.dictation.deleting = None;
-        let number = self.dictation.number();
-        let watched = self.dictation.models_asked;
-        self.act(Action::Voice(Ask::Model {
-            number,
-            watched,
-            change,
-            id: id.to_owned(),
-        }));
     }
 
     fn ask_voice(&mut self, capabilities: Capabilities, keys: Value) {
@@ -752,6 +746,7 @@ impl Main {
             return;
         }
         self.cancel_dictation();
+        self.close_model_test();
         let (start, end) = self.draft.range();
         let captured = Draft {
             text: self.draft.text.to_string(),
@@ -870,7 +865,7 @@ impl Main {
             });
         }
         let (translate, remove_fillers) = (device.translate, device.remove_fillers);
-        let silence_filtering = device.silence_filtering;
+        let (silence_filtering, after_only) = (device.silence_filtering, !device.streaming);
         self.act(Action::Voice(Ask::Start {
             number,
             way,
@@ -882,6 +877,7 @@ impl Main {
                 remove_fillers,
                 silence_filtering,
                 cue,
+                after_only,
             },
             pcm16,
         }));
@@ -1046,6 +1042,12 @@ impl Main {
         self.wipe_key_form();
         self.wipe_words();
         self.dictation.test = None;
+        self.leave_voice_engines();
+    }
+
+    /// The server is shown again: its models are looked at once more where their page is open.
+    pub(super) fn dictation_returns(&mut self) {
+        self.ask_models();
     }
 
     /// The screen of the same server takes the place of `old`: what was still being written down
@@ -1174,9 +1176,15 @@ impl Main {
     }
 
     fn heard_voice(&mut self, number: u64, heard: Heard) {
+        if self.model_test_heard(number, &heard) {
+            return;
+        }
         match heard {
             Heard::Models(models) => {
-                if number == self.dictation.models_asked {
+                // A look that failed takes no list away.
+                let had = matches!(self.dictation.models, Some(Ok(_)));
+                if number == self.dictation.models_asked && !(had && models.is_err()) {
+                    self.models_listed(&models);
                     self.dictation.models = Some(models);
                 }
                 return;
@@ -1186,9 +1194,7 @@ impl Main {
                 return;
             }
             Heard::Changed(done) => {
-                if let Err(why) = done {
-                    self.notify(Notice::error(why));
-                }
+                self.speech_model_changed(number, done);
                 // What can be dictated with changed with it.
                 self.ask_voice_again();
                 return;
@@ -1408,14 +1414,16 @@ impl Main {
             Some(&Phase::Silent { until }) => until,
             _ => None,
         };
-        silent.into_iter().chain(self.mic_test_changes_at()).min()
+        let test = self.mic_test_changes_at();
+        let test = test.into_iter().chain(self.model_test_changes_at());
+        silent.into_iter().chain(test).min()
     }
 
     /// What happens by itself: sound is taken, the microphone closes when its button is out of
     /// sight, a dictated message goes, a note leaves. True when something changed.
     pub fn tick_dictation(&mut self, now: Millis, tx: &mut Tx) -> bool {
         let forgot = self.forget_typed_key();
-        let tested = self.tick_mic_test(now);
+        let tested = self.tick_mic_test(now) | self.tick_model_test(now);
         let changed = self.where_dictated(|main| main.dictation_tick(now, tx));
         forgot || tested || changed.unwrap_or(false)
     }

@@ -164,6 +164,7 @@ mod usage_credit;
 mod usage_last;
 mod usage_rest;
 mod viewer;
+mod voice_engines;
 mod waiting;
 mod waits;
 mod wake_keys;

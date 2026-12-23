@@ -101,7 +101,7 @@ fn setting(
         .child(button)
 }
 
-fn entry(
+pub(crate) fn entry(
     look: &Look,
     key: String,
     words: &str,
@@ -132,7 +132,7 @@ fn entry(
 }
 
 /// The open list, under its button, and what closes it on a press beside it.
-fn list(look: &Look, anchor: &'static str, label: &str, entries: Vec<El>) -> [El; 2] {
+pub(crate) fn list(look: &Look, anchor: &'static str, label: &str, entries: Vec<El>) -> [El; 2] {
     let scrim = el()
         .key("voice-pick-scrim")
         .a11y_hidden()

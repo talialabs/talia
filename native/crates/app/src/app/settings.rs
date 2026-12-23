@@ -269,7 +269,9 @@ impl Main {
         if matches!(page, Page::Providers | Page::SourceControl) {
             self.read_secret_rights();
         }
-        if page == Page::Voice {
+        if page != Page::Voice {
+            self.leave_voice_engines();
+        } else {
             self.ask_voice_again();
             self.confirm_reader(None);
             self.ask_reader_catalog();
@@ -287,6 +289,7 @@ impl Main {
 
     pub fn close_settings(&mut self) {
         self.commit_typed();
+        self.leave_voice_engines();
         self.leave_project_setup();
         self.clear_search();
         self.unmark_setting();
