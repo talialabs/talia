@@ -294,7 +294,7 @@ fn latest<'a>(records: &[&'a Record]) -> HashMap<&'a str, &'a Record> {
 }
 
 /// The threads a record stands for: its own, and those of a workflow's agents.
-fn threads_of<'a>(record: &'a Record) -> impl Iterator<Item = &'a str> {
+fn threads_of(record: &Record) -> impl Iterator<Item = &str> {
     let plan = record.workflow.as_ref();
     let agents = plan.and_then(|plan| plan["agents"].as_array());
     let members = agents.into_iter().flatten();

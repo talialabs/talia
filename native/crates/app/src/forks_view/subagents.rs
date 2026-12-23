@@ -55,7 +55,8 @@ pub fn panel(app: &App, main: &Main, dark: bool) -> El {
                 .label("Subagents")
                 .grow(1.0)
                 .min_h(0.0)
-                .p(6.0)
+                .px(6.0)
+                .py(6.0)
                 .gap(2.0)
                 .scroll(crate::issues_view::scrolls())
                 .children(rows),
