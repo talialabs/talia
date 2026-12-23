@@ -78,6 +78,7 @@ impl State {
             .any(|known| known.as_deref() == Some(session));
         let at = now.epoch_millis();
         let works = flavor.works_after_prompt();
+        let wakes = flavor.wakes_after_turn();
         let kind = params
             .get("update")
             .and_then(|it| it["sessionUpdate"].as_str());
@@ -141,7 +142,7 @@ impl State {
             updates = rest;
         }
         if self.turn.is_none() {
-            if works
+            if wakes
                 && !self.restart
                 && !self.background.stopped
                 && self.loading.is_none()
@@ -231,9 +232,7 @@ impl State {
                     .usage
                     .extend(usage.map(|usage| (session.to_owned(), usage)));
                 if compacted {
-                    // A summary does not hold the instructions.
-                    state.told.remove(session);
-                    state.waited.compacted += 1;
+                    state.forget_told(session);
                 }
                 // Whether the call may have started, ended or woken a subagent
                 // (`toolMayChangeOutlivingSubagents`). One that is shown as a

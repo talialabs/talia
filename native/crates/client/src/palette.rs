@@ -328,40 +328,47 @@ pub fn machines_named<'a>(
 }
 
 /// The threads that a mention in the message of `open` offers for `typed`, the best first
-/// (`matchComposerThreadItems`). Picks do not count here. `recent` lists the newest without words,
-/// as `#` does; `@` alone is for files.
+/// (`matchComposerThreadItems`): this server's, and those of the linked machines, each with its
+/// environment. Picks do not count here. `recent` lists the newest without words, as `#` does;
+/// `@` alone is for files.
 #[must_use]
 pub fn mentioned<'a>(
     typed: &str,
     now: Millis,
     threads: &'a [Arc<ThreadRow>],
+    linked: &[(&'a str, &'a [Arc<ThreadRow>])],
     open: &str,
     recent: bool,
-) -> Vec<&'a ThreadRow> {
+) -> Vec<(Option<&'a str>, &'a ThreadRow)> {
     let query = fold::fold_search_query(typed);
     if query.is_empty() && !recent {
         return Vec::new();
     }
-    let offered = threads
-        .iter()
-        .map(AsRef::as_ref)
-        .filter(|row: &&ThreadRow| {
-            // Closing an unused side chat deletes it, so only one with a message is offered.
-            let own_side_chat = row.kin.side_chat
-                && row.kin.parent.as_deref() == Some(open)
-                && row.used.activity_at.is_some();
-            let departed = row
-                .handoff
-                .as_ref()
-                .is_some_and(|it| it.state == "departed");
-            row.id != open && !departed && !row.delegated && (row.listed || own_side_chat)
-        });
-    let mut offered: Vec<&ThreadRow> = offered.collect();
+    let there = linked.iter().flat_map(|(environment, threads)| {
+        let threads = threads.iter().map(AsRef::as_ref);
+        threads.map(|row: &ThreadRow| (Some(*environment), row))
+    });
+    let here = threads.iter().map(|row| (None, row.as_ref()));
+    let offered = here.chain(there).filter(|(environment, row)| {
+        let here = environment.is_none();
+        // Closing an unused side chat deletes it, so only one with a message is offered.
+        let own_side_chat = here
+            && row.kin.side_chat
+            && row.kin.parent.as_deref() == Some(open)
+            && row.used.activity_at.is_some();
+        let departed = row
+            .handoff
+            .as_ref()
+            .is_some_and(|it| it.state == "departed");
+        // A moved thread has the same id on the machine it is on now.
+        !(here && row.id == open) && !departed && !row.delegated && (row.listed || own_side_chat)
+    });
+    let mut offered: Vec<(Option<&str>, &ThreadRow)> = offered.collect();
     if query.is_empty() {
-        offered.sort_by(|a, b| b.marks.updated.cmp(&a.marks.updated));
+        offered.sort_by(|(_, a), (_, b)| b.marks.updated.cmp(&a.marks.updated));
     } else {
         let query = thread::ThreadQuery::new(&query);
-        let ranked = thread::rank(&offered, |row, typos| {
+        let ranked = thread::rank(&offered, |(_, row), typos| {
             let subject = subject(row);
             let fields = thread::thread_fields(&subject);
             thread::score(&query, &subject, &fields, millis(now), typos, false)
@@ -460,6 +467,11 @@ fn messages(query: &Query, hits: &[Hit]) -> Vec<usize> {
         })
         .take(MESSAGES)
         .collect()
+}
+
+/// The text as the web app's searches compare it.
+pub(crate) fn folded(text: &str) -> String {
+    fold::fold_search_query(text)
 }
 
 /// Whether the query asks for actions only, and the query as it is matched.
@@ -715,10 +727,11 @@ mod tests {
                 text(&case["query"]),
                 now,
                 &threads,
+                &[],
                 "open",
                 case["recent"] == true,
             );
-            let ids: Vec<&str> = found.iter().map(|row| row.id.as_str()).collect();
+            let ids: Vec<&str> = found.iter().map(|(_, row)| row.id.as_str()).collect();
             assert_eq!(ids, texts(&case["ids"]), "{case}");
         }
         assert!(list(&expected["cases"]).len() > 20);

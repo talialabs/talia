@@ -438,10 +438,24 @@ task).
   machine: what the user chose for it, else what it found (`Config::machine`).
   Until its configuration is heard it is a server.
   Missing: another server's drafts (only the shown server's are listed), the
-  hover lists of the badges and the hover card (a press shows the whole list), a
-  configured row layout, the earlier providers of a handed-over thread, "Waiting
-  to sync", `issues.summaries` for GitLab, issue states read again from time to
-  time.
+  earlier providers of a handed-over thread, "Waiting to sync",
+  `issues.summaries` for GitLab, issue states read again from time to time.
+- The hover card (`app/glance/card.rs`, `glance_card_view.rs`; upstream
+  `SidebarThreadTooltip`): a row under a resting pointer (600 ms, at once within
+  400 ms of the last) says title, project, machine, branch, worktree, the note of
+  a heavy agent on a short machine, another branch checked out, model and
+  account, running terminals, the last error, and its pull requests, stacks
+  framed. The badges of pull requests and issues have cards of their own, whose
+  lines open them. Eight lines at most. Where the web app reads each pull request
+  live, the card takes the server's snapshot of the link. Missing: the card from
+  the keyboard's focus.
+- The row layout (`client/src/row_layout.rs`, recorded from the web app's own
+  code; `row_layout_view.rs`): cards follow it, the lines of settled and snoozed
+  threads hide what it hides, and a layout an agent set on a server is taken
+  once. Settings, Appearance, "Sidebar thread rows": press an item for what can be
+  done with it, where the web app drags. A title of two lines is measured, so a
+  card grows with it. Missing: the sample cards of the web app's editor, and
+  draft cards do not follow the layout.
 - Drafts (`app/src/app/threads/drafts.rs`, `drafts_view.rs`; the upstream file is
   `sidebar/SidebarDraftBlock.tsx`): a row for each new thread that something is
   written in, above the threads and not while searching; the latest begun first,
@@ -975,13 +989,21 @@ compared with the web app's functions (`tests/upstream/`: `mentions.mjs`,
   of a file (with Shift and a line number the comment being written reaches to
   that line), a file or folder from the tree.
 - Another thread: offered by `@` and `#`, "Add to message" on its row, or
-  dragged from the list into the message (also a settled one). A row of another
-  server says that it cannot be added.
-- `@` also offers machines: paired ones and those this server links.
+  dragged from the list into the message (also a settled one). Where the server
+  links other machines, `@` and `#` also offer the threads of those this app is
+  connected to.
+- A thread of another server dragged into the message goes as a chip where this
+  server links that one, else as a file with its transcript (`thread_drop.rs`,
+  `thread_file.rs`; `thread_file.mjs`). The message waits for the file.
+- `@` offers the provider's models first (`model_mentions.mjs`), then threads,
+  machines (paired ones and those this server links), files and projects.
 - `#` offers the project's pull requests (`places/pulls.rs`), then threads.
-- Missing: threads of other machines; copying in the transcript of a thread
-  dragged from another server; `@` rows for models and projects. `#` asks the
-  server once at a time where the web app waits for typing to pause.
+- Differs from the web app: a model is written as words, with no chip; a model
+  that is chosen but hidden is not offered; a transcript's items are written as
+  the server sent them (the web app writes them again from its schema); a new
+  thread whose words name threads stays on this server, with no choice among
+  those that can read them all. `#` asks the server once at a time where the web
+  app waits for typing to pause.
 
 ## An agent that waits for something else
 
@@ -1262,8 +1284,24 @@ samples, where the transcript goes, the microphone), `app/src/app/dictation.rs`,
   no real one was listed or opened by a test. Languages the table has no name
   for are shown by their code. The web app keeps an order of microphones; this
   keeps the one chosen.
-- Not built: entering a provider's key, the rest of the web's voice settings
-  (dictionary, cleanup, translation to English), linking a model file, searching and sorting
+- A provider's key is saved and removed from the same page
+  (`dictation/keys.rs`, `app/dictation/key_form.rs`, `voice_keys_view.rs`). The
+  server keeps it and never gives it out; the app holds what is typed only while
+  the dialog is open, does not print it, empties the field as it sends and
+  sends it once. Add, Change and Remove are off, with the reason, without
+  `settings:write` (as the session check says; not asked yet counts as off) and
+  where a policy locks `cloudSpeechCredentials` or that provider's key; both are
+  checked again on send. What came of a key waits while no server is shown.
+  "No connection", "not allowed" (401, 403), "refused" and "no answer" (it may
+  have been done) are said apart, never with the server's body. The outcome of a
+  save is told also after the page or the server was left. A first key also
+  chooses its provider, as the web's "Save and enable", unless another was
+  chosen or a dictation started meanwhile; a removal asks first. Not built: keys
+  named in a secret vault (a saved one is replaced, and the dialog says so),
+  OpenRouter's sign-in and model picker. Tried against talia's server with
+  made-up keys; the refusals and the policy only with stand-ins.
+- Not built: the rest of the web's voice settings (dictionary, cleanup,
+  translation to English), linking a model file, searching and sorting
   the models, their benchmarks, the web's setup window, the level line over the
   field, the shortcut, the button's context menu.
 - A waiting send that is dropped says why. Pairing the server again keeps the
@@ -2214,6 +2252,14 @@ A setting is offered only when what it sets exists here. Missing, with whose row
   files, Rune's notices and the server's compiled-in files. Run it after a dependency changes; a
   test fails on an entry whose version is in no lock file. The JavaScript libraries of the web app
   that a server serves are not in it (the web app's own page lists them).
+
+## Settings: local environment
+
+- `app/local_env.rs`, `this_app` in `access_extras_view.rs`, `client/local_env.rs`: the switch on
+  Sharing & access, asked before it changes. Off is a mark on this device; the app then stops the
+  server it started and starts none, also after a restart, and the pairing screen offers to turn it
+  on. A server installed with `talia service` is not the app's and keeps running. Offered only where
+  the app has a program of a server.
 
 ## Settings: this machine (Sharing & access)
 

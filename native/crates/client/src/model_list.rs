@@ -9,7 +9,9 @@ use serde_json::{Value, json};
 
 use crate::{model_names, model_search, settings, usage};
 
+mod mentions;
 mod update;
+pub use mentions::{Mention, written};
 pub use update::Notice;
 use update::Updates;
 
@@ -61,6 +63,8 @@ impl Entry {
 pub struct Listed {
     pub slug: String,
     pub name: String,
+    /// The name with where it runs still in it, as the server says it.
+    full: String,
     pub short: Option<String>,
     pub backend: Option<String>,
     pub new: bool,
@@ -202,6 +206,7 @@ fn listed(driver: &str, model: &Value) -> Listed {
         slug: text(model, "slug"),
         short,
         name: model_names::unqualified(&name, &sub).to_owned(),
+        full: name,
         backend: (!sub.is_empty()).then_some(sub),
         new: model["badge"] == "new",
         legacy: model["isLegacy"] == json!(true),
@@ -339,6 +344,7 @@ impl ModelList {
             models.push(Cow::Owned(Listed {
                 slug: slug.to_owned(),
                 name: slug.to_owned(),
+                full: slug.to_owned(),
                 short: None,
                 backend: None,
                 new: false,

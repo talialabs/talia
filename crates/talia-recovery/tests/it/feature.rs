@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use talia_app::{Feature, Phase, Registry, assemble};
+use talia_app::{EnvironmentCapabilities, Feature, Phase, Registry, assemble};
 use talia_kernel::*;
 use talia_model::*;
 use talia_provider::{AdapterEvents, OpenSession, SessionRuntime};
@@ -114,4 +114,17 @@ async fn recovers_in_its_phase_and_stops_in_order() {
         .await
         .expect("starts");
     assert_eq!(world.take_writes(), []);
+}
+
+/// A client offers `continueThreadsAfterServerUpdate` only to a server that
+/// says it obeys it.
+#[test]
+fn the_feature_announces_that_threads_go_on_after_a_restart() {
+    let mut app = Registry::new();
+    app.add(&RecoveryFeature);
+    let announced = &app.slot::<EnvironmentCapabilities>().0;
+    assert_eq!(
+        announced.get("threadRestartContinuation"),
+        Some(&true.into())
+    );
 }

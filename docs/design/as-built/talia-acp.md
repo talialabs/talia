@@ -40,6 +40,12 @@ and what it stands on. What is special about one agent is a `Flavor`:
   command that is silent for 30 min is no longer waited for. What the agent says or asks
   with no turn is held and asks for one (`Continuations`). The flavor's records say which
   subagents still work, sleep or were killed, also for those of earlier turns.
+- An agent that only speaks after a turn (`wakes_after_turn`: Copilot, for a background
+  agent that finishes) is not held after its prompt; what it says then asks for a turn.
+  Where its notifications say whether it works (`session_notice`, `session/noticed.rs`),
+  "idle" ends a turn whose prompt is still open (Copilot holds it while an async shell
+  runs), and a turn it asked for lasts until then. A compaction it tells of so has the
+  instructions said again. Upstream shows nothing of it in the thread, nor does talia.
 - A command that a reply leaves running is listed on its thread
   (`pendingBackgroundTasks`, `session/roster.rs`) until the turn its end asks for has
   started, or that turn never runs, or it has said nothing for 30 min. It keeps the
@@ -88,6 +94,8 @@ shown.
   between, an empty run appears.
 - Stop ends the row of a command that an earlier turn gave up. Upstream drops what it
   knew of it when a turn runs, and the row says "running" for good.
+- A turn that Copilot asked for while it had not yet said whether it works ends with
+  what it had said. Upstream has no end for it.
 - A line longer than 16 MiB ends the agent. Upstream has that limit for `agy`, here all
   agents have it.
 
@@ -112,9 +120,6 @@ shown.
     running.
   - Talia's ingestion does not unsettle a settled subagent thread whose work is
     resumed.
-- Of Copilot, beside subagents: a turn does not end on `assistant.idle` while an
-  async shell holds the prompt, a finished background agent does not wake the
-  thread, and its compaction notices are not shown.
 - No watch for an agent that has gone silent (upstream has one for Antigravity).
 - `terminal/*` is not offered. Prompt suggestions are not asked for. A question that
   opens a web page is declined.

@@ -13,7 +13,7 @@ use talia_model::*;
 use talia_provider::{AdapterError, AppContext, ForkThread, SteerTurn};
 use tokio::sync::watch;
 
-use super::{Shared, State};
+use super::{Shared, State, Told};
 use crate::flavor::SharedFlavor;
 use crate::js::Object;
 use crate::prompt::note;
@@ -27,8 +27,6 @@ const DELIVERY: Duration = Duration::from_secs(2);
 pub(super) struct Waited {
     /// The queued messages the agent said it has read.
     read: HashSet<String>,
-    /// How often the agent shortened its history.
-    pub(super) compacted: u64,
     heard: watch::Sender<()>,
 }
 
@@ -203,7 +201,7 @@ impl Shared {
             let unsent = notes.filter(|entry| !command && !seen(entry));
             (
                 unsent.cloned().collect::<Vec<AppContext>>(),
-                state.waited.compacted,
+                told.map_or(0, |told| told.compactions),
             )
         };
         if !unsent.is_empty() {
@@ -238,13 +236,21 @@ impl Shared {
         // A steer still unread at the bound may yet be dropped.
         if read && !unsent.is_empty() {
             let mut state = self.lock();
-            if state.waited.compacted == compacted && running(&state).is_some() {
+            if running(&state).is_some() {
                 let sent = unsent.into_iter().map(|entry| (entry.key, entry.text));
                 let sent: Vec<(String, String)> = sent.collect();
-                if let Some(turn) = state.turn.as_mut() {
+                let known = state.told.get(&native);
+                if known.map_or(0, |told| told.compactions) == compacted
+                    && let Some(turn) = state.turn.as_mut()
+                {
                     turn.offered.extend(sent.clone());
                 }
-                state.told.entry(native).or_default().notes.extend(sent);
+                let told = Told {
+                    notes: sent.into_iter().collect(),
+                    compactions: compacted,
+                    ..Told::default()
+                };
+                state.remember_told(&native, told);
             }
         }
         Ok(())

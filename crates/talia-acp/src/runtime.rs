@@ -243,6 +243,12 @@ impl Runtime {
         self.settings.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Whether the agent speaks version 2 of the protocol, in which a client
+    /// has no terminals to offer.
+    pub fn is_v2(&self) -> bool {
+        self.settings().v2
+    }
+
     /// Starts the agent, greets it and signs in. The session is opened by
     /// [`Self::open`].
     pub async fn start(
