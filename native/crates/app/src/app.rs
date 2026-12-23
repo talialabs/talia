@@ -934,6 +934,7 @@ impl Main {
         if self.view.shell.loaded && self.resume_tabs() && !chosen {
             crate::composer::focus(self, tx);
         }
+        self.open_run_preview(tx);
         if !was_there && self.thread().is_some() {
             // A thread that opens is there at once, at its end.
             tx.settle();

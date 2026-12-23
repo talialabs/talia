@@ -1,5 +1,6 @@
 // Writes expected/places.json: what the redesigned web app's own code says about the message field's
-// `@`, `/` and `$`: the trigger at a caret, the link of a path, and how commands and skills rank.
+// `@`, `/` and `$` (the trigger at a caret, the link of a path, how commands and skills rank) and
+// about a project's actions and the addresses they serve at.
 // Needs `. scripts/upstream-env.sh`, then `node places.mjs`.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -75,6 +76,24 @@ const COMMANDS = [
   })),
 ];
 const SLASH_QUERIES = ["", "m", "mo", "co", "cost", "rev", "review", "run", "skill", "ski", "skill:", "skill:dep", "s", "pr", "/st", "zz", "total"];
+
+// What can be written into an action's preview address.
+const ADDRESSES = [
+  "", "   ", "localhost:5173", " http://localhost:5173 ", "LOCALHOST:3000/a?b#c", "localhost", "127.0.0.1:8080/x",
+  "0.0.0.0:8000", "[::1]:4000", "[::]:4000", "app.localhost:3000", "app.localhost.", "127.1:80", "example.com",
+  "example.com:8443/path", "http:example.com", "https:/example.com", "http://[fd00::1]:5", "file:///etc/hosts",
+  "FILE:/etc/hosts", "javascript:alert(1)", "data:text/html,x", "about:blank", "mailto:a@b.co", "ssh://host",
+  "ws://localhost:1", "myapp://open", "std::vector", "re:invent", "//localhost:1", "a b", "http://",
+  "localhost:99999", "host:80", "192.168.1.4:3000", "https://user:pw@example.com/a", "HTTP://EXAMPLE.COM/A",
+  "xn--nxasmq6b.example", "bücher.example:80", "localhost.:5", "::1", "5173",
+];
+
+const HOSTS = [
+  "localhost", "LocalHost.", "127.0.0.1", "127.9.9.9", "10.0.0.1", "100.64.0.1", "100.128.0.1", "172.16.0.1",
+  "172.32.0.1", "192.168.0.9", "169.254.1.1", "198.18.0.1", "8.8.8.8", "0.0.0.0", "::", "::1", "[::1]",
+  "fd00::1", "fe80::1", "2001:db8::1", "::ffff:10.0.0.1", "::ffff:8.8.8.8", "box", "box.local", "home.arpa",
+  "nas.home.arpa", "box.tail.ts.net", "example.com", "app.localhost",
+];
 
 const dir = mkdtempSync(join(tmpdir(), "places-"));
 try {
@@ -213,7 +232,27 @@ try {
     labels: scripts.map((script) => projectScriptMenuLabel(script)),
     primary: primaryProjectScript(scripts)?.id ?? null,
   }));
+  const { normalizePreviewUrl } = await import(join(shared, "preview.ts"));
+  answers.addresses = ADDRESSES.map((written) => {
+    try {
+      return { written, opened: normalizePreviewUrl(written), refused: null };
+    } catch (error) {
+      return { written, opened: null, refused: error.reason };
+    }
+  });
+  const { isPrivateNetworkHost } = await import(join(shared, "hostClassification.ts"));
+  answers.hosts = HOSTS.map((host) => ({ host, private: isPrivateNetworkHost(host) }));
+
   const yes = [false, true];
+  const served = [
+    { icon: "test", previewUrl: null, autoOpenPreview: false },
+    { icon: "build", previewUrl: "http://localhost:5173", autoOpenPreview: false },
+    { icon: "debug", previewUrl: "localhost:3000", autoOpenPreview: true },
+  ];
+  answers.served = served.map((rest) => {
+    const input = { name: "n", command: "c", runOnWorktreeCreate: false, waitForSetup: false, runOnSettle: false, stopOnSettle: false, ...rest };
+    return { input, script: buildProjectScript("i", input) };
+  });
   answers.built = yes.flatMap((runOnWorktreeCreate) =>
     yes.flatMap((waitForSetup) =>
       yes.flatMap((runOnSettle) =>
