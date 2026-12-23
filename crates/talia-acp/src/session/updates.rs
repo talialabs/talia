@@ -12,6 +12,7 @@ use super::background::{Follow, says_something};
 use super::emit::{Emit, record};
 use super::text::Kind;
 use super::turn::{PendingSteer, Turn, status_name};
+use crate::chunks;
 use crate::flavor::{Boundary, BoundaryState, SharedFlavor};
 use crate::js::{Object, object, text as text_of};
 use crate::model::{CallStatus, ToolCall};
@@ -187,6 +188,17 @@ impl State {
         now: Timestamp,
         random: &dyn Random,
     ) -> bool {
+        // A piece of a call is the call with that much more.
+        let update = match update {
+            Update::Content { id, content } => {
+                let known = self.turn.as_ref().and_then(|turn| turn.tools.get(&id));
+                match chunks::appended(known, &id, &content) {
+                    Some(call) => Update::ToolCall(Box::new(call)),
+                    None => return false,
+                }
+            }
+            update => update,
+        };
         let changed = self.with_turn(out, now, |state, turn, emit| match update {
             Update::Text { message_id, text } => {
                 turn.append_text(emit, Kind::Assistant, &text, message_id.as_deref());
@@ -306,6 +318,7 @@ impl State {
                 false
             }
             Update::ModeChanged(_)
+            | Update::Content { .. }
             | Update::ConfigOptions(_)
             | Update::Commands(_)
             | Update::Usage(_)
