@@ -13,6 +13,7 @@ mod alerts;
 mod appearance;
 mod archive;
 mod background;
+mod beside;
 mod browse;
 mod browser;
 mod browser_draw;
@@ -34,6 +35,7 @@ mod dictation;
 mod diff_comments;
 mod events;
 mod field;
+mod file_page;
 mod file_tools;
 mod find;
 mod first_run;
@@ -53,10 +55,12 @@ mod link;
 mod links;
 mod machines;
 mod many;
+mod math;
 mod mcp_sign_in;
 mod models;
 mod narrow;
 mod navigate;
+mod notes_kept;
 mod notices;
 mod offline;
 mod one_list;
@@ -72,7 +76,9 @@ mod project_setup;
 mod provider_models;
 mod providers;
 mod publish;
+mod pull_code;
 mod pull_review;
+mod pull_timeline;
 mod pulls;
 mod pullwork;
 mod quotes;
@@ -88,6 +94,7 @@ mod settings;
 mod shortcuts;
 mod sign_in;
 mod split;
+mod spread;
 mod starts;
 mod still;
 mod subagent;
@@ -124,14 +131,24 @@ fn scene(name: &str) -> Runtime<App> {
 
 /// A scene whose clock the test moves.
 fn scene_timed(name: &str, clock: fn() -> i64) -> Runtime<App> {
+    scene_in(name, SIZE, clock)
+}
+
+/// A scene in a window of a given size.
+fn scene_in(name: &str, size: (f32, f32), clock: fn() -> i64) -> Runtime<App> {
     let folder = std::env::temp_dir().join("talia-native-no-session-here");
-    scene_in(folder, name, clock)
+    scene_with(folder, name, size, clock)
 }
 
 /// A scene that keeps its files in `folder`.
-fn scene_in(folder: std::path::PathBuf, name: &str, clock: fn() -> i64) -> Runtime<App> {
+fn scene_with(
+    folder: std::path::PathBuf,
+    name: &str,
+    size: (f32, f32),
+    clock: fn() -> i64,
+) -> Runtime<App> {
     let host = host_with(Store::new(folder), clock);
-    let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
+    let mut runtime = host.headless_runtime(size, Env::new(false, 1.0));
     let (_, fill) = { scenes::ALL.iter() }
         .find(|(scene, _)| *scene == name)
         .expect("a scene");

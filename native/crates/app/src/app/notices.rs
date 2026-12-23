@@ -66,6 +66,8 @@ pub struct Notice {
     line: bool,
     /// All of a long text is shown.
     pub(crate) open: bool,
+    /// Its words say whose it is.
+    named: bool,
 }
 
 impl Notice {
@@ -82,6 +84,7 @@ impl Notice {
             copy: kind == Kind::Error,
             line: false,
             open: false,
+            named: false,
         }
     }
 
@@ -170,8 +173,18 @@ impl Notice {
         self
     }
 
+    /// Its words name the servers it is of.
+    #[must_use]
+    pub(crate) fn naming_servers(mut self) -> Self {
+        self.named = true;
+        self
+    }
+
     /// Says which server it is of, for one that is shown on another one's screen.
     pub(super) fn said_of(mut self, server: &str) -> Self {
+        if self.named {
+            return self;
+        }
         self.text = Some(match self.text {
             Some(text) => format!("{server}: {text}"),
             None => server.to_owned(),
@@ -323,11 +336,15 @@ impl Main {
         }
     }
 
-    /// The errors of the screen this one takes the place of, which nobody may have read. Their
+    /// The errors and staying warnings of the screen this one takes the place of, which nobody
+    /// may have read. Their
     /// buttons stay with it: what they would act on is not here.
     pub(super) fn take_over_errors(&mut self, old: &mut State) {
         let errors = old.stack.entries().iter().rev();
-        let errors = errors.filter(|entry| entry.item.kind == Kind::Error);
+        let errors = errors.filter(|entry| {
+            let stays = entry.item.kind == Kind::Warning && entry.item.lasting.is_none();
+            entry.item.kind == Kind::Error || stays
+        });
         let errors: Vec<u64> = errors.map(|entry| entry.id).collect();
         for id in errors {
             if let Some(mut notice) = old.stack.remove(id) {
@@ -435,9 +452,19 @@ impl Main {
 pub(super) fn poll(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
     spoken::poll(app, now, tx);
     app.bring_notices();
+    let fresh =
+        app.main().is_some_and(Main::undo_is_fresh) || { app.machines.every_parked_by_id() }
+            .any(|(_, there)| there.undo_is_fresh());
+    if fresh {
+        if let Some(main) = app.main_mut() {
+            main.restart_undos();
+        }
+        app.machines.every_parked().for_each(Main::restart_undos);
+    }
     let Some(main) = app.main_mut() else {
         return false;
     };
+    main.pass_notices_on();
     main.notices.undos.speak(tx);
     let mut changed = main.tick_notices(now);
     changed |= main.expire_undos(now);

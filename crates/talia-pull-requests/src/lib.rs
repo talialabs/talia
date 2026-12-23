@@ -28,6 +28,7 @@ mod diff;
 mod discovery;
 mod feature;
 mod forgejo;
+mod forgejo_act;
 mod forgejo_branch;
 mod forgejo_checks;
 mod forgejo_fj;

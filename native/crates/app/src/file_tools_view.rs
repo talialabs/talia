@@ -9,6 +9,7 @@ use talia_native_client::file_tools::text::for_editor;
 use talia_native_client::file_tools::{self, Form, markdown};
 
 use crate::app::browse::file::Find;
+use crate::app::companions::Held;
 use crate::app::conversation::Opened;
 use crate::app::file_tools::{Disk, Editing, MAX_ZOOM, MIN_ZOOM, Picture, Shown, Unsaved, Zoomed};
 use crate::app::notices::Notice;
@@ -16,18 +17,19 @@ use crate::app::right::Surface;
 use crate::app::{App, Main, Parting};
 use crate::diff_stat::grouped;
 use crate::look::{Look, SMALL, TINY, TITLE};
-use crate::{code_blocks_view, diff_comments, icons, keys};
+use crate::{code_blocks_view, diff_comments, icons, keys, pane_view};
 
+mod page;
 mod table;
 
 /// The room a picture is fitted into.
 const AREA: &str = "picture-area";
 /// What scrolls the editor.
-pub const SCROLL: &str = "file-editor";
+const SCROLL: &str = "file-editor";
+/// Where that is in its pane.
+pub const SCROLL_PATH: &str = "panel/file-preview/edited/file-editor";
 /// The letters of a line of a difference that are drawn.
 const DRAWN: usize = 2_000;
-/// The height of a line of it.
-pub const LINE: f32 = 18.0;
 
 /// What stands behind the path in the head of the File tab: the choice between the rendered form
 /// and the source.
@@ -43,6 +45,13 @@ pub fn head(look: &Look, main: &Main, path: &str) -> Vec<El> {
             "Table",
             ["Show table", "Show source"],
         ),
+        Form::Page if main.browser_supported() => (
+            main.renders_page(path),
+            "Preview",
+            ["Show rendered page", "Show HTML source"],
+        ),
+        // Said rather than offered: there is nothing that would draw it.
+        Form::Page => return vec![page::unsupported(look)],
         Form::Picture | Form::Text => return Vec::new(),
     };
     vec![views(look, path, rendered, words, labels)]
@@ -111,6 +120,13 @@ pub fn body(app: &App, main: &Main, path: &str, dark: bool) -> Option<El> {
                 _ => None,
             }
         }
+        Form::Page if main.renders_page(path) => {
+            let page = page::view(look, main, path, app.downloads.is_some());
+            Some(match editing {
+                Some(editing) => asked(look, main, path, editing, page),
+                None => page,
+            })
+        }
         Form::Table if main.renders_table(path) => {
             if let Some(editing) = editing {
                 let table = table::view(app, main, path, &editing.edit.text, true, dark);
@@ -131,11 +147,13 @@ pub fn body(app: &App, main: &Main, path: &str, dark: bool) -> Option<El> {
 }
 
 /// A mark on the tab of a file that has something not written yet.
-pub fn mark(look: &Look, main: &Main, surface: &Surface) -> Option<El> {
-    let Surface::File(path) = surface else {
+pub fn mark(look: &Look, main: &Main, held: &Held) -> Option<El> {
+    let Surface::File(path) = &held.surface else {
         return None;
     };
-    main.editing(path).filter(|one| one.is_unsaved())?;
+    if !main.is_file_unsaved(&held.thread, path) {
+        return None;
+    }
     Some(
         el().key("unsaved")
             .role("img")
@@ -224,7 +242,8 @@ fn editor(look: &Look, main: &Main, path: &str, editing: &Editing) -> El {
     let found = main.file_find(path).map(Find::spans);
     let lit = { found.into_iter().flatten() }
         .map(|(range, current)| look.kit.find_highlight(range, current));
-    let (of, typed, saved) = (path.to_owned(), path.to_owned(), path.to_owned());
+    let (typed, saved) = (path.to_owned(), path.to_owned());
+    let of = (main.project_folder().unwrap_or_default(), path.to_owned());
     let noted = path.to_owned();
     let name = path.rsplit('/').next().unwrap_or(path);
     let language = name.rsplit_once('.').map_or(name, |(_, ending)| ending);
@@ -232,7 +251,7 @@ fn editor(look: &Look, main: &Main, path: &str, editing: &Editing) -> El {
         .key("editor")
         .label(path)
         .language(language)
-        .style(SMALL.mono().lh(LINE))
+        .style(look.code_font)
         .plain()
         .internal_scroll(false)
         .wrap_anywhere(wrapped)
@@ -254,12 +273,12 @@ fn editor(look: &Look, main: &Main, path: &str, editing: &Editing) -> El {
                 } else {
                     main.widen_file_comment(&noted, to);
                 }
-                tx.focus_when_shown(diff_comments::FIELD, false);
+                pane_view::focus(main, tx, diff_comments::FIELD);
             }
             // The editor selects the lines itself.
             false
         })
-        .on_edit_opt(move |app: &mut App| app.main_mut().and_then(|main| main.file_editor_mut(&of)))
+        .on_edit_opt(move |app: &mut App| app.main_mut().and_then(|main| main.file_editor_of(&of)))
         .on_change(move |app: &mut App, tx: &mut Tx| {
             let now = app.time();
             if let Some(main) = app.main_mut() {
@@ -589,14 +608,15 @@ fn rendered(
     let words = markdown::masked(words);
     let from = path.to_owned();
     let pictures = main.page_pictures(path, &words);
-    let page = Markdown::new(&*words)
+    let page = look
+        .typeset(Markdown::new(&*words), &words)
         .key(key.clone())
         .style(look.markdown.clone())
         .selectable(true)
         .images(move |src| pictures.get(src).cloned())
         .on_link_tx(move |app: &mut App, url: &str, tx: &mut Tx| {
             let web = url.starts_with("http://") || url.starts_with("https://");
-            let opened = web && tx.open_url(url).is_ok();
+            let opened = web && crate::links_view::open_web(app, url, tx);
             if let (false, Some(main)) = (opened, app.main_mut())
                 && (web || !main.open_file_link(url, &from))
             {

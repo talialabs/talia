@@ -3,7 +3,6 @@
 
 use rune::{Env, Runtime};
 use talia_native::app::App;
-use talia_native::app::right::Surface;
 use talia_native::{SIZE, host_with};
 use talia_native_client::Store;
 use talia_native_client::preferences::setting;
@@ -12,6 +11,7 @@ use talia_native_client::thread::agent::{Agent, State};
 use talia_native_client::timeline::Row;
 use talia_native_testing::{Home, Server};
 
+use crate::beside;
 use crate::server::{now, until};
 use crate::{FRAME, enter};
 
@@ -88,13 +88,8 @@ fn a_subagent_has_its_row_and_opens_beside_its_parent_from_it() {
     let child = child.expect("the thread of the subagent");
 
     // From the panel "Subagents" it opens beside the thread, and leads back there.
-    runtime.update(|app, _| {
-        let main = app.main_mut().expect("main");
-        main.open_surface(Surface::Diff);
-        main.right.adding = true;
-    });
-    runtime.frame(FRAME);
-    runtime.click("open:subagents");
+    beside::new_tab(&mut runtime);
+    runtime.click("open:a");
     runtime.frame(FRAME);
     let line = format!("subagent-open:thread:{child}");
     until(&mut runtime, "its line in the panel", |runtime| {

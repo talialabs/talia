@@ -597,15 +597,14 @@ impl Main {
         self.take_back_context(thread, &message.context);
         let restored = rewind::restored_prompt(&message.text, &message.context);
         if !restored.is_empty() {
-            if self.thread_id() != Some(thread) {
+            let open = self.thread_id() == Some(thread);
+            if !open {
                 let draft = self.drafts.entry(thread.to_owned()).or_default();
                 *draft = rewind::joined(draft, &restored);
-            } else if let Some(kept) = self.kept_while_editing() {
-                // The field holds a queued message's words: it waits with the thread's own.
+            } else if let Some(kept) = self.words_aside_mut() {
+                // The field holds an answer or a queued message's words: it waits with the
+                // thread's own.
                 *kept = rewind::joined(kept, &restored);
-            } else if let Some(asking) = &mut self.asking {
-                // The field answers a question: the message waits with what was written before.
-                asking.kept = rewind::joined(&asking.kept, &restored);
             } else {
                 // A quote in the message is a chip in the field again.
                 let words = rewind::joined(&self.draft_words(), &restored);

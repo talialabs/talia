@@ -32,6 +32,7 @@ pub use antigravity::Antigravity;
 pub use error::{Error, Result};
 pub use legacy::{Converted, Error as LegacyError, LegacyImporter};
 pub use park::{MovedThread, Stopped, SwitchedOff};
+pub use place::left_aside;
 pub use report::Report;
 pub use shared::ImportFeature;
 pub use sign_ins::SignIn;
