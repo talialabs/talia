@@ -110,6 +110,8 @@ pub mod pulls_view;
 mod queue_view;
 mod quotes_scenes;
 pub mod quotes_view;
+pub mod rewind_scenes;
+mod rewind_view;
 pub mod right_panel;
 mod row_menu;
 pub mod rows;
@@ -276,7 +278,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     };
     let width = cx.window_size().0;
     let new = main.new_draft();
-    let page = pages_view::view(app, main, dark);
+    let page = pages_view::view(app, main, dark, width);
     let listed = page.is_none() && new.is_none() && main.thread_row().is_some();
     let open = listed && main.panel_tabs().is_some();
     // The panel takes the details card's place.
@@ -302,18 +304,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     snooze_dialog::view(app, main, dark, &mut questions);
     starts_view::dialog(app, main, dark, &mut questions);
     row()
-        .on_window_focus(|app: &mut App, focused, _: &mut Tx| {
-            let now = app.time();
-            if let Some(main) = app.main_mut() {
-                // The question of a merge ends where the window is left.
-                if !focused {
-                    main.disarm_pulls();
-                }
-                main.set_viewing(focused);
-                main.visit(now);
-                main.notices_focus(focused, now);
-            }
-        })
+        .on_window_focus(|app: &mut App, focused, _: &mut Tx| app.window_focus(focused))
         .w_full()
         .h_full()
         .fill(look.window)
@@ -335,6 +326,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(add_project::overlay(look, main))
         .children(find_view::scope_menu(app, main, dark))
         .children(project_menu::dialog(look, main))
+        .children(rewind_view::overlay(look, main))
         .children(saved_views_view::dialog::<app::issues::IssueViews>(
             look, main,
         ))
