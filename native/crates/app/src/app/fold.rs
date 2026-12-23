@@ -2,10 +2,21 @@
 
 use super::*;
 use talia_native_client::connection::State as Connection;
-use talia_native_client::thread::agent::Agent;
+use talia_native_client::thread::agent::{Agent, title};
+use talia_native_client::thread::agent_model::{self, Place};
 use talia_native_client::thread::{Item, ThreadView};
 use talia_native_client::timeline::rows_with;
-use talia_native_client::wire::ModelSelection;
+
+/// Where a thread is at work.
+fn place(row: &ThreadRow) -> Place<'_> {
+    Place {
+        project: &row.project_id,
+        project_title: &row.project,
+        folder: &row.cwd,
+        branch: row.branch.as_deref(),
+        worktree: row.worktree,
+    }
+}
 
 impl Main {
     pub(super) fn refold(&mut self) {
@@ -112,14 +123,43 @@ impl Main {
             ThreadState::NeedsInput => Some("Needs input"),
             _ => None,
         });
-        let selection = ModelSelection {
-            instance_id: agent.instance.clone(),
-            model: agent.model.clone(),
-            options: Vec::new(),
+        let provider = self.catalog().provider(&agent.instance);
+        let model = if agent.model.is_empty() {
+            String::new()
+        } else {
+            let name = agent_model::name(provider, &agent.model);
+            let chosen = provider.zip(agent.selection.as_ref());
+            let effort = chosen.and_then(|(provider, selection)| {
+                agent_model::effort(provider, selection, &agent.model)
+            });
+            match effort {
+                Some(effort) => format!("{name} {effort}"),
+                None => name,
+            }
         };
-        let listed = self.catalog().model(&selection);
-        let model = listed.map_or_else(|| agent.model.clone(), |model| model.short.clone());
-        subagent::Told { attention, model }
+        // What one that has a thread of this app's was started with is that thread's, unless the
+        // record says.
+        let selection = agent.selection.as_ref().or_else(|| {
+            let ours = child.filter(|child| child.runs_under.is_none());
+            ours.map(|child| &child.selection)
+        });
+        let instance = selection.map_or(&agent.instance, |selection| &selection.instance_id);
+        let about = agent_model::hover_model(
+            self.catalog().provider(instance),
+            instance,
+            &agent.model,
+            selection,
+        );
+        let places = self.thread_row().zip(child).map_or_else(Vec::new, |pair| {
+            agent_model::elsewhere(place(pair.0), place(pair.1))
+        });
+        subagent::Told {
+            attention,
+            model,
+            title: child.map_or_else(|| agent.title.clone(), |child| title(&child.title)),
+            about,
+            places,
+        }
     }
 
     /// Opens or closes a fold or a tool call.
