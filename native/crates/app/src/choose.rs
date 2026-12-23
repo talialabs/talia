@@ -104,16 +104,16 @@ pub fn line(look: &Look, main: &Main, of: Option<&str>, details: bool, narrow: b
     };
     let selection = main.selection_of(thread);
     let access = main.access_of(thread);
-    let model = main.catalog().model(selection);
+    let shown = main.catalog().shown(selection);
     let several = main.several_models().filter(|_| of.is_none());
     let names: Option<Vec<&str>> =
         several.map(|several| several.iter().map(|one| main.model_name(one)).collect());
     let model_words = match &names {
         Some(names) => many::label(names),
-        None => model.map_or_else(|| thread.model.clone(), |model| model.short.clone()),
+        None => shown.words.into_owned(),
     };
     // The effort, or what comes first.
-    let option = model.and_then(|model| {
+    let option = shown.model.and_then(|model| {
         let effort = model
             .traits
             .iter()
@@ -122,7 +122,8 @@ pub fn line(look: &Look, main: &Main, of: Option<&str>, details: bool, narrow: b
         Some(chosen(selection, one)?.label.as_str())
     });
     let agent = |instance: &str| {
-        let sign = if instance == "claudeAgent" {
+        let listed = main.catalog().list.provider(instance);
+        let sign = if listed.map_or(instance, |one| one.driver.as_str()) == "claudeAgent" {
             &icons::CLAUDE
         } else {
             &icons::AGENT
@@ -225,10 +226,8 @@ pub fn menu(look: &Look, main: &Main) -> Option<El> {
     let name = match menu {
         Menu::Model => return Some(model_picker_view::view(look, main)),
         Menu::Options => {
-            let traits = main
-                .catalog()
-                .model(selection)
-                .map_or(&[][..], |model| &model.traits);
+            let shown = main.catalog().shown(selection);
+            let traits = shown.model.map_or(&[][..], |model| &model.traits);
             for one in traits {
                 rows.push(heading(look, &one.label));
                 let set = chosen(selection, one);
