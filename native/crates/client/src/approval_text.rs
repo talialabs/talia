@@ -3,7 +3,9 @@
 //! drawn in full is its beginning and its end (`approvalTextParts` of upstream's
 //! `client-runtime/state/threadRequests.ts`).
 
+use std::cell::RefCell;
 use std::ops::Range;
+use std::rc::Rc;
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -189,6 +191,36 @@ pub fn parts(text: &str) -> Text {
     parts_within(text, LIMIT)
 }
 
+/// A text and what is drawn of it.
+pub struct Kept {
+    pub words: String,
+    pub text: Text,
+}
+
+/// How many texts are kept: a card has its command, its reason and a few diffs.
+const KEPT: usize = 8;
+
+thread_local! {
+    static LAST: RefCell<Vec<Rc<Kept>>> = const { RefCell::new(Vec::new()) };
+}
+
+/// [`parts`], kept for the next draw: a draw must not read megabytes anew.
+#[must_use]
+pub fn kept(words: &str) -> Rc<Kept> {
+    LAST.with_borrow_mut(|last| {
+        let one = match last.iter().position(|one| one.words == words) {
+            Some(at) => last.remove(at),
+            None => Rc::new(Kept {
+                words: words.to_owned(),
+                text: parts(words),
+            }),
+        };
+        last.insert(0, Rc::clone(&one));
+        last.truncate(KEPT);
+        one
+    })
+}
+
 /// Text that passes `limit` is cut in the middle: `parts` is its beginning and `tail` its end, so
 /// what the text ends with is always shown.
 #[must_use]
@@ -272,6 +304,20 @@ pub fn line(text: &str, most: usize) -> String {
     let taken: String = chars.by_ref().take(most).collect();
     let more = if chars.next().is_some() { "…" } else { "" };
     named(&taken) + more
+}
+
+/// A command as it is shown in a row: a control character by its picture, ESC as ␛
+/// (`withVisibleControlCharacters` of upstream's `work-log/commandLabel.ts`).
+#[must_use]
+pub fn control_pictures(text: &str) -> String {
+    let picture = |one: char| match one {
+        '\u{7f}' => '␡',
+        '\0'..='\u{8}' | '\u{b}' | '\u{c}' | '\u{e}'..='\u{1f}' => {
+            char::from_u32(0x2400 + u32::from(one)).unwrap_or(one)
+        }
+        one => one,
+    };
+    text.chars().map(picture).collect()
 }
 
 /// What stands between the beginning and the end of a cut text.

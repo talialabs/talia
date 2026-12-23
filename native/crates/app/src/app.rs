@@ -254,6 +254,8 @@ pub struct App {
     /// Takes what is typed into a field that has just gone.
     pub nowhere: TextEdit,
     pub(crate) caret_left: Option<crate::pane_view::Left>,
+    /// The pane that had the keyboard when it was last looked at.
+    pub(crate) had_keyboard: Option<pane::PaneId>,
     pub(crate) split: crate::pane_view::Split,
     /// Stands for the diff of a screen that has none.
     pub(crate) no_diff: rune_kit::diff::DiffState,
@@ -415,7 +417,7 @@ pub struct Main {
     /// them.
     doubts: HashMap<String, String>,
     /// "Save again" was pressed in a message over this screen.
-    pub(crate) save_again: bool,
+    pub save_again: bool,
     /// Where the server is, for one that is connected to.
     pub origin: String,
     /// The connection this screen took the place of, which may still give back what it had not
@@ -705,6 +707,7 @@ impl App {
             dark: store.appearance().dark(),
             nowhere: TextEdit::new(""),
             caret_left: None,
+            had_keyboard: None,
             split: crate::pane_view::Split::default(),
             no_diff: rune_kit::diff::DiffState::default(),
             now: clock(),
@@ -1252,13 +1255,15 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         tx.set_font_smoothing(mode);
     }
     let mut changed = app.hear_keeper(tx);
-    if app
-        .main_mut()
-        .is_some_and(|main| std::mem::take(&mut main.save_again))
-    {
-        app.save_again();
-        changed = true;
-    }
+    // The message may stand on a server without the keyboard.
+    changed |= app.each_on_window(|app| {
+        let main = app.main_mut();
+        let asked = main.is_some_and(|main| std::mem::take(&mut main.save_again));
+        if asked {
+            app.save_again();
+        }
+        asked
+    });
     changed |= app.take_pairing();
     let (again, told) = app.releases_tick(app.time());
     changed |= told;
@@ -1320,6 +1325,8 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.about_tick();
     changed |= app.files_tick_all(now, tx);
     changed |= alerts::tick(app, now, tx);
+    // Once, with the server that has the keyboard in front: never from one on the window to the next.
+    app.bring_notices();
     changed |= app.each_on_window(|app| notices::poll(app, now, tx));
     changed |= app.step_adding();
     changed |= app.step_sharing();
@@ -1348,6 +1355,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     });
     changed |= app.tell_keys();
     changed |= app.window_asks(tx);
+    crate::pane_view::note_front(app, tx);
     changed |= crate::pane_view::settle_caret(app, tx);
     crate::pane_view::note_split(app, tx);
     changed |= app.share_choices();
