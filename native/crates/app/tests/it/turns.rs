@@ -546,6 +546,25 @@ fn a_usage_limit_offers_to_resume_and_can_be_put_away() {
     assert!(runtime.find("limit-line").is_none());
 }
 
+#[test]
+fn a_workspaces_limit_gives_the_words_for_the_admin() {
+    let mut runtime = scene("limited");
+    assert!(runtime.find("limit-admin").is_none());
+    let main = runtime.state.main_mut().expect("a server");
+    let shell = Arc::make_mut(&mut main.view.shell);
+    let row = shell.threads.iter_mut().find(|row| row.id == "t1");
+    let limited = row.and_then(|row| Arc::make_mut(row).limited.as_mut());
+    let code = "subscription_sharing_workplace_individual_usage_limit_exceeded";
+    Arc::make_mut(limited.expect("a limit")).code = Some(code.to_owned());
+    let board = rune::clipboard::memory();
+    runtime.use_clipboard(&board);
+    runtime.update(|_, _| ());
+    runtime.click("limit-admin");
+    settle(&mut runtime);
+    let words = board.text().expect("copied");
+    assert!(words.contains("Go to admin.openai.com"), "{}", *words);
+}
+
 /// A real server with the stand-in `claude`.
 fn paired(tokio: &tokio::runtime::Runtime, home: &Home) -> (Server, Runtime<App>) {
     let (server, link) = tokio.block_on(async {

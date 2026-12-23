@@ -17,14 +17,19 @@ use crate::app::{App, Main};
 use crate::field::Menu;
 use crate::look::{COLUMN, COLUMN_PAD, Look, TINY};
 use crate::sidebar::ThreadDrag;
-use crate::{ask, attachments, choose, dictation_view, icons, keys, limits, mentions, queue_view};
+use crate::{
+    ask, attachments, choose, dictation_view, icons, keys, limits, mentions, queue_view,
+    terminal_view,
+};
 
 pub const FIELD: &str = "message";
 
 /// Gives the message field the keyboard, as the web app does when a thread is opened
-/// (`useFocusComposerOnThreadOpen`).
+/// (`useFocusComposerOnThreadOpen`), or the terminal where the pane shows one.
 pub fn focus(main: &Main, tx: &mut Tx) {
-    tx.focus_when_shown_in(main.keyboard_key(), FIELD, false);
+    let terminal = main.keyboard_terminal().map(terminal_view::key);
+    let field = terminal.unwrap_or_else(|| FIELD.to_owned());
+    tx.focus_when_shown_in(main.keyboard_key(), field, false);
 }
 
 /// The same after something was done to a thread of any server: the shown one's field has it.
@@ -72,16 +77,23 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .pill_icon(pill_sign)
         .pill_colors(look.link.alpha(0.0), Some(look.link))
         .pill_copy_text(|link| Some(link.to_owned()))
+        .on_pill_press(|app: &mut App, link, press: PointerPress, tx: &mut Tx| {
+            let Some(main) = app.main_mut() else {
+                return false;
+            };
+            let opened = main.open_comment(link, [press.x, press.y]);
+            // Escape closes a comment's card.
+            if main.quotes.peek.is_some() {
+                tx.focus_when_shown(crate::diff_comments::PEEK, false);
+            }
+            opened
+        })
         .on_submit(|app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.send(tx);
             }
         })
         .build(&look.kit)
-        .on_pill_press(|app: &mut App, link, press: PointerPress, _| {
-            app.main_mut()
-                .is_some_and(|main| main.open_comment(link, [press.x, press.y]))
-        })
         .key(FIELD);
     let notice = main.notice.as_ref().map(|notice| {
         row()
@@ -162,9 +174,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                     }
                 })
                 .on_payload_drop_as(move |app: &mut App, row: &ThreadDrag, _, _: &mut Tx| {
-                    if let Some(main) = app.main_mut() {
-                        main.drop_thread(into.as_deref(), &row.0);
-                    }
+                    app.drop_on_message(row, into.as_deref());
                 })
                 .child(written)
                 .child(

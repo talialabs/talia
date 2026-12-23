@@ -12,17 +12,19 @@ use talia_native_client::events::{self, Failure};
 use talia_native_client::store::Machine;
 use talia_native_client::thread::{Item, Kind, Older, Status, Tool};
 use talia_native_client::time::{Millis, clock, duration};
-use talia_native_client::timeline::Row;
+use talia_native_client::timeline::{Row, Warning};
 use talia_native_client::work::{self, Action as Did, Sign};
 
 use crate::app::code_blocks;
 use crate::app::conversation::Loaded;
 use crate::app::notices::Notice;
+use crate::app::viewer;
 use crate::app::{App, Aside, Main};
 use crate::look::{BODY, Look, PARAGRAPH, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::media;
 use crate::{
     approval, ask, code_blocks_view, compaction, diff_stat, events_view, forks_view, icons,
-    links_view, plan, printed, subagent, tables,
+    links_view, plan, printed, subagent, tables, warnings_view,
 };
 
 /// What a row needs besides itself.
@@ -37,6 +39,8 @@ pub struct Shown<'a> {
     pub tight: bool,
     /// Of sent messages, by attachment.
     pub pictures: &'a HashMap<String, Loaded>,
+    /// What answers name and show.
+    pub seen: &'a viewer::Seen,
     /// Which code blocks do not wrap.
     pub code: &'a code_blocks::State,
     /// The servers the app knows, by which a move names where it came from.
@@ -96,6 +100,7 @@ pub fn view(row: &Row, shown: &Shown) -> El {
             since,
             paused,
             compacting,
+            warnings,
         } => {
             // Whole seconds: a tenth would ask for ten frames a second.
             let took = |from: Millis, to: Millis| {
@@ -112,16 +117,21 @@ pub fn view(row: &Row, shown: &Shown) -> El {
                 (None, None) if *compacting => "Compacting\u{2026}".to_owned(),
                 (None, None) => "Working".to_owned(),
             };
-            working(look, words)
+            working(look, words, warnings, shown.open)
         }
     }
 }
 
-/// The line at the head of a running turn.
-fn working(look: &Look, words: String) -> El {
-    col().pt(13.0).pb(6.0).role("status").child(
+/// The line at the head of a running turn, with what the turn warns of at its end.
+fn working(look: &Look, words: String, warnings: &[Warning], open: bool) -> El {
+    let list = match open {
+        true => warnings_view::list(look, warnings),
+        false => Vec::new(),
+    };
+    let line = col().pt(13.0).pb(6.0).role("status").child(
         row()
             .h(32.0)
+            .gap(8.0)
             .items_center()
             .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
             .child(
@@ -129,8 +139,11 @@ fn working(look: &Look, words: String) -> El {
                     .font(SMALL_MEDIUM)
                     .color(look.muted)
                     .font_features([(*b"tnum", 1)]),
-            ),
-    )
+            )
+            .child(el().grow(1.0))
+            .children(warnings_view::chip(look, warnings, open)),
+    );
+    line.children(list)
 }
 
 fn earlier(look: &Look, older: Older) -> El {
@@ -244,9 +257,17 @@ fn item_row(item: &Item, shown: &Shown) -> El {
             worked(item, shown, &line, detail)
         }
         Kind::Todo(steps) => todo(item, shown, steps),
-        Kind::Stopped(text) => notice(look, &icons::STOPPED, "Run interrupted", text, look.muted),
-        Kind::Error(failed) => failure(item, failed, shown),
-        Kind::Notice { words, info, count } => warning(look, words, *info, *count),
+        Kind::Stopped(text) => {
+            let row = notice(look, &icons::STOPPED, "Run interrupted", text, look.muted);
+            events_view::retriable(look, row, shown.aside.events.retry.as_ref())
+        }
+        Kind::Error(failed) => {
+            let row = failure(item, failed, shown);
+            events_view::retriable(look, row, shown.aside.events.retry.as_ref())
+        }
+        Kind::Notice {
+            words, info, count, ..
+        } => warning(look, words, *info, *count),
         Kind::Created { .. } => events_view::created(look, item, false, shown.aside.events.opens),
         Kind::Unshown => unshown(look, item.status == Status::Running),
         Kind::Wake(wake) => events_view::woken(item, wake, shown),
@@ -365,6 +386,7 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, main: &Main) ->
                 streaming && index + 1 == count,
             ),
         );
+        let text = media::inline(text, id, part.words, main.seen());
         let text = code_blocks_view::frames(
             text,
             look,
@@ -389,11 +411,23 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, main: &Main) ->
             .child(text)
             .children(copy)
     });
-    col()
+    let answer = col()
         .py(2.0)
         .role("article")
         .label("Answer")
-        .children(parts)
+        .children(parts);
+    // What it names is got when it is on screen, as a page's pictures are.
+    if streaming || !words.contains("![") {
+        return answer;
+    }
+    let item = id.to_owned();
+    let answer = answer.on_layout(move |app: &mut App, _| {
+        if let Some(main) = app.main_mut() {
+            main.want_answer_media(&item);
+        }
+    });
+    let played = media::played(look, id, words, main.seen());
+    answer.children(played)
 }
 
 /// The last answer of a turn: under it a row to copy it and the time it was said, there on the
@@ -555,9 +589,18 @@ fn tool_row(item: &Item, tool: &Tool, shown: &Shown) -> El {
     };
     let detail = printed::opens(tool)
         .then(|| {
-            shown
-                .open
-                .then(|| printed::body(look, &item.id, tool, shown.aside))
+            shown.open.then(|| {
+                let body = printed::body(look, item, tool, shown.root, shown.aside);
+                let fetched = shown.aside.details.first().and_then(Option::as_deref);
+                let count = fetched.map_or(0, |detail| detail.pictures);
+                if tool.pictures.max(count) == 0 && tool.viewed.is_none() {
+                    return body;
+                }
+                let entries = viewer::tool_entries(item, tool, count);
+                col()
+                    .child(body)
+                    .child(media::of_tool(look, &item.id, entries, shown.seen))
+            })
         })
         .map(|body| body.unwrap_or_else(el));
     let mut row = worked(item, shown, &line, detail);

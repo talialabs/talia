@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use rune::{El, Tx};
 use rune_kit::{Menu, MenuEntry, MenuItem};
+use talia_native_client::glance;
 use talia_native_client::shell::ThreadRow;
 use talia_native_client::threads::actions::{self, RowAction};
 use talia_native_client::threads::snooze::Preset;
@@ -48,6 +49,18 @@ pub fn view(app: &App, shown: &Main, dark: bool, layer: &mut Vec<El>) {
         menu = tabs_view::entries(main, menu).separator();
     }
     let entries = if open.only_times {
+        if glance::woke(row) {
+            let (id, of) = (row.id.clone(), Arc::clone(&server));
+            let dismiss = MenuItem::new("Dismiss Woke notification")
+                .key(format!("{KEY}-dismiss-woke"))
+                .on_select_tx(move |app: &mut App, tx: &mut Tx| {
+                    if let Some(main) = app.server_mut(&of) {
+                        main.dismiss_woke(&id);
+                        composer::focus_shown(app, tx);
+                    }
+                });
+            menu = menu.item(dismiss).separator();
+        }
         for preset in &open.presets {
             menu = menu.item(time_item(&server, &row.id, preset));
         }

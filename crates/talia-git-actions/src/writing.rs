@@ -185,7 +185,11 @@ impl Writing {
     async fn repository_style(&self) -> Style {
         let subjects = self.recent_subjects().await;
         let agents = self.instructions("AGENTS.md").await;
-        let claude = self.instructions("CLAUDE.md").await;
+        // What is written for Claude goes to nobody else.
+        let claude = match self.model.claude_writes(self.project_id.as_deref()) {
+            true => self.instructions("CLAUDE.md").await,
+            false => String::new(),
+        };
         let mut examples = Vec::new();
         if !subjects.is_empty() {
             let subjects = subjects.join("\n");

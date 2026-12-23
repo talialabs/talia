@@ -73,6 +73,11 @@ pub trait Control: Send + Sync {
     async fn close(&self);
     /// SIGKILL to the process and its group, without waiting.
     fn kill(&self);
+    /// Whether it has processes of its own beside it in its group, such as the
+    /// git of a plugin marketplace. Only known where there is a `/proc`.
+    async fn busy(&self) -> bool {
+        false
+    }
 }
 
 /// A started app-server. A test makes one of a pair of pipes.
@@ -318,10 +323,44 @@ impl Running {
     }
 }
 
+/// Whether the group that `leader` leads has a member that this process did
+/// not start. The watcher is one it did.
+fn has_company(leader: u32) -> bool {
+    let Ok(processes) = std::fs::read_dir("/proc") else {
+        return false;
+    };
+    let (group, ours) = (leader.to_string(), std::process::id().to_string());
+    processes.flatten().any(|process| {
+        if process.file_name().to_str() == Some(group.as_str()) {
+            return false;
+        }
+        let stat = std::fs::read(process.path().join("stat")).unwrap_or_default();
+        let stat = String::from_utf8_lossy(&stat);
+        // After the name, which can hold anything: state, parent, group.
+        let Some((_, rest)) = stat.rsplit_once(')') else {
+            return false;
+        };
+        let mut fields = rest.split_ascii_whitespace();
+        let (state, parent) = (fields.next(), fields.next());
+        fields.next() == Some(group.as_str())
+            && !matches!(state, Some("Z" | "X"))
+            && parent != Some(ours.as_str())
+    })
+}
+
 #[async_trait]
 impl Control for Running {
     fn pid(&self) -> Option<u32> {
         self.pid
+    }
+
+    async fn busy(&self) -> bool {
+        let reaped = *self.reaped.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(group) = self.pid.filter(|_| !reaped) else {
+            return false;
+        };
+        let looked = tokio::task::spawn_blocking(move || has_company(group));
+        looked.await.unwrap_or(false)
     }
 
     async fn wait(&self) -> ExitStatus {

@@ -245,16 +245,45 @@ pub enum Workspace {
     },
     /// A new worktree from `base`.
     Worktree { base: String, from_origin: bool },
+    /// New worktrees for the repositories of a project of several.
+    Tracked {
+        /// What the project folder's own starts from; none for a folder that is no repository.
+        base: Option<String>,
+        /// For such a folder, the branch a repository starts from where it has it.
+        plain_base: Option<String>,
+        from_origin: bool,
+        /// What the user chose; none leaves it to the server.
+        repositories: Option<Vec<String>>,
+    },
 }
 
 impl Workspace {
-    fn wire(&self) -> Value {
+    pub(crate) fn wire(&self) -> Value {
         let mut value = match self {
             Self::Checkout { .. } => json!({"type": "root"}),
             Self::Existing { path, .. } => {
                 json!({"type": "existing_worktree", "worktreePath": path})
             }
             Self::Worktree { base, .. } => json!({"type": "worktree", "baseRef": base}),
+            Self::Tracked {
+                base,
+                plain_base,
+                repositories,
+                ..
+            } => {
+                let mut value = json!({"type": "worktree"});
+                if let Some(base) = base {
+                    value["baseRef"] = base.as_str().into();
+                }
+                if let Some(base) = plain_base {
+                    value["plainProjectBaseRef"] = base.as_str().into();
+                }
+                if let Some(paths) = repositories {
+                    let paths = paths.iter().map(|path| json!({"path": path}));
+                    value["repositories"] = Value::Array(paths.collect());
+                }
+                value
+            }
         };
         match self {
             Self::Checkout { branch } | Self::Existing { branch, .. } => {
@@ -262,7 +291,7 @@ impl Workspace {
                     value["branch"] = branch.as_str().into();
                 }
             }
-            Self::Worktree { from_origin, .. } => {
+            Self::Worktree { from_origin, .. } | Self::Tracked { from_origin, .. } => {
                 if *from_origin {
                     value["startFromOrigin"] = true.into();
                 }

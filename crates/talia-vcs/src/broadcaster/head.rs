@@ -49,8 +49,17 @@ async fn reftable_folders(git_dir: &Path) -> Vec<PathBuf> {
     folders
 }
 
+/// What the watches of a git folder have to say.
+enum Heard {
+    /// A file was written or removed; whether that may have moved `HEAD`.
+    File(bool),
+    /// A watched folder is gone, or with `lost` events were dropped: the git
+    /// folder has to be looked at again.
+    Folder { lost: bool },
+}
+
 /// The next event of whichever watch has one; `None` once `head` ended.
-async fn next_event(head: &mut FolderWatch, reftables: &mut Vec<FolderWatch>) -> Option<bool> {
+async fn next_event(head: &mut FolderWatch, reftables: &mut Vec<FolderWatch>) -> Option<Heard> {
     loop {
         let reftable = async {
             if reftables.is_empty() {
@@ -64,16 +73,19 @@ async fn next_event(head: &mut FolderWatch, reftables: &mut Vec<FolderWatch>) ->
         };
         tokio::select! {
             event = head.events.recv() => {
-                return match event? {
-                    FolderEvent::Gone => None,
-                    FolderEvent::File { name, removed } => Some(head_event(&name, removed)),
-                };
+                return Some(match event? {
+                    FolderEvent::Gone => Heard::Folder { lost: false },
+                    FolderEvent::Changed => Heard::Folder { lost: true },
+                    FolderEvent::File { name, removed } => Heard::File(head_event(&name, removed)),
+                });
             }
             (event, at) = reftable => match event {
                 Some(FolderEvent::File { name, removed }) => {
-                    return Some(reftable_event(&name, removed));
+                    return Some(Heard::File(reftable_event(&name, removed)));
                 }
-                Some(FolderEvent::Gone) | None => {
+                Some(FolderEvent::Gone) => return Some(Heard::Folder { lost: false }),
+                Some(FolderEvent::Changed) => return Some(Heard::Folder { lost: true }),
+                None => {
                     drop(reftables.remove(at));
                 }
             }
@@ -116,11 +128,50 @@ impl Watching {
                 }
                 self.inner.clock.sleep(INIT_PROBE_INTERVAL).await;
             }
-            look = match watch.events.recv().await? {
-                FolderEvent::Gone => return None,
-                FolderEvent::File { name, removed } => name == ".git" && !removed,
+            let lost = match watch.events.recv().await? {
+                FolderEvent::File { name, removed } => {
+                    look = name == ".git" && !removed;
+                    continue;
+                }
+                FolderEvent::Gone => false,
+                FolderEvent::Changed => true,
             };
+            if !is_folder(&folder).await {
+                return None;
+            }
+            watch = self.inner.folders.watch_again(&folder, lost).ok()?;
+            look = tokio::fs::try_exists(folder.join(".git"))
+                .await
+                .unwrap_or(false);
         }
+    }
+
+    /// Watches the git folder, and where it keeps reftables those folders too.
+    /// `None` when `HEAD` cannot be watched. `lost` as for
+    /// [`crate::watch::Folders::watch_again`].
+    async fn watch_git_dir(
+        &self,
+        git_dir: &Path,
+        lost: bool,
+    ) -> Option<(FolderWatch, Vec<FolderWatch>)> {
+        let watch = |folder: &Path| self.inner.folders.watch_again(folder, lost);
+        let head = match watch(git_dir) {
+            Ok(watch) => watch,
+            Err(error) => {
+                if !is_missing(&error) {
+                    tracing::warn!(%error, "could not watch HEAD");
+                }
+                return None;
+            }
+        };
+        let mut reftables = Vec::new();
+        for folder in reftable_folders(git_dir).await {
+            match watch(&folder) {
+                Ok(watch) => reftables.push(watch),
+                Err(error) => tracing::warn!(%error, "could not watch the refs"),
+            }
+        }
+        Some((head, reftables))
     }
 
     async fn run(mut self) {
@@ -140,20 +191,9 @@ impl Watching {
         let Some(git_dir) = head.parent() else {
             return;
         };
-        let mut head = match self.inner.folders.watch(git_dir) {
-            Ok(watch) => watch,
-            Err(error) => {
-                tracing::warn!(%error, "could not watch HEAD");
-                return;
-            }
+        let Some((mut head, mut reftables)) = self.watch_git_dir(git_dir, false).await else {
+            return;
         };
-        let mut reftables = Vec::new();
-        for folder in reftable_folders(git_dir).await {
-            match self.inner.folders.watch(&folder) {
-                Ok(watch) => reftables.push(watch),
-                Err(error) => tracing::warn!(%error, "could not watch the refs"),
-            }
-        }
         self.mark(|watch| watch.watching = true);
         self.ready = None;
 
@@ -168,10 +208,27 @@ impl Watching {
         }
         let watching = &self;
         let events = async {
-            while let Some(relevant) = next_event(&mut head, &mut reftables).await {
+            while let Some(heard) = next_event(&mut head, &mut reftables).await {
+                let (relevant, ended) = match heard {
+                    Heard::File(relevant) => (relevant, false),
+                    // Upstream goes on as long as the folder is there
+                    // (`watchHead`); one that was made again is another to the
+                    // system.
+                    Heard::Folder { lost } => match watching.watch_git_dir(git_dir, lost).await {
+                        Some(again) => {
+                            (head, reftables) = again;
+                            (true, false)
+                        }
+                        // Lost events may have told of the removal.
+                        None => (lost, true),
+                    },
+                };
                 if relevant {
                     watching.head_moved();
                     let _ = moved.try_send(());
+                }
+                if ended {
+                    break;
                 }
             }
             drop(moved);

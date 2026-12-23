@@ -23,5 +23,6 @@ mod start_stop;
 mod strangers;
 mod tailscale;
 mod token;
+mod traces;
 mod tunnel;
 mod updates;

@@ -15,12 +15,17 @@ pub mod browser;
 pub mod browser_extras;
 mod calls;
 pub mod changes;
+mod children;
 pub mod code_blocks;
 pub mod commits;
+pub mod companions;
 pub mod conversation;
 pub mod details_card;
 pub mod devices;
+pub mod devices_tools;
 pub mod dictation;
+pub(crate) mod drag;
+pub mod drawing;
 pub mod file_tools;
 pub mod find;
 pub mod first_run;
@@ -37,8 +42,10 @@ pub mod keyboard;
 pub mod linking;
 pub mod links;
 pub mod machines;
+pub mod many;
 mod message;
 pub mod model_picker;
+pub mod navigate;
 pub mod notices;
 pub mod offline;
 pub(crate) mod one_list;
@@ -51,18 +58,21 @@ pub mod places;
 pub mod preferences;
 pub mod project;
 pub mod project_setup;
+pub mod provider_models;
 pub mod providers;
 pub mod pull_review;
 pub mod pulls;
 pub mod pullwork;
 pub mod quotes;
 pub mod read_aloud;
+pub mod releases;
 pub mod review;
 pub mod rewind;
 pub mod right;
 pub mod saved_views;
 pub mod schedule_form;
 pub mod scheduled;
+pub mod secrets_page;
 pub mod settings;
 pub mod shortcuts;
 pub mod sign_in;
@@ -81,11 +91,13 @@ pub mod unsent;
 pub mod updates;
 pub mod upkeep;
 pub mod usage;
+pub mod viewer;
 pub mod ways;
 pub mod window_frame;
 pub mod workflows;
 pub mod writing;
 
+pub use children::ChildAsk;
 use notices::Notice;
 use pane::Panes;
 pub use pane::{Pane, PaneId};
@@ -166,6 +178,10 @@ pub struct App {
     quitting: Option<file_tools::Quitting>,
     /// The window does not have the user's eyes.
     pub(crate) away: bool,
+    /// Whether there is a newer release of this program.
+    pub releases: releases::State,
+    /// A row of the list on its way to another place.
+    pub(crate) dragging: drag::State,
 }
 
 pub enum Screen {
@@ -222,6 +238,8 @@ pub struct Main {
     pub sidebar_hidden: bool,
     /// Its server is not the one shown: only its rows are on the screen.
     pub(crate) aside: bool,
+    /// The key that asks for the other place is down (`sideThreadOpenIntentOf`).
+    pub(crate) alternate_held: bool,
     /// The sidebar's shelves, as the user left them.
     pub working_open: Option<bool>,
     pub snoozed_open: Option<bool>,
@@ -259,6 +277,7 @@ pub struct Main {
     pub keyboard: keyboard::State,
     pub rewind: rewind::State,
     pub forks: forks::State,
+    children: children::State,
     pub find: find::State,
     pub background: background::State,
     pub code_blocks: code_blocks::State,
@@ -266,6 +285,7 @@ pub struct Main {
     pub pages: pages::State,
     pub palette: palette::State,
     pub usage: usage::State,
+    viewer: viewer::State,
     pub workflows: workflows::State,
     pub issues: issues::State,
     pub pulls: pulls::State,
@@ -277,6 +297,7 @@ pub struct Main {
     pub browser: browser::State,
     pub browser_extras: browser_extras::Kept,
     pub devices: devices::State,
+    pub devices_tools: devices_tools::State,
     pub dictation: dictation::State,
     pub changes: changes::State,
     pub(crate) review: review::State,
@@ -288,6 +309,7 @@ pub struct Main {
     sign_in: sign_in::State,
     pub terminal: terminal::State,
     pub threads: threads::State,
+    pub many: many::State,
     pub unsent: unsent::State,
     pub ways: ways::State,
     pub glance: glance::State,
@@ -314,6 +336,7 @@ pub struct Main {
     pub access: access::State,
     pub tools: tools::State,
     pub trackers: trackers::State,
+    pub secrets_page: secrets_page::State,
     pub upkeep: upkeep::State,
 }
 
@@ -383,8 +406,14 @@ pub struct Aside {
     pub agent: Option<subagent::Told>,
     /// Under an answer that can be forked from: whether its fork is under way.
     pub fork: Option<bool>,
+    /// Of an open tool's row: the thread the call is one of, which its diff is asked of.
+    pub call: Option<String>,
     /// Of a message, a made thread or what woke the agent.
     pub events: events_view::Told,
+    /// Of an approval that another thread asks, under this one.
+    pub child: Option<ChildAsk>,
+    /// In place of the script of a workflow's own thread.
+    pub opening: Option<workflows::Opening>,
 }
 
 impl PartialEq for Aside {
@@ -400,7 +429,10 @@ impl PartialEq for Aside {
             && self.rewind == other.rewind
             && self.agent == other.agent
             && self.fork == other.fork
+            && self.call == other.call
             && self.events == other.events
+            && self.child == other.child
+            && self.opening == other.opening
             && self.details.len() == other.details.len()
             && { self.details.iter().zip(&other.details) }.all(|(one, other)| same(one, other))
     }
@@ -437,6 +469,7 @@ impl App {
             window_frame: window_frame::State::new(&store),
             parting: None,
             parting_drafts: Vec::new(),
+            releases: releases::State::new(store.dismissed_release()),
             store,
             keeper: None,
             waker: None,
@@ -445,6 +478,7 @@ impl App {
             here: first_run::Here::default(),
             outside: outside::Waiting::default(),
             away: false,
+            dragging: drag::State::default(),
         }
     }
 
@@ -691,6 +725,7 @@ impl App {
             .chain(banners.into_iter().flatten())
             .chain(main.offline_changes_at(self.now))
             .chain(note)
+            .chain(main.access_changes_at(self.now))
             .min()
     }
 
@@ -815,6 +850,7 @@ pub fn quit(app: &mut App, tx: &mut Tx) {
 }
 
 pub fn setup(app: &mut App, waker: Waker) {
+    app.releases.set_waker(waker.clone());
     app.waker = Some(waker);
 }
 
@@ -829,12 +865,18 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         changed = true;
     }
     changed |= app.take_pairing();
+    let (again, told) = app.releases_tick(app.time());
+    changed |= told;
+    if let Some(due) = again {
+        tx.wake_at_unix_key(releases::WAKE, due);
+    }
     changed |= app.hear_parked();
     changed |= app.hear_here();
     let heard = app.time();
     if let Some(main) = app.main_mut() {
         main.note_time(heard);
         main.note_ways_time(heard);
+        main.note_access_time(heard);
         changed |= main.take_news(tx);
         changed |= main.send_held(tx);
         main.each_pane(|main| changed |= main.follow_suggestion());
@@ -867,9 +909,20 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
             visit = visit.into_iter().chain(main.visit(now)).min();
         });
     }
+    changed |= app.follow_drops();
     app.reveal_across();
     if let Some(due) = app.follow_list(now) {
         tx.wake_at_unix_key(find::WAKE, due);
+    }
+    if let Some(main) = app.main_mut() {
+        let mut due: Option<Millis> = None;
+        main.each_pane(|main| {
+            due = due.into_iter().chain(main.find_tick(now)).min();
+            crate::navigate_view::show(main, tx);
+        });
+        if let Some(due) = due {
+            tx.wake_at_unix_key(navigate::WAKE, due);
+        }
     }
     if let Some(main) = app.main_mut()
         && let Some(due) = main.palette_tick(now)
@@ -914,9 +967,11 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         changed |= main.code_blocks.expire(now);
         changed |= main.browse.file.expire(now);
         changed |= main.file_pictures_arrived();
+        main.each_pane(|main| changed |= main.answer_pictures_arrived());
         changed |= main.issues_tick(now);
         changed |= main.pulls_tick(now);
         changed |= main.tick_git(now);
+        changed |= main.access_tick(now);
         if let Some(due) = main.browse_tick(now) {
             tx.wake_at_unix_key(browse::WAKE, due);
         }
@@ -968,6 +1023,7 @@ impl Main {
             search: TextEdit::new(""),
             sidebar_hidden: false,
             aside: false,
+            alternate_held: false,
             working_open: None,
             snoozed_open: None,
             settled_open: None,
@@ -987,6 +1043,7 @@ impl Main {
             keyboard: keyboard::State::default(),
             rewind: rewind::State::default(),
             forks: forks::State::default(),
+            children: children::State::default(),
             find: find::State::default(),
             background: background::State::default(),
             code_blocks: code_blocks::State::default(),
@@ -994,6 +1051,7 @@ impl Main {
             pages: pages::State::default(),
             palette: palette::State::default(),
             usage: usage::State::default(),
+            viewer: viewer::State::default(),
             workflows: workflows::State::default(),
             issues: issues::State::default(),
             pulls: pulls::State::default(),
@@ -1005,6 +1063,7 @@ impl Main {
             browser: browser::State::default(),
             browser_extras: browser_extras::Kept::default(),
             devices: devices::State::default(),
+            devices_tools: devices_tools::State::default(),
             dictation: dictation::State::default(),
             changes: changes::State::default(),
             review: review::State::default(),
@@ -1016,6 +1075,7 @@ impl Main {
             sign_in: sign_in::State::default(),
             terminal: terminal::State::default(),
             threads: threads::State::default(),
+            many: many::State::default(),
             unsent: unsent::State::default(),
             ways: ways::State::default(),
             glance: glance::State::default(),
@@ -1042,6 +1102,7 @@ impl Main {
             access: access::State::default(),
             tools: tools::State::default(),
             trackers: trackers::State::default(),
+            secrets_page: secrets_page::State::default(),
             upkeep: upkeep::State::default(),
         }
     }
@@ -1086,6 +1147,7 @@ impl Main {
         if let Some(row) = self.take_found() {
             tx.scroll_center(row);
         }
+        self.each_pane(|main| crate::navigate_view::show(main, tx));
         changed || back
     }
 
@@ -1165,7 +1227,8 @@ impl Main {
         });
         self.find_target();
         self.reveal_thread();
-        self.follow_diff();
+        self.in_pane(self.panel_pane(), Self::follow_diff);
+        self.sync_scheduled();
         self.open_added_project();
         self.open_scratch();
         self.each_pane(Self::load_linked_issues);
@@ -1221,6 +1284,7 @@ impl Main {
             }
             Event::Voice { number, heard } => self.voice_heard(number, heard),
             Event::Answered { number, answer } => self.answered(number, answer),
+            Event::Access { number, answer } => self.access_answered(number, answer),
             Event::Streamed { number, news } => self.streamed(number, news),
             Event::Fetched { number, file } => self.fetched(number, file),
             // What watches is found by its number, so that every pane can look for its own.
@@ -1259,7 +1323,8 @@ impl Main {
 
     #[must_use]
     pub fn thread_id(&self) -> Option<&str> {
-        self.selected.as_deref()
+        // A terminal's pane is on its thread too.
+        { self.selected.as_deref() }.or_else(|| Some(&self.held()?.thread))
     }
 
     /// The open thread as the sidebar lists it.

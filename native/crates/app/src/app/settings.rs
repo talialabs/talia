@@ -40,11 +40,8 @@ pub enum Page {
 
 /// Pages the web app has and this app does not show yet: whoever builds one takes its line away.
 const NOT_BUILT: &[Page] = &[
-    Page::Keybindings,
     Page::Projects,
     Page::Worktrees,
-    Page::Access,
-    Page::Secrets,
     Page::Maintenance,
     Page::Diagnostics,
     Page::About,
@@ -218,8 +215,10 @@ impl Main {
         }
         self.sync_providers();
         self.sync_tools();
+        self.sync_secrets_page();
         self.sync_archive();
         self.sync_trackers();
+        self.sync_access();
     }
 
     pub fn close_settings(&mut self) {
@@ -232,8 +231,10 @@ impl Main {
         self.sync_scheduled();
         self.sync_providers();
         self.sync_tools();
+        self.sync_secrets_page();
         self.sync_archive();
         self.sync_trackers();
+        self.sync_access();
     }
 
     #[must_use]
@@ -305,6 +306,7 @@ impl Main {
             }
             self.aim_drafts();
             self.sync_tools();
+            self.sync_secrets_page();
             self.follow_action_form();
         }
     }
@@ -358,6 +360,7 @@ impl Main {
             // Also when only the providers changed: a thread that is begun before the server has
             // looked at them has no model until then.
             self.aim_drafts();
+            self.aim_new_task();
             self.sync_sign_in();
             // What a provider can do decides which messages have the button to edit them.
             self.refold();
@@ -366,6 +369,7 @@ impl Main {
             self.sync_browser();
             self.usage_settings_arrived();
             self.sync_tools();
+            self.sync_secrets_page();
             if event["type"] == "snapshot" {
                 self.check_move_session();
                 // A new connection: an open page of links asks again.

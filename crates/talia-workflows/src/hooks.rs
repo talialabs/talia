@@ -17,6 +17,7 @@ use sha2::{Digest as _, Sha256};
 use subtle::ConstantTimeEq as _;
 use talia_app::{BodyDeadline, Want};
 use talia_kernel::{HookAnswer, HookRequest, TaskHooks};
+use talia_prims::meter;
 use talia_store::rusqlite::params;
 use talia_store::{FromRow, Query as _};
 
@@ -383,6 +384,11 @@ async fn received(
     // A chunked request says no length, so the reader itself is capped. The
     // server ends one that trickles in.
     let Ok(body) = axum::body::to_bytes(body, MAX_BODY_BYTES).await else {
+        // Upstream counts this refusal and not the one above.
+        let relayed = parts.headers.contains_key("x-t3-relay-delivery-id");
+        let source = if relayed { "relay" } else { "direct" };
+        let labels = [("outcome", "body_too_large"), ("source", source)];
+        meter::count(&meter::WEBHOOK_DELIVERIES, &labels);
         return error(too_large, "body_too_large_or_unreadable", "body_too_large");
     };
     if !hook_id.starts_with(PREFIX) {

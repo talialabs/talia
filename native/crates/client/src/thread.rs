@@ -17,14 +17,15 @@ use crate::events::{self, Author, Failure};
 use crate::forks;
 use crate::forks::lineage;
 use crate::output::arguments;
+use crate::pictures;
 use crate::requests::{Approval, Asked, Decision, File, Reply, Waiting, given};
 use crate::rewind::{self, Facts, Mark, Scope, ThreadRecord};
 use crate::time::{Millis, optional};
 use crate::turns::banners::{self, Interrupt, RunStop};
 use crate::turns::compact;
 use crate::wire::{
-    Attempt, ContextUsage, DeltaTarget, HistoryPage, ProviderThread, ProviderTurn, Run,
-    RuntimeRequest, Sent, TextDelta, ThreadItem, ThreadSnapshot, TurnItem, VisibleItem,
+    Attempt, ContextUsage, DeltaTarget, FileOperation, HistoryPage, ProviderThread, ProviderTurn,
+    Run, RuntimeRequest, Sent, TextDelta, ThreadItem, ThreadSnapshot, TurnItem, VisibleItem,
 };
 use crate::workflows::tool::Workflow;
 
@@ -82,6 +83,9 @@ pub struct RunTimes {
     pub status: RunStatus,
     pub started: Option<Millis>,
     pub completed: Option<Millis>,
+    /// Its workspace could not be prepared, or was stopped while it was, and that can be tried
+    /// again.
+    pub retry_preparation: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -128,6 +132,8 @@ pub enum Kind {
         author: Author,
         /// The agent started anew with it.
         fresh: bool,
+        /// Whether it is a workflow's script, where the server says.
+        script: Option<bool>,
     },
     /// Markdown.
     Assistant {
@@ -158,6 +164,10 @@ pub enum Kind {
         info: bool,
         /// How often the turn said it.
         count: u32,
+        /// Its heading, when it has one that says more than the words.
+        title: Option<String>,
+        /// It says that a server needs a sign-in: it stays in its place, where one can answer.
+        sign_in: bool,
     },
     /// A thread the agent made.
     Created {
@@ -203,6 +213,12 @@ pub struct Tool {
     pub description: String,
     /// The user refused the call.
     pub declined: bool,
+    /// How many pictures its answer holds, as far as the answer is here.
+    pub pictures: usize,
+    /// The picture file it looked at.
+    pub viewed: Option<String>,
+    /// Of a file change that says more than the one file: see [`crate::work::changed`].
+    pub changes: Vec<FileOperation>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -301,6 +317,9 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
             omitted,
             description: description.clone(),
             declined,
+            pictures: 0,
+            viewed: None,
+            changes: Vec::new(),
         }))
     };
     match item.kind.as_str() {
@@ -313,6 +332,7 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
                 retried: item.retry_of_run_id.is_some(),
                 author,
                 fresh: item.fresh_context == Some(true),
+                script: item.workflow_script,
             })
         }
         "assistant_message" => Some(Kind::Assistant {
@@ -335,17 +355,26 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
             None,
             item.exit_code,
         ),
-        "file_change" => tool(
-            ToolKind::Edit,
-            "Edited",
-            text(&mut item.file_name),
-            cut(text(&mut item.diff_str)),
-            Some((
-                item.additions.unwrap_or_default(),
-                item.deletions.unwrap_or_default(),
-            )),
-            None,
-        ),
+        "file_change" => {
+            let changes = item.changes.take().unwrap_or_default();
+            let mut edit = tool(
+                ToolKind::Edit,
+                "Edited",
+                text(&mut item.file_name),
+                cut(text(&mut item.diff_str)),
+                (item.additions.is_some() || item.deletions.is_some()).then(|| {
+                    (
+                        item.additions.unwrap_or_default(),
+                        item.deletions.unwrap_or_default(),
+                    )
+                }),
+                None,
+            );
+            if let Some(Kind::Tool(tool)) = &mut edit {
+                tool.changes = changes;
+            }
+            edit
+        }
         "file_search" => tool(
             ToolKind::Search,
             "Searched files",
@@ -383,11 +412,24 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
         }))),
         "dynamic_tool" => {
             let name = item.tool_name.take().or_else(|| item.title.take());
+            let viewed = item.viewed_image_path.take();
+            let viewed = viewed.as_deref().and_then(pictures::viewed_path);
+            // A file that was looked at is shown itself, not the copy in the answer.
+            let pictures = match viewed {
+                Some(_) => 0,
+                None => pictures::output_images(&item.output),
+            };
             Some(Kind::Tool(Tool {
+                pictures,
+                viewed: viewed.map(str::to_owned),
                 kind: ToolKind::Other,
                 title: name.unwrap_or_else(|| "Tool".to_owned()),
                 subject: subject_of(&item.input),
-                output: as_text(item.output.take()),
+                output: as_text(if pictures > 0 {
+                    pictures::without_images(&item.output)
+                } else {
+                    item.output.take()
+                }),
                 lines: None,
                 exit_code: None,
                 args: arguments(&item.input),
@@ -395,6 +437,7 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
                 omitted: omitted || item.input.get("truncated").is_some(),
                 description: String::new(),
                 declined,
+                changes: Vec::new(),
             }))
         }
         "todo_list" => {
@@ -416,14 +459,18 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
             &item.failure,
             &item.retry,
         ))),
-        "system_notice" => Some(Kind::Notice {
-            words: events::notice_words(
-                &text(&mut item.message),
-                item.mcp_sign_in["server"].as_str(),
-            ),
-            info: item.level.as_deref() == Some("info"),
-            count: 1,
-        }),
+        "system_notice" => {
+            let server = item.mcp_sign_in["server"].as_str();
+            let words = events::notice_words(&text(&mut item.message), server);
+            let title = item.title.take().map(|title| title.trim().to_owned());
+            Some(Kind::Notice {
+                title: title.filter(|title| !title.is_empty() && *title != words.trim()),
+                sign_in: server.is_some(),
+                info: item.level.as_deref() == Some("info"),
+                words,
+                count: 1,
+            })
+        }
         "thread_created" => Some(Kind::Created {
             thread: item.target_thread_id.take()?,
             title: item.title.take().filter(|title| !title.is_empty()),
@@ -507,6 +554,27 @@ struct Entry {
     piece: Option<Arc<Piece>>,
 }
 
+/// An item that says the preparation of a run's workspace stopped, and how.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Preparation {
+    Failed,
+    Interrupted,
+}
+
+impl Preparation {
+    fn of(item: &TurnItem) -> Option<Self> {
+        match (item.kind.as_str(), item.status.as_str()) {
+            ("error", "failed") if item.failure["code"] == "workspace_preparation_failed" => {
+                Some(Self::Failed)
+            }
+            ("command_execution", "interrupted") if item.input == "Preparing workspace" => {
+                Some(Self::Interrupted)
+            }
+            _ => None,
+        }
+    }
+}
+
 /// What upstream's rules of visibility look at.
 #[derive(Clone, Debug)]
 struct Wire {
@@ -516,6 +584,7 @@ struct Wire {
     run: Option<String>,
     node: Option<String>,
     queued: bool,
+    preparation: Option<Preparation>,
     /// The message began its turn.
     starts: bool,
     /// The agent's thread that wrote it.
@@ -579,12 +648,14 @@ fn files(item: &TurnItem) -> Vec<File> {
 impl Entry {
     fn new(mut item: TurnItem, local: bool) -> Self {
         let (native, files) = (Native::of(&item), files(&item));
+        let preparation = Preparation::of(&item);
         let piece = Piece::of(&item).map(Arc::new);
         let kind = kind(&mut item);
         let message = item.message_id.take();
         let interrupt = item.kind == "run_interrupt_request";
         let asked = item.started_at.as_ref().or(item.updated_at.as_ref());
         let wire = Wire {
+            preparation,
             asked: asked
                 .filter(|_| interrupt)
                 .and_then(|at| crate::time::millis(at)),
@@ -1305,7 +1376,9 @@ impl ThreadFold {
             ..forks::Origins::default()
         };
         for entry in &self.entries {
-            if entry.wire.kind != "assistant_message" {
+            // An answer is forked from, and a file change's diff is asked for.
+            let answer = entry.wire.kind == "assistant_message";
+            if !answer && entry.wire.kind != "file_change" {
                 continue;
             }
             if !entry.local {
@@ -1314,6 +1387,9 @@ impl ThreadFold {
                         .inherited
                         .insert(entry.wire.id.clone(), source.clone());
                 }
+                continue;
+            }
+            if !answer {
                 continue;
             }
             let session = entry.wire.agent.as_ref().and_then(|agent| {
@@ -1362,7 +1438,12 @@ impl ThreadFold {
         ThreadView {
             id: self.id.clone(),
             items: once(items).into(),
-            runs: self.runs.iter().map(run_times).collect(),
+            runs: { self.runs.iter() }
+                .map(|run| RunTimes {
+                    retry_preparation: self.retries_preparation(run),
+                    ..run_times(run)
+                })
+                .collect(),
             queued: self.queued(starting),
             older: self.older,
             loaded: self.sequence.is_some() || !self.entries.is_empty(),
@@ -1375,6 +1456,23 @@ impl ThreadFold {
             origins: Arc::new(self.origins()),
             stop: self.run_stop(),
         }
+    }
+
+    /// `workspacePreparationRetryRunIds`: the run prepares a workspace, stopped before the agent
+    /// started, and the item that says so is here.
+    fn retries_preparation(&self, run: &Run) -> bool {
+        let preparation = &run.workspace_preparation;
+        let stopped = match run.status.as_str() {
+            _ if preparation.is_null() => return false,
+            "failed" => Preparation::Failed,
+            "interrupted" if run.started_at.is_none() && preparation["type"] == "worktree" => {
+                Preparation::Interrupted
+            }
+            _ => return false,
+        };
+        { self.entries.iter() }.any(|entry| {
+            entry.wire.preparation == Some(stopped) && entry.wire.run.as_ref() == Some(&run.id)
+        })
     }
 
     fn rewind_facts(&self) -> Facts {
@@ -1545,6 +1643,7 @@ fn run_times(run: &Run) -> RunTimes {
         status: run_status(run),
         started: optional(run.started_at.as_ref()).or(optional(run.requested_at.as_ref())),
         completed: optional(run.completed_at.as_ref()),
+        retry_preparation: false,
     }
 }
 

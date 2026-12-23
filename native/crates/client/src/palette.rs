@@ -281,7 +281,7 @@ fn subject(row: &ThreadRow) -> thread::Subject {
         title: row.title.clone(),
         branch: row.branch.clone(),
         project_title: (!row.project.is_empty()).then(|| row.project.clone()),
-        environment_label: None,
+        environment_label: row.server_name.clone(),
         pull_requests: Vec::new(),
         issues: Vec::new(),
         activity_at: row.used.activity_at.map(millis),
