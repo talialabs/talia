@@ -166,7 +166,9 @@ fn stripped(app: &mut App, dark: bool) {
     ];
     show(app, dark, thread_of(items, &[("r1", RunStatus::Running)]));
     if let Some(main) = app.main_mut() {
-        let ended = main.gallery();
+        // What the strip asks for: a picture two steps looked at is there once.
+        let mut ended = main.gallery();
+        ended.dedup_by(|next, kept| next.name == kept.name);
         main.want_pictures(None, &ended);
         serve(main);
     }
