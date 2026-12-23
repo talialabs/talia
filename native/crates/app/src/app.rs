@@ -112,6 +112,7 @@ pub mod pull_lines;
 pub mod pull_media;
 pub mod pull_review;
 pub(crate) mod pull_sharing;
+pub mod pull_stack;
 pub mod pull_talk;
 pub mod pull_timeline;
 pub mod pulls;
@@ -457,6 +458,7 @@ pub struct Main {
     pub pull_review: pull_review::State,
     pub pull_talk: pull_talk::State,
     pub pull_branch: pull_branch::State,
+    pub pull_stack: pull_stack::State,
     pub pull_guide: pull_guide::State,
     pub pull_edit: pull_edit::State,
     pub comment_help: comment_help::State,
@@ -912,6 +914,7 @@ impl App {
         main.load_issue_views(self.store.clone());
         main.load_pull_views(self.store.clone());
         main.load_pull_drafts(self.store.clone(), environment_id.clone());
+        main.load_stacks_sent(self.store.clone(), environment_id.clone());
         let chosen = self.store.voice_choice(&saved.environment_id);
         let microphone = self.microphone.clone();
         main.dictation = dictation::State::of(
@@ -1539,6 +1542,7 @@ impl Main {
             pull_review: pull_review::State::default(),
             pull_talk: pull_talk::State::default(),
             pull_branch: pull_branch::State::default(),
+            pull_stack: pull_stack::State::default(),
             pull_guide: pull_guide::State::default(),
             pull_edit: pull_edit::State::default(),
             comment_help: comment_help::State::default(),
