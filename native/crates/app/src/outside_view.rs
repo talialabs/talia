@@ -1,6 +1,6 @@
 //! Opening from outside: links, prompts, folders and files, and only one running app: what is drawn.
 
-use rune::{El, row, text};
+use rune::{El, col, text};
 
 use crate::app::Main;
 use crate::look::{Look, TINY};
@@ -10,7 +10,7 @@ pub fn linked(look: &Look, main: &Main) -> Option<El> {
     main.holds_linked().then(|| {
         let words = "This text came from a link. Read it: Return sends it only after you click in \
                      the message.";
-        row()
+        col()
             .key("from-link")
             .role("note")
             .px(14.0)

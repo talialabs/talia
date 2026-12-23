@@ -253,9 +253,17 @@ fn words_changed_while_a_send_waits_are_not_sent() {
 #[test]
 fn the_settings_keep_what_each_machine_is_preferred_by() {
     let mut runtime = scene("spread-settings");
-    assert!(runtime.find("balancing-preference:env-tower").is_some());
-    runtime.update(|app, _| app.set_load_preference("env-tower", 0));
-    settle(&mut runtime);
+    // Folded until looked at, saying whether it is on.
+    assert!(runtime.find("balancing:env-tower").is_none());
+    for key in [
+        "balancing-head",
+        "balancing-preference:env-tower-trigger",
+        "balancing-preference:env-tower-option-Manual only",
+    ] {
+        assert!(runtime.find(key).is_some(), "no {key}");
+        runtime.click(key);
+        settle(&mut runtime);
+    }
     assert_eq!(runtime.state.balancing().preference("env-tower"), 0);
 }
 
@@ -300,9 +308,8 @@ fn the_machine_of_a_new_thread_is_chosen_and_stepped_through_by_key() {
 fn pin_keys(runtime: &mut Runtime<App>) {
     let mut keys = KeyEvent::from(Key::Text("p".into()));
     keys.mods = Mods {
-        ctrl: true,
         shift: true,
-        ..Mods::default()
+        ..crate::keyboard::primary()
     };
     runtime.key(keys);
     settle(runtime);
@@ -339,6 +346,61 @@ fn a_machine_is_pinned_from_run_on_by_its_pin_and_by_the_keys_of_the_row() {
     settle(&mut runtime);
     pin_keys(&mut runtime);
     assert!(!pinned(&runtime, "env-tower"));
+}
+
+/// The field's two ways of sending, as a person presses them.
+fn press_to_send(runtime: &mut Runtime<App>, by_return: bool) {
+    runtime.click("message");
+    settle(runtime);
+    if by_return {
+        runtime.key(KeyEvent::from(Key::Enter));
+    } else {
+        runtime.click("send");
+    }
+    settle(runtime);
+}
+
+#[test]
+fn return_and_the_button_say_at_once_that_no_machine_has_room() {
+    for by_return in [true, false] {
+        let mut runtime = scene("spread");
+        poll(&mut runtime);
+        loads(&mut runtime, 0.99, 0.99);
+        type_words(&mut runtime, "ring the bell");
+        press_to_send(&mut runtime, by_return);
+        assert!(
+            said(&runtime)
+                .iter()
+                .any(|one| one.starts_with("Choose a machine to continue")),
+            "by Return {by_return}: {:?}",
+            said(&runtime)
+        );
+        assert_eq!(words(&runtime), "ring the bell");
+    }
+}
+
+#[test]
+fn return_and_the_button_send_a_new_thread_alike() {
+    for by_return in [true, false] {
+        let mut runtime = scene("spread");
+        poll(&mut runtime);
+        loads(&mut runtime, 0.1, 0.9);
+        refs(&mut runtime, "env-desk");
+        type_words(&mut runtime, "light the lamp");
+        let before = asked(&mut runtime, "env-tower", RESOURCES).len();
+        press_to_send(&mut runtime, by_return);
+        let after = asked(&mut runtime, "env-tower", RESOURCES).len();
+        assert_eq!(after, before + 1, "by Return {by_return}");
+        loads(&mut runtime, 0.1, 0.9);
+        no_commands(&mut runtime, "env-desk");
+        let started = asked(&mut runtime, "env-desk", "orchestration.launchThread");
+        assert_eq!(
+            started.len(),
+            1,
+            "by Return {by_return}: {:?}",
+            said(&runtime)
+        );
+    }
 }
 
 /// A move would cut the person off (`holds_the_draft_here`).

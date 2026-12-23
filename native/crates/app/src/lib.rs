@@ -279,6 +279,8 @@ pub mod surfaces;
 mod tables;
 mod tabs_scenes;
 mod tabs_view;
+pub mod task_line_scenes;
+mod task_line_view;
 pub mod terminal_scenes;
 pub mod terminal_view;
 mod text_generators_view;
@@ -669,6 +671,9 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         }
         Screen::Main(main) => main,
     };
+    if pane_view::loses_focus(app) {
+        cx.no_focus_rescue();
+    }
     // The settings, when the welcome sent the user there, lie over the app as ever.
     if let Some(welcome) = &main.first_run.welcome
         && main.settings_page().is_none()

@@ -248,6 +248,7 @@ pub struct App {
     /// Takes what is typed into a field that has just gone.
     pub nowhere: TextEdit,
     pub(crate) caret_left: Option<crate::pane_view::Left>,
+    pub(crate) split: crate::pane_view::Split,
     /// Stands for the diff of a screen that has none.
     pub(crate) no_diff: rune_kit::diff::DiffState,
     /// Read once per change, so that a picture of a scene is always the same.
@@ -322,7 +323,7 @@ pub struct App {
     /// Pull request calls held back for the router, and what it has learned.
     pub(crate) sharing: pull_sharing::State,
     /// New threads spread by load.
-    spread: spread::State,
+    pub(crate) spread: spread::State,
     pub ssh: ssh::State,
 }
 
@@ -689,6 +690,7 @@ impl App {
             dark: store.appearance().dark(),
             nowhere: TextEdit::new(""),
             caret_left: None,
+            split: crate::pane_view::Split::default(),
             no_diff: rune_kit::diff::DiffState::default(),
             now: clock(),
             clock,
@@ -1433,6 +1435,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= outside::tick(app, now, tx);
     changed |= window_frame::tick(app, now, tx);
     device_settings::tick(app, now, tx);
+    changed |= snapshot_settings::tick(app, now, tx);
     activity::tick(app, now, tx);
     if let Some(main) = app.main_mut() {
         changed |= main.tick_dictation(now, tx);
@@ -1445,6 +1448,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     }
     changed |= app.tell_keys();
     changed |= crate::pane_view::settle_caret(app, tx);
+    crate::pane_view::note_split(app, tx);
     changed |= app.share_choices();
     changed |= app.next_change().is_some_and(|due| due <= now);
     // After whatever changed: it looks for itself whether there is something to write.
@@ -1781,6 +1785,8 @@ impl Main {
             if !was {
                 main.voice_reconnected();
                 main.project_page_reconnected();
+                main.load_shown_pull();
+                main.guide_reconnected();
             }
             main.refold();
             main.follow_background();

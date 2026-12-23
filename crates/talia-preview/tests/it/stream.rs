@@ -1,6 +1,8 @@
 //! The panel's socket: who may watch and drive a tab, what a viewer gets, and
 //! what its input does on the page.
 
+use std::time::Duration;
+
 use serde_json::{Value, json};
 
 use crate::support::{Server, installed_browser, processes_under, site};
@@ -64,6 +66,57 @@ async fn without_a_browser_the_viewer_is_told_why() -> anyhow::Result<()> {
         "T3 could not install its headless browser: The download from storage.googleapis.com failed. Check this machine's network access. Try again."
     );
     assert_eq!(viewer.until_closed().await?.0, 4500);
+    server.stop().await
+}
+
+/// Every size the page has had is in its title, and `read` once it has looked
+/// for 2 s. The button lies below what a viewer's 640 by 400 would reach.
+const SIZED: &str = "<!doctype html><title>sized</title><style>body{margin:0}</style>\
+    <button style='position:fixed;left:0;top:680px;width:200px;height:40px' \
+      onclick='low = true'>low</button>\
+    <script>\
+      let low = false, reads = 0;\
+      const sizes = new Set();\
+      setInterval(() => {\
+        sizes.add(innerWidth + 'x' + innerHeight);\
+        document.title = [...sizes].join() + (low ? ' low' : '') + (++reads < 20 ? '' : ' read');\
+      }, 100);\
+    </script>";
+
+/// A picture smaller than the page is shrunk after it is taken: a clip scale
+/// would leave the page laid out at the picture's size.
+#[tokio::test]
+async fn a_small_viewer_does_not_shrink_the_page() -> anyhow::Result<()> {
+    let Some(browser) = installed_browser() else {
+        eprintln!("skipped: no headless browser in Playwright's cache");
+        return Ok(());
+    };
+    let site = crate::frames::serve(&[("/", SIZED)]).await?;
+    let server = Server::start(Some(&browser)).await?;
+    let tab = server.open_tab(&site).await?;
+    server
+        .until(|tab| title(tab).starts_with("1280x800"))
+        .await?;
+
+    // Each viewer takes 640 by 400 at most, and both get a picture as they
+    // join: with a clip scale, the two pictures at once left the page small.
+    let mut viewer = server.watch(&tab, "operator").await?;
+    viewer
+        .until_said(|said| controller(said) == Some("you"))
+        .await?;
+    let _watcher = server.watch(&tab, "reader").await?;
+    let reading = viewer.until_pictures(usize::MAX);
+    if let Ok(read) = tokio::time::timeout(Duration::from_millis(2500), reading).await {
+        read?;
+    }
+    assert_eq!(viewer.width, 640);
+    let shown = server.until(|tab| title(tab).ends_with("read")).await?;
+    assert_eq!(title(&shown), "1280x800 read");
+
+    click(&mut viewer, 100, 700).await?;
+    server
+        .until(|tab| title(tab) == "1280x800 low read")
+        .await?;
     server.stop().await
 }
 
