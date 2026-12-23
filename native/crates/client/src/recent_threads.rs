@@ -128,7 +128,6 @@ pub fn key_event(key: &str, ctrl: bool, shift: bool, command: Option<&str>) -> O
 }
 
 #[cfg(test)]
-#[expect(clippy::unwrap_used, reason = "a test")]
 mod tests {
     use serde::Deserialize;
 

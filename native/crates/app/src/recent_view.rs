@@ -27,7 +27,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool) -> Option<El> {
         };
         let lit = at == switcher.highlight;
         let current = at == 0 && !switcher.covered;
-        let line = line(app, main, &look, stop, thread, current);
+        let line = line(app, main, look, stop, thread, current);
         let spoken = format!("{}, {} of {count}", line.1, at + 1);
         if lit {
             read.clone_from(&spoken);
@@ -49,7 +49,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool) -> Option<El> {
         row()
             .gap(6.0)
             .items_center()
-            .child(palette_view::keycap(&look, key))
+            .child(palette_view::keycap(look, key))
             .child(text(words.to_owned()).font(TINY).color(look.muted))
     };
     let panel = col()
