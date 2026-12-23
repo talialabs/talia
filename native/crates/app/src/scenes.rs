@@ -784,6 +784,8 @@ const FIRST: &[(&str, Scene)] = &[
     ("subagents", |app| subagent_scenes::rows(app, false)),
     ("subagents-dark", |app| subagent_scenes::rows(app, true)),
     ("subagent-panel", |app| subagent_scenes::panel(app, false)),
+    ("subagent-card", |app| subagent_scenes::card(app, false)),
+    ("subagent-card-dark", |app| subagent_scenes::card(app, true)),
     ("subagent-panel-dark", |app| {
         subagent_scenes::panel(app, true)
     }),
@@ -1307,6 +1309,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
         stop: None,
         tasks: None,
         resume: Default::default(),
+        stamps: Default::default(),
     }
 }
 
