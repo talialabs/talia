@@ -62,6 +62,7 @@ talia-cmd-thread = { path = "../talia-cmd-thread" }
 talia-config = { path = "../talia-config" }
 talia-contracts = { path = "../talia-contracts" }
 talia-devices = { path = "../talia-devices" }
+talia-documents = { path = "../talia-documents" }
 talia-engine = { path = "../talia-engine" }
 talia-editors = { path = "../talia-editors" }
 talia-feedback = { path = "../talia-feedback" }

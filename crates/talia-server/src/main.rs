@@ -95,6 +95,11 @@ fn main() -> ExitCode {
     let mut args = std::env::args_os().skip(1);
     match args.next() {
         Some(first) if first == token::COMMAND => return token::run(args),
+        // The server runs this program on each attached document, so that no
+        // document can end the server.
+        Some(first) if first == talia_documents::child::COMMAND => {
+            return talia_documents::child::run(args);
+        }
         // An agent runs these to reach this server's tools, with the address
         // and the bearer of its session.
         Some(first) if talia_acp_bridge::is_command(&first) => {
