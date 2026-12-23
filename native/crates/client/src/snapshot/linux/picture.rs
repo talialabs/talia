@@ -1,8 +1,5 @@
 //! The bounds of a picture taken on Linux (`resizeLinuxCapture`, `readPortalPng`).
 
-use std::io::Read as _;
-use std::path::Path;
-
 use crate::snapshot::{Failure, png_size};
 
 /// A larger file is not read.
@@ -110,7 +107,10 @@ pub fn fit(png: Vec<u8>) -> Result<Vec<u8>, Failure> {
 ///
 /// # Errors
 /// A file that is not a picture that can be kept.
-pub fn read(path: &Path) -> Result<Vec<u8>, Failure> {
+#[cfg(all(unix, not(target_os = "macos")))]
+pub fn read(path: &std::path::Path) -> Result<Vec<u8>, Failure> {
+    use std::io::Read as _;
+
     let file = std::fs::File::open(path).map_err(bad)?;
     let data = file.metadata().map_err(bad)?;
     if !data.is_file() || data.len() > MAX_PNG_BYTES {
