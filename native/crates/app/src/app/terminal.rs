@@ -184,6 +184,14 @@ impl Main {
     }
 
     /// The terminals of a thread that run something.
+    /// The name of the first terminal of a thread that the server lists
+    /// (`useTerminalLabelsByThreadKey`).
+    pub(super) fn terminal_label(&self, thread: &str) -> Option<String> {
+        let mut listed = self.terminal.listed.iter();
+        let first = listed.find(|one| one.thread_id == thread)?;
+        Some(wire::label(&first.terminal_id, Some(first)))
+    }
+
     pub(super) fn running_terminals<'a>(
         &'a self,
         thread: &'a str,

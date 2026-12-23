@@ -5,6 +5,7 @@
 //! work for it as for every other thread.
 
 pub mod delete;
+pub mod drafts;
 pub mod menu;
 pub(super) mod setup;
 pub mod snooze_form;
@@ -46,6 +47,8 @@ pub struct State {
     asking: Option<delete::Asking>,
     /// The threads whose deletion is under way.
     deleting: HashSet<String>,
+    /// The drafts of the list, and what was thrown away of them.
+    listed: drafts::State,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -84,6 +87,8 @@ pub struct Draft {
     prepares: bool,
     /// The address and the branch of the pull request that was checked out for it.
     pub(super) checkout: Option<(String, String)>,
+    /// Of the new threads, the later one has the greater number.
+    begun: u64,
 }
 
 #[derive(Clone)]
@@ -285,17 +290,32 @@ impl Main {
     }
 
     /// Opens the new thread of a project: the one being written, or another.
+    /// A new thread of the project that nothing is in yet, the open one before the others: "New
+    /// thread" takes it, and one that something is written in stays in the list
+    /// (`useHandleNewThread`).
+    fn empty_draft(&self, project: &str) -> Option<String> {
+        let empty = |draft: &&Draft| {
+            draft.row.project_id == project
+                && draft.stage == Stage::Writing
+                && !self.holds_content(draft)
+        };
+        let open = self.thread_id().and_then(|id| self.threads.find(id));
+        let found = open
+            .filter(empty)
+            .or_else(|| self.threads.drafts.iter().find(empty));
+        found.map(|draft| draft.row.id.clone())
+    }
+
+    fn next_begun(&self) -> u64 {
+        let begun = self.threads.drafts.iter().map(|draft| draft.begun);
+        begun.max().unwrap_or_default() + 1
+    }
+
     pub fn new_thread_in(&mut self, project: &str) {
         let Some(project) = self.project(project) else {
             return;
         };
-        let written = { self.threads.drafts.iter() }
-            .find(|draft| {
-                let free = matches!(draft.stage, Stage::Writing | Stage::Asked(_));
-                draft.row.project_id == project.id && free
-            })
-            .map(|draft| draft.row.id.clone());
-        let id = written.unwrap_or_else(|| {
+        let id = self.empty_draft(&project.id).unwrap_or_else(|| {
             let carried = self.thread_row().map(|row| row.selection.clone());
             let id = self.new_id("thread");
             let mut draft = Draft {
@@ -312,6 +332,7 @@ impl Main {
                 unconfirmed: None,
                 prepares: false,
                 checkout: None,
+                begun: self.next_begun(),
             };
             draft.aim(
                 &project,
@@ -335,9 +356,11 @@ impl Main {
             return;
         }
         let id = draft.row.id.clone();
+        // What is written goes along (`moveDraftToProject`); an empty one gives way to the empty
+        // one that the project has.
+        let holds = self.holds_content(draft);
         self.drop_picks();
-        let taken = { self.threads.drafts.iter() }
-            .any(|draft| draft.row.project_id == project && draft.stage == Stage::Writing);
+        let taken = !holds && self.empty_draft(project).is_some();
         let Some(project) = self.project(project) else {
             return;
         };
@@ -718,6 +741,7 @@ impl Main {
                 from_origin: draft.from_origin,
                 checkout: draft.checkout.clone(),
                 carried: draft.carried.as_ref().map(catalog::selection),
+                begun: draft.begun,
             });
             let message = draft.launching.as_ref().map(|launching| Message {
                 text: launching.text.clone(),
@@ -788,6 +812,7 @@ impl Main {
             unconfirmed: None,
             prepares: false,
             checkout: new.checkout.clone(),
+            begun: new.begun,
         };
         draft.aim(
             &project,

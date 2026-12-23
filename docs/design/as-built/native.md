@@ -255,8 +255,20 @@ task).
   Missing: the pull request list of a thread (the web app opens it for a stack,
   several links and issues), the hover lists and hover card, the machine's own
   icon (always a cloud here), a configured row layout, `issues.summaries` for
-  GitLab, issue states read again, drafts (`sidebar/SidebarDraftBlock.tsx`
-  under `apps/web/src/components/`, at 6deba9acf3).
+  GitLab, issue states read again.
+- Drafts (`app/src/app/threads/drafts.rs`, `drafts_view.rs`; the upstream file is
+  `sidebar/SidebarDraftBlock.tsx`): a row for each new thread that something is
+  written in, above the threads and not while searching; the latest begun first,
+  and the open one says what it said when it was opened. A thread with words or
+  attachments not sent has a pen, a tint and "Discard draft", unless it is the
+  open one. "New thread" takes only an empty one, so a written one stays.
+  Discarding moves what was written into memory for as long as the message with
+  "Undo" stands (also `thread.undo`); the files on disk go at the next write, so
+  a quit in those seconds loses it, as a reload of the web app does. Undo
+  refuses where something new was written since. No second store: `begun` (the
+  order) is the one new field of `client/src/unsent.rs`.
+  Missing: dropping files on a draft's row, its jump-hint label, unsent keys of
+  a provider.
 - Side chats, subagents and workflow steps are in no list
   (`Section::Unlisted`), except a workflow's step while it waits for an approval
   or an answer: for the others the parent's row says it. A deletion

@@ -66,6 +66,8 @@ pub struct New {
     pub checkout: Option<(String, String)>,
     /// The model of the thread that was open when it was begun.
     pub carried: Option<Value>,
+    /// Of the new threads, the later one has the greater number.
+    pub begun: u64,
 }
 
 impl Message {
@@ -320,6 +322,7 @@ impl Shelf {
                 "fromOrigin": new.from_origin,
                 "checkout": new.checkout,
                 "carried": new.carried,
+                "begun": new.begun,
             });
             value.insert("new".into(), new);
         }
@@ -392,6 +395,7 @@ impl Shelf {
                 from_origin: new["fromOrigin"].as_bool(),
                 checkout: serde_json::from_value(new["checkout"].clone()).unwrap_or_default(),
                 carried: some(&new["carried"]),
+                begun: new["begun"].as_u64().unwrap_or_default(),
             })
         });
         let asked = value.get("asked").map(|asked| self.read_message(asked));
@@ -585,6 +589,7 @@ mod tests {
                 from_origin: Some(false),
                 checkout: Some(("https://github.com/a/b/pull/7".into(), "lamp".into())),
                 carried: None,
+                begun: 2,
             }),
             asked: Some(one.written.clone()),
             sending: vec![draft("", "on its way", Vec::new()).written],

@@ -207,6 +207,10 @@ impl Main {
     }
 
     /// Those of a thread that is gone.
+    /// The comments leave with the draft that is thrown away.
+    pub(super) fn take_line_comments(&mut self, thread: &str) -> Vec<Record> {
+        self.review.records.remove(thread).unwrap_or_default()
+    }
     pub(super) fn forget_line_comments(&mut self, thread: &str) {
         self.review.records.remove(thread);
     }

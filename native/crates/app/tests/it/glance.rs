@@ -1,13 +1,15 @@
 //! What a row of the thread list says at a glance: state, pull request, terminal, worktree, drafts.
 
+use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::Value;
 use talia_native::app::right::Surface;
-use talia_native::app::{App, Server};
+use talia_native::app::{App, Main, Server};
 use talia_native_client::Action;
 
+use crate::threads::choose;
 use crate::{scene, settle};
 
-fn asked(runtime: &rune::Runtime<App>, method: &str) -> Vec<Value> {
+fn asked(runtime: &Runtime<App>, method: &str) -> Vec<Value> {
     let main = runtime.state.main().expect("the main screen");
     let Server::Scripted(actions) = &main.server else {
         panic!("a scripted server");
@@ -20,7 +22,7 @@ fn asked(runtime: &rune::Runtime<App>, method: &str) -> Vec<Value> {
         .collect()
 }
 
-fn surface(runtime: &rune::Runtime<App>) -> Option<Surface> {
+fn surface(runtime: &Runtime<App>) -> Option<Surface> {
     runtime
         .state
         .main()
@@ -59,4 +61,182 @@ fn issues_of_the_drawn_rows_are_asked_for_once() {
         asked(&runtime, "pullRequests.summary").is_empty(),
         "it was given"
     );
+}
+
+const PAINT: &str = "Paint the lantern room before the inspection";
+const ASK: &str = "Ask the harbour master why the night bell rings twice\nand what the log says";
+
+fn main(runtime: &Runtime<App>) -> &Main {
+    runtime.state.main().expect("the main screen")
+}
+
+/// The rows of new threads at the head of the list, from the top: what each says, and its path.
+fn drafts(runtime: &Runtime<App>) -> Vec<(String, String)> {
+    let mut rows: Vec<(f32, String, String)> = runtime
+        .elements()
+        .into_iter()
+        .filter_map(|one| {
+            let name = one.accessible_name.as_deref()?;
+            let says = name.strip_suffix(", Unsent draft, Lighthouse")?;
+            Some((one.rect[1], says.to_owned(), one.path.clone()))
+        })
+        .collect();
+    rows.sort_by(|one, other| one.0.total_cmp(&other.0));
+    { rows.into_iter() }
+        .map(|(_, says, path)| (says, path))
+        .collect()
+}
+
+fn says(runtime: &Runtime<App>) -> Vec<String> {
+    drafts(runtime).into_iter().map(|(says, _)| says).collect()
+}
+
+/// The path of the element of that name.
+fn named(runtime: &Runtime<App>, name: &str) -> String {
+    let found = runtime
+        .elements()
+        .into_iter()
+        .find(|one| one.accessible_name.as_deref() == Some(name));
+    found.unwrap_or_else(|| panic!("no {name}")).path.clone()
+}
+
+fn press(runtime: &mut Runtime<App>, path: &str) {
+    runtime.click(path);
+    settle(runtime);
+}
+
+/// Presses "Discard draft" of the draft's row that says that.
+fn discard(runtime: &mut Runtime<App>, words: &str) {
+    let found = drafts(runtime).into_iter().find(|(says, _)| says == words);
+    let (_, path) = found.unwrap_or_else(|| panic!("no draft {words}"));
+    let card = path.strip_suffix("/card").unwrap_or(&path);
+    let button = runtime
+        .elements()
+        .into_iter()
+        .find(|one| one.path.starts_with(card) && one.path.ends_with("draft-discard"))
+        .map(|one| one.path.clone());
+    press(runtime, &button.expect("its button"));
+}
+
+/// Presses the row of the draft that says that.
+fn open(runtime: &mut Runtime<App>, words: &str) {
+    let found = drafts(runtime).into_iter().find(|(says, _)| says == words);
+    press(
+        runtime,
+        &found.unwrap_or_else(|| panic!("no draft {words}")).1,
+    );
+}
+
+fn enter(runtime: &mut Runtime<App>, text: &str) {
+    for letter in text.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(runtime);
+}
+
+/// ⌘Z on a Mac and Ctrl+Z elsewhere.
+fn undo_key(runtime: &mut Runtime<App>) {
+    let mac = cfg!(target_os = "macos");
+    runtime.key(KeyEvent {
+        key: Key::Command('z'),
+        mods: Mods {
+            cmd: true,
+            ctrl: !mac,
+            logo: mac,
+            ..Mods::default()
+        },
+    });
+    settle(runtime);
+}
+
+#[test]
+fn drafts_stand_at_the_head_of_the_list_and_open() {
+    let mut runtime = scene("drafts");
+    let first = ASK.lines().next().expect("a line");
+    // The latest begun first, each with its first line.
+    assert_eq!(says(&runtime), [first, PAINT]);
+    open(&mut runtime, PAINT);
+    assert_eq!(main(&runtime).draft_words(), PAINT);
+    enter(&mut runtime, "!");
+    // The row of the open one stays as it was when it was opened.
+    assert_eq!(says(&runtime), [first, PAINT]);
+    open(&mut runtime, first);
+    assert_eq!(main(&runtime).draft_words(), ASK);
+    assert_eq!(says(&runtime), [first.to_owned(), format!("{PAINT}!")]);
+    // "New thread" takes only an empty one, so both stay.
+    runtime.click("new-thread");
+    settle(&mut runtime);
+    let new = main(&runtime).thread_id().map(str::to_owned);
+    assert_eq!(main(&runtime).draft_words(), "");
+    runtime.click("new-thread");
+    settle(&mut runtime);
+    assert_eq!(main(&runtime).thread_id().map(str::to_owned), new);
+    assert_eq!(drafts(&runtime).len(), 2);
+}
+
+#[test]
+fn a_draft_thrown_away_comes_back_and_no_other_is_touched() {
+    let mut runtime = scene("drafts");
+    let first = ASK.lines().next().expect("a line");
+    open(&mut runtime, first);
+    let asking = main(&runtime).thread_id().map(str::to_owned);
+    discard(&mut runtime, PAINT);
+    assert_eq!(says(&runtime), [first]);
+    assert_eq!(main(&runtime).draft_words(), ASK);
+    assert_eq!(main(&runtime).thread_id().map(str::to_owned), asking);
+    assert!(main(&runtime).unsent_mark("t3"), "it has its own words");
+    let back = named(&runtime, "Undo");
+    press(&mut runtime, &back);
+    assert_eq!(says(&runtime), [first, PAINT]);
+    open(&mut runtime, PAINT);
+    assert_eq!(main(&runtime).draft_words(), PAINT);
+
+    // The open one too: the field is emptied, and both come back where the keyboard is.
+    discard(&mut runtime, PAINT);
+    assert_eq!(says(&runtime), [first]);
+    assert_eq!(main(&runtime).draft_words(), "");
+    undo_key(&mut runtime);
+    assert_eq!(says(&runtime), [first, PAINT]);
+    assert_eq!(main(&runtime).draft_words(), PAINT);
+}
+
+#[test]
+fn a_thread_loses_only_what_is_not_sent_and_newer_words_are_kept() {
+    let mut runtime = scene("drafts");
+    let row = |runtime: &Runtime<App>| {
+        let found = runtime.elements().into_iter().find(|one| {
+            one.path.contains("/threads/t3/card/") && one.path.ends_with("row-discard")
+        });
+        found.map(|one| one.path.clone())
+    };
+    let button = row(&runtime).expect("a thread with words says so");
+    press(&mut runtime, &button);
+    assert!(!main(&runtime).unsent_mark("t3"));
+    assert!(row(&runtime).is_none());
+    assert_eq!(drafts(&runtime).len(), 2);
+    // Words written since are not written over.
+    let main_mut = runtime.state.main_mut().expect("the main screen");
+    main_mut.open_row("t3");
+    settle(&mut runtime);
+    press(&mut runtime, "composer");
+    enter(&mut runtime, "Newer");
+    let back = named(&runtime, "Undo");
+    press(&mut runtime, &back);
+    assert_eq!(main(&runtime).draft_words(), "Newer");
+    named(&runtime, "Undo");
+}
+
+#[test]
+fn the_menu_of_a_draft_throws_it_away() {
+    let mut runtime = scene("drafts");
+    let first = ASK.lines().next().expect("a line");
+    let path = drafts(&runtime)[1].1.clone();
+    let found = runtime.elements().into_iter().find(|one| one.path == path);
+    let [x, y, w, h] = found.expect("the row").rect;
+    runtime.secondary_down(x + w / 2.0, y + h / 2.0);
+    runtime.secondary_up(x + w / 2.0, y + h / 2.0);
+    settle(&mut runtime);
+    named(&runtime, "Project settings");
+    choose(&mut runtime, "Discard");
+    assert_eq!(says(&runtime), [first]);
 }

@@ -317,6 +317,15 @@ impl Main {
     }
 
     /// Throws away what was written for a thread that is gone.
+    /// Sends a file that the server does not have, now or once it can be reached.
+    pub(super) fn upload_when_connected(&mut self, thread: String, tag: u64) {
+        if matches!(self.view.connection, Connection::Connected { .. }) {
+            self.upload_file(thread, tag);
+        } else {
+            self.unsent.uploads.push((thread, tag));
+        }
+    }
+
     pub(super) fn forget_unsent(&mut self, thread: &str) {
         if let Some(pane) = self.pane_of(thread) {
             self.in_pane(pane, |main| {
