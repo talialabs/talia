@@ -149,25 +149,38 @@ impl Decoding {
     }
 }
 
-/// The picture in RGBA, from BT.601 in its studio range, as Android's encoders write it.
+/// The picture in RGBA, from BT.601 in its studio range, as Android's encoders write it. A 4:2:0
+/// picture has even sides, and two pixels side by side share one sample of each colour.
 pub(super) fn rgba(picture: &YuvFrame) -> (u32, u32, Vec<u8>) {
     let (width, height) = (picture.width, picture.height);
     let across = width.div_ceil(2);
-    let mut out = Vec::with_capacity(width * height * 4);
-    for row in 0..height {
-        let luma = &picture.y[row * width..(row + 1) * width];
-        for (column, y) in luma.iter().enumerate() {
-            let at = row / 2 * across + column / 2;
-            let chroma = |plane: &[u8]| i32::from(plane.get(at).copied().unwrap_or(128)) - 128;
-            let (d, e) = (chroma(&picture.u), chroma(&picture.v));
-            let c = 298 * (i32::from(*y) - 16) + 128;
+    let mut out = vec![255; width * height * 4];
+    let rows = picture.y.chunks_exact(width.max(1));
+    for (row, (luma, line)) in rows.zip(out.chunks_exact_mut(width.max(1) * 4)).enumerate() {
+        let at = row / 2 * across;
+        let (u, v) = (
+            picture.u.get(at..at + across),
+            picture.v.get(at..at + across),
+        );
+        let (Some(u), Some(v)) = (u, v) else { break };
+        let (pairs, _) = line.as_chunks_mut::<8>();
+        let (lumas, _) = luma.as_chunks::<2>();
+        for (((out, y), u), v) in pairs.iter_mut().zip(lumas).zip(u).zip(v) {
+            let (d, e) = (i32::from(*u) - 128, i32::from(*v) - 128);
+            let (red, green, blue) = (409 * e, -100 * d - 208 * e, 516 * d);
             let byte = |value: i32| u8::try_from((value >> 8).clamp(0, 255)).unwrap_or(u8::MAX);
-            out.extend_from_slice(&[
-                byte(c + 409 * e),
-                byte(c - 100 * d - 208 * e),
-                byte(c + 516 * d),
+            let left = 298 * (i32::from(y[0]) - 16) + 128;
+            let right = 298 * (i32::from(y[1]) - 16) + 128;
+            *out = [
+                byte(left + red),
+                byte(left + green),
+                byte(left + blue),
                 255,
-            ]);
+                byte(right + red),
+                byte(right + green),
+                byte(right + blue),
+                255,
+            ];
         }
     }
     let side = |side: usize| u32::try_from(side).unwrap_or(0);
