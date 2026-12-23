@@ -40,6 +40,7 @@ mod details_card;
 mod device_settings;
 mod devices;
 mod devices_tools;
+mod dialog_errors;
 mod dictation;
 mod diff_comments;
 mod drag;

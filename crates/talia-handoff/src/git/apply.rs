@@ -20,6 +20,9 @@ const MISSING_BASE: &str = "This checkout lacks the commits the handoff builds o
 const NO_SNAPSHOT: &str = "The bundle does not hold the snapshot it was sent with.";
 const NO_BRANCHES: &str = "The bundle does not hold the subagent work it was sent with.";
 const STOPPED: &str = "This environment is stopping.";
+/// The lock on a worktree that is being filled, in the form that `talia-vcs`
+/// takes for this server's.
+const FILLING: &str = "t3-create-handoff";
 
 pub(crate) struct ApplyRequest<'a> {
     pub repo_root: &'a str,
@@ -146,6 +149,9 @@ impl Undo {
                     self.repo.run(&self.root, &args).await.map(|_| ())
                 }
                 Step::Worktree(path) => {
+                    // git removes no locked one. Fails where it is not locked.
+                    let unlock = ["worktree", "unlock", &path];
+                    let _ = self.repo.run(&self.root, &unlock).await;
                     let args = ["worktree", "remove", "--force", &path];
                     self.repo.run(&self.root, &args).await.map(|_| ())
                 }
@@ -476,7 +482,15 @@ async fn add_worktree(
     // The removal when undoing is forced, so it must never meet a checkout
     // that was there before.
     if Path::new(folder).symlink_metadata().is_ok() {
-        return Err(refused("A checkout already sits where this one would go."));
+        const SITS: &str = "A checkout already sits where this one would go.";
+        // Arrivals that a kill cut off can have left one that git did not
+        // finish. Upstream's sentence does not say which folder it means.
+        return Err(
+            match talia_vcs::unfinished_worktree(Path::new(folder)).await {
+                Some(why) => Refusal::refused(format!("{SITS} {why} Then hand off again.")),
+                None => refused(SITS),
+            },
+        );
     }
     // First: a failing checkout leaves the worktree behind.
     undo.steps.push(Step::Worktree(folder.to_owned()));
@@ -492,6 +506,9 @@ async fn add_worktree(
         Some(branch) => vec!["worktree", "add", "--no-checkout", folder, branch],
     };
     repo.run(&root, &args).await?;
+    // Until it is filled, so that what a kill leaves is known to be unfinished.
+    let lock = ["worktree", "lock", "--reason", FILLING, folder];
+    repo.run(&root, &lock).await?;
     let head = repo.out(Path::new(folder), &["rev-parse", "HEAD"]).await?;
     if head != sent.tip {
         return Err(refused(
@@ -607,6 +624,10 @@ pub(super) async fn apply_in(
     .await;
     match done {
         Ok((branch, as_stored, unnamed_private)) => {
+            let unlock = ["worktree", "unlock", folder_name];
+            if let Err(error) = undo.repo.run(&root, &unlock).await {
+                tracing::warn!(%error, "an arrived worktree stays locked");
+            }
             for name in &temporary {
                 let _ = undo.repo.run(&root, &["update-ref", "-d", name]).await;
             }

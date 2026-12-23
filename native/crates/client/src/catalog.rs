@@ -152,6 +152,18 @@ impl Catalog {
 
 /// `shouldShowInstanceBadge`: an account with a colour, or one of several of the same program.
 fn badge(config: &Value, provider: &Value) -> Option<String> {
+    told_apart(config, provider).then(|| {
+        crate::usage::login_name(
+            &text(provider, "instanceId"),
+            &text(provider, "driver"),
+            &text(provider, "displayName"),
+        )
+    })
+}
+
+/// Whether a provider's sign needs its badge (`shouldShowInstanceBadge`): it has a colour, or
+/// another instance has the same logo.
+pub(crate) fn told_apart(config: &Value, provider: &Value) -> bool {
     let on = |one: &Value| one["enabled"] != json!(false);
     let kin = |one: &&Value| {
         one["driver"] == provider["driver"]
@@ -161,13 +173,7 @@ fn badge(config: &Value, provider: &Value) -> Option<String> {
     };
     let coloured = provider["accentColor"].as_str();
     let coloured = coloured.and_then(crate::providers::accent).is_some();
-    (coloured || list(config, "providers").iter().filter(kin).count() > 1).then(|| {
-        crate::usage::login_name(
-            &text(provider, "instanceId"),
-            &text(provider, "driver"),
-            &text(provider, "displayName"),
-        )
-    })
+    coloured || list(config, "providers").iter().filter(kin).count() > 1
 }
 
 fn model(driver: &str, model: &Value) -> Model {
