@@ -561,6 +561,8 @@ fn folded(item: &Item, shown: &Shown, words: &str, context: &Value, author: &Aut
     let actions = (shown.open || !matches!(author, Author::Automation(_)))
         .then(|| rows::sent_actions(item, &copied, shown, origin));
     let bubble = col()
+        // Files that are folded or not come before it, and it stays the same bubble.
+        .key("bubble")
         .role("article")
         .label(name)
         // A truncated line has no width of its own: the bubble takes what it may.
