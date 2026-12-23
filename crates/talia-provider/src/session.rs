@@ -95,6 +95,11 @@ pub trait SessionRuntime: Send + Sync {
     fn viewed_idle_timeout_ms(&self) -> Option<u64> {
         None
     }
+    /// Ends when that hold no longer counts, because what the process was
+    /// started with has changed (`ViewedIdlePolicy.invalidated`).
+    async fn viewed_idle_invalidated(&self) {
+        std::future::pending().await
+    }
     /// Whether the account's login is still the one the session was opened
     /// with (`isUsageLoginCurrent`); `None` when the session cannot tell.
     /// `retry` is the login the account is known to have now, by email and

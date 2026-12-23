@@ -47,12 +47,16 @@ pub fn view(look: &Look, app: &App, path: &str, dark: bool, stacked: bool) -> El
         .filter(|main| main.shows_lines(path))
         .and_then(|main| crate::browse_view::find_bar(look, main, path));
     if let Some(body) = main.and_then(|main| file_tools_view::body(app, main, path, dark)) {
+        let comments = main
+            .filter(|main| main.shows_lines(path))
+            .and_then(|main| crate::diff_comments::of_file(app, main, path, dark));
         return col()
             .grow(1.0)
             .min_h(0.0)
             .child(head)
             .children(found)
-            .child(body);
+            .child(body)
+            .children(comments);
     }
     let body = match main.zip(opened) {
         Some((

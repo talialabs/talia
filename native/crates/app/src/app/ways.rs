@@ -13,6 +13,7 @@ use talia_native_client::send::{MOST_PICTURES, Picture};
 use talia_native_client::time::Millis;
 use talia_native_client::unsent::{Message, Unsent};
 use talia_native_client::ways::{self, Files, MOST_STASHED};
+use talia_native_client::writing;
 
 use super::notices::Notice;
 use super::*;
@@ -33,15 +34,14 @@ pub struct State {
     /// New threads started in background, until the server answers.
     background: HashSet<String>,
     menu: Option<Menu>,
-    suggestion: Option<Suggestion>,
     /// Runs whose suggestion Escape put away.
     dismissed: HashSet<String>,
     /// The time of the last wake-up, for what is put aside.
     now: Millis,
 }
 
-/// What is heard about one thread's next prompt.
-struct Suggestion {
+/// What is heard about one thread's next prompt. Each pane has its thread's.
+pub(super) struct Suggestion {
     thread: String,
     /// Of the stream.
     number: u64,
@@ -193,9 +193,9 @@ impl Main {
         };
         let text = self.drafts.remove(thread).unwrap_or_default();
         let (model, access) = self.take_changes(Some(&row));
-        let text = text.trim().to_owned();
+        let text = writing::as_sent(&text).trim().to_owned();
         let message = Outgoing {
-            context: self.review_context(thread, &text),
+            context: self.message_context(thread, &text),
             leave_plan: row.plan_mode,
             text,
             queue,
@@ -266,17 +266,17 @@ impl Main {
         true
     }
 
-    /// Listens for the open thread's suggested prompt, where the settings have it on and a run can
+    /// Listens for the suggested prompt of the pane's thread, where the settings have it on and a run can
     /// have left one. True when what is listened to changed.
     pub(crate) fn follow_suggestion(&mut self) -> bool {
         let enabled = self.server_config().settings()["promptSuggestionsEnabled"] == true;
         let thread = self.thread().filter(|one| enabled && !one.runs.is_empty());
         let wanted = thread.map(|one| one.id.clone());
-        let followed = self.ways.suggestion.as_ref().map(|one| &one.thread);
+        let followed = self.suggestion.as_ref().map(|one| &one.thread);
         if followed == wanted.as_ref() {
             return false;
         }
-        if let Some(old) = self.ways.suggestion.take() {
+        if let Some(old) = self.suggestion.take() {
             self.unfollow(old.number);
         }
         if let Some(thread) = wanted {
@@ -284,7 +284,7 @@ impl Main {
             let follow = Follow::always("orchestration.subscribePromptSuggestion", payload);
             let of = thread.clone();
             let number = self.follow(follow, move |main, news| main.heard_suggestion(&of, news));
-            self.ways.suggestion = Some(Suggestion {
+            self.suggestion = Some(Suggestion {
                 thread,
                 number,
                 value: None,
@@ -299,7 +299,7 @@ impl Main {
             let run = one.runs.last()?.id.clone();
             Some((one.id.clone(), run))
         });
-        self.ways.suggestion = thread.map(|(thread, run)| Suggestion {
+        self.suggestion = thread.map(|(thread, run)| Suggestion {
             thread,
             number: 0,
             value: Some((run, words.to_owned())),
@@ -307,7 +307,7 @@ impl Main {
     }
 
     fn heard_suggestion(&mut self, thread: &str, news: News) {
-        let followed = self.ways.suggestion.as_mut();
+        let followed = self.suggestion.as_mut();
         let Some(followed) = followed.filter(|one| one.thread == thread) else {
             return;
         };
@@ -324,7 +324,7 @@ impl Main {
     /// The next prompt the field offers: only where it would say nothing else.
     #[must_use]
     pub fn prompt_suggestion(&self) -> Option<&str> {
-        let followed = self.ways.suggestion.as_ref()?;
+        let followed = self.suggestion.as_ref()?;
         let value = followed.value.as_ref()?;
         let thread = self.thread().filter(|one| one.id == followed.thread)?;
         let free = !self.ways.dismissed.contains(&value.0)
@@ -354,11 +354,7 @@ impl Main {
         if self.prompt_suggestion().is_none() {
             return false;
         }
-        let value = self
-            .ways
-            .suggestion
-            .as_ref()
-            .and_then(|one| one.value.as_ref());
+        let value = self.suggestion.as_ref().and_then(|one| one.value.as_ref());
         if let Some((run, _)) = value {
             self.ways.dismissed.insert(run.clone());
         }
@@ -433,6 +429,12 @@ impl Main {
             }
             return true;
         }
+        // A prompt is not put aside without its key.
+        if self.has_keys(&thread) {
+            let why = "Secure or remove pending keys before stashing.";
+            self.notify(Notice::error(why));
+            return true;
+        }
         match ways::files(self.files()) {
             Files::Up => {}
             Files::Going => {
@@ -458,8 +460,10 @@ impl Main {
         }
         // The comments on a diff that the words link to go along, to whichever thread takes them.
         let comments = self.linked_line_comments(&thread, &[&text]);
+        let records = self.context_records(&text);
         let entry = Unsent {
             comments,
+            records,
             thread: self.new_id("stash"),
             written: Message {
                 text,
@@ -517,6 +521,7 @@ impl Main {
         }
         self.restore_line_comments(&thread, entry.comments);
         self.mark_line_comments();
+        self.keep_records(entry.records);
         for picture in &pictures {
             self.make_thumbnail(picture);
         }

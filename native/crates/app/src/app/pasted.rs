@@ -1,24 +1,52 @@
-//! Keys that were pasted into the message field, or typed into "Add a secret". They wait here,
+//! Keys that were pasted into a message field, or typed into "Add a secret". They wait here,
 //! beside the field and never in it: what is in the field is written to disk. Securing one saves
 //! it on the server and puts its reference into the message.
 //!
-//! The keys are of a thread, not of a pane: whichever pane shows the thread shows them.
+//! The keys are of a field: a thread's message, or that of a side chat or subagent beside its
+//! thread. They are not of a pane: whichever pane shows the field shows them.
 
 use std::collections::HashMap;
+use std::ops::Range;
 
 use rune::TextEdit;
 use talia_native_client::pasted::{self, NameProblem};
+use talia_native_client::{quotes, writing};
 
-use super::quotes::written_before;
+use super::quotes::{chip, links_to_chips, written, written_before};
+use super::writing::field_offset;
 use super::{Main, PaneId};
 use crate::app::notices::Notice;
 
 const FAILED: &str = "Could not secure all keys. Try again.";
 
+/// The field a key was pasted into.
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub struct Place {
+    thread: String,
+    /// The field of the side chat's pane, not the thread's message.
+    side: bool,
+}
+
+impl Place {
+    pub(crate) fn side(thread: &str) -> Self {
+        Self {
+            thread: thread.to_owned(),
+            side: true,
+        }
+    }
+
+    pub(crate) fn message(thread: &str) -> Self {
+        Self {
+            thread: thread.to_owned(),
+            side: false,
+        }
+    }
+}
+
 /// A key that waits. Never printed: it has no `Debug`.
 pub struct Key {
     pub(crate) id: u64,
-    thread: String,
+    of: Place,
     value: String,
     /// The line it was pasted on, which "Paste as is" puts back.
     line: String,
@@ -87,8 +115,8 @@ pub struct State {
     pub(crate) dialog: Option<Dialog>,
     /// The choice between files and a secret is open.
     pub(crate) attach_menu: Option<PaneId>,
-    /// The threads whose keys are being saved. With each, where a key added meanwhile is to go.
-    saving: HashMap<String, Option<Option<InsertAt>>>,
+    /// The fields whose keys are being saved. With each, where a key added meanwhile is to go.
+    saving: HashMap<Place, Option<Option<InsertAt>>>,
 }
 
 impl State {
@@ -96,11 +124,11 @@ impl State {
         self.keys.iter_mut().find(|key| key.id == id)
     }
 
-    fn add(&mut self, thread: &str, name: String, value: String, line: String) {
+    fn add(&mut self, of: &Place, name: String, value: String, line: String) {
         self.last += 1;
         self.keys.push(Key {
             id: self.last,
-            thread: thread.to_owned(),
+            of: of.clone(),
             rename: TextEdit::new(""),
             value,
             line,
@@ -110,8 +138,17 @@ impl State {
         });
     }
 
-    fn of<'a>(&'a self, thread: &'a str) -> impl Iterator<Item = &'a Key> {
-        self.keys.iter().filter(move |key| key.thread == thread)
+    fn of<'a>(&'a self, place: &'a Place) -> impl Iterator<Item = &'a Key> {
+        self.keys.iter().filter(move |key| key.of == *place)
+    }
+
+    /// Nothing is left open or in the clear.
+    fn hide(&mut self) {
+        self.open = None;
+        for key in &mut self.keys {
+            key.shown = false;
+            key.confirming = false;
+        }
     }
 }
 
@@ -127,88 +164,137 @@ impl Main {
         !self.settings.config().loaded() || self.can_store_keys()
     }
 
-    /// Takes the keys out of a paste. False where there is none, and the field pastes as ever.
+    /// Takes the keys out of a paste into the message. False where there is none, and the field
+    /// pastes as ever.
     pub(crate) fn paste_keys(&mut self, text: &str) -> bool {
-        if !self.holds_keys() {
-            return false;
-        }
-        let Some(thread) = self.thread_id().map(str::to_owned) else {
+        let Some(place) = self.thread_id().map(Place::message) else {
             return false;
         };
-        let Some(paste) = pasted::detect_lines(text, |_| false) else {
+        let Some(rest) = self.take_keys(&place, text) else {
             return false;
         };
-        for line in paste.lines {
-            let secret = line.secret;
-            self.pasted
-                .add(&thread, secret.name, secret.value, line.text);
-        }
         let (from, to) = self.draft.range();
-        if !paste.rest.is_empty() || from != to {
-            self.draft.insert(&paste.rest);
+        if !rest.is_empty() || from != to {
+            self.draft.insert(&rest);
             self.chips_for_links();
         }
         true
     }
 
-    /// The message of a thread, wherever it is.
-    fn words_of(&self, thread: &str) -> String {
-        match self.pane_of(thread) {
+    /// The same for the field of a side chat or a subagent.
+    pub(crate) fn paste_side_keys(&mut self, thread: &str, content: &str) -> bool {
+        let place = Place::side(thread);
+        let Some(rest) = self.take_keys(&place, &writing::plain(content)) else {
+            return false;
+        };
+        if let Some(field) = self.side_field(thread) {
+            let (from, to) = field.range();
+            if !rest.is_empty() || from != to {
+                field.insert(&rest);
+                links_to_chips(field);
+            }
+        }
+        true
+    }
+
+    /// The keys of a paste wait at `place`; what else was pasted is returned.
+    fn take_keys(&mut self, place: &Place, text: &str) -> Option<String> {
+        if !self.holds_keys() {
+            return None;
+        }
+        let paste = pasted::detect_lines(text, |_| false)?;
+        for line in paste.lines {
+            let secret = line.secret;
+            self.pasted.add(place, secret.name, secret.value, line.text);
+        }
+        Some(paste.rest)
+    }
+
+    /// What a field says, wherever it is kept.
+    fn words_of(&self, place: &Place) -> String {
+        if place.side {
+            let chat = self.side_chat(&place.thread);
+            return chat.map(|chat| written(&chat.field)).unwrap_or_default();
+        }
+        match self.pane_of(&place.thread) {
             Some(pane) => self.with_pane(pane, Self::draft_words),
-            None => self.drafts.get(thread).cloned(),
+            None => self.drafts.get(&place.thread).cloned(),
         }
         .unwrap_or_default()
     }
 
-    fn set_words_of(&mut self, thread: &str, words: String) {
-        match self.pane_of(thread) {
-            Some(pane) => {
-                self.in_pane(pane, |main| main.set_draft_words(&words));
+    /// Puts `text` for the bytes `range` of a field's words. In a field that is there this is an
+    /// edit: the caret stays with its words, and undo still works.
+    fn splice(&mut self, place: &Place, range: Range<usize>, text: &str) {
+        let edit = |field: &mut TextEdit| splice(field, range.clone(), text);
+        if place.side {
+            if let Some(field) = self.side_field(&place.thread) {
+                edit(field);
             }
-            None => {
-                self.drafts.insert(thread.to_owned(), words);
-            }
+        } else if let Some(pane) = self.pane_of(&place.thread) {
+            self.in_pane(pane, |main| edit(&mut main.draft));
+        } else {
+            let mut words = self.words_of(place);
+            words.replace_range(range, text);
+            self.drafts.insert(place.thread.clone(), words);
         }
     }
 
-    /// The names of the keys a thread's message already holds.
-    fn saved_names(&self, thread: &str) -> Vec<String> {
-        let words = self.words_of(thread);
+    /// The names of the keys a field already holds.
+    fn saved_names(&self, place: &Place) -> Vec<String> {
+        let words = self.words_of(place);
         let saved = pasted::references(&words);
         saved.into_iter().map(|one| one.name.to_owned()).collect()
     }
 
-    /// The keys that wait at a thread, each with whether an earlier one has its name.
-    fn keys_of(&self, thread: &str) -> Vec<(&Key, bool)> {
-        let mut names = self.saved_names(thread);
+    /// The keys that wait at a field, each with whether an earlier one has its name.
+    pub(crate) fn keys_at(&self, place: &Place) -> Vec<(&Key, bool)> {
+        if self.pasted.of(place).next().is_none() {
+            return Vec::new();
+        }
+        let mut names = self.saved_names(place);
         let mut keys = Vec::new();
-        for key in self.pasted.keys.iter().filter(|key| key.thread == thread) {
+        for key in self.pasted.keys.iter().filter(|key| key.of == *place) {
             keys.push((key, names.contains(&key.name)));
             names.push(key.name.clone());
         }
         keys
     }
 
-    /// Those of the open thread.
+    /// Those of the open thread's message.
     pub(crate) fn pasted_keys(&self) -> Vec<(&Key, bool)> {
         match self.thread_id() {
-            Some(thread) if !self.pasted.keys.is_empty() => self.keys_of(thread),
+            Some(thread) if !self.pasted.keys.is_empty() => self.keys_at(&Place::message(thread)),
             _ => Vec::new(),
         }
     }
 
     pub(crate) fn has_keys(&self, thread: &str) -> bool {
-        self.pasted.of(thread).next().is_some()
+        self.pasted.of(&Place::message(thread)).next().is_some()
+    }
+
+    pub(crate) fn has_side_keys(&self, thread: &str) -> bool {
+        self.pasted.of(&Place::side(thread)).next().is_some()
     }
 
     pub(crate) fn is_saving_keys(&self) -> bool {
         let thread = self.thread_id();
-        thread.is_some_and(|thread| self.pasted.saving.contains_key(thread))
+        thread.is_some_and(|thread| self.is_saving_at(&Place::message(thread)))
+    }
+
+    pub(crate) fn is_saving_at(&self, place: &Place) -> bool {
+        self.pasted.saving.contains_key(place)
     }
 
     /// Why the message cannot be sent.
     pub(crate) fn keys_block(&self) -> Option<&'static str> {
-        let keys = self.pasted_keys();
+        let thread = self.thread_id()?;
+        self.keys_block_at(&Place::message(thread))
+    }
+
+    /// Why what is in a field cannot go.
+    pub(crate) fn keys_block_at(&self, place: &Place) -> Option<&'static str> {
+        let keys = self.keys_at(place);
         if keys.is_empty() {
             None
         } else if keys.iter().any(|(_, duplicate)| *duplicate) {
@@ -227,18 +313,45 @@ impl Main {
         }
     }
 
+    /// Closes a key's card and hides what was shown.
+    pub(crate) fn hide_keys(&mut self) {
+        self.pasted.hide();
+    }
+
+    /// The thread goes from the screen: "Add a secret" closes with what was typed into it.
+    pub(super) fn leave_keys(&mut self, thread: Option<&str>) {
+        let dialog = self.pasted.dialog.as_ref();
+        if dialog.is_some_and(|dialog| Some(dialog.thread.as_str()) == thread) {
+            self.pasted.dialog = None;
+        }
+        self.hide_keys();
+    }
+
+    /// The server was paired with again: the keys that waited still do. No answer comes to a save
+    /// that was under way.
+    pub(super) fn take_over_keys(&mut self, old: State) {
+        self.pasted = old;
+        self.pasted.saving.clear();
+        self.pasted.dialog = None;
+        self.pasted.attach_menu = None;
+        self.hide_keys();
+    }
+
     pub(crate) fn key_name_field(&mut self, id: u64) -> Option<&mut TextEdit> {
         self.pasted.key(id).map(|key| &mut key.rename)
     }
 
+    fn key_of(&self, id: u64) -> Option<&Key> {
+        self.pasted.keys.iter().find(|key| key.id == id)
+    }
+
     /// The new name, if it can be the key's.
     pub(crate) fn new_key_name(&self, id: u64) -> Option<String> {
-        let thread = self.thread_id()?;
-        let key = self.pasted.of(thread).find(|key| key.id == id)?;
+        let key = self.key_of(id)?;
         let name = &key.rename.text;
-        let saved = self.saved_names(thread);
+        let saved = self.saved_names(&key.of);
         let mut taken: Vec<&str> = saved.iter().map(String::as_str).collect();
-        taken.extend(self.pasted.of(thread).map(|key| key.name.as_str()));
+        taken.extend(self.pasted.of(&key.of).map(|key| key.name.as_str()));
         (*name != key.name && pasted::name_problem(name, taken).is_none()).then(|| name.clone())
     }
 
@@ -267,63 +380,57 @@ impl Main {
 
     /// The user wants it in the message as it is.
     pub(crate) fn paste_plain_key(&mut self, id: u64) {
-        let Some(thread) = self.thread_id().map(str::to_owned) else {
+        let Some(key) = self.key_of(id) else {
             return;
         };
-        let Some(key) = self.pasted.of(&thread).find(|key| key.id == id) else {
-            return;
-        };
-        let words = insert(&self.words_of(&thread), &key.line, None);
+        let (place, line) = (key.of.clone(), key.line.clone());
+        let words = self.words_of(&place);
+        let (at, text) = placed(&words, &line, None);
         self.remove_key(id);
-        self.set_words_of(&thread, words);
+        self.splice(&place, at..at, &text);
     }
 
     /// The one with this name goes: the reference in the message, or the key that waited first.
     pub(crate) fn replace_key(&mut self, id: u64) {
-        let Some(thread) = self.thread_id().map(str::to_owned) else {
+        let Some(key) = self.key_of(id) else {
             return;
         };
-        let Some(key) = self.pasted.of(&thread).find(|key| key.id == id) else {
-            return;
-        };
-        let mut words = self.words_of(&thread);
+        let (place, name) = (key.of.clone(), key.name.clone());
+        let words = self.words_of(&place);
         let saved = pasted::references(&words);
-        if let Some(saved) = saved.into_iter().find(|one| one.name == key.name) {
-            words.replace_range(saved.range, "");
-            self.set_words_of(&thread, words);
+        if let Some(saved) = saved.into_iter().find(|one| one.name == name) {
+            self.splice(&place, saved.range, "");
             return;
         }
-        let first = self.pasted.of(&thread).find(|one| one.name == key.name);
+        let first = self.pasted.of(&place).find(|one| one.name == name);
         if let Some(first) = first.map(|one| one.id).filter(|first| *first != id) {
             self.remove_key(first);
         }
     }
 
-    /// "Secure key": the references go to the end of the message.
-    pub(crate) fn secure_shown_keys(&mut self) {
-        if let Some(thread) = self.thread_id().map(str::to_owned) {
-            self.secure_keys(thread, None);
-        }
+    /// "Secure key": the references go to the end of the field.
+    pub(crate) fn secure_keys_at(&mut self, place: &Place) {
+        self.secure_keys(place.clone(), None);
     }
 
-    fn secure_keys(&mut self, thread: String, at: Option<InsertAt>) {
-        let keys = self.keys_of(&thread);
+    fn secure_keys(&mut self, place: Place, at: Option<InsertAt>) {
+        let keys = self.keys_at(&place);
         if !self.can_store_keys() || keys.iter().any(|(_, duplicate)| *duplicate) {
             return;
         }
         let ids: Vec<u64> = keys.iter().map(|(key, _)| key.id).collect();
-        if let Some(queued) = self.pasted.saving.get_mut(&thread) {
+        if let Some(queued) = self.pasted.saving.get_mut(&place) {
             *queued = Some(at);
         } else if !ids.is_empty() {
-            self.pasted.saving.insert(thread.clone(), None);
-            self.save_keys(thread, ids, Vec::new(), at);
+            self.pasted.saving.insert(place.clone(), None);
+            self.save_keys(place, ids, Vec::new(), at);
         }
     }
 
     /// Saves one after another; `saved` has the files of those that are.
     fn save_keys(
         &mut self,
-        thread: String,
+        place: Place,
         mut left: Vec<u64>,
         mut saved: Vec<(u64, String)>,
         at: Option<InsertAt>,
@@ -333,47 +440,48 @@ impl Main {
             let Some(key) = self.pasted.key(id) else {
                 continue;
             };
-            let call = pasted::store(&thread, &key.value);
+            let call = pasted::store(&place.thread, &key.value);
             self.call(call, move |main, answer| {
                 // What the server says of a refusal is not shown: it can hold the key.
                 match answer.ok().as_ref().and_then(pasted::stored) {
                     Some(file) => {
                         saved.push((id, file));
-                        main.save_keys(thread, left, saved, at);
+                        main.save_keys(place, left, saved, at);
                     }
                     None => {
                         main.notify(Notice::error(FAILED));
-                        main.place_keys(thread, saved, at);
+                        main.place_keys(place, saved, at);
                     }
                 }
             });
             return;
         }
-        self.place_keys(thread, saved, at);
+        self.place_keys(place, saved, at);
     }
 
-    /// Writes the references of the saved keys into the message.
-    fn place_keys(&mut self, thread: String, saved: Vec<(u64, String)>, at: Option<InsertAt>) {
-        let queued = self.pasted.saving.remove(&thread).flatten();
-        let names = self.saved_names(&thread);
+    /// Writes the references of the saved keys into the field.
+    fn place_keys(&mut self, place: Place, saved: Vec<(u64, String)>, at: Option<InsertAt>) {
+        let queued = self.pasted.saving.remove(&place).flatten();
+        let names = self.saved_names(&place);
         let mut text = String::new();
-        let mut placed = Vec::new();
+        let mut placed_ids = Vec::new();
         for (id, file) in saved {
-            // Not one that was thrown away with its thread, or whose name is in the message now.
-            let key = self.pasted.of(&thread).find(|key| key.id == id);
+            // Not one that was thrown away with its thread, or whose name is in the field now.
+            let key = self.pasted.of(&place).find(|key| key.id == id);
             if let Some(key) = key.filter(|key| !names.contains(&key.name)) {
                 text.push_str(&pasted::reference(&key.name, &file));
                 text.push(' ');
-                placed.push(id);
+                placed_ids.push(id);
             }
         }
-        if !placed.is_empty() {
-            let words = insert(&self.words_of(&thread), &text, at.as_ref());
-            self.pasted.keys.retain(|key| !placed.contains(&key.id));
-            self.set_words_of(&thread, words);
+        if !placed_ids.is_empty() {
+            let words = self.words_of(&place);
+            let (to, text) = placed(&words, &text, at.as_ref());
+            self.pasted.keys.retain(|key| !placed_ids.contains(&key.id));
+            self.splice(&place, to..to, &text);
         }
         if let Some(at) = queued {
-            self.secure_keys(thread, at);
+            self.secure_keys(place, at);
         }
     }
 
@@ -388,8 +496,9 @@ impl Main {
             at: written_before(&self.draft, from).len(),
             words: self.draft_words(),
         };
-        let mut taken = self.saved_names(&thread);
-        taken.extend(self.pasted.of(&thread).map(|key| key.name.clone()));
+        let place = Place::message(&thread);
+        let mut taken = self.saved_names(&place);
+        taken.extend(self.pasted.of(&place).map(|key| key.name.clone()));
         self.pasted.dialog = Some(Dialog {
             thread,
             value: TextEdit::new(""),
@@ -437,23 +546,55 @@ impl Main {
         let typed = dialog.value.text.trim();
         let value = pasted::detect(typed).map_or_else(|| typed.to_owned(), |secret| secret.value);
         let name = dialog.name.text.clone();
-        self.pasted.add(&dialog.thread, name, value.clone(), value);
-        self.secure_keys(dialog.thread, Some(dialog.at));
+        let place = Place::message(&dialog.thread);
+        self.pasted.add(&place, name, value.clone(), value);
+        self.secure_keys(place, Some(dialog.at));
     }
 
     /// The thread is thrown away.
     pub(crate) fn forget_keys(&mut self, thread: &str) {
-        self.pasted.keys.retain(|key| key.thread != thread);
+        self.pasted.keys.retain(|key| key.of.thread != thread);
+        self.leave_keys(Some(thread));
     }
 }
 
-/// `text` put into a message: at the place it was asked for while the message is as it was, else
-/// at the end. A space parts it from a word before it.
-fn insert(words: &str, text: &str, at: Option<&InsertAt>) -> String {
+/// Where `text` goes into a field's words, and with what before it: at the place it was asked for
+/// while the words are as they were, else at the end. A space parts it from a word before it.
+fn placed(words: &str, text: &str, at: Option<&InsertAt>) -> (usize, String) {
     let at = at.filter(|at| at.words == words);
     let at = at.map_or(words.len(), |at| at.at);
-    let (before, after) = words.split_at(at);
+    let before = &words[..at];
     let joined = before.chars().next_back().is_none_or(char::is_whitespace);
     let space = if joined { "" } else { " " };
-    format!("{before}{space}{text}{after}")
+    (at, format!("{space}{text}"))
+}
+
+/// [`Main::splice`] in a field, where each saved key's reference is a chip.
+fn splice(field: &mut TextEdit, range: Range<usize>, text: &str) {
+    let (start, end) = field.range();
+    let (from, to) = (
+        field_offset(field, range.start),
+        field_offset(field, range.end),
+    );
+    let length = field.text.len();
+    field.set_selection(from, to);
+    let mut at = 0;
+    for (reference, label) in quotes::chips(text) {
+        if at < reference.start {
+            field.insert(&text[at..reference.start]);
+        }
+        field.insert_pill(&text[reference.clone()], &chip(&label));
+        at = reference.end;
+    }
+    // With nothing to put there this takes the selection away.
+    if at < text.len() || text.is_empty() {
+        field.insert(&text[at..]);
+    }
+    let new_end = (field.text.len() + to).saturating_sub(length);
+    let moved = |old: usize| match old {
+        old if old < from => old,
+        old if old >= to => (old + new_end).saturating_sub(to),
+        _ => new_end,
+    };
+    field.set_selection(moved(start), moved(end));
 }

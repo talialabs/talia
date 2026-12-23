@@ -8,6 +8,7 @@ use talia_native::{SIZE, host_with};
 use talia_native_client::{Action, Event, Refusal, Store};
 use talia_native_testing::{Home, Server};
 
+use crate::forks::side_faults::{ASIDE, asked, hear, side_scene, waits};
 use crate::server::{now, until};
 use crate::window::{actions, main_of, toasted};
 use crate::{FRAME, enter, scene, settle};
@@ -15,7 +16,7 @@ use crate::{FRAME, enter, scene, settle};
 const STORE: &str = "secrets.storePasted";
 
 /// Put together here, so that nothing in the sources looks like a key.
-fn invented() -> String {
+pub(crate) fn invented() -> String {
     format!("ghp_{}", "aQZ7".repeat(9))
 }
 
@@ -50,7 +51,7 @@ fn command(runtime: &mut Runtime<App>, letter: char) {
 }
 
 /// A paste of these words into the field that has the keyboard.
-fn paste(runtime: &mut Runtime<App>, words: &str) {
+pub(crate) fn paste(runtime: &mut Runtime<App>, words: &str) {
     let board = rune::clipboard::memory();
     board.set_text(words);
     runtime.use_clipboard(&board);
@@ -331,6 +332,152 @@ fn slash_secret_opens_the_window_and_leaves_no_word_behind() {
     runtime.key(KeyEvent::from(Key::Enter));
     settle(&mut runtime);
     assert!(runtime.find("add-secret").is_some());
+    assert_eq!(written(&runtime), "");
+}
+
+fn enter_key(runtime: &mut Runtime<App>) {
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(runtime);
+}
+
+/// What was sent to be said, to the thread or an answer to a question.
+fn gone(runtime: &Runtime<App>) -> Vec<String> {
+    let gone = actions(runtime).iter().filter_map(|action| match action {
+        Action::Send { message, .. } => Some(message.text.clone()),
+        Action::Answer { answers, .. } => Some(format!("{answers:?}")),
+        _ => None,
+    });
+    gone.collect()
+}
+
+/// A side chat beside its thread, on a server that saves keys, with the keyboard in its field.
+fn beside() -> (Runtime<App>, String) {
+    let mut runtime = side_scene("tools");
+    main_mut(&mut runtime).set_config(&json!({"pastedSecretFiles": true}));
+    settle(&mut runtime);
+    let field = format!("side-field-{ASIDE}");
+    click(&mut runtime, &field);
+    (runtime, field)
+}
+
+fn side_words(runtime: &Runtime<App>) -> String {
+    let chat = main_of(runtime).side_chat(ASIDE).expect("a side chat");
+    chat.field.text.to_string()
+}
+
+#[test]
+fn a_key_pasted_in_a_side_chat_is_never_sent_with_it() {
+    let (mut runtime, field) = beside();
+    type_in(&mut runtime, "Use ");
+    paste(&mut runtime, &invented());
+    assert_eq!(side_words(&runtime), "Use ");
+    assert_eq!(written(&runtime), "");
+    assert!(!all_said(&runtime).contains("aQZ7aQZ7"));
+    enter_key(&mut runtime);
+    click(&mut runtime, "side-send");
+    assert_eq!(gone(&runtime), Vec::<String>::new());
+
+    click(&mut runtime, "secure");
+    assert_eq!(stores(&runtime)[0].1["threadId"], ASIDE);
+    saved(&mut runtime, 1);
+    assert_eq!(written(&runtime), "");
+    click(&mut runtime, &field);
+    enter_key(&mut runtime);
+    let gone = gone(&runtime);
+    assert_eq!(gone.len(), 1);
+    assert!(gone[0].contains(&file(1)), "{}", gone[0]);
+    assert!(!gone[0].contains("aQZ7"), "{}", gone[0]);
+}
+
+#[test]
+fn an_answer_in_a_side_chat_waits_for_its_key() {
+    let (mut runtime, field) = beside();
+    hear(
+        &mut runtime,
+        &[asked(&[("colour", ["Red", "Blue"])])],
+        &waits(),
+    );
+    click(&mut runtime, &field);
+    type_in(&mut runtime, "this one ");
+    paste(&mut runtime, &invented());
+    enter_key(&mut runtime);
+    click(&mut runtime, "side-answer");
+    main_mut(&mut runtime).side_advance(ASIDE);
+    settle(&mut runtime);
+    assert_eq!(gone(&runtime), Vec::<String>::new());
+}
+
+#[test]
+fn an_answer_does_not_go_without_its_key() {
+    let mut runtime = saving("question");
+    click(&mut runtime, "message");
+    type_in(&mut runtime, "use this ");
+    paste(&mut runtime, &invented());
+    click(&mut runtime, "answer");
+    main_mut(&mut runtime).advance();
+    settle(&mut runtime);
+    assert_eq!(gone(&runtime), Vec::<String>::new());
+    assert_eq!(written(&runtime), "use this ");
+}
+
+#[test]
+fn what_was_typed_into_add_a_secret_goes_with_its_thread() {
+    let mut runtime = saving("tools");
+    let pane = main_of(&runtime).pane();
+    click(&mut runtime, &format!("attach-{pane:?}-trigger"));
+    click(&mut runtime, "attach-secret");
+    type_in(&mut runtime, &invented());
+    main_mut(&mut runtime).open_thread("t2");
+    settle(&mut runtime);
+    main_mut(&mut runtime).open_thread("t1");
+    settle(&mut runtime);
+    assert!(runtime.find("add-secret").is_none());
+}
+
+#[test]
+fn a_shown_key_is_hidden_once_its_thread_was_left() {
+    let mut runtime = saving("tools");
+    click(&mut runtime, "message");
+    paste(&mut runtime, &invented());
+    click(&mut runtime, "key-1");
+    click(&mut runtime, "show");
+    assert!(all_said(&runtime).contains("aQZ7aQZ7"));
+    main_mut(&mut runtime).open_thread("t2");
+    settle(&mut runtime);
+    main_mut(&mut runtime).open_thread("t1");
+    settle(&mut runtime);
+    assert!(!all_said(&runtime).contains("aQZ7aQZ7"));
+    assert!(runtime.find("card-1").is_none());
+}
+
+#[test]
+fn a_prompt_is_not_put_aside_without_its_key() {
+    let mut runtime = saving("tools");
+    click(&mut runtime, "message");
+    type_in(&mut runtime, "Deploy with this");
+    paste(&mut runtime, &invented());
+    command(&mut runtime, 's');
+    let (title, _) = toasted(&runtime).expect("a notice");
+    assert_eq!(title, "Secure or remove pending keys before stashing.");
+    assert_eq!(written(&runtime), "Deploy with this");
+}
+
+/// The reference goes in as an edit: the caret stays with its words, and undo still works.
+#[test]
+fn a_saved_key_moves_neither_the_caret_nor_what_can_be_undone() {
+    let mut runtime = saving("tools");
+    click(&mut runtime, "message");
+    type_in(&mut runtime, "abcd");
+    paste(&mut runtime, &invented());
+    click(&mut runtime, "secure");
+    main_mut(&mut runtime).draft.set_caret(2);
+    saved(&mut runtime, 1);
+    assert_eq!(main_of(&runtime).draft.range(), (2, 2));
+    assert!(message(&runtime).starts_with("abcd GITHUB_TOKEN (saved in `"));
+    click(&mut runtime, "message");
+    for _ in 0..8 {
+        command(&mut runtime, 'z');
+    }
     assert_eq!(written(&runtime), "");
 }
 

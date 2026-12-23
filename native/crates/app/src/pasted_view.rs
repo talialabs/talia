@@ -5,7 +5,8 @@ use rune::{Color, El, Key, KeyEvent, TextEdit, Tx, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Menu, MenuItem, TextInput};
 use talia_native_client::pasted::{AS_IS, NameProblem, PRIVACY};
 
-use crate::app::{App, Main, PaneId, pasted};
+use crate::app::pasted::{self, Place};
+use crate::app::{App, Main, PaneId};
 use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::{composer, icons};
 
@@ -15,13 +16,13 @@ fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
     }
 }
 
-/// The keys that wait at the open thread.
-pub fn view(look: &Look, main: &Main) -> Option<El> {
-    let keys = main.pasted_keys();
+/// The keys that wait at a field.
+pub fn view(look: &Look, main: &Main, place: &Place) -> Option<El> {
+    let keys = main.keys_at(place);
     if keys.is_empty() {
         return None;
     }
-    let busy = main.is_saving_keys();
+    let busy = main.is_saving_at(place);
     let chips = keys.iter().map(|(key, duplicate)| {
         let id = key.id;
         let open = main.pasted.open == Some(id);
@@ -68,8 +69,9 @@ pub fn view(look: &Look, main: &Main) -> Option<El> {
         1 => "Secure key".to_owned(),
         count => format!("Secure all ({count})"),
     };
+    let secured = place.clone();
     let secure = small(words, ButtonVariant::Neutral)
-        .on_press(|app: &mut App| act(app, Main::secure_shown_keys))
+        .on_press(move |app: &mut App| act(app, |main| main.secure_keys_at(&secured)))
         .build(&look.kit)
         .key("secure")
         .disabled(duplicates || busy || !main.can_store_keys());
@@ -216,11 +218,16 @@ fn card(look: &Look, main: &Main, key: &pasted::Key, duplicate: bool, busy: bool
         )
         .children(replace)
         .child(
-            text(PRIVACY)
-                .key("privacy")
-                .font(TINY)
-                .color(look.muted)
-                .wrap(),
+            // A key held before the server had said that it saves none.
+            text(if main.can_store_keys() {
+                PRIVACY
+            } else {
+                "This server cannot save pasted keys. Remove it, or paste it as is."
+            })
+            .key("privacy")
+            .font(TINY)
+            .color(look.muted)
+            .wrap(),
         )
         .child(
             row()

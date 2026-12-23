@@ -128,6 +128,8 @@ fn the_notice_leads_to_a_sign_in_that_takes_the_code() {
     // Masked while it was typed: the window never said it, nor the link.
     let said = all_said(&runtime);
     assert!(!said.contains(CODE) && !said.contains("authorize?invented"));
+    // Nor does printing what was sent.
+    assert!(!format!("{:?}", actions(&runtime)).contains(CODE));
 
     let mut verifying = state("verifying");
     verifying["flowId"] = "flow-1".into();
@@ -377,6 +379,7 @@ fn a_code_to_type_elsewhere_and_fields_to_fill_in() {
         payload["response"],
         json!({"type": "credentials", "values": {"apiKey": "sk-invented"}})
     );
+    assert!(!format!("{:?}", actions(&runtime)).contains("sk-invented"));
 }
 
 fn type_in(runtime: &mut Runtime<App>, key: &str, words: &str) {

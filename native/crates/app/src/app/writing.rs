@@ -47,6 +47,18 @@ pub struct Language {
     pub marked: bool,
 }
 
+/// Where byte `at` of a field's written words stands in the field, which has a chip for each link.
+pub(super) fn field_offset(field: &TextEdit, at: usize) -> usize {
+    let mut shorter = 0;
+    for (range, link) in field.pills() {
+        if range.start + shorter + link.len() > at {
+            break;
+        }
+        shorter += link.len() - range.len();
+    }
+    at - shorter
+}
+
 impl Main {
     /// Where byte `at` of the field stands in the written words.
     fn words_offset(&self, at: usize) -> usize {
@@ -55,14 +67,7 @@ impl Main {
 
     /// Where byte `at` of the written words stands in the field, which has a chip for each link.
     fn field_offset(&self, at: usize) -> usize {
-        let mut shorter = 0;
-        for (range, link) in self.draft.pills() {
-            if range.start + shorter + link.len() > at {
-                break;
-            }
-            shorter += link.len() - range.len();
-        }
-        at - shorter
+        field_offset(&self.draft, at)
     }
 
     /// Makes a change of the written words in the field, so that undo takes it back.

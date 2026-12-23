@@ -10,6 +10,7 @@ import { createServer } from "node:http";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { textRoute } from "./texts.mjs";
 
 const VERSION = "2.3.4";
 const args = process.argv.slice(2);
@@ -267,8 +268,8 @@ function sessionRoute(method, path, body) {
     return { data: Object.fromEntries([...held.keys()].map((id) => [id, { type: "running" }])) };
   }
   if (method === "POST" && path === "/api/rpc/opencode.goal/get") return { location: {}, output: null };
-  const mcp = /^\/api\/experimental\/mcp\/[^/]+$/.exec(path);
-  if (mcp) return null;
+  // A body without its `config` is refused, as OpenCode refuses it.
+  if (/^\/api\/experimental\/mcp\/[^/]+$/.test(path)) return method === "PUT" && !body.config ? undefined : null;
   const instructions = /^\/api\/experimental\/session\/[^/]+\/instructions\/entries\/[^/]+$/.exec(path);
   if (instructions && method === "PUT") return null;
   const [, sessionID, rest = ""] = /^\/api\/session\/([^/]+)(\/.*)?$/.exec(path) ?? [];
@@ -356,6 +357,10 @@ const server = createServer((request, response) => {
     const expected = `Basic ${Buffer.from(`opencode:${password}`).toString("base64")}`;
     if (password !== "" && request.headers.authorization !== expected) {
       response.writeHead(401).end();
+      return;
+    }
+    if (textRoute(request.method, url.pathname, Buffer.concat(chunks).toString("utf8"), response, listeners)) {
+      log({ method: request.method, path: url.pathname, body: chunks.length ? JSON.parse(Buffer.concat(chunks)) : undefined });
       return;
     }
     const directory = url.searchParams.get("location[directory]") ?? process.cwd();
