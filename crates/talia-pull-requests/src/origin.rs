@@ -10,9 +10,7 @@ use std::future::Future;
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use hyper::header::{
-    ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderValue, RETRY_AFTER,
-};
+use hyper::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderValue, RETRY_AFTER};
 use regex::Regex;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -102,7 +100,8 @@ impl OriginError {
 
     /// Whether a change it is the answer to may have been made.
     fn unclear(&self) -> bool {
-        self.status.is_none_or(|status| status >= 500 || status == 408)
+        self.status
+            .is_none_or(|status| status >= 500 || status == 408)
     }
 }
 
@@ -140,6 +139,16 @@ pub(crate) fn repository_path(name: &str) -> Result<String, OriginError> {
     ))
 }
 
+/// The normalized address of a repository. That of its page on cursor.com is
+/// given as that on the git host, which is what remotes name.
+pub(crate) fn on_git_host(key: String) -> String {
+    let page = key.strip_prefix("www.").unwrap_or(&key);
+    match page.strip_prefix("cursor.com/codebase/") {
+        Some(name) => format!("{HOST}/{name}"),
+        None => key,
+    }
+}
+
 pub(crate) const MISNAMED: &str =
     "Specify an Origin repository as owner/name or a Cursor Origin URL.";
 
@@ -155,7 +164,9 @@ pub(crate) fn segments(path: &str) -> Option<String> {
     let fit = |part: &str| {
         !matches!(part, "" | "." | "..")
             && !part.contains(|c: char| {
-                c.is_whitespace() || c.is_control() || matches!(c, '/' | ':' | '@' | '?' | '#' | '\\' | '%')
+                c.is_whitespace()
+                    || c.is_control()
+                    || matches!(c, '/' | ':' | '@' | '?' | '#' | '\\' | '%')
             })
     };
     // The program would read a leading dash as an option.
@@ -228,7 +239,9 @@ fn message_of(body: &str) -> Option<String> {
 }
 
 fn found(pattern: &LazyLock<Option<Regex>>, text: &str) -> bool {
-    pattern.as_ref().is_some_and(|pattern| pattern.is_match(text))
+    pattern
+        .as_ref()
+        .is_some_and(|pattern| pattern.is_match(text))
 }
 
 /// `classifyOriginFailure`: a command that ended with a failure.
@@ -323,7 +336,10 @@ impl Origin {
     /// Takes the token out of a text that somebody else wrote.
     async fn without_token(&self, error: &mut OriginError) {
         let held = self.token.lock().await;
-        let Some(Held { token: Ok(token), .. }) = held.as_ref() else {
+        let Some(Held {
+            token: Ok(token), ..
+        }) = held.as_ref()
+        else {
             return;
         };
         hide(token, error);
@@ -559,11 +575,17 @@ fn hide(token: &HeaderValue, error: &mut OriginError) {
 /// `classifyOriginResponse`: an answer that is no success.
 fn answered(answer: &Answer, now: i64) -> OriginError {
     let status = answer.status;
-    let header = |name: &str| answer.headers.get(name).and_then(|value| value.to_str().ok());
+    let header = |name: &str| {
+        answer
+            .headers
+            .get(name)
+            .and_then(|value| value.to_str().ok())
+    };
     let mut error = match status {
         401 => OriginError::unauthenticated(),
         429 => {
-            let reset = header("x-ratelimit-reset").and_then(|reset| reset.trim().parse::<f64>().ok());
+            let reset =
+                header("x-ratelimit-reset").and_then(|reset| reset.trim().parse::<f64>().ok());
             let reset = reset.map(|reset| (reset * 1000.0) as i64);
             OriginError {
                 retry_at: retry_at_from_header(header(RETRY_AFTER.as_str()), now)
@@ -624,8 +646,23 @@ mod tests {
         );
         assert_eq!(segments("acme/web.git/").as_deref(), Some("acme/web"));
         for name in [
-            "", "acme", "acme/", "/web", "acme/..", "../web", "./web", "acme/web/x", "acme/%2e%2e",
-            "acme/ ", "acme/we b", "acme/web?x", "acme/web#x", "a@b/web", "acme\\x/web", "acme/a\nb", "-x/web",
+            "",
+            "acme",
+            "acme/",
+            "/web",
+            "acme/..",
+            "../web",
+            "./web",
+            "acme/web/x",
+            "acme/%2e%2e",
+            "acme/ ",
+            "acme/we b",
+            "acme/web?x",
+            "acme/web#x",
+            "a@b/web",
+            "acme\\x/web",
+            "acme/a\nb",
+            "-x/web",
         ] {
             assert!(repository_path(name).is_err(), "{name:?}");
         }

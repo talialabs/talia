@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::sync::{Arc, Mutex};
 
-use futures_util::future::{join, join3, join4, join_all};
+use futures_util::future::{join, join_all, join3, join4};
 use indexmap::IndexMap;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -534,7 +534,9 @@ impl Listing {
         };
         let key = ref_key("origin pull", repository, number);
         let about = About::of(repository, number);
-        let raw = self.origin_shared(key, SHARED_MS, Some(about), read).await?;
+        let raw = self
+            .origin_shared(key, SHARED_MS, Some(about), read)
+            .await?;
         pull_of(&raw)
     }
 
@@ -727,9 +729,7 @@ impl Listing {
     ) -> Result<Value, Value> {
         let read = async {
             let pull = self.origin_pull(pages, repository, number).await?;
-            let (checks, _) = self
-                .origin_runs(pages, repository, pull.head_sha())
-                .await?;
+            let (checks, _) = self.origin_runs(pages, repository, pull.head_sha()).await?;
             Ok(json!({ "state": pull.state(), "checks": checks }))
         };
         let read = pages.origin.guarded(false, read).await;

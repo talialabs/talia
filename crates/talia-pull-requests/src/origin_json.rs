@@ -347,34 +347,14 @@ paged!(Files, files, File);
 paged!(CheckRuns, check_runs, CheckRun);
 
 #[derive(Debug, Deserialize)]
-struct Owner {
-    slug: String,
-}
-
-#[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Repo {
-    name: String,
-    full_name: Option<String>,
-    owner: Option<Owner>,
     pub default_branch: Option<String>,
-    clone_url: Option<String>,
     allow_merge_commit: Option<bool>,
     allow_squash_merge: Option<bool>,
 }
 
 impl Repo {
-    /// The address it is cloned by. Origin has none for SSH, and `origin auth
-    /// login` sets git up for HTTPS, which stands for both.
-    pub(crate) fn clone_url(self, asked: &str) -> String {
-        let named = self.full_name.unwrap_or_else(|| match self.owner {
-            Some(owner) => format!("{}/{}", owner.slug, self.name),
-            None => asked.to_owned(),
-        });
-        self.clone_url
-            .unwrap_or_else(|| format!("https://{}/{named}.git", crate::origin::HOST))
-    }
-
     /// Which merges it takes; one that could not be read is taken to take
     /// them, and Origin refuses what it does not.
     pub(crate) fn merges(settings: Option<&Self>) -> Value {
@@ -559,7 +539,10 @@ impl Commit {
             "committedDate": date.as_deref().unwrap_or(UNKNOWN_TIME),
         });
         if let Some(stats) = &self.stats {
-            for (key, number) in [("additions", stats.additions), ("deletions", stats.deletions)] {
+            for (key, number) in [
+                ("additions", stats.additions),
+                ("deletions", stats.deletions),
+            ] {
                 if let Some(number) = number {
                     listed[key] = json!(number.0);
                 }

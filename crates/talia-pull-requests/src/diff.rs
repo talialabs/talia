@@ -107,6 +107,8 @@ impl Listing {
             repository
         } else if let Some((_, repository)) = self.on_azure(input).await {
             repository
+        } else if let Some((_, repository)) = self.on_origin(input).await {
+            repository
         } else {
             self.addressed(input).await?
         };
@@ -141,6 +143,8 @@ impl Listing {
             self.bitbucket_diff(api, &repository, input).await?
         } else if let Some((pages, repository)) = self.on_azure(input).await {
             self.azure_diff(pages, &repository, input).await?
+        } else if let Some((pages, repository)) = self.on_origin(input).await {
+            self.origin_diff(pages, &repository, input).await?
         } else {
             let found = self.patch(&named.repository, input).await;
             found.map_err(|failed| match failed {

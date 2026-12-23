@@ -27,6 +27,8 @@ use crate::github::{Context, GitHub, GitHubError, GraphQlRequest, HostSettings, 
 use crate::gitlab::Glab;
 use crate::gitlab_page::Listed;
 use crate::kept::Kept;
+use crate::origin::OriginHost;
+use crate::origin_page::{OriginListed, OriginPages};
 use crate::routing::Identity;
 use crate::sign_in::SignIn;
 use crate::summary::{ReadFailure, Reason};
@@ -552,6 +554,7 @@ impl Listing {
             gt: None,
             bitbucket: None,
             azure: None,
+            origin: None,
             sign_in: None,
             identities: Mutex::default(),
             flights: Mutex::default(),
@@ -1155,11 +1158,17 @@ impl Listing {
         next.extend(forge.next);
         next.extend(bucket.next);
         next.extend(azure.next);
+        next.extend(origin.next);
         let mut entries = lab.entries;
         entries.extend(forge.entries);
         entries.extend(bucket.entries);
         entries.extend(azure.entries);
-        let mut truncated = lab.truncated || forge.truncated || bucket.truncated || azure.truncated;
+        entries.extend(origin.entries);
+        let mut truncated = lab.truncated
+            || forge.truncated
+            || bucket.truncated
+            || azure.truncated
+            || origin.truncated;
         for batch in batches {
             if let Some(cursor) = batch.next_cursor {
                 next.insert(batch.key, json!(cursor));
