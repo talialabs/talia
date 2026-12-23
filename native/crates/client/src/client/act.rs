@@ -37,6 +37,8 @@ impl Worker {
                 Err(Ended::Closed)
             }
             Action::Keep(done) => {
+                // Also what was asked of the server just before: the app may be closing.
+                link.out.mark(done.clone());
                 self.keep_now(done);
                 Ok(())
             }
@@ -104,6 +106,14 @@ impl Worker {
                 self.publish_run();
                 let origin = Origin::Terminal { terminal };
                 self.call(link, "terminal.open", payload, origin).await
+            }
+            Action::HoldFamily {
+                thread,
+                list,
+                answer,
+            } => {
+                self.hold_family(&thread, list, &answer);
+                Ok(())
             }
             Action::CloseRun => {
                 let Some(run) = self.run.take() else {

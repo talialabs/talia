@@ -234,16 +234,9 @@ impl Main {
         let Some(open) = &self.places.mentions.open else {
             return;
         };
-        let Some((cwd, instance)) = self
-            .thread_row()
-            .zip(self.selection())
-            .map(|(row, model)| (row.cwd.clone(), model.instance_id.clone()))
-        else {
+        let Some((cwd, instance)) = self.scanned_for() else {
             return;
         };
-        if cwd.is_empty() {
-            return;
-        }
         if open.kind == Kind::Path {
             let query = open.query.trim().to_owned();
             let mentions = &mut self.places.mentions;
@@ -259,7 +252,26 @@ impl Main {
             });
             return;
         }
-        let key = (instance.clone(), cwd.clone());
+        self.scan_folder((instance, cwd), now);
+    }
+
+    /// The open thread's folder and the provider its next turn goes to.
+    fn scanned_for(&self) -> Option<(String, String)> {
+        let row = self.thread_row()?;
+        let model = self.selection()?;
+        let cwd = Some(row.cwd.clone()).filter(|cwd| !cwd.is_empty())?;
+        Some((cwd, model.instance_id.clone()))
+    }
+
+    /// A sent message names what may be a skill of the thread's folder, so the folder's list is
+    /// asked for, as the web app asks when it opens a thread.
+    pub(crate) fn want_skills(&mut self, now: Millis) {
+        if let Some((cwd, instance)) = self.scanned_for() {
+            self.scan_folder((instance, cwd), now);
+        }
+    }
+
+    fn scan_folder(&mut self, key: (String, String), now: Millis) {
         let scans = &mut self.places.mentions.scans;
         let old = scans.get(&key);
         if old.is_some_and(|one| one.under_way || now - one.asked < SCAN_LASTS) {
@@ -274,7 +286,7 @@ impl Main {
                 provided,
             },
         );
-        let (method, payload) = places::scan(&instance, &cwd);
+        let (method, payload) = places::scan(&key.0, &key.1);
         self.call(Call::read(method, payload), move |main, answer| {
             main.scanned(key, answer);
         });

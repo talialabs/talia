@@ -5,14 +5,19 @@
 use std::collections::HashMap;
 
 use rune::{Pixels, TextEdit, Tx};
-use talia_native_client::browser_draw::{self, Annotation, Mark};
+use serde_json::Value;
+use talia_native_client::browser::{Control, Input};
+use talia_native_client::browser_draw::{self, Annotation, Mark, picked};
 use talia_native_client::send::{LARGEST_PICTURE, Picture};
+use talia_native_client::time::Millis;
 
 use crate::app::Main;
 use crate::app::notices::Notice;
 
 /// How wide a line is on the screen, as the web app draws it.
 pub const WIDTH: f32 = 4.0;
+/// How long a server has to say that it has begun picking.
+const PICK_ANSWER: Millis = 5_000;
 /// A box smaller than this on both sides is a slip of the hand.
 const SMALLEST: f32 = 4.0;
 
@@ -70,6 +75,10 @@ impl Sheet {
 pub struct State {
     /// The drawings being made, by thread and tab.
     sheets: HashMap<(String, String), Sheet>,
+    /// The socket, by its number, over which an element of the page is being picked.
+    picking: Option<u64>,
+    /// The socket that was asked to pick and has not answered, and when that is given up.
+    asked: Option<(u64, Millis)>,
 }
 
 impl Main {
@@ -213,9 +222,26 @@ impl Main {
             comment: sheet.comment.text.clone(),
             regions: sheet.marks.len() - strokes,
             strokes,
+            element: None,
         };
-        let name = browser_draw::picture_name(&id);
-        let picture = png(sheet.size, &rgba).and_then(|bytes| Picture::new(&name, bytes));
+        let size = sheet.size;
+        if !self.add_annotation(&thread, &annotation, size, &rgba) {
+            return false;
+        }
+        self.discard_drawing(tab);
+        true
+    }
+
+    /// The chip into the thread's field, the marked picture with the others.
+    fn add_annotation(
+        &mut self,
+        thread: &str,
+        annotation: &Annotation,
+        size: (u32, u32),
+        rgba: &[u8],
+    ) -> bool {
+        let name = browser_draw::picture_name(&annotation.id);
+        let picture = png(size, rgba).and_then(|bytes| Picture::new(&name, bytes));
         let Some(picture) = picture else {
             let most = LARGEST_PICTURE / (1024 * 1024);
             self.notify(Notice::error(format!(
@@ -223,9 +249,9 @@ impl Main {
             )));
             return false;
         };
-        let record = browser_draw::record(&annotation);
+        let record = browser_draw::record(annotation);
         let link = browser_draw::link(&record);
-        self.in_message_of(&thread, |main| {
+        self.in_message_of(thread, |main| {
             let words = main.draft_words();
             let words = words.trim_end();
             let words = if words.is_empty() {
@@ -238,8 +264,111 @@ impl Main {
         // Kept with the other records of what words link to: it goes with them and with the draft.
         self.keep_records(vec![record]);
         self.attach(picture);
-        self.discard_drawing(tab);
         true
+    }
+
+    /// Whether an element is being picked on the page that is shown.
+    #[must_use]
+    pub fn picking_element(&self) -> bool {
+        let live = self.page.live.as_ref();
+        live.is_some_and(|live| Some(live.number()) == self.browser_draw.picking)
+    }
+
+    /// The button: picking starts, or ends.
+    pub fn toggle_element_pick(&mut self, now: Millis) {
+        if self.picking_element() || self.asked_to_pick() {
+            self.end_element_pick();
+            return;
+        }
+        let Some(live) = self.page.live.as_ref().filter(|live| live.connected) else {
+            return;
+        };
+        if !live.control.as_ref().is_some_and(Control::yours) {
+            self.notify(Notice::error("Take control of the page to pick an element"));
+            return;
+        }
+        // On only once the server says so: an older one says nothing.
+        self.browser_draw.asked = Some((live.number(), now + PICK_ANSWER));
+        self.tell_browser(&Input::Pick(true));
+    }
+
+    /// Whether the server was asked to pick on the page that is shown and has not answered.
+    #[must_use]
+    pub(crate) fn asked_to_pick(&self) -> bool {
+        let live = self.page.live.as_ref();
+        live.zip(self.browser_draw.asked)
+            .is_some_and(|(live, (number, _))| live.number() == number)
+    }
+
+    pub fn end_element_pick(&mut self) {
+        if self.picking_element() || self.asked_to_pick() {
+            self.tell_browser(&Input::Pick(false));
+        }
+        self.browser_draw.picking = None;
+        self.browser_draw.asked = None;
+    }
+
+    /// The server has begun picking.
+    pub(super) fn element_picking(&mut self) {
+        if self.asked_to_pick() {
+            self.browser_draw.picking = self.browser_draw.asked.take().map(|(number, _)| number);
+        }
+    }
+
+    /// When an asking that got no answer is given up. Only the pane that shows the page it was
+    /// asked of says so: the others have no such socket.
+    pub(super) fn pick_due(&self) -> Option<Millis> {
+        let asked = self.browser_draw.asked.filter(|_| self.asked_to_pick());
+        asked.map(|(_, at)| at)
+    }
+
+    pub(super) fn give_up_pick(&mut self, now: Millis) {
+        if self.pick_due().is_none_or(|at| at > now) {
+            return;
+        }
+        self.end_element_pick();
+        self.notify(Notice::error(
+            "This machine's server cannot pick elements. Update talia there.",
+        ));
+    }
+
+    /// The server says what was picked, or that nothing can be.
+    pub(super) fn element_picked(&mut self, raw: Option<&Value>) {
+        if !self.picking_element() && !self.asked_to_pick() {
+            return;
+        }
+        self.browser_draw.picking = None;
+        self.browser_draw.asked = None;
+        let Some(element) = raw.and_then(picked::element) else {
+            self.notify(Notice::error("Could not pick an element on this page"));
+            return;
+        };
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        if !self.takes_drawing() || !self.room_for_one() {
+            return;
+        }
+        let live = self.page.live.as_ref();
+        let Some((width, height, rgba)) = live.and_then(|live| live.picture.to_rgba()) else {
+            return;
+        };
+        let mut rgba = rgba.clone();
+        if let Some((from, to)) = raw.and_then(|raw| picked::place(raw, (width, height))) {
+            let mark = [Mark::Region(from, to)];
+            browser_draw::paint(&mut rgba, (width, height), &mark, WIDTH);
+        }
+        let words = |name: &str| element[name].as_str().map(str::to_owned);
+        let annotation = Annotation {
+            id: self.new_id("annotation").replace(':', "-"),
+            page_url: words("pageUrl").unwrap_or_default(),
+            page_title: words("pageTitle").filter(|title| !title.is_empty()),
+            comment: String::new(),
+            regions: 0,
+            strokes: 0,
+            element: Some(element),
+        };
+        self.add_annotation(&thread, &annotation, (width, height), &rgba);
     }
 
     /// "Send": the drawing goes into the message and the message goes.
