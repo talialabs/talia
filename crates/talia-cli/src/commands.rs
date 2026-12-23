@@ -21,6 +21,7 @@ const fn group(name: &'static str, description: &'static str, commands: &'static
         arguments: &[],
         flags: &[],
         commands,
+        required: &[],
     }
 }
 
@@ -36,6 +37,7 @@ const fn leaf(
         arguments,
         flags,
         commands: &[],
+        required: &[],
     }
 }
 
@@ -229,6 +231,226 @@ const PROJECT_COMMANDS: &[Spec] = &[
     ),
 ];
 
+const RUN: Positional = Positional {
+    name: "run",
+    description: "Run id.",
+    optional: false,
+};
+const RUN_FLAG: Flag = Flag {
+    name: "run",
+    kind: Kind::Text,
+    description: "Run id.",
+};
+const REASON: Flag = Flag {
+    name: "reason",
+    kind: Kind::Text,
+    description: "Why, kept as the run's detail.",
+};
+const KEY: Positional = Positional {
+    name: "key",
+    description: "The key in the store.",
+    optional: false,
+};
+
+/// The statuses of a run (`WorkflowRunStatus`).
+const RUN_STATUSES: &[&str] = &[
+    "running",
+    "waiting",
+    "paused",
+    "completed",
+    "stopped",
+    "skipped",
+    "cancelled",
+];
+
+const STORE_COMMANDS: &[Spec] = &[
+    leaf(
+        "list",
+        "List what workflows keep in the store.",
+        &[Positional {
+            name: "prefix",
+            description: "Only keys that start with this.",
+            optional: true,
+        }],
+        &[BASE_DIR, JSON],
+    ),
+    leaf(
+        "set",
+        "Set a key of the store, as a person flipping a switch does.",
+        &[
+            KEY,
+            Positional {
+                name: "value",
+                description: "The value, as JSON.",
+                optional: false,
+            },
+        ],
+        &[BASE_DIR],
+    ),
+    leaf("delete", "Delete a key of the store.", &[KEY], &[BASE_DIR]),
+];
+
+const WORKFLOW_COMMANDS: &[Spec] = &[
+    Spec {
+        required: &["key"],
+        ..leaf(
+            "start",
+            "Start a workflow run and print it.",
+            &[Positional {
+                name: "workflow",
+                description: "Workflow name.",
+                optional: false,
+            }],
+            &[
+                BASE_DIR,
+                Flag {
+                    name: "input",
+                    kind: Kind::Text,
+                    description: "The run's payload, as JSON. Defaults to {}.",
+                },
+                Flag {
+                    name: "key",
+                    kind: Kind::Text,
+                    description: "Required. Names this run: starting again with the same key is the same run, not a second one.",
+                },
+                JSON,
+            ],
+        )
+    },
+    leaf(
+        "list",
+        "List workflow runs, newest first.",
+        &[],
+        &[
+            BASE_DIR,
+            Flag {
+                name: "status",
+                kind: Kind::Choice(RUN_STATUSES),
+                description: "Only runs in this state. A skipped run is listed only with `skipped`, unless another run invoked it.",
+            },
+            Flag {
+                name: "tag",
+                kind: Kind::Text,
+                description: "Only runs their workflow tagged with this.",
+            },
+            Flag {
+                name: "subject",
+                kind: Kind::Text,
+                description: "Only runs about this: the web address of their subject, or a thread id.",
+            },
+            Flag {
+                name: "limit",
+                kind: Kind::Page,
+                description: "List at most this many runs, 1 to 500. Says on stderr when more follow.",
+            },
+            Flag {
+                name: "before",
+                kind: Kind::Text,
+                description: "Only runs listed after this run id: pass the last run of a page.",
+            },
+            JSON,
+        ],
+    ),
+    leaf(
+        "show",
+        "Show a run and its steps.",
+        &[RUN],
+        &[BASE_DIR, JSON],
+    ),
+    leaf(
+        "resume",
+        "Run a paused run's failed step again.",
+        &[RUN],
+        &[BASE_DIR, JSON],
+    ),
+    leaf("cancel", "Cancel a run.", &[RUN], &[BASE_DIR, REASON, JSON]),
+    leaf(
+        "signal",
+        "Wake a waiting run, or answer its question.",
+        &[Positional {
+            name: "value",
+            description: "What the wait receives, as JSON. A question takes {\"choice\": ...}.",
+            optional: false,
+        }],
+        &[
+            BASE_DIR,
+            Flag {
+                name: "run",
+                kind: Kind::Text,
+                description: "Run id. Pass with --wait, not with --workflow and --channel.",
+            },
+            Flag {
+                name: "wait",
+                kind: Kind::Text,
+                description: "The wait's or question's name in that run.",
+            },
+            Flag {
+                name: "workflow",
+                kind: Kind::Text,
+                description: "Workflow name. Pass with --channel when the run is not known.",
+            },
+            Flag {
+                name: "channel",
+                kind: Kind::Text,
+                description: "The channel the wait opened with.",
+            },
+            Flag {
+                name: "id",
+                kind: Kind::Text,
+                description: "Names this signal: sending it again with the same id is the same signal.",
+            },
+        ],
+    ),
+    Spec {
+        required: &["run", "wait"],
+        ..leaf(
+            "withdraw",
+            "End a run's open question unanswered. The run goes on as if the question timed out.",
+            &[],
+            &[
+                BASE_DIR,
+                RUN_FLAG,
+                Flag {
+                    name: "wait",
+                    kind: Kind::Text,
+                    description: "The question's name in that run.",
+                },
+                Flag {
+                    name: "reason",
+                    kind: Kind::Text,
+                    description: "Why, kept on the question's step.",
+                },
+                JSON,
+            ],
+        )
+    },
+    leaf(
+        "questions",
+        "List the questions runs are waiting on a person to answer.",
+        &[],
+        &[
+            BASE_DIR,
+            Flag {
+                name: "kind",
+                kind: Kind::Text,
+                description: "Only questions of this kind, as their workflow's `asks` names it.",
+            },
+            JSON,
+        ],
+    ),
+    leaf(
+        "hooks",
+        "List the URL paths that start runs. Each holds its hook's secret; add the server's origin.",
+        &[],
+        &[BASE_DIR, JSON],
+    ),
+    group(
+        "store",
+        "See and change what workflows keep between runs.",
+        STORE_COMMANDS,
+    ),
+];
+
 const BROWSER_COMMANDS: &[Spec] = &[leaf(
     "open",
     "Open a URL in the browser of the thread whose terminal runs this, or else in this host's browser.",
@@ -258,6 +480,103 @@ const TRACE_COMMANDS: &[Spec] = &[leaf(
         },
     ],
 )];
+
+const TTL: Flag = Flag {
+    name: "ttl",
+    kind: Kind::Text,
+    description: "TTL, for example `5m`, `1h`, `30d`, or `15 minutes`.",
+};
+const LABEL: Flag = Flag {
+    name: "label",
+    kind: Kind::Text,
+    description: "Optional human-readable label.",
+};
+
+const PAIRING_COMMANDS: &[Spec] = &[
+    leaf(
+        "create",
+        "Issue a new client pairing token.",
+        &[],
+        &[
+            BASE_DIR,
+            SCOPE,
+            TTL,
+            LABEL,
+            Flag {
+                name: "base-url",
+                kind: Kind::Text,
+                description: "Optional public base URL used to print a ready `/pair#token=...` link.",
+            },
+            JSON,
+        ],
+    ),
+    leaf(
+        "list",
+        "List active client pairing tokens without revealing their secrets.",
+        &[],
+        &[BASE_DIR, JSON],
+    ),
+    leaf(
+        "revoke",
+        "Revoke an active client pairing token.",
+        &[Positional {
+            name: "id",
+            description: "Pairing credential id to revoke.",
+            optional: false,
+        }],
+        &[BASE_DIR],
+    ),
+];
+
+const SESSION_COMMANDS: &[Spec] = &[
+    leaf(
+        "issue",
+        "Issue a scoped bearer access token for headless or remote clients.",
+        &[],
+        &[
+            BASE_DIR,
+            SCOPE,
+            TTL,
+            LABEL,
+            Flag {
+                name: "subject",
+                kind: Kind::Text,
+                description: "Optional session subject.",
+            },
+            Flag {
+                name: "token-only",
+                kind: Kind::Switch,
+                description: "Print only the issued bearer token.",
+            },
+            JSON,
+        ],
+    ),
+    leaf(
+        "list",
+        "List active sessions without revealing bearer tokens.",
+        &[],
+        &[BASE_DIR, JSON],
+    ),
+    leaf(
+        "revoke",
+        "Revoke an active session.",
+        &[Positional {
+            name: "session-id",
+            description: "Session id to revoke.",
+            optional: false,
+        }],
+        &[BASE_DIR],
+    ),
+];
+
+const AUTH_COMMANDS: &[Spec] = &[
+    group(
+        "pairing",
+        "Manage one-time client pairing tokens.",
+        PAIRING_COMMANDS,
+    ),
+    group("session", "Manage bearer sessions.", SESSION_COMMANDS),
+];
 
 const MCP_COMMANDS: &[Spec] = &[leaf(
     "url",
@@ -410,6 +729,11 @@ pub(crate) static ROOT: Spec = group(
             THREAD_COMMANDS,
         ),
         group(
+            "workflow",
+            "Start, inspect and steer durable workflow runs on the running server.",
+            WORKFLOW_COMMANDS,
+        ),
+        group(
             "browser",
             "Open pages in talia's browser.",
             BROWSER_COMMANDS,
@@ -418,6 +742,11 @@ pub(crate) static ROOT: Spec = group(
             "trace",
             "Inspect the local server trace file.",
             TRACE_COMMANDS,
+        ),
+        group(
+            "auth",
+            "Manage the local auth control plane for headless deployments.",
+            AUTH_COMMANDS,
         ),
         group(
             "mcp",

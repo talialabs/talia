@@ -40,6 +40,9 @@ impl Main {
 
     pub(super) fn aside(&self, row: &Row) -> Aside {
         let mut aside = Aside::default();
+        if let Row::Answer(item) = row {
+            aside.fork = self.fork_button(item);
+        }
         let (Row::Item(item) | Row::Member(item)) = row else {
             return aside;
         };

@@ -101,6 +101,12 @@ pub fn rows(thread: &ThreadView, open: &HashSet<String>, asks: bool) -> Vec<Row>
             items = &items[1..];
             continue;
         }
+        // Where a fork was made stands between what is inherited and what is its own.
+        if matches!(first.kind, Kind::Fork { .. }) {
+            rows.push(Row::Item(Arc::clone(first)));
+            items = &items[1..];
+            continue;
+        }
         let end = items
             .iter()
             .position(|item| item.run != first.run || matches!(item.kind, Kind::User { .. }));
@@ -367,6 +373,7 @@ mod tests {
             started: Some(1_000),
             completed: Some(3_000),
             kind,
+            message: None,
         })
     }
 
@@ -408,6 +415,7 @@ mod tests {
         ThreadView {
             context: None,
             turns: Arc::default(),
+            origins: Arc::default(),
             id: "t".into(),
             items: items.into(),
             runs: runs

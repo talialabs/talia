@@ -1,6 +1,7 @@
 //! The config object and its stream.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use futures_util::FutureExt as _;
@@ -8,14 +9,17 @@ use futures_util::stream::{self, StreamExt as _};
 use serde_json::{Map, Value, json};
 use talia_app::{
     ClientSession, ConfigCompactor, ConfigParts, Environment, HookError, Need, Route, RpcError,
-    RpcRequest, RpcSink, ServerOptions, Streaming,
+    RpcRequest, RpcSink, ServedAddress, ServerOptions, Streaming, Want,
 };
 use talia_contracts::{ServerConfig, ServerSettings};
 use talia_kernel::Env;
+use talia_prims::clock::timeout;
 use tokio::sync::OnceCell;
 
 use crate::discovery::Discovery;
 use crate::{Host, die, now};
+
+const SERVED_TIMEOUT: Duration = Duration::from_secs(3);
 
 pub(crate) struct Config {
     pub options: Need<ServerOptions>,
@@ -27,6 +31,7 @@ pub(crate) struct Config {
     pub read_host: bool,
     pub found: OnceCell<Host>,
     pub discovery: Discovery,
+    pub served: Want<dyn ServedAddress>,
 }
 
 /// The settings of a server nobody has configured, as upstream has them after
@@ -88,6 +93,20 @@ impl Config {
         }
     }
 
+    /// The addresses of the listener, and the one it is published under.
+    async fn direct_endpoints(&self, served: Option<String>) -> Vec<Value> {
+        let options = self.options.get();
+        let clock = &self.env.get().clock;
+        let mut endpoints = self
+            .discovery
+            .endpoints(clock.as_ref(), options.host.clone(), options.port)
+            .await;
+        if let Some(url) = served {
+            endpoints.push(json!({ "kind": "tailnet", "httpBaseUrl": url }));
+        }
+        endpoints
+    }
+
     /// Every field, the parts' own replacing the empty ones. A stream does not
     /// wait for the SSH targets (`deferred`): they follow.
     pub(crate) async fn current(
@@ -107,11 +126,21 @@ impl Config {
                 self.discovery.targets(clock).await
             }
         };
-        let (targets, endpoints) = tokio::join!(
-            targets,
-            self.discovery
-                .endpoints(clock.as_ref(), options.host.clone(), options.port),
-        );
+        let served = async {
+            let served = self.served.get()?;
+            if deferred {
+                return served.current();
+            }
+            // `TAILSCALE_ENDPOINT_TIMEOUT`: a start still under way is not
+            // waited for longer than upstream's look takes.
+            let mut changes = served.changes();
+            match timeout(clock.as_ref(), SERVED_TIMEOUT, changes.next()).await {
+                Some(first) => first.flatten(),
+                None => served.current(),
+            }
+        };
+        let endpoints = async { self.direct_endpoints(served.await).await };
+        let (targets, endpoints) = tokio::join!(targets, endpoints);
         let mut config = Map::new();
         let mut set = |key: &str, value: Value| {
             config.insert(key.to_owned(), value);
@@ -170,6 +199,14 @@ impl Config {
     }
 }
 
+/// What the stream waited for.
+enum Next {
+    /// A part's event; none when the parts have no more.
+    Part(Option<Value>),
+    /// A list of the config as it was found just now.
+    Found(&'static str, Vec<Value>),
+}
+
 /// The config as one message, compacted where the client asked.
 fn snapshot(
     current: &Map<String, Value>,
@@ -218,32 +255,44 @@ impl Streaming for ConfigStream {
             .await?;
 
         let clock = config.env.get().clock.clone();
+        let mut served = config
+            .served
+            .get()
+            .map_or_else(|| stream::empty().boxed(), |served| served.changes())
+            .fuse();
         // The targets the snapshot lacks or has from before.
         let mut late = config.discovery.settled_targets(&clock).boxed().fuse();
         let deltas = request.payload["discoveryDeltas"] == true;
         let mut events_over = false;
 
         loop {
-            let event = tokio::select! {
+            let next = tokio::select! {
                 () = request.cancelled.cancelled() => return Err(RpcError::Interrupted),
-                event = events.next(), if !events_over => event,
-                targets = &mut late => {
-                    let targets = Value::Array(targets);
-                    if current["remoteOpenTargets"] == targets {
+                event = events.next(), if !events_over => Next::Part(event),
+                targets = &mut late => Next::Found("remoteOpenTargets", targets),
+                Some(address) = served.next() => {
+                    let endpoints = config.direct_endpoints(address).await;
+                    Next::Found("directEndpoints", endpoints)
+                }
+            };
+            let event = match next {
+                Next::Part(event) => event,
+                Next::Found(key, found) => {
+                    let found = Value::Array(found);
+                    if current[key] == found {
                         continue;
                     }
-                    current.insert("remoteOpenTargets".to_owned(), targets.clone());
-                    if deltas {
-                        Some(json!({
-                            "version": 1,
-                            "type": "discoveryUpdated",
-                            "payload": { "remoteOpenTargets": targets },
-                        }))
-                    } else {
+                    current.insert(key.to_owned(), found.clone());
+                    if !deltas {
                         sink.send(vec![snapshot(&current, &mut compactors)?])
                             .await?;
                         continue;
                     }
+                    Some(json!({
+                        "version": 1,
+                        "type": "discoveryUpdated",
+                        "payload": { key: found },
+                    }))
                 }
             };
             let Some(event) = event else {

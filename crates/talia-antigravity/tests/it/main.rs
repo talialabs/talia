@@ -7,6 +7,7 @@ mod beside;
 mod feature;
 mod held;
 mod outcome;
+mod pages;
 mod protocol;
 mod questions;
 mod resolve;

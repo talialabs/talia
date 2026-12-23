@@ -554,7 +554,7 @@ pub trait MediaSizes: Send + Sync {
 
 /// When the accounts behind a hub can work again (`UsageLimitResetFallback`),
 /// for an agent that hit a limit there and does not say. Always `wants`.
-/// `talia-usage`; `talia-run` asks when a turn has failed.
+/// `talia-limit-sources`; `talia-run` asks when a turn has failed.
 #[async_trait]
 pub trait HubResets: Send + Sync {
     /// The first reset, in ISO, of the accounts that the hub at `endpoint` gives
@@ -1980,16 +1980,21 @@ pub struct RunningProgram {
 }
 
 /// The server's own download of an agent's program, for its one-click update
-/// (`AntigravityDriver.ts`). `talia-install`.
+/// (`AntigravityDriver.ts`, `CodexManagedProvider.ts`). `talia-install`.
+/// `driver` says whose: `antigravity` or `codex`.
 #[async_trait]
 pub trait AgentDownloads: Send + Sync {
     /// The release that is installed and the one an install would bring, the
     /// vendor asked at most hourly and not at all with update checks off.
-    async fn releases(&self) -> (Option<String>, Option<String>);
+    async fn releases(&self, driver: &str) -> (Option<String>, Option<String>);
     /// The newest release the vendor's channel names, asked now.
-    async fn channel_release(&self) -> Option<String>;
+    async fn channel_release(&self, driver: &str) -> Option<String>;
     /// Installs the newest release, telling each step.
-    async fn install(&self, told: &(dyn Fn(String) + Send + Sync)) -> Result<(), String>;
+    async fn install(
+        &self,
+        driver: &str,
+        told: &(dyn Fn(String) + Send + Sync),
+    ) -> Result<(), String>;
 }
 
 /// One instance as the provider list shows it (`ManagedProvider` of
@@ -2159,6 +2164,18 @@ pub trait ModelApis: Send + Sync {
 #[derive(Clone, Default)]
 pub struct DriverList(pub Vec<Arc<dyn DriverFactory>>);
 
+/// Whether work that nobody asked for may run now (`BackgroundPolicy`): the
+/// host is not saving or locked, and for a folder's status somebody looks at
+/// it. Always `wants`: without it such work always runs. `talia-telemetry`.
+pub trait BackgroundWork: Send + Sync {
+    /// `shouldRunHostWork`.
+    fn host_work(&self) -> bool;
+
+    /// `shouldRunScopeWork` for the `vcs-status` of this folder, named as the
+    /// client that reports it did.
+    fn status_work(&self, cwd: &str) -> bool;
+}
+
 /// Whether a program still runs in one of a thread's terminals
 /// (`TerminalManager.hasActiveSubprocess`). Always `wants`: without it none
 /// does. `talia-terminal`.
@@ -2200,6 +2217,12 @@ pub trait AgentServers: Send + Sync {
     /// Whether an agent of one of these threads started a server that listens
     /// on a port of this machine now (`hasAgentServerForThreads`).
     async fn listening(&self, threads: &[ThreadId]) -> bool;
+}
+
+/// Who looks at a thread (`ThreadViewers.isViewed`): a client that follows it.
+/// Always `wants`: without it nobody does. `talia-thread-stream`.
+pub trait ThreadViewers: Send + Sync {
+    fn is_viewed(&self, thread_id: &ThreadId) -> bool;
 }
 
 /// Told of an agent command that a person stops from outside its turn

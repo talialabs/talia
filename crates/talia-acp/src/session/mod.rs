@@ -10,6 +10,7 @@ mod carried;
 mod emit;
 mod history;
 mod open;
+mod pages;
 mod requests;
 mod selection;
 mod subagents;

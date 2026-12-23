@@ -11,14 +11,16 @@ use async_trait::async_trait;
 use talia_app::{EnvironmentCapabilities, Feature, Registry, Want};
 use talia_kernel::{
     CommandHandler, Decide, DelegationHooks, DispatchError, Dispatcher, EffectRequest, Env,
-    OrchestrationRegistry, Reads, Sessions, SettingsReader, ThreadForceStop, ThreadShells,
+    OrchestrationRegistry, Reads, RecordFilter, Sessions, SettingsReader, ThreadForceStop,
+    ThreadShells,
 };
-use talia_model::{ClientCommand, Command, InternalCommand};
+use talia_model::{ClientCommand, Command, InternalCommand, RecordField};
 
 mod background;
 mod force_stop;
 mod hold;
 mod interrupt;
+mod orphans;
 mod respond;
 mod settle;
 mod stopped;
@@ -60,6 +62,7 @@ impl Control {
     ) -> Result<(), DispatchError> {
         interrupt::run_interrupt(&self.services, cx, command, interrupt, settled_is_fine).await?;
         if value(&interrupt.hold_queue) == Some(&true) {
+            cancel_orphans_or_leave_them(cx, command).await;
             let reason = value(&interrupt.reason).cloned();
             cx.effect(
                 command,
@@ -132,6 +135,30 @@ impl CommandHandler for Control {
                 _ => Err(unbuilt(cx, command)),
             },
         }
+    }
+}
+
+/// Stop must still commit when a child cannot be read, so what a failed repair
+/// planned is dropped.
+async fn cancel_orphans_or_leave_them(cx: &mut Decide<'_>, command: &Command) {
+    let planned = cx.plan.events.len();
+    let repair = async {
+        let filter = RecordFilter {
+            turn_item_types: Some(vec!["subagent"]),
+            turn_item_statuses: Some(vec!["pending", "running", "waiting"]),
+            ..RecordFilter::default()
+        };
+        let fields = [RecordField::Subagents, RecordField::TurnItems];
+        let thread_id = command.thread_id();
+        let records = cx.records(thread_id, &fields, filter).await?;
+        let (subagents, items) = (&records.subagents, &records.turn_items);
+        orphans::cancel_idle_orphans(cx, command, subagents, items).await
+    };
+    let repaired: Result<(), DispatchError> = repair.await;
+    if let Err(error) = repaired {
+        cx.plan.events.truncate(planned);
+        let thread_id = command.thread_id();
+        tracing::warn!(%thread_id, %error, "Stop could not cancel orphaned delegated follow-ups");
     }
 }
 

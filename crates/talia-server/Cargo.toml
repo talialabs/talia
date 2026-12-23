@@ -76,6 +76,7 @@ talia-kernel = { path = "../talia-kernel" }
 talia-kiro = { path = "../talia-kiro" }
 talia-launch = { path = "../talia-launch" }
 talia-launch-slots = { path = "../talia-launch-slots" }
+talia-limit-sources = { path = "../talia-limit-sources" }
 talia-log = { path = "../talia-log" }
 talia-mcp = { path = "../talia-mcp" }
 talia-memory = { path = "../talia-memory" }
@@ -104,10 +105,12 @@ talia-speech = { path = "../talia-speech" }
 talia-shell = { path = "../talia-shell" }
 talia-sign-ins = { path = "../talia-sign-ins" }
 talia-store = { path = "../talia-store" }
+talia-tailscale = { path = "../talia-tailscale" }
 talia-telemetry = { path = "../talia-telemetry" }
 talia-terminal = { path = "../talia-terminal" }
 talia-thread-stream = { path = "../talia-thread-stream" }
 talia-triage = { path = "../talia-triage" }
+talia-tunnel = { path = "../talia-tunnel" }
 talia-turn-start = { path = "../talia-turn-start" }
 talia-usage = { path = "../talia-usage" }
 talia-vcs = { path = "../talia-vcs" }
