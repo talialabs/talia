@@ -89,7 +89,7 @@ pub(crate) struct SubagentBranch {
     pub commit: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Said {
     role: String,
@@ -123,6 +123,8 @@ enum Undo {
 struct Workspace {
     path: String,
     branch: Option<String>,
+    /// What to tell the person about how the files arrived.
+    notice: Option<String>,
     undo: Undo,
     /// Spent only once the thread is written.
     upload: String,
@@ -222,6 +224,7 @@ impl Moves {
             Ok(folder) => Ok(Workspace {
                 path: folder.clone(),
                 branch: None,
+                notice: None,
                 undo: Undo::Folder(PathBuf::from(folder)),
                 upload: archive.to_owned(),
             }),
@@ -258,6 +261,7 @@ impl Moves {
             Ok(applied) => Ok(Workspace {
                 path: applied.worktree_path.clone(),
                 branch: applied.branch.clone(),
+                notice: crate::git::notice(&applied.as_stored),
                 undo: Undo::Checkout(Box::new(applied)),
                 upload: bundle.attachment_id.clone(),
             }),
@@ -447,7 +451,18 @@ impl Moves {
         let mut created = self.event(id, thread_id, now, body)?;
         created.draft.provider_instance_id = Some(instance);
         let mut events = vec![created];
-        events.extend(self.history(thread_id, &arguments.messages)?);
+        let mut messages = arguments.messages.clone();
+        // The last message above the line that says the thread moved, where both
+        // the person and the agent read it. The app does not show the text of
+        // the continuation prompt.
+        if let Some(notice) = workspace.and_then(|it| it.notice.clone()) {
+            messages.push(Said {
+                role: "assistant".to_owned(),
+                text: notice,
+                created_at: now.to_string(),
+            });
+        }
+        events.extend(self.history(thread_id, &messages)?);
         Ok(events)
     }
 
