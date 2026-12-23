@@ -7,6 +7,7 @@ mod catalog;
 mod claude;
 mod configuration;
 mod copilot;
+mod devin;
 mod forms;
 mod install;
 mod status;

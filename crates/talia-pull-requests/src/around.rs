@@ -132,6 +132,7 @@ impl Listing {
     /// A page of the pull request's artifacts. Their HTML reports stay here
     /// until one is asked for by number.
     pub async fn artifacts(&self, input: &Value) -> Result<Value, Value> {
+        self.origin_lacks("artifacts", input).await?;
         let page = input["page"].as_u64().unwrap_or(1);
         let head = input["headSha"].as_str().unwrap_or_default();
         let repository = self.addressed(input).await?;

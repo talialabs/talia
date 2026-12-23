@@ -16,10 +16,11 @@ use talia_native_client::thread::Kind;
 use talia_native_client::thread_pulls::identity::Identity;
 use talia_native_client::time::Millis;
 use talia_native_client::trackers;
-use talia_native_client::{Call, NOT_REACHED};
+use talia_native_client::{Call, NOT_REACHED, wire};
 
 use super::Main;
 use super::right::Surface;
+use crate::project_setup_view::icon;
 use talia_native_client::timeline::Row;
 
 /// Wakes the window when a card opens or goes.
@@ -265,14 +266,13 @@ impl Main {
         (written.unwrap_or(unknown).to_owned(), true)
     }
 
-    /// The title of the project of a linked thread, where both are known.
+    /// The project of a linked thread, where both are known.
     #[must_use]
-    pub fn chip_project(&self, link: &ThreadLink) -> Option<String> {
+    pub fn chip_project(&self, link: &ThreadLink) -> Option<&wire::Project> {
         let (_, _, project) = self.linked_thread(link)?;
         let project = project?;
         let mut projects = self.view.shell.projects.iter();
-        let found = projects.find(|one| one.id == project)?;
-        Some(found.title.clone())
+        projects.find(|one| one.id == project).map(|one| &**one)
     }
 
     /// The words of an answer with each thread link saying what the web app's chip says.
@@ -430,7 +430,9 @@ impl Main {
                     }
                 }
                 self.thread_chip(link, None).hash(&mut stamp);
-                self.chip_project(link).hash(&mut stamp);
+                let project = self.chip_project(link);
+                let drawn = project.map(|project| icon::version(self, &project.id));
+                drawn.hash(&mut stamp);
             }
             self.links.stamps.insert(key.to_owned(), stamp.finish());
         }

@@ -311,15 +311,21 @@ forgets (`thread/sample`, `session/suggest.rs`), if the setting is on. Codex wri
 file about it, so its tokens go to `<state>/usage/codex-samples`, where `talia-usage`
 reads them. Proof: parity scenario `52-codex-suggestion`.
 
+## Attached audio
+
+A model that hears (`supportsAudioInput`) is given an attached `.wav`, `.mp3`, `.m4a`,
+`.ogg` or `.webm` as `localAudio`, with a message and with one into a running turn
+(`src/audio.rs`, upstream's `CodexAudio.ts`). The file must hold what its name says, and
+all the clips of a message must fit Codex's limits, or none is sent. Nothing is said of a
+file that is not sent, as upstream: the message carries its path either way. Proof:
+`src/audio_tests.rs` (upstream's answers for made-up files, `tests/oracle/audio.mjs`, and
+the limits of upstream's tests), parity scenario `84-codex-audio`.
+
 ## What is missing
 
 Every case of upstream's tests, with the test that shows it, is in
 [talia-codex-cases.md](talia-codex-cases.md).
 
-- Audio as audio: the provider list says which models hear it (`supportsAudioInput`),
-  but a turn names an audio file only by its path. Upstream adds it as `localAudio`
-  when the file is what its name says and fits Codex's limits (`CodexAudio.ts`,
-  200 lines that read four containers).
 - The plan that a turn's limits name (`usageAuthLabel`) does not relabel the account:
   `ProviderStatus::reported` carries the windows only (`managedProvider.ts:430-470`,
   `talia-providers`).

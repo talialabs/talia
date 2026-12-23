@@ -157,8 +157,7 @@ impl Own {
         }));
     }
 
-    /// The call as it now is, and the status to show it with; `None` when
-    /// nothing that is seen changed.
+    /// Shows one report of a call, if it changed anything.
     fn call(
         &mut self,
         emit: &mut Emit<'_>,
@@ -172,6 +171,8 @@ impl Own {
         }
     }
 
+    /// The call as it now is, and the status to show it with; `None` when
+    /// nothing that is seen changed.
     fn merge(
         &mut self,
         turn: &mut Turn,

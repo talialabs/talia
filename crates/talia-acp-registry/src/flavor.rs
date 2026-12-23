@@ -21,6 +21,7 @@ use crate::agents::Shared;
 use crate::claude;
 use crate::configuration;
 use crate::copilot;
+use crate::devin;
 use crate::failures;
 use crate::forms;
 use crate::launch::{self, client_capabilities, client_info};
@@ -176,6 +177,14 @@ impl Flavor for Registry {
             command: self.instance.command_path.clone(),
             detail,
         })?;
+        // Also behind a name of its own. Nothing has run yet.
+        let program = command.program.clone();
+        let link = tokio::task::spawn_blocking(move || devin::is_link(Path::new(&program)));
+        let is_devin =
+            devin::is_command(&command.program, &command.args) || link.await.unwrap_or(true);
+        if let Some(why) = devin::refusal(&session.runtime_policy).filter(|_| is_devin) {
+            return Err(AcpError::Refused(why));
+        }
         let method = &self.instance.auth_method_id;
         Ok(Start {
             keep: None,
@@ -191,6 +200,11 @@ impl Flavor for Registry {
                 capabilities
             },
         })
+    }
+
+    fn policy_refusal(&self, policy: &RuntimePolicy, initialized: &Value) -> Option<String> {
+        let is_devin = devin::is_started(&self.instance) || devin::greets(initialized);
+        is_devin.then(|| devin::refusal(policy)).flatten()
     }
 
     fn opened(&self, runtime: &Runtime) {

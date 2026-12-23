@@ -100,6 +100,7 @@ pub(super) async fn open(
         skipped_servers: HashMap::new(),
         requests: IndexMap::new(),
         grants: Grants::default(),
+        waited: Default::default(),
         elicitations: 0,
     };
     let shared = Arc::new(Shared {
@@ -173,7 +174,10 @@ fn negotiate(can: &mut ProviderCapabilities, runtime: &Runtime, flavor: &dyn Fla
         || runtime.models().is_some();
     can.threads.can_read_thread_snapshot = loads;
     can.threads.can_fork_thread = runtime.session_can("fork");
-    can.threads.can_fork_from_turn = false;
+    can.threads.can_fork_from_turn = can.threads.can_fork_thread
+        && flavor
+            .turn_fork()
+            .is_some_and(|fork| fork.supported(&initialized));
     can.turns.supports_active_steering |= flavor.steers_with_prompt(&initialized);
     can.tools.supports_mcp_tools = true;
     can.checkpointing.provider_can_read_conversation_snapshot = loads;
@@ -207,6 +211,9 @@ impl Shared {
             }
             _ => None,
         };
+        if let AcpError::Refused(text) = error {
+            return Arc::new(UserFacing(text));
+        }
         if let Some(text) = refused.or_else(|| self.adapter.flavor.failure(&error)) {
             return Arc::new(UserFacing(text));
         }
@@ -220,10 +227,28 @@ impl Shared {
         }
     }
 
+    /// Whether the agent may work under `policy`, by what is known of it now.
+    /// One that may not does not go on running either.
+    pub(super) async fn permitted(&self, policy: &RuntimePolicy) -> Result<(), AcpError> {
+        let live = self.runtime();
+        let greeting = live.as_ref().map(|live| live.initialized());
+        let flavor = &self.adapter.flavor;
+        let Some(why) = flavor.policy_refusal(policy, &greeting.unwrap_or_default()) else {
+            return Ok(());
+        };
+        if let Some(live) = live {
+            self.lock().restart = true;
+            live.kill();
+            live.gone().await;
+        }
+        Err(AcpError::Refused(why))
+    }
+
     /// Starts the agent's process.
     pub(super) async fn launch(self: &Arc<Self>) -> Result<(), AcpError> {
         let flavor = &self.adapter.flavor;
         let host = &self.adapter.host;
+        self.permitted(&self.input.runtime_policy).await?;
         let mut start = flavor.start(&self.input, &self.cwd).await?;
         let _keep = start.keep;
         let session = host.mcp.read(&self.input.thread_id);
@@ -273,6 +298,12 @@ impl Shared {
         // Before the process is there: what it starts is its own.
         let launched = clock.now_millis();
         let runtime = Runtime::start(&spawner, launch, clock, ear).await?;
+        let greeting = runtime.initialized();
+        if let Some(why) = flavor.policy_refusal(&self.input.runtime_policy, &greeting) {
+            runtime.kill();
+            runtime.gone().await;
+            return Err(AcpError::Refused(why));
+        }
         if !flavor.accepts_http_mcp() {
             runtime.require_advertised_http_mcp();
         }

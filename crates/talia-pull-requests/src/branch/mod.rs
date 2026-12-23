@@ -7,6 +7,7 @@ mod checkout;
 mod creation;
 mod head;
 mod ids;
+mod origin;
 mod repo;
 mod words;
 
@@ -31,6 +32,7 @@ use crate::bitbucket::Bitbucket;
 use crate::forgejo::ForgejoCli;
 use crate::github::{GitHub, GitHubError, HeadPullRequest, HostSettings, State, Wanted};
 use crate::gitlab::Glab;
+use crate::origin::OriginHost;
 use crate::sync::Notices;
 
 /// An open pull request is read again after this.
@@ -113,6 +115,7 @@ pub struct BranchLookup {
     gt: ForgejoCli,
     bitbucket: Option<Bitbucket>,
     az: Option<Az>,
+    origin: Option<OriginHost>,
     ids: RepositoryIds,
     environment: HashMap<String, String>,
     memory: Mutex<Memory>,
@@ -159,6 +162,7 @@ impl BranchLookup {
             git,
             bitbucket: None,
             az: None,
+            origin: None,
             ids: RepositoryIds::new(github.clone()),
             github,
             environment,
@@ -184,6 +188,13 @@ impl BranchLookup {
     pub fn with_azure(mut self, environment: HashMap<String, String>) -> Self {
         let clock = Arc::clone(self.github.clock());
         self.az = Some(Az::new(environment, self.git.clone(), clock));
+        self
+    }
+
+    /// Reads Cursor Origin too.
+    #[must_use]
+    pub fn with_origin(mut self, host: OriginHost) -> Self {
+        self.origin = Some(host);
         self
     }
 
@@ -282,6 +293,17 @@ impl BranchLookup {
                 said: None,
                 error: Box::new(GitHubError::Request {
                     host: "azure-devops".to_owned(),
+                    operation: "listPullRequests".to_owned(),
+                    cause: error.to_string(),
+                }),
+            });
+        }
+        if forge.kind == "cursor-origin" {
+            let listed = self.origin_list(repo, forge, selector, wanted, PAGE);
+            return listed.await.map_err(|error| Unlisted {
+                said: None,
+                error: Box::new(GitHubError::Request {
+                    host: "cursor-origin".to_owned(),
                     operation: "listPullRequests".to_owned(),
                     cause: error.to_string(),
                 }),
@@ -410,7 +432,14 @@ impl BranchLookup {
             .forge(&key.cwd, repo, context.remote_name.as_deref())
             .await;
         // Other forges have no login here, so they have nothing to say.
-        let spoken = ["github", "gitlab", "forgejo", "bitbucket", "azure-devops"];
+        let spoken = [
+            "github",
+            "gitlab",
+            "forgejo",
+            "bitbucket",
+            "azure-devops",
+            "cursor-origin",
+        ];
         let Some(forge) = forge.filter(|forge| spoken.contains(&forge.kind.as_str())) else {
             return Ok(none(context));
         };
@@ -619,7 +648,9 @@ fn repository_key_of(url: &str) -> Option<String> {
     let split = split.or_else(|| url.rsplit_once("/pullrequest/"));
     let (repository, number) = split.or_else(|| url.rsplit_once("/pull/"))?;
     number.parse::<u64>().ok()?;
-    Some(crate::remote::normalize_url(repository))
+    Some(crate::origin::on_git_host(crate::remote::normalize_url(
+        repository,
+    )))
 }
 
 impl BranchLookup {
@@ -787,5 +818,7 @@ mod tests {
             let key = super::repository_key_of(url);
             assert_eq!(key.as_deref(), Some("gitlab.com/group/app"), "{url}");
         }
+        let key = super::repository_key_of("https://cursor.com/codebase/Acme/web/pull/4");
+        assert_eq!(key.as_deref(), Some("origin.cursor.com/acme/web"));
     }
 }

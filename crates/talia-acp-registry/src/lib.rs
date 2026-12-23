@@ -13,6 +13,7 @@ pub mod claude;
 pub mod command;
 pub mod configuration;
 pub mod copilot;
+pub mod devin;
 mod failures;
 pub mod feature;
 pub mod fetch;

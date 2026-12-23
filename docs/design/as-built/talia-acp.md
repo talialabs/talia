@@ -78,6 +78,11 @@ and what it stands on. What is special about one agent is a `Flavor`:
   which gives up the start cannot leave the prompt's answer unfollowed (no test).
 - `/compact` goes to an agent that compacts by its own command only if it offers
   one, and a completed one is shown as "Context compacted".
+- An agent's own requests (`native.rs`, used by `session/native.rs`; only Kiro
+  has them): a message queued into the running turn (`steering`), compaction
+  (`compactSession`, which stands where a prompt would), a fork at an earlier
+  turn (`forkFromTurn`), and the wait before a cancel or a steer sent right
+  after a prompt (`cancelAfterPromptStarts`).
 - `Flavor`: how the agent is started, which mode a policy means, how a model is
   chosen, what a message sent into a turn does, and a `Rewrite` that puts the
   agent's updates into the general form before they are read.
