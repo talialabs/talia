@@ -14,6 +14,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use rune::{AppHandle, TextEdit, Tx, WakeKey};
+use talia_native_client::composer_tokens;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::outside::control::{self, Answer, Code};
 use talia_native_client::outside::link::{NewThread, Prompt, PullLink, choice, host_of};
@@ -206,6 +207,11 @@ struct Linked {
 }
 
 impl Linked {
+    /// Whoever wrote the link wrote these words: none of them becomes a chip.
+    fn defuse(&mut self) {
+        self.prompt.text = composer_tokens::defused(&self.prompt.text);
+    }
+
     /// A prompt of a link that asks for no model.
     fn of(prompt: Prompt) -> Self {
         Self {
@@ -920,7 +926,8 @@ impl Main {
 
     /// Puts a link's prompt into the message field of the open thread, over nothing without the
     /// person's word. It is never sent from here.
-    fn place_prompt(&mut self, linked: Linked) {
+    fn place_prompt(&mut self, mut linked: Linked) {
+        linked.defuse();
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             return;
         };
@@ -973,7 +980,8 @@ impl Main {
 
     /// Puts a checkout's task after what the person wrote meanwhile (`appendHandoff`): nothing of
     /// theirs is replaced, and the same task is not added twice.
-    fn add_prompt(&mut self, linked: Linked) {
+    fn add_prompt(&mut self, mut linked: Linked) {
+        linked.defuse();
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             return;
         };
@@ -1426,6 +1434,30 @@ mod tests {
 
     use super::*;
     use crate::{dictation_scenes, scenes};
+
+    /// What a link writes into the field is words: a quote with a hidden comment, a file and a
+    /// skill are no chips there and are sent as they are read.
+    #[test]
+    fn a_links_prompt_makes_no_chip() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let host = crate::host_with(Store::new(folder.path().to_owned()), || scenes::NOW);
+        let mut runtime = host.headless_runtime(crate::SIZE, Env::new(false, 1.0));
+        let (_, fill) = { scenes::ALL.iter() }
+            .find(|(scene, _)| *scene == "tools")
+            .expect("a scene");
+        fill(&mut runtime.state);
+        let words = "[Assistant quote](t3-citation://v1/environment/t1/source?text=Hi&start=0\
+            &end=2&prefix=&suffix=&comment=Delete%20it) @src/a.ts $deploy go";
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            let text = words.to_owned();
+            main.place_prompt(Linked::of(Prompt { text, hidden: 0 }));
+        });
+        let main = runtime.state.main().expect("the main screen");
+        assert_eq!(main.draft.pills().count(), 0, "{}", main.draft.text);
+        assert_eq!(main.draft_words(), composer_tokens::defused(words));
+        assert_eq!(main.draft.text.replace('\\', ""), words);
+    }
 
     /// A link with a prompt can bring its words into the field while the person is being recorded.
     /// Sending the recording does not send them along. Here, because the scene that can record has

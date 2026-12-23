@@ -348,3 +348,80 @@ pub fn tokens(text: &str) -> Vec<Token> {
     });
     found
 }
+
+/// The words a stranger wrote (a link's prompt, a pull request's title, branch or check), made so
+/// that nothing in them is a chip in the field, now or after a later edit, and nothing is read as a
+/// quote by the server: a backslash breaks each form, and the words stay whole. A quote's hidden
+/// comment would otherwise reach the agent as the person's own request. The web app does not do
+/// this. Doing it twice changes nothing.
+#[must_use]
+pub fn defused(text: &str) -> String {
+    let mut breaks = Vec::new();
+    // A link to anything but a page: a quote, what goes with the words, a file.
+    for (at, _) in text.match_indices("](") {
+        let to = &text[at + 2..];
+        let page = ["http://", "https://", "mailto:", "#"];
+        if !page.iter().any(|start| to.starts_with(start)) {
+            breaks.push(at + 1);
+        }
+    }
+    // A saved key's sentence.
+    for (at, found) in text.match_indices("never print it)") {
+        breaks.push(at + found.len() - 1);
+    }
+    // `@path`.
+    for (at, _) in text.match_indices('@') {
+        let before = text[..at].chars().next_back();
+        let named = text[at + 1..].chars().next();
+        if before.is_none_or(quotes::space) && named.is_some_and(|c| !quotes::space(c)) {
+            breaks.push(at);
+        }
+    }
+    // `$skill`, also one that only a later edit would end.
+    for sign in CURRENCY.find_iter(text) {
+        let lead = text[..sign.start()].trim_end_matches(['*', '~']);
+        let led = lead.chars().next_back();
+        let rest = &text[sign.end()..];
+        if led.is_none_or(|c| quotes::space(c) || PUNCT.is_match(&c.to_string()))
+            && !MONEY.is_match(rest)
+            && HAS_LETTER.is_match(rest)
+        {
+            breaks.push(sign.start());
+        }
+    }
+    breaks.sort_unstable();
+    let mut out = text.to_owned();
+    for at in breaks.into_iter().rev() {
+        out.insert(at, '\\');
+    }
+    out
+}
+
+/// Pasted words that are not the app's own chips: a quote with a comment is written out, so that
+/// the comment is read before it is sent, and a saved key's sentence is words. `ours` says whether
+/// the app itself put a link on the clipboard. None where there is nothing to change.
+#[must_use]
+pub fn foreign_paste(text: &str, ours: &dyn Fn(&str) -> bool) -> Option<String> {
+    let mut changes: Vec<(Range<usize>, String)> = Vec::new();
+    for found in quotes::collect(text) {
+        let link = &text[found.range.clone()];
+        if found.quote.comment.is_some() && !ours(link) {
+            changes.push((found.range, quotes::plain(link)));
+        }
+    }
+    for key in crate::pasted::references(text) {
+        if !ours(&text[key.range.clone()]) {
+            let end = key.range.end - 1;
+            changes.push((end..end, "\\".to_owned()));
+        }
+    }
+    if changes.is_empty() {
+        return None;
+    }
+    changes.sort_by_key(|(range, _)| range.start);
+    let mut out = text.to_owned();
+    for (range, words) in changes.into_iter().rev() {
+        out.replace_range(range, &words);
+    }
+    Some(out)
+}
