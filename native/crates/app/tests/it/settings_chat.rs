@@ -242,7 +242,7 @@ fn last_message_in_sight(runtime: &mut Runtime<App>) -> bool {
         if let Some(last) = items.last_mut()
             && let Kind::Assistant { text, .. } = &mut Arc::make_mut(last).kind
         {
-            *text = "The lamp turns once.\n\n".repeat(80).into();
+            *text = "The lamp turns once.\n\n".repeat(80);
         }
         thread.items = items.into();
         main.open_thread("elsewhere");
