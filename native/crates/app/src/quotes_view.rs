@@ -195,6 +195,7 @@ pub fn popover(look: &Look, main: &Main) -> Vec<El> {
         .on_press(|app: &mut App, tx: &mut Tx| act(app, tx, |main, _| main.close_comment()));
     let pane = main.pane();
     let field = TextArea::new(&editor.comment)
+        .spellcheck(true)
         .label("Comment on selected text")
         .placeholder("Add an optional comment...")
         .plain()

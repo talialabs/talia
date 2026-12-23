@@ -3,8 +3,8 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use rune::Pixels;
 use rune::image::ImageLimits;
+use rune::{Image, ImageCache, Pixels};
 use serde_json::Value;
 use talia_native_client::attached::{Decoded, File, Source};
 use talia_native_client::file_link::Target;
@@ -48,6 +48,8 @@ pub struct Picture {
     /// Its own width and height.
     pub natural: (f32, f32),
     file: Arc<[u8]>,
+    /// For its right-click menu, while the pointer or the keys are on it.
+    pub copyable: Option<Image>,
 }
 
 /// The picture that is open over the window.
@@ -68,6 +70,7 @@ impl Picture {
             pixels: Pixels::from_rgba(width, height, decoded.rgba),
             natural,
             file,
+            copyable: None,
         }
     }
 }
@@ -105,6 +108,8 @@ pub struct State {
     /// Counts what came, so that rows are drawn again.
     arrived: u64,
     preview: Option<Preview>,
+    /// Makes what the clipboard takes.
+    images: Option<ImageCache>,
     /// The thread whose pictures are kept.
     pictures_of: Option<String>,
     /// By folder and path.
@@ -153,23 +158,39 @@ impl Main {
             return;
         };
         let (model, access) = self.take_changes(Some(&row));
-        if let Some(access) = access {
-            let id = self.new_id("command");
-            let set = commands::access(&id, &row.id, access);
-            self.call(Call::command(set), |main, answer| {
-                if let Err(refusal) = answer {
-                    main.notice = Some(refusal.text);
-                }
-            });
-        }
         let id = self.new_id("command");
         let message = retry::payload(&id, &row.id, &failed, model.as_ref());
         self.notice = None;
         self.conversation.retrying = Some(failed.run);
-        self.call(Call::command(message), |main, answer| {
+        let thread = row.id.clone();
+        // On its way from here on, so that nobody goes back in the thread between the two calls.
+        self.message_sent_off(&thread);
+        let Some(access) = access else {
+            self.send_again(thread, message);
+            return;
+        };
+        // The message goes only once the thread has the access: never with more than was chosen.
+        let id = self.new_id("command");
+        let set = commands::access(&id, &row.id, access);
+        self.call(Call::command(set), |main, answer| match answer {
+            Ok(_) => main.send_again(thread, message),
+            Err(refusal) => {
+                main.conversation.retrying = None;
+                main.message_answered(&thread, None);
+                main.say_not_sent(&thread, &refusal.text, false);
+            }
+        });
+    }
+
+    fn send_again(&mut self, thread: String, message: Value) {
+        self.call(Call::command(message), move |main, answer| {
+            let taken = answer.as_ref().ok();
+            let sequence = taken.and_then(|answer| answer["sequence"].as_i64());
+            main.message_answered(&thread, sequence);
             if let Err(refusal) = answer {
                 main.conversation.retrying = None;
-                main.notice = Some(format!("Not sent. {}", refusal.text));
+                let maybe = refusal.tag == NOT_REACHED && !refusal.never_sent();
+                main.say_not_sent(&thread, &refusal.text, maybe);
             }
         });
     }
@@ -255,6 +276,37 @@ impl Main {
         self.keep_picture(id, Some(File { bytes, decoded }));
     }
 
+    /// Makes the picture that the pointer or the keys are on ready to be copied, in its own
+    /// size. Only one is kept so.
+    pub fn arm_picture(&mut self, id: &str) {
+        let armed = |one: &Loaded| matches!(one, Loaded::Ready(one) if one.copyable.is_some());
+        let conversation = &mut self.conversation;
+        if conversation.pictures.get(id).is_none_or(armed) {
+            return;
+        }
+        let images = conversation
+            .images
+            .get_or_insert_with(|| ImageCache::new(Arc::new(|| {})));
+        for (other, loaded) in &mut conversation.pictures {
+            if let Loaded::Ready(picture) = loaded {
+                picture.copyable = (other == id).then(|| images.load(Arc::clone(&picture.file)));
+            }
+        }
+        conversation.arrived += 1;
+    }
+
+    /// The picture that is ready to be copied.
+    #[must_use]
+    pub fn armed_picture(&self) -> Option<&Image> {
+        self.conversation
+            .pictures
+            .values()
+            .find_map(|one| match one {
+                Loaded::Ready(one) => one.copyable.as_ref(),
+                _ => None,
+            })
+    }
+
     pub fn preview_picture(&mut self, id: &str) {
         let Some(Loaded::Ready(picture)) = self.conversation.pictures.get(id) else {
             return;
@@ -285,7 +337,11 @@ impl Main {
                     decoded: Some(decoded),
                 }) = file
             {
-                preview.picture = Picture::of(bytes, decoded);
+                let copyable = preview.picture.copyable.take();
+                preview.picture = Picture {
+                    copyable,
+                    ..Picture::of(bytes, decoded)
+                };
             }
         });
     }
@@ -340,9 +396,11 @@ impl Main {
         self.conversation.jump = line;
     }
 
-    /// Reads the file of the tab that is shown, if it is not here.
+    /// Reads the file of the tab that is shown, if it is not here. Only the panel of the pane with
+    /// the keyboard is drawn: a file of another one is not shown, and what is typed in it is
+    /// written as it is left.
     pub(super) fn load_shown_file(&mut self) {
-        if self.follow_file_tools() {
+        if !self.is_front() || self.follow_file_tools() {
             return;
         }
         let Some(Surface::File(path)) = self.surface() else {
@@ -358,13 +416,16 @@ impl Main {
         }
         let call = file_link::read(&key.0, &key.1);
         self.conversation.files.insert(key.clone(), Opened::Loading);
+        let at = self.writes_of(&key);
         self.call(call, move |main, answer| match answer {
+            _ if main.passed_by_a_write(&key, at) => {}
             Ok(value) => main.keep_file(key, &value),
             // Asked again when the connection is back.
             Err(refusal) if refusal.tag == NOT_REACHED => {
                 main.conversation.files.remove(&key);
             }
             Err(refusal) => {
+                main.file_unreadable(&key);
                 main.conversation
                     .files
                     .insert(key, Opened::Failed(refusal.text));
@@ -381,10 +442,63 @@ impl Main {
             },
             None => Opened::Failed("The file cannot be read.".to_owned()),
         };
-        let path = key.1.clone();
-        self.conversation.files.insert(key, opened);
-        self.file_read_again(&path);
+        self.conversation.files.insert(key.clone(), opened);
+        self.file_read_again(&key.1);
         self.load_markdown_pictures();
+        self.file_read(&key, answer);
+    }
+
+    /// Reads a file that is here once more: it may have changed. What is here is shown meanwhile.
+    pub(super) fn refresh_file(&mut self, key: &(String, String)) {
+        if !matches!(self.conversation.files.get(key), Some(Opened::Ready { .. })) {
+            return;
+        }
+        let key = key.clone();
+        let at = self.writes_of(&key);
+        self.call(
+            file_link::read(&key.0, &key.1),
+            move |main, answer| match answer {
+                _ if main.passed_by_a_write(&key, at) => {}
+                Ok(value) => main.keep_file(key, &value),
+                // What is here stays. A write compares it with the disk anyway.
+                Err(refusal) if refusal.tag == NOT_REACHED => {}
+                Err(refusal) => {
+                    main.file_unreadable(&key);
+                    main.conversation
+                        .files
+                        .insert(key, Opened::Failed(refusal.text));
+                }
+            },
+        );
+    }
+
+    /// True for the answer of a read that a write has passed: it may hold what was there
+    /// before, and is not taken.
+    fn passed_by_a_write(&mut self, key: &(String, String), at: u64) -> bool {
+        if self.writes_of(key) == at {
+            return false;
+        }
+        if matches!(self.conversation.files.get(key), Some(Opened::Loading)) {
+            self.read_file_again(key);
+        }
+        true
+    }
+
+    /// What was written to a file is what it says now.
+    pub(super) fn keep_written(&mut self, key: &(String, String), contents: &str) {
+        let opened = Opened::Ready {
+            lines: contents.lines().map(str::to_owned).collect(),
+            text: contents.into(),
+            truncated: false,
+        };
+        self.conversation.files.insert(key.clone(), opened);
+        self.file_read_again(&key.1);
+    }
+
+    /// Forgets what a file said and reads it again if it is shown.
+    pub(super) fn read_file_again(&mut self, key: &(String, String)) {
+        self.conversation.files.remove(key);
+        self.load_shown_file();
     }
 
     pub(super) fn forget_file(&mut self, path: &str) {

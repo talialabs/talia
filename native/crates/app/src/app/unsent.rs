@@ -255,8 +255,11 @@ impl Main {
         if !texts.is_empty() {
             self.put_back(&thread, texts.join("\n\n"));
         }
+        // What was on its way may have arrived.
         if unsent {
-            self.notice = Some(format!("Not sent. {CLOSED}"));
+            let said = self.doubt_message(&thread, CLOSED);
+            let pane = self.pane_of(&thread).unwrap_or(self.pane());
+            self.in_pane(pane, |main| main.notice = Some(said));
         }
         for picture in &pictures {
             self.make_thumbnail(picture);
@@ -324,6 +327,7 @@ impl Main {
             });
         }
         self.drafts.remove(thread);
+        self.doubts.remove(thread);
         self.forget_line_comments(thread);
         self.field.forget(thread);
         self.field.take(thread);

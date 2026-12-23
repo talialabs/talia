@@ -90,7 +90,7 @@ impl Main {
         let capabilities = &self.server_config().value()["environment"]["capabilities"];
         Offers {
             titles: capabilities["threadTitleRegeneration"].as_bool() == Some(true),
-            links: self.address.is_some(),
+            links: !self.origin.is_empty(),
         }
     }
 
@@ -99,10 +99,11 @@ impl Main {
         self.threads.row_menu = None;
         let row = self.listed(thread)?;
         let text = match what {
-            Copied::Link => {
-                let (origin, environment) = self.address.as_ref()?;
-                Some(actions::thread_link(origin, environment, thread))
-            }
+            Copied::Link => Some(actions::thread_link(
+                &self.origin,
+                &self.quotes.environment,
+                thread,
+            )),
             Copied::ThreadId => Some(thread.to_owned()),
             Copied::Branch => row.branch.clone(),
             Copied::Path => Some(row.cwd.clone()).filter(|path| !path.is_empty()),
