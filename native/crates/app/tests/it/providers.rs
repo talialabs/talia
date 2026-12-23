@@ -920,3 +920,17 @@ fn a_second_claude_account_is_added_used_and_removed_on_a_real_server() {
     drop(runtime);
     tokio.block_on(server.kill());
 }
+
+#[test]
+fn a_session_without_the_right_is_told_it_cannot_check_a_secret() {
+    let mut runtime = tall("providers-sources");
+    let id = row_id(&runtime, "GITHUB_TOKEN");
+    let check = format!("provider-var-{id}-check");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.set_may_check_secrets(false);
+    settle(&mut runtime);
+    assert!(all_said(&runtime).contains("You cannot check secrets on this environment"));
+    let before = actions(&runtime).len();
+    press(&mut runtime, &check);
+    assert_eq!(actions(&runtime).len(), before);
+}
