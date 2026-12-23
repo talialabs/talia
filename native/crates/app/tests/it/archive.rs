@@ -82,6 +82,8 @@ fn the_page_lists_and_searches_the_archive() {
     runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut runtime);
     assert_eq!(rows(&runtime), ["a1", "a2", "a3"]);
+    // Escape also left the field.
+    click(&mut runtime, "archive-search");
     for letter in "nothing like it".chars() {
         runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
     }
