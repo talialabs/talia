@@ -439,7 +439,7 @@ fn an_expo_key_is_checked_saved_once_and_never_shown() {
     assert!(said(&runtime).contains("The key was refused."));
     unshown(&runtime);
     click(&mut runtime, "device-key-check");
-    let account = json!({"signedInAs": "harbour", "credentialSource": "stored",
+    let account = json!({"signedInAs": "harbour", "credentialSource": "settings",
                          "apps": [{"id": "app-1", "fullName": "@harbour/tide"}]});
     answer(&mut runtime, "device.easAccount", Ok(account));
     assert!(said(&runtime).contains("Signed in as harbour with the access token saved here."));
