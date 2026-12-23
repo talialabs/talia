@@ -3,9 +3,11 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use talia_native_client::catalog::{self, Catalog};
 use talia_native_client::client::Action;
+use talia_native_client::many;
 use talia_native_client::send::Picture;
 use talia_native_client::shell::{Access, ShellView, ThreadRow};
 use talia_native_client::wire::ModelSelection;
@@ -32,7 +34,6 @@ pub(crate) struct Chosen {
 pub struct Field {
     pub(crate) pictures: HashMap<String, Vec<Picture>>,
     pub(crate) chosen: HashMap<String, Chosen>,
-    menu: Option<Menu>,
 }
 
 fn mode(access: Access) -> &'static str {
@@ -124,11 +125,11 @@ impl Field {
 impl Main {
     #[must_use]
     pub fn pictures(&self) -> &[Picture] {
-        self.thread_id().map_or(&[], |id| self.pictures_of(id))
+        self.thread_id().map_or(&[], |id| self.pictures_for(id))
     }
 
     #[must_use]
-    pub fn pictures_of(&self, thread: &str) -> &[Picture] {
+    pub fn pictures_for(&self, thread: &str) -> &[Picture] {
         let kept = self.field.pictures.get(thread);
         kept.map_or(&[], Vec::as_slice)
     }
@@ -140,7 +141,7 @@ impl Main {
     }
 
     pub fn attach_to(&mut self, thread: &str, picture: Picture) {
-        if !self.room_for_one(thread) {
+        if !self.room_for(thread) {
             return;
         }
         self.make_thumbnail(&picture);
@@ -149,6 +150,22 @@ impl Main {
             .entry(thread.to_owned())
             .or_default()
             .push(picture);
+    }
+
+    /// Puts another picture where the one with these bytes is.
+    pub fn replace_picture(&mut self, old: &Arc<[u8]>, picture: Picture) {
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        let is_old = |one: &Picture| Arc::ptr_eq(&one.bytes, old);
+        if !(self.field.pictures.get(&thread)).is_some_and(|kept| kept.iter().any(is_old)) {
+            return;
+        }
+        self.make_thumbnail(&picture);
+        let kept = self.field.pictures.entry(thread).or_default();
+        if let Some(slot) = kept.iter_mut().find(|one| is_old(one)) {
+            *slot = picture;
+        }
     }
 
     /// Takes dropped or chosen files.
@@ -200,13 +217,16 @@ impl Main {
 
     #[must_use]
     pub fn menu(&self) -> Option<Menu> {
-        self.field.menu
+        self.menu
     }
 
     /// Opens a list, or closes it if it is the one that is open.
     pub fn open_menu(&mut self, menu: Menu) {
-        self.field.menu = (self.field.menu != Some(menu)).then_some(menu);
-        if self.field.menu == Some(Menu::Branch)
+        self.menu = (self.menu != Some(menu)).then_some(menu);
+        if self.menu == Some(Menu::Model) {
+            self.start_model_list();
+        }
+        if self.menu == Some(Menu::Branch)
             && let Some(cwd) = self.thread_row().map(|row| row.cwd.clone())
         {
             self.act(Action::Branches { cwd });
@@ -214,7 +234,7 @@ impl Main {
     }
 
     pub fn close_menu(&mut self) {
-        self.field.menu = None;
+        self.menu = None;
     }
 
     /// The branch to show and switch from: the thread's, else what its folder has checked out.
@@ -251,6 +271,10 @@ impl Main {
         let chosen = self.field.chosen.get(&row.id);
         let wanted = chosen.and_then(|one| one.access);
         let wanted = wanted.unwrap_or(mode(row.access));
+        // Several models take what any of their providers takes; each thread narrows it.
+        if let Some(several) = self.several_of(&row.id) {
+            return many::access(self.server_config().value(), several, wanted).1;
+        }
         let model = chosen.and_then(|one| one.model.as_ref());
         let instance = &model.unwrap_or(&row.selection).instance_id;
         match self.catalog().provider(instance) {
@@ -287,6 +311,7 @@ impl Main {
     /// Takes a model, of this thread's provider or of another: the server then hands the thread
     /// over with the next message.
     pub fn choose_model(&mut self, instance: &str, slug: &str) {
+        self.leave_several();
         self.change_model(|model| {
             if model.instance_id != instance || model.model != slug {
                 // Another model has other options.

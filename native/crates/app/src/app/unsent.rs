@@ -242,6 +242,7 @@ impl Main {
                 one.access = chosen.access.map(str::to_owned);
             }
         }
+        self.unsent_rounds(&mut all);
         self.unsent_new_threads(&mut all);
         for (thread, outgoing) in &self.unsent.sending {
             of(&mut all, thread).sending.push(message(outgoing));
@@ -333,11 +334,27 @@ impl Main {
         self.unsent.sending.push(sending);
     }
 
+    /// The words of the thread's messages that are on their way.
+    pub(super) fn sending_words<'a>(&'a self, thread: &'a str) -> impl Iterator<Item = &'a str> {
+        let sending = self.unsent.sending.iter();
+        let of_it = sending.filter(move |(one, _)| one == thread);
+        of_it.map(|(_, message)| message.text.as_str())
+    }
+
     /// The server has the message, or it has come back.
     pub(super) fn sending_ended(&mut self, thread: &str, message: &Outgoing) {
         let mut sending = self.unsent.sending.iter();
         if let Some(at) = sending.position(|(one, sent)| one == thread && sent == message) {
             self.unsent.sending.remove(at);
+        }
+    }
+
+    /// Sends a file that the server does not have, now or once it can be reached.
+    pub(super) fn upload_when_connected(&mut self, thread: String, tag: u64) {
+        if matches!(self.view.connection, Connection::Connected { .. }) {
+            self.upload_file(thread, tag);
+        } else {
+            self.unsent.uploads.push((thread, tag));
         }
     }
 
@@ -364,6 +381,7 @@ impl Main {
     /// Writes what there is and keeps no longer: another screen takes this one's place.
     pub(crate) fn stop_keeping(&mut self) {
         self.flush_unsent();
+        self.keep_pull_talk();
         self.unsent.keeper = None;
     }
 
@@ -485,5 +503,25 @@ mod tests {
         assert_eq!(context["records"][0]["text"], "Why here?");
         again.forget_unsent("t");
         assert_eq!(again.review_context("t", &words), None);
+    }
+
+    #[test]
+    fn a_terminal_record_stays_with_a_stashed_prompt_and_a_screen_taken_over() {
+        let record = serde_json::json!({"contextId": "terminal_1", "text": "seen"});
+        let link = "[Terminal 1 line 1](t3-context://v1/terminal/terminal_1)";
+        let words = format!("see {link}");
+        let (mut main, id) = editing();
+        main.end_queued_edit();
+        main.draft.replace_text(&words);
+        main.keep_records(vec![record.clone()]);
+        assert!(main.stash_key());
+        assert_eq!(main.draft_words(), "");
+        let kept = main.unsent_now();
+        assert_eq!(kept.len(), 1, "{id}");
+        assert_eq!(kept[0].records, std::slice::from_ref(&record));
+
+        let mut again = Main::new(Server::Scripted(Vec::new()));
+        again.take_over_records(&mut main);
+        assert_eq!(again.context_records(&words), [record]);
     }
 }

@@ -166,10 +166,19 @@ impl Worker {
                 self.voice(ask);
                 Ok(())
             }
+            Action::ReadAloud(ask) => {
+                self.read_aloud(ask);
+                Ok(())
+            }
+            Action::Access { number, ask } => {
+                self.access(number, ask);
+                Ok(())
+            }
             action @ (Action::Watch { .. }
             | Action::Tell { .. }
             | Action::Unwatch { .. }
             | Action::Screen { .. }
+            | Action::DeviceHub { .. }
             | Action::BrowserFile { .. }) => {
                 self.watching(action);
                 Ok(())

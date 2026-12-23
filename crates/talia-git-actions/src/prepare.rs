@@ -200,7 +200,12 @@ impl Checkouts {
     async fn provider(&self, cwd: &Path, reference: &str) -> Done<&dyn PullRequestCheckout> {
         let forge = self.requests(cwd).forge_of(reference).await?;
         match &self.github {
-            Some(github) if forge.is_github() || forge.kind() == "gitlab" => Ok(github.as_ref()),
+            Some(github)
+                if forge.is_github()
+                    || matches!(forge.kind(), "gitlab" | "bitbucket" | "azure-devops") =>
+            {
+                Ok(github.as_ref())
+            }
             _ => Err(forge.no_login(cwd, "getChangeRequest", reference, self.gh)),
         }
     }
@@ -283,6 +288,11 @@ impl Checkouts {
         let requests = self.requests(cwd);
         let own = requests.forge().await?;
         let owner = requests.forge_of(&pull.url).await?;
+        if matches!(owner.kind(), "bitbucket" | "azure-devops") {
+            let detail = "This host publishes no ref for a change request's head.";
+            let cwd = cwd.to_string_lossy();
+            return Err(manager("changeRequestHeadRef", &cwd, detail, None, None));
+        }
         let name = if owner.kind() == "gitlab" {
             format!("refs/merge-requests/{}/head", pull.number)
         } else {
@@ -369,6 +379,8 @@ fn repository_url_of(url: &str) -> Option<&str> {
     let split = url.rsplit_once("/-/merge_requests/");
     split
         .or_else(|| url.rsplit_once("/pulls/"))
+        .or_else(|| url.rsplit_once("/pull-requests/"))
+        .or_else(|| url.rsplit_once("/pullrequest/"))
         .or_else(|| url.rsplit_once("/pull/"))
         .map(|(url, _)| url)
 }
@@ -952,6 +964,8 @@ mod tests {
             "https://gitlab.com/group/sub/app/-/merge_requests/4",
             "https://github.com/group/sub/app/pull/4",
             "https://forgejo.example.test/group/sub/app/pulls/4",
+            "https://bitbucket.org/group/sub/app/pull-requests/4",
+            "https://dev.azure.com/group/sub/app/pullrequest/4",
         ] {
             let repository = repository_url_of(url).expect("a repository");
             assert!(

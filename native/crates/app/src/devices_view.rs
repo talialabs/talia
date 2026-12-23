@@ -5,7 +5,7 @@ use rune::{
     Cursor, Drag, El, Icon, Key, KeyEvent, Phase, SurfaceFit, Tx, col, el, icon, row, text,
 };
 use rune_kit::{Button, ButtonVariant, Menu, MenuItem};
-use talia_native_client::devices::input::{self, Key as Press, Touch};
+use talia_native_client::devices::input::{self, Held, Key as Press, Touch};
 use talia_native_client::devices::words;
 use talia_native_client::devices::{
     Configure, Device, Host, HostKind, Platform, Service, Status, Target,
@@ -14,7 +14,7 @@ use talia_native_client::devices::{
 use crate::app::devices::{DeviceTab, Live, MenuOf};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
-use crate::{icons, settings_page};
+use crate::{devices_tools_view, icons, settings_page};
 
 /// The element of a device's screen, which has the keyboard.
 pub const SCREEN: &str = "device-screen";
@@ -125,7 +125,7 @@ fn button(
 }
 
 /// A button that is a sign.
-fn sign(
+pub(crate) fn sign(
     look: &Look,
     key: &'static str,
     name: &str,
@@ -921,6 +921,7 @@ fn workspace(
         .min_h(0.0)
         .children(error)
         .children(saved)
+        .children(devices_tools_view::error(look, main))
         // By key: the notices come above it.
         .child(
             row()
@@ -929,7 +930,11 @@ fn workspace(
                 .w_full()
                 .min_h(0.0)
                 .child(stage(look, main, device, host, live))
-                .child(rail(look, main, device, kind, live, layer)),
+                .child(rail(look, main, device, kind, live, layer))
+                .on_layout_tx(devices_tools_view::measured)
+                .children(devices_tools_view::panel(
+                    look, main, service, device, layer,
+                )),
         )
 }
 
@@ -1017,7 +1022,8 @@ fn stage(look: &Look, main: &Main, device: &Device, host: &str, live: Option<&Li
     };
     let slow = live.slow.as_deref();
     let slow = slow.map(|why| format!("One picture a second: {why}."));
-    room.child(screen)
+    let frames = devices_tools_view::overlay(look, main, wide - 8.0, high - 8.0);
+    room.child(screen.children(frames))
         .children(match (&live.error, lost, slow) {
             (Some(error), ..) => Some(over(error.clone(), Some(reconnect(look)))),
             (None, Some(lost), _) => Some(over(lost, None)),
@@ -1057,7 +1063,8 @@ fn typed(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(main) = app.main_mut() else {
         return false;
     };
-    if event.is_command('v') {
+    let mods = event.mods;
+    if event.is_command('v') || mods.shift && event.key == Key::Insert {
         tx.read_clipboard(|app: &mut App, content, _| {
             if let Some(main) = app.main_mut() {
                 main.device_paste(content.text());
@@ -1065,12 +1072,22 @@ fn typed(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         });
         return true;
     }
-    let mods = event.mods;
-    if mods.ctrl || mods.cmd || mods.alt {
-        return false;
-    }
+    let mac = cfg!(target_os = "macos");
+    // Off macOS Rune reports Control as `cmd` too.
+    let held = Held {
+        control: mods.ctrl || !mac && mods.cmd,
+        shift: mods.shift,
+        alt: mods.alt,
+        meta: mods.logo || mac && mods.cmd,
+        alt_graph: tx.key_modifier_state().alt_graph(),
+    };
+    let code = tx.physical_key().map(|code| format!("{code:?}"));
+    // Rune's name for the Super keys is not the web's.
+    let code = code.map(|code| code.replace("Super", "Meta"));
     let key = match &event.key {
         Key::Text(text) => Press::Text(text.clone()),
+        // A letter typed with ⌘ or Control.
+        Key::Command(letter) => Press::Text(letter.to_string()),
         Key::Enter => Press::Enter,
         Key::Escape => Press::Escape,
         Key::Backspace => Press::Backspace,
@@ -1086,7 +1103,7 @@ fn typed(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         Key::PageDown => Press::PageDown,
         _ => return false,
     };
-    main.device_key(&key)
+    main.device_key(&key, code.as_deref(), held)
 }
 
 /// The buttons beside the screen.
@@ -1133,7 +1150,7 @@ fn rail(
             press(input::Button::Recents),
         ));
         if kind.runs_commands() {
-            buttons.push(turn_menu(look, main, layer));
+            buttons.push(devices_tools_view::turn(look, main, layer));
         }
     } else if kind != HostKind::Simlock {
         buttons.push(sign(
@@ -1149,6 +1166,7 @@ fn rail(
             },
         ));
     }
+    buttons.extend(devices_tools_view::rail(look, main, kind, layer));
     if kind != HostKind::Simlock {
         let saving = live.is_some_and(|live| live.saving);
         let name = if saving {
@@ -1184,7 +1202,12 @@ fn rail(
     )
 }
 
-fn trigger(look: &Look, key: &'static str, name: &'static str, picture: &'static Icon) -> El {
+pub(crate) fn trigger(
+    look: &Look,
+    key: &'static str,
+    name: &'static str,
+    picture: &'static Icon,
+) -> El {
     el().key(key)
         .role("button")
         .focusable(true)
@@ -1194,34 +1217,6 @@ fn trigger(look: &Look, key: &'static str, name: &'static str, picture: &'static
         .center()
         .hover_fill(look.hover)
         .child(icon(picture, 16.0).color(look.muted))
-}
-
-/// The server does not say which way an emulator stands, so both ways are offered.
-fn turn_menu(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
-    let choose = |words: &'static str, landscape: bool| {
-        MenuItem::new(words)
-            .key(format!("device-turn:{words}"))
-            .on_select(move |app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.devices.menu = None;
-                    main.orient_device(landscape);
-                }
-            })
-    };
-    Menu::new("device-turn-menu")
-        .label("Rotate device")
-        .trigger(trigger(
-            look,
-            "device:rotate",
-            "Rotate device",
-            &icons::TURN,
-        ))
-        .open(main.devices.menu == Some(MenuOf::Turn))
-        .on_toggle(|app: &mut App| toggle(app, MenuOf::Turn))
-        .on_close(close_menu)
-        .item(choose("Portrait", false))
-        .item(choose("Landscape", true))
-        .build(&look.kit, layer)
 }
 
 fn more(look: &Look, main: &Main, kind: HostKind, layer: &mut Vec<El>) -> El {

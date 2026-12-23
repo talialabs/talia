@@ -305,6 +305,24 @@ fn disabled(runtime: &Runtime<App>, key: &str) -> Option<bool> {
 }
 
 #[test]
+fn a_task_begun_before_the_providers_are_known_gets_its_model_when_they_are() {
+    let mut runtime = shown();
+    let known = main_of(&runtime).server_config().value().clone();
+    let mut early = known.clone();
+    early["providers"] = json!([]);
+    let model = |runtime: &Runtime<App>| {
+        let editor = main_of(runtime).task_editor().expect("the form");
+        editor.form.model.clone()
+    };
+    runtime.update(|app, _| app.main_mut().expect("main").set_config(&early));
+    click(&mut runtime, "new-task");
+    assert!(model(&runtime).is_none());
+    runtime.update(|app, _| app.main_mut().expect("main").set_config(&known));
+    settle(&mut runtime);
+    assert!(model(&runtime).is_some());
+}
+
+#[test]
 fn a_new_task_is_saved_once_and_closes_when_the_server_took_it() {
     let mut runtime = shown();
     click(&mut runtime, "new-task");
@@ -464,6 +482,11 @@ fn a_real_server_takes_a_new_task_and_its_edit() {
     write(&mut runtime, "task-form-title", "Count");
     write(&mut runtime, "task-form-prompt", "Count the lamps.");
     press(&mut runtime, "task-form-checkout");
+    // The server looks at its providers after it has answered.
+    until(&mut runtime, "the model", |runtime| {
+        let editor = runtime.state.main().and_then(|main| main.task_editor());
+        editor.is_some_and(|editor| editor.form.model.is_some())
+    });
     press(&mut runtime, "task-form-save");
     until(&mut runtime, "the task", |runtime| first(runtime).is_some());
     until(&mut runtime, "the dialog closing", |runtime| {

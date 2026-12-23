@@ -58,6 +58,7 @@ type Metadata = Option<(String, Option<String>)>;
 
 #[derive(Default)]
 pub struct State {
+    pub(super) menu: Option<super::link_menu::Open>,
     pointed: Option<Pointed>,
     pulls: HashMap<String, Read<Preview>>,
     issues: HashMap<String, Read<Detail>>,

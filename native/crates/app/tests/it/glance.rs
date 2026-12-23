@@ -1,13 +1,19 @@
 //! What a row of the thread list says at a glance: state, pull request, terminal, worktree, drafts.
 
+use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::Value;
+use std::sync::Arc;
 use talia_native::app::right::Surface;
-use talia_native::app::{App, Server};
-use talia_native_client::Action;
+use talia_native::app::{App, Main, Server};
+use talia_native_client::send::Picture;
+use talia_native_client::shell::{ThreadRow, ThreadState};
+use talia_native_client::time::Millis;
+use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
 
+use crate::threads::choose;
 use crate::{scene, settle};
 
-fn asked(runtime: &rune::Runtime<App>, method: &str) -> Vec<Value> {
+fn asked(runtime: &Runtime<App>, method: &str) -> Vec<Value> {
     let main = runtime.state.main().expect("the main screen");
     let Server::Scripted(actions) = &main.server else {
         panic!("a scripted server");
@@ -20,7 +26,7 @@ fn asked(runtime: &rune::Runtime<App>, method: &str) -> Vec<Value> {
         .collect()
 }
 
-fn surface(runtime: &rune::Runtime<App>) -> Option<Surface> {
+fn surface(runtime: &Runtime<App>) -> Option<Surface> {
     runtime
         .state
         .main()
@@ -34,7 +40,8 @@ fn the_marks_of_a_row_open_what_they_stand_for() {
     let mut runtime = scene("marks");
     runtime.click("m1/card/row-terminal");
     settle(&mut runtime);
-    assert_eq!(surface(&runtime), Some(Surface::Terminal("t-1".to_owned())));
+    let main = runtime.state.main().expect("the main screen");
+    assert_eq!(main.held_terminal(), Some("t-1"));
     runtime.click("m0/card/row-pull");
     settle(&mut runtime);
     assert!(matches!(
@@ -58,5 +65,490 @@ fn issues_of_the_drawn_rows_are_asked_for_once() {
     assert!(
         asked(&runtime, "pullRequests.summary").is_empty(),
         "it was given"
+    );
+}
+
+const PAINT: &str = "Paint the lantern room before the inspection";
+const ASK: &str = "Ask the harbour master why the night bell rings twice\nand what the log says";
+
+fn main(runtime: &Runtime<App>) -> &Main {
+    runtime.state.main().expect("the main screen")
+}
+
+/// The rows of new threads at the head of the list, from the top: what each says, and its path.
+fn drafts(runtime: &Runtime<App>) -> Vec<(String, String)> {
+    let mut rows: Vec<(f32, String, String)> = runtime
+        .elements()
+        .into_iter()
+        .filter_map(|one| {
+            let name = one.accessible_name.as_deref()?;
+            let says = name.strip_suffix(", Unsent draft, Lighthouse")?;
+            Some((one.rect[1], says.to_owned(), one.path.clone()))
+        })
+        .collect();
+    rows.sort_by(|one, other| one.0.total_cmp(&other.0));
+    { rows.into_iter() }
+        .map(|(_, says, path)| (says, path))
+        .collect()
+}
+
+fn says(runtime: &Runtime<App>) -> Vec<String> {
+    drafts(runtime).into_iter().map(|(says, _)| says).collect()
+}
+
+/// The path of the element of that name.
+fn named(runtime: &Runtime<App>, name: &str) -> String {
+    let found = runtime
+        .elements()
+        .into_iter()
+        .find(|one| one.accessible_name.as_deref() == Some(name));
+    found.unwrap_or_else(|| panic!("no {name}")).path.clone()
+}
+
+fn press(runtime: &mut Runtime<App>, path: &str) {
+    runtime.click(path);
+    settle(runtime);
+}
+
+/// Presses "Discard draft" of the draft's row that says that.
+fn discard(runtime: &mut Runtime<App>, words: &str) {
+    let found = drafts(runtime).into_iter().find(|(says, _)| says == words);
+    let (_, path) = found.unwrap_or_else(|| panic!("no draft {words}"));
+    let card = path.strip_suffix("/card").unwrap_or(&path);
+    let button = runtime
+        .elements()
+        .into_iter()
+        .find(|one| one.path.starts_with(card) && one.path.ends_with("draft-discard"))
+        .map(|one| one.path.clone());
+    press(runtime, &button.expect("its button"));
+}
+
+/// Presses the row of the draft that says that.
+fn open(runtime: &mut Runtime<App>, words: &str) {
+    let found = drafts(runtime).into_iter().find(|(says, _)| says == words);
+    press(
+        runtime,
+        &found.unwrap_or_else(|| panic!("no draft {words}")).1,
+    );
+}
+
+fn enter(runtime: &mut Runtime<App>, text: &str) {
+    for letter in text.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(runtime);
+}
+
+/// ⌘Z on a Mac and Ctrl+Z elsewhere.
+fn undo_key(runtime: &mut Runtime<App>) {
+    let mac = cfg!(target_os = "macos");
+    runtime.key(KeyEvent {
+        key: Key::Command('z'),
+        mods: Mods {
+            cmd: true,
+            ctrl: !mac,
+            logo: mac,
+            ..Mods::default()
+        },
+    });
+    settle(runtime);
+}
+
+#[test]
+fn drafts_stand_at_the_head_of_the_list_and_open() {
+    let mut runtime = scene("drafts");
+    let first = ASK.lines().next().expect("a line");
+    // The latest begun first, each with its first line.
+    assert_eq!(says(&runtime), [first, PAINT]);
+    open(&mut runtime, PAINT);
+    assert_eq!(main(&runtime).draft_words(), PAINT);
+    enter(&mut runtime, "!");
+    // The row of the open one stays as it was when it was opened.
+    assert_eq!(says(&runtime), [first, PAINT]);
+    open(&mut runtime, first);
+    assert_eq!(main(&runtime).draft_words(), ASK);
+    assert_eq!(says(&runtime), [first.to_owned(), format!("{PAINT}!")]);
+    // "New thread" takes only an empty one, so both stay.
+    runtime.click("new-thread");
+    settle(&mut runtime);
+    let new = main(&runtime).thread_id().map(str::to_owned);
+    assert_eq!(main(&runtime).draft_words(), "");
+    runtime.click("new-thread");
+    settle(&mut runtime);
+    assert_eq!(main(&runtime).thread_id().map(str::to_owned), new);
+    assert_eq!(drafts(&runtime).len(), 2);
+}
+
+#[test]
+fn a_draft_thrown_away_comes_back_and_no_other_is_touched() {
+    let mut runtime = scene("drafts");
+    let first = ASK.lines().next().expect("a line");
+    open(&mut runtime, first);
+    let asking = main(&runtime).thread_id().map(str::to_owned);
+    discard(&mut runtime, PAINT);
+    assert_eq!(says(&runtime), [first]);
+    assert_eq!(main(&runtime).draft_words(), ASK);
+    assert_eq!(main(&runtime).thread_id().map(str::to_owned), asking);
+    assert!(main(&runtime).unsent_mark("t3"), "it has its own words");
+    let back = named(&runtime, "Undo");
+    press(&mut runtime, &back);
+    assert_eq!(says(&runtime), [first, PAINT]);
+    open(&mut runtime, PAINT);
+    assert_eq!(main(&runtime).draft_words(), PAINT);
+
+    // The open one too: the field is emptied, and both come back where the keyboard is.
+    discard(&mut runtime, PAINT);
+    assert_eq!(says(&runtime), [first]);
+    assert_eq!(main(&runtime).draft_words(), "");
+    undo_key(&mut runtime);
+    assert_eq!(says(&runtime), [first, PAINT]);
+    assert_eq!(main(&runtime).draft_words(), PAINT);
+}
+
+#[test]
+fn a_thread_loses_only_what_is_not_sent_and_newer_words_are_kept() {
+    let mut runtime = scene("drafts");
+    let row = |runtime: &Runtime<App>| {
+        let found = runtime.elements().into_iter().find(|one| {
+            one.path.contains("/threads/t3/card/") && one.path.ends_with("row-discard")
+        });
+        found.map(|one| one.path.clone())
+    };
+    let button = row(&runtime).expect("a thread with words says so");
+    press(&mut runtime, &button);
+    assert!(!main(&runtime).unsent_mark("t3"));
+    assert!(row(&runtime).is_none());
+    assert_eq!(drafts(&runtime).len(), 2);
+    // Words written since are not written over.
+    let main_mut = runtime.state.main_mut().expect("the main screen");
+    main_mut.open_row("t3");
+    settle(&mut runtime);
+    press(&mut runtime, "composer");
+    enter(&mut runtime, "Newer");
+    let back = named(&runtime, "Undo");
+    press(&mut runtime, &back);
+    assert_eq!(main(&runtime).draft_words(), "Newer");
+    named(&runtime, "Undo");
+}
+
+#[test]
+fn the_menu_of_a_draft_throws_it_away() {
+    let mut runtime = scene("drafts");
+    let first = ASK.lines().next().expect("a line");
+    let path = drafts(&runtime)[1].1.clone();
+    let found = runtime.elements().into_iter().find(|one| one.path == path);
+    let [x, y, w, h] = found.expect("the row").rect;
+    runtime.secondary_down(x + w / 2.0, y + h / 2.0);
+    runtime.secondary_up(x + w / 2.0, y + h / 2.0);
+    settle(&mut runtime);
+    named(&runtime, "Project settings");
+    choose(&mut runtime, "Discard");
+    assert_eq!(says(&runtime), [first]);
+}
+
+thread_local! {
+    /// What the app's clock says; each test has its own thread.
+    static NOW: std::cell::Cell<Millis> = const { std::cell::Cell::new(talia_native::scenes::NOW) };
+}
+
+#[test]
+fn what_is_thrown_away_is_gone_with_the_offer() {
+    let mut runtime = crate::scene_timed("drafts", || NOW.get());
+    discard(&mut runtime, PAINT);
+    named(&runtime, "Undo");
+    NOW.set(NOW.get() + 60_000);
+    runtime.update(|_, _| ());
+    settle(&mut runtime);
+    assert!(
+        runtime
+            .elements()
+            .iter()
+            .all(|one| one.accessible_name.as_deref() != Some("Undo")),
+        "the offer is over"
+    );
+    undo_key(&mut runtime);
+    assert_eq!(says(&runtime).len(), 1);
+}
+
+fn change(runtime: &mut Runtime<App>, what: impl FnOnce(&mut Main)) {
+    what(runtime.state.main_mut().expect("the main screen"));
+    settle(runtime);
+}
+
+/// Whether a message that comes back still has the comment on the diff that it links to.
+fn comment_comes_back(discarded: bool) -> bool {
+    let mut runtime = scene("diff");
+    crate::diff_comments::comment(&mut runtime, "Why 900?");
+    press(&mut runtime, "message");
+    enter(&mut runtime, "please");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    let sent = |runtime: &Runtime<App>| {
+        let Server::Scripted(actions) = &main(runtime).server else {
+            panic!("a scripted server");
+        };
+        let found = actions.iter().rev().find_map(|action| match action {
+            Action::Send { thread, message } => Some((thread.clone(), message.clone())),
+            _ => None,
+        });
+        found.expect("a message")
+    };
+    let (thread, message) = sent(&runtime);
+    assert!(message.context.is_some());
+    // While it is under way something else is begun, and thrown away from another thread.
+    enter(&mut runtime, "later");
+    change(&mut runtime, |main| main.open_thread("t2"));
+    if discarded {
+        let of = thread.clone();
+        change(&mut runtime, |main| main.discard_draft(&of));
+    }
+    let of = thread.clone();
+    change(&mut runtime, |main| {
+        main.heard(Event::NotSent {
+            thread: of,
+            message,
+            reason: "The connection broke.".into(),
+            maybe_arrived: false,
+        });
+    });
+    change(&mut runtime, |main| main.open_thread(&thread));
+    assert!(main(&runtime).draft_words().contains("t3-context:"));
+    press(&mut runtime, "message");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    sent(&runtime).1.context.is_some()
+}
+
+#[test]
+fn a_message_that_comes_back_has_its_comment() {
+    assert!(comment_comes_back(false));
+}
+
+#[test]
+fn a_message_under_way_keeps_its_comment_when_a_later_draft_is_discarded() {
+    assert!(comment_comes_back(true));
+}
+
+/// The thread's own words and picture go and come back while the field holds a queued message.
+#[test]
+fn a_queued_message_that_is_edited_is_not_the_draft() {
+    let mut runtime = scene("queue");
+    let thread = main(&runtime).thread_id().expect("a thread").to_owned();
+    let run = main(&runtime).thread().expect("loaded").queued[1]
+        .run
+        .clone();
+    change(&mut runtime, |main| {
+        main.draft.replace_text("My own");
+        let picture = Picture::new("lamp.png", b"\x89PNG\r\n\x1a\n".to_vec());
+        main.attach(picture.expect("a picture"));
+        main.edit_queued(&run);
+    });
+    let edited = main(&runtime).draft_words();
+    assert_ne!(edited, "My own");
+    change(&mut runtime, |main| main.discard_draft(&thread));
+    assert_eq!(main(&runtime).draft_words(), edited);
+    assert!(main(&runtime).pictures().is_empty());
+    change(&mut runtime, |main| {
+        assert!(main.undo_last_thread_action());
+    });
+    assert_eq!(main(&runtime).draft_words(), edited);
+    assert_eq!(main(&runtime).pictures().len(), 1);
+    change(&mut runtime, Main::cancel_queued_edit);
+    assert_eq!(main(&runtime).draft_words(), "My own");
+}
+
+fn reply(runtime: &mut Runtime<App>, method: &str, answer: Result<Value, Refusal>) {
+    let (number, _) = crate::threads::asked(runtime, method).expect("asked");
+    change(runtime, |main| {
+        main.heard(Event::Answered { number, answer })
+    });
+}
+
+/// "Open draft" of a message that outlives the draft: words written there would have no thread.
+#[test]
+fn open_draft_of_a_discarded_draft_opens_nothing() {
+    let mut runtime = scene("tools");
+    press(&mut runtime, "new-thread");
+    let id = main(&runtime).thread_id().expect("a new one").to_owned();
+    enter(&mut runtime, "Light the lamp");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    change(&mut runtime, |main| main.open_thread("t1"));
+    let full = Refusal {
+        tag: String::new(),
+        text: "The server is full.".into(),
+    };
+    reply(&mut runtime, "orchestration.launchThread", Err(full));
+    discard(&mut runtime, "Light the lamp");
+    press(&mut runtime, "notice-1/content/words/actions/action");
+    assert_ne!(main(&runtime).thread_id(), Some(id.as_str()));
+}
+
+/// Behind a new tab the discarded thread is not kept as the open one.
+#[test]
+fn a_draft_behind_a_new_tab_is_left_when_discarded() {
+    let mut runtime = scene("drafts");
+    open(&mut runtime, PAINT);
+    let id = main(&runtime).thread_id().expect("a draft").to_owned();
+    change(&mut runtime, |main| main.open_in_tab(&id));
+    change(&mut runtime, Main::new_tab);
+    let of = main(&runtime).thread_id().map(str::to_owned);
+    change(&mut runtime, |main| main.discard_draft(&id));
+    assert_ne!(main(&runtime).thread_id(), Some(id.as_str()), "was {of:?}");
+    change(&mut runtime, |main| {
+        assert!(main.undo_last_thread_action());
+    });
+    change(&mut runtime, |main| main.open_thread(&id));
+    assert_eq!(main(&runtime).draft_words(), PAINT);
+}
+
+/// A launch whose answer was lost is thrown away; the list has the thread; "Undo".
+#[test]
+fn undo_does_not_bring_back_words_that_the_started_thread_has() {
+    let mut runtime = scene("tools");
+    press(&mut runtime, "new-thread");
+    let id = main(&runtime).thread_id().expect("a new one").to_owned();
+    enter(&mut runtime, "Light the lamp");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    let lost = Refusal {
+        tag: NOT_REACHED.to_owned(),
+        text: "The connection broke.".into(),
+    };
+    reply(&mut runtime, "orchestration.launchThread", Err(lost));
+    assert_eq!(main(&runtime).draft_words(), "Light the lamp");
+    let of = id.clone();
+    change(&mut runtime, |main| main.discard_draft(&of));
+    let of = id.clone();
+    change(&mut runtime, |main| {
+        let mut view = main.view.clone();
+        let mut shell = (*view.shell).clone();
+        let row = ThreadRow::sample(&of, "Light", "Lighthouse", ThreadState::Working, 0);
+        shell.threads.insert(0, Arc::new(row));
+        view.shell = Arc::new(shell);
+        main.show_at_once(view);
+    });
+    change(&mut runtime, |main| {
+        assert!(main.undo_last_thread_action());
+    });
+    change(&mut runtime, |main| main.open_thread(&id));
+    let main = main(&runtime);
+    assert_eq!(
+        (main.draft_words().as_str(), main.notice.as_deref()),
+        ("", None),
+        "the thread was started with these words"
+    );
+}
+
+/// The late failure of an upload from before "Undo" spoils the file that arrived after it.
+#[test]
+fn an_upload_from_before_the_discard_does_not_spoil_the_file() {
+    let mut runtime = scene("tools");
+    let thread = main(&runtime).thread_id().expect("a thread").to_owned();
+    change(&mut runtime, |main| {
+        main.attach_file("notes.txt", b"the lamp".to_vec());
+    });
+    let method = "attachments.createUploadUrl";
+    let (first, _) = crate::threads::asked(&runtime, method).expect("asked");
+    change(&mut runtime, |main| main.discard_draft(&thread));
+    change(&mut runtime, |main| {
+        assert!(main.undo_last_thread_action());
+    });
+    let (second, _) = crate::threads::asked(&runtime, method).expect("asked");
+    assert_ne!(first, second);
+    let address = serde_json::json!({"attachmentId": "a2", "relativeUrl": "/u"});
+    reply(&mut runtime, method, Ok(address));
+    let Server::Scripted(actions) = &main(&runtime).server else {
+        panic!("a scripted server");
+    };
+    let upload = actions.iter().rev().find_map(|action| match action {
+        Action::Upload { number, .. } => Some(*number),
+        _ => None,
+    });
+    let number = upload.expect("an upload");
+    change(&mut runtime, |main| {
+        main.heard(Event::Answered {
+            number,
+            answer: Ok(Value::Null),
+        });
+    });
+    assert!(main(&runtime).files_ready());
+    let late = Refusal {
+        tag: NOT_REACHED.to_owned(),
+        text: "The connection broke.".into(),
+    };
+    change(&mut runtime, |main| {
+        main.heard(Event::Answered {
+            number: first,
+            answer: Err(late),
+        });
+    });
+    assert!(main(&runtime).files_ready());
+}
+
+/// The folder's branches were answered while the draft was thrown away: it still gets them.
+#[test]
+fn a_draft_that_comes_back_knows_the_branches_of_its_folder() {
+    let mut runtime = scene("tools");
+    press(&mut runtime, "new-thread");
+    let id = main(&runtime).thread_id().expect("a new one").to_owned();
+    enter(&mut runtime, "Light the lamp");
+    settle(&mut runtime);
+    let (number, _) = crate::threads::asked(&runtime, "vcs.listRefs").expect("asked");
+    change(&mut runtime, |main| main.open_thread("t1"));
+    discard(&mut runtime, "Light the lamp");
+    let answer = Ok(serde_json::json!({"isRepo": true, "hasPrimaryRemote": false, "refs": []}));
+    change(&mut runtime, |main| {
+        main.heard(Event::Answered { number, answer })
+    });
+    change(&mut runtime, |main| {
+        assert!(main.undo_last_thread_action());
+    });
+    change(&mut runtime, |main| main.open_thread(&id));
+    let (again, _) = crate::threads::asked(&runtime, "vcs.listRefs").expect("asked");
+    let draft = main(&runtime).new_draft().expect("the draft");
+    assert!(draft.refs.is_some() || again != number, "never asked again");
+}
+
+/// The checkout of a pull request was answered while the draft was thrown away.
+#[test]
+fn a_draft_that_comes_back_has_the_pull_request_checked_out_for_it() {
+    let mut runtime = scene("tools");
+    press(&mut runtime, "new-thread");
+    let id = main(&runtime).thread_id().expect("a new one").to_owned();
+    enter(&mut runtime, "Light the lamp");
+    let address = "https://github.com/keeper/lamp/pull/42";
+    change(&mut runtime, |main| main.open_checkout(address));
+    let status = serde_json::json!({"isRepo": true, "workingTree": {"files": []}});
+    reply(&mut runtime, "vcs.refreshStatus", Ok(status));
+    let found = serde_json::json!({"pullRequest": {"number": 42, "title": "Trim the wick",
+        "url": address, "baseBranch": "main", "headBranch": "wick-trim", "state": "open"}});
+    reply(&mut runtime, "git.resolvePullRequest", Ok(found));
+    change(&mut runtime, |main| main.confirm_checkout(false));
+    let method = "git.preparePullRequestThread";
+    let (number, _) = crate::threads::asked(&runtime, method).expect("asked");
+    change(&mut runtime, |main| main.open_thread("t1"));
+    let of = id.clone();
+    change(&mut runtime, |main| main.discard_draft(&of));
+    let prepared = serde_json::json!({"branch": "wick-trim", "worktreePath": "/w/wick-trim",
+        "pullRequest": {"url": address}});
+    change(&mut runtime, |main| {
+        main.heard(Event::Answered {
+            number,
+            answer: Ok(prepared),
+        });
+    });
+    change(&mut runtime, |main| {
+        assert!(main.undo_last_thread_action());
+    });
+    change(&mut runtime, |main| main.open_thread(&id));
+    let refs = serde_json::json!({"isRepo": true, "hasPrimaryRemote": false,
+        "refs": [{"name": "main", "current": true, "isDefault": true}]});
+    reply(&mut runtime, "vcs.listRefs", Ok(refs));
+    assert!(
+        runtime
+            .elements()
+            .into_iter()
+            .any(|one| { one.accessible_name.as_deref() == Some("Work in: Current worktree") })
     );
 }

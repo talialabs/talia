@@ -49,8 +49,13 @@ Usage: talia [start|serve] [options] [cwd]
                              [--log-level <level>]
        talia service status|restart|stop|uninstall
        talia service update <package>
+       talia service protect [--undo] [--yes]
        talia up [--lan|--no-lan] [--yes] [--base-dir <dir>]
        talia status [--json] [--base-dir <dir>]
+       talia update [--channel <channel>] [--allow-downgrade] [--yes]
+                    [--github-token <token>] [--base-dir <dir>]
+       talia install
+       talia uninstall [--yes]
        talia tunnel setup --token-file <file> --address https://<host>
        talia tunnel status|remove
 
@@ -108,14 +113,33 @@ Usage: talia [start|serve] [options] [cwd]
   service runs the installed talia as a service of your user, by systemd or on a
   Mac by launchd: it starts with the machine (on a Mac when you sign in) and
   comes back after a crash. The options are those of `serve`; install again to
-  change them. update installs a package that `scripts/package.sh` made and
-  restarts with it; when that does not start, the version from before runs
-  again. restart takes what is installed.
+  change them. update installs the package in a folder, as `scripts/package.sh`
+  makes one, and restarts with it; when that does not start, the version from before runs
+  again. restart takes what is installed. protect (Linux) keeps the server's
+  memory for it when agents fill the machine's: it shows what it adds to systemd's
+  settings, asks, and uses sudo; --undo removes that, --yes asks nothing.
 
   up lets the devices of the local network and the tailnet reach the service, or
   no longer; it installs the service if there is none and asks what is not said.
     --yes            ask nothing, and keep what is not named
   status shows the service and who can reach it; --json is for scripts.
+
+  update fetches the newest release of talia from GitHub, checks it, installs it
+  and restarts the service with it; when that does not start, the version from
+  before runs again. A talia that you started by hand goes on until you start it
+  again.
+    --channel <channel>  stable, nightly or preview. Default: that of the
+                     installed version
+    --allow-downgrade  also install a version that is older than the installed
+                     one, or when that is no release
+    --yes, -y        restart the service without asking
+    --github-token <token>  for releases that are not public. Others on this
+                     machine can see it while this runs: better set GH_TOKEN or
+                     GITHUB_TOKEN, which are read too
+
+  install makes the command `talia` in ~/.local/bin for the installed version.
+  uninstall removes the service, that command and every installed version; your
+  data stays. It asks first; --yes does not.
 
   tunnel lets you reach talia from anywhere through a Cloudflare tunnel of your
   own, which leads https://<host> to http://127.0.0.1:4773 (talia's port). talia
@@ -177,6 +201,8 @@ pub struct Options {
     pub test_session: Option<String>,
     /// Where the log's warnings go for the diagnostics page.
     pub recorder: Recorder,
+    /// What to say of data that is where an update does not leave it.
+    pub misplaced: Option<String>,
 }
 
 #[derive(Debug)]
@@ -481,6 +507,21 @@ impl Surroundings<'_> {
         Ok(base_dir)
     }
 
+    /// Refuses new data among the versions of talia, which come and go. What is
+    /// there already still starts: gives what to say of it.
+    fn misplaced(&self, base_dir: &Path, state_dir: &Path) -> Result<Option<String>, UsageError> {
+        let Some(home) = &self.home else {
+            return Ok(None);
+        };
+        let state = StateDir::new(state_dir);
+        let is_there = |database: PathBuf| std::fs::symlink_metadata(database).is_ok();
+        let has_data = is_there(state.database()) || is_there(state.legacy_database());
+        match talia_service::misplaced(home, base_dir, has_data) {
+            Some(why) if !has_data => Err(UsageError(why)),
+            why => Ok(why),
+        }
+    }
+
     /// Two servers on one database lose data, and T3 Code's own may not even
     /// run now. Only the folder it uses by default: tests open other homes of
     /// its server on purpose.
@@ -542,9 +583,11 @@ fn import(
             .or_else(|| Some(home?.join(name)))
             .ok_or_else(|| UsageError(format!("{option} is needed: there is no home directory")))
     };
+    let to = below_home(to, "--to", DEFAULT_BASE_DIR)?;
+    around.misplaced(&to, &to.join("userdata"))?;
     Ok(Command::Import(Import {
         from: below_home(from, "--from", OTHER_BASE_DIR)?,
-        to: below_home(to, "--to", DEFAULT_BASE_DIR)?,
+        to,
         replace,
     }))
 }
@@ -564,6 +607,7 @@ fn service(
         "stop" => Some(talia_service::Command::Stop),
         "uninstall" => Some(talia_service::Command::Uninstall),
         "update" => return update(&arguments, around),
+        "protect" => return protect(&arguments),
         "" | "-h" | "--help" => return Ok(Command::Help),
         other => return Err(UsageError(format!("there is no `talia service {other}`"))),
     };
@@ -590,6 +634,25 @@ fn service(
     )))
 }
 
+/// The arguments after `service protect`.
+fn protect(arguments: &[OsString]) -> Result<Command, UsageError> {
+    let mut protect = talia_service::Protect {
+        undo: false,
+        yes: false,
+    };
+    for argument in arguments {
+        match argument.to_string_lossy().as_ref() {
+            "--undo" => protect.undo = true,
+            "--yes" => protect.yes = true,
+            "-h" | "--help" => return Ok(Command::Help),
+            other => {
+                return Err(UsageError(format!("service protect does not take {other}")));
+            }
+        }
+    }
+    Ok(Command::Service(talia_service::Command::Protect(protect)))
+}
+
 /// The arguments after `service update`.
 fn update(arguments: &[OsString], around: &Surroundings<'_>) -> Result<Command, UsageError> {
     let words: Vec<_> = arguments
@@ -598,8 +661,8 @@ fn update(arguments: &[OsString], around: &Surroundings<'_>) -> Result<Command, 
         .collect();
     match words.as_slice() {
         [] => Err(UsageError(
-            "service update needs the folder of a package: talia cannot fetch new versions by \
-             itself yet. `scripts/package.sh` in a checkout makes one, in target/package"
+            "service update needs the folder of a package: `scripts/package.sh` in a checkout \
+             makes one, in target/package. `talia update` fetches the newest release"
                 .to_owned(),
         )),
         [word] if ["-h", "--help"].contains(&word.as_ref()) => Ok(Command::Help),
@@ -611,6 +674,63 @@ fn update(arguments: &[OsString], around: &Surroundings<'_>) -> Result<Command, 
         ))),
         [_, more, ..] => Err(UsageError(format!("unexpected argument {more}"))),
     }
+}
+
+/// The arguments after `talia update`. What is wrong is told without the value,
+/// which can be a token.
+fn fetch(
+    mut arguments: impl Iterator<Item = OsString>,
+    around: &Surroundings<'_>,
+) -> Result<Command, UsageError> {
+    let mut fetch = talia_service::Fetch {
+        channel: None,
+        allow_downgrade: false,
+        yes: false,
+        token: None,
+        base_dir: None,
+    };
+    while let Some(argument) = arguments.next() {
+        let argument = argument.to_string_lossy().into_owned();
+        let (name, inline) = match argument.split_once('=') {
+            Some((name, value)) => (name, Some(value.to_owned())),
+            None => (argument.as_str(), None),
+        };
+        match (name, &inline) {
+            ("-h" | "--help", None) => return Ok(Command::Help),
+            ("--yes" | "-y", None) => fetch.yes = true,
+            ("--allow-downgrade", None) => fetch.allow_downgrade = true,
+            ("--channel" | "--github-token" | "--base-dir", _) => {
+                let next = || arguments.next().and_then(|value| value.into_string().ok());
+                let value = inline.or_else(next);
+                let value = value.filter(|value| !value.starts_with("--"));
+                let value = value.ok_or_else(|| UsageError(format!("{name} needs a value")))?;
+                match name {
+                    "--channel" => {
+                        let channel = talia_service::Channel::named(&value);
+                        fetch.channel = Some(channel.ok_or_else(|| {
+                            UsageError("--channel is stable, nightly or preview".to_owned())
+                        })?);
+                    }
+                    "--github-token" => fetch.token = talia_service::Token::new(&value),
+                    _ => fetch.base_dir = Some(around.base_dir(Some(&value))?),
+                }
+            }
+            (name, _) if name.starts_with('-') => {
+                return Err(UsageError(format!("update does not take {name}")));
+            }
+            _ => {
+                return Err(UsageError(
+                    "update takes no version: it installs the newest one of the channel".to_owned(),
+                ));
+            }
+        }
+    }
+    let of_shell = |name: &str| talia_service::Token::new(&(around.env)(name)?);
+    fetch.token = fetch
+        .token
+        .or_else(|| of_shell("GH_TOKEN"))
+        .or_else(|| of_shell("GITHUB_TOKEN"));
+    Ok(Command::Service(talia_service::Command::Fetch(fetch)))
 }
 
 /// What a service is installed with, by `arguments`, which `flags` has read.
@@ -804,6 +924,31 @@ pub fn parse(
     if let Some(what) = arguments.next_if(|first| first == "up" || first == "status") {
         return access(what == "up", arguments, around);
     }
+    if arguments.next_if(|first| first == "install").is_some() {
+        return match arguments.next() {
+            None => Ok(Command::Service(talia_service::Command::AddCommand)),
+            Some(help) if help == "-h" || help == "--help" => Ok(Command::Help),
+            Some(other) => Err(UsageError(format!(
+                "install does not take {}: it makes the command `talia` for the installed \
+                 version. `scripts/install <package>` installs one",
+                other.to_string_lossy()
+            ))),
+        };
+    }
+    if arguments.next_if(|first| first == "uninstall").is_some() {
+        let mut yes = false;
+        for argument in arguments {
+            match argument.to_string_lossy().as_ref() {
+                "--yes" | "-y" => yes = true,
+                "-h" | "--help" => return Ok(Command::Help),
+                other => return Err(UsageError(format!("uninstall does not take {other}"))),
+            }
+        }
+        return Ok(Command::Service(talia_service::Command::RemoveAll { yes }));
+    }
+    if arguments.next_if(|first| first == "update").is_some() {
+        return fetch(arguments, around);
+    }
     if arguments.next_if(|first| first == "tunnel").is_some() {
         return tunnel(arguments, around);
     }
@@ -819,6 +964,8 @@ pub fn parse(
         return Ok(Command::Version);
     }
     refuse_unbuilt(around.env)?;
+    // Upstream does not start with an export setting it cannot read.
+    talia_host::check_export_environment(around.env).map_err(|why| UsageError(why.to_owned()))?;
     // The option, else the variable, and the name to blame for a bad value.
     // An empty variable is not set, as upstream reads it; an empty option is
     // what it says (`--host ""` is every address).
@@ -869,6 +1016,8 @@ pub fn parse(
     } else {
         "userdata"
     };
+    let state_dir = base_dir.join(state);
+    let misplaced = around.misplaced(&base_dir, &state_dir)?;
     // Looked up once: a `talia-app` link that `scripts/install` switches later
     // must not change the files of a server that runs.
     let real = |folder: PathBuf| folder.canonicalize().unwrap_or(folder);
@@ -965,7 +1114,7 @@ pub fn parse(
         server: ServerOptions {
             host,
             port: 0,
-            state_dir: base_dir.join(state),
+            state_dir,
             base_dir,
             cwd: match &flags.cwd {
                 Some(cwd) => path(cwd)?,
@@ -997,6 +1146,7 @@ pub fn parse(
         watch_parent,
         envelope: line,
         recorder: Recorder::default(),
+        misplaced,
         log_level: match given("log-level", "T3CODE_LOG_LEVEL") {
             Some((name, value)) => level(&name, &value)?,
             None => Level::INFO,
@@ -1062,6 +1212,21 @@ mod tests {
     }
 
     #[test]
+    fn an_export_setting_that_cannot_be_read_stops_the_start() {
+        for (name, value) in [
+            ("T3CODE_OTLP_PROTOCOL", "grpc"),
+            ("T3CODE_OTLP_HEADERS", "a-key-without-a-name"),
+            ("T3CODE_OTLP_EXPORT_INTERVAL_MS", "soon"),
+        ] {
+            let error = read("--base-dir t", &[(name, value)]).unwrap_err();
+            assert!(error.starts_with(name), "{error}");
+            assert!(!error.contains(value), "{error}");
+        }
+        // An empty one is not set.
+        assert!(read("--base-dir t", &[("T3CODE_OTLP_PROTOCOL", "")]).is_ok());
+    }
+
+    #[test]
     fn options_win_over_variables() {
         let env = [("T3CODE_PORT", "4000"), ("T3CODE_HOST", "0.0.0.0")];
         let options = read("--base-dir ~/t --port=5000 sub", &env).unwrap();
@@ -1124,6 +1289,62 @@ mod tests {
         std::fs::create_dir_all(home.join("test/userdata")).unwrap();
         start("test").unwrap();
         start("~/.t3/worktrees/talia/target/home").unwrap();
+    }
+
+    #[test]
+    fn new_data_is_not_put_among_the_versions() {
+        let folder = tempfile::tempdir().unwrap();
+        let home = folder.path();
+        let share = home.join(".local/share");
+        std::fs::create_dir_all(share.join("talia-apps/1111111")).unwrap();
+        std::os::unix::fs::symlink("talia-apps/1111111", share.join("talia-app")).unwrap();
+        std::os::unix::fs::symlink(share.join("talia-app"), home.join("link")).unwrap();
+        let read = |line: &str| {
+            let around = Surroundings {
+                env: &|_| None,
+                home: Some(home.into()),
+                cwd: home.into(),
+                program: None,
+            };
+            parse(line.split_whitespace().map(OsString::from), &around)
+        };
+        let commands = [
+            "serve --base-dir",
+            "service install --base-dir",
+            "import --to",
+        ];
+        for command in commands {
+            for place in [
+                "~/.local/share/talia-app/data",
+                ".local/share/talia-apps/1111111/data/more",
+                ".local/share/talia-apps",
+                "link/data",
+            ] {
+                let error = read(&format!("{command} {place}")).unwrap_err().to_string();
+                assert!(
+                    error.contains("where the versions of talia are")
+                        && error.ends_with("Name a folder elsewhere, or none for ~/.talia."),
+                    "{error}"
+                );
+            }
+            read(&format!("{command} .local/share/talia-data")).unwrap();
+        }
+        // What somebody has there still starts.
+        let state = share.join("talia-apps/1111111/data/userdata");
+        std::fs::create_dir_all(&state).unwrap();
+        std::fs::write(state.join("statev2.sqlite"), "").unwrap();
+        for command in commands {
+            let command = read(&format!("{command} ~/.local/share/talia-app/data")).unwrap();
+            if let Command::Run(options) = command {
+                let said = options.misplaced.unwrap();
+                let how = "`mv ~/.local/share/talia-app/data ~/talia-data`";
+                assert!(said.contains(how), "{said}");
+            }
+        }
+        let Command::Run(options) = read("serve").unwrap() else {
+            panic!("not a server");
+        };
+        assert_eq!(options.misplaced, None);
     }
 
     #[test]
@@ -1522,6 +1743,55 @@ mod tests {
     }
 
     #[test]
+    fn an_update_takes_its_token_where_upstream_does_and_shows_it_nowhere() {
+        use talia_service::{Channel, Token};
+        let read = |line: &str, env: &[(&str, &str)]| {
+            let variable = |name: &str| {
+                let found = env.iter().find(|(set, _)| *set == name);
+                found.map(|(_, value)| (*value).to_owned())
+            };
+            let around = Surroundings {
+                env: &variable,
+                home: Some("/home/u".into()),
+                cwd: "/work".into(),
+                program: None,
+            };
+            match parse(line.split(' ').map(OsString::from), &around) {
+                Ok(Command::Service(talia_service::Command::Fetch(fetch))) => Ok(fetch),
+                Ok(other) => panic!("{other:?}"),
+                Err(error) => Err(error.to_string()),
+            }
+        };
+        let line = "update --channel nightly --allow-downgrade -y --base-dir ~/other";
+        let fetch = read(line, &[]).unwrap();
+        assert_eq!(fetch.channel, Some(Channel::Nightly));
+        assert!(fetch.allow_downgrade && fetch.yes && fetch.token.is_none());
+        assert_eq!(fetch.base_dir, Some("/home/u/other".into()));
+
+        let both = [("GH_TOKEN", " first "), ("GITHUB_TOKEN", "second")];
+        for (line, env, token) in [
+            ("update --github-token=given", &both[..], "given"),
+            ("update --github-token given", &both, "given"),
+            ("update --github-token=", &both, "first"),
+            ("update", &both, "first"),
+            ("update", &both[1..], "second"),
+            ("update", &[("GH_TOKEN", " "), both[1]], "second"),
+        ] {
+            let fetch = read(line, env).unwrap();
+            assert_eq!(fetch.token, Token::new(token), "{line}");
+            assert!(!format!("{fetch:?}").contains(token), "{line}");
+        }
+        for wrong in [
+            "update --github-tokn=given",
+            "update given",
+            "update --yes=given",
+        ] {
+            let error = read(wrong, &both).unwrap_err();
+            assert!(!error.contains("given"), "{error}");
+        }
+    }
+
+    #[test]
     fn desktop_mode_keeps_to_this_machine() {
         let options = read("--base-dir t --mode desktop --lan", &[]).unwrap();
         assert_eq!(options.server.host.as_deref(), Some("127.0.0.1"));
@@ -1633,6 +1903,17 @@ mod tests {
                 yes,
             }))
         };
+        assert_eq!(
+            read("service protect --undo --yes"),
+            Ok(talia_service::Command::Protect(talia_service::Protect {
+                undo: true,
+                yes: true
+            }))
+        );
+        assert_eq!(read("install"), Ok(talia_service::Command::AddCommand));
+        let remove = |yes| Ok(talia_service::Command::RemoveAll { yes });
+        assert_eq!(read("uninstall"), remove(false));
+        assert_eq!(read("uninstall -y"), remove(true));
         assert_eq!(read("up"), up(None, false));
         assert_eq!(read("up --yes --lan"), up(Some(true), true));
         assert_eq!(read("up --no-lan"), up(Some(false), false));
@@ -1648,6 +1929,18 @@ mod tests {
             ("service update", "needs the folder of a package"),
             ("service update --port 5", "does not take --port"),
             ("service update a b", "unexpected argument b"),
+            ("service protect --port 5", "does not take --port"),
+            ("install target/package", "scripts/install <package>"),
+            ("uninstall talia", "does not take talia"),
+            ("update 0.2.0", "takes no version"),
+            ("update --channel beta", "stable, nightly or preview"),
+            ("update --channel", "--channel needs a value"),
+            (
+                "update --github-token --yes",
+                "--github-token needs a value",
+            ),
+            ("update --port 5", "update does not take --port"),
+            ("update --base-dir ~/.t3", "is the data of T3 Code"),
             ("up --port 5", "up does not take --port"),
             ("status --yes", "unknown option --yes"),
             ("status here", "unexpected argument here"),

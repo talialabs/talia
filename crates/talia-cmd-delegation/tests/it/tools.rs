@@ -275,6 +275,8 @@ calls! {
     cancel_worker: "tool-cancel-worker",
     cancel_nested: "tool-cancel-nested",
     cancel_nested_waiting: "tool-cancel-nested-waiting",
+    cancel_nested_there: "tool-cancel-nested-there",
+    cancel_nested_there_done: "tool-cancel-nested-there-done",
     cancel_above: "tool-cancel-above",
     cancel_unknown: "tool-cancel-unknown",
 }

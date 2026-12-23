@@ -39,6 +39,7 @@ use talia_kernel::{
     Dispatcher, Env, IssueActions, ProviderSnapshots, PullRequestActions, Reads, ServerLaunches,
     SettingsReader, WorkflowRuns, WorktreeRestore,
 };
+use talia_milestones::Hub;
 use talia_shell::ProjectShells;
 use talia_store::Store;
 
@@ -61,6 +62,7 @@ impl Feature for WorkflowsFeature {
         let service = Arc::new(Service::new(Ports {
             store: app.needs::<Store>(),
             env: app.needs::<Env>(),
+            hub: app.wants::<Hub>(),
             options: app.needs::<ServerOptions>(),
             settings: app.wants::<dyn SettingsReader>(),
             clients: app.wants::<dyn LinkSessions>(),

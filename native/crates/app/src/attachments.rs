@@ -1,7 +1,9 @@
 //! What goes with the message being written: pictures as small tiles, other files as rows
 //! (`ComposerAttachmentStrip.tsx`).
 
-use rune::{Color, El, SurfaceFit, col, el, icon, row, text};
+use std::sync::Arc;
+
+use rune::{Color, El, ImageMenu, SurfaceFit, Tx, col, el, icon, row, text};
 use talia_native_client::attached::bytes;
 use talia_native_client::places::files::{File, Upload};
 use talia_native_client::send::Picture;
@@ -16,7 +18,7 @@ const REMOVE: f32 = 18.0;
 
 /// The tiles, then the rows; nothing when there is nothing attached.
 pub fn view(look: &Look, main: &Main, thread: &str) -> Option<El> {
-    let (pictures, files) = (main.pictures_of(thread), main.files_of(thread));
+    let (pictures, files) = (main.pictures_for(thread), main.files_for(thread));
     if pictures.is_empty() && files.is_empty() {
         return None;
     }
@@ -51,12 +53,33 @@ pub fn view(look: &Look, main: &Main, thread: &str) -> Option<El> {
 }
 
 fn tile(look: &Look, main: &Main, thread: &str, index: usize, picture: &Picture) -> El {
-    let of = thread.to_owned();
+    let in_thread = thread.to_owned();
     let shown = main.thumbnail(picture);
     let image = el().size(TILE, TILE).center().fill(look.code);
     let image = match shown {
         Some(pixels) => image.pixels_fit(pixels, SurfaceFit::Fill),
         None => image.child(icon(&icons::PICTURE, 16.0).color(look.muted)),
+    };
+    // Its right-click menu, with "Copy Image", ready once the pointer is on it.
+    let image = match main.armed_attached(&picture.bytes) {
+        Some(ready) => image.image_menu(ImageMenu::new(ready)),
+        None => image,
+    };
+    let of = Arc::clone(&picture.bytes);
+    // The viewer, where it is drawn on, is for the pictures of the thread's own message.
+    let image = if main.thread_id() != Some(thread) {
+        image
+    } else {
+        image
+            .key("open-picture")
+            .role("button")
+            .focusable(true)
+            .label(format!("Preview {}", picture.name))
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.open_draft_picture(index);
+                }
+            })
     };
     let remove = el()
         .key("remove-picture")
@@ -71,10 +94,15 @@ fn tile(look: &Look, main: &Main, thread: &str, index: usize, picture: &Picture)
         .child(icon(&icons::CLOSE, 12.0).color(Color::WHITE))
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
-                main.detach(&of, index);
+                main.detach(&in_thread, index);
             }
         });
     el().key(format!("picture-{index}"))
+        .on_hover_change(move |app: &mut App, on: bool, _: &mut Tx| {
+            if on && let Some(main) = app.main_mut() {
+                main.arm_attached(&of);
+            }
+        })
         .role("listitem")
         .label(picture.name.as_str())
         .size(TILE, TILE)

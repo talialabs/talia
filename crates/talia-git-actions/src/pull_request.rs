@@ -17,7 +17,7 @@ use crate::writing::{Change, Writing};
 
 /// What the pull request of one checkout is made with.
 pub(crate) struct PullRequests<'a> {
-    /// `github` or `gitlab`, as errors name it.
+    /// `github`, `gitlab` or `azure-devops`, as errors name it.
     pub provider: &'static str,
     pub git: &'a GitDriver,
     pub cwd: &'a Path,
@@ -280,7 +280,7 @@ impl PullRequests<'_> {
             .await?;
         let range = self.git.range_context(self.cwd, &from).await?;
         let template = match writing.follows_templates() {
-            true => template::detect(self.git, self.cwd, &from).await,
+            true => template::detect(self.git, self.cwd, &from, self.provider).await,
             false => None,
         };
         let thread = match (opening.reads, opening.thread) {

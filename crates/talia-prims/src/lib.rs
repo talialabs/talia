@@ -13,6 +13,7 @@ pub mod duration;
 pub mod feature_flags;
 pub mod ids;
 pub mod js;
+pub mod meter;
 pub mod random;
 pub mod schedule;
 pub mod uuid;

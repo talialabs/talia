@@ -22,7 +22,9 @@ impl Main {
         decision: Decision,
         feedback: Option<String>,
     ) {
-        let thread = { self.side_asking(request) }.or_else(|| self.thread_id().map(str::to_owned));
+        let thread = { self.side_asking(request) }
+            .or_else(|| self.child_asking(request))
+            .or_else(|| self.thread_id().map(str::to_owned));
         let Some(thread) = thread else {
             return;
         };
@@ -49,6 +51,17 @@ impl Main {
 
     /// Shows or hides what a change would do.
     pub fn review(&mut self, request: &str) {
+        if let Some(thread) = self.child_asking(request) {
+            let card = self.cards.entry(request.to_owned()).or_default();
+            card.diff = !card.diff;
+            if card.diff {
+                for item in self.child_files(&thread, request) {
+                    self.ask_child_step(&thread, item);
+                }
+            }
+            self.refold();
+            return;
+        }
         let files: Vec<String> = self
             .approvals()
             .filter(|approval| approval.request == request)
@@ -240,11 +253,13 @@ impl Main {
             return;
         };
         let thread = thread.id.clone();
-        // Those of the side chats too: their cards are in the panel.
+        // Those of the side chats too: their cards are in the panel. And those of the threads
+        // under this one, whose cards are among its rows.
         let waiting: HashSet<String> = self
             .approvals()
             .map(|approval| approval.request.clone())
             .chain(self.side_approvals())
+            .chain(self.child_requests())
             .collect();
         self.cards.retain(|request, _| waiting.contains(request));
         let asked = self.question().map(|asked| asked.request.clone());

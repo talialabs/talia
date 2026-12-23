@@ -76,12 +76,16 @@ impl Leftovers {
         }
     }
 
-    /// Only a missing file is empty: one that cannot be read may hold notes.
+    /// A file that cannot be read may hold notes, so it is no empty record. One
+    /// without a byte holds none: a power cut can leave that, no write here does.
+    /// What it was about stays on disk, and folders set aside are still listed as
+    /// unused (`unused.rs`).
     async fn read(&self) -> io::Result<Vec<Note>> {
         let failed = |error: io::Error| {
             io::Error::new(error.kind(), format!("{}: {error}", self.file.display()))
         };
         match tokio::fs::read(&self.file).await {
+            Ok(text) if text.is_empty() => Ok(Vec::new()),
             Ok(text) => serde_json::from_slice(&text).map_err(|error| failed(error.into())),
             Err(error) if error.kind() == ErrorKind::NotFound => Ok(Vec::new()),
             Err(error) => Err(failed(error)),
@@ -99,9 +103,12 @@ impl Leftovers {
             };
         }
         let text = talia_json::to_string_pretty(&notes).map_err(io::Error::other)?;
-        let next = self.file.with_extension("json.next");
-        tokio::fs::write(&next, text + "\n").await?;
-        tokio::fs::rename(&next, &self.file).await
+        let text = text + "\n";
+        // Synced: the note has to be there after a power cut, and the files move
+        // right after it is written.
+        let file = self.file.clone();
+        let write = move || talia_settings::write_atomically(&file, text.as_bytes());
+        blocking(write).await
     }
 
     async fn forget(&self, aside: &Path) -> io::Result<()> {

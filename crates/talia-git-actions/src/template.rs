@@ -1,6 +1,9 @@
-//! The repository's template for a pull request's description
-//! (`gitHubChangeRequestTemplate.ts`). It is read from a commit, not from the
-//! working tree, where a path may be a link that leads anywhere.
+//! The repository's template for a pull request's description, by forge
+//! (`gitHubChangeRequestTemplate.ts`, `gitLabChangeRequestTemplate.ts`,
+//! `azureDevOpsChangeRequestTemplate.ts`). It is read from a commit, not from
+//! the working tree, where a path may be a link that leads anywhere.
+//!
+//! Upstream also reads one for Forgejo, where talia opens no pull request yet.
 
 use std::path::Path;
 
@@ -33,13 +36,92 @@ const FOLDERS: [&str; 3] = [
     "docs/pull_request_template",
 ];
 
+const GITLAB_FOLDER: &str = ".gitlab/merge_request_templates";
+
+/// In the order in which they are looked in; the last is the root.
+const AZURE_FOLDERS: [&str; 4] = [".azuredevops", ".vsts", "docs", ""];
+
 struct Blob {
     id: String,
     path: String,
 }
 
-/// The template of `treeish`, if there is exactly one way to read it.
-pub(crate) async fn detect(git: &GitDriver, cwd: &Path, treeish: &str) -> Option<String> {
+/// The template that `provider` has in `treeish`.
+pub(crate) async fn detect(
+    git: &GitDriver,
+    cwd: &Path,
+    treeish: &str,
+    provider: &str,
+) -> Option<String> {
+    match provider {
+        "github" => github(git, cwd, treeish).await,
+        "gitlab" => gitlab(git, cwd, treeish).await,
+        "azure-devops" => azure(git, cwd, treeish).await,
+        _ => None,
+    }
+}
+
+/// The first `pull_request_template` that says something, of Azure DevOps'
+/// folders in any case of letters.
+async fn azure(git: &GitDriver, cwd: &Path, treeish: &str) -> Option<String> {
+    let root = tree(git, cwd, treeish).await?;
+    for folder in AZURE_FOLDERS {
+        let listing = if folder.is_empty() {
+            root.clone()
+        } else {
+            let mut found = String::new();
+            let folders = root.split('\0').filter_map(|record| {
+                let (header, path) = record.split_once('\t')?;
+                let id = header.strip_prefix("040000 tree ")?;
+                (path.to_lowercase() == folder).then_some(id)
+            });
+            for id in folders {
+                found.push_str(&tree(git, cwd, id).await?);
+            }
+            found
+        };
+        let named = blobs_of(&listing).filter(|blob| {
+            let name = blob.path.to_ascii_lowercase();
+            matches!(
+                name.as_str(),
+                "pull_request_template.md" | "pull_request_template.txt"
+            )
+        });
+        for blob in named {
+            if let Some(template) = read(git, cwd, &blob).await? {
+                return Some(template);
+            }
+        }
+    }
+    None
+}
+
+/// What is directly in a tree, as `ls-tree -z` writes it.
+async fn tree(git: &GitDriver, cwd: &Path, treeish: &str) -> Option<String> {
+    let args = ["ls-tree", "-z", "--full-tree", treeish];
+    let invoke = Invoke::new("azureDevOpsChangeRequestTemplate.listTemplates", cwd, args)
+        .max_output(LISTING_BYTES);
+    let done = git.run(invoke).await.ok()?;
+    (!done.stdout_truncated).then_some(done.stdout)
+}
+
+/// `default.md` of GitLab's folder, in any case of letters.
+async fn gitlab(git: &GitDriver, cwd: &Path, treeish: &str) -> Option<String> {
+    let folder = format!("{GITLAB_FOLDER}/");
+    let args = ["ls-tree", "-z", "--full-tree", treeish, "--", &folder];
+    let invoke = Invoke::new("gitLabChangeRequestTemplate.listTemplates", cwd, args)
+        .max_output(LISTING_BYTES);
+    let done = git.run(invoke).await.ok()?;
+    if done.stdout_truncated {
+        return None;
+    }
+    let wanted = format!("{GITLAB_FOLDER}/default.md");
+    let blob = blobs_of(&done.stdout).find(|blob| blob.path.to_lowercase() == wanted)?;
+    read(git, cwd, &blob).await?
+}
+
+/// GitHub's template, if there is exactly one way to read it.
+async fn github(git: &GitDriver, cwd: &Path, treeish: &str) -> Option<String> {
     let found = named(git, cwd, treeish).await;
     let blobs = listed(git, cwd, treeish, &found).await?;
     for blob in candidates(&blobs) {
@@ -157,7 +239,12 @@ async fn listed(git: &GitDriver, cwd: &Path, treeish: &str, found: &[String]) ->
     if done.stdout_truncated {
         return None;
     }
-    let blobs = done.stdout.split('\0').filter_map(|record| {
+    Some(blobs_of(&done.stdout).collect())
+}
+
+/// The ordinary files of a `ls-tree -z` listing: no links, no folders.
+fn blobs_of(listing: &str) -> impl Iterator<Item = Blob> {
+    listing.split('\0').filter_map(|record| {
         let (header, path) = record.split_once('\t')?;
         let mut header = header.split(' ');
         let (mode, kind, id) = (header.next()?, header.next()?, header.next()?);
@@ -166,8 +253,7 @@ async fn listed(git: &GitDriver, cwd: &Path, treeish: &str, found: &[String]) ->
             id: id.to_owned(),
             path: path.to_owned(),
         })
-    });
-    Some(blobs.collect())
+    })
 }
 
 /// `Some(None)` for an empty file; `None` when git could not read it, which
@@ -187,4 +273,71 @@ async fn read(git: &GitDriver, cwd: &Path, blob: &Blob) -> Option<Option<String>
     } else {
         text.to_owned()
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::process::Command;
+    use std::sync::Arc;
+
+    use serde_json::Value;
+    use talia_git::GitSettings;
+    use talia_kernel::testing::CountingUuids;
+
+    use super::*;
+
+    /// `tests/upstream/templates.mjs` recorded them.
+    #[tokio::test]
+    async fn templates_are_taken_as_upstream_takes_them() {
+        let cases: Value = serde_json::from_str(include_str!("../tests/templates.json")).unwrap();
+        let cases = cases.as_array().unwrap();
+        assert!(cases.len() > 8);
+        for case in cases {
+            let name = case["name"].as_str().unwrap();
+            let folder = tempfile::tempdir().unwrap();
+            let repo = folder.path();
+            let environment = [
+                ("PATH".into(), std::env::var_os("PATH").unwrap_or_default()),
+                ("HOME".into(), repo.into()),
+                ("GIT_CONFIG_NOSYSTEM".into(), "1".into()),
+            ];
+            let sh = |args: &[&str]| {
+                let done = Command::new("git")
+                    .args(["-c", "user.name=A", "-c", "user.email=a@localhost"])
+                    .args(args)
+                    .current_dir(repo)
+                    .env_clear()
+                    .envs(environment.clone())
+                    .output()
+                    .unwrap();
+                assert!(done.status.success(), "{name}: {done:?}");
+            };
+            sh(&["init", "-q"]);
+            let made = |path: &str| {
+                let at = repo.join(path);
+                std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+                at
+            };
+            for (path, content) in case["files"].as_object().unwrap() {
+                let content = match content["long"].as_u64() {
+                    Some(long) => "x".repeat(long as usize),
+                    None => content.as_str().unwrap().to_owned(),
+                };
+                std::fs::write(made(path), content).unwrap();
+            }
+            for (path, target) in case["links"].as_object().into_iter().flatten() {
+                std::os::unix::fs::symlink(target.as_str().unwrap(), made(path)).unwrap();
+            }
+            sh(&["add", "-A"]);
+            sh(&["commit", "-qm", "Start"]);
+            let git = GitDriver::new(
+                GitSettings::new(environment.clone().into_iter().collect()),
+                Arc::new(CountingUuids::default()),
+            );
+            for (provider, takes) in case["takes"].as_object().unwrap() {
+                let found = detect(&git, repo, "HEAD", provider).await;
+                assert_eq!(found.as_deref(), takes.as_str(), "{name}, {provider}");
+            }
+        }
+    }
 }

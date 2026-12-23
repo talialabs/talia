@@ -1,12 +1,14 @@
-//! What agents are given: MCP servers and saved secrets: what is drawn.
+//! What agents are given: MCP servers: what is drawn.
+
+mod attention;
 
 use rune::{El, Icon, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{
     Button, ButtonVariant, Checkbox, SegmentedControl, Select, SelectOption, TextArea, TextInput,
 };
-use talia_native_client::tools::{self, Found, Kind, Listed, Note, Problem, SignIn, Tone};
+use talia_native_client::tools::{self, Found, Held, Kind, Listed, Note, Problem, SignIn, Tone};
 
-use crate::app::tools::{Editor, Field, Mode, Step};
+use crate::app::tools::{Editor, Field, Mode, Signer, Step};
 use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
@@ -25,6 +27,8 @@ pub(crate) fn tools(look: &Look, _app: &App, main: &Main, layer: &mut Vec<El>) -
     );
     col()
         .gap(10.0)
+        .children(attention::failures(look, main))
+        .children(attention::projects(look, main))
         .child(
             row()
                 .key("mcp-head")
@@ -34,20 +38,19 @@ pub(crate) fn tools(look: &Look, _app: &App, main: &Main, layer: &mut Vec<El>) -
                 // Until the settings are here, a new name could be one that is taken.
                 .children(main.server_config().loaded().then_some(add)),
         )
-        .child(about(
-            look,
-            "Agents that already run keep the servers they started with.",
-        ))
+        .child(
+            about(
+                look,
+                "Agents that already run keep the servers they started with.",
+            )
+            .key("mcp-about"),
+        )
         .child(servers(look, main).key("mcp-servers"))
         .child(agents(look, main, layer).key("mcp-agents"))
 }
 
-pub(crate) fn secrets(_look: &Look, _app: &App, _main: &Main, _layer: &mut Vec<El>) -> El {
-    col()
-}
-
 /// A row that says one thing, with a control at the right.
-fn saying(look: &Look, title: &str, about: Option<El>, control: Option<El>) -> El {
+pub(crate) fn saying(look: &Look, title: &str, about: Option<El>, control: Option<El>) -> El {
     row()
         .px(16.0)
         .py(12.0)
@@ -64,7 +67,7 @@ fn saying(look: &Look, title: &str, about: Option<El>, control: Option<El>) -> E
         .children(control)
 }
 
-fn about(look: &Look, words_: &str) -> El {
+pub(crate) fn about(look: &Look, words_: &str) -> El {
     text(words_.to_owned())
         .font(SMALL.lh(18.0))
         .color(look.muted)
@@ -160,7 +163,7 @@ fn servers(look: &Look, main: &Main) -> El {
             );
         }
         of.extend(servers.iter().enumerate().map(|(at, server)| {
-            let line = server_row(look, main, server, configs.get(&server.name));
+            let line = server_row(look, main, None, server, configs.get(&server.name));
             if at > 0 {
                 line.border_sides([1.0, 0.0, 0.0, 0.0], look.line)
             } else {
@@ -231,8 +234,16 @@ fn naming(look: &Look, drawn: &'static Icon, name: &str, about: &str, dimmed: bo
         )
 }
 
-fn server_row(look: &Look, main: &Main, server: &Listed, config: Option<&serde_json::Value>) -> El {
+/// A row of a list of talia's: of the environment's, or of this project's own.
+fn server_row(
+    look: &Look,
+    main: &Main,
+    project: Option<&str>,
+    server: &Listed,
+    config: Option<&serde_json::Value>,
+) -> El {
     let name = server.name.clone();
+    let owner = project.map(str::to_owned);
     let local = config.is_some_and(|config| tools::address(config).is_none());
     let drawn = if local {
         &icons::TERMINAL
@@ -243,8 +254,9 @@ fn server_row(look: &Look, main: &Main, server: &Listed, config: Option<&serde_j
     let note = tools::note(server, config);
     let mut actions = row().key("actions").gap(6.0).items_center();
     if server.sign_in == SignIn::SignedIn {
-        let out = main.signing_out_of(&name);
+        let out = main.signing_out_of(project, &name);
         let of = name.clone();
+        let owner = owner.clone();
         let words_ = if out { "Signing out…" } else { "Sign out" };
         actions = actions.child(
             button(
@@ -253,12 +265,13 @@ fn server_row(look: &Look, main: &Main, server: &Listed, config: Option<&serde_j
                 words_,
                 ButtonVariant::Neutral,
                 out,
-                move |main| main.sign_out_mcp_server(&of),
+                move |main| main.sign_out_mcp_server(owner.as_deref(), &of),
             )
             .label(format!("Sign out of {name}")),
         );
     } else if Main::offers_mcp_sign_in(server) {
         let of = name.clone();
+        let owner = owner.clone();
         actions = actions.child(
             button(
                 look,
@@ -266,12 +279,21 @@ fn server_row(look: &Look, main: &Main, server: &Listed, config: Option<&serde_j
                 "Sign in",
                 ButtonVariant::Contrast,
                 false,
-                move |main| main.begin_sign_in(&of),
+                move |main| match &owner {
+                    Some(project) => main.begin_project_sign_in(project, &of),
+                    None => main.begin_sign_in(&of),
+                },
             )
             .label(format!("Sign in to {name}")),
         );
     } else if note.is_some_and(|note| note.tone == Tone::Error) {
-        let checking = main.checking_servers();
+        let checking = match project {
+            Some(project) => main
+                .project_servers(project)
+                .is_some_and(|own| own.checking()),
+            None => main.checking_servers(),
+        };
+        let owner = owner.clone();
         let words_ = if checking {
             "Checking…"
         } else {
@@ -284,12 +306,24 @@ fn server_row(look: &Look, main: &Main, server: &Listed, config: Option<&serde_j
                 words_,
                 ButtonVariant::Neutral,
                 checking,
-                Main::check_servers,
+                move |main| match &owner {
+                    Some(project) => main.check_project_servers(project),
+                    None => main.check_servers(),
+                },
             )
             .label(format!("Check {name} again")),
         );
     }
-    if config.is_some() {
+    if let (Some(owner), Some(_)) = (&owner, config) {
+        // A project's own can't be switched off or edited, only removed.
+        let (owner, removed) = (owner.clone(), name.clone());
+        let remove = remove_sign(look, &name).on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.ask_remove_project_server(&owner, &removed);
+            }
+        });
+        actions = actions.child(remove);
+    } else if config.is_some() {
         let turned = name.clone();
         let said = if off {
             format!("Turn {name} back on for agents in talia")
@@ -314,21 +348,19 @@ fn server_row(look: &Look, main: &Main, server: &Listed, config: Option<&serde_j
             },
         );
         let removed = name.clone();
-        let remove = sign(
-            look,
-            &icons::TRASH,
-            "mcp-remove",
-            format!("Remove {name} from talia"),
-        )
-        .on_press(move |app: &mut App| {
+        let remove = remove_sign(look, &name).on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.ask_remove_mcp_server(&removed);
             }
         });
         actions = actions.child(toggle).child(edit).child(remove);
     }
+    let key = match project {
+        Some(project) => format!("mcp-{project}-{name}"),
+        None => format!("mcp-{name}"),
+    };
     row()
-        .key(format!("mcp-{name}"))
+        .key(key)
         .role("listitem")
         .label(name.clone())
         .px(16.0)
@@ -338,6 +370,15 @@ fn server_row(look: &Look, main: &Main, server: &Listed, config: Option<&serde_j
         .child(naming(look, drawn, &name, &server.summary, off))
         .children(note.map(|note| noted(look, note)))
         .child(actions)
+}
+
+fn remove_sign(look: &Look, name: &str) -> El {
+    sign(
+        look,
+        &icons::TRASH,
+        "mcp-remove",
+        format!("Remove {name} from talia"),
+    )
 }
 
 /// The servers the agents' own configs name.
@@ -599,17 +640,31 @@ fn title(look: &Look, words_: String) -> El {
 
 fn removal_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
     let removal = main.mcp_removal()?;
-    let said = if removal.http {
-        "talia signs out unless another configuration uses this sign-in."
-    } else {
-        "Agents stop getting it from talia."
+    let said = match removal.held {
+        Held::Agent => {
+            "Agents in talia will stop loading this server. The original config stays in place. \
+             You can turn it back on under Found in your agents."
+        }
+        Held::Environment { http: true } | Held::Project { http: true, .. } => {
+            "talia signs out unless another configuration uses this sign-in."
+        }
+        Held::Environment { .. } | Held::Project { .. } => "Agents stop getting it from talia.",
     };
+    let folder = removal.folder.as_ref().map(|folder| {
+        text(folder.clone())
+            .key("mcp-remove-folder")
+            .font(TINY.mono())
+            .color(look.muted)
+            .wrap()
+    });
     let content = col()
         .gap(10.0)
         .child(title(look, format!("Remove {}?", removal.name)))
-        .child(words(look, said))
+        .children(folder)
+        .child(words(look, said).key("mcp-remove-said"))
         .child(
             row()
+                .key("mcp-remove-buttons")
                 .gap(8.0)
                 .justify_end()
                 .child(
@@ -645,7 +700,7 @@ fn sign_in_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
     let signing_in = main.mcp_sign_in()?;
     let mut content = col()
         .gap(10.0)
-        .child(title(look, format!("Sign in to {}", signing_in.server)))
+        .child(title(look, format!("Sign in to {}", signing_in.shown())))
         .child(words(
             look,
             "Approve access in your browser. It then opens a page that may not load: copy that \
@@ -722,7 +777,7 @@ fn sign_in_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
         false,
         Main::close_mcp_sign_in,
     );
-    let server = signing_in.server.clone();
+    let (server, signer) = (signing_in.server.clone(), signing_in.signer.clone());
     let go = if signing_in.page().is_none() && matches!(signing_in.step, Step::Failed { .. }) {
         button(
             look,
@@ -730,7 +785,11 @@ fn sign_in_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
             "Try again",
             ButtonVariant::Contrast,
             false,
-            move |main| main.begin_sign_in(&server),
+            move |main| match &signer {
+                Signer::Gateway(Some(project)) => main.begin_project_sign_in(project, &server),
+                Signer::Gateway(None) => main.begin_sign_in(&server),
+                Signer::Session(session) => main.begin_session_sign_in(session, &server),
+            },
         )
     } else {
         let empty = signing_in.callback.text.trim().is_empty();

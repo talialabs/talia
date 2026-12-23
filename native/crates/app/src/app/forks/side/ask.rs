@@ -103,7 +103,7 @@ impl Main {
 
     /// Nothing is half typed in a side chat: not a message and not an answer.
     pub(super) fn side_untyped(&self, thread: &str) -> bool {
-        let attached = !self.pictures_of(thread).is_empty() || !self.files_of(thread).is_empty();
+        let attached = !self.pictures_for(thread).is_empty() || !self.files_for(thread).is_empty();
         !attached
             && self.side_chat(thread).is_none_or(|chat| {
                 written(&chat.field).trim().is_empty() && chat.ask.as_ref().is_none_or(Ask::untyped)

@@ -1,18 +1,797 @@
-//! Cleaning up and finding faults: worktrees, logs, background activity, processes, traces: what is drawn.
+//! Cleaning up and finding faults: what is drawn of the pages Worktrees and Maintenance. The pages
+//! hold for the server this window is connected to; the web app's choice of other machines and of
+//! projects belongs above the first section.
 
-use rune::{El, col};
+use rune::{Color, El, Key, KeyEvent, TextEdit, Tx, col, el, icon, row, text};
+use rune_kit::{Button, ButtonVariant, SelectOption, TextArea, TextInput};
+use talia_native_client::time::Millis;
+use talia_native_client::upkeep::{self, Age, Entry, Flag, Keep, Naming, Report};
 
-use crate::app::{App, Main};
-use crate::look::Look;
+use crate::app::settings::Choice;
+use crate::app::upkeep::Field;
+use crate::app::{App, Main, Screen};
+use crate::icons;
+use crate::look::{Look, SMALL, TINY, TITLE};
+use crate::preferences_view::marked;
+use crate::settings_page::{Pick, card, heading, pick, setting, switch};
 
-pub(crate) fn worktrees(_look: &Look, _app: &App, _main: &Main, _layer: &mut Vec<El>) -> El {
-    col()
+pub(crate) fn worktrees(look: &Look, _app: &App, main: &Main, layer: &mut Vec<El>) -> El {
+    let page = col().key("settings-worktrees").gap(16.0);
+    if !main.server_config().loaded() {
+        return page.child(note(look, "loading", "Loading settings…"));
+    }
+    let location = main.can_clean("worktreesDirectory").then(|| {
+        section(
+            look,
+            "worktree-creation",
+            "Creation",
+            vec![location(look, main)],
+        )
+    });
+    let branches = section(
+        look,
+        "worktree-branches",
+        "Branches",
+        branches(look, main, layer),
+    );
+    page.children(location)
+        .child(branches)
+        .child(rules(look, main, layer, "Cleanup"))
 }
 
-pub(crate) fn maintenance(_look: &Look, _app: &App, _main: &Main, _layer: &mut Vec<El>) -> El {
-    col()
+pub(crate) fn maintenance(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
+    let page = col().key("settings-maintenance").gap(16.0);
+    if !main.server_config().loaded() {
+        return page.child(note(look, "loading", "Loading settings…"));
+    }
+    let worktrees = rules(look, main, layer, "Worktrees");
+    if !main.can_clean("storageCleanup") {
+        return page.child(worktrees);
+    }
+    let artifacts = [Age::Artifacts, Age::Logs]
+        .into_iter()
+        .map(|age| age_row(look, main, layer, age))
+        .collect();
+    let run = main
+        .can_clean("storageCleanupRun")
+        .then(|| run_section(look, main, app.now));
+    if main.asking_cleanup() {
+        layer.push(question(look, main));
+    }
+    page.child(worktrees)
+        .child(section(
+            look,
+            "storage-artifacts",
+            "Artifacts and logs",
+            artifacts,
+        ))
+        .children(run)
 }
 
 pub(crate) fn diagnostics(_look: &Look, _app: &App, _main: &Main, _layer: &mut Vec<El>) -> El {
     col()
+}
+
+fn section(look: &Look, key: &str, name: &str, rows: Vec<El>) -> El {
+    col()
+        .key(key.to_owned())
+        .gap(10.0)
+        .child(heading(look, name))
+        .child(card(look, rows))
+}
+
+fn note(look: &Look, key: &str, words: &str) -> El {
+    row().key(key.to_owned()).role("status").child(
+        text(words.to_owned())
+            .font(SMALL.lh(18.0))
+            .color(look.muted)
+            .wrap(),
+    )
+}
+
+/// The arrow that takes a text back to what it is when never set.
+fn back(
+    look: &Look,
+    key: &str,
+    name: &'static str,
+    setting: &'static str,
+    unset: &'static str,
+) -> El {
+    el().key(key.to_owned())
+        .size(20.0, 20.0)
+        .radius(5.0)
+        .center()
+        .role("button")
+        .focusable(true)
+        .label(name)
+        .help(name)
+        .hover_fill(look.hover)
+        .child(icon(&icons::RESET, 12.0).color(look.muted))
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.reset_setting_of_upkeep(setting, unset);
+            }
+        })
+}
+
+fn edited(app: &mut App, field: Field) -> &mut TextEdit {
+    match &mut app.screen {
+        Screen::Main(main) => main.upkeep_field_mut(field),
+        Screen::Pairing(_) => &mut app.nowhere,
+    }
+}
+
+/// Escape takes back what was typed; without anything typed it closes the page as everywhere.
+fn discard(app: &mut App, field: Field, event: &KeyEvent) -> bool {
+    let Some(main) = app.main_mut() else {
+        return false;
+    };
+    if event.key != Key::Escape || !main.has_typed(field) {
+        return false;
+    }
+    main.upkeep_discard(field);
+    true
+}
+
+/// A one-line field that is saved by Return and when it is left.
+fn input(
+    look: &Look,
+    main: &Main,
+    field: Field,
+    (key, name, placeholder): (&'static str, String, &'static str),
+    width: f32,
+) -> El {
+    let built = TextInput::new(main.upkeep_field(field))
+        .label(name)
+        .placeholder(placeholder)
+        .width(Some(width))
+        .height(32.0)
+        .text_style(SMALL)
+        .on_change(move |app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.upkeep_typed(field);
+            }
+        })
+        .on_submit(move |app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                match field {
+                    Field::Days(age) => main.submit_days(age),
+                    _ => main.upkeep_commit(field),
+                }
+            }
+        })
+        .on_edit(move |app: &mut App| edited(app, field));
+    // A field of days is saved when its row is left: its list is beside it.
+    let built = match field {
+        Field::Days(_) => built,
+        _ => built.on_blur(move |app: &mut App, _: &mut Tx| left(app, field)),
+    };
+    input_events(built.build(&look.kit).key(key), field)
+}
+
+/// Escape takes back what was typed into a field.
+fn input_events(built: El, field: Field) -> El {
+    built.on_key_preview(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
+        discard(app, field, event)
+    })
+}
+
+/// A field was left.
+fn left(app: &mut App, field: Field) {
+    if let Some(main) = app.main_mut() {
+        main.upkeep_commit(field);
+    }
+}
+
+fn location(look: &Look, main: &Main) -> El {
+    let set = main.upkeep_settings()["worktreesDirectory"]
+        .as_str()
+        .is_some_and(|folder| !folder.is_empty());
+    let reset = set.then(|| {
+        back(
+            look,
+            "reset-worktree-location",
+            "Reset worktree location to default",
+            "worktreesDirectory",
+            "",
+        )
+    });
+    let field = input(
+        look,
+        main,
+        Field::Location,
+        (
+            "worktree-location",
+            "Worktree location".to_owned(),
+            "Default",
+        ),
+        240.0,
+    );
+    let row = setting(
+        look,
+        "Worktree location",
+        "Folder where new worktrees are created, on any drive, such as D:\\worktrees or \
+         ~/worktrees. Existing worktrees stay where they are. Leave empty to use the T3 home \
+         folder.",
+        reset,
+        vec![field],
+    );
+    marked(look, main, "storage-worktrees-location", row)
+}
+
+fn branches(look: &Look, main: &Main, layer: &mut Vec<El>) -> Vec<El> {
+    let mode = main.naming();
+    let settings = main.upkeep_settings();
+    let options = Naming::ALL
+        .iter()
+        .map(|one| SelectOption::new(one.word(), one.label()))
+        .collect();
+    let select = pick(
+        look,
+        main,
+        layer,
+        Pick {
+            choice: Choice::Setting("upkeep-naming"),
+            key: "branch-naming",
+            name: "Worktree branch naming",
+            options,
+            current: Some(mode.word().to_owned()),
+            words: None,
+            sign: None,
+        },
+        |main, id| {
+            if let Some(naming) = Naming::read(id) {
+                main.set_branch_naming(naming);
+            }
+        },
+    );
+    let reset = (mode != Naming::default()).then(|| {
+        back(
+            look,
+            "reset-branch-naming",
+            "Reset branch naming to default",
+            "branchNamingMode",
+            "static",
+        )
+    });
+    let about = if mode == Naming::Semantic {
+        "Choose how new worktree branches are named from your first message. The model chooses a \
+         prefix that describes the work, such as feat/add-search, fix/login-timeout, or \
+         refactor/auth."
+    } else {
+        "Choose how new worktree branches are named from your first message."
+    };
+    let naming = setting(look, "Worktree branch naming", about, reset, vec![select]);
+    let mut rows = vec![marked(look, main, "worktree-branch-naming", naming)];
+    match mode {
+        Naming::Static => {
+            let changed = settings["branchNamePrefix"]
+                .as_str()
+                .is_some_and(|prefix| prefix != upkeep::PREFIX);
+            let reset = changed.then(|| {
+                back(
+                    look,
+                    "reset-branch-prefix",
+                    "Reset branch prefix to default",
+                    "branchNamePrefix",
+                    upkeep::PREFIX,
+                )
+            });
+            let field = input(
+                look,
+                main,
+                Field::Prefix,
+                ("branch-prefix", "Branch prefix".to_owned(), "No prefix"),
+                200.0,
+            );
+            rows.push(
+                setting(
+                    look,
+                    "Branch prefix",
+                    "For example, t3 or t3/ produces t3/add-search. Leave empty for no prefix.",
+                    reset,
+                    vec![field],
+                )
+                .key("row-branch-prefix"),
+            );
+        }
+        Naming::Semantic => {}
+        Naming::Custom => rows.push(instructions(look, main)),
+    }
+    rows
+}
+
+fn instructions(look: &Look, main: &Main) -> El {
+    let set = main.upkeep_settings()["branchNameInstructions"]
+        .as_str()
+        .is_some_and(|words| !words.is_empty());
+    let reset = set.then(|| {
+        back(
+            look,
+            "reset-branch-instructions",
+            "Reset branch naming instructions to default",
+            "branchNameInstructions",
+            "",
+        )
+    });
+    let field = TextArea::new(main.upkeep_field(Field::Instructions))
+        .label("Branch naming instructions")
+        .placeholder("Use julius/ followed by the issue ID and a short description.")
+        .width(None)
+        .auto_grow(4, 8)
+        .on_change(|app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.upkeep_typed(Field::Instructions);
+            }
+        })
+        .on_edit(|app: &mut App| edited(app, Field::Instructions))
+        .on_blur(|app: &mut App, _: &mut Tx| left(app, Field::Instructions))
+        .build(&look.kit)
+        .key("branch-instructions")
+        .on_key_preview(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
+            discard(app, Field::Instructions, event)
+        });
+    col()
+        .key("row-branch-instructions")
+        .child(setting(
+            look,
+            "Branch naming instructions",
+            "Appended to the naming prompt. The model returns the complete branch name; no prefix \
+             or suffix is added.",
+            reset,
+            Vec::new(),
+        ))
+        .child(col().px(16.0).pb(14.0).child(field))
+}
+
+/// The row of a head that opens and closes what is below it.
+fn fold(look: &Look, key: &str, name: &str, open: bool, summary: String) -> El {
+    row()
+        .key(key.to_owned())
+        .role("button")
+        .focusable(true)
+        .label(name.to_owned())
+        .expanded(open)
+        .px(16.0)
+        .py(10.0)
+        .gap(8.0)
+        .items_center()
+        .hover_fill(look.hover)
+        .child(
+            icon(
+                if open {
+                    &icons::CHEVRON_DOWN
+                } else {
+                    &icons::CHEVRON
+                },
+                12.0,
+            )
+            .color(look.muted),
+        )
+        .child(text(name.to_owned()).font(TITLE).color(look.text))
+        .child(text(summary).font(TINY).color(look.muted))
+}
+
+fn flag_row(look: &Look, main: &Main, flag: Flag) -> El {
+    let on = main.cleanup_rules().flag(flag);
+    let control = switch(look, on)
+        .key(format!("upkeep-{}", flag.key()))
+        .label(flag.title())
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.set_cleanup_flag(flag, !on);
+            }
+        });
+    setting(look, flag.title(), flag.about(), None, vec![control])
+        .key(format!("row-{}", flag.key()))
+}
+
+/// The list of an age (`Off`, the presets, `Custom`) and the field of a custom one.
+fn age_row(look: &Look, main: &Main, layer: &mut Vec<El>, age: Age) -> El {
+    let saved = main.cleanup_rules().age(age);
+    let custom = main.custom_age(age);
+    let current = match (custom, saved) {
+        (true, _) => "custom".to_owned(),
+        (false, None) => "off".to_owned(),
+        (false, Some(days)) => days.to_string(),
+    };
+    let mut options = vec![SelectOption::new("off", "Off")];
+    options.extend(
+        upkeep::PRESETS
+            .iter()
+            .map(|days| SelectOption::new(days.to_string(), upkeep::after(*days))),
+    );
+    options.push(SelectOption::new("custom", "Custom"));
+    let (select, days_key, choice) = match age {
+        Age::Inactive => ("age-inactive", "days-inactive", "upkeep-inactive"),
+        Age::Settled => ("age-settled", "days-settled", "upkeep-settled"),
+        Age::Artifacts => ("age-artifacts", "days-artifacts", "upkeep-artifacts"),
+        Age::Logs => ("age-logs", "days-logs", "upkeep-logs"),
+    };
+    let list = pick(
+        look,
+        main,
+        layer,
+        Pick {
+            choice: Choice::Setting(choice),
+            key: select,
+            name: age.title(),
+            options,
+            current: Some(current),
+            words: None,
+            sign: None,
+        },
+        move |main, id| main.choose_age(age, id),
+    );
+    let mut controls = vec![list];
+    if custom {
+        let field = input(
+            look,
+            main,
+            Field::Days(age),
+            (days_key, format!("{} in days", age.title()), ""),
+            72.0,
+        );
+        let unit = if main.upkeep_field(Field::Days(age)).text.trim() == "1" {
+            "day"
+        } else {
+            "days"
+        };
+        controls.push(
+            row()
+                .key(format!("{days_key}-box"))
+                .gap(6.0)
+                .items_center()
+                .child(field)
+                .child(text(unit).font(SMALL).color(look.muted)),
+        );
+    }
+    setting(look, age.title(), age.about(), None, controls)
+        .key(format!("row-{}", age.key()))
+        .on_focus_within_change(move |app: &mut App, within: bool, _: &mut Tx| {
+            if !within && let Some(main) = app.main_mut() {
+                main.leave_age_row(age, Choice::Setting(choice));
+            }
+        })
+}
+
+fn keep_row(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
+    let keep = main.cleanup_rules().keep;
+    let options = Keep::ALL
+        .iter()
+        .map(|one| SelectOption::new(one.word(), one.label()))
+        .collect();
+    let select = pick(
+        look,
+        main,
+        layer,
+        Pick {
+            choice: Choice::Setting("upkeep-keep"),
+            key: "worktree-keep",
+            name: "Keep worktrees with local changes",
+            options,
+            current: Some(keep.word().to_owned()),
+            words: None,
+            sign: None,
+        },
+        |main, id| {
+            if let Some(keep) = Keep::read(id) {
+                main.set_worktree_keep(keep);
+            }
+        },
+    );
+    let row = setting(
+        look,
+        "Keep worktrees with local changes",
+        keep.about(),
+        None,
+        vec![select],
+    );
+    marked(look, main, "storage-worktree-keep-when", row)
+}
+
+/// The rules for worktrees.
+fn rules(look: &Look, main: &Main, layer: &mut Vec<El>, name: &str) -> El {
+    if !main.can_clean("storageCleanup") {
+        let words = "Update the selected environments to use storage cleanup, or choose a machine \
+                     that supports it.";
+        return col()
+            .key("storage-worktrees")
+            .gap(10.0)
+            .child(heading(look, name))
+            .child(note(look, "no-cleanup", words));
+    }
+    let mut rows = vec![
+        flag_row(look, main, Flag::Merged),
+        flag_row(look, main, Flag::Unchanged),
+        flag_row(look, main, Flag::Deleted),
+        age_row(look, main, layer, Age::Inactive),
+    ];
+    let open = main.advanced_open();
+    rows.push(
+        fold(look, "cleanup-advanced", "Advanced", open, String::new()).on_press(
+            |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.toggle_advanced();
+                }
+            },
+        ),
+    );
+    if open {
+        if main.can_clean("settledWorktreeCleanup") {
+            rows.push(age_row(look, main, layer, Age::Settled));
+        }
+        if main.can_clean("storageCleanupRun") {
+            rows.push(keep_row(look, main, layer));
+        }
+    }
+    let warning = format!(
+        "A rule deletes at once on {}, as soon as it is turned on or its age is chosen.",
+        main.machine_name()
+    );
+    let all = col()
+        .key("storage-worktrees")
+        .gap(10.0)
+        .child(heading(look, name))
+        .child(note(look, "deletes-at-once", &warning))
+        .child(card(look, rows));
+    marked(look, main, "storage-worktrees", all)
+}
+
+fn run_section(look: &Look, main: &Main, now: Millis) -> El {
+    let report = main.cleanup_report();
+    let (loading, lost) = main.cleanup_report_state();
+    let about = if !upkeep::any_rule(&main.upkeep_settings()) {
+        "Turn on a cleanup rule to use this.".to_owned()
+    } else if let Some(why) = main.why_not_delete() {
+        why.to_owned()
+    } else if let Some(report) = report {
+        report.words(now)
+    } else if lost {
+        "Could not load the last run.".to_owned()
+    } else if loading {
+        "Loading last run…".to_owned()
+    } else {
+        "Cleanup hasn't run yet.".to_owned()
+    };
+    let words = if main.cleaning() {
+        "Deleting…"
+    } else {
+        "Delete now"
+    };
+    let button = Button::new(words)
+        .variant(ButtonVariant::Neutral)
+        .disabled(!main.may_delete_now())
+        .on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.ask_delete_now();
+            }
+        })
+        .build(&look.kit)
+        .key("delete-now");
+    let row = setting(look, "Delete now", &about, None, vec![button]);
+    let mut all = section(
+        look,
+        "storage-cleanup",
+        "Cleanup",
+        vec![marked(look, main, "storage-delete-now", row)],
+    );
+    if let Some(report) = report {
+        all = all.child(last_run(look, main, report));
+    }
+    all
+}
+
+fn last_run(look: &Look, main: &Main, report: &Report) -> El {
+    let open = main.last_run_open();
+    let head = fold(look, "last-run", "Last run", open, report.counts_words()).on_press(
+        |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.toggle_last_run();
+            }
+        },
+    );
+    let mut rows = vec![head];
+    if open {
+        let machine = main.machine_name();
+        rows.extend(
+            report
+                .entries
+                .iter()
+                .enumerate()
+                .map(|(at, entry)| result(look, machine, at, entry)),
+        );
+        if let Some(more) = report.omitted_words() {
+            let words = format!("{machine}: {more}");
+            rows.push(note(look, "last-run-more", &words).px(16.0).py(10.0));
+        }
+        if report.entries.is_empty() && report.omitted_count == 0 {
+            let words = format!("{machine}: Nothing needed cleanup.");
+            rows.push(note(look, "last-run-nothing", &words).px(16.0).py(10.0));
+        }
+    }
+    card(look, rows).key("storage-cleanup-last-run")
+}
+
+/// One thing the run removed, kept or could not remove.
+fn result(look: &Look, machine: &str, at: usize, entry: &Entry) -> El {
+    let reason = if entry.outcome == "failed" {
+        look.failed
+    } else {
+        look.muted
+    };
+    let detail = |name: &str, value: &str| {
+        row()
+            .key(format!("detail-{name}"))
+            .gap(8.0)
+            .child(
+                row()
+                    .w(56.0)
+                    .child(text(name.to_owned()).font(TINY).color(look.faint)),
+            )
+            .child(
+                col().grow(1.0).min_w(0.0).child(
+                    text(value.to_owned())
+                        .font(TINY)
+                        .color(look.muted)
+                        .selectable(true)
+                        .wrap(),
+                ),
+            )
+    };
+    let details = [
+        Some(("Machine", machine)),
+        entry.project_path.as_deref().map(|path| ("Project", path)),
+        entry.path.as_deref().map(|path| ("Folder", path)),
+        entry.thread_title.as_deref().map(|title| ("Thread", title)),
+    ];
+    let figures = entry
+        .figures()
+        .into_iter()
+        .map(|one| text(one).font(TINY).color(look.muted));
+    row()
+        .key(format!("result-{at}"))
+        .role("listitem")
+        .label(format!("{}: {}", entry.name(), entry.reason))
+        .px(16.0)
+        .py(12.0)
+        .gap(16.0)
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(3.0)
+                .child(
+                    text(entry.name().to_owned())
+                        .font(TITLE)
+                        .color(look.text)
+                        .wrap(),
+                )
+                .child(text(entry.reason.clone()).font(SMALL).color(reason).wrap())
+                .children(
+                    details
+                        .into_iter()
+                        .flatten()
+                        .map(|(name, value)| detail(name, value)),
+                ),
+        )
+        .child(col().items_end().gap(3.0).children(figures))
+}
+
+/// What is asked before a run. The web app runs at once; this window asks, because what is deleted
+/// is gone.
+fn question(look: &Look, main: &Main) -> El {
+    let asked_of = upkeep::question(&main.upkeep_settings());
+    let changed = main.cleanup_question_changed().then(|| {
+        let words = "The rules changed while you were asked. This is what goes by them now.";
+        note(look, "delete-now-changed", words)
+    });
+    let saving = main
+        .why_not_delete()
+        .map(|why| note(look, "delete-now-saving", why));
+    let title = format!("Delete now on {}?", main.machine_name());
+    let list = |key: &str, head: &str, lines: Vec<String>| {
+        col()
+            .key(key.to_owned())
+            .gap(3.0)
+            .child(text(head.to_owned()).font(TITLE).color(look.text))
+            .children(lines.into_iter().enumerate().map(|(at, line)| {
+                text(line)
+                    .font(SMALL.lh(18.0))
+                    .color(look.muted)
+                    .wrap()
+                    .key(format!("{key}-{at}"))
+            }))
+    };
+    let cancel = Button::new("Cancel")
+        .variant(ButtonVariant::Neutral)
+        .on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.keep_everything();
+            }
+        })
+        .build(&look.kit)
+        .key("delete-now-cancel")
+        .press_on_return()
+        // It has the keyboard when the question opens, so that Return says no.
+        .autofocus();
+    let go = Button::new("Delete now")
+        .variant(ButtonVariant::Danger)
+        .disabled(!main.may_delete_now())
+        .on_press(|app: &mut App, tx: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.confirm_delete_now(tx.clock(), tx.double_click_interval());
+            }
+        })
+        .build(&look.kit)
+        .key("delete-now-confirm")
+        .press_on_return();
+    asked(
+        look,
+        "delete-now-question",
+        title,
+        changed
+            .into_iter()
+            .chain([
+                list("delete-goes", "Deleted for good", asked_of.goes),
+                list("delete-stays", "Kept", asked_of.stays),
+            ])
+            .chain(saving)
+            .chain([
+                // A key: the note above it is only sometimes there.
+                row()
+                    .key("delete-now-buttons")
+                    .gap(8.0)
+                    .justify_end()
+                    .child(cancel)
+                    .child(go),
+            ])
+            .collect(),
+        Main::cleanup_question_shown,
+        Main::keep_everything,
+    )
+}
+
+/// A dialog over the page. `shown` hears the time it came up at, `leave` that it was put away.
+fn asked(
+    look: &Look,
+    key: &str,
+    title: String,
+    parts: Vec<El>,
+    shown: fn(&mut Main, f64),
+    leave: fn(&mut Main),
+) -> El {
+    let card = col()
+        .key(key.to_owned())
+        .role("alertdialog")
+        .label(title.clone())
+        .w(460.0)
+        .padding(20.0)
+        .gap(12.0)
+        .radius(14.0)
+        .fill(look.raised)
+        .border(1.0, look.line)
+        .box_shadow(look.raised_shadow)
+        .on_mount(move |app: &mut App, tx: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                shown(main, tx.clock());
+            }
+        })
+        .modal(false, move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                leave(main);
+            }
+        })
+        .child(text(title).font(TITLE).color(look.text).wrap())
+        .children(parts);
+    col()
+        .key(format!("{key}-shade"))
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .items_center()
+        .justify_center()
+        .fill(Color::BLACK.alpha(0.35))
+        .hit()
+        .child(card)
 }

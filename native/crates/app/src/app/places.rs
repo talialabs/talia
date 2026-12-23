@@ -13,7 +13,8 @@ use talia_native_client::places::clones::ProjectClone;
 use talia_native_client::places::files::{self, File, Kind as FileKind, LARGEST_FILE, Upload};
 use talia_native_client::places::projects::{self, Folder};
 use talia_native_client::places::{
-    self, Abilities, Found, Kind, Offer, Pick, Project, Provided, Row, Trigger, detect, trigger,
+    self, Abilities, Found, Kind, Offer, Pick, Project, Provided, Row, Skill, Trigger, detect,
+    trigger,
 };
 use talia_native_client::send::{LARGEST_PICTURE, MOST_PICTURES, Picture};
 use talia_native_client::thread::Kind as ItemKind;
@@ -24,6 +25,7 @@ use super::Main;
 use super::conversation::decode;
 use crate::composer::FIELD;
 use crate::field::Menu;
+use crate::model_picker_view;
 
 /// How long a folder's commands and skills are taken as they were read.
 const SCAN_LASTS: Millis = 5 * 60_000;
@@ -291,6 +293,19 @@ impl Main {
         Some(places::rows(open, &offer))
     }
 
+    /// A skill of the thread's provider, in its folder.
+    #[must_use]
+    pub fn skill_named(&self, name: &str) -> Option<&Skill> {
+        let thread = self.thread_row()?;
+        let instance = &self.selection()?.instance_id;
+        let scan = (self.places.mentions.scans).get(&(instance.clone(), thread.cwd.clone()));
+        let provided = scan
+            .and_then(|scan| scan.provided.as_ref())
+            .or_else(|| Some(&self.catalog().provider(instance)?.provided))?;
+        let skills = &provided.in_folder(&thread.cwd).0.skills;
+        skills.iter().find(|skill| skill.name == name)
+    }
+
     /// The open list: only while the field has the keyboard and still holds its trigger.
     #[must_use]
     pub fn suggestions(&self) -> Option<Suggestions<'_>> {
@@ -411,6 +426,7 @@ impl Main {
             if self.menu() != Some(Menu::Model) {
                 self.open_menu(Menu::Model);
             }
+            tx.focus_when_shown(model_picker_view::SEARCH, false);
         } else {
             tx.focus(FIELD, false);
         }
@@ -441,11 +457,11 @@ impl Main {
     /// The files that are not pictures, of the message being written.
     #[must_use]
     pub fn files(&self) -> &[File] {
-        self.thread_id().map_or(&[], |id| self.files_of(id))
+        self.thread_id().map_or(&[], |id| self.files_for(id))
     }
 
     #[must_use]
-    pub fn files_of(&self, thread: &str) -> &[File] {
+    pub fn files_for(&self, thread: &str) -> &[File] {
         let files = self.places.attached.files.get(thread);
         files.map_or(&[], Vec::as_slice)
     }
@@ -489,8 +505,14 @@ impl Main {
     }
 
     /// Whether another attachment fits; says so when not.
-    pub(crate) fn room_for_one(&mut self, thread: &str) -> bool {
-        let room = self.pictures_of(thread).len() + self.files_of(thread).len() < MOST_PICTURES;
+    pub(crate) fn room_for_one(&mut self) -> bool {
+        let thread = self.thread_id().map(str::to_owned);
+        thread.is_some_and(|thread| self.room_for(&thread))
+    }
+
+    /// The same for the message of `thread`.
+    pub(crate) fn room_for(&mut self, thread: &str) -> bool {
+        let room = self.pictures_for(thread).len() + self.files_for(thread).len() < MOST_PICTURES;
         if !room {
             self.notice = Some(TOO_MANY.to_owned());
         }
@@ -505,7 +527,7 @@ impl Main {
     }
 
     pub fn attach_file_to(&mut self, thread: &str, name: &str, bytes: Vec<u8>) {
-        if !self.room_for_one(thread) {
+        if !self.room_for(thread) {
             return;
         }
         let attached = &mut self.places.attached;
@@ -576,7 +598,7 @@ impl Main {
 
     #[must_use]
     pub fn files_ready_of(&self, thread: &str) -> bool {
-        let mut files = self.files_of(thread).iter();
+        let mut files = self.files_for(thread).iter();
         files.all(|file| matches!(file.upload, Upload::Done(_)))
     }
 

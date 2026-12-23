@@ -245,6 +245,7 @@ async fn the_real_server_is_asked_what_it_offers_and_takes_the_recording() {
     let offer = Offer {
         engine: None,
         keys: vec![Provider::Openai],
+        no_model: true,
     };
     assert_eq!(heard(&mut client).await, (1, Heard::Offer(Ok(offer))));
 
@@ -252,16 +253,22 @@ async fn the_real_server_is_asked_what_it_offers_and_takes_the_recording() {
     let missing = failed("Add your xAI API key in Settings → Voice.", false);
     assert_eq!(heard(&mut client).await, (2, missing));
     start(&client, 3, Way::Server);
-    let none = failed("this server has no speech engine yet", false);
+    // A server with no model: the engine is there to be downloaded with one.
+    let none = failed(
+        "Could not start voice input. The server has no speech model yet: download one in \
+         Settings → Voice.",
+        false,
+    );
     assert_eq!(heard(&mut client).await, (3, none));
 
-    // The server reads the recording as this app writes it, and then has no engine for it.
+    // The server reads the recording as this app writes it, and then has no model for it, which
+    // upstream answers as a command that cannot be done.
     let body = request_body(&[0.5; 3_200], &Options::default(), true);
     let (status, answer) = post(&session, "/api/voice/transcribe", &body).await;
     let answer: Value = serde_json::from_slice(&answer).expect("JSON");
     assert_eq!(
         (status, &answer["reason"]),
-        (400, &json!("speech_unavailable"))
+        (400, &json!("invalid_command"))
     );
 
     // The ticket opens the live socket.
@@ -474,6 +481,7 @@ async fn a_server_with_an_engine_writes_while_the_recording_runs() {
     let offer = Offer {
         engine: Some(engine),
         keys: Vec::new(),
+        no_model: false,
     };
     assert_eq!(heard(&mut client).await, (1, Heard::Offer(Ok(offer))));
 

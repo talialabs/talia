@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use talia_prims::{Clock as _, SystemClock, descriptors};
 use talia_server::DESCRIPTORS;
@@ -82,6 +83,9 @@ fn start_log(options: &Options, version: &str) {
     if let Some(folder) = &options.server.static_dir {
         tracing::info!("web app files from {}", folder.display());
     }
+    if let Some(misplaced) = &options.misplaced {
+        tracing::warn!("{misplaced}");
+    }
 }
 
 fn main() -> ExitCode {
@@ -155,14 +159,16 @@ fn main() -> ExitCode {
                 env: &|name| std::env::var(name).ok(),
                 home: std::env::home_dir(),
                 cwd,
-                program,
+                program: program.clone(),
             };
             Ok(parse(std::env::args_os().skip(1), &around)?)
         });
     let options = match command {
         Ok(Command::Run(options)) => *options,
         Ok(Command::Import(import)) => return run_import(import),
-        Ok(Command::Service(command)) => return talia_server::service::run(command),
+        Ok(Command::Service(command)) => {
+            return talia_server::service::run(command, program);
+        }
         Ok(Command::Tunnel(command, state_dir)) => return run_tunnel(command, state_dir),
         Ok(Command::Methods(show)) => {
             let (lines, summary) = talia_server::listing::listing(show);
@@ -228,8 +234,12 @@ fn main() -> ExitCode {
         }
     };
     let code = runtime.block_on(serve(options, launcher));
-    // What still blocks a thread now has nothing left to finish.
-    runtime.shutdown_background();
+    // What still blocks a thread now has nothing left to finish. The tasks are
+    // dropped first, which asks their git to stop; one that does not is killed
+    // after a second, which is waited for. On a machine under load the dropping
+    // takes time too; without anything that blocks, this ends as soon as it is done.
+    runtime.shutdown_timeout(Duration::from_secs(1));
+    talia_git::wait_for_abandoned(Duration::from_secs(3));
     code
 }
 

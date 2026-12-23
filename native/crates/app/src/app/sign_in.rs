@@ -369,7 +369,9 @@ impl Main {
             .as_str()
             .unwrap_or_default()
             .to_owned();
-        self.call(Call::change(method, payload), move |main, answer| {
+        // What is typed here can be a code or a key: no payload of these is printed.
+        let call = Call::change(method, payload).private();
+        self.call(call, move |main, answer| {
             main.sign_in.pending = false;
             match answer {
                 Ok(_) => then(main),
