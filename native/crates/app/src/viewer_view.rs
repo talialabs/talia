@@ -2,8 +2,8 @@
 //! the picture with the zoom of a file's picture, and tiles of the others.
 
 use rune::{
-    Color, CopyImageError, El, FileDialogOptions, Icon, Key, KeyEvent, SurfaceFit, Tx, col, el,
-    icon, row, text,
+    Color, CopyImageError, El, FileDialogOptions, Icon, Key, KeyEvent, ScrollSpec, SurfaceFit, Tx,
+    col, el, icon, row, text,
 };
 use talia_native_client::pictures::{self, Named};
 
@@ -71,7 +71,37 @@ fn snap_shot(look: &Look, main: &Main, open: &Open) -> Option<El> {
     let Origin::Draft(bytes) = &open.entry().origin else {
         return None;
     };
-    let (app, title) = attachments::named(main.draft_source(bytes)?);
+    let source = main.draft_source(bytes)?;
+    let (app, title) = attachments::named(source);
+    let data = match attachments::accessibility_data(source) {
+        Some(data) => col()
+            .gap(6.0)
+            .child(
+                col()
+                    .key("snap-shot-data")
+                    .role("group")
+                    .label("Accessibility data")
+                    .w_full()
+                    .max_h(160.0)
+                    .scroll(ScrollSpec::default())
+                    .focusable(true)
+                    .child(text(data).font(TINY).color(look.muted).wrap()),
+            )
+            // Upstream keeps what was read when the picture is drawn on; so does this, and says so.
+            .child(
+                text("Drawing on the picture does not remove anything from this text.")
+                    .font(TINY)
+                    .color(look.muted)
+                    .wrap(),
+            ),
+        None => col().child(
+            text("The app or capture backend did not provide verified accessibility data.")
+                .key("snap-shot-no-data")
+                .font(TINY)
+                .color(look.muted)
+                .wrap(),
+        ),
+    };
     Some(
         col()
             .key("snap-shot-source")
@@ -81,7 +111,8 @@ fn snap_shot(look: &Look, main: &Main, open: &Open) -> Option<El> {
             .fill(look.panel)
             .on_press(|_: &mut App| {})
             .child(text(app).font(SMALL).color(look.text))
-            .child(text(title).font(SMALL).color(look.muted).wrap()),
+            .child(text(title).font(SMALL).color(look.muted).wrap())
+            .child(data),
     )
 }
 

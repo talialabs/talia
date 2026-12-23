@@ -547,6 +547,7 @@ fn host_in(
             }
             app.resume();
             app.sync_snapshot_shortcut();
+            app.resume_snapshot_setup();
         });
     })
 }
@@ -824,6 +825,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     for (at, block) in blocks.iter().enumerate() {
         if let Block::Open(_, each) = block {
             each.drawn_in(width);
+            each.drawn_still(cx.is_reduced_motion());
             each.card_inline.set(inline);
             let corner = !one && talk.is_some() && at + 1 == blocks.len();
             each.card_corner.set(corner);
