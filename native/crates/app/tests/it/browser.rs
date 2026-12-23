@@ -3,7 +3,8 @@
 
 use std::io::{Read as _, Write as _};
 use std::net::TcpListener;
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
 
 use rune::{Env, Key, KeyEvent, PointerButton, Runtime};
 use serde_json::{Value, json};
@@ -12,7 +13,7 @@ use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::browser::stream::{SET_UP_THE_HOST, Seen};
 use talia_native_client::browser_settings::address_for;
 use talia_native_client::{Action, Event, News, Store};
-use talia_native_testing::{Home, Server as Talia};
+use talia_native_testing::{Home, Server as Talia, ask};
 
 use crate::server::{now, until};
 use crate::{FRAME, beside, enter, scene, scene_timed, settle};
@@ -452,6 +453,144 @@ fn a_local_page_is_opened_seen_and_pressed() {
     until(&mut runtime, "the press", |runtime| {
         named(runtime, "Pressed")
     });
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+/// Serves `/one` and `/two`, and counts how often each was asked for.
+fn two_pages() -> (u16, Arc<[AtomicUsize; 2]>) {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
+    let port = listener.local_addr().expect("an address").port();
+    let asked = Arc::new([AtomicUsize::new(0), AtomicUsize::new(0)]);
+    let count = asked.clone();
+    std::thread::spawn(move || {
+        for socket in listener.incoming() {
+            let Ok(mut socket) = socket else { continue };
+            let count = count.clone();
+            std::thread::spawn(move || {
+                let mut request = [0; 4096];
+                let read = socket.read(&mut request).unwrap_or(0);
+                let path = String::from_utf8_lossy(&request[..read]);
+                let path = path.split_whitespace().nth(1).unwrap_or_default();
+                let at = ["/one", "/two"].iter().position(|one| *one == path);
+                if let Some(at) = at {
+                    count[at].fetch_add(1, Ordering::SeqCst);
+                }
+                let title = at.map_or("No page", |at| PAGES[at]);
+                let page = format!("<!doctype html><title>{title}</title>");
+                let _ = write!(
+                    socket,
+                    "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\n\
+                     Cache-Control: no-store\r\nConnection: close\r\n\r\n{page}",
+                    page.len()
+                );
+            });
+        }
+    });
+    (port, asked)
+}
+
+const PAGES: [&str; 2] = ["Page one", "Page two"];
+
+/// The pages' tabs as they stand: the server's id of each, and its title.
+fn pages(runtime: &Runtime<App>) -> Vec<(String, String)> {
+    let Some(main) = runtime.state.main() else {
+        return Vec::new();
+    };
+    let thread = main.thread_id().unwrap_or_default();
+    let tabs = beside::tabs(runtime).into_iter();
+    tabs.filter_map(|surface| {
+        let tab = surface.strip_prefix("browser:")?;
+        Some((tab.to_owned(), main.browser_title(thread, tab)))
+    })
+    .collect()
+}
+
+fn titled(tabs: &[(String, String)]) -> bool {
+    tabs.iter().map(|(_, title)| title.as_str()).eq(PAGES)
+}
+
+/// The web app forgets a page's tab with the server's run. Here it opens again, tried against a
+/// server that is taken away and started again.
+#[test]
+fn pages_come_back_once_after_a_real_server_is_started_again() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    // Without a browser here the server would download one.
+    if !home.browser() {
+        eprintln!("no chrome-headless-shell here: skipped");
+        return;
+    }
+    let (port, asked) = two_pages();
+    let asked = move || asked.each_ref().map(|one| one.load(Ordering::SeqCst));
+    let (server, session, link) = tokio.block_on(async {
+        let server = Talia::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, session, link)
+    });
+    let host = host_with(Store::in_home(&home.path().join("home")), now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "a server with a browser", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread().is_some() && main.browser_supported())
+    });
+    for (path, title) in ["one", "two"].iter().zip(PAGES) {
+        settle(&mut runtime);
+        beside::new_tab(&mut runtime);
+        runtime.click("open:b");
+        until(&mut runtime, "a new tab", |runtime| {
+            runtime.find("browser-address").is_some()
+        });
+        runtime.click("browser-address");
+        enter(&mut runtime, &format!("localhost:{port}/{path}"));
+        until(&mut runtime, "the page's title", |runtime| {
+            pages(runtime).iter().any(|(_, one)| one == title)
+        });
+    }
+    let before = pages(&runtime);
+    assert!(titled(&before), "{before:?}");
+    assert_eq!(asked(), [1, 1]);
+    let (tabs, shown) = (beside::tabs(&runtime), beside::shown(&runtime));
+
+    let at = server.port();
+    tokio.block_on(server.kill());
+    let server = tokio.block_on(Talia::start(&home, at));
+    let lost = |tab: &str| before.iter().any(|(one, _)| one == tab);
+    until(&mut runtime, "both pages again", |runtime| {
+        let now = pages(runtime);
+        titled(&now) && !now.iter().any(|(tab, _)| lost(tab))
+    });
+    settle(&mut runtime);
+
+    // Each where it stood, and the one that was looked at is looked at.
+    let after = pages(&runtime);
+    let renamed = |surfaces: &[String]| -> Vec<String> {
+        let new = |surface: &String| {
+            let old = surface.strip_prefix("browser:");
+            let at = before.iter().position(|(tab, _)| Some(tab.as_str()) == old);
+            at.map_or_else(|| surface.clone(), |at| format!("browser:{}", after[at].0))
+        };
+        surfaces.iter().map(new).collect()
+    };
+    assert_eq!(beside::tabs(&runtime), renamed(&tabs));
+    assert_eq!(beside::shown(&runtime), renamed(&shown));
+    // The server has those two and no other, and each page was asked for once more.
+    let list = json!({"threadId": "one"});
+    let list = tokio.block_on(ask(&session, "preview.list", &list));
+    let mut sessions: Vec<_> = { list["sessions"].as_array().expect("sessions").iter() }
+        .map(|one| one["tabId"].as_str().expect("an id").to_owned())
+        .collect();
+    let mut ours: Vec<_> = after.iter().map(|(tab, _)| tab.clone()).collect();
+    sessions.sort();
+    ours.sort();
+    assert_eq!(sessions, ours, "{list}");
+    assert_eq!(asked(), [2, 2]);
     drop(runtime);
     tokio.block_on(server.kill());
 }
