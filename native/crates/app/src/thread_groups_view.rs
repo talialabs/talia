@@ -32,7 +32,11 @@ pub(crate) fn member(look: &Look, line: El, member: bool) -> El {
     if !member {
         return line;
     }
-    let rail = el().absolute(8.0, 0.0).w(1.0).h_full().fill(look.line);
+    let rail = el()
+        .absolute(8.0, 0.0)
+        .w(1.0)
+        .h_full()
+        .fill(look.muted.alpha(0.25));
     line.pl(INDENT).child(rail)
 }
 
@@ -313,13 +317,15 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     });
     let groups = offered.into_iter().map(|group| {
         let key = format!("thread-group-{}", group.id);
-        Button::new(group.name.clone())
+        let offer = Button::new(group.name.clone())
             .variant(ButtonVariant::Ghost)
             .disabled(busy)
             .on_press(move |app: &mut App| app.apply_group(Some(group.clone())))
             .build(&look.kit)
-            .key(key)
-            .press_on_return()
+            .key(key.clone())
+            .press_on_return();
+        // By the left edge, as the web app has the names.
+        row().key(format!("{key}-line")).child(offer)
     });
     let cancel = button(
         look,
