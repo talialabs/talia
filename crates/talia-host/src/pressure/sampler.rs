@@ -3,7 +3,7 @@
 //! their own if they run in scopes; without one the PSI of the server's own
 //! cgroup counts. Elsewhere the files are missing and only the disk is graded.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -15,21 +15,7 @@ use talia_agent_scope::AgentGroups;
 use talia_prims::Clock;
 
 use super::levels::{self, Level, Levels, Sample};
-
-/// The files of `/proc` and `/sys`, so that a test can hand in made-up ones.
-pub(crate) trait Files: Send + Sync {
-    /// Empty when the file cannot be read.
-    fn read(&self, path: &str) -> String;
-}
-
-/// The files below a directory, `/` outside tests.
-pub(crate) struct Under(pub PathBuf);
-
-impl Files for Under {
-    fn read(&self, path: &str) -> String {
-        std::fs::read_to_string(self.0.join(path.trim_start_matches('/'))).unwrap_or_default()
-    }
-}
+use crate::limits::{self, Files, Limit, field};
 
 /// Free and all bytes of the volume a folder is on.
 pub(crate) trait Disks: Send + Sync {
@@ -74,7 +60,6 @@ pub(crate) trait Agents: Send + Sync {
 /// What a person runs in a terminal is no agent where agents have scopes, as
 /// upstream; its memory counts all the same.
 pub(crate) const TERMINAL: &str = "terminal";
-const CGROUP_ROOT: &str = "/sys/fs/cgroup";
 /// Sampling stops while nobody listens; after a longer gap a problem may have
 /// cleared and returned.
 const EPISODE_GAP_MS: i64 = 30_000;
@@ -87,14 +72,6 @@ const DISK_WAIT: Duration = Duration::from_secs(1);
 /// A hung network mount keeps its thread; only so many may be out at once.
 const MAX_DISK_PROBES: usize = 2;
 const KINDS: [&str; 4] = ["memory", "disk", "cpu", "io"];
-
-#[derive(Clone, Copy, Debug)]
-struct Limit {
-    /// CPUs the cgroup's `cpu.max` allows.
-    quota: Option<f64>,
-    /// The cgroup's `usage_usec`.
-    usage: Option<u64>,
-}
 
 #[derive(Clone, Debug)]
 struct Cpu {
@@ -126,12 +103,6 @@ pub(crate) struct Sampler {
     state: tokio::sync::Mutex<State>,
 }
 
-/// The number after `name` at the start of a line.
-fn field(text: &str, name: &str) -> Option<u64> {
-    let line = text.lines().find_map(|line| line.strip_prefix(name))?;
-    line.split_ascii_whitespace().next()?.parse().ok()
-}
-
 /// A PSI file's `some` or `full` average over 10 or 60 seconds, in percent.
 fn psi(text: &str, kind: &str, window: &str) -> Option<f64> {
     let line = text
@@ -141,54 +112,6 @@ fn psi(text: &str, kind: &str, window: &str) -> Option<f64> {
         .split_ascii_whitespace()
         .find_map(|field| field.strip_prefix(window)?.strip_prefix('='))?;
     value.parse().ok()
-}
-
-/// Linux CPU list syntax, as in `Cpus_allowed_list`: `0-3,8,10-11`.
-fn cpu_list(list: &str) -> Option<HashSet<u32>> {
-    let mut cpus = HashSet::new();
-    for range in list.split(',') {
-        let range = range.trim();
-        let (first, last) = range.split_once('-').unwrap_or((range, range));
-        let (first, last): (u32, u32) = (first.parse().ok()?, last.parse().ok()?);
-        if last.saturating_sub(first) > 1 << 16 {
-            return None;
-        }
-        cpus.extend(first..=last);
-    }
-    Some(cpus)
-}
-
-/// Idle and all ticks and the number of the CPUs of `/proc/stat` that are in
-/// `allowed`. Without a list, as Node's `os.cpus` counts them: every CPU, and
-/// neither waits for the disk nor interrupts in software.
-fn ticks(stat: &str, allowed: Option<&HashSet<u32>>) -> (u64, u64, usize) {
-    let (mut idle, mut total, mut count) = (0, 0, 0);
-    for line in stat.lines() {
-        let Some((id, counters)) = line
-            .strip_prefix("cpu")
-            .and_then(|line| line.split_once(' '))
-        else {
-            continue;
-        };
-        let Ok(id) = id.parse::<u32>() else { continue };
-        if allowed.is_some_and(|allowed| !allowed.contains(&id)) {
-            continue;
-        }
-        let counters: Vec<u64> = counters
-            .split_ascii_whitespace()
-            .map(|one| one.parse().unwrap_or(0))
-            .collect();
-        let at = |index: usize| counters.get(index).copied().unwrap_or(0);
-        // user nice system idle iowait irq softirq steal
-        let (rest, others) = match allowed {
-            Some(_) => (at(3) + at(4), at(6) + at(7)),
-            None => (at(3), 0),
-        };
-        idle += rest;
-        total += rest + at(0) + at(1) + at(2) + at(5) + others;
-        count += 1;
-    }
-    (idle, total, count)
 }
 
 /// The share of CPU time idle between two readings. A cgroup at its quota has
@@ -286,63 +209,14 @@ impl Sampler {
         }
     }
 
-    /// Where `/proc/self/mountinfo` mounts cgroup v2.
-    fn cgroup_root(&self) -> String {
-        let mounts = self.files.read("/proc/self/mountinfo");
-        let mounted: Vec<&str> = mounts
-            .lines()
-            .filter(|line| line.contains(" - cgroup2 "))
-            .filter_map(|line| line.split(' ').nth(4))
-            .collect();
-        match mounted.first() {
-            Some(first) if !mounted.contains(&CGROUP_ROOT) => first.replace("\\040", " "),
-            _ => CGROUP_ROOT.to_owned(),
-        }
-    }
-
-    /// The server's own cgroup, which is `/` inside a container. Version 2 only.
-    fn server_cgroup(&self, root: &str) -> Option<String> {
-        let groups = self.files.read("/proc/self/cgroup");
-        let path = groups
-            .lines()
-            .find_map(|line| line.strip_prefix("0::"))
-            .filter(|path| path.starts_with('/'))?;
-        Some(format!("{root}{}", path.strip_suffix('/').unwrap_or(path)))
-    }
-
-    fn limit(&self, cgroup: Option<&str>) -> Limit {
-        let max = cgroup.and_then(|cgroup| {
-            let text = self.files.read(&format!("{cgroup}/cpu.max"));
-            let (quota, period) = text.trim().split_once(' ')?;
-            Some(quota.parse::<u64>().ok()? as f64 / period.parse::<u64>().ok()? as f64)
-        });
-        let usage = cgroup.filter(|_| max.is_some()).and_then(|cgroup| {
-            field(
-                &self.files.read(&format!("{cgroup}/cpu.stat")),
-                "usage_usec ",
-            )
-        });
-        Limit { quota: max, usage }
-    }
-
     /// The CPUs the server may use, and what its own cgroup and those above it
     /// have used of their quotas.
     fn server_cpu(&self, root: &str, cgroup: Option<&str>, at: i64) -> Cpu {
-        let status = self.files.read("/proc/self/status");
-        let allowed = status
-            .lines()
-            .find_map(|line| line.strip_prefix("Cpus_allowed_list:"))
-            .and_then(|list| cpu_list(list.trim()));
-        let stat = self.files.read("/proc/stat");
-        let pinned = allowed
-            .as_ref()
-            .map(|allowed| ticks(&stat, Some(allowed)))
-            .filter(|(_, _, count)| *count > 0);
-        let (idle, total, count) = pinned.unwrap_or_else(|| ticks(&stat, None));
+        let (idle, total, count) = limits::allowed_ticks(self.files.as_ref());
         let mut ancestors = BTreeMap::new();
         let mut parent = cgroup.and_then(|cgroup| cgroup.rsplit_once('/'));
         while let Some((path, _)) = parent.filter(|(path, _)| path.len() >= root.len()) {
-            let limit = self.limit(Some(path));
+            let limit = limits::cpu_limit(self.files.as_ref(), Some(path));
             if limit.quota.is_some() {
                 ancestors.insert(path.to_owned(), limit);
             }
@@ -352,7 +226,7 @@ impl Sampler {
             idle,
             total,
             count,
-            own: self.limit(cgroup),
+            own: limits::cpu_limit(self.files.as_ref(), cgroup),
             ancestors,
             at,
         }
@@ -477,10 +351,10 @@ impl Sampler {
         let mut state = self.state.lock().await;
         let previous = state.levels;
         let read = |path: &str| self.files.read(path);
-        let root = self.cgroup_root();
+        let root = limits::root(self.files.as_ref());
         let groups = self.agents.groups().await;
         let slice = groups.as_ref().map(|it| format!("{root}{}", it.slice));
-        let server = self.server_cgroup(&root);
+        let server = limits::server(self.files.as_ref(), &root);
         // Agents in a slice of their own do not count in the server's.
         let shared = server.as_ref().filter(|_| slice.is_none());
         // Those that systemd gave no scope do, and its limit is theirs.
@@ -549,7 +423,7 @@ impl Sampler {
             cpu_some.is_some_and(|some| levels::cpu_psi_level(previous.cpu, some) != Level::None);
         let now = clock.now_millis();
         let mut host_cpu = if load_per_cpu.is_some() {
-            let (idle, total, count) = ticks(&read("/proc/stat"), None);
+            let (idle, total, count) = limits::all_ticks(self.files.as_ref());
             let own = Limit {
                 quota: None,
                 usage: None,

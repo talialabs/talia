@@ -3,6 +3,9 @@
 // request, one by name and a checkout (`BitbucketApi`). Projects, accounts and
 // answers are invented; every request is answered by the script.
 
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Effect, Layer, ManagedRuntime, Option, RateLimit } from "./harness.mjs";
 import { file, pkg, writeExpected } from "./lib.mjs";
 
@@ -26,6 +29,7 @@ const bitbucket = "packages/source-control-bitbucket/src/server";
 const Provider = await file(`${bitbucket}/BitbucketPullRequestProvider.ts`);
 const PullApi = await file(`${bitbucket}/BitbucketPullRequestApi.ts`);
 const Api = await file(`${bitbucket}/BitbucketApi.ts`);
+const Forge = await file(`${bitbucket}/BitbucketSourceControlProvider.ts`);
 const TestHost = await file("packages/source-control-testing/src/TestSourceControlHost.ts");
 
 export const API = "https://api.bitbucket.org/2.0";
@@ -104,10 +108,20 @@ const STATUSES = [
   { key: "old", name: "Deploy", state: "STOPPED", url: null, commit: null },
 ];
 
+/** What Bitbucket answers a change with: it takes every one. */
+const written = (method, path) => {
+  if (method === "DELETE") return { status: 204, body: "" };
+  if (path === `${REPO}/pullrequests`) return { status: 201, body: PULLS[4] };
+  if (path.endsWith("/merge")) return { body: { ...PULLS[4], state: "MERGED" } };
+  if (path.endsWith("/decline")) return { body: { ...PULLS[4], state: "DECLINED" } };
+  return { body: {} };
+};
+
 /** What Bitbucket holds, by path and query. */
-const answer = (url) => {
+const answer = (url, method) => {
   const path = url.pathname.slice("/2.0".length);
   const query = url.searchParams;
+  if (method !== "GET") return written(method, path);
   if (path === "/user") return { body: { nickname: "octo", display_name: "Octo Person", account_id: "id-octo" } };
   if (path === "/user/workspaces/acme/permissions/repositories") return { body: { values: [{ permission: "write" }] } };
   if (path === REPO) {
@@ -173,15 +187,18 @@ const upstreamLayers = ({ change, env = { T3CODE_BITBUCKET_ACCESS_TOKEN: "test-t
     HttpClient.HttpClient,
     HttpClient.make((request, url) =>
       Effect.sync(() => {
-        const reply = change?.(url) ?? answer(url);
+        const reply = change?.(url, request.method) ?? answer(url, request.method);
         const body = typeof reply.body === "string" ? reply.body : JSON.stringify(reply.body);
         asked.push({
           method: request.method,
           url: url.href,
           authorization: request.headers.authorization ?? null,
+          ...(request.body._tag === "Uint8Array"
+            ? { contentType: request.body.contentType, sent: new TextDecoder().decode(request.body.body) }
+            : {}),
           reply: { status: reply.status ?? 200, ...(reply.headers ? { headers: reply.headers } : {}), body },
         });
-        return HttpClientResponse.fromWeb(request, new Response(body, { status: reply.status ?? 200, headers: reply.headers }));
+        return HttpClientResponse.fromWeb(request, new Response(reply.status === 204 ? null : body, { status: reply.status ?? 200, headers: reply.headers }));
       }),
     ),
   );
@@ -273,6 +290,9 @@ const reference = { provider: "bitbucket", host: "bitbucket.org", projectId: "ap
 const at = (number) => ({ ...reference, number });
 const fresh = { bypassCache: true };
 const CASES = [
+  // Before the detail, which upstream would answer the checks from.
+  { name: "its checks", method: "checks", input: reference },
+  { name: "its lines by kind", method: "changeBreakdown", input: reference },
   { name: "the open ones", method: "list", input: { state: "open" } },
   { name: "the merged ones", method: "list", input: { state: "merged" } },
   { name: "the closed ones", method: "list", input: { state: "closed" } },
@@ -296,6 +316,7 @@ const FAILING = [
   { name: "a refused token, one", method: "detail", input: reference, change: status(401) },
   { name: "no access to the repository", method: "detail", input: reference, change: status(403, "/pullrequests/4") },
   { name: "statuses refused", method: "detail", input: reference, change: status(403, "/statuses") },
+  { name: "statuses refused, its checks", method: "checks", input: reference, change: status(403, "/statuses") },
   { name: "statuses refused, the summary", method: "summary", input: reference, options: fresh, change: status(403, "/statuses") },
   { name: "only reading", method: "detail", input: reference, change: (url) => (url.pathname.endsWith("/permissions/repositories") ? { body: { values: [{ permission: "read" }] } } : undefined) },
   { name: "comments and commits refused", method: "activity", input: reference, change: (url) => (/\/(comments|commits)$/.test(url.pathname) ? { status: 403, body: { type: "error" } } : undefined) },
@@ -374,4 +395,173 @@ for (const test of ASKED_OF_A_BRANCH) {
   console.log(test.name, said.error ? JSON.stringify(said.error).slice(0, 200) : "ok");
 }
 
-writeExpected("bitbucket", { api: API, pages: recorded, branches });
+// What the pages write. Bitbucket takes every change unless the case says
+// otherwise, and each case starts with nothing held.
+const failingPost = (code, on, headers) => (url, method) =>
+  method !== "GET" && (on === undefined || url.pathname.endsWith(on))
+    ? { status: code, body: { type: "error", error: { message: "No" } }, ...(headers ? { headers } : {}) }
+    : undefined;
+const permission = (reply) => (url) => (url.pathname.endsWith("/permissions/repositories") ? reply : undefined);
+const reading = permission({ body: { values: [{ permission: "read" }] } });
+const said_ = 'Say "more" — à é\n\n`code`';
+const writing = (name, method, more, options = {}) => ({ name, method, input: { ...reference, ...more }, ...options });
+const review = (name, verdict, more, options) => writing(name, "submitReview", { verdict, body: "", comments: [], ...more }, options);
+const run = (name, action, more, options) => writing(name, "runAction", { action, ...more }, options);
+// Two pages of a workspace; the first says where the second is.
+const members = (url) => {
+  if (!url.pathname.endsWith("/members")) return undefined;
+  const listed = (...names) => names.map((name) => ({ user: user(name) }));
+  return url.searchParams.get("page") === "2"
+    ? { body: { values: [...listed("newcomer"), { user: { display_name: "No Uuid" } }] } }
+    : { body: { values: listed("author-one", "author-two", "octo"), next: `${API}/workspaces/acme/members?pagelen=50&page=2` } };
+};
+const WRITES = [
+  writing("a comment", "comment", { body: said_ }),
+  writing("an empty comment", "comment", { body: "  \n " }),
+  writing("a comment with a refused token", "comment", { body: "a" }, { change: status(401) }),
+  writing("a comment the token may not write", "comment", { body: "a" }, { change: failingPost(403) }),
+  writing("a comment that fails", "comment", { body: "a" }, { change: failingPost(500) }),
+  writing("a comment when too much was asked", "comment", { body: "a" }, { change: failingPost(429) }),
+  writing("a comment redirected elsewhere", "comment", { body: "a" }, { change: failingPost(307, "/comments", { location: "https://elsewhere.example.test/2.0/c" }) }),
+  writing("a comment where permissions are not told", "comment", { body: "a" }, { change: permission({ status: 410, body: {} }) }),
+  writing("a comment where permissions cannot be read", "comment", { body: "a" }, { change: permission({ status: 500, body: {} }) }),
+  writing("a comment with no token", "comment", { body: "a" }, { env: {}, change: status(401) }),
+  review("an approval", "approve"),
+  review("an approval with a summary", "approve", { body: said_ }),
+  review("changes asked for", "request-changes", { body: "Not yet." }),
+  review("a review that only comments", "comment", { body: "  Seen. " }),
+  review("a comment review with nothing said", "comment", { body: " " }),
+  review("changes asked for with nothing said", "request-changes"),
+  review("an approval of the head that was read", "approve", { expectedHeadSha: sha("b") }),
+  review("an approval of a head that moved", "approve", { expectedHeadSha: sha("c") }),
+  review("an approval whose summary fails", "approve", { body: "a" }, { change: failingPost(500, "/comments") }),
+  review("an approval that is refused", "approve", {}, { change: failingPost(400, "/approve") }),
+  run("merge", "merge"),
+  run("squash and merge", "merge", { mergeMethod: "squash" }),
+  run("rebase and merge", "merge", { mergeMethod: "rebase" }),
+  run("a merge commit", "merge", { mergeMethod: "merge" }),
+  run("merge of the head that was read", "merge", { expectedHeadSha: sha("b") }),
+  run("merge of a head that moved", "merge", { expectedHeadSha: sha("c") }),
+  run("merge with only reading", "merge", {}, { change: reading }),
+  run("merge that conflicts", "merge", {}, { change: failingPost(400, "/merge") }),
+  run("merge that runs long", "merge", {}, { change: (url, method) => (url.pathname.endsWith("/merge") ? { status: 202, body: "" } : undefined) }),
+  run("merge that is gone", "merge", {}, { change: failingPost(404, "/merge") }),
+  run("decline", "close"),
+  run("decline with only reading", "close", {}, { change: reading }),
+  run("ready for review", "ready"),
+  run("reopen", "reopen"),
+  run("delete the branch", "delete-branch"),
+  run("merge of a stack", "merge", { stackNumber: 1, expectedStackHeads: [] }),
+  run("merge after an update", "merge", { updateMethod: "rebase" }),
+  review("comments on lines", "comment", {
+    comments: [
+      { path: "src/a.ts", body: "added", position: { kind: "added", newLine: 3 } },
+      { path: "src/a.ts", body: "deleted", position: { kind: "deleted", oldLine: 4 } },
+      { path: "src/a.ts", body: "left of context", position: { kind: "context", oldLine: 5, newLine: 6, side: "left" } },
+      { path: "src/b c.ts", body: said_, position: { kind: "context", oldLine: 5, newLine: 6, side: "right" } },
+    ],
+  }),
+  review("an approval with comments and a summary", "approve", { body: "Good.", comments: [{ path: "src/a.ts", body: "nit", position: { kind: "added", newLine: 3 } }] }),
+  review("an approval whose line comment fails", "approve", { body: "Good.", comments: [{ path: "src/a.ts", body: "nit", position: { kind: "added", newLine: 3 } }] }, { change: failingPost(400, "/comments") }),
+  writing("a reply", "replyToThread", { threadId: "2", body: said_ }),
+  writing("an empty reply", "replyToThread", { threadId: "2", body: " " }),
+  writing("a reply that is refused", "replyToThread", { threadId: "2", body: "a" }, { change: failingPost(403) }),
+  writing("resolve", "setThreadResolution", { threadId: "2", resolved: true }),
+  writing("unresolve", "setThreadResolution", { threadId: "2", resolved: false }),
+  writing("resolve a thread named oddly", "setThreadResolution", { threadId: "2/3?x", resolved: true }),
+  writing("resolve that is gone", "setThreadResolution", { threadId: "2", resolved: true }, { change: failingPost(404) }),
+  writing("a new title", "update", { title: said_ }),
+  writing("a new description", "update", { body: "" }),
+  writing("both", "update", { title: "T", body: said_ }),
+  writing("nothing to change", "update", {}),
+  writing("maintainer edits", "update", { title: "T", maintainerCanModify: true }),
+  writing("a title that is refused", "update", { title: "T" }, { change: failingPost(403) }),
+  writing("a comment rewritten", "updateComment", { commentId: "1", kind: "issue-comment", body: said_ }),
+  writing("a line comment rewritten", "updateComment", { commentId: "2", kind: "review-comment", body: "b" }),
+  writing("a comment rewritten to nothing", "updateComment", { commentId: "1", kind: "issue-comment", body: " " }),
+  writing("somebody else's comment", "updateComment", { commentId: "1", kind: "issue-comment", body: "b" }, { change: failingPost(403) }),
+  writing("ask for a review", "requestReviewers", { reviewers: [{ id: "{uuid-new}", kind: "user" }, { id: "{uuid-octo}", kind: "user" }], requested: true }),
+  writing("ask no longer", "requestReviewers", { reviewers: [{ id: "{uuid-octo}", kind: "user" }], requested: false }),
+  writing("asking is refused", "requestReviewers", { reviewers: [{ id: "{uuid-new}", kind: "user" }], requested: true }, { change: failingPost(400) }),
+  writing("asking where the pull request cannot be read", "requestReviewers", { reviewers: [{ id: "{uuid-new}", kind: "user" }], requested: true }, { change: (url) => (url.pathname.endsWith("/pullrequests/4") ? { status: 500, body: {} } : undefined) }),
+  writing("who to ask", "reviewerCandidates", { query: "" }, { change: members }),
+  writing("who to ask, by name", "reviewerCandidates", { query: " Person " }, { change: members }),
+  writing("who to ask, by login", "reviewerCandidates", { query: "OCTO" }, { change: members }),
+  writing("who to ask, by account id", "reviewerCandidates", { query: "id-newcomer" }, { change: members }),
+  writing("who to ask, by uuid", "reviewerCandidates", { query: "{uuid-newcomer}" }, { change: members }),
+  writing("who to ask, without an account to hold them by", "reviewerCandidates", { query: "new" }, { change: (url) => (url.pathname.endsWith("/user") ? { status: 403, body: {} } : members(url)) }),
+  writing("who to ask cannot be read", "reviewerCandidates", { query: "" }, { change: status(403, "/members") }),
+  writing("label choices", "labelCandidates", {}),
+  writing("a reaction", "setReaction", { content: "heart", reacted: true }),
+  writing("a label", "setLabels", { labels: ["bug"], applied: true }),
+];
+const writes = [];
+for (const test of WRITES) {
+  const writer = pages({ change: test.change, ...(test.env ? { env: test.env } : {}) });
+  const answered = await writer.call(test.method, test.input);
+  await writer.dispose();
+  const { change: _change, env, ...rest } = test;
+  if (answered.error) delete answered.error.cause;
+  writes.push({ ...rest, ...(env ? { credentialed: false } : {}), answer: answered, asked: writer.taken() });
+  console.log(test.name, answered.error ? answered.error.detail ?? answered.error.requirement : "ok");
+}
+
+// What the git actions ask of the provider to open a pull request.
+const creation = [];
+const temporary = mkdtempSync(join(tmpdir(), "bitbucket-"));
+const bodyFile = join(temporary, "body.md");
+const BODY = "Why it is changed.\n\n- one \"thing\"\n";
+writeFileSync(bodyFile, BODY);
+const model = (development) => (url) => (url.pathname.endsWith("/branching-model") ? { body: { development } } : undefined);
+const open = { headSelector: "feature/4", baseRefName: "main", title: 'Say "more"', bodyFile };
+const fork = { ...open, headSelector: "fork-owner:feature/3", baseRefName: "release" };
+const refusedOnWrite = (code, body = { type: "error", error: { message: "No" } }, headers) => (url, method) =>
+  method === "POST" ? { status: code, body, ...(headers ? { headers } : {}) } : undefined;
+const CREATION = [
+  { name: "no branching model", method: "getDefaultBranch", input: {} },
+  { name: "a development branch", method: "getDefaultBranch", input: {}, change: model({ branch: { name: " develop " }, is_valid: true, use_mainbranch: false }) },
+  { name: "a model that uses the main branch", method: "getDefaultBranch", input: {}, change: model({ branch: { name: "develop" }, use_mainbranch: true }) },
+  { name: "a model that is not valid", method: "getDefaultBranch", input: {}, change: model({ branch: { name: "develop" }, is_valid: false }) },
+  { name: "a development branch by name only", method: "getDefaultBranch", input: {}, change: model({ branch: null, name: "next" }) },
+  { name: "a name that says null", method: "getDefaultBranch", input: {}, change: model({ name: "null" }) },
+  { name: "a branch with a blank name", method: "getDefaultBranch", input: {}, change: model({ branch: { name: " " }, name: "next" }) },
+  { name: "no repository", method: "getDefaultBranch", input: {}, change: status(404, "/repositories/acme/web") },
+  { name: "open one", method: "createChangeRequest", input: open },
+  { name: "open one from a fork", method: "createChangeRequest", input: fork },
+  { name: "opening is refused", method: "createChangeRequest", input: open, change: refusedOnWrite(400) },
+  { name: "opening with a refused token", method: "createChangeRequest", input: open, change: refusedOnWrite(401) },
+  { name: "opening without permission", method: "createChangeRequest", input: open, change: refusedOnWrite(403) },
+  { name: "opening when too much was asked", method: "createChangeRequest", input: open, change: refusedOnWrite(429) },
+  { name: "opening and an answer that is no pull request", method: "createChangeRequest", input: open, change: refusedOnWrite(200, {}) },
+  { name: "the open ones of a branch cannot be listed", method: "listChangeRequests", input: { headSelector: "feature/4", state: "open" }, change: status(500) },
+];
+const said = ({ error }) => ({
+  provider: error.provider,
+  operation: error.operation,
+  reference: error.reference ?? null,
+  detail: error.detail,
+  cause: error.cause?._tag ?? null,
+});
+for (const test of CREATION) {
+  const layers = upstreamLayers({ change: test.change, git: checkoutGit([], []) });
+  const runtime = ManagedRuntime.make(layers.api);
+  const answered = await runtime.runPromise(
+    Effect.gen(function* () {
+      const provider = yield* Forge.make;
+      return yield* outcome(provider[test.method]({ cwd: "/work/app", ...test.input }));
+    }),
+  );
+  await runtime.dispose();
+  const { change: _change, ...rest } = test;
+  const { bodyFile: _file, ...input } = rest.input;
+  creation.push({
+    ...rest,
+    input,
+    answer: answered.error ? { error: said(answered) } : answered,
+    asked: layers.taken(),
+  });
+  console.log(test.name, answered.error ? answered.error.detail : "ok");
+}
+rmSync(temporary, { recursive: true });
+
+writeExpected("bitbucket", { api: API, body: BODY, pages: recorded, branches, creation, writes });
