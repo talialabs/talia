@@ -49,6 +49,7 @@ pub mod keyboard;
 pub mod limits;
 pub mod machines;
 pub mod model_names;
+pub mod navigate;
 pub mod notices;
 pub mod offline;
 pub mod output;
