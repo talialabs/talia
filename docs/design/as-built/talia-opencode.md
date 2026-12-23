@@ -100,6 +100,13 @@ version: 2.x goes here, 1.x as before (`versionProbe.ts`).
   running turn. An execution that ends before it was read does not end the turn.
   What a turn did not read is taken back before the next prompt. A tool that
   runs is not moved to the background for it, as upstream does.
+- What runs beside the turns (`session/background.rs`): shells, scripts, images
+  and subagents that outlast the call that began them, and their reports in the
+  inbox, are counted and, when a session is loaded, asked for. Nothing is cut or
+  closed under them, and a person's Stop ends them (not an image, as upstream).
+- After a lost connection the next session finds what the last one left at
+  OpenCode: a revert that failed, and a steer nobody read. Both are taken back
+  before the next prompt; upstream reconnects inside its session and knows.
 - What an execution OpenCode began by itself ends before the prompt has gone
   does not end the turn, so the prompt is still sent. Upstream holds such an
   execution and replays it into the turn (wakes), which talia does not.
@@ -115,8 +122,8 @@ version: 2.x goes here, 1.x as before (`versionProbe.ts`).
   stopped server of talia's is not started just to reread. The holding back of
   delegated tasks on these readings is `talia-launch-slots`.
 
-Missing: subagents in the background and everything else that runs
-beside a turn (their reports wake the session, which talia does not follow),
+Missing: showing what a session is woken to say by a report of work in the
+background, and the rows of that work after its turn,
 a goal holding its turn open, the
 event stream's reconnect (a lost stream fails the session), user MCP servers,
 skill mentions; upstream's `workspaceUsage` side channel (with a local Go key
