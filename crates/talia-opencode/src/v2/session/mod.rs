@@ -14,8 +14,7 @@ use hyper::Method;
 use indexmap::IndexMap;
 use serde_json::{Map, Value, json};
 use talia_acp::prompt::{Harness, runtime_instructions};
-use talia_claude::prompt::{attachment_path, text_with_attachments, trim_message_text};
-use talia_contracts::{ChatAttachment, OrchestrationV2ProviderFailureClass as FailureClass};
+use talia_contracts::OrchestrationV2ProviderFailureClass as FailureClass;
 use talia_model::*;
 use talia_prims::{js, timeout};
 use talia_provider::{
