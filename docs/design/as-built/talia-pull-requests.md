@@ -531,7 +531,7 @@ Acting: merge, close, reopen, draft, ready, landing and restacking a stack, and 
 upstream: a write without an answer says it may have been done, a stack operation that stops says
 that lower layers may have landed, and a stack without a revision is not acted on.
 
-- Capabilities name only what is built: no line comments in a review, as upstream has none.
+- Capabilities name only what is built.
 - Edits (`gitcafe_edit.rs`: title, body, a comment), labels, reviewers and reactions
   (`gitcafe_people.rs`) and the menus of labels, authors and reviewers (those two and
   `gitcafe_options.rs`, which `filterOptions` asks beside GitHub) are compared with upstream in
@@ -542,15 +542,10 @@ that lower layers may have landed, and a stack without a revision is not acted o
   not poll running checks.
 - No viewed ticks (upstream's provider has none). A linked pull request's stack is not synced.
 - Missing: publishing (`createRepository`) and discovery's account name, a branch's own pull
-<<<<<<< HEAD
-  request, one opened as a thread ("Check out" says so), `ci_logs` and `ci_rerun`.
-=======
-  request, one opened as a thread ("Check out" says so), acting (merge, review, close and the rest),
-  and the label and author menus, though the filters work.
+  request, one opened as a thread ("Check out" says so).
 - Check logs and re-runs (`gitcafe_logs.rs`; `tests/upstream/gitcafe_logs.mjs`): a log is one the
   GitHub mirror ran, only a GitCafe Actions run can run again. Unlike upstream, a re-run that fails
   after another run started is said per check, and one without a clear answer says so.
->>>>>>> feat/gitcafe-logs
 - A host that answers "too many requests" is not left alone afterwards, as upstream leaves it.
 
 ## TanStack Source: pull request pages, acting and publishing

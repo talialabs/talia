@@ -410,7 +410,7 @@ async fn only_the_root_of_a_thread_is_resolved_on_gitcafe() -> anyhow::Result<()
 }
 
 /// The same id for every request, so that what is sent can be compared.
-struct Ids;
+pub(crate) struct Ids;
 
 impl talia_prims::uuid::UuidSource for Ids {
     fn v4(&self) -> String {

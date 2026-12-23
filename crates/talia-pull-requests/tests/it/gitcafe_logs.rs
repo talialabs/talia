@@ -167,7 +167,7 @@ fn listing(fake: &Fake, stand: &Arc<Stand>) -> anyhow::Result<Arc<Listing>> {
         Want::ready(shells),
         Arc::new(SystemClock::new()),
     )
-    .with_gitcafe(api);
+    .with_gitcafe(api, Arc::new(crate::gitcafe::Ids));
     Ok(Arc::new(listing))
 }
 
