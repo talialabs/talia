@@ -53,6 +53,7 @@ pub const BUILT: &[&str] = &[
     "hide-window-controls",
     "shared-panel-width",
     "chat-width",
+    "html-preview-width",
     "interface-font",
     "prompt-font",
     "code-font",
@@ -62,6 +63,7 @@ pub const BUILT: &[&str] = &[
     "font-smoothing",
     "effort-display",
     "math-rendering",
+    "panel-animations",
     "word-wrap",
     // General
     "thread-notifications",
