@@ -122,20 +122,21 @@ fn segment<'a>(id: &'a str, operation: &str) -> Result<&'a str, Refused> {
         .ok_or_else(|| Refused::say(operation, "The id is not one GitLab hands out."))
 }
 
-/// Whether `glab --repo` reads `name` as a project of the host it is run for:
-/// not a URL, and not `host/group/project`.
-fn plain_project(name: &str) -> bool {
+/// What `glab --repo` is given: the project's page, which it reads as that
+/// host and that path at any depth. A bare path of three parts or more it takes
+/// for `host/group/project` where the first names a host it knows
+/// (`fromFullName` in its `internal/glrepo`); upstream passes the bare path.
+/// `None` where `name` is not a project's path, so would not be read back.
+fn project_page(host: &str, name: &str) -> Option<String> {
     let segment = |part: &str| {
-        !part.is_empty()
-            && !part.starts_with(['-', '.'])
+        !matches!(part, "" | "." | "..")
             && part
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
     };
-    let mut parts = name.split('/');
-    let first = parts.next().unwrap_or_default();
-    let rest: Vec<&str> = parts.collect();
-    segment(first) && !first.contains('.') && !rest.is_empty() && rest.into_iter().all(segment)
+    // `glab` drops a `.git` at the end, which no project's path has.
+    let whole = name.contains('/') && name.split('/').all(segment) && !name.ends_with(".git");
+    whole.then(|| format!("https://{host}/{name}"))
 }
 
 /// One merge request as `glab` is asked about it.
@@ -203,15 +204,24 @@ impl Call<'_> {
     /// A mutation, which GitLab refuses with its reasons in an HTTP 200.
     async fn mutate(&self, query: &str, variables: Value) -> Result<(), Refused> {
         let answer = self.graphql(query, variables).await?;
-        let Some(payloads) = answer["data"].as_object() else {
-            return Err(failed(GlabError::Unreadable, self.operation));
-        };
-        let reasons: Vec<&str> = payloads
-            .values()
-            .flat_map(|payload| payload["errors"].as_array().into_iter().flatten())
-            .filter_map(Value::as_str)
+        // The document's own errors, then each mutation's.
+        let whole = answer["errors"].as_array().map_or(&[][..], Vec::as_slice);
+        let payloads = answer["data"].as_object();
+        let mut reasons: Vec<&str> = whole
+            .iter()
+            .map(|error| error["message"].as_str().unwrap_or("no reason given"))
             .collect();
+        reasons.extend(
+            payloads
+                .into_iter()
+                .flat_map(serde_json::Map::values)
+                .flat_map(|payload| payload["errors"].as_array().into_iter().flatten())
+                .filter_map(Value::as_str),
+        );
         if reasons.is_empty() {
+            if payloads.is_none() {
+                return Err(failed(GlabError::Unreadable, self.operation));
+            }
             return Ok(());
         }
         let detail = format!("GitLab refused it: {}", reasons.join("; "));
@@ -903,15 +913,15 @@ impl Call<'_> {
 
     /// `glab mr <what> <number> --repo <project>`.
     async fn mr(&self, what: &str, flags: &[&str]) -> Result<(), Refused> {
-        let name = &self.repository.name;
-        if !plain_project(name) {
+        let repository = self.repository;
+        let Some(page) = project_page(&repository.host, &repository.name) else {
             return Err(Refused::say(
                 self.operation,
                 "The repository name is not valid.",
             ));
-        }
+        };
         let number = self.number.to_string();
-        let mut args = vec!["mr", what, &number, "--repo", name];
+        let mut args = vec!["mr", what, &number, "--repo", &page];
         args.extend(flags);
         self.run(&args, None).await.map(drop)
     }
@@ -1263,20 +1273,28 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_project_glab_could_read_as_a_host_is_refused() {
-        for name in ["group/app", "group/sub.d/app", "a_b/c-d.rs"] {
-            assert!(plain_project(name), "{name}");
+    fn a_project_is_named_to_glab_by_its_page_on_its_own_host() {
+        for name in [
+            "group/app",
+            "first.last/app",
+            "my.group/sub/deeper/app",
+            "gitlab.com/group/app",
+            "group/.gitlab-profile",
+        ] {
+            let page = format!("https://gitlab.example/{name}");
+            assert_eq!(project_page("gitlab.example", name), Some(page));
         }
         for name in [
-            "evil.example/group/app",
-            "https://evil.example/group/app",
-            "git@evil.example:group/app",
-            "-x/app",
-            "group/..",
             "group",
             "group//app",
+            "group/..",
+            "group/app.git",
+            "group/app?x=1",
+            "group/app#1",
+            "https://evil.example/group/app",
+            "git@evil.example:group/app",
         ] {
-            assert!(!plain_project(name), "{name}");
+            assert_eq!(project_page("gitlab.example", name), None, "{name}");
         }
     }
 

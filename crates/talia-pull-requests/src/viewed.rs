@@ -35,6 +35,9 @@ impl Listing {
     /// The next read of the ticks of one pull request, or of every one, asks
     /// GitHub.
     pub(crate) fn forget_viewed(&self, input: Option<&Value>) {
+        // Held while the answers are dropped, so that none is put back.
+        let mut written = lock(&self.tick_epoch);
+        *written += 1;
         match input {
             Some(input) => {
                 // Whichever account they were read as.
@@ -52,9 +55,10 @@ impl Listing {
                 return Ok(held);
             }
             let about = About::of(&repository, input["number"].as_u64().unwrap_or_default());
+            let since = *lock(&self.tick_epoch);
             let read = self.kept_viewed(forge, &repository, input).await;
             let answer = read.map_err(|refused| refused.0)?;
-            self.hold_about(key, about, answer.clone());
+            self.hold_ticks(since, key, about, &answer);
             return Ok(answer);
         }
         let repository = self.addressed(input).await?;
@@ -64,13 +68,23 @@ impl Listing {
             return Ok(held);
         }
         let about = About::of(&repository, input["number"].as_u64().unwrap_or_default());
+        let since = *lock(&self.tick_epoch);
         let read = match Target::new("filesViewed", repository, input) {
             Ok(target) => self.read_viewed(&target).await,
             Err(refused) => Err(refused),
         };
         let answer = read.map_err(|refused| refused.0)?;
-        self.hold_about(key, about, answer.clone());
+        self.hold_ticks(since, key, about, &answer);
         Ok(answer)
+    }
+
+    /// Holds what a read found, unless ticks were written since it began: it
+    /// may not have seen them.
+    fn hold_ticks(&self, since: u64, key: String, about: About, answer: &Value) {
+        let written = lock(&self.tick_epoch);
+        if *written == since {
+            self.hold_about(key, about, answer.clone());
+        }
     }
 
     pub async fn set_files_viewed(&self, input: &Value) -> Result<(), Value> {

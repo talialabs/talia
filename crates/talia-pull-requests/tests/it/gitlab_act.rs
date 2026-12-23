@@ -39,17 +39,26 @@ echo "not asked upstream: $*" >&2
 exit 1
 "#;
 
+/// Upstream's arguments as talia gives them: `glab mr` is told the project by
+/// its page, not by its bare path, which it could take for a host and a path.
+fn as_talia(args: &Value) -> String {
+    let mut args: Vec<String> = args
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a.as_str().unwrap().to_owned())
+        .collect();
+    if let Some(at) = args.iter().position(|a| a == "--repo") {
+        args[at + 1] = format!("https://gitlab.com/{}", args[at + 1]);
+    }
+    args.join(" ")
+}
+
 /// Writes `asked` for the script to answer, the first of two alike winning.
 fn stand_in(home: &Path, asked: &[Value]) -> Result<()> {
     for (at, one) in asked.iter().enumerate().rev() {
-        let args: Vec<&str> = one["args"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|a| a.as_str().unwrap())
-            .collect();
         let ask = |kind: &str| home.join(format!("ask-{at:03}.{kind}"));
-        std::fs::write(ask("args"), args.join(" "))?;
+        std::fs::write(ask("args"), as_talia(&one["args"]))?;
         std::fs::write(ask("stdin"), one["stdin"].as_str().unwrap_or_default())?;
         match &one["reply"]["fail"] {
             Value::String(_) => std::fs::write(ask("missing"), "")?,
@@ -84,10 +93,8 @@ fn expected_writes(case: &Value) -> Vec<(String, String)> {
     writes
         .iter()
         .map(|one| {
-            let args = one["args"].as_array().unwrap();
-            let args: Vec<&str> = args.iter().map(|a| a.as_str().unwrap()).collect();
             let stdin = one["stdin"].as_str().unwrap_or_default();
-            (args.join(" "), stdin.to_owned())
+            (as_talia(&one["args"]), stdin.to_owned())
         })
         .collect()
 }
@@ -328,5 +335,93 @@ async fn the_token_of_gitlab_com_is_not_sent_with_a_write_to_another_host() -> R
     let sent = std::fs::read_to_string(home.join("tokens"))?;
     assert!(!sent.is_empty());
     assert!(sent.lines().all(|token| token == "none"), "{sent}");
+    Ok(())
+}
+
+/// GraphQL may refuse the whole document rather than one mutation of it, and
+/// still answers 200.
+#[tokio::test]
+async fn a_mutation_gitlab_refuses_as_a_whole_is_not_said_to_have_worked() -> Result<()> {
+    let cases: Vec<Value> =
+        serde_json::from_str(include_str!("../upstream/expected/gitlab_act.json"))?;
+    let case = cases
+        .iter()
+        .find(|case| case["name"] == "changes asked for")
+        .expect("recorded");
+    let mut asked = case["asked"].as_array().unwrap().clone();
+    for one in &mut asked {
+        let body = one["stdin"].as_str().unwrap_or_default();
+        if body.starts_with(r#"{"query":"mutation"#) {
+            one["reply"] = json!({ "data": null, "errors": [{ "message": "Not allowed." }] });
+        }
+    }
+    let fake = Fake::start().await?;
+    let home = fake.dir.path().to_owned();
+    stand_in(&home, &asked)?;
+    let listing = listing(&fake, &home, None)?;
+    let answer = said(&listing, "submitReview", &case["input"], &[]).await;
+    assert_eq!(answer["error"]["detail"], "GitLab refused it: Not allowed.");
+    // Nothing after the refused one was sent.
+    assert_eq!(writes(&home).len(), 1);
+    Ok(())
+}
+
+/// The head is slow to say what it holds of a file: the read waits there.
+const SLOW_GLAB: &str = r#"#!/bin/sh
+here=$(dirname "$0")
+case "$*" in
+  "api user") echo '{"username":"octo"}' ;;
+  "api graphql"*)
+    cat > /dev/null
+    if [ ! -e "$here/once" ]; then touch "$here/once"; echo > "$here/asked"; read go < "$here/go"; fi
+    echo '{"data":{"project":{"repository":{"blobs":{"nodes":[{"path":"a.ts","oid":"x"}]}}}}}' ;;
+  *) echo '{"diff_refs":{"base_sha":"a","head_sha":"b","start_sha":"a"}}' ;;
+esac
+"#;
+
+#[tokio::test]
+async fn a_read_of_the_ticks_begun_before_a_write_is_not_held() -> Result<()> {
+    let fake = Fake::start().await?;
+    let home = fake.dir.path().to_owned();
+    let glab = home.join("glab");
+    std::fs::write(&glab, SLOW_GLAB)?;
+    std::fs::set_permissions(&glab, std::fs::Permissions::from_mode(0o755))?;
+    let made = std::process::Command::new("mkfifo")
+        .args([home.join("asked"), home.join("go")])
+        .status()?;
+    assert!(made.success());
+    let state = tempfile::tempdir()?;
+    let store = Store::open(Options::new(StateDir::new(state.path()))).await?;
+    let listing = listing(&fake, &home, Some(store))?;
+    let mut input = json!({
+        "provider": "gitlab",
+        "host": "gitlab.com",
+        "projectId": "app",
+        "repository": "acme/group/app",
+        "number": 4,
+    });
+    let read = input.clone();
+    input["files"] = json!([{ "path": "a.ts", "viewed": true, "revision": "x" }]);
+    listing.set_files_viewed(&input).await.expect("kept");
+
+    let reading = tokio::spawn({
+        let (listing, read) = (listing.clone(), read.clone());
+        async move { listing.files_viewed(&read).await }
+    });
+    // It has the ticks and is asking about the head.
+    let asked = home.join("asked");
+    tokio::task::spawn_blocking(move || std::fs::read_to_string(asked)).await??;
+    input["files"] = json!([{ "path": "a.ts", "viewed": false }]);
+    listing.set_files_viewed(&input).await.expect("unticked");
+    let go = home.join("go");
+    tokio::task::spawn_blocking(move || std::fs::write(go, "\n")).await??;
+
+    let before = reading.await?.expect("read");
+    assert_eq!(
+        before["files"],
+        json!([{ "path": "a.ts", "state": "viewed" }])
+    );
+    let after = listing.files_viewed(&read).await.expect("read");
+    assert_eq!(after["files"], json!([]));
     Ok(())
 }

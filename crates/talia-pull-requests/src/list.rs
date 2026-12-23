@@ -135,6 +135,8 @@ pub struct Listing {
     pub(crate) counts: Mutex<HashMap<String, (i64, Value, About)>>,
     /// Where the ticks of hosts that keep none are written.
     pub(crate) ticks: Option<Store>,
+    /// How often the held ticks were dropped (`filesViewedEpoch`).
+    pub(crate) tick_epoch: Mutex<u64>,
     pub(crate) tick_gates: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     viewers: Mutex<HashMap<String, (i64, String)>>,
     coverage: Mutex<HashMap<String, (i64, bool)>>,
@@ -495,6 +497,7 @@ impl Listing {
             cache: Mutex::default(),
             counts: Mutex::default(),
             ticks: None,
+            tick_epoch: Mutex::default(),
             tick_gates: Mutex::default(),
             viewers: Mutex::default(),
             coverage: Mutex::default(),
@@ -634,9 +637,8 @@ impl Listing {
         if let Some((_, own)) = own {
             return Some(own.clone());
         }
-        // Another repository of a GitLab or a Bitbucket is read through any
-        // checkout on that host, the selected project's first. Neither's pages
-        // write anything.
+        // Another repository of a GitLab or a Bitbucket is read and acted on
+        // through any checkout on that host, the selected project's first.
         if !matches!(wanted_kind, "gitlab" | "bitbucket") {
             return None;
         }
