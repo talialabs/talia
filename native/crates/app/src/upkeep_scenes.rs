@@ -9,13 +9,14 @@ use crate::app::settings::Page;
 use crate::app::upkeep::diagnostics::From;
 use crate::scenes::Scene;
 use crate::settings_scenes;
+use talia_native_client::Machine;
 
 fn config() -> Value {
     json!({
         "environment": {"environmentId": "environment-workshop", "label": "workshop", "capabilities": {
             "storageCleanup": true, "storageCleanupRun": true,
             "settledWorktreeCleanup": true, "worktreesDirectory": true,
-            "otlpEndpointCheck": true,
+            "otlpEndpointCheck": true, "projectWorktreeCleanup": true,
         }},
         "observability": {"logsDirectoryPath": "/srv/lighthouse-state/logs"},
         "availableEditors": ["file-manager"],
@@ -72,6 +73,34 @@ fn maintenance(app: &mut App) {
 
 fn maintenance_dark(app: &mut App) {
     page(app, true, Page::Maintenance);
+}
+
+/// One project of two machines' worth: it has rules of its own, and the head names both.
+fn project(app: &mut App) {
+    page(app, false, Page::Maintenance);
+    let rules = json!({
+        "worktreeKeepWhen": "uncommitted-changes", "worktreeAfterDays": 7,
+        "worktreeSettledAfterDays": null, "worktreeOnMerge": true,
+        "worktreeOnDelete": false, "worktreeUnchanged": false,
+    });
+    let mut said = config();
+    said["settings"]["projectSettingsOverrides"] =
+        json!({"p1": {"worktreeCleanup": {"mode": "custom", "rules": rules}}});
+    if let Some(main) = app.main_mut() {
+        main.set_config(&said);
+        main.set_settings_scope(Some("p1".to_owned()));
+    }
+    let known = |id: &str, label: &str| Machine {
+        environment_id: id.to_owned(),
+        label: label.to_owned(),
+        origin: format!("https://{label}.example.test"),
+        current: id == "environment-workshop",
+    };
+    app.machines.known = vec![
+        known("environment-workshop", "workshop"),
+        known("environment-attic", "attic"),
+    ];
+    app.machines.current = Some("environment-workshop".to_owned());
 }
 
 /// The folds open: every rule and what the last run did.
@@ -268,6 +297,7 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("settings-maintenance", maintenance),
     ("settings-maintenance-dark", maintenance_dark),
     ("settings-maintenance-open", open),
+    ("settings-maintenance-project", project),
     ("settings-maintenance-ask", ask),
     ("settings-maintenance-ask-dark", ask_dark),
     ("settings-maintenance-background", background),

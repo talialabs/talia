@@ -2656,10 +2656,21 @@ A setting is offered only when what it sets exists here. Missing, with whose row
   that only a rewrite gives back. The rewrite asks first; without the right or the server's offer the
   command is there to copy. Unlike the web app it names only the machine shown (the web lists all
   connected ones), and says "talia" for the server. "Dismiss" is kept on the device.
-- Missing: the choice of machines or a project (belongs above the first section; `client/upkeep.rs`
-  reads only the machine's rules), the web's feedback row (it goes to another team). "Start from
-  remote" is also still on the Threads page,
-  which has the project picker; take it from there when Worktrees has one.
+- One project (`SCOPED_PAGES` has Worktrees and Maintenance): the picker in the head, a project's
+  cleanup as Inherit / Off / Custom (only for a server that says `projectWorktreeCleanup`), each
+  rule written with the whole set as the web app does. A setting only all projects share says "Set
+  for all projects" instead of its control. As in the web app, a project's Maintenance has no
+  "Artifacts and logs", "Delete now", last run or database notice.
+- One machine (`upkeep_view/picker.rs`, `App::settings_of_machine`): with more than one, the head of
+  Worktrees, Maintenance and Diagnostics names the machine shown. Picking another one switches the
+  window to it and opens the same page there. A question that waits to be confirmed is dropped when
+  the machine or the project changes, so it cannot delete somewhere else.
+- Unlike the web app there is no "All machines" and no level of one checkout.
+- Missing: Inherit does not say which rules of the machine then hold (nor does the web app); a
+  project's save that is lost with the connection says only the error; two machines of the same name
+  are told apart only in the open list.
+- Missing: the web's feedback row (talia sends no feedback). "Start from remote" is also still on
+  the Threads page.
 - Tried against a real server: the "unchanged" rule on a branch that was merged, and a worktree with
   an untracked file. "Pull request is merged" needs a forge and is not tried from this app. The
   Diagnostics page and a signal are tried only with made-up answers.
