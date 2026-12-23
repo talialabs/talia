@@ -1,1 +1,333 @@
-//! Cleaning up and finding faults: worktrees, logs, background activity, processes, traces.
+//! Cleaning up and finding faults: the pages Worktrees and Maintenance.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use rune::{Env, Key, KeyEvent, Runtime};
+use serde_json::{Value, json};
+use talia_native::app::settings::Page;
+use talia_native::app::{App, Server};
+use talia_native::{SIZE, host_with};
+use talia_native_client::threads::actions::archive;
+use talia_native_client::{Action, Event, Refusal, Store};
+use talia_native_testing::{Home, PROJECT, Server as Talia, call};
+
+use crate::server::{now, until};
+use crate::window::main_of;
+use crate::{FRAME, scene, settle};
+
+const RUN: &str = "server.runStorageCleanup";
+const UPDATE: &str = "server.updateSettings";
+
+/// The calls that were made, oldest first: number, method, payload.
+fn asked(runtime: &Runtime<App>) -> Vec<(u64, &'static str, Value)> {
+    let Server::Scripted(actions) = &main_of(runtime).server else {
+        panic!("a scene has no server");
+    };
+    actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::Call { number, call } if [RUN, UPDATE].contains(&call.method) => {
+                Some((*number, call.method, call.payload.clone()))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+fn refuse(runtime: &mut Runtime<App>, number: u64, why: &str) {
+    let answer = Err(Refusal {
+        tag: "Forbidden".to_owned(),
+        text: why.to_owned(),
+    });
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.heard(Event::Answered { number, answer });
+    });
+    settle(runtime);
+}
+
+fn click(runtime: &mut Runtime<App>, key: &str) {
+    assert!(runtime.find(key).is_some(), "no {key}");
+    runtime.click(key);
+    settle(runtime);
+}
+
+/// Everything the window says.
+fn said(runtime: &Runtime<App>) -> String {
+    let elements = runtime.elements();
+    let words = elements
+        .iter()
+        .flat_map(|one| [one.label.clone(), one.text.clone()]);
+    words.flatten().collect::<Vec<_>>().join("\n")
+}
+
+/// Lets the time of a double click pass, after which the question takes an answer.
+fn wait_out_a_double_click(runtime: &mut Runtime<App>) {
+    for _ in 0..8 {
+        runtime.frame(0.1);
+    }
+    settle(runtime);
+}
+
+fn type_in(runtime: &mut Runtime<App>, words: &str) {
+    for letter in words.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(runtime);
+}
+
+#[test]
+fn delete_now_asks_first_and_says_what_goes_and_what_stays() {
+    let mut runtime = scene("settings-maintenance");
+    click(&mut runtime, "delete-now");
+    let words = said(&runtime);
+    assert!(words.contains("Delete now on workshop?"), "{words}");
+    assert!(
+        words.contains("Worktrees whose pull request is merged"),
+        "{words}"
+    );
+    assert!(words.contains("more than 45 days"), "{words}");
+    assert!(
+        words.contains("Browser artifacts older than 30 days"),
+        "{words}"
+    );
+    assert!(
+        words.contains("Branches and thread history are kept."),
+        "{words}"
+    );
+    assert!(
+        words.contains("edits or untracked files is kept"),
+        "{words}"
+    );
+    assert!(!words.contains("Rotated logs older"), "{words}");
+
+    // The second press of a double click does not answer it.
+    click(&mut runtime, "delete-now-confirm");
+    assert!(asked(&runtime).is_empty());
+    click(&mut runtime, "delete-now-cancel");
+    assert!(runtime.find("delete-now-question").is_none());
+    assert!(asked(&runtime).is_empty());
+
+    // Escape says no and leaves the page where it is.
+    click(&mut runtime, "delete-now");
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(runtime.find("delete-now-question").is_none());
+    assert_eq!(main_of(&runtime).settings_page(), Some(Page::Maintenance));
+    assert!(asked(&runtime).is_empty());
+
+    click(&mut runtime, "delete-now");
+    wait_out_a_double_click(&mut runtime);
+    click(&mut runtime, "delete-now-confirm");
+    let [(number, RUN, payload)] = &asked(&runtime)[..] else {
+        panic!("one run: {:?}", asked(&runtime));
+    };
+    assert_eq!(*payload, json!({}));
+    assert!(said(&runtime).contains("Deleting…"));
+    click(&mut runtime, "delete-now");
+    assert!(runtime.find("delete-now-question").is_none());
+
+    refuse(&mut runtime, *number, "Not yours to do.");
+    let words = said(&runtime);
+    assert!(
+        words.contains("Could not run cleanup on workshop"),
+        "{words}"
+    );
+    assert!(words.contains("Not yours to do."), "{words}");
+    assert!(!words.contains("Deleting…"), "{words}");
+}
+
+#[test]
+fn a_rule_is_shown_as_the_server_has_it() {
+    let mut runtime = scene("settings-maintenance");
+    click(&mut runtime, "upkeep-worktreeOnDelete");
+    let (number, method, payload) = asked(&runtime)[0].clone();
+    assert_eq!(method, UPDATE);
+    assert_eq!(
+        payload,
+        json!({"patch": {"storageCleanup": {"worktreeOnDelete": true}}})
+    );
+    // Nothing is shown before the server says so, and nothing after it refuses.
+    assert!(!main_of(&runtime).cleanup_rules().deleted);
+    refuse(&mut runtime, number, "Locked by your organisation.");
+    assert!(!main_of(&runtime).cleanup_rules().deleted);
+    let words = said(&runtime);
+    assert!(words.contains("Setting not saved"), "{words}");
+
+    click(&mut runtime, "age-inactive-trigger");
+    click(&mut runtime, "age-inactive-option-0");
+    assert_eq!(
+        asked(&runtime)[1].2,
+        json!({"patch": {"storageCleanup": {"worktreeAfterDays": null}}})
+    );
+}
+
+#[test]
+fn a_custom_age_is_saved_when_a_number_is_typed() {
+    let mut runtime = scene("settings-maintenance");
+    // 45 days are no preset: the field stands there, with them in it.
+    assert_eq!(
+        main_of(&runtime)
+            .upkeep_field(talia_native::app::upkeep::Field::Days(
+                talia_native_client::upkeep::Age::Inactive
+            ))
+            .text,
+        "45"
+    );
+    click(&mut runtime, "age-logs-trigger");
+    // Off, nine presets, Custom. Choosing it saves nothing.
+    click(&mut runtime, "age-logs-option-10");
+    assert!(asked(&runtime).is_empty());
+    click(&mut runtime, "days-logs");
+    for _ in 0..4 {
+        runtime.key(KeyEvent::from(Key::Backspace));
+    }
+    type_in(&mut runtime, "21");
+    runtime.key(KeyEvent::from(Key::End));
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    let calls = asked(&runtime);
+    assert_eq!(calls.len(), 1, "{calls:?}");
+    let days = &calls[0].2["patch"]["storageCleanup"]["logsAfterDays"];
+    assert!(days.as_u64().is_some(), "{calls:?}");
+}
+
+#[test]
+fn a_typed_prefix_is_taken_back_by_escape_and_saved_by_return() {
+    let mut runtime = scene("settings-worktrees");
+    click(&mut runtime, "branch-prefix");
+    type_in(&mut runtime, "x");
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).settings_page(), Some(Page::Worktrees));
+    assert!(asked(&runtime).is_empty());
+
+    click(&mut runtime, "branch-prefix");
+    runtime.key(KeyEvent::from(Key::End));
+    type_in(&mut runtime, "x");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    let calls = asked(&runtime);
+    assert_eq!(calls.len(), 1, "{calls:?}");
+    let prefix = calls[0].2["patch"]["branchNamePrefix"].as_str();
+    assert!(
+        prefix.is_some_and(|prefix| prefix.contains('x')),
+        "{calls:?}"
+    );
+}
+
+fn git(folder: &Path, args: &[&str]) {
+    let done = Command::new("git")
+        .arg("-C")
+        .arg(folder)
+        .args(["-c", "user.name=t", "-c", "user.email=t@t.invalid"])
+        .args(args)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .status()
+        .expect("git runs");
+    assert!(done.success(), "git {args:?}");
+}
+
+/// A worktree where the server makes its own, on a branch of its own.
+fn worktree(home: &Home, name: &str) -> PathBuf {
+    let folder = home.path().join("base/worktrees/project").join(name);
+    let project = home.path().join("project");
+    let folder_name = folder.to_str().expect("a path");
+    git(
+        &project,
+        &["worktree", "add", "-q", "-b", name, folder_name],
+    );
+    folder
+}
+
+#[test]
+fn a_real_server_deletes_a_merged_worktree_and_keeps_one_with_local_changes() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    // Everything it deletes is in this folder.
+    let home = Home::new();
+    let project = home.path().join("project");
+    git(&project, &["init", "-q", "-b", "main"]);
+    git(&project, &["commit", "-q", "--allow-empty", "-m", "first"]);
+    let merged = worktree(&home, "merged");
+    std::fs::write(merged.join("lamp"), "lit").expect("a file");
+    git(&merged, &["add", "lamp"]);
+    git(&merged, &["commit", "-q", "-m", "lamp"]);
+    git(&project, &["merge", "-q", "--ff-only", "merged"]);
+    let changed = worktree(&home, "changed");
+    std::fs::write(changed.join("horn"), "loud").expect("a file");
+
+    let (server, link) = tokio.block_on(async {
+        let server = Talia::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        for (name, folder) in [("merged", &merged), ("changed", &changed)] {
+            let thread = json!({
+                "type": "thread.create", "createdBy": "user", "creationSource": "web",
+                "commandId": format!("command-{name}"), "threadId": name,
+                "projectId": PROJECT, "title": name,
+                "modelSelection": {"instanceId": "claudeAgent", "model": "claude-opus-5-5"},
+                "runtimeMode": "full-access", "interactionMode": "default",
+                "branch": name, "worktreePath": folder,
+            });
+            call(&session, "orchestration.dispatchCommand", &thread).await;
+            let done = archive(&format!("command-archive-{name}"), name);
+            call(&session, "orchestration.dispatchCommand", &done).await;
+        }
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let host = host_with(Store::in_home(&home.path().join("home")), now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    crate::enter(&mut runtime, &link);
+    until(&mut runtime, "the window", |runtime| {
+        runtime.find("open-settings").is_some()
+    });
+    runtime.click("open-settings");
+    until(&mut runtime, "the settings", |runtime| {
+        runtime.find("nav-maintenance").is_some()
+    });
+    runtime.click("nav-maintenance");
+    until(&mut runtime, "the rules", |runtime| {
+        runtime.find("upkeep-worktreeUnchanged").is_some()
+    });
+    // All rules are off until one is turned on.
+    assert!(merged.exists() && changed.exists());
+    runtime.click("upkeep-worktreeUnchanged");
+    until(&mut runtime, "the merged worktree to go", |_| {
+        !merged.exists()
+    });
+    assert!(changed.exists(), "local changes are kept");
+
+    until(&mut runtime, "a button to press", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.may_delete_now() && main.cleanup_report().is_some())
+    });
+    runtime.click("delete-now");
+    until(&mut runtime, "the question", |runtime| {
+        runtime.find("delete-now-confirm").is_some()
+    });
+    wait_out_a_double_click(&mut runtime);
+    runtime.click("delete-now-confirm");
+    until(&mut runtime, "the run", |runtime| {
+        said(runtime).contains("Cleanup finished")
+    });
+    assert!(changed.exists(), "local changes are kept");
+    assert!(changed.join("horn").exists());
+    runtime.click("last-run");
+    until(&mut runtime, "why it was kept", |runtime| {
+        let main = runtime.state.main();
+        let report = main.and_then(|main| main.cleanup_report());
+        report.is_some_and(|report| {
+            report
+                .entries
+                .iter()
+                .any(|one| one.outcome == "kept" && one.thread_title.as_deref() == Some("changed"))
+        })
+    });
+    drop(runtime);
+    tokio.block_on(server.kill());
+}

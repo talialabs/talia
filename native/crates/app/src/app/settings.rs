@@ -41,10 +41,8 @@ const NOT_BUILT: &[Page] = &[
     Page::Tools,
     Page::Projects,
     Page::SourceControl,
-    Page::Worktrees,
     Page::Access,
     Page::Secrets,
-    Page::Maintenance,
     Page::Diagnostics,
     Page::About,
     Page::Archived,
@@ -191,6 +189,7 @@ impl Main {
         self.close_menu();
         self.sync_sign_in();
         self.sync_scheduled();
+        self.sync_upkeep();
     }
 
     pub fn close_settings(&mut self) {
@@ -200,6 +199,7 @@ impl Main {
         self.settings.choosing = None;
         self.close_sign_in();
         self.sync_scheduled();
+        self.sync_upkeep();
     }
 
     #[must_use]
@@ -252,6 +252,15 @@ impl Main {
 
     /// Changes settings of the server; the web app hears of it from the server.
     pub fn change_settings(&mut self, payload: Value) {
+        self.change_settings_then(payload, |_, _| {});
+    }
+
+    /// As [`Main::change_settings`]; `then` runs after the answer, with why it was refused.
+    pub fn change_settings_then(
+        &mut self,
+        payload: Value,
+        then: impl FnOnce(&mut Self, Option<&str>) + 'static,
+    ) {
         self.settings.problem = None;
         let call = Call::change(settings::UPDATE, payload);
         self.call(call, |main, answer| match answer {
@@ -260,8 +269,12 @@ impl Main {
                     main.settings.reread();
                     main.aim_drafts();
                 }
+                then(main, None);
             }
-            Err(refusal) => main.settings.problem = Some(refusal.text),
+            Err(refusal) => {
+                main.settings.problem = Some(refusal.text.clone());
+                then(main, Some(&refusal.text));
+            }
         });
     }
 
@@ -295,6 +308,7 @@ impl Main {
             self.aim_drafts();
             self.sync_sign_in();
             self.sync_browser();
+            self.fill_upkeep();
         }
     }
 

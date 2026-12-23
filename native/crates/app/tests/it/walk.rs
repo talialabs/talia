@@ -266,13 +266,17 @@ fn walk(
 }
 
 /// Controls that are right to do nothing here, each with why.
-const EXPECTED: [(&str, &str); 2] = [
+const EXPECTED: [(&str, &str); 3] = [
     (
         "button \"Connect\"",
         "the screen already says what is wrong with its link, and says it again",
     ),
     (
         "button \"Remove project\" after button \"Remove project\"",
+        "the question ignores a press for half a second, so that a double click does not answer it",
+    ),
+    (
+        "button \"Delete now\" after button \"Delete now\"",
         "the question ignores a press for half a second, so that a double click does not answer it",
     ),
 ];
