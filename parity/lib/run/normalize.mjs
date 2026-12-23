@@ -42,8 +42,9 @@ export function createNormalizer({ dir, port, startMs, endMs, literals = new Set
       `(?<httptime>${HTTP_DATE})`,
       // Upstream names the session cookie after the port and a hash of the state directory.
       `(?<cookie>t3_session_${port}_[0-9a-f]{12})`,
-      // An id that ends in the time it was made (`server:force-stop:<run>:<ms>`).
-      `(?<=server:force-stop:\\S{1,300}:)(?<ms>\\d{13})(?!\\d)`,
+      // An id that ends in the time it was made (`server:force-stop:<run>:<ms>`,
+      // `workflow:interrupt:<thread>:<turn>:<ms>`).
+      `(?<=(?:server:force-stop|workflow:interrupt):\\S{1,300}:)(?<ms>\\d{13})(?!\\d)`,
       `(?<uuid>${UUID})`,
       // The chance part of a worktree's folder, after the name of its branch.
       `(?<folder>(?<=/worktrees/[^/\\s"]{1,100}/[^/\\s"]{1,200}-)[0-9a-f]{16}(?![0-9a-zA-Z]))`,

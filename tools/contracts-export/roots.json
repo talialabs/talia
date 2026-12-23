@@ -42,6 +42,16 @@
         "OrchestrationV2ConversationMessage": "workflowScript",
         "OrchestrationV2TurnItemUserMessage": "workflowScript"
       }
+    },
+    {
+      "key": "lastCommitAt",
+      "schema": { "$ref": "#/$defs/NonNegativeInt", "x-talia-undefined-or": true },
+      "after": { "VcsRef": "isDefault" }
+    },
+    {
+      "key": "status",
+      "schema": { "type": "string", "x-talia-undefined-or": true },
+      "after": { "VcsStatusLocalResultWorkingTreeFilesItem": "deletions" }
     }
   ]
 }

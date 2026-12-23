@@ -18,7 +18,6 @@ mod read;
 mod rows;
 mod search;
 mod send;
-mod starting;
 mod submit;
 mod transfer;
 mod update;

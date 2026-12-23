@@ -184,6 +184,11 @@ pub const ALL: &[(&str, Scene)] = &[
     ("plan-save", turns_scenes::plan_save),
     ("forked", |app| forks_scenes::forked(app, false)),
     ("forked-dark", |app| forks_scenes::forked(app, true)),
+    ("lineage", |app| forks_scenes::lineage(app, false)),
+    ("lineage-dark", |app| forks_scenes::lineage(app, true)),
+    ("lineage-unlisted", |app| {
+        forks_scenes::lineage_unlisted(app, false)
+    }),
     ("panel", |app| panel(app, false)),
     ("panel-dark", |app| panel(app, true)),
     ("terminal", |app| terminal_scenes::terminal(app, false)),
