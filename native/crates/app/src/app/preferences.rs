@@ -45,7 +45,7 @@ struct Draft {
 }
 
 /// The pages that have the picker of a project in their head.
-pub const SCOPED_PAGES: &[Page] = &[Page::Threads];
+pub const SCOPED_PAGES: &[Page] = &[Page::Threads, Page::Browser];
 
 /// What a typed setting's value says in its field.
 fn words(value: &Value) -> String {
@@ -79,6 +79,8 @@ pub fn page_of(web: &str) -> Option<Page> {
         "providers" => Page::Providers,
         "tools" => Page::Tools,
         "threads" => Page::Threads,
+        "browser" => Page::Browser,
+        "labs" => Page::Labs,
         "scheduled-tasks" => Page::Scheduled,
         "projects" => Page::Projects,
         "source-control" => Page::SourceControl,

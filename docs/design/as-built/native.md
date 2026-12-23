@@ -1064,28 +1064,38 @@ runs their logic.
 - `client/src/preferences.rs` holds the web app's list of settings (`preferences/items.json`,
   recorded), the ids this app can find (`BUILT`), and the table of rows that draw themselves
   (`TABLE`); how a page takes part is said at its head. `app/src/preferences_view.rs` draws them
-  and the search, `app/src/threads_page.rs` the model, permission and workspace rows.
+  and the search, `app/src/threads_page.rs` the new-thread rows.
 - A setting of the server is changed there and holds in the web app. A client setting, which the
   web app keeps in the browser, is in `preferences.json` on this device and holds only here.
-- The threads page has the picker of a project (`app::preferences::SCOPED_PAGES`). There is none
-  of a machine: a window talks to one server. Projects are listed one by one, not grouped by
-  repository as the web app's picker groups them. A value that a project's `t3.json` gives is not
-  shown as such.
+- Threads and Browser have the picker of a project (`app::preferences::SCOPED_PAGES`). There is
+  none of a machine: a window talks to one server. Projects are listed one by one, not grouped by
+  repository. A value that a project's `t3.json` gives is not shown as such.
 - A change the server refuses is said under the page's head, and a typed field shows again what
   holds.
+- A typed value is sent when its field, page or server is left and at a quit. While the server is
+  not reached it is lost, with the refusal said; the web app is the same (its command fails with
+  "… is not connected." and nothing is kept).
 
-A setting is offered only when what it sets exists here. Not offered, with the row that would
-bring it:
+A setting is offered only when what it sets exists here. Missing, with whose row it is:
 
-- General: project grouping and project order (the sidebar lists projects one way), in-app and
-  "join request" notifications, the language (the app is English), the time format and "show
-  usage consumed" (times are written one way and limits say what is left), confirmations for
-  unpinning, archiving, closing a terminal and quitting (nothing is asked there).
-- Chat: rich text in the message field, image resizing, where side chats open, opening at the last
-  message, hiding tool calls, screen reader announcements and window title.
-- Diffs: opening panels by itself.
-- Threads: prompt suggestions (43), snooze presets (the snooze menu does not read them), "Clone
-  into host folders" (the server has no such thing).
+- General: project grouping, project order, navigation entries (52). Join requests (T3 Connect).
+  The language (the app is English). Time format, "show usage consumed", confirmations of
+  archiving and unpinning: no row, not built.
+- Chat: rich text (51), image resizing, side chats' place (64), opening at your last message,
+  tool calls in chat, screen reader announcements and window title (58).
+- Diffs: opening panels by itself, pull requests opened here.
+- Threads: project defaults (73), prompt suggestions (43), snooze presets, clone into host
+  folders.
+- Appearance but light/dark and word wrap: 55; thread details: 65.
+- Providers, also compact idle threads, usage providers, text generators, automatic CLI updates,
+  health check interval: 72. Source control, all rows: 74. Access, all rows: 75. Secrets: 76.
+  Worktree submodules, background activity, diagnostics, telemetry export: 77.
+- Maintenance: agent feedback, git fetch interval: no row, not built.
+- Browser but the agents' access: profiles, defaults, recording, link target (the browser's own
+  settings); Devices, the whole page; Layout; SnapShots: no row, not built.
+- Labs: only workflows, MCP gateway and guest links have something here to switch.
+- About: update track, `t3` command, mobile app, welcome page, privacy policy, licenses.
+- Connections: local and remote environments, load balancing, pull request sharing (78).
 
 ## Settings: Worktrees and Maintenance (`upkeep`)
 
