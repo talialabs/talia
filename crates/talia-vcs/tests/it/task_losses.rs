@@ -837,3 +837,142 @@ async fn what_is_staged_of_a_repository_held_as_a_gitlink_keeps_the_checkout() -
     assert_eq!(staged, "api\n");
     Ok(())
 }
+
+/// The hook that fails a checkout; git keeps the worktree and the branch.
+fn failing_checkout(server: &Server, repository: &str, first: &str) -> Result<()> {
+    server.sh(&format!(
+        "printf '#!/bin/sh\\n{first}\\nexit 1\\n' > {repository}/.git/hooks/post-checkout; \
+         chmod +x {repository}/.git/hooks/post-checkout"
+    ))
+}
+
+fn branches(server: &Server, repository: &str) -> Result<String> {
+    server.output(&format!("git -C {repository} branch --list task"))
+}
+
+/// A task folder of the plain folder `shop` that has `api` and not `web`, and
+/// a thread on it.
+async fn folder_without_web() -> Result<Server> {
+    let server = Server::new(json!({ "newWorktreesStartFromOrigin": true })).await?;
+    server.sh("mkdir shop")?;
+    repository(&server, "shop/api")?;
+    repository(&server, "shop/web")?;
+    server.project(PROJECT, "shop", &json!([])).await?;
+    let asked = WantedWorktree {
+        repositories: Some(vec![format!("{}/shop/api", server.root)]),
+        ..wanted("task")
+    };
+    let made = launch(&server, asked)?.create().await;
+    let made = made.map_err(|it| anyhow::anyhow!("{it}"))?.path;
+    add_thread(&server.store, "thread:add", PROJECT, Some(&made), "idle").await?;
+    let branch = server.store.write(|tx| {
+        tx.run(
+            "UPDATE orchestration_v2_projection_threads
+             SET payload_json = json_set(payload_json, '$.branch', 'task')
+             WHERE thread_id = 'thread:add'",
+            [],
+        )
+    });
+    branch.await.map_err(|error: talia_store::Error| error)?;
+    Ok(server)
+}
+
+async fn add_web(server: &Server) -> Value {
+    let web = format!("{}/shop/web", server.root);
+    let payload = json!({ "threadId": "thread:add", "repositoryPath": web });
+    server
+        .call("workspace.addTaskFolderRepository", payload)
+        .await
+}
+
+#[tokio::test]
+async fn a_repository_that_cannot_be_added_keeps_a_branch_made_meanwhile() -> Result<()> {
+    let server = folder_without_web().await?;
+    // The fetch of the start takes long enough for somebody to take the name.
+    server.sh(
+        "git init -q --bare web.git && git -C shop/web remote add origin \"$PWD/web.git\" && \
+         git -C shop/web push -q -u origin HEAD",
+    )?;
+    server.sh(&format!(
+        "printf '#!/bin/sh\\ncd {root}/shop/web\\n\
+         git branch task $(git commit-tree -p HEAD -m theirs \"HEAD^{{tree}}\")\\nexit 1\\n' \
+           > meanwhile; chmod +x meanwhile; \
+         git -C shop/web config remote.origin.uploadpack '{root}/meanwhile'",
+        root = server.root
+    ))?;
+
+    let added = add_web(&server).await;
+
+    assert_eq!(added["_tag"], "Failure", "{added}");
+    let last = server.output("git -C shop/web log -1 --format=%s task")?;
+    assert_eq!(last.trim(), "theirs", "{added}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_repository_that_cannot_be_added_leaves_only_a_branch_with_work() -> Result<()> {
+    let server = folder_without_web().await?;
+    failing_checkout(&server, "shop/web", "true")?;
+    let added = add_web(&server).await;
+    assert_eq!(added["_tag"], "Failure", "{added}");
+    assert_eq!(branches(&server, "shop/web")?, "");
+
+    failing_checkout(&server, "shop/web", "git commit -q --allow-empty -m only-here")?;
+    let added = add_web(&server).await;
+    assert_eq!(added["_tag"], "Failure", "{added}");
+    let last = server.output("git -C shop/web log -1 --format=%s task")?;
+    assert_eq!(last.trim(), "only-here");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_folder_another_repository_fails_leaves_no_empty_branch_behind() -> Result<()> {
+    let server = Server::new(json!({})).await?;
+    server.sh("mkdir shop")?;
+    // Found inside the project, so each would be left out; `lib` was added.
+    repository(&server, "shop/web")?;
+    repository(&server, "shop/own")?;
+    repository(&server, "lib")?;
+    let lib = json!([{ "path": format!("{}/lib", server.root), "name": "lib" }]);
+    server.project(PROJECT, "shop", &lib).await?;
+    failing_checkout(&server, "shop/web", "true")?;
+    failing_checkout(&server, "shop/own", "git commit -q --allow-empty -m only-here")?;
+    failing_checkout(&server, "lib", "true")?;
+
+    let made = launch(&server, wanted("task"))?.create().await;
+
+    assert!(made.is_err());
+    assert_eq!(branches(&server, "lib")?, "");
+    assert_eq!(branches(&server, "shop/web")?, "");
+    let last = server.output("git -C shop/own log -1 --format=%s task")?;
+    assert_eq!(last.trim(), "only-here");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_launch_that_is_stopped_leaves_no_branch_in_a_found_repository() -> Result<()> {
+    let server = Server::new(json!({})).await?;
+    server.sh("mkdir shop; mkfifo started go")?;
+    repository(&server, "shop/web")?;
+    repository(&server, "shop/lib")?;
+    server.project(PROJECT, "shop", &json!([])).await?;
+    failing_checkout(&server, "shop/web", "true")?;
+    // `lib` is still being checked out when the launch is stopped.
+    let waits = format!("echo > {0}/started; read go < {0}/go", server.root);
+    failing_checkout(&server, "shop/lib", &waits)?;
+    let attempt = launch(&server, wanted("task"))?;
+
+    let stop = async {
+        started(&server).await?;
+        let_the_others_wait(&server).await?;
+        attempt.cancel();
+        anyhow::Ok(())
+    };
+    let (made, stopped) = tokio::join!(attempt.create(), stop);
+    stopped?;
+
+    assert!(made.is_err());
+    assert_eq!(branches(&server, "shop/web")?, "");
+    assert_eq!(branches(&server, "shop/lib")?, "");
+    Ok(())
+}
