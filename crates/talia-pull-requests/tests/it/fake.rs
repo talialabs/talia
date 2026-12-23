@@ -14,6 +14,7 @@ use axum::response::Response;
 use serde_json::{Value, json};
 use talia_prims::ManualClock;
 use talia_pull_requests::github::{Endpoints, GhProcess, GitHub, GitHubConfig, NoSettings};
+use tokio::sync::oneshot;
 
 /// The clock's start in every test, as in the recorders.
 pub const NOW: i64 = 1_700_000_000_000;
@@ -84,6 +85,26 @@ struct Log {
     seen: Vec<Seen>,
     queued: VecDeque<Answer>,
     handler: Option<Handler>,
+    holds: Vec<Hold>,
+}
+
+struct Hold {
+    of: Box<dyn Fn(&Seen) -> bool + Send>,
+    arrived: oneshot::Sender<()>,
+    go: oneshot::Receiver<()>,
+}
+
+/// An answer the server keeps back until it is let go.
+pub struct Held {
+    /// Done once the request is in.
+    pub arrived: oneshot::Receiver<()>,
+    go: oneshot::Sender<()>,
+}
+
+impl Held {
+    pub fn release(self) {
+        let _ = self.go.send(());
+    }
 }
 
 #[derive(Clone, Default)]
@@ -105,6 +126,21 @@ impl Server {
         let left = !log.queued.is_empty();
         log.queued.clear();
         left
+    }
+
+    /// Keeps back the answer to the first request `of` picks.
+    pub fn hold(&self, of: impl Fn(&Seen) -> bool + Send + 'static) -> Held {
+        let (arrived, has_arrived) = oneshot::channel();
+        let (go, gone) = oneshot::channel();
+        self.log().holds.push(Hold {
+            of: Box::new(of),
+            arrived,
+            go: gone,
+        });
+        Held {
+            arrived: has_arrived,
+            go,
+        }
     }
 
     pub fn handle(&self, handler: impl FnMut(&Seen) -> Option<Answer> + Send + 'static) {
@@ -141,12 +177,18 @@ async fn answer(State(server): State<Server>, request: Request) -> Response {
             false => Value::String(String::from_utf8_lossy(&body).into_owned()),
         }),
     };
-    let answer = {
+    let (answer, hold) = {
         let mut log = server.log();
         log.seen.push(seen.clone());
+        let held = log.holds.iter().position(|hold| (hold.of)(&seen));
+        let hold = held.map(|at| log.holds.remove(at));
         let handled = log.handler.as_mut().and_then(|handler| handler(&seen));
-        handled.or_else(|| log.queued.pop_front())
+        (handled.or_else(|| log.queued.pop_front()), hold)
     };
+    if let Some(hold) = hold {
+        let _ = hold.arrived.send(());
+        let _ = hold.go.await;
+    }
     let answer = answer.unwrap_or_else(|| Answer {
         status: 599,
         headers: Vec::new(),

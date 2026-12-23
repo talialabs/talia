@@ -283,6 +283,7 @@ impl Listing {
             host: &repository.host,
             repository: &repository.name,
         };
+        let observed = self.clock.now_millis();
         let listed = rows(client, viewer, asked, resume).await?;
         // A row names no base, which the list shows: each is read in full.
         let numbers: Vec<u64> = listed.items.iter().map(|row| row.number).collect();
@@ -295,7 +296,6 @@ impl Listing {
         for pull in pulls {
             found.push(list_row(&repository.host, &repository.name, &pull?));
         }
-        let observed = self.clock.now_millis();
         let items: Vec<&(ListRow, Option<String>)> = found
             .iter()
             .filter(|(row, _)| unsent(row, cursor))
@@ -486,6 +486,7 @@ impl Listing {
             host: &repository.host,
             repository: &repository.name,
         };
+        let observed_at = self.clock.now_millis();
         let pull = client.pull(number).await?;
         let (checks, files, viewer) = join3(
             client.checks(number, pull.head_sha.as_deref()),
@@ -532,7 +533,7 @@ impl Listing {
             "baseBranch": pull.base,
             "createdAt": iso(row.created_at),
             "updatedAt": iso(row.created_at),
-            "observedAt": self.clock.now_millis(),
+            "observedAt": observed_at,
             "mergedAt": pull.merged_at.map(iso),
             "closedAt": null,
             "reviewers": [],
@@ -624,6 +625,7 @@ impl Listing {
             host: &repository.host,
             repository: &repository.name,
         };
+        let observed_at = self.clock.now_millis();
         let pull = client.pull(number).await;
         let pull = pull.map_err(|error| read_failure(&error, "summary"))?;
         let checks = client.checks(number, pull.head_sha.as_deref()).await;
@@ -642,7 +644,7 @@ impl Listing {
             "closedAt": null,
             "mergedAt": pull.merged_at.map(iso),
             "updatedAt": iso(row.created_at),
-            "observedAt": self.clock.now_millis(),
+            "observedAt": observed_at,
             "isDraft": row.draft,
             "author": wire::actor(row.author.as_deref(), &repository.host),
             "mergeability": wire::mergeability(pull.mergeable),

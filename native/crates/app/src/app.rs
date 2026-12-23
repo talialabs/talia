@@ -34,6 +34,7 @@ pub mod comment_help;
 pub mod commits;
 pub mod companions;
 pub mod conversation;
+pub mod deliveries;
 pub mod details_card;
 mod device;
 pub mod device_settings;
@@ -1040,6 +1041,7 @@ impl App {
                 .chain(background)
                 .chain(main.workflows_changes_at(self.now))
                 .chain(main.subagents_change_at(self.now))
+                .chain(main.lineage_changes_at(self.now))
                 .min()
         });
         let pages = main.of_all_panes(|main| main.browser_due());
