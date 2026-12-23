@@ -40,6 +40,9 @@ pub struct ProjectClone {
     stalled: bool,
     /// Why it failed.
     pub error: Option<String>,
+    /// Tells a new clone of a project from an earlier one that is still listed.
+    #[serde(default)]
+    pub started_at: Option<String>,
 }
 
 impl ProjectClone {

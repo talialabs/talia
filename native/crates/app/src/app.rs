@@ -75,6 +75,7 @@ pub mod right;
 pub mod saved_views;
 pub mod schedule_form;
 pub mod scheduled;
+pub mod second_machine;
 pub mod secrets_page;
 pub mod settings;
 pub mod shortcuts;
@@ -186,6 +187,8 @@ pub struct App {
     pub releases: releases::State,
     /// A row of the list on its way to another place.
     pub(crate) dragging: drag::State,
+    /// Projects being added to another machine, which spans two servers.
+    pub second: second_machine::State,
 }
 
 pub enum Screen {
@@ -486,6 +489,7 @@ impl App {
             outside: outside::Waiting::default(),
             away: false,
             dragging: drag::State::default(),
+            second: second_machine::State::default(),
         }
     }
 
@@ -986,6 +990,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.files_tick_all(now, tx);
     changed |= alerts::tick(app, now, tx);
     changed |= notices::poll(app, now, tx);
+    changed |= app.step_adding();
     changed |= outside::tick(app, now, tx);
     changed |= window_frame::tick(app, now, tx);
     activity::tick(app, now, tx);

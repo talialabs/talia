@@ -7,7 +7,9 @@ use talia_native_client::handoff::{Asked, Project, Target};
 use talia_native_client::thread::Item;
 
 use crate::app::handoff::{Card, named};
+use crate::app::second_machine::Then;
 use crate::app::{App, Main};
+use crate::handoff_view::{NOT_THERE, can_add};
 use crate::handoff_view::{Press, choice, said};
 use crate::look::{Look, SMALL_MEDIUM, TITLE};
 
@@ -166,6 +168,33 @@ fn project(
     )
 }
 
+/// "Add project and move": the question of the clone, whose move is this card's.
+fn add_button(
+    main: &Main,
+    id: &str,
+    asked: &Asked,
+    target: Option<&Target>,
+    button: Button,
+    look: &Look,
+) -> El {
+    let project = main.thread_row().map(|row| row.project_id.clone());
+    let (Some(project), Some(target)) = (project, target) else {
+        return button.disabled(true).build(&look.kit).key("move-ask-go");
+    };
+    let environment = target.environment_id.clone();
+    let then = Then::Card {
+        item: id.to_owned(),
+        thread: asked.thread.clone(),
+    };
+    let key = format!("move-ask-add:{id}:{environment}");
+    button
+        .on_press(move |app: &mut App| {
+            app.ask_add_project(&project, Some(&environment), Some(then.clone()));
+        })
+        .build(&look.kit)
+        .key(key)
+}
+
 /// What is sent there once the thread has arrived.
 fn first_message(look: &Look, asked: &Asked) -> El {
     let then = asked.then.as_deref().filter(|then| !then.trim().is_empty());
@@ -189,7 +218,14 @@ fn first_message(look: &Look, asked: &Asked) -> El {
         }))
 }
 
-pub fn view(look: &Look, main: &Main, item: &Item, asked: &Asked, there: &There) -> El {
+pub fn view(
+    look: &Look,
+    main: &Main,
+    item: &Item,
+    asked: &Asked,
+    there: &There,
+    clonable: &[(String, String)],
+) -> El {
     let id = item.id.clone();
     if asked.status != "pending" {
         return line(look, &id, &asked.answered());
@@ -277,7 +313,8 @@ pub fn view(look: &Look, main: &Main, item: &Item, asked: &Asked, there: &There)
             .children(targets.iter().map(|one| {
                 let on = target.is_some_and(|target| target.environment_id == one.environment_id);
                 let (id, environment) = (id.clone(), one.environment_id.clone());
-                let press = (one.open() && !still).then(|| {
+                let adds = can_add(clonable, one) && named(asked, one).is_none();
+                let press = ((one.open() || adds) && !still).then(|| {
                     Box::new(move |main: &mut Main| main.pick_card_machine(&id, &environment))
                         as Press
                 });
@@ -285,7 +322,12 @@ pub fn view(look: &Look, main: &Main, item: &Item, asked: &Asked, there: &There)
                     look,
                     format!("move-ask-machine:{}", one.environment_id),
                     &one.label,
-                    one.about().as_deref(),
+                    if adds {
+                        Some(NOT_THERE.into())
+                    } else {
+                        one.about()
+                    }
+                    .as_deref(),
                     on,
                     press,
                 )
@@ -310,10 +352,17 @@ pub fn view(look: &Look, main: &Main, item: &Item, asked: &Asked, there: &There)
         }),
     });
     let ready = card.and_then(|card| card.ready(asked));
-    let words = if busy { "Sent…" } else { "Move" };
+    let adds = target.filter(|target| can_add(clonable, target) && named(asked, target).is_none());
+    let words = match card {
+        Some(card) if card.adding => "Adding the project…",
+        _ if busy => "Sent…",
+        _ if adds.is_some() => "Add project and move",
+        _ => "Move",
+    };
     let button = Button::new(words).variant(ButtonVariant::Submit);
     // The key names what the press sends, so that a list that changes under it loses the press.
     let go = match ready.filter(|_| !still) {
+        None if adds.is_some() && !still => add_button(main, &id, asked, adds, button, look),
         None => button.disabled(true).build(&look.kit).key("move-ask-go"),
         Some((target, project)) => {
             let environment = target.environment_id.clone();

@@ -181,9 +181,19 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
     };
     let moving = asked.map(|(item, _)| {
         let there = crate::handoff_card_view::projects_there(app, main, &item.id);
-        (main.move_cards_revision(), main.may_answer_move(), there)
+        let project = main.thread_row().map(|row| row.project_id.clone());
+        let clonable =
+            project.map(|project| crate::app::second_machine::targets(app, main, &project));
+        (
+            main.move_cards_revision(),
+            main.may_answer_move(),
+            there,
+            clonable.unwrap_or_default(),
+        )
     });
-    let there = moving.as_ref().map(|(_, _, there)| there.clone());
+    let there = moving
+        .as_ref()
+        .map(|(_, _, there, to)| (there.clone(), to.clone()));
     let deps = (entry.version, dark, now, tight, (drawn, moving));
     let card = (first_sent == Some(index))
         .then(|| main.setup_card())
@@ -208,7 +218,7 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         let row = match asked {
             Some((item, asked)) => {
                 let there = there.unwrap_or_default();
-                crate::handoff_card_view::view(shown.look, main, item, asked, &there)
+                crate::handoff_card_view::view(shown.look, main, item, asked, &there.0, &there.1)
             }
             None => rows::view(&entry.row, &shown),
         };

@@ -1,0 +1,705 @@
+//! "Add to another machine": the question, and the work that follows its button. The clone runs
+//! on the other machine; the ignored files are read here and written there; a move that waited
+//! for it goes on. It spans two servers, so it is stepped by the app and not by one screen.
+//!
+//! The copied files are often keys and passwords: their text stays in the job until it is
+//! written, and nothing here prints, logs or shows it.
+
+use std::collections::BTreeSet;
+
+use rune::TextEdit;
+use serde_json::Value;
+use talia_native_client::commits::refusal_words;
+use talia_native_client::connection::State as Connection;
+use talia_native_client::places::clones::{Phase, ProjectClone};
+use talia_native_client::second_machine::{self as add, Listing, Protocol};
+use talia_native_client::shell::ShellView;
+use talia_native_client::{NOT_REACHED, Refusal};
+
+use super::notices::Notice;
+use super::{App, Main};
+
+/// Of a clone or a copy that was asked for and never answered.
+const LOOK: &str = "No answer came; it may have been done. Look at that machine once connected.";
+
+/// What goes on once the project is there.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Then {
+    /// The move of the question over a thread.
+    Move { thread: String },
+    /// The move of an agent's ask.
+    Card { item: String, thread: String },
+}
+
+/// The question.
+pub struct Form {
+    number: u64,
+    pub title: String,
+    /// What the repository is called.
+    pub repository: String,
+    /// Of the source project.
+    cwd: String,
+    subdirectory: String,
+    /// Without a login.
+    url: String,
+    /// The machines that can get it, with their names.
+    pub targets: Vec<(String, String)>,
+    pub target: String,
+    pub protocol: Option<Protocol>,
+    pub path: TextEdit,
+    /// The user wrote the folder, which then stays.
+    typed: bool,
+    /// None while they are listed.
+    pub files: Option<Result<Listing, String>>,
+    pub selected: BTreeSet<String>,
+    pub then: Option<Then>,
+    pub error: Option<String>,
+}
+
+impl Form {
+    #[must_use]
+    pub fn label(&self) -> &str {
+        let mut targets = self.targets.iter();
+        let found = targets.find(|(id, _)| *id == self.target);
+        found.map_or("that machine", |(_, label)| label)
+    }
+
+    /// Whether the other protocol can be offered.
+    #[must_use]
+    pub fn offers(&self, protocol: Protocol) -> bool {
+        add::for_protocol(&self.url, protocol).is_some()
+    }
+
+    /// The address that is cloned.
+    #[must_use]
+    pub fn remote(&self) -> String {
+        let other = self
+            .protocol
+            .and_then(|one| add::for_protocol(&self.url, one));
+        other.unwrap_or_else(|| self.url.clone())
+    }
+}
+
+/// The answer to one request of a job.
+pub(crate) struct Answer {
+    job: u64,
+    index: usize,
+    answer: Result<Value, Refusal>,
+}
+
+enum Stage {
+    Reading,
+    /// With the clones listed there before the clone was asked for.
+    Starting(Vec<(String, Option<String>)>),
+    /// With the clones listed there before it was asked for.
+    Cloning {
+        earlier: Vec<(String, Option<String>)>,
+        seen: bool,
+    },
+    Writing,
+}
+
+struct Job {
+    number: u64,
+    source: String,
+    target: String,
+    label: String,
+    title: String,
+    cwd: String,
+    subdirectory: String,
+    url: String,
+    destination: String,
+    stage: Stage,
+    /// Each file by its path, with its text once read.
+    files: Vec<(String, Option<String>)>,
+    failed: Vec<String>,
+    /// Requests without an answer yet.
+    left: usize,
+    /// Of the project there, once it is started.
+    project: String,
+    folder: String,
+    then: Option<Then>,
+}
+
+#[derive(Default)]
+pub struct State {
+    last: u64,
+    jobs: Vec<Job>,
+}
+
+/// The repository of a project of this screen: its address without a login, what it is called and
+/// by what key its other copies are known.
+fn repository(shell: &ShellView, project: &str) -> Option<(String, String, String)> {
+    let project = shell.projects.iter().find(|one| one.id == project)?;
+    let identity = project.repository_identity.as_ref()?;
+    let origin = identity.origin.as_ref().map(|one| one.remote_url.as_str());
+    let url = { origin.filter(|url| !url.is_empty()) }.unwrap_or(&identity.locator.remote_url);
+    let url = add::without_login(url);
+    let name = identity.display_name.clone();
+    (!url.is_empty()).then(|| {
+        (
+            url,
+            name.unwrap_or_else(|| project.title.clone()),
+            identity.canonical_key.clone(),
+        )
+    })
+}
+
+/// The machines that are connected and have no copy of the project (`useAddProjectTargets`).
+/// Whether this session may clone there is for that server to say.
+#[must_use]
+pub fn targets(app: &App, main: &Main, project: &str) -> Vec<(String, String)> {
+    let Some((_, _, key)) = repository(&main.view.shell, project) else {
+        return Vec::new();
+    };
+    let known = app.machines.known.iter().filter(|one| {
+        let there = app.machines.parked(&one.environment_id);
+        there.is_some_and(|there| {
+            matches!(there.view.connection, Connection::Connected { .. })
+                && there.view.shell.loaded
+                && !there.view.shell.projects.iter().any(|project| {
+                    let identity = project.repository_identity.as_ref();
+                    identity.is_some_and(|identity| identity.canonical_key == key)
+                })
+        })
+    });
+    let mut found: Vec<_> = known
+        .map(|one| (one.environment_id.clone(), one.label.clone()))
+        .collect();
+    found.sort_by(|one, other| (&one.1, &one.0).cmp(&(&other.1, &other.0)));
+    found
+}
+
+/// The folder offered on `target` at first.
+fn folder(app: &App, target: &str, url: &str) -> String {
+    let there = app.machines.parked(target);
+    let settings = there.map(|there| &there.server_config().value()["settings"]);
+    let base = settings.and_then(|one| one["addProjectBaseDirectory"].as_str());
+    let ghq = settings.is_some_and(|one| one["ghqCloneLayout"] == true);
+    add::destination(base, url, ghq)
+}
+
+impl Main {
+    fn add_question(&mut self, number: u64) -> Option<&mut Form> {
+        let form = self.handoff.add.as_mut()?;
+        (form.number == number).then_some(form)
+    }
+
+    pub fn close_add_question(&mut self) {
+        self.handoff.add = None;
+    }
+
+    pub fn pick_protocol(&mut self, protocol: Protocol) {
+        if let Some(form) = &mut self.handoff.add {
+            form.protocol = Some(protocol);
+        }
+    }
+
+    pub fn folder_typed(&mut self) {
+        if let Some(form) = &mut self.handoff.add {
+            form.typed = true;
+            form.error = None;
+        }
+    }
+
+    /// One file is copied along, or no longer.
+    pub fn toggle_copied(&mut self, path: &str) {
+        if let Some(form) = &mut self.handoff.add
+            && !form.selected.remove(path)
+            && form.selected.len() < add::FILES_MAX_COUNT
+        {
+            form.selected.insert(path.to_owned());
+        }
+    }
+
+    /// "All", or "None" when all are.
+    pub fn toggle_all_copied(&mut self) {
+        let Some(form) = &mut self.handoff.add else {
+            return;
+        };
+        let Some(Ok(listing)) = &form.files else {
+            return;
+        };
+        let small = listing.files.iter();
+        let small: BTreeSet<_> = small
+            .filter(|one| one.byte_length <= add::FILE_MAX_BYTES)
+            .take(add::FILES_MAX_COUNT)
+            .map(|one| one.path.clone())
+            .collect();
+        form.selected = if small.is_subset(&form.selected) {
+            BTreeSet::new()
+        } else {
+            small
+        };
+    }
+}
+
+impl App {
+    /// Puts the question for a project of the shown server, to the machine `wanted` if it can.
+    pub fn ask_add_project(&mut self, project: &str, wanted: Option<&str>, then: Option<Then>) {
+        self.second.last += 1;
+        let number = self.second.last;
+        let Some(main) = self.main() else {
+            return;
+        };
+        let targets = targets(self, main, project);
+        let wanted = wanted.filter(|wanted| targets.iter().any(|(id, _)| id == wanted));
+        // A move goes where it was asked to and nowhere else.
+        let first = if then.is_some() {
+            wanted.map(str::to_owned)
+        } else {
+            let first = targets.first().map(|one| one.0.clone());
+            wanted.map(str::to_owned).or(first)
+        };
+        let Some(target) = first else {
+            let words = "Every connected machine has this project, or none is connected.";
+            self.say_adding(Notice::info("No machine to add it to").text(words));
+            return;
+        };
+        let targets = if then.is_some() {
+            targets.into_iter().filter(|one| one.0 == target).collect()
+        } else {
+            targets
+        };
+        let Some((url, repository, _)) = repository(&main.view.shell, project) else {
+            return;
+        };
+        let Some(source) = main
+            .view
+            .shell
+            .projects
+            .iter()
+            .find(|one| one.id == project)
+        else {
+            return;
+        };
+        let identity = source.repository_identity.as_ref();
+        let root = identity.and_then(|one| one.root_path.as_deref());
+        let config = main.server_config().value();
+        let listing = config["environment"]["capabilities"]["ignoredFileListing"] == true;
+        let mut path = TextEdit::default();
+        path.replace_text(folder(self, &target, &url));
+        let form = Form {
+            number,
+            title: source.title.clone(),
+            repository,
+            cwd: source.workspace_root.clone(),
+            subdirectory: add::subdirectory(root, &source.workspace_root),
+            protocol: add::protocol(&url),
+            url,
+            targets,
+            target,
+            path,
+            typed: false,
+            files: (!listing).then(|| Ok(Listing::default())),
+            selected: BTreeSet::new(),
+            then,
+            error: None,
+        };
+        let cwd = form.cwd.clone();
+        let Some(main) = self.main_mut() else {
+            return;
+        };
+        main.close_project();
+        main.close_move_question();
+        main.handoff.add = Some(form);
+        if !listing {
+            return;
+        }
+        main.call(add::list_ignored(&cwd), move |main, answer| {
+            let Some(form) = main.add_question(number) else {
+                return;
+            };
+            let listed = answer
+                .map_err(|refusal| refusal_words(&refusal))
+                .and_then(|answer| {
+                    Listing::read(&answer).ok_or("The files could not be listed.".to_owned())
+                });
+            if let Ok(listing) = &listed {
+                let files = listing.files.iter();
+                form.selected = files
+                    .filter(|one| {
+                        one.byte_length <= add::FILE_MAX_BYTES && add::copied_by_default(&one.path)
+                    })
+                    .take(add::FILES_MAX_COUNT)
+                    .map(|one| one.path.clone())
+                    .collect();
+            }
+            form.files = Some(listed);
+        });
+    }
+
+    pub fn pick_add_target(&mut self, target: &str) {
+        let Some(main) = self.main() else {
+            return;
+        };
+        let Some(form) = &main.handoff.add else {
+            return;
+        };
+        let offered = folder(self, target, &form.url);
+        let Some(form) = self.main_mut().and_then(|main| main.handoff.add.as_mut()) else {
+            return;
+        };
+        target.clone_into(&mut form.target);
+        if !form.typed {
+            form.path.replace_text(offered);
+        }
+    }
+
+    /// The button of the question. `target` and `count` are what it named: a press that no
+    /// longer fits the question does nothing.
+    pub fn start_adding(&mut self, target: &str, count: usize) {
+        let Some(source) = self.machines.current.clone() else {
+            return;
+        };
+        let connected = self
+            .machines
+            .parked(target)
+            .is_some_and(|there| matches!(there.view.connection, Connection::Connected { .. }));
+        let Some(main) = self.main_mut() else {
+            return;
+        };
+        let Some(form) = &mut main.handoff.add else {
+            return;
+        };
+        if form.target != target || form.selected.len() != count || form.files.is_none() {
+            return;
+        }
+        let destination = form.path.text.trim().to_owned();
+        if destination.is_empty() {
+            form.error = Some("Choose a folder on the other machine.".to_owned());
+            return;
+        }
+        if !connected {
+            form.error = Some(format!("Not connected to {}.", form.label()));
+            return;
+        }
+        let Some(form) = main.handoff.add.take() else {
+            return;
+        };
+        let number = form.number;
+        let job = Job {
+            number,
+            source,
+            target: form.target.clone(),
+            label: form.label().to_owned(),
+            title: form.title.clone(),
+            cwd: form.cwd.clone(),
+            subdirectory: form.subdirectory.clone(),
+            url: form.remote(),
+            destination,
+            stage: Stage::Reading,
+            files: form
+                .selected
+                .iter()
+                .map(|path| (path.clone(), None))
+                .collect(),
+            failed: Vec::new(),
+            left: form.selected.len(),
+            project: String::new(),
+            folder: String::new(),
+            then: form.then.clone(),
+        };
+        main.handoff.jobs.insert(number);
+        if let Some(Then::Card { item, .. }) = &job.then {
+            main.card_adding(item, true, None);
+        }
+        // Read first, so that the copy is of the files as they are now.
+        for (index, (path, _)) in job.files.iter().enumerate() {
+            let call = add::read_file(&job.cwd, path);
+            main.call(call, move |main, answer| {
+                main.handoff.answers.push(Answer {
+                    job: number,
+                    index,
+                    answer,
+                });
+            });
+        }
+        main.notify(Notice::info(format!(
+            "Adding “{}” to {}…",
+            job.title, job.label
+        )));
+        if let Some(there) = self.machines.parked_main(&job.target) {
+            there.handoff.jobs.insert(number);
+        }
+        self.second.jobs.push(job);
+        self.step_adding();
+    }
+
+    fn screen_of(&mut self, environment_id: &str) -> Option<&mut Main> {
+        if self.machines.current.as_deref() == Some(environment_id) {
+            self.main_mut()
+        } else {
+            self.machines.parked_main(environment_id)
+        }
+    }
+
+    /// Takes each job as far as the answers and the clones' news allow. True when one moved.
+    pub fn step_adding(&mut self) -> bool {
+        let mut changed = false;
+        for mut job in std::mem::take(&mut self.second.jobs) {
+            loop {
+                match self.step(&mut job) {
+                    Step::Wait => {
+                        self.second.jobs.push(job);
+                        break;
+                    }
+                    Step::Again => changed = true,
+                    Step::Over => {
+                        changed = true;
+                        break;
+                    }
+                }
+            }
+        }
+        changed
+    }
+
+    fn answers(&mut self, environment_id: &str, job: u64) -> Option<Vec<Answer>> {
+        let main = self.screen_of(environment_id)?;
+        // A server that was paired again has a new screen, which knows nothing of the job.
+        if !main.handoff.jobs.contains(&job) {
+            return None;
+        }
+        let all = std::mem::take(&mut main.handoff.answers);
+        let (mine, others): (Vec<_>, Vec<_>) = all.into_iter().partition(|one| one.job == job);
+        main.handoff.answers = others;
+        Some(mine)
+    }
+
+    fn say_adding(&mut self, notice: Notice) {
+        if let Some(main) = self.main_mut() {
+            main.notify(notice);
+        }
+    }
+
+    /// The job ends without its project: what waited for it is told.
+    fn give_up(&mut self, job: &Job, about: &str, words: &str) {
+        self.say_adding(
+            Notice::error(about.to_owned())
+                .text(words.to_owned())
+                .stays(),
+        );
+        if let Some(main) = self.screen_of(&job.source) {
+            main.handoff.jobs.remove(&job.number);
+            if let Some(Then::Card { item, .. }) = &job.then {
+                main.card_adding(item, false, Some(words.to_owned()));
+            }
+        }
+    }
+
+    fn step(&mut self, job: &mut Job) -> Step {
+        let (Some(here), Some(there)) = (
+            self.answers(&job.source, job.number),
+            self.answers(&job.target, job.number),
+        ) else {
+            let about = format!("Lost track of adding “{}” to {}", job.title, job.label);
+            self.give_up(job, &about, LOOK);
+            return Step::Over;
+        };
+        let cloning = format!("Could not add “{}” to {}", job.title, job.label);
+        match &mut job.stage {
+            Stage::Reading => {
+                for one in here {
+                    job.left = job.left.saturating_sub(1);
+                    let Some((path, text)) = job.files.get_mut(one.index) else {
+                        continue;
+                    };
+                    let read = one
+                        .answer
+                        .map_err(|refusal| refusal_words(&refusal))
+                        .and_then(|answer| add::contents(&answer).map_err(str::to_owned));
+                    match read {
+                        Ok(read) => *text = Some(read),
+                        Err(why) => job.failed.push(format!("{path}: {why}")),
+                    }
+                }
+                if job.left > 0 {
+                    return Step::Wait;
+                }
+                self.start_clone(job)
+            }
+            Stage::Starting(earlier) => {
+                let Some(one) = there.into_iter().next() else {
+                    return Step::Wait;
+                };
+                match one.answer {
+                    Ok(answer) => {
+                        let (Some(project), Some(folder)) =
+                            (answer["projectId"].as_str(), answer["cwd"].as_str())
+                        else {
+                            self.give_up(job, &cloning, "The answer could not be read.");
+                            return Step::Over;
+                        };
+                        project.clone_into(&mut job.project);
+                        folder.clone_into(&mut job.folder);
+                        let earlier = std::mem::take(earlier);
+                        job.stage = Stage::Cloning {
+                            earlier,
+                            seen: false,
+                        };
+                        Step::Again
+                    }
+                    Err(refusal) => {
+                        let words = if refusal.tag == NOT_REACHED && !refusal.never_sent() {
+                            LOOK.to_owned()
+                        } else {
+                            refusal_words(&refusal)
+                        };
+                        self.give_up(job, &cloning, &words);
+                        Step::Over
+                    }
+                }
+            }
+            Stage::Cloning { .. } => self.watch_clone(job, &cloning),
+            Stage::Writing => {
+                for one in there {
+                    job.left = job.left.saturating_sub(1);
+                    if let (Err(refusal), Some((path, _))) = (one.answer, job.files.get(one.index))
+                    {
+                        let why = refusal_words(&refusal);
+                        job.failed.push(format!("{path}: {why}"));
+                    }
+                }
+                if job.left > 0 {
+                    return Step::Wait;
+                }
+                self.finish(job);
+                Step::Over
+            }
+        }
+    }
+
+    fn start_clone(&mut self, job: &mut Job) -> Step {
+        let now = self.time();
+        let number = job.number;
+        let project = talia_native_client::new_id("project");
+        let call = add::clone(
+            &project,
+            &job.title,
+            now,
+            &job.url,
+            &job.destination,
+            &job.subdirectory,
+        );
+        let Some(main) = self.screen_of(&job.target) else {
+            return Step::Over;
+        };
+        let earlier = { main.places.clones.iter() }
+            .map(|one| (one.project_id.clone(), one.started_at.clone()))
+            .collect();
+        main.call(call, move |main, answer| {
+            main.handoff.answers.push(Answer {
+                job: number,
+                index: 0,
+                answer,
+            });
+        });
+        job.stage = Stage::Starting(earlier);
+        Step::Again
+    }
+
+    fn watch_clone(&mut self, job: &mut Job, about: &str) -> Step {
+        let Stage::Cloning { earlier, seen } = &mut job.stage else {
+            return Step::Wait;
+        };
+        let Some(main) = self.screen_of(&job.target) else {
+            return Step::Over;
+        };
+        let new = |one: &&ProjectClone| {
+            one.project_id == job.project
+                && !{ earlier.iter() }
+                    .any(|(id, at)| *id == one.project_id && *at == one.started_at)
+        };
+        let Some(clone) = main.places.clones.iter().find(new) else {
+            if !*seen {
+                return Step::Wait;
+            }
+            self.give_up(job, about, "The clone was removed there.");
+            return Step::Over;
+        };
+        *seen = true;
+        match clone.phase {
+            Phase::Running => Step::Wait,
+            Phase::Done => {
+                self.write_files(job);
+                Step::Again
+            }
+            // A clone can be tried again from its project; only a move cannot wait for that.
+            Phase::Failed | Phase::Cancelled if job.then.is_none() => Step::Wait,
+            Phase::Failed | Phase::Cancelled => {
+                let why = clone.error.clone();
+                let why = why.unwrap_or_else(|| "The clone was cancelled.".to_owned());
+                self.give_up(job, about, &why);
+                Step::Over
+            }
+        }
+    }
+
+    fn write_files(&mut self, job: &mut Job) {
+        job.stage = Stage::Writing;
+        job.left = 0;
+        let number = job.number;
+        let calls: Vec<_> = { job.files.iter_mut().enumerate() }
+            .filter_map(|(index, (path, text))| {
+                let text = text.take()?;
+                let path = if job.subdirectory.is_empty() {
+                    path.clone()
+                } else {
+                    format!("{}/{path}", job.subdirectory)
+                };
+                Some((index, add::write_file(&job.folder, &path, &text)))
+            })
+            .collect();
+        let Some(main) = self.screen_of(&job.target) else {
+            return;
+        };
+        for (index, call) in calls {
+            job.left += 1;
+            main.call(call, move |main, answer| {
+                main.handoff.answers.push(Answer {
+                    job: number,
+                    index,
+                    answer,
+                });
+            });
+        }
+    }
+
+    fn finish(&mut self, job: &Job) {
+        if let Some(main) = self.screen_of(&job.target) {
+            main.handoff.jobs.remove(&job.number);
+        }
+        if job.failed.is_empty() {
+            let about = format!("Added “{}” to {}", job.title, job.label);
+            self.say_adding(Notice::success(about));
+        } else {
+            let count = job.failed.len();
+            let files = if count == 1 { "file" } else { "files" };
+            let about = format!("Could not copy {count} {files} to {}", job.label);
+            self.say_adding(Notice::error(about).text(job.failed.join("\n")).stays());
+        }
+        let target = job.target.clone();
+        let project = job.project.clone();
+        let Some(main) = self.screen_of(&job.source) else {
+            return;
+        };
+        main.handoff.jobs.remove(&job.number);
+        match &job.then {
+            Some(Then::Move { thread }) => {
+                main.move_to(thread, &target, &job.label, Some(&project))
+            }
+            Some(Then::Card { item, thread }) => {
+                main.card_adding(item, false, None);
+                main.move_added(item, thread, &target, &project);
+            }
+            None => {}
+        }
+    }
+}
+
+enum Step {
+    Wait,
+    Again,
+    Over,
+}

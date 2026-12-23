@@ -121,6 +121,17 @@ fn settings(look: &Look, main: &Main) -> Option<El> {
         })
         .build(&look.kit)
         .key("remove-project");
+    // Where it can go is found at the press, which says when there is nowhere.
+    let elsewhere = project.repository_identity.is_some().then(|| {
+        let id = project.id.clone();
+        row().key("project-add-row").child(
+            Button::new("Add to another machine…")
+                .variant(ButtonVariant::Neutral)
+                .on_press(move |app: &mut App| app.ask_add_project(&id, None, None))
+                .build(&look.kit)
+                .key("project-add-elsewhere"),
+        )
+    });
     let danger = row()
         .pt(14.0)
         .gap(12.0)
@@ -135,7 +146,13 @@ fn settings(look: &Look, main: &Main) -> Option<El> {
             ),
         )
         .child(remove);
-    Some(col().gap(16.0).child(name).child(danger))
+    Some(
+        col()
+            .gap(16.0)
+            .child(name)
+            .children(elsewhere)
+            .child(danger),
+    )
 }
 
 /// What the user is asked before a project goes.

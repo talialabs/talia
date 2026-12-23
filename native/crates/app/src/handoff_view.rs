@@ -8,6 +8,7 @@ use talia_native_client::handoff::{Handoff, Target};
 use talia_native_client::shell::ThreadRow;
 
 use crate::app::handoff::Dialog;
+use crate::app::second_machine::Then;
 use crate::app::settings::Page;
 use crate::app::{App, Main};
 use crate::composer;
@@ -82,19 +83,23 @@ pub(crate) fn choice(
     }
 }
 
-fn machine(look: &Look, dialog: &Dialog, target: &Target) -> El {
+fn machine(look: &Look, dialog: &Dialog, target: &Target, adds: bool) -> El {
     let on = dialog
         .chosen()
         .is_some_and(|one| one.environment_id == target.environment_id);
     let id = target.environment_id.clone();
+    let about = if adds {
+        Some(NOT_THERE.into())
+    } else {
+        target.about()
+    };
     choice(
         look,
         format!("handoff-machine:{id}"),
         &target.label,
-        target.about().as_deref(),
+        about.as_deref(),
         on,
-        target
-            .open()
+        { target.open() || adds }
             .then(|| Box::new(move |main: &mut Main| main.pick_machine(&id)) as Press),
     )
 }
@@ -184,10 +189,42 @@ fn move_button(look: &Look, dialog: &Dialog) -> El {
         .key(key)
 }
 
+pub(crate) const NOT_THERE: &str = "The project is not there yet. It can be cloned there.";
+
+/// The machine has no project for the thread, and one can be cloned there.
+pub(crate) fn can_add(clonable: &[(String, String)], target: &Target) -> bool {
+    target.project_selection_required
+        && target.choices().is_empty()
+        && clonable.iter().any(|(id, _)| *id == target.environment_id)
+}
+
+fn add_button(look: &Look, dialog: &Dialog, project: &str, target: &str) -> El {
+    let key = format!("handoff-add:{}:{target}", dialog.thread);
+    let then = Then::Move {
+        thread: dialog.thread.clone(),
+    };
+    let (project, target) = (project.to_owned(), target.to_owned());
+    Button::new("Add project and move")
+        .variant(ButtonVariant::Submit)
+        .on_press(move |app: &mut App| {
+            app.ask_add_project(&project, Some(&target), Some(then.clone()));
+        })
+        .build(&look.kit)
+        .key(key)
+}
+
 /// The question of where the thread goes on.
 pub fn dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
+    if let Some(form) = &main.handoff.add {
+        return Some(crate::second_machine_view::dialog(app, form, dark));
+    }
     let dialog = main.handoff.dialog.as_ref()?;
     let look = app.look(dark);
+    let project = main.view.shell.thread(&dialog.thread);
+    let project = project
+        .map(|row| row.project_id.clone())
+        .unwrap_or_default();
+    let clonable = crate::app::second_machine::targets(app, main, &project);
     let targets = match &dialog.targets {
         None => col()
             .key("handoff-asking")
@@ -221,7 +258,11 @@ pub fn dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
             .role("radiogroup")
             .label("Machine to continue on")
             .gap(6.0)
-            .children(targets.iter().map(|target| machine(look, dialog, target))),
+            .children(
+                targets
+                    .iter()
+                    .map(|target| machine(look, dialog, target, can_add(&clonable, target))),
+            ),
     };
     // Its place is kept, so that nothing below moves when the answer comes.
     let along =
@@ -281,7 +322,12 @@ pub fn dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
                 .gap(8.0)
                 .child(el().grow(1.0))
                 .child(cancel)
-                .child(move_button(look, dialog)),
+                .child(match dialog.chosen() {
+                    Some(target) if can_add(&clonable, target) => {
+                        add_button(look, dialog, &project, &target.environment_id)
+                    }
+                    _ => move_button(look, dialog),
+                }),
         );
     Some(
         col()

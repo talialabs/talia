@@ -12,7 +12,7 @@ use talia_native_client::{Call, NOT_REACHED, Refusal, usage};
 
 use super::notices::Notice;
 use super::settings::Page;
-use super::{App, Main, linking};
+use super::{App, Main, linking, second_machine};
 
 /// Of a move under way here whose request was not answered: the server goes on finding out.
 pub(crate) const UNSURE: &str = "Not known yet whether it arrived; this machine keeps checking.";
@@ -60,6 +60,11 @@ pub struct State {
     revision: u64,
     /// Moved threads being made normal ones.
     adopting: HashSet<String>,
+    /// "Add to another machine", the question.
+    pub add: Option<second_machine::Form>,
+    /// The jobs of it that this screen is part of, and the answers that have come for them.
+    pub(super) jobs: HashSet<u64>,
+    pub(super) answers: Vec<second_machine::Answer>,
 }
 
 /// What was done at an agent's ask.
@@ -72,6 +77,8 @@ pub struct Card {
     pub project: Option<String>,
     /// An answer was sent.
     pub busy: bool,
+    /// The project is being added to the machine, which the move waits for.
+    pub adding: bool,
     pub error: Option<String>,
     /// The list of the other projects there is open.
     pub changing: bool,
@@ -137,7 +144,10 @@ impl Dialog {
 
     #[must_use]
     pub fn chosen(&self) -> Option<&Target> {
-        handoff::chosen(self.listed(), self.picked.as_deref())
+        // A machine without the project can be picked to add it there.
+        let mut listed = self.listed().iter();
+        let picked = listed.find(|one| Some(one.environment_id.as_str()) == self.picked.as_deref());
+        picked.or_else(|| handoff::chosen(self.listed(), None))
     }
 
     /// What a press of "Move" would send: the machine, and the project where one must be named.
@@ -280,6 +290,27 @@ impl Main {
     /// "Change project" of a card, which also closes the list it opened.
     pub fn change_card_project(&mut self, item: &str) {
         self.card_changed(item, |card| card.changing = !card.changing);
+    }
+
+    /// The card waits for its project to be added, or no longer.
+    pub(super) fn card_adding(&mut self, item: &str, adding: bool, error: Option<String>) {
+        self.card_changed(item, |card| {
+            card.adding = adding;
+            card.busy = adding;
+            card.error = error;
+        });
+    }
+
+    /// The move of an ask, once the project is there.
+    pub(super) fn move_added(
+        &mut self,
+        item: &str,
+        thread: &str,
+        environment: &str,
+        project: &str,
+    ) {
+        let call = handoff::start_asked(thread, environment, Some(project), item);
+        self.answer_card(item, thread, call, "move");
     }
 
     /// "Move" of an agent's ask, if the card still asks for just what the button named.
@@ -426,8 +457,21 @@ impl Main {
             return;
         }
         let label = dialog.chosen().map(|target| target.label.clone());
-        let (title, label) = (dialog.title.clone(), label.unwrap_or_default());
+        let label = label.unwrap_or_default();
         self.handoff.dialog = None;
+        self.move_to(thread, environment, &label, project);
+    }
+
+    /// Sends the move of a thread.
+    pub(super) fn move_to(
+        &mut self,
+        thread: &str,
+        environment: &str,
+        label: &str,
+        project: Option<&str>,
+    ) {
+        let title = self.view.shell.thread(thread).map(|row| row.title.clone());
+        let (title, label) = (title.unwrap_or_default(), label.to_owned());
         self.handoff.moving.insert(thread.to_owned(), label.clone());
         self.handoff.unsure.remove(thread);
         // A failed move that is tried again is still on the row until the new one is there.
