@@ -358,6 +358,10 @@ installs of the development tools.)
   fast-forwards to what was just fetched (`git merge --ff-only`) and does not run `git pull`, so
   it puts no changes aside and asks no remote a second time; with automatic fetching off it moves
   only to what you fetched yourself.
+- **The project's layout command** (`worktreeLayout.create` in `t3.json`) runs again when part of a
+  task's folder is gone, as in T3 Code, but not while the rest of the folder holds work that is
+  saved nowhere else: a command that begins with an empty folder would delete it. What is gone
+  then comes back as plain checkouts.
 
 ## What does not work yet
 
