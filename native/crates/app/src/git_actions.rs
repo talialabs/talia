@@ -568,6 +568,7 @@ fn commit_dialog(look: &Look, main: &Main, layers: &mut Vec<El>) {
         .child(file_list(look, main, status));
 
     let message = TextArea::new(&dialog.message)
+        .spellcheck(true)
         .label("Commit message (optional)")
         .placeholder("Leave empty to auto-generate")
         .width(None)

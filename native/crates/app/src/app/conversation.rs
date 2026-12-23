@@ -3,8 +3,8 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use rune::Pixels;
 use rune::image::ImageLimits;
+use rune::{Image, ImageCache, Pixels};
 use serde_json::Value;
 use talia_native_client::attached::{Decoded, File, Source};
 use talia_native_client::file_link::Target;
@@ -48,6 +48,8 @@ pub struct Picture {
     /// Its own width and height.
     pub natural: (f32, f32),
     file: Arc<[u8]>,
+    /// For its right-click menu, while the pointer or the keys are on it.
+    pub copyable: Option<Image>,
 }
 
 /// The picture that is open over the window.
@@ -68,6 +70,7 @@ impl Picture {
             pixels: Pixels::from_rgba(width, height, decoded.rgba),
             natural,
             file,
+            copyable: None,
         }
     }
 }
@@ -105,6 +108,8 @@ pub struct State {
     /// Counts what came, so that rows are drawn again.
     arrived: u64,
     preview: Option<Preview>,
+    /// Makes what the clipboard takes.
+    images: Option<ImageCache>,
     /// The thread whose pictures are kept.
     pictures_of: Option<String>,
     /// By folder and path.
@@ -255,6 +260,37 @@ impl Main {
         self.keep_picture(id, Some(File { bytes, decoded }));
     }
 
+    /// Makes the picture that the pointer or the keys are on ready to be copied, in its own
+    /// size. Only one is kept so.
+    pub fn arm_picture(&mut self, id: &str) {
+        let armed = |one: &Loaded| matches!(one, Loaded::Ready(one) if one.copyable.is_some());
+        let conversation = &mut self.conversation;
+        if conversation.pictures.get(id).is_none_or(armed) {
+            return;
+        }
+        let images = conversation
+            .images
+            .get_or_insert_with(|| ImageCache::new(Arc::new(|| {})));
+        for (other, loaded) in &mut conversation.pictures {
+            if let Loaded::Ready(picture) = loaded {
+                picture.copyable = (other == id).then(|| images.load(Arc::clone(&picture.file)));
+            }
+        }
+        conversation.arrived += 1;
+    }
+
+    /// The picture that is ready to be copied.
+    #[must_use]
+    pub fn armed_picture(&self) -> Option<&Image> {
+        self.conversation
+            .pictures
+            .values()
+            .find_map(|one| match one {
+                Loaded::Ready(one) => one.copyable.as_ref(),
+                _ => None,
+            })
+    }
+
     pub fn preview_picture(&mut self, id: &str) {
         let Some(Loaded::Ready(picture)) = self.conversation.pictures.get(id) else {
             return;
@@ -285,7 +321,11 @@ impl Main {
                     decoded: Some(decoded),
                 }) = file
             {
-                preview.picture = Picture::of(bytes, decoded);
+                let copyable = preview.picture.copyable.take();
+                preview.picture = Picture {
+                    copyable,
+                    ..Picture::of(bytes, decoded)
+                };
             }
         });
     }

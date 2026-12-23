@@ -27,6 +27,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
     let look = app.look(dark);
     let is_there = main.thread_id().is_some();
     let field = TextArea::new(&main.draft)
+        .spellcheck(true)
         .label("Message")
         .placeholder(placeholder(main))
         .plain()

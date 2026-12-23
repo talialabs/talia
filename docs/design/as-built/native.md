@@ -492,6 +492,33 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   conflicts, publishing a repository, linked issues in this tab, the dialog's
   preview of the pull request's title and author, live state (the rows show what
   the server last synced), and the sort is not remembered after a restart.
+## Messages
+
+`Main::notify` (`app/notices.rs`) puts a message over everything, settings
+dialog included; `notices_view.rs` draws it. An error that is about a thread
+(a send, a fork, a compaction) stays in the thread's own strip, as in the web
+app. `notices/spoken.rs` tells a screen reader of turns that change and names
+the window after the project and the thread. Missing: the settings for what is
+read out, and a key that reaches the messages (`focus_notices` is there for it).
+
+- A spinner that turns for ever keeps a headless window from coming to rest, so
+  the loading message's icon stands still.
+
+## The window
+
+`app/window_frame.rs` keeps the window's place and the zoom in `window.json`
+(rules in `client/src/window_frame.rs`) and holds ⌘Q. Spell check is on in the
+fields one writes prose in; the menus of text and links are Rune's own, and a
+picture of a message has "Copy Image". Missing: the choice of how ⌘Q asks (it
+is always "hold", the web's default), the Help menu (all the web has in it is
+the update check), "Copy Image" on a picture that waits in the message field.
+
+- The app quits when ⌘Q is let go after the hold; the web app hides its window
+  at once and quits on the release.
+- A picture is made ready for the clipboard when the pointer or the keys come to
+  it, so that only one is kept twice in memory.
+- A headless runtime keeps no `quitted()` after `tx.quit()`; a test reads
+  `take_shell_request`.
 
 ## Without a server
 

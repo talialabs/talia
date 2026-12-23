@@ -161,6 +161,7 @@ fn input(look: &Look, editor: &Editor, field: Field, label: &str, placeholder: &
 
 fn prompt(look: &Look, editor: &Editor) -> El {
     TextArea::new(editor.field(Field::Prompt))
+        .spellcheck(true)
         .label("Prompt")
         .placeholder("What should the agent do each time this runs?")
         .width(None)

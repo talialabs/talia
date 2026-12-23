@@ -37,6 +37,7 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     ask::key(app, event, tx)
         || right_panel::key(app, event, tx)
         || git_actions::key(app, event)
+        || crate::app::window_frame::key(app, event)
         || approval(app, event, tx)
         || shortcuts::press(app, event, tx, false)
 }
