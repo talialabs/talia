@@ -271,8 +271,14 @@ mod tests {
             path: path.to_owned(),
             relative,
         };
-        assert_eq!(named("shots/a b.png", cwd), file("/work/app/shots/a b.png", true));
-        assert_eq!(named("<shots/a%20b.png>", cwd), file("/work/app/shots/a b.png", true));
+        assert_eq!(
+            named("shots/a b.png", cwd),
+            file("/work/app/shots/a b.png", true)
+        );
+        assert_eq!(
+            named("<shots/a%20b.png>", cwd),
+            file("/work/app/shots/a b.png", true)
+        );
         assert_eq!(named("/tmp/x.png?raw=1", cwd), file("/tmp/x.png", false));
         assert_eq!(named("file:///tmp/x.png", cwd), file("/tmp/x.png", false));
         assert_eq!(
@@ -315,11 +321,15 @@ mod tests {
     #[test]
     fn pictures_of_an_answer_are_counted() {
         let image = json!({"type": "image", "mimeType": "image/png", "data": "AA"});
-        let claude = json!({"type": "image", "source": {"type": "base64", "media_type": "image/JPEG"}});
+        let claude =
+            json!({"type": "image", "source": {"type": "base64", "media_type": "image/JPEG"}});
         let svg = json!({"type": "image", "mimeType": "image/svg+xml"});
         let by_address = json!({"type": "image", "source": {"type": "url"}});
         let text = json!({"type": "text", "text": "x"});
-        assert_eq!(output_images(&json!([text, image, claude, svg, by_address])), 2);
+        assert_eq!(
+            output_images(&json!([text, image, claude, svg, by_address])),
+            2
+        );
         assert_eq!(output_images(&json!({ "content": [image] })), 1);
         assert_eq!(output_images(&image), 1);
         assert_eq!(output_images(&json!(vec![image.clone(); 12])), 8);

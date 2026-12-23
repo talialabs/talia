@@ -156,6 +156,8 @@ mod usage_limits_view;
 mod usage_model_view;
 pub mod usage_scenes;
 pub mod usage_view;
+pub mod viewer_scenes;
+mod viewer_view;
 mod waits_scenes;
 mod window_frame_scenes;
 mod window_frame_view;
@@ -329,7 +331,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(plan::overlays(app, main, dark))
         .children(quotes_view::toolbar(look, main, cx))
         .children(quotes_view::popover(look, main))
-        .children(media::preview(look, main))
+        .children(viewer_view::view(look, main))
         .children(add_project::overlay(look, main))
         .children(find_view::scope_menu(app, main, dark))
         .children(project_menu::dialog(look, main))

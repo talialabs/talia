@@ -213,7 +213,12 @@ impl Detail {
             _ => {
                 detail.args = arguments(&item.input);
                 // A file that was looked at is shown itself.
-                if item.viewed_image_path.as_deref().and_then(pictures::viewed_path).is_none() {
+                if item
+                    .viewed_image_path
+                    .as_deref()
+                    .and_then(pictures::viewed_path)
+                    .is_none()
+                {
                     detail.pictures = pictures::output_images(&item.output);
                 }
                 let rest = pictures::without_images(&item.output);

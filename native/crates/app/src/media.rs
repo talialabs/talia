@@ -1,13 +1,17 @@
 //! The pictures and files of a sent message, above its words and at the same side, as in the web
-//! app (`TimelineUserMessageRow`).
+//! app (`TimelineUserMessageRow`), and what an answer names, shown in it (`ChatMarkdownMedia`).
 
 use std::collections::HashMap;
 
-use rune::{Color, El, SurfaceFit, col, el, icon, row, text};
+use rune::{El, SurfaceFit, Tx, col, el, icon, row, text};
+use rune_kit::Markdown;
 use talia_native_client::attached::{Attached, bytes};
+use talia_native_client::pictures::{self, Media};
 
 use crate::app::App;
 use crate::app::conversation::Loaded;
+use crate::app::notices::Notice;
+use crate::app::viewer::{self, Origin};
 use crate::icons;
 use crate::look::{BODY, Look, TINY};
 
@@ -98,6 +102,187 @@ fn waiting(look: &Look, one: &Attached, loaded: Option<&Loaded>) -> El {
         .child(text(words).font(TINY).color(look.muted).truncate())
 }
 
+/// The most an answer's picture takes, across and down (`30rem`).
+const INLINE: f32 = 480.0;
+
+/// Shows the pictures the words name, as far as they are here, and opens one that is pressed.
+pub fn inline(markdown: Markdown, item: &str, words: &str, seen: &viewer::State) -> Markdown {
+    if !words.contains("![") {
+        return markdown;
+    }
+    let ready: HashMap<_, _> = (pictures::sources(words).into_iter())
+        .filter_map(|source| {
+            let image = seen.picture(&source)?.clone();
+            Some((source, image))
+        })
+        .collect();
+    let item = item.to_owned();
+    markdown
+        .images(move |source| ready.get(source).cloned())
+        .image_frame(move |shown, frame| {
+            let [width, height] = frame.image.size().unwrap_or([1, 1]);
+            #[expect(clippy::cast_precision_loss, reason = "sizes of pictures")]
+            let (width, height) = (width.max(1) as f32, height.max(1) as f32);
+            let most = width.min(INLINE).min(INLINE * width / height);
+            let origin = Origin::Named {
+                item: item.clone(),
+                source: frame.src.to_owned(),
+            };
+            let name = match frame.alt {
+                "" => "Preview image".to_owned(),
+                alt => format!("Preview {alt}"),
+            };
+            shown
+                .max_w(most)
+                .key("picture")
+                .role("button")
+                .focusable(true)
+                .label(name)
+                .on_press(move |app: &mut App| {
+                    if let Some(main) = app.main_mut() {
+                        main.open_picture(&origin);
+                    }
+                })
+        })
+}
+
+/// How high a tool's picture is in its open row (`10rem`), and as wide at most.
+const LOOKED: (f32, f32) = (160.0, 280.0);
+
+/// The pictures a tool answered with or looked at, under its open row; each opens large.
+pub fn of_tool(look: &Look, item: &str, entries: Vec<viewer::Entry>, seen: &viewer::State) -> El {
+    let item = item.to_owned();
+    let pictures = entries.into_iter().enumerate().map(|(index, entry)| {
+        let key = viewer::tool_key(&entry.origin);
+        let name = entry.name;
+        let shown = match seen.picture(&key).filter(|image| image.size().is_some()) {
+            Some(image) => {
+                let [width, height] = image.size().unwrap_or([1, 1]);
+                #[expect(clippy::cast_precision_loss, reason = "sizes of pictures")]
+                let (width, height) = (width.max(1) as f32, height.max(1) as f32);
+                let high = height.min(LOOKED.0).min(LOOKED.1 * height / width);
+                el().size(high * width / height, high)
+                    .image(image, SurfaceFit::Fit)
+            }
+            None => {
+                let said = if seen.failed(&key) {
+                    format!("Image unavailable: {name}")
+                } else {
+                    "Loading image…".to_owned()
+                };
+                el().size(LOOKED.0, LOOKED.0 * 0.6)
+                    .center()
+                    .px(8.0)
+                    .fill(look.raised)
+                    .child(text(said).font(TINY).color(look.muted).wrap())
+            }
+        };
+        let origin = entry.origin;
+        shown
+            .key(format!("tool-picture-{index}"))
+            .radius(8.0)
+            .border(1.0, look.line)
+            .role("button")
+            .focusable(true)
+            .label(format!("Preview {name}"))
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.open_picture(&origin);
+                }
+            })
+    });
+    row()
+        .key("tool-pictures")
+        .flex_wrap()
+        .gap(8.0)
+        .pt(8.0)
+        .items_start()
+        .children(pictures)
+        .on_layout(move |app: &mut App, _| {
+            if let Some(main) = app.main_mut() {
+                main.want_tool_media(&item);
+            }
+        })
+}
+
+/// Under an answer: its videos and sounds, which the system's player opens, and what of its
+/// pictures could not be got.
+pub fn played(look: &Look, item: &str, words: &str, seen: &viewer::State) -> Vec<El> {
+    let sources = pictures::sources(words).into_iter().enumerate();
+    sources
+        .filter_map(|(index, source)| {
+            let kind = pictures::media(&source);
+            let name = viewer::name_of(&source, "");
+            match kind {
+                Some(Media::Video | Media::Audio) => {
+                    let said = if kind == Some(Media::Video) {
+                        "video"
+                    } else {
+                        "audio"
+                    };
+                    let address = seen.played(&source).map(str::to_owned);
+                    let card = player(look, &name, format!("Open {said} {name}"))
+                        .key(format!("media-{index}"));
+                    Some(opens(card, address, item.to_owned()))
+                }
+                _ if seen.failed(&source) => Some(
+                    text(format!("Image unavailable: {name}"))
+                        .key(format!("media-{index}"))
+                        .font(TINY)
+                        .color(look.muted)
+                        .wrap_anywhere(),
+                ),
+                _ => None,
+            }
+        })
+        .collect()
+}
+
+/// A video's or a sound's card.
+fn player(look: &Look, name: &str, label: String) -> El {
+    row()
+        .mt(6.0)
+        .max_w(WIDTH)
+        .padding(8.0)
+        .gap(10.0)
+        .items_center()
+        .radius(RADIUS)
+        .fill(look.bubble)
+        .role("button")
+        .focusable(true)
+        .label(label)
+        .hover_fill(look.hover)
+        .child(icon(&icons::PLAY, 16.0).color(look.muted))
+        .child(
+            text(name.to_owned())
+                .font(BODY)
+                .color(look.text)
+                .truncate()
+                .shrink()
+                .min_w(0.0),
+        )
+}
+
+/// Opens `address` in the program the system has for it; without one yet, it is asked for again.
+fn opens(card: El, address: Option<String>, item: String) -> El {
+    card.on_press(move |app: &mut App, tx: &mut Tx| {
+        let Some(main) = app.main_mut() else {
+            return;
+        };
+        match &address {
+            Some(address) => {
+                if tx.open_url(address).is_err() {
+                    main.notify(Notice::error("Could not open link"));
+                }
+            }
+            None => {
+                main.want_answer_media(&item);
+                main.notify(Notice::info("Not ready yet. Press again in a moment."));
+            }
+        }
+    })
+}
+
 /// Opens the picture over the window.
 fn pressed(one: &Attached, box_: El) -> El {
     let id = one.id.clone();
@@ -107,7 +292,7 @@ fn pressed(one: &Attached, box_: El) -> El {
         .label(format!("Preview {}", one.name))
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
-                main.preview_picture(&id);
+                main.open_picture(&Origin::Attachment(id.clone()));
             }
         })
 }
@@ -140,51 +325,4 @@ fn card(look: &Look, file: &Attached) -> El {
                 )
                 .child(text(bytes(file.size)).font(TINY).color(look.muted)),
         )
-}
-
-/// The opened picture, over everything. A press or Escape puts it away.
-pub fn preview(look: &Look, main: &crate::app::Main) -> Option<El> {
-    let (name, picture) = main.previewed()?;
-    Some(
-        el().key("preview")
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .center()
-            .padding(32.0)
-            .fill(Color::BLACK.alpha(0.8))
-            .role("dialog")
-            .label(name)
-            .modal(true, |app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.close_preview();
-                }
-            })
-            .on_press(|app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.close_preview();
-                }
-            })
-            .child(
-                el().w_full()
-                    .h_full()
-                    .pixels_fit(&picture.pixels, SurfaceFit::Fit),
-            )
-            .child(
-                el().absolute(12.0, 36.0)
-                    .key("close-preview")
-                    .size(28.0, 28.0)
-                    .radius(8.0)
-                    .center()
-                    .role("button")
-                    .focusable(true)
-                    .label("Close preview")
-                    .on_press(|app: &mut App| {
-                        if let Some(main) = app.main_mut() {
-                            main.close_preview();
-                        }
-                    })
-                    .child(icon(&icons::CLOSE, 16.0).color(look.muted)),
-            ),
-    )
 }

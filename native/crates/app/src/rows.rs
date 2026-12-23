@@ -17,6 +17,7 @@ use talia_native_client::work::{self, Action as Did, Sign};
 
 use crate::app::code_blocks;
 use crate::app::conversation::Loaded;
+use crate::app::viewer;
 use crate::app::{App, Aside};
 use crate::look::{BODY, Look, PARAGRAPH, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::media;
@@ -37,6 +38,8 @@ pub struct Shown<'a> {
     pub tight: bool,
     /// Of sent messages, by attachment.
     pub pictures: &'a HashMap<String, Loaded>,
+    /// What answers name and show.
+    pub seen: &'a viewer::State,
     /// Which code blocks do not wrap.
     pub code: &'a code_blocks::State,
 }
@@ -203,7 +206,7 @@ fn item_row(item: &Item, shown: &Shown) -> El {
         // As deep as under an answer with its copy button, which it becomes when the turn ends.
         Kind::Assistant { text, streaming } => col()
             .pb(10.0)
-            .child(said(look, &item.id, text, *streaming, shown.code)),
+            .child(said(look, &item.id, text, *streaming, shown)),
         Kind::Plan { text, streaming } => plan::card(item, text, *streaming, shown),
         Kind::Reasoning { text, .. } => {
             let words = work::line(item, shown.root);
@@ -289,7 +292,8 @@ fn user(look: &Look, words: &str, attached: &[Attached], pictures: &HashMap<Stri
 }
 
 /// What the agent said, with a button under each table that copies it, as in the web app.
-pub fn said(look: &Look, id: &str, words: &str, streaming: bool, code: &code_blocks::State) -> El {
+pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) -> El {
+    let code = shown.code;
     let parts = tables::parts(words);
     let count = parts.len();
     let parts = parts.into_iter().enumerate().map(|(index, part)| {
@@ -298,7 +302,14 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, code: &code_blo
         } else {
             format!("text:{id}:{index}")
         };
-        let text = markdown(look, key, part.words, streaming && index + 1 == count, code);
+        let text = markdown(
+            look,
+            key,
+            part.words,
+            streaming && index + 1 == count,
+            id,
+            shown,
+        );
         let copy = part.table.map(|table| {
             let key = format!("table:{id}:{index}");
             let button = code_blocks_view::table_button(look, &key, table, code);
@@ -312,11 +323,23 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, code: &code_blo
             .child(text)
             .children(copy)
     });
-    col()
+    let answer = col()
         .py(2.0)
         .role("article")
         .label("Answer")
-        .children(parts)
+        .children(parts);
+    // What it names is got when it is on screen, as a page's pictures are.
+    if streaming || !words.contains("![") {
+        return answer;
+    }
+    let item = id.to_owned();
+    let answer = answer.on_layout(move |app: &mut App, _| {
+        if let Some(main) = app.main_mut() {
+            main.want_answer_media(&item);
+        }
+    });
+    let played = media::played(look, id, words, shown.seen);
+    answer.children(played)
 }
 
 /// The last answer of a turn: under it a row to copy it and the time it was said, there on the
@@ -351,7 +374,7 @@ fn answer(item: &Item, shown: &Shown) -> El {
     col()
         .hover_group()
         .pb(16.0)
-        .child(said(look, &item.id, words, false, shown.code))
+        .child(said(look, &item.id, words, false, shown))
         .child(meta)
 }
 
@@ -374,8 +397,10 @@ fn markdown(
     key: String,
     words: &str,
     streaming: bool,
-    code: &code_blocks::State,
+    item: &str,
+    shown: &Shown,
 ) -> El {
+    let code = shown.code;
     let markdown = Markdown::new(words)
         .key(key.clone())
         .style(look.markdown.clone())
@@ -391,6 +416,7 @@ fn markdown(
                 main.notify(Notice::error("Unable to open link").text(url.to_string()));
             }
         });
+    let markdown = media::inline(markdown, item, words, shown.seen);
     code_blocks_view::frames(markdown, look, &key, words, streaming, code)
         .build(&look.kit)
         // It makes itself a group, and a selection would end with the message.
@@ -498,9 +524,18 @@ fn tool_row(item: &Item, tool: &Tool, shown: &Shown) -> El {
     };
     let detail = printed::opens(tool)
         .then(|| {
-            shown
-                .open
-                .then(|| printed::body(look, &item.id, tool, shown.aside))
+            shown.open.then(|| {
+                let body = printed::body(look, &item.id, tool, shown.aside);
+                let fetched = shown.aside.details.first().and_then(Option::as_deref);
+                let count = fetched.map_or(0, |detail| detail.pictures);
+                if tool.pictures.max(count) == 0 && tool.viewed.is_none() {
+                    return body;
+                }
+                let entries = viewer::tool_entries(item, tool, count);
+                col()
+                    .child(body)
+                    .child(media::of_tool(look, &item.id, entries, shown.seen))
+            })
         })
         .map(|body| body.unwrap_or_else(el));
     let mut row = worked(item, shown, &line, detail);

@@ -175,6 +175,7 @@ fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str) -> El {
                     root: main.view.shell.thread(&of_row).map(|row| &*row.root),
                     tight,
                     pictures: main.sent_pictures(),
+                    seen: main.seen(),
                     code: &main.code_blocks,
                 };
                 let now =
