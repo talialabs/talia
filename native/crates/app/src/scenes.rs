@@ -49,6 +49,7 @@ use crate::terminal_scenes;
 use crate::threads_scenes;
 use crate::turns_scenes;
 use crate::usage_scenes;
+use crate::waits_scenes;
 
 /// 2026-12-21 12:00 UTC.
 pub const NOW: Millis = 1_797_854_400_000;
@@ -220,6 +221,8 @@ pub const ALL: &[(&str, Scene)] = &[
     ("compact-dark", |app| turns_scenes::compact(app, true)),
     ("forked", |app| forks_scenes::forked(app, false)),
     ("forked-dark", |app| forks_scenes::forked(app, true)),
+    ("unshown", |app| waits_scenes::unshown(app, false)),
+    ("unshown-dark", |app| waits_scenes::unshown(app, true)),
     ("lineage", |app| forks_scenes::lineage(app, false)),
     ("lineage-dark", |app| forks_scenes::lineage(app, true)),
     ("lineage-unlisted", |app| {
@@ -407,6 +410,8 @@ pub(crate) fn show(app: &mut App, dark: bool, thread: ThreadView) {
     let asks = { thread.items.iter() }.find_map(|item| match &item.kind {
         Kind::Approval(approval) if approval.waiting.pending => Some(ThreadState::NeedsApproval),
         Kind::Question(asked) if asked.waiting.pending => Some(ThreadState::NeedsInput),
+        // The server lists a waiting card as a question.
+        Kind::Unshown if item.status == Status::Running => Some(ThreadState::NeedsInput),
         _ => None,
     });
     let first = asks.unwrap_or(if running {

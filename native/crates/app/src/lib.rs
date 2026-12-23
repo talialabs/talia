@@ -102,6 +102,7 @@ mod usage_limits_view;
 mod usage_model_view;
 pub mod usage_scenes;
 pub mod usage_view;
+mod waits_scenes;
 
 use app::{App, Screen};
 
