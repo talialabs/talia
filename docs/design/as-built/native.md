@@ -61,6 +61,30 @@ What `native/` does with a thread. The layout of the workspace is in
 - On a Mac, Rune and winit give the app menu, Edit and Window. `app/src/menu.rs`
   adds Settings, New Thread and View. Its entries let the window take their key
   first, so a key is handled once. Nobody has seen the menu bar on a Mac.
+- A key press goes through the server's bindings (`config.keybindings`, so a key changed in the web app works at once) to a command
+  (`client/src/shortcuts.rs`, the web app's matching, recorded from its code by `client/tests/upstream/keys.mjs`) and the command to
+  its function (`DONE` in `app/src/app/shortcuts.rs`; the head of that file says how to add one). `WAITING` there names the commands
+  without a function; a unit test holds the two lists against the defaults. While a terminal or the browser's page has the keyboard,
+  only `thread.previous`/`next` come first; the rest is the app's only if that leaves the key.
+
+Row 57 (every default key) is not finished. Its first slice is the table above. What is left, for whoever goes on:
+
+- Commands in `WAITING` whose function the app already has, each one line in `DONE`: `thread.stop` (`Main::stop`; its `when` keeps
+  it off a terminal and a typed-in field), `modelPicker.toggle`, `composer.effort`, `composer.mode`, `composer.branch`
+  (`Main::open_menu`, `field::Menu`; check in the web app which menu each one opens), `usage.*` (`Main::open_usage`),
+  `preview.toggle`/`refresh`/`focusUrl` (`app/browser.rs`, whose `browser_key` still reads ⌘R and ⌘L itself),
+  `appearance.cycle`. Not looked at: the other `composer.*`, `thread.copyReference` (`lib/copyThreadReference.ts`),
+  `thread.editQueuedMessage`, `thread.steerQueuedMessage`, `terminal.split*`/`next`/`previous`, `tab.new`/`next`/`previous`,
+  `modelPicker.jump`/`nextProvider`/`previousProvider`.
+- `workspace.focusNext`/`Previous` (F6): the areas, and as the last stop the messages over the window while one is shown
+  (`main.focus_notices(tx)`, promised by the builder of the messages; not in the code yet).
+- `filePicker.toggle` and `projectSearch.toggle`: their builder adds them in `keyboard_view.rs`; move them into `DONE`.
+- Switching between recent threads (hold, list, release), as `components/recentThreads/RecentThreadSwitcher.tsx`.
+- The settings page "Keybindings" (take it out of `NOT_BUILT`): list, search, record, conflicts, remove, reset
+  (`server.upsertKeybinding`, `server.removeKeybinding`; `components/settings/KeybindingsSettings.tsx` and `.logic.ts`).
+  It is this row's alone.
+- The menu bar's entries (`app/src/menu.rs`) still show and take the default keys, not the user's.
+- Then every one of the default commands gets its line here: works, or waits for which row of the audit.
 
 ## Quoting an answer
 
