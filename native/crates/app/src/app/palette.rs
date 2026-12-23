@@ -1427,7 +1427,7 @@ impl Main {
                 None => offer,
             }
         };
-        let mut offers = vec![offer("", "T3 Code", None)];
+        let mut offers = vec![offer("", "talia", None)];
         for theme in themes::built_in().iter().chain(&installed) {
             let only = match (theme.colors(Mode::Light), theme.colors(Mode::Dark)) {
                 (Some(_), None) => Some("For light mode"),

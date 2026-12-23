@@ -259,6 +259,7 @@ mod tabs_view;
 pub mod terminal_scenes;
 pub mod terminal_view;
 mod text_generators_view;
+mod theme_previews;
 mod themes_view;
 pub mod thread;
 mod thread_groups_scenes;

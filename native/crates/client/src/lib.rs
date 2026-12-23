@@ -155,6 +155,7 @@ pub mod tabs;
 mod term;
 pub mod terminal;
 pub mod text_generators;
+pub mod theme_preview;
 pub mod themes;
 pub mod thread;
 pub mod thread_file;
