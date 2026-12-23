@@ -1140,9 +1140,13 @@ async function openSettings(walk, name) {
   // sidebar is waited for: a browser with no thread to show has no message box (redesign).
   if (!(await settings.isVisible())) {
     await page.goto(walk.origin);
-    await settings.waitFor();
+    // The pull requests page may come back in front, whose sidebar has a way back in
+    // place of the settings, and which has no message box to close them to (redesign).
+    const back = page.getByRole("listitem").getByRole("button", { name: "Back", exact: true });
+    await settings.or(back).first().waitFor();
     // The list is drawn anew while the app loads, and a click into that is lost.
     await walk.settle();
+    if (await back.isVisible()) await newThread(walk);
   }
   await settings.click();
   await page.getByRole("button", { name, exact: true }).click();
@@ -5806,8 +5810,11 @@ async function leaveWorkflows(walk) {
   const close = page.getByRole("button", { name: "Close Workflows" });
   if (!(await composer(page).isVisible()) && !(await close.isVisible())) await newThread(walk);
   await LOOKS[look].closeWorkflows(page);
-  await composer(page).waitFor();
+  // Closing its tab shows the tab beside it, which may be a terminal (redesign).
+  await page.getByRole("button", { name: "Close Workflows" }).waitFor({ state: "hidden" });
   await settle(1_000);
+  if (!(await composer(page).isVisible())) await newThread(walk);
+  await composer(page).waitFor();
   // The steps after go on with the sidebar, which a reload on that page keeps put away.
   await showThreads(walk);
 }
