@@ -591,6 +591,12 @@ task).
   from the list's width; arrow keys step 16, pressed twice it goes back; not
   kept), and the card being arranged follows. Unlike the web app, Escape during
   the drag gives the earlier width back, as with the app's other edges.
+- A row's provider (`agent_sign::row_signs`, `SidebarProviderStack`): the sign
+  of the instance's driver, faint under it what the thread was handed off from,
+  and the tab of initials where another instance has the same sign or the account
+  has a colour (the model picker's rule, `shouldShowInstanceBadge`). The hover
+  card has the dot of the colour. The palette has no badge, as upstream's. The
+  faint signs lie over one another without the web app's cut-out.
 - Drafts (`app/src/app/threads/drafts.rs`, `drafts_view.rs`; the upstream file is
   `sidebar/SidebarDraftBlock.tsx`): a row for each new thread that something is
   written in, above the threads and not while searching; the latest begun first,
@@ -995,8 +1001,37 @@ against the web's code by `tests/upstream/pull_branch.mjs`),
   who may not is told why. While it is armed, "Merge now" stays.
 - A lost answer or a 5xx is said as "it may have been done", and the page is read
   again.
-- Not built: merging, arming or rebasing a whole stack. A layer offers only
-  switching its auto-merge off, by the stack's number, and nothing while queued.
+- A layer of a stack offers on its own only switching auto-merge off, by the
+  stack's number, and nothing while queued; the rest is done to the whole stack.
+
+The whole stack (`pull-stack`): `client/src/pull_stack.rs` (held against the
+web's code by `tests/upstream/pull_stack.mjs`), `app/src/app/pull_stack.rs` and
+`pull_stack_view.rs`, a card on the page of any of its layers; scenes
+`pull-stack*`.
+
+- The layers, the top one first, and "Merge stack": asks, naming every layer it
+  lands with the commit sent for it, the base, the method and what stays open
+  above. No button of the question answers within a double click; Return says no.
+- After the yes the pull request and the stack are read once more. Where either
+  differs from what was asked about, nothing is sent; where only the stack
+  changed, the question comes again. Upstream sends at once and leaves this to
+  the server, which checks the heads but not the base.
+- One request, never sent again by itself. Then each layer is said to be merged,
+  not merged or unknown, from the stack as read afterwards; what was not read is
+  unknown, also after a refusal.
+- While a request is on its way, or after an answer that leaves it open, nothing
+  is written to any pull request of that stack, on whichever page or project,
+  until the result is dismissed or a read shows it all done. It is kept by the
+  stack's address in `pull-stacks.json`, over a new pairing and a quit. Upstream
+  dims only the menu that sent it.
+- The question names the failing or running checks of this page's pull request,
+  says that the other layers' checks were not read, and marks a layer whose head
+  moved since it was last seen. An arming says that later commits are merged too.
+- A layer that is closed, a draft or without a commit, and commits on this page
+  that were not seen, dim the button and say why.
+- "Rebase stack" goes the same way: the question says the branches are rebased
+  from the bottom up and that a failing layer leaves the earlier ones rebased;
+  each layer is then said to have a new head, not to, or to be unknown.
 
 The rest of the web's menu is a row on the page (`pull-branch`): copy link,
 number and checkout command (`tests/upstream/pull_checkout.mjs`; a Bitbucket
@@ -3436,7 +3471,11 @@ an equation alone on its lines shows as a code block (the web app leaves the wor
 list with "Edit group" and "Ungroup threads". Which headings are turned is kept
 on the device. A heading's menu is the web app's: new thread in the group, pin,
 settle, snooze or wake, edit, ungroup (`app/thread_group_actions.rs`). The jump
-numbers count the list as it is drawn. The switch is on the Labs page
+numbers count the list as it is drawn. A thread under a heading has the web
+app's short row (`outline`; `folders_view::thread` with the project's icon): the
+title and the status's sign without its word, and under them the card's other
+lines, the pull request and the provider at the end. Missing: the tree's ticks
+(the line beside the group is straight). The switch is on the Labs page
 (`labs_view.rs`), with the other two Labs switches this app obeys (Workflows, MCP
 gateway), behind the web app's warning, shown once per device.
 
@@ -3734,7 +3773,14 @@ the panel "Subagents" (`Main::subagent_lines`) plus the threads of the list whos
 so nothing is read a second time. Unlike the web app: an archived subagent's thread is not listed, a
 row has a tooltip and no hover card, and "Close right panel" closes the "Subagents" tab.
 
+## A long refusal stays on its dialog (226)
+
+Words in a `row()` keep one line and run out of the window; a `col()` wraps them. A line that only
+carries words is a column; where a button or an icon stands beside them, the words take
+`.wrap().grow(1.0).min_w(0.0)`. `tests/it/dialog_errors.rs` checks it on the checkout dialog.
+
 The pull request list's tools (218) are laid out as the web app's list column does it: the search on a line of its own under 512 points of list, else at least 224 beside the buttons; the buttons (Sort, Filters, Views, provider, refresh, the web's order) go under it and break among themselves. The issues list still has its own, older rule (150 points).
+
 ## A usage limit is said once
 
 While a thread stands at a usage limit the strip over the field is the one place that says so, as in

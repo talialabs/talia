@@ -123,7 +123,7 @@ fn a_machine_that_is_not_linked_is_linked_with_its_own_code_and_the_thread_moved
     );
     assert!(!on_screen(&runtime, "SECRET-CODE"));
     assert_eq!(sent(&runtime, START).len(), 0, "not before the link");
-    heard(&mut runtime, LINK, Ok(Value::Null));
+    heard(&mut runtime, LINK, Ok(json!({})));
     let calls = sent(&runtime, START);
     assert_eq!(calls.len(), 1);
     assert_eq!(
@@ -176,7 +176,7 @@ fn a_move_that_arrives_is_taken_over_where_it_landed() {
     choose_far(&mut runtime);
     press(&mut runtime, "Link and move");
     make_code(&mut runtime, code());
-    heard(&mut runtime, LINK, Ok(Value::Null));
+    heard(&mut runtime, LINK, Ok(json!({})));
     let departed = json!({"state": "departed", "environmentId": "env-far",
         "threadId": "thread:import:t1"});
     heard(&mut runtime, START, Ok(departed));

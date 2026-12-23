@@ -76,6 +76,8 @@ fn failure(look: &Look, error: &str) -> El {
                 .font(TINY)
                 .color(look.failed)
                 .wrap()
+                .grow(1.0)
+                .min_w(0.0)
                 .role("alert"),
         )
         .child(link(
