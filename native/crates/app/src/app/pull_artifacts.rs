@@ -214,11 +214,10 @@ impl Main {
                 return;
             };
             report.reading = None;
-            report.source = Some(understood(answer).and_then(|listing| {
-                listing
-                    .html
-                    .ok_or_else(|| "Preview unavailable".to_owned())
-            }));
+            report.source =
+                Some(understood(answer).and_then(|listing| {
+                    listing.html.ok_or_else(|| "Preview unavailable".to_owned())
+                }));
         });
     }
 

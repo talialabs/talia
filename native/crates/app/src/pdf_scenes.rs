@@ -14,6 +14,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("pdf-find-dark", |app| find(app, true)),
 ];
 
+const LOCKED: &[u8] = include_bytes!("../tests/data/locked.pdf");
+
 /// The manual of the made-up lamp.
 pub const MANUAL: &[&[&str]] = &[
     &[
@@ -103,6 +105,13 @@ fn manual(app: &mut App, dark: bool) {
     let Some(main) = app.main_mut() else { return };
     main.open_project_file("docs/manual.pdf", None, true);
     main.keep_pdf_of("docs/manual.pdf", made(MANUAL));
+}
+
+/// The open manual of `pdf` gives way to a file that wants its password. For a test.
+pub fn locked(app: &mut App) {
+    if let Some(main) = app.main_mut() {
+        main.keep_pdf_of("docs/manual.pdf", LOCKED.to_vec());
+    }
 }
 
 /// With a word looked for, and a line marked.

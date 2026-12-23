@@ -43,6 +43,8 @@ pub(crate) struct Subagent {
     pub own: Own,
     /// The subagent as it was last written.
     record: Records,
+    /// An end that was told of while nothing read the turns.
+    told_over: Option<(SubagentStatus, Option<String>)>,
 }
 
 /// What stands of a subagent: its record, its nodes on both sides and its row.
@@ -77,6 +79,21 @@ impl Subagent {
     pub(super) fn is_of(&self, report: &SubagentReport) -> bool {
         let same = report.session.is_some() && self.report.session == report.session;
         same || self.report.task == report.task
+    }
+
+    /// The claim of a card of an earlier turn to what `call` says, the higher
+    /// the better: that of the very task first, then one at work. One that is
+    /// over is only told of its end again, or by the call that launched it:
+    /// another call that names its session launches it anew, and it has no claim.
+    pub(super) fn claim(&self, report: &SubagentReport, call: &str) -> Option<(bool, bool)> {
+        let task = self.report.task == report.task;
+        let launcher = task && report.task == call;
+        let takes = self.is_of(report) && (self.is_working() || is_over(report.status) || launcher);
+        takes.then(|| (task, self.is_working()))
+    }
+
+    pub(super) fn task(&self) -> &str {
+        &self.report.task
     }
 
     pub(super) fn is_working(&self) -> bool {
@@ -182,6 +199,22 @@ impl Subagent {
     pub fn flush(&mut self, emit: &mut Emit<'_>) {
         let (own, place) = self.words();
         own.flush(emit, &place);
+    }
+
+    /// Keeps an end that is told while nothing reads the turns
+    /// (`mutateCarryoverSubagentStatus`). The first one counts.
+    pub fn over_later(&mut self, status: SubagentStatus, result: Option<String>) {
+        self.told_over.get_or_insert((status, result));
+    }
+
+    /// Writes an end that was kept (`projectDeferredCarryoverTerminals`).
+    /// Returns whether there was one.
+    pub fn show_end(&mut self, emit: &mut Emit<'_>) -> bool {
+        let Some((status, result)) = self.told_over.take() else {
+            return false;
+        };
+        self.over(emit, status, result);
+        true
     }
 
     /// Ends a subagent from its records, when the turn that started it is over
@@ -295,6 +328,7 @@ impl Turn {
                     said: None,
                     own: Own::default(),
                     record: Records::default(),
+                    told_over: None,
                 };
                 (subagent, true)
             }
@@ -428,10 +462,11 @@ impl Turn {
             .any(|known| known.report.session.as_deref() == Some(session))
     }
 
-    /// The subagent that runs in this session.
+    /// The subagent that runs in this session: one at work, if any is.
     pub fn subagent_of(&mut self, session: &str) -> Option<&mut Subagent> {
-        let mut all = self.subagents.values_mut();
-        all.find(|known| known.report.session.as_deref() == Some(session))
+        let all = self.subagents.values_mut();
+        let of = all.filter(|known| known.report.session.as_deref() == Some(session));
+        of.min_by_key(|known| !known.is_working())
     }
 
     /// Writes the words of subagents that were held back long enough.

@@ -668,3 +668,60 @@ fn a_saved_token_is_not_taken_to_another_gateway() {
         );
     }
 }
+
+/// In a narrow window every button stays on the page, and none lies over the words of its source.
+#[test]
+fn the_buttons_of_a_narrow_window_stay_on_the_page() {
+    for width in [700.0, 1360.0] {
+        let runtime = crate::scene_in("settings-devices", (width, 1100.0), || scenes::NOW);
+        let all = runtime.elements();
+        let drawn: Vec<_> = all.iter().filter(|one| !one.exiting).collect();
+        let keyed = |start: &str| {
+            let start = start.to_owned();
+            (drawn.iter()).filter(move |one| {
+                one.key
+                    .as_deref()
+                    .is_some_and(|key| key.starts_with(&start))
+            })
+        };
+        let [left, _, wide, _] = keyed("devices-page").next().expect("the page").rect;
+        assert!(
+            keyed("device-add").count() > 1,
+            "the offers to add a source"
+        );
+        for one in keyed("device-") {
+            let [x, _, w, _] = one.rect;
+            assert!(
+                x >= left - 0.5 && x + w <= left + wide + 0.5,
+                "{:?} {:?} leaves the page at {width}",
+                one.key,
+                one.rect
+            );
+        }
+        let mut with_controls = 0;
+        for row in keyed("device-source-") {
+            let inside = format!("{}/", row.path);
+            let parts = || drawn.iter().filter(|one| one.path.starts_with(&inside));
+            let Some(controls) = parts().find(|one| one.key.as_deref() == Some("controls")) else {
+                continue;
+            };
+            with_controls += 1;
+            let [x, y, w, h] = controls.rect;
+            let buttons = format!("{}/", controls.path);
+            for words in parts().filter(|one| one.text.is_some()) {
+                if words.path.starts_with(&buttons) {
+                    continue;
+                }
+                let [a, b, c, d] = words.rect;
+                assert!(
+                    a + c <= x + 0.5 || x + w <= a + 0.5 || b + d <= y + 0.5 || y + h <= b + 0.5,
+                    "the buttons {:?} lie over {:?} {:?} at {width}",
+                    controls.rect,
+                    words.text,
+                    words.rect
+                );
+            }
+        }
+        assert!(with_controls > 1, "no source with buttons at {width}");
+    }
+}

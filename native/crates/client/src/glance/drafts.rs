@@ -33,7 +33,7 @@ pub fn preview(words: &str, attachments: usize, terminal: Option<&str>) -> Strin
 }
 
 /// The words with each link to a file as its name (`composerFileLinksToPlainText`).
-fn file_links(words: &str) -> String {
+pub(crate) fn file_links(words: &str) -> String {
     if !words.contains("](") {
         return words.to_owned();
     }

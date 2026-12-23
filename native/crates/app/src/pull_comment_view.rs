@@ -336,7 +336,11 @@ fn set_in(look: &Look, replies: Vec<El>) -> El {
 fn more_replies(look: &Look, main: &Main, one: &Thread) -> Option<El> {
     if let Some(cursor) = one.cursor.clone() {
         let busy = main.pull_more_busy(&one.id);
-        let words = if busy { "Loading..." } else { "Load more comments" };
+        let words = if busy {
+            "Loading..."
+        } else {
+            "Load more comments"
+        };
         let (page, thread) = (main.pull_key().unwrap_or_default(), one.id.clone());
         let button = small_button(look, format!("pull-more:{}", one.id), words, busy).on_press(
             move |app: &mut App| {

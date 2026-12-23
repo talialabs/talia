@@ -136,7 +136,7 @@ fn the_filter_says_what_it_hides_and_is_kept() {
     // Both are finished or a bot's, so they are folded at the end.
     assert!(says(
         &runtime,
-        "3 resolved or automatic, mira, ada, harbour-bot"
+        "3 resolved or automatic, mira, harbour-bot, ada"
     ));
     assert!(!here(&runtime, "talk:t3"));
     reach(&mut runtime, "pull-talk-fold");

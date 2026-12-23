@@ -38,6 +38,8 @@ pub fn activity() -> Value {
             "author": {"login": "harbour-bot", "isBot": true},
             "body": "Coverage went down by 0.2%.", "createdAt": at(15, 9)}),
     ]);
+    // As the host sends them: by when they were said.
+    comments.sort_by_key(|one| one["createdAt"].as_str().map(str::to_owned));
     let thread = |id: &str, note: &str, who: &str, body: &str, resolved: bool, day: u32| {
         json!({"id": id, "path": "src/lamp.rs", "line": 18, "isResolved": resolved,
             "comments": [{"id": note, "author": {"login": who}, "body": body,

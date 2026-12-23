@@ -311,6 +311,7 @@ impl State {
         now: Timestamp,
     ) {
         self.with_turn(out, now, |_, turn, emit| {
+            turn.subagents_end = true;
             turn.end_tools(emit, "failed", false)
         });
         let failure = provider_failure(FailureInput {
@@ -789,6 +790,9 @@ impl Shared {
                 out,
             };
             emit.turn(&input.thread_id, turn.record(&names, None, false));
+            for subagent in &mut state.carried {
+                subagent.show_end(&mut emit);
+            }
             let mut changes = state.thread_state(&native, &input.provider_thread);
             changes["status"] = json!("active");
             changes["updatedAt"] = json!(now);
@@ -813,7 +817,7 @@ impl Shared {
                 state.skipped_servers.insert(native.clone(), skipped);
             }
             state.turn = Some(turn);
-            state.sync_children(out, now);
+            state.sync_children(&self.adapter.flavor, out, now);
             let started = match &prompt {
                 Some(prompt) => {
                     if !apps_own {
@@ -961,7 +965,7 @@ impl Shared {
             {
                 dealt_with.cancelled().await;
             }
-            let _handled = handled.drop_guard();
+            let handled = handled.drop_guard();
             // A compaction by request ends as a prompt that ended its turn.
             let compaction = shared.adapter.flavor.compaction();
             if let Some(compaction) = compaction.filter(|_| prompt.request.is_some()) {
@@ -971,15 +975,15 @@ impl Shared {
             }
             match answer {
                 Ok(answer) => {
-                    shared
-                        .answered(
-                            &runtime,
-                            &turn,
-                            sequence,
-                            (prompt.native, prompt.told),
-                            &answer,
-                        )
-                        .await
+                    let sent = (prompt.native, prompt.told);
+                    let given_up = shared
+                        .answered(&runtime, &turn, sequence, sent, &answer)
+                        .await;
+                    if given_up {
+                        // The next prompt's answer does not wait for this.
+                        drop(handled);
+                        shared.await_exit(&runtime, &turn, sequence).await;
+                    }
                 }
                 Err(error) => shared.failed(&turn, sequence, &error).await,
             }
@@ -1000,7 +1004,7 @@ impl Shared {
         sequence: usize,
         (native, told): (String, Told),
         answer: &Value,
-    ) {
+    ) -> bool {
         let reason = answer["stopReason"].as_str().unwrap_or("end_turn");
         let works = self.adapter.flavor.works_after_prompt();
         // Before anything is waited for: the watchdog is done with this prompt.
@@ -1058,6 +1062,7 @@ impl Shared {
             let failed = self.stop_failure(reason, &answer["error"]);
             if let Some(failure) = failed.filter(|_| !interrupted) {
                 state.with_turn(out, now, |_, turn, emit| {
+                    turn.subagents_heard = true;
                     turn.end_tools(emit, "failed", false)
                 });
                 state.finish(self, Ending::Failed, Some(failure), out, now);
@@ -1086,10 +1091,13 @@ impl Shared {
             }
             next => next,
         };
-        if next.is_none() {
-            return;
-        }
-        // Nobody stopped this turn.
+        // The agent gave the prompt up: nobody stopped this turn.
+        next.is_some()
+    }
+
+    /// Ends the turn of a prompt the agent gave up by itself, unless the agent
+    /// exits: an agent that shuts down may answer `cancelled` just before.
+    async fn await_exit(&self, runtime: &Runtime, id: &ProviderTurnId, sequence: usize) {
         let clock = &*self.adapter.host.env.clock;
         let gone = talia_prims::clock::timeout(clock, EXIT_GRACE, runtime.gone())
             .await
@@ -1195,10 +1203,11 @@ impl Shared {
             let Some(turn) = running.filter(|turn| turn.prompts == sequence) else {
                 return;
             };
+            // An agent that answered may still finish what it started.
+            let answered = matches!(error, AcpError::Request { .. });
+            turn.subagents_end |= !answered;
             if !turn.interrupted {
                 tracing::warn!(%error, "an ACP prompt failed");
-                // An agent that answered may still finish what it started.
-                let answered = matches!(error, AcpError::Request { .. });
                 state.with_turn(out, now, |_, turn, emit| {
                     turn.end_tools(emit, "failed", answered)
                 });

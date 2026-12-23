@@ -149,6 +149,10 @@ impl Main {
     /// The thread of the pane with the keyboard and its project, which a page or Settings over it
     /// leave unnamed; with what the thread is doing for a screen reader.
     fn window_title(&self, covered: bool, titled: bool) -> String {
+        // While the screen is shown to others the window has the app's name alone (`appInit.tsx`).
+        if self.device().on(crate::broadcast_view::ON) {
+            return APP.to_owned();
+        }
         let open = self.thread_id().filter(|_| !covered);
         let row = open.and_then(|id| self.view.shell.thread(id));
         let project = row.map(|row| row.project.as_str());

@@ -229,6 +229,17 @@ pub struct Label {
     pub color: Option<String>,
 }
 
+/// Where a pull request stands in a stack its host keeps (`PullRequestStackMembership`).
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct StackPlace {
+    /// The host's number of the stack.
+    pub number: u64,
+    /// One is the bottom.
+    pub position: u32,
+    pub size: u32,
+}
+
 /// One row (`PullRequestListEntry`).
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(default, rename_all = "camelCase")]
@@ -258,6 +269,7 @@ pub struct Entry {
     pub labels: Vec<Label>,
     pub review_decision: Option<String>,
     pub checks_state: Option<String>,
+    pub stack: Option<StackPlace>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]

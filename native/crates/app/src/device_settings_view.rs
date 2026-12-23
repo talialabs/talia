@@ -61,8 +61,10 @@ pub(crate) fn page(look: &Look, main: &Main) -> El {
         |main| main.edit_device_host(None),
     );
     let add = managed(add, main.device_lock(hosts::HOSTS).as_deref());
+    // In a narrow window the buttons go under the heading: none is pushed out of reach.
     let head = row()
-        .h(28.0)
+        .min_h(28.0)
+        .flex_wrap()
         .gap(8.0)
         .items_center()
         .child(heading(look, title_of("device-sources", "Device sources")).grow(1.0))
@@ -414,6 +416,7 @@ pub(crate) fn source(look: &Look, one: &Source<'_>, controls: Vec<El>) -> El {
         .children(badge);
     let naming = col()
         .grow(1.0)
+        .flex_basis(240.0)
         .min_w(0.0)
         .gap(3.0)
         .items_start()
@@ -428,12 +431,15 @@ pub(crate) fn source(look: &Look, one: &Source<'_>, controls: Vec<El>) -> El {
     let controls = (!controls.is_empty()).then(|| {
         row()
             .key("controls")
+            .flex_wrap()
             .gap(6.0)
             .items_center()
             .children(controls)
     });
+    // Where the words would be squeezed, the buttons go under them.
     row()
         .key(one.key.clone())
+        .flex_wrap()
         .px(16.0)
         .py(12.0)
         .gap(12.0)

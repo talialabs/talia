@@ -13,9 +13,7 @@ fn asked(runtime: &rune::Runtime<talia_native::app::App>) -> serde_json::Value {
     let calls = actions(runtime).iter().rev();
     calls
         .filter_map(|action| match action {
-            Action::Call { call, .. } if call.method == READ => {
-                Some(call.payload.clone())
-            }
+            Action::Call { call, .. } if call.method == READ => Some(call.payload.clone()),
             _ => None,
         })
         .next()

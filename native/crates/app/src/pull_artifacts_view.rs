@@ -78,12 +78,12 @@ fn failure(look: &Look, view: &View, words: &str, host: &str, address: &str) -> 
         .role("alert")
         .child(heading(look, "Could not load artifacts"))
         .child(quiet(look, words.to_owned()))
-        .child(
-            row()
-                .gap(8.0)
-                .children(retry)
-                .child(on_host(look, "pull-artifacts-host", host, address.to_owned())),
-        )
+        .child(row().gap(8.0).children(retry).child(on_host(
+            look,
+            "pull-artifacts-host",
+            host,
+            address.to_owned(),
+        )))
 }
 
 /// A button of words.
@@ -274,6 +274,11 @@ fn paging(look: &Look, page: u64, next: bool) -> El {
         .w_full()
         .py(10.0)
         .justify_between()
-        .child(one("pull-artifacts-previous", "Previous", page > 1, page - 1))
+        .child(one(
+            "pull-artifacts-previous",
+            "Previous",
+            page > 1,
+            page - 1,
+        ))
         .child(one("pull-artifacts-next", "Next", next, page + 1))
 }

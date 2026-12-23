@@ -7,14 +7,19 @@ use std::collections::HashMap;
 use serde_json::{Value, json};
 use talia_native_client::Call;
 use talia_native_client::catalog;
+use talia_native_client::connection::State as Connection;
 use talia_native_client::forks::lineage::{self, Kin, Relation, Relative};
+use talia_native_client::thread::agent::Remote;
+use talia_native_client::thread::panel::Elsewhere;
 use talia_native_client::wire::{ModelSelection, Thread};
 
-use crate::app::Main;
+use rune::Tx;
+
+use crate::app::{App, Main};
 
 mod agents;
 
-pub use agents::{Agent, Agents, Group};
+pub use agents::{Agent, Agents, Card, Group};
 
 /// How many relatives the card shows at first, and how many more for each press.
 const FIRST: usize = 5;
@@ -32,9 +37,11 @@ pub struct State {
     actions: Option<String>,
     /// The relatives the list does not have, by id.
     named: HashMap<String, Named>,
-    /// The archived threads, as last asked for, by id: the list has them not, and an archived fork
-    /// is still a fork.
-    archived: Vec<(String, Kin)>,
+    /// The archived threads, as last asked for: the list has them not, and an archived fork is
+    /// still a fork, an archived subagent still one of its thread's.
+    archived: Vec<Archived>,
+    /// On which connection, and after how many threads had left the list, it was last asked for.
+    archive_asked: Option<(u64, u64)>,
     /// Of which thread "Previous agents" is open.
     previous_open: Option<String>,
     /// As [`State::more`], for the agents at work and the earlier ones.
@@ -42,6 +49,34 @@ pub struct State {
     more_previous: Option<(String, usize)>,
     /// The thread of the subagent that is being stopped.
     stopping: Option<String>,
+    /// A thread of this server that was pressed as a parent on another, and is not listed.
+    sought: Option<Sought>,
+}
+
+struct Sought {
+    /// The server and the thread the user pressed it on.
+    from: (String, Option<String>),
+    thread: String,
+    found: Option<Found>,
+}
+
+/// What its machine said of it.
+#[derive(Clone, Copy)]
+enum Found {
+    There,
+    Gone,
+    Unread,
+}
+
+/// What the card shows of an archived thread.
+pub(super) struct Archived {
+    pub id: String,
+    pub kin: Kin,
+    pub title: String,
+    pub selection: ModelSelection,
+    pub project: String,
+    pub branch: Option<String>,
+    pub worktree: Option<String>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -69,6 +104,17 @@ pub struct Line {
     pub agent: Option<(String, String, Option<String>)>,
 }
 
+/// The thread on a linked machine whose agent delegated this one.
+pub struct Parent {
+    pub machine: String,
+    pub thread: String,
+    pub title: String,
+    /// The machine's name, where one is known.
+    pub on: Option<String>,
+    /// This app has the machine, so that the thread can be opened there.
+    pub paired: bool,
+}
+
 /// The button that merges this fork back.
 pub struct Merge {
     /// The thread it goes into, and its title where one is known.
@@ -80,6 +126,8 @@ pub struct Merge {
 }
 
 pub struct Section {
+    /// Before the relatives of this machine.
+    pub parent: Option<Parent>,
     pub lines: Vec<Line>,
     /// How many of them are shown.
     pub shown: usize,
@@ -101,10 +149,10 @@ impl Main {
         };
         // Those of the archive that the list does not have, as the web app puts both together.
         let archived = self.forks.lineage.archived.iter();
-        let archived = archived.filter(|(id, _)| self.view.shell.thread(id).is_none());
+        let archived = archived.filter(|one| self.view.shell.thread(&one.id).is_none());
         let threads: Vec<(&str, &Kin)> = { self.view.shell.threads.iter() }
             .map(|row| (row.id.as_str(), &row.kin))
-            .chain(archived.map(|(id, kin)| (id.as_str(), kin)))
+            .chain(archived.map(|one| (one.id.as_str(), &one.kin)))
             .collect();
         lineage::relatives(&thread.id, &threads, &thread.origins.transfers)
     }
@@ -112,6 +160,11 @@ impl Main {
     /// The card's "Lineage", which a thread with no relatives does not have.
     #[must_use]
     pub fn lineage(&self) -> Option<Section> {
+        self.lineage_with(&|_| None)
+    }
+
+    /// `elsewhere`: what a paired machine says of the thread a task was sent to.
+    fn lineage_with(&self, elsewhere: &dyn Fn(&Remote) -> Option<Elsewhere>) -> Option<Section> {
         let thread = self.thread()?;
         let state = &self.forks.lineage;
         let relatives = self.relatives();
@@ -119,11 +172,19 @@ impl Main {
             .into_iter()
             .filter_map(|relative| self.line(relative))
             .collect();
-        let agents = self.lineage_agents();
-        if lines.is_empty() && agents.is_empty() {
+        let agents = self.lineage_agents(elsewhere);
+        let own = self.thread_row().map(|row| &row.kin);
+        let parent = own.and_then(|kin| kin.delegator.as_ref());
+        let parent = parent.map(|from| Parent {
+            machine: from.environment_id.clone(),
+            thread: from.thread_id.clone(),
+            title: from.title.clone(),
+            on: from.label.clone(),
+            paired: false,
+        });
+        if parent.is_none() && lines.is_empty() && agents.is_empty() {
             return None;
         }
-        let own = self.thread_row().map(|row| &row.kin);
         let busy = { state.busy.as_ref() }
             .filter(|(of, _)| *of == thread.id)
             .map(|(_, busy)| *busy);
@@ -143,6 +204,7 @@ impl Main {
             .filter(|(of, _)| *of == thread.id)
             .map_or(FIRST, |(_, shown)| *shown);
         Some(Section {
+            parent,
             panel: self.lineage_panel(),
             agents,
             shown: more.min(lines.len()),
@@ -205,21 +267,50 @@ impl Main {
         named.retain(|_, named| !matches!(named, Named::Failed));
     }
 
-    /// Asks for the titles of the relatives that the list does not have.
+    /// Asks for the titles of the relatives that the list does not have, and for the archive where
+    /// a relative or a subagent is not in the list.
     pub(crate) fn name_relatives(&mut self) {
-        let unknown: Vec<String> = (self.relatives().into_iter())
+        let gone: Vec<String> = (self.relatives().into_iter())
             .map(|relative| relative.thread)
-            .filter(|id| {
-                self.view.shell.thread(id).is_none() && !self.forks.lineage.named.contains_key(id)
+            .filter(|id| self.view.shell.thread(id).is_none())
+            .collect();
+        // A subagent at rest may only be left out of the list until the family of this thread has
+        // been read.
+        let shell = &self.view.shell;
+        let family_read =
+            { self.thread() }.is_some_and(|thread| shell.settled.contains(&thread.id));
+        let children: Vec<(String, bool)> = (self.thread().into_iter())
+            .flat_map(|thread| thread.subagents.iter())
+            .filter_map(|record| {
+                let child = record.child_thread_id.as_ref()?;
+                let here = self.view.shell.thread(child).is_some();
+                let titled = record.title.is_some();
+                (!here && (family_read || !self.may_be_left_out(child)))
+                    .then(|| (child.clone(), titled))
             })
             .collect();
+        let state = &self.forks.lineage;
+        let unread = |id: &str| !state.archived.iter().any(|one| one.id == id);
+        let missing = (gone.iter().chain(children.iter().map(|(id, _)| id))).any(|id| unread(id));
+        let asking = (self.handoff.connections, self.view.shell.removals);
+        let untitled = children
+            .iter()
+            .filter(|(_, titled)| !titled)
+            .map(|(id, _)| id);
+        let unknown: Vec<String> = (gone.iter().chain(untitled))
+            .filter(|id| !state.named.contains_key(*id))
+            .cloned()
+            .collect();
+        if missing && state.archive_asked != Some(asking) {
+            self.forks.lineage.archive_asked = Some(asking);
+            self.read_archive();
+        }
         if unknown.is_empty() {
             return;
         }
         for id in &unknown {
             self.forks.lineage.named.insert(id.clone(), Named::Asked);
         }
-        self.read_archive();
         let payload = json!({"threadIds": unknown});
         let call = Call::read("orchestration.getThreadTitles", payload);
         self.call(call, move |main, answer| {
@@ -243,7 +334,15 @@ impl Main {
             let threads = answer["threads"].as_array();
             let read = (threads.into_iter().flatten())
                 .filter_map(|thread| serde_json::from_value::<Thread>(thread.clone()).ok())
-                .map(|thread| (thread.id.clone(), Kin::of(&thread)));
+                .map(|thread| Archived {
+                    id: thread.id.clone(),
+                    kin: Kin::of(&thread),
+                    title: thread.title,
+                    selection: thread.model_selection,
+                    project: thread.project_id,
+                    branch: thread.branch,
+                    worktree: thread.worktree_path,
+                });
             main.forks.lineage.archived = read.collect();
         });
     }
@@ -333,5 +432,112 @@ impl Main {
                 main.notify(Notice::error("Could not disconnect agent session"));
             }
         });
+    }
+}
+
+impl App {
+    /// `main`'s card's "Lineage", with what paired machines say of the threads on them.
+    #[must_use]
+    pub fn lineage(&self, main: &Main) -> Option<Section> {
+        let mut section = main.lineage_with(&|remote| self.thread_elsewhere(remote))?;
+        if let Some(parent) = &mut section.parent {
+            let there = self.server_screen(&parent.machine);
+            let known =
+                { self.machines.known.iter() }.find(|one| one.environment_id == parent.machine);
+            parent.paired = there.is_some() || known.is_some();
+            if let Some(known) = known {
+                parent.on = Some(known.label.clone());
+            }
+            let row = there.and_then(|there| there.view.shell.thread(&parent.thread));
+            if let Some(row) = row {
+                parent.title.clone_from(&row.title);
+            }
+        }
+        Some(section)
+    }
+
+    /// Goes to the parent on a paired machine, which may have been deleted there since it
+    /// delegated: one that the list does not have is asked for first (`DelegatedFromRow`).
+    pub(crate) fn open_delegator(&mut self, tx: &mut Tx, machine: &str, thread: &str) {
+        let there = self.server_screen(machine);
+        let there =
+            there.filter(|there| matches!(there.view.connection, Connection::Connected { .. }));
+        let Some(there) = there else {
+            self.parent_unread();
+            return;
+        };
+        if there.view.shell.thread(thread).is_some() {
+            self.open_there(machine, tx, |main| main.open_thread(thread));
+            return;
+        }
+        let open = self.main().and_then(Main::thread_id).map(str::to_owned);
+        let from = (self.shown_server().to_owned(), open);
+        let Some(there) = self.server_mut(machine) else {
+            return;
+        };
+        let thread = thread.to_owned();
+        there.forks.lineage.sought = Some(Sought {
+            from,
+            thread: thread.clone(),
+            found: None,
+        });
+        let call = Call::read(
+            "orchestration.getThreadTitles",
+            json!({"threadIds": [thread]}),
+        );
+        there.call(call, move |there, answer| {
+            let sought = there.forks.lineage.sought.as_mut();
+            let Some(sought) = sought.filter(|sought| sought.thread == thread) else {
+                return;
+            };
+            sought.found = Some(match answer {
+                Ok(titles) if titles[&thread].is_string() => Found::There,
+                Ok(_) => Found::Gone,
+                Err(_) => Found::Unread,
+            });
+        });
+    }
+
+    fn parent_unread(&mut self) {
+        if let Some(main) = self.main_mut() {
+            main.notify(Notice::error("Could not open the parent thread"));
+        }
+    }
+
+    /// Acts on what a machine said of a parent that was asked for, unless the user has gone on
+    /// meanwhile. True when it did.
+    pub(crate) fn relay_sought(&mut self, tx: &mut Tx) -> bool {
+        let mut answered = false;
+        for server in self.all_servers() {
+            let Some(main) = self.server_mut(&server) else {
+                continue;
+            };
+            let sought = &mut main.forks.lineage.sought;
+            let Some(Sought {
+                from,
+                thread,
+                found: Some(found),
+            }) = sought.take_if(|sought| sought.found.is_some())
+            else {
+                continue;
+            };
+            let open = self.main().and_then(Main::thread_id);
+            if from.0 != self.shown_server() || from.1.as_deref() != open {
+                continue;
+            }
+            answered = true;
+            match found {
+                Found::There => {
+                    self.open_there(&server, tx, |main| main.open_thread(&thread));
+                }
+                Found::Gone => {
+                    if let Some(main) = self.main_mut() {
+                        main.notify(Notice::info("The parent thread was deleted"));
+                    }
+                }
+                Found::Unread => self.parent_unread(),
+            }
+        }
+        answered
     }
 }

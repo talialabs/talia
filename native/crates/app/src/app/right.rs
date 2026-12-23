@@ -82,7 +82,11 @@ impl Surface {
             Self::Subagents => "subagents".to_owned(),
             Self::Linked {
                 machine, thread, ..
-            } => format!("linked:{machine}/{thread}"),
+            } => {
+                // The first "/" ends the machine's id when it is read.
+                let machine = machine.replace('%', "%25").replace('/', "%2F");
+                format!("linked:{machine}/{thread}")
+            }
         }
     }
 
@@ -130,7 +134,7 @@ impl Surface {
                         return None;
                     }
                     Self::Linked {
-                        machine: machine.to_owned(),
+                        machine: machine.replace("%2F", "/").replace("%25", "%"),
                         thread: thread.to_owned(),
                         label: words("label")?,
                         title: words("title"),

@@ -353,20 +353,29 @@ fn close_with_comment_goes_after_the_words() {
 
 #[test]
 fn a_recording_ends_with_a_reply_that_is_folded_away() {
-    let mut runtime = speaking("pull-help");
-    let main = runtime.state.main_mut().expect("the main screen");
-    main.toggle_pull_unfolded("t2");
-    main.toggle_pull_reply("t2");
-    settle(&mut runtime);
-    reach(&mut runtime, "dictate:pull-reply");
-    let main = runtime.state.main_mut().expect("the main screen");
-    assert!(main.field_is_held(Field::Reply));
-    main.toggle_pull_unfolded("t2");
-    runtime.update(|app, tx| {
-        talia_native::app::poll(app, 0.0, tx);
-    });
-    settle(&mut runtime);
-    assert!(cancelled(&runtime));
+    // The thread is shut, or the folded end it stands in.
+    for end in [false, true] {
+        let mut runtime = speaking("pull-help");
+        let main = runtime.state.main_mut().expect("the main screen");
+        let page = main.pull_key().expect("a page");
+        main.set_pull_talk_fold(&page, true);
+        main.toggle_pull_unfolded("t2");
+        main.toggle_pull_reply("t2");
+        settle(&mut runtime);
+        reach(&mut runtime, "dictate:pull-reply");
+        let main = runtime.state.main_mut().expect("the main screen");
+        assert!(main.field_is_held(Field::Reply), "{end}");
+        if end {
+            main.set_pull_talk_fold(&page, false);
+        } else {
+            main.toggle_pull_unfolded("t2");
+        }
+        runtime.update(|app, tx| {
+            talia_native::app::poll(app, 0.0, tx);
+        });
+        settle(&mut runtime);
+        assert!(cancelled(&runtime), "{end}");
+    }
 }
 
 #[test]
@@ -433,27 +442,45 @@ fn offered(sigil: &str) -> (Value, &'static str) {
     (options, token)
 }
 
+/// What is drawn of the pull request's page, each with its place.
+fn of_the_page(runtime: &Runtime<App>) -> Vec<(String, [f32; 4])> {
+    let all = runtime.elements().into_iter();
+    all.filter_map(|one| {
+        let key = one.key?;
+        key.starts_with("pull-").then_some((key, one.rect))
+    })
+    .collect()
+}
+
+/// A place across the window that is on the page.
+fn page_across(runtime: &Runtime<App>) -> f32 {
+    let across = |(_, [x, _, width, _]): &(String, [f32; 4])| x + width / 2.0;
+    of_the_page(runtime).iter().map(across).fold(0.0, f32::max)
+}
+
 /// The list after `sigil` in a field, and a click on one row of it.
 fn a_click_puts_it_in(scene_name: &str, field: Field, key: &str, sigil: &str) {
     let mut runtime = scene(scene_name);
     if field == Field::Reply {
         let main = runtime.state.main_mut().expect("the main screen");
-        let pane = main.pane_of("t3").unwrap_or_else(|| main.pane());
+        let pane = comment_help_scenes::page_pane(main).expect("the page's pane");
         main.in_pane(pane, |main| main.toggle_pull_reply("t1"));
         settle(&mut runtime);
     }
     let words = format!("See {sigil}");
-    // Down the page until the field is there.
+    // Down the page until the field is there. In two panes the page is the rightmost thing.
+    let across = page_across(&runtime);
     for _ in 0..40 {
         if runtime.find(key).is_some() {
             break;
         }
-        runtime.wheel(1100.0, 450.0, -300.0);
+        runtime.wheel(across, 450.0, -300.0);
         settle(&mut runtime);
     }
     assert!(
         runtime.find(key).is_some(),
-        "{scene_name} {key} {sigil}: no field"
+        "{scene_name} {key} {sigil}: no field at {across}: {:?}",
+        of_the_page(&runtime)
     );
     typed(&mut runtime, key, &words);
     let (options, token) = offered(sigil);
@@ -504,4 +531,32 @@ fn a_click_on_a_row_puts_the_word_into_a_comment_on_a_line() {
             a_click_puts_it_in(scene_name, Field::Line, "pull-line-comment", sigil);
         }
     }
+}
+
+#[test]
+fn the_list_is_drawn_only_while_its_field_is() {
+    let mut runtime = scene("pull-help");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.toggle_pull_reply("t1");
+    settle(&mut runtime);
+    typed(&mut runtime, "pull-reply", "See @");
+    answered(&mut runtime, comment_help_scenes::options());
+    assert!(open(&runtime, "oskar"));
+
+    // Scrolled out of sight and back.
+    let from = runtime.find("pull-reply").expect("the reply").1;
+    runtime.wheel(1100.0, 150.0, 3000.0);
+    settle(&mut runtime);
+    let away = runtime.find("pull-reply").map(|at| at.1);
+    assert!(!open(&runtime, "oskar"), "over other content, {away:?}");
+    let back = away.map_or(-3000.0, |away| from - away);
+    runtime.wheel(1100.0, 150.0, back);
+    settle(&mut runtime);
+    assert!(open(&runtime, "oskar"), "back in sight");
+
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.toggle_pull_reply("t1");
+    settle(&mut runtime);
+    assert!(runtime.find("pull-reply").is_none());
+    assert!(!open(&runtime, "oskar"), "the reply is closed");
 }

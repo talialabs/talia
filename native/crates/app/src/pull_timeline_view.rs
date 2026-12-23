@@ -10,8 +10,8 @@ use talia_native_client::time::{Millis, age, millis};
 use crate::app::pull_code::Code;
 use crate::app::{App, Main};
 use crate::icons;
-use crate::pane_view;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::pane_view;
 
 /// With this many rows or fewer, their text is open from the start.
 const OPEN_UP_TO: usize = 3;

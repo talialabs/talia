@@ -1,0 +1,359 @@
+{
+ "reached": [
+  {
+   "name": "a plain project folder",
+   "scopes": [],
+   "marks": [],
+   "taskFolder": null,
+   "folders": {
+    "folders": [
+     {
+      "name": "app",
+      "path": "/r/app",
+      "state": "plain"
+     },
+     {
+      "name": "b",
+      "path": "/r/b",
+      "state": "git"
+     },
+     {
+      "name": "a",
+      "path": "/r/a",
+      "state": "git"
+     },
+     {
+      "name": "gone",
+      "path": "/r/gone",
+      "state": "missing"
+     }
+    ]
+   },
+   "threadCwd": "/r/app",
+   "repositories": [
+    {
+     "path": "/r/b",
+     "name": "b",
+     "cwd": "/r/b"
+    },
+    {
+     "path": "/r/a",
+     "name": "a",
+     "cwd": "/r/a"
+    }
+   ]
+  },
+  {
+   "name": "the thread's own folder is not one of them",
+   "scopes": [],
+   "marks": [],
+   "taskFolder": null,
+   "folders": {
+    "folders": [
+     {
+      "name": "app",
+      "path": "/r/app",
+      "state": "git"
+     },
+     {
+      "name": "a",
+      "path": "/r/a",
+      "state": "git"
+     }
+    ]
+   },
+   "threadCwd": "/r/app",
+   "repositories": [
+    {
+     "path": "/r/a",
+     "name": "a",
+     "cwd": "/r/a"
+    }
+   ]
+  },
+  {
+   "name": "the changed ones first, the last changed first",
+   "scopes": [
+    {
+     "id": "a",
+     "cwd": "/r/a",
+     "repositoryPath": "/r/a",
+     "parentScopeId": null
+    },
+    {
+     "id": "c",
+     "cwd": "/r/c",
+     "repositoryPath": "/r/c",
+     "parentScopeId": null
+    }
+   ],
+   "marks": [
+    {
+     "scopeId": "a",
+     "ordinalWithinScope": 1,
+     "runId": "run"
+    },
+    {
+     "scopeId": "c",
+     "ordinalWithinScope": 2,
+     "runId": "run"
+    }
+   ],
+   "taskFolder": null,
+   "folders": {
+    "folders": [
+     {
+      "name": "a",
+      "path": "/r/a",
+      "state": "git"
+     },
+     {
+      "name": "b",
+      "path": "/r/b",
+      "state": "git"
+     },
+     {
+      "name": "c",
+      "path": "/r/c",
+      "state": "git"
+     }
+    ]
+   },
+   "threadCwd": "/r/app",
+   "repositories": [
+    {
+     "path": "/r/c",
+     "name": "c",
+     "cwd": "/r/c"
+    },
+    {
+     "path": "/r/a",
+     "name": "a",
+     "cwd": "/r/a"
+    },
+    {
+     "path": "/r/b",
+     "name": "b",
+     "cwd": "/r/b"
+    }
+   ]
+  },
+  {
+   "name": "a task folder's worktrees, also for one that changed elsewhere before",
+   "scopes": [
+    {
+     "id": "b",
+     "cwd": "/old/b",
+     "repositoryPath": "/r/b",
+     "parentScopeId": null
+    },
+    {
+     "id": "x",
+     "cwd": "/r/x",
+     "repositoryPath": "/r/x",
+     "parentScopeId": null
+    }
+   ],
+   "marks": [
+    {
+     "scopeId": "b",
+     "ordinalWithinScope": 1,
+     "runId": "run"
+    }
+   ],
+   "taskFolder": {
+    "root": "/task",
+    "projectRoot": "/r/app",
+    "projectIsWorktree": false,
+    "repositories": [
+     {
+      "repositoryPath": "/r/a",
+      "worktreePath": "/task/a",
+      "name": "a"
+     },
+     {
+      "repositoryPath": "/r/b",
+      "worktreePath": "/task/b",
+      "name": "b"
+     }
+    ]
+   },
+   "folders": null,
+   "threadCwd": "/task",
+   "repositories": [
+    {
+     "path": "/r/b",
+     "name": "b",
+     "cwd": "/task/b"
+    },
+    {
+     "path": "/r/x",
+     "name": "x",
+     "cwd": "/r/x"
+    },
+    {
+     "path": "/r/a",
+     "name": "a",
+     "cwd": "/task/a"
+    }
+   ]
+  },
+  {
+   "name": "only what changed where nothing is tracked",
+   "scopes": [
+    {
+     "id": "a",
+     "cwd": "/r/a",
+     "repositoryPath": "/r/a",
+     "parentScopeId": null,
+     "label": "Label"
+    }
+   ],
+   "marks": [],
+   "taskFolder": null,
+   "folders": null,
+   "threadCwd": "/r/app",
+   "repositories": [
+    {
+     "path": "/r/a",
+     "name": "Label",
+     "cwd": "/r/a"
+    }
+   ]
+  },
+  {
+   "name": "a task folder without a worktree",
+   "scopes": [
+    {
+     "id": "a",
+     "cwd": "/r/a",
+     "repositoryPath": "/r/a",
+     "parentScopeId": null
+    }
+   ],
+   "marks": [],
+   "taskFolder": {
+    "root": "/task",
+    "projectRoot": "/r/app",
+    "projectIsWorktree": false,
+    "repositories": []
+   },
+   "folders": null,
+   "threadCwd": "/task",
+   "repositories": [
+    {
+     "path": "/r/a",
+     "name": "a",
+     "cwd": "/r/a"
+    }
+   ]
+  },
+  {
+   "name": "nothing",
+   "scopes": [],
+   "marks": [],
+   "taskFolder": null,
+   "folders": {
+    "folders": []
+   },
+   "threadCwd": null,
+   "repositories": []
+  }
+ ],
+ "sections": [
+  {
+   "name": "only the folder's",
+   "answer": {
+    "diff": "root patch"
+   },
+   "sections": [
+    {
+     "key": ".",
+     "name": "Project",
+     "repositoryPath": null,
+     "relativePath": "",
+     "diff": "root patch"
+    }
+   ]
+  },
+  {
+   "name": "nothing",
+   "answer": {
+    "diff": ""
+   },
+   "sections": []
+  },
+  {
+   "name": "repositories without the folder's",
+   "answer": {
+    "diff": " \n",
+    "repositories": [
+     {
+      "repositoryPath": "/r/a",
+      "name": "a",
+      "relativePath": "a",
+      "diff": "A"
+     },
+     {
+      "repositoryPath": "/r/b",
+      "name": "b",
+      "relativePath": "libs/b",
+      "diff": "B"
+     }
+    ]
+   },
+   "sections": [
+    {
+     "key": "/r/a",
+     "name": "a",
+     "repositoryPath": "/r/a",
+     "relativePath": "a",
+     "diff": "A"
+    },
+    {
+     "key": "/r/b",
+     "name": "b",
+     "repositoryPath": "/r/b",
+     "relativePath": "libs/b",
+     "diff": "B"
+    }
+   ]
+  },
+  {
+   "name": "an empty one is left out",
+   "answer": {
+    "diff": "root",
+    "repositories": [
+     {
+      "repositoryPath": "/r/a",
+      "name": "a",
+      "relativePath": "a",
+      "diff": "\n"
+     },
+     {
+      "repositoryPath": "/r/b",
+      "name": "b",
+      "relativePath": "",
+      "diff": "B"
+     }
+    ]
+   },
+   "sections": [
+    {
+     "key": ".",
+     "name": "Project",
+     "repositoryPath": null,
+     "relativePath": "",
+     "diff": "root"
+    },
+    {
+     "key": "/r/b",
+     "name": "b",
+     "repositoryPath": "/r/b",
+     "relativePath": "",
+     "diff": "B"
+    }
+   ]
+  }
+ ]
+}

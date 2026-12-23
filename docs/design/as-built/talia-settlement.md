@@ -26,6 +26,10 @@ expires (`IdleCompactionService.ts`).
   typed after a restart. `talia-vcs` types it (`SettleScripts`). Never in a folder the server that was imported
   from uses (`ImportedWork::has_folder`).
 - A new message unsettles a thread: `talia-cmd-message`.
+- A resumed native subagent unsettles its thread in `talia-run`'s ingestion, where every
+  `subagent.updated` an agent tells is stored (the run's and the session's), as upstream's
+  `ProviderEventIngestor` does. A second writer here won now and then, naming no run
+  (parity 45, run 51413729360).
 - After a usage limit: the user's choice per thread (the web app sends it) or the settings
   `autoResumeLimitedThreads` and `snoozeLimitedThreads`; "Continue where you left off." once the reset has
   passed, also after a restart; a continuation the limit refuses again is tried after 2, 5 and 15 minutes.

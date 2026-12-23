@@ -6,7 +6,7 @@ use std::borrow::Cow;
 
 use rune_markdown::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 
-use super::{emoji, math};
+use super::emoji;
 use crate::file_link;
 
 /// A character, and whether it was put in for the voice and is not the answer's own.
@@ -152,9 +152,41 @@ fn faces(run: Run) -> Run {
     out
 }
 
+/// A formula of an answer: its TeX, and whether it stands as a block.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct Formula {
+    pub tex: String,
+    pub display: bool,
+}
+
+/// The words for a formula; none reads its TeX.
+pub type Words<'a> = dyn FnMut(&Formula) -> Option<String> + 'a;
+
 /// A formula as it is said, or else as its source.
-fn formula(tex: &str) -> String {
-    math::words(tex).unwrap_or_else(|| tex.trim().to_owned())
+fn formula(tex: &str, display: bool, words: Option<&mut Words>) -> String {
+    let formula = Formula {
+        tex: tex.trim().to_owned(),
+        display,
+    };
+    words
+        .and_then(|words| words(&formula))
+        .unwrap_or(formula.tex)
+}
+
+/// The formulas of an answer that is shown typeset, in order.
+#[must_use]
+pub fn formulas(markdown: &str, skip_code_blocks: bool) -> Vec<Formula> {
+    let mut found = Vec::new();
+    // Only what it asks words for is wanted.
+    let _ = spoken(
+        markdown,
+        skip_code_blocks,
+        Some(&mut |formula: &Formula| {
+            found.push(formula.clone());
+            None
+        }),
+    );
+    found
 }
 
 /// `\(x\)` and `\[x\]` written with dollars, which the parser knows. Code stays as it is.
@@ -510,13 +542,14 @@ fn referred(markdown: &str) -> Vec<String> {
 /// The answer as plain sentences, one a line.
 #[must_use]
 pub fn speech(markdown: &str, skip_code_blocks: bool) -> String {
-    spoken(markdown, skip_code_blocks, false)
+    spoken(markdown, skip_code_blocks, None)
 }
 
-/// [`speech`] of an answer whose formulas are shown typeset (`typeset`, the setting "Render
-/// math"): each is said in words. Without it the answer shows TeX, and that is read.
+/// [`speech`] of an answer whose formulas are shown typeset (`math`, with the setting "Render
+/// math"): each is said in its words. Without it the answer shows TeX, and that is read.
 #[must_use]
-pub fn spoken(markdown: &str, skip_code_blocks: bool, typeset: bool) -> String {
+pub fn spoken(markdown: &str, skip_code_blocks: bool, mut math: Option<&mut Words>) -> String {
+    let typeset = math.is_some();
     let source = if typeset {
         dollars(markdown)
     } else {
@@ -580,7 +613,7 @@ pub fn spoken(markdown: &str, skip_code_blocks: bool, typeset: bool) -> String {
                 TagEnd::CodeBlock => {
                     if let Some(code) = code.take() {
                         let words = if tex {
-                            formula(&code)
+                            formula(&code, true, math.as_deref_mut().map(|m| m as &mut Words))
                         } else {
                             code.trim_end_matches('\n').to_owned()
                         };
@@ -606,9 +639,11 @@ pub fn spoken(markdown: &str, skip_code_blocks: bool, typeset: bool) -> String {
                 let run = chip.flatten().unwrap_or_else(|| keys(&words));
                 reading.push(run);
             }
-            Event::InlineMath(tex) | Event::DisplayMath(tex) => {
-                reading.label(&tex);
-                reading.push(padded(own(&formula(&tex))));
+            Event::InlineMath(ref tex) | Event::DisplayMath(ref tex) => {
+                let display = matches!(event, Event::DisplayMath(_));
+                reading.label(tex);
+                let math = math.as_deref_mut().map(|m| m as &mut Words);
+                reading.push(padded(own(&formula(tex, display, math))));
             }
             Event::SoftBreak | Event::HardBreak => reading.push(added("\n")),
             Event::InlineHtml(html) | Event::Html(html) => {
@@ -756,7 +791,24 @@ mod words_tests {
         for case in recorded["speech"].as_array().unwrap() {
             let answer = case[0].as_str().unwrap();
             for (typeset, expected) in [(false, &case[1]), (true, &case[2])] {
-                let ours = spoken(answer, true, typeset);
+                let recorded = case[3].as_array().unwrap();
+                let mut words = |formula: &Formula| {
+                    let case = recorded.iter().find(|one| one[0] == formula.tex.as_str());
+                    case.and_then(|one| one[2].as_str()).map(str::to_owned)
+                };
+                if typeset {
+                    let asked: Vec<_> = formulas(answer, true)
+                        .iter()
+                        .map(|one| serde_json::json!([one.tex, one.display]))
+                        .collect();
+                    let theirs: Vec<_> = recorded
+                        .iter()
+                        .map(|one| serde_json::json!([one[0], one[1]]))
+                        .collect();
+                    assert_eq!(asked, theirs, "{answer:?}");
+                }
+                let math = typeset.then_some(&mut words as &mut Words);
+                let ours = spoken(answer, true, math);
                 if ours != expected.as_str().unwrap() {
                     wrong.push(format!(
                         "{answer:?} {typeset}\n  ours   {ours:?}\n  theirs {expected}"

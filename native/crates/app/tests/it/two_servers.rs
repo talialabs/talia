@@ -3,10 +3,13 @@
 
 use std::path::Path;
 
-use rune::{ClipboardContent, Key, KeyEvent, Mods, Runtime};
+use rune::{ClipboardContent, Key, KeyEvent, Mods, PointerButton, Runtime};
+use serde_json::json;
 use talia_native::app::beside::SEVERAL;
 use talia_native::app::notices::Notice;
 use talia_native::app::pages::Page;
+use talia_native::app::pages::panel::Item;
+use talia_native::app::pulls::Chosen;
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Main};
 use talia_native_client::commits::Stacked;
@@ -14,7 +17,7 @@ use talia_native_client::pull_list::Sort;
 use talia_native_client::requests::Decision;
 use talia_native_client::thread::Kind;
 use talia_native_client::{Session, Store};
-use talia_native_testing::{Home, Server};
+use talia_native_testing::{Home, Server, call};
 
 use crate::one_list::{pair_both, started};
 use crate::server::{now, until};
@@ -298,6 +301,43 @@ fn a_message_an_approval_and_an_answer_go_to_the_server_of_their_pane() {
     two.until("the first's answer", |two| two.has_said(A, blue));
     assert!(two.find(B, "choice:1").is_some());
     assert!(!two.talk(B).iter().any(|one| one == blue));
+    two.end();
+}
+
+#[test]
+fn a_linked_tab_beside_the_shown_server_shows_its_rows() {
+    let two = Two::new();
+    // The second server is linked to the first, which has a thread that is open nowhere.
+    two.tokio.block_on(async {
+        let server = two.servers[A].as_ref().expect("the first");
+        let (mine, theirs) = (&two.sessions[A], &two.sessions[B]);
+        server.create_thread(mine, "far", "Tide tables").await;
+        let message = json!({
+            "type": "message.dispatch", "commandId": "command-ask",
+            "createdBy": "user", "creationSource": "web",
+            "threadId": "far", "messageId": "command-ask",
+            "text": "When is high water?", "attachments": [],
+            "dispatchMode": {"type": "start_immediately"},
+        });
+        call(mine, "orchestration.dispatchCommand", &message).await;
+        let code = server.new_pairing_url(mine).await;
+        let (_, code) = code.split_once("#token=").expect("a code");
+        let body = json!({"url": server.origin, "pairingCode": code, "access": "full-access"});
+        call(theirs, "peerLinks.link", &body).await;
+    });
+    let mut two = two.put_side_by_side();
+    let first = two.ids[A].clone();
+    two.change(B, |main| {
+        main.open_linked_thread(&first, "far", "Tower", None);
+    });
+    two.until("the rows of the linked thread", |two| {
+        let mut elements = two.runtime.elements().into_iter();
+        elements.any(|one| {
+            let words = one.text.or(one.accessible_name);
+            words.is_some_and(|words| words.contains("You said: When is high water?"))
+        })
+    });
+    assert_eq!(two.front(), A);
     two.end();
 }
 
@@ -1152,6 +1192,75 @@ fn a_page_beside_the_same_page_of_another_server_is_its_own() {
     two.types("lamp");
     assert_eq!(two.front(), A);
     assert_eq!(two.of(A).expect("a server").pulls.search.text, "lamp");
+    two.end();
+}
+
+/// The tabs beside a page are those of the server of that half: a cross, the middle button and
+/// the menu of one close nothing of the other.
+#[test]
+fn a_tab_beside_a_page_is_closed_on_the_server_of_its_half() {
+    let mut two = Two::side_by_side();
+    for at in [A, B] {
+        two.click(at, "message");
+        two.change(at, |main| {
+            main.open_page(Page::Pulls);
+            for number in [1, 2, 3, 4] {
+                let one = Chosen {
+                    project: "p".to_owned(),
+                    host: "github.com".to_owned(),
+                    repository: "a/b".to_owned(),
+                    number,
+                };
+                main.show_in_panel(Page::Pulls, Item::Pull(one));
+            }
+        });
+        settle(&mut two.runtime);
+    }
+    let left = |two: &Two, at: usize| {
+        let main = two.of(at).expect("a server");
+        let tabs = main.panel_tabs(Page::Pulls).iter();
+        tabs.map(|one| one.id().replace("github.com:a/b#", ""))
+            .collect::<Vec<_>>()
+    };
+    let tab = |number: u64| format!("panel-tab:github.com:a/b#{number}");
+    // Found by its key in the pane: a path writes the repository's slash in its own way.
+    let at_middle = |two: &Two, at: usize, key: &str| {
+        let main = two.of(at).expect("a server");
+        let pane = main.pane_ref(main.keyboard_pane()).expect("its pane");
+        let inside = format!("pane:{}/", pane.place());
+        let elements = two.runtime.elements();
+        let mut of_pane = elements.iter().filter(|one| one.path.contains(&inside));
+        let one = of_pane.find(|one| one.key.as_deref() == Some(key));
+        let rect = one
+            .unwrap_or_else(|| panic!("no {key}: {}", two.said()))
+            .rect;
+        (rect[0] + rect[2] / 2.0, rect[1] + rect[3] / 2.0)
+    };
+    assert_eq!(two.front(), B);
+    // The cross of the one that has not the keyboard.
+    let (x, y) = at_middle(&two, A, "panel-close:github.com:a/b#1");
+    two.runtime.pointer_down(x, y);
+    two.runtime.pointer_up(x, y);
+    settle(&mut two.runtime);
+    assert_eq!(left(&two, A), ["2", "3", "4"]);
+    assert_eq!(left(&two, B), ["1", "2", "3", "4"]);
+    let (x, y) = at_middle(&two, B, &tab(2));
+    two.runtime.button_down(x, y, PointerButton::Middle);
+    two.runtime.button_up(x, y, PointerButton::Middle);
+    settle(&mut two.runtime);
+    assert_eq!(left(&two, A), ["2", "3", "4"]);
+    assert_eq!(left(&two, B), ["1", "3", "4"]);
+    let (x, y) = at_middle(&two, A, &tab(3));
+    // The pointer comes there first: the half that it is over gets the keyboard by the press.
+    two.runtime.pointer_move(x, y);
+    two.runtime.frame(FRAME);
+    two.runtime.secondary_down(x, y);
+    two.runtime.secondary_up(x, y);
+    settle(&mut two.runtime);
+    two.runtime.click_by_role("menuitem", "Close others");
+    settle(&mut two.runtime);
+    assert_eq!(left(&two, A), ["3"]);
+    assert_eq!(left(&two, B), ["1", "3", "4"]);
     two.end();
 }
 

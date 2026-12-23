@@ -393,7 +393,11 @@ pub(crate) fn page(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>, can
             }
         });
     if blank {
-        return room.child(empty(look, main));
+        // A browser that cannot start says so over the empty page: nothing there would answer.
+        let over = live.filter(|live| live.over.is_some());
+        return room
+            .child(empty(look, main))
+            .children(over.and_then(|live| notice(look, tab, Some(live))));
     }
     // Under the download cards, which say where the file went.
     let mut file = browser_extras_more::not_shown(look, tab, can_save);
@@ -505,13 +509,6 @@ fn takes_input(room: El, live: &Live) -> El {
                 && !focused
             {
                 main.leave_browser_page();
-            }
-        })
-        // On the page or in the annotation's panel over it, the dictation keys are the
-        // annotation's, as in the web app.
-        .on_focus_within_change(|app: &mut App, focused: bool, _: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                main.mark_focus(focused);
             }
         });
     if connected {

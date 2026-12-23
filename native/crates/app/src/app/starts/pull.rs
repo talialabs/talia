@@ -370,7 +370,8 @@ impl Main {
     }
 
     /// Links the started thread to the request that was checked out for it, if it still works on
-    /// its branch (`checkoutPullRequestUrlToLink`). The web app only logs a failure.
+    /// its branch (`checkoutPullRequestUrlToLink`). The web app only logs a failure; a session that
+    /// may not link is told.
     pub(in crate::app) fn link_checkout(&mut self, thread: &str) {
         let Some(draft) = self.threads.draft_mut(thread) else {
             return;
@@ -380,7 +381,11 @@ impl Main {
         let url = checkout.filter(|(_, branch)| base == Some(branch.as_str()));
         if let Some(link) = url.and_then(|(url, _)| pull::link(thread, &url)) {
             let call = Call::command(link);
-            self.call(call, |_, _| {});
+            self.call(call, |main, answer| {
+                if let Err(refusal) = answer {
+                    main.say_denied("Could not link the pull request", &refusal);
+                }
+            });
         }
     }
 

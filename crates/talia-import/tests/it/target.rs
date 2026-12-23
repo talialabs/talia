@@ -314,10 +314,57 @@ async fn what_a_killed_import_left_is_not_in_the_way() {
         "to/userdata.importing-20261201T000000/statev2.sqlite",
         "half",
     );
-    home.import().await.unwrap();
+    // The lock it held on the data it was making, and what a server that was
+    // turned away then made.
+    drop(OwnerLock::acquire(&StateDir::new(home.to().join("userdata"))).unwrap());
+    for folder in ["caches", "worktrees", "userdata/logs/provider"] {
+        std::fs::create_dir_all(home.to().join(folder)).unwrap();
+    }
+    let report = home.import().await.unwrap();
+    assert_eq!(report.backup, None);
     let entries = std::fs::read_dir(home.to()).unwrap();
     let names: Vec<_> = entries.map(|entry| entry.unwrap().file_name()).collect();
-    assert_eq!(names, ["userdata"]);
+    let mut names = names;
+    names.sort();
+    assert_eq!(names, ["caches", "userdata", "worktrees"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_is_written_into_userdata_during_an_import_is_kept() {
+    let home = Home::at(HEAD).await;
+    let token = home.to().join("userdata/secrets/token");
+    let written = token.clone();
+    // A theme may have this name: only at the top is it the lock's.
+    let theme = home.to().join("userdata/themes/server-owner.json");
+    let themed = theme.clone();
+    let progress = Box::new(move |line: &str| {
+        if line.starts_with("Copying attachments") {
+            std::fs::create_dir_all(themed.parent().unwrap()).unwrap();
+            std::fs::write(&themed, "{}").unwrap();
+            std::fs::create_dir_all(written.parent().unwrap()).unwrap();
+            std::fs::write(&written, "made up").unwrap();
+        }
+    });
+    let report = home.import_hearing(progress).await.unwrap();
+    let backup = report.backup.expect("a backup");
+    assert_eq!(
+        std::fs::read(backup.join("secrets/token")).unwrap(),
+        b"made up"
+    );
+    assert!(!token.exists());
+    assert!(backup.join("themes/server-owner.json").is_file());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_first_import_takes_its_lock_along() {
+    let home = Home::at(HEAD).await;
+    // Not a file: the import fails when the database is done already.
+    home.write("from/userdata/settings.json/file", "");
+    std::fs::create_dir(home.to()).unwrap();
+    let error = home.import().await.unwrap_err();
+    assert!(matches!(error, Error::File { .. }), "{error}");
+    let left = std::fs::read_dir(home.to()).unwrap().count();
+    assert_eq!(left, 0);
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -127,8 +127,6 @@ pub struct State {
     send: Option<(String, Millis)>,
     /// How tall the panel was last laid out.
     panel: f32,
-    /// The keyboard is in the panel.
-    focused: bool,
 }
 
 impl State {
@@ -386,16 +384,6 @@ impl Main {
     pub(super) fn mark_field_at(&self) -> Option<(String, String)> {
         let on = self.marking().filter(|_| self.marked() > 0)?;
         Some((on.thread.clone(), format!("{}#{}", on.tab, on.socket)))
-    }
-
-    /// The keyboard came onto the page or into the panel over it, or left both.
-    pub fn mark_focus(&mut self, on: bool) {
-        self.browser_mark.focused = on;
-    }
-
-    /// Whether the dictation keys are the annotation's.
-    pub(super) fn mark_focused(&self) -> bool {
-        self.browser_mark.focused && self.mark_field_at().is_some()
     }
 
     /// Whether the server was asked to pick on the page that is shown and has not answered.

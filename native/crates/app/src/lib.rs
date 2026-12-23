@@ -42,6 +42,8 @@ pub mod background_view;
 mod banners_view;
 mod beside_scenes;
 mod beside_view;
+mod broadcast_scenes;
+mod broadcast_view;
 mod browse_scenes;
 mod browse_view;
 mod browser_extras;
@@ -165,6 +167,7 @@ pub mod microphone;
 mod model_editor_view;
 mod model_picker_scenes;
 pub mod model_picker_view;
+mod motion_preview;
 pub mod navigate_scenes;
 pub mod navigate_view;
 mod network_view;
@@ -238,6 +241,7 @@ mod pull_timeline_view;
 pub mod pulls_empty_scenes;
 mod pulls_empty_view;
 pub mod pulls_scenes;
+mod pulls_stack_view;
 pub mod pulls_view;
 mod pullwork_scenes;
 mod pullwork_view;
@@ -253,6 +257,7 @@ mod recent_view;
 mod recording_view;
 mod release_scenes;
 mod release_view;
+mod rename_view;
 pub mod rest_scenes;
 mod restore_view;
 pub mod rewind_scenes;
@@ -284,6 +289,7 @@ pub mod sign_in_scenes;
 mod sign_in_terminal_view;
 mod sign_in_view;
 mod small_menu_view;
+mod snapshot_linux_view;
 mod snapshot_settings_scenes;
 mod snapshot_settings_view;
 mod snooze_dialog;
@@ -297,8 +303,10 @@ mod ssh_view;
 mod starts_scenes;
 mod starts_view;
 mod strip_view;
+mod style_view;
 pub mod subagent;
 mod subagent_scenes;
+mod surface_style;
 pub mod surfaces;
 mod tables;
 mod tabs_scenes;
@@ -308,6 +316,7 @@ mod task_line_view;
 pub mod terminal_scenes;
 pub mod terminal_view;
 mod text_generators_view;
+mod theme_collections;
 mod theme_previews;
 mod theme_search_view;
 mod themes_view;
@@ -328,6 +337,8 @@ mod tools_view;
 pub mod trackers_scenes;
 pub mod trackers_view;
 mod trackers_writing_view;
+mod turn_fold_scenes;
+mod turn_fold_view;
 pub mod turns_scenes;
 mod updater_view;
 pub mod updates_scenes;
@@ -484,6 +495,11 @@ fn host_in(
     .on_power(|app: &mut App, event, _| match event {
         PowerEvent::DidWake { .. } => app.woke(Wake::Slept),
         PowerEvent::ScreenUnlocked | PowerEvent::SessionActive => app.woke(Wake::Seen),
+        PowerEvent::ScreenLocked | PowerEvent::SessionInactive | PowerEvent::WillSleep => {
+            if let Some(main) = app.main_mut() {
+                main.close_microphones();
+            }
+        }
         _ => {}
     })
     // A wake is told this way where the above is not (Linux): the client's clocks know it.
@@ -538,7 +554,7 @@ fn host_in(
                 let now = std::time::SystemTime::now();
                 talia_native_client::snapshot::sweep(&std::env::temp_dir(), now);
             }
-            app.hotkeys = Some(app::snapshot_keys::system(keys));
+            app.hotkeys = Some(app::snapshot_linux::hotkeys(app, keys));
             if cfg!(target_os = "macos") {
                 app.menu_bar = Some(Box::new(move |paired, rules| {
                     // Where the menu bar cannot be changed it stays as it is.
@@ -771,12 +787,18 @@ fn claims(pane: El, id: app::PaneId) -> El {
 }
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
+    broadcast_view::frame(app);
+    broadcast_view::shown(app, drawn(app, cx))
+}
+
+fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     // Before anything reads the window's size, which is in the app's points.
     // The interface's font size makes everything larger, as the web app's root size does.
     let zoom = app.window_frame.zoom() * app.look(false).scale;
     cx.zoom(zoom);
     cx.titlebar_height(44.0 * zoom.max(1.0));
     let dark = app.dark.unwrap_or_else(|| cx.system_dark());
+    app.still.set(cx.is_reduced_motion());
     let look = app.look(dark);
     let main = match &app.screen {
         Screen::Pairing(form) => {
@@ -784,7 +806,10 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             let quit = window_frame_view::quit_hint(app, dark);
             // Only the outermost element is told when the window loses the keyboard.
             return col()
-                .on_window_focus(|app: &mut App, focused, _: &mut Tx| app.window_focus(focused))
+                .on_window_focus(|app: &mut App, focused, tx: &mut Tx| {
+                    app.window_focus(focused);
+                    tx.wake_at_unix_key(terminal_view::WAKE, app.time());
+                })
                 .w_full()
                 .h_full()
                 .child(page)
@@ -796,6 +821,11 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         }
         Screen::Main(main) => main,
     };
+    // The Mac's alone, and in full screen they are the system's.
+    if cfg!(target_os = "macos") {
+        let shown = !main.window_controls_hidden() || cx.is_full_screen();
+        cx.set_titlebar(Titlebar::new(44.0).controls(shown));
+    }
     if pane_view::loses_focus(app) {
         cx.no_focus_rescue();
     }
@@ -805,7 +835,12 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     {
         let page = first_run_view::welcome(app, main, welcome, dark, cx.window_size()).grow(1.0);
         return (col().w_full().h_full().child(page))
-            .on_window_focus(|app: &mut App, focused, _: &mut Tx| app.window_focus(focused))
+            .on_window_focus(|app: &mut App, focused, tx: &mut Tx| {
+                app.window_focus(focused);
+                tx.wake_at_unix_key(terminal_view::WAKE, app.time());
+            })
+            // The microphone is as open here as anywhere.
+            .children(dictation_view::away(app.look(dark), main))
             .children(updater_view::question(app, dark))
             .children(file_tools_view::quit_dialog(app, dark))
             .children(workflows_view::parting(app, look, cx.window_size()))
@@ -859,6 +894,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         let mut browser = Vec::new();
         main.with_pane(pane, |main| {
             browser_extras_more::menus(app, main, dark, &mut browser);
+            pages_view::panel_menu(app, main, dark, &mut browser);
             pull_head_view::menus(app, main, dark, &mut browser);
             browser_style_view::menus(app, main, dark, &mut browser);
         });
@@ -881,6 +917,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     }
     let mut questions = Vec::new();
     delete_dialog::view(app, main, dark, &mut questions);
+    rename_view::dialog(app, dark, &mut questions);
     pull_stack_view::dialog(app, main, dark, &mut questions);
     restore_view::question(app, main, dark, &mut questions);
     actions::question(app, main, dark, &mut questions);
@@ -900,7 +937,10 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
                 main.own_input();
             }
         })
-        .on_window_focus(|app: &mut App, focused, _: &mut Tx| app.window_focus(focused))
+        .on_window_focus(|app: &mut App, focused, tx: &mut Tx| {
+            app.window_focus(focused);
+            tx.wake_at_unix_key(terminal_view::WAKE, app.time());
+        })
         .w_full()
         .h_full()
         .fill(app.look(app.chrome_dark(dark)).window)
@@ -959,9 +999,18 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             app.main()
                 .and_then(|main| themes_view::adding(app, main, dark)),
         )
+        .children(
+            app.main()
+                .and_then(|main| theme_collections::removing(app, main, dark)),
+        )
         .children(notices_view::all(app, main, dark, width))
         .children(recent_view::overlay(app, main, dark))
         .children(ssh_view::question(app, look, cx.window_size()))
+        // Over every page: the microphone is never open without a way to see and stop it.
+        .children(
+            app.main()
+                .and_then(|main| dictation_view::away(app.look(dark), main)),
+        )
         // Last, so that it renames nothing when it comes and goes.
         .children(code_blocks_view::picture(look, main))
         .children(window_frame_view::quit_hint(app, dark))

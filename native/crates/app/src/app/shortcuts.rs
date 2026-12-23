@@ -218,9 +218,12 @@ const DONE: &[(&str, Reach, Run)] = &[
     ("composer.cycleHost", Reach::Thread, |_, _| false),
     ("composer.host", Reach::Thread, |_, _| false),
     ("composer.dictation", Reach::Thread, |main, tx| {
-        // The web app takes the keyboard to the comment being dictated into.
-        if main.speaking_field() == Some(Field::Mark) {
+        // On the page or in the annotation's panel over it, the keys are the annotation's, as
+        // in the web app, and the keyboard goes to the comment.
+        if tx.focus_within(PAGE) && main.mark_field_at().is_some() {
             tx.focus_in(main.pane_key(), browser_mark_view::FIELD, false);
+            main.press_field_dictation(Field::Mark);
+            return true;
         }
         main.dictation_by_key()
     }),
@@ -409,8 +412,9 @@ const DONE: &[(&str, Reach, Run)] = &[
         Reach::Thread,
         surfaces::toggle_fill,
     ),
-    ("sidebar.toggle", Reach::Everywhere, |main, _| {
+    ("sidebar.toggle", Reach::Everywhere, |main, tx| {
         main.sidebar_hidden = !main.sidebar_hidden;
+        main.move_panels(tx);
         true
     }),
     ("layout.fill", Reach::List, tabs_view::fill),
@@ -494,7 +498,8 @@ const DONE: &[(&str, Reach, Run)] = &[
         commands::steer_queued(main)
     }),
     ("thread.stop", Reach::Thread, |main, _| commands::stop(main)),
-    ("threadPanel.toggle", Reach::Thread, |main, _| {
+    ("threadPanel.toggle", Reach::Thread, |main, tx| {
+        main.move_panels(tx);
         commands::toggle_details(main)
     }),
     ("usage.cost", Reach::List, |main, tx| {
@@ -732,6 +737,11 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     let Some(command) = command else {
         return false;
     };
+    // "Leave Escape to dictation while it runs": the recording that is off the screen is dropped
+    // by the key, and no turn is stopped by it.
+    if command == "thread.stop" && event.key == Key::Escape && main.escape_drops_dictation() {
+        return false;
+    }
     // While a terminal or a web page has the keyboard its keys are the program's, but for those
     // the web app takes there; what the program leaves comes back here. Escape is first for
     // whatever is open.
