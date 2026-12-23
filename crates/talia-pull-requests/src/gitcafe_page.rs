@@ -581,6 +581,8 @@ impl Listing {
         if let Some(held) = self.held_preview(repository, number) {
             return Ok(held);
         }
+        let about = About::of(repository, number);
+        let mark = self.mark(&about);
         let pull = api.pull(&repository.host, &repository.name, number).await;
         let pull = pull.map_err(|error| unavailable(&error, "preview"))?;
         let mut preview = json!({
@@ -599,7 +601,7 @@ impl Listing {
             preview["mergedAt"] = merged_at.clone();
         }
         let key = ref_key("preview", repository, number);
-        self.hold_about(key, About::of(repository, number), preview.clone());
+        self.hold_read(key, about, mark, preview.clone());
         Ok(preview)
     }
 
@@ -615,9 +617,11 @@ impl Listing {
         if let Some(held) = self.held(&key, TTL_MS, TTL_MS) {
             return Ok(held);
         }
+        let about = About::of(repository, number);
+        let mark = self.mark(&about);
         let detail = self.gitcafe_read(api, repository, number).await;
         let detail = detail.map_err(|error| unavailable(&error, "detail"))?;
-        self.hold_about(key, About::of(repository, number), detail.clone());
+        self.hold_read(key, about, mark, detail.clone());
         Ok(detail)
     }
 
@@ -657,12 +661,9 @@ impl Listing {
         if !merge.is_object() || !status["checks"].is_object() {
             return Err(unreadable());
         }
-        // Who reads is not what a person waits for: a limit leaves it out.
-        let viewer = match self.gitcafe_viewer(api, host).await {
-            Ok((_, handle)) => Some(handle),
-            Err(error) if error.reason == HostReason::RateLimited => None,
-            Err(error) => return Err(error),
-        };
+        // Not knowing who reads does not fail the page, as upstream's does not.
+        let viewer = self.gitcafe_viewer(api, host).await.ok();
+        let viewer = viewer.map(|(_, handle)| handle);
         let checks = said::checks(&runs);
         let merging = merge["reasons"].as_array().is_some_and(|reasons| {
             reasons.iter().any(|reason| {
@@ -807,9 +808,11 @@ impl Listing {
         if let Some(held) = self.held(&key, TTL_MS, TTL_MS) {
             return Some(Ok(held));
         }
+        let about = About::of(&repository, number);
+        let mark = self.mark(&about);
         let read = self.gitcafe_summary(api, &repository, number).await;
         if let Ok(summary) = &read {
-            self.hold_about(key, About::of(&repository, number), summary.clone());
+            self.hold_read(key, about, mark, summary.clone());
         }
         Some(read)
     }

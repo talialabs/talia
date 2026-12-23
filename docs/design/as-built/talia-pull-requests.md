@@ -132,6 +132,19 @@ requests and pages that read and write; on Azure DevOps the reads, opening one a
   is opened as a thread by number or address (a fork's is refused, as upstream does), and the
   git menu opens one, a draft too, with the repository's template. Held, with the pages,
   against `record.sh azure`; `az` is a script and `ssh` another.
+- The pull request pages of a Cursor Origin project (`origin.rs`, `origin_json.rs`,
+  `origin_page.rs`): the list (carried on from page to page), a pull request with its checks and
+  whether it merges, its conversation, reviews and commits, its changes and one commit's, the
+  hover preview, the linked ones. A person can comment, answer a thread and resolve it
+  (`origin_write.rs`), each one request. On an Origin remote (`branch/origin.rs`) a branch's status
+  names its pull request, the git menu opens one, and one is opened as a thread by number or
+  address (`origin pr checkout`). Held against `record.sh origin`. Origin has no search,
+  labels, reviewers, reactions, check logs, files ticked as viewed or lines around a hunk, for
+  upstream too. The token of `origin auth token` is held five minutes (as upstream) and goes to
+  `https://api.cursor.com` in a header alone; no redirect and no address out of an answer is
+  followed. After a 401, by which nothing was done, the token is read afresh and the request sent
+  once more; no other failure of a change is sent again. After a 429 what nobody waits for pauses. Its pages are at `cursor.com/codebase`, its git host is
+  `origin.cursor.com`; links and remotes are known by the second.
 - A server `fj` is signed in to is asked over HTTP with `fj`'s stored token (`forgejo_fj.rs`,
   held for that server, never sent outside `/api/v1/`); every other server over `gt`. An HTTP(S)
   remote means the server of its exact host and port, and is sent plain only when it is plain; the
@@ -346,6 +359,11 @@ approves, ticks a file and merges. All of it against a server of our own, never 
   not offered to choose from (as upstream). After an action the answer carries no summary; the
   client reads again. A watch on one of its pull requests is not tested, nor is a thread in its
   own worktree. Never run against Azure DevOps or the Azure CLI itself.
+- Cursor Origin: merge, close, reopen, draft and ready, reviews and comments on lines, and
+  rewriting a text are not built yet; the pages do not offer them. Upstream reads some answers
+  ahead of being asked, talia does not. A change that got no clear answer says that it may have been
+  made, and one whose answer cannot be read counts as made (upstream: failed). A repository is not
+  looked up for "Add project". Never run against Origin or the program `origin`.
 - Publishing to GitLab pins every `glab` call to one host: the one the dialog named
   (`publishHost`, `Glab::publish_host`). New project, on the web and on mobile, names none; then
   it is that host only if it is also the host of the account discovery reports, which was shown
@@ -472,7 +490,7 @@ Not as upstream:
 - After a manual refresh of everything upstream forgets which project is on which repository and
   sends unscoped turn refreshes until the next listing; talia always knows and scopes them.
 
-When the lookup of a branch's pull request fails, storage clean-up shows why in upstream's words for GitHub and GitLab (`branch/words.rs`, `BranchPullRequest::failure`); for Forgejo, Bitbucket and Azure DevOps it says only that the pull request could not be read, since their words were not compared.
+When the lookup of a branch's pull request fails, storage clean-up shows why in upstream's words for GitHub and GitLab (`branch/words.rs`, `BranchPullRequest::failure`); for Forgejo, Bitbucket, Azure DevOps and Cursor Origin it says only that the pull request could not be read, since their words were not compared.
 
 ## Next on these forges, not begun
 

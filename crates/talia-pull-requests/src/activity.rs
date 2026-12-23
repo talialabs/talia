@@ -79,8 +79,10 @@ impl Listing {
             if let Some(held) = self.held(&key, TTL_MS, TTL_MS) {
                 return Ok(held);
             }
+            let about = About::of(&repository, number);
+            let mark = self.mark(&about);
             let activity = self.gitlab_activity(glab, &repository, input).await?;
-            self.hold_about(key, About::of(&repository, number), activity.clone());
+            self.hold_read(key, about, mark, activity.clone());
             return Ok(activity);
         }
         if let Some((gt, repository)) = self.on_forgejo(input).await {
@@ -88,8 +90,10 @@ impl Listing {
             if let Some(held) = self.held(&key, TTL_MS, TTL_MS) {
                 return Ok(held);
             }
+            let about = About::of(&repository, number);
+            let mark = self.mark(&about);
             let activity = self.forgejo_activity(gt, &repository, input).await?;
-            self.hold_about(key, About::of(&repository, number), activity.clone());
+            self.hold_read(key, about, mark, activity.clone());
             return Ok(activity);
         }
         if let Some((api, repository)) = self.on_bitbucket(input).await {
@@ -97,9 +101,11 @@ impl Listing {
             if let Some(held) = self.held(&key, TTL_MS, TTL_MS) {
                 return Ok(held);
             }
+            let about = About::of(&repository, number);
+            let mark = self.mark(&about);
             let read = self.bitbucket_activity(api, &repository, input);
             let activity = waited_for(read).await?;
-            self.hold_about(key, About::of(&repository, number), activity.clone());
+            self.hold_read(key, about, mark, activity.clone());
             return Ok(activity);
         }
         if let Some((pages, repository)) = self.on_azure(input).await {
@@ -107,8 +113,22 @@ impl Listing {
             if let Some(held) = self.held(&key, TTL_MS, TTL_MS) {
                 return Ok(held);
             }
+            let about = About::of(&repository, number);
+            let mark = self.mark(&about);
             let activity = self.azure_activity(pages, &repository, input).await?;
-            self.hold_about(key, About::of(&repository, number), activity.clone());
+            self.hold_read(key, about, mark, activity.clone());
+            return Ok(activity);
+        }
+        if let Some((pages, repository)) = self.on_origin(input).await {
+            let key = format!("activity {input}");
+            if let Some(held) = self.held(&key, TTL_MS, TTL_MS) {
+                return Ok(held);
+            }
+            let about = About::of(&repository, number);
+            let mark = self.mark(&about);
+            let read = self.origin_activity(pages, &repository, input);
+            let activity = waited_for(read).await?;
+            self.hold_read(key, about, mark, activity.clone());
             return Ok(activity);
         }
         if let Some((api, repository)) = self.on_gitcafe(input).await {
@@ -116,8 +136,10 @@ impl Listing {
             if let Some(held) = self.held(&key, TTL_MS, TTL_MS) {
                 return Ok(held);
             }
+            let about = About::of(&repository, number);
+            let mark = self.mark(&about);
             let activity = self.gitcafe_activity(api, &repository, input).await?;
-            self.hold_about(key, About::of(&repository, number), activity.clone());
+            self.hold_read(key, about, mark, activity.clone());
             return Ok(activity);
         }
         let repository = self.addressed(input).await?;
@@ -125,6 +147,8 @@ impl Listing {
         if let Some(held) = self.held(&key, TTL_MS, TTL_MS) {
             return Ok(held);
         }
+        let about = About::of(&repository, number);
+        let mark = self.mark(&about);
         let activity = self.read_activity(&repository, number).await;
         let activity = activity.map_err(|failure| {
             let mut wire = failure.wire();
@@ -133,13 +157,13 @@ impl Listing {
             }
             wire
         })?;
-        self.hold_about(key, About::of(&repository, number), activity.clone());
+        self.hold_read(key, about, mark, activity.clone());
         Ok(activity)
     }
 
     /// A pull request's `state` and `checks` read alone, for the watch of a
     /// host that sends no change events: GitLab, Forgejo, Bitbucket, Azure
-    /// DevOps.
+    /// DevOps and Cursor Origin.
     pub async fn watch_checks(&self, input: &Value) -> Result<Value, ReadFailure> {
         let number = input["number"].as_u64().unwrap_or_default();
         if let Some((glab, repository)) = self.on_gitlab(input).await {
@@ -151,6 +175,8 @@ impl Listing {
             self.bitbucket_checks(api, &repository, number).await
         } else if let Some((pages, repository)) = self.on_azure(input).await {
             self.azure_checks(pages, &repository, number).await
+        } else if let Some((pages, repository)) = self.on_origin(input).await {
+            self.origin_checks(pages, &repository, number).await
         } else {
             return Err(ReadFailure {
                 reason: Reason::Failed,
@@ -187,6 +213,10 @@ impl Listing {
         }
         if let Some((api, repository)) = self.on_gitcafe(input).await {
             let activity = self.gitcafe_activity(api, &repository, input).await;
+            return activity.map_err(|error| ReadFailure::of_wire(&error));
+        }
+        if let Some((pages, repository)) = self.on_origin(input).await {
+            let activity = self.origin_activity(pages, &repository, input).await;
             return activity.map_err(|error| ReadFailure::of_wire(&error));
         }
         let repository = self.addressed(input).await;
@@ -286,6 +316,7 @@ impl Listing {
     /// review thread, or its error.
     pub async fn thread_comments(&self, input: &Value) -> Result<Value, Value> {
         const OPERATION: &str = "getReviewThreadComments";
+        self.origin_lacks("threadComments", input).await?;
         let repository = self.addressed(input).await?;
         let told = |detail: &str| {
             json!({

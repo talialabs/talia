@@ -74,6 +74,7 @@ impl Listing {
         if let Some((api, repository)) = self.on_gitcafe(&input).await {
             return self.gitcafe_file_contents(api, &repository, &input).await;
         }
+        self.origin_lacks("diffFileContents", &input).await?;
         let repository = self.addressed(&input).await?;
         let read = self.both_sides(&repository, &input).await;
         read.map_err(|failed| match failed {
