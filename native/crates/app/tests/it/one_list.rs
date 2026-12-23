@@ -1,13 +1,14 @@
 //! The one list of the threads of every server.
 
 use std::net::TcpListener;
+use std::time::{Duration, Instant};
 
 use rune::{Env, Key, KeyEvent, Runtime};
 use talia_native::app::App;
 use talia_native::{SIZE, host_with};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::{Session, Store};
-use talia_native_testing::{Home, PROJECT, Server};
+use talia_native_testing::{Home, PATIENCE, PROJECT, Server};
 
 use crate::keyboard::{letter, step};
 use crate::machines::open;
@@ -128,6 +129,17 @@ fn the_threads_of_every_server_are_in_one_list_and_a_press_goes_to_its_server() 
     tokio.block_on(a.kill());
 }
 
+/// Presses it once it takes a press: a row on its way out still answers `find`, and the one that
+/// comes back may not be there yet.
+fn press_once_live(runtime: &mut Runtime<App>, key: &str) {
+    let start = Instant::now();
+    while let Err(error) = runtime.try_click(key) {
+        assert!(start.elapsed() < PATIENCE, "{error}");
+        runtime.frame(FRAME);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
 #[test]
 fn what_is_done_to_a_row_of_another_server_is_done_there() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
@@ -156,14 +168,14 @@ fn what_is_done_to_a_row_of_another_server_is_done_there() {
         runtime.find("one/card/row-settle").is_some() && runtime.find("undo-last").is_none()
     });
     assert_eq!(open(&runtime), Some("two"));
-    runtime.click("one/card/row-settle");
+    press_once_live(&mut runtime, "one/card/row-settle");
     until(&mut runtime, "it is settled", |runtime| {
         runtime.find("one/card").is_none()
     });
     stays(&runtime);
     runtime.click("Settled");
     settle(&mut runtime);
-    runtime.click("one/card/row-back");
+    press_once_live(&mut runtime, "one/card/row-back");
     until(&mut runtime, "it is back", |runtime| {
         runtime.find("one/card/row-settle").is_some()
     });
