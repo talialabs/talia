@@ -1,5 +1,10 @@
 //! What a person is told when a command fails (`UserFacingErrors.ts`).
 
+use std::error::Error;
+
+use rusqlite::ffi;
+use talia_kernel::{Cause, ReadError};
+
 use crate::policy::CapabilityUnsupported;
 
 /// Messages that only say that dispatching failed.
@@ -49,6 +54,56 @@ pub fn database_error_message(extended_code: Option<i32>) -> &'static str {
         .filter(|code| *code > 0)
         .and_then(|code| sqlite_recovery_message(code & 0xff))
         .unwrap_or(DATABASE_ERROR)
+}
+
+/// A cause is held in an `Arc`, which is an error of its own.
+fn unshared<'a>(mut error: &'a (dyn Error + 'static)) -> &'a (dyn Error + 'static) {
+    while let Some(shared) = error.downcast_ref::<Cause>() {
+        error = &**shared;
+    }
+    error
+}
+
+/// An error and its causes, outermost first. A shared cause counts once, and
+/// the cause of a failed read is followed, though that error names none.
+pub fn error_chain<'a>(
+    error: &'a (dyn Error + 'static),
+) -> impl Iterator<Item = &'a (dyn Error + 'static)> {
+    std::iter::successors(Some(unshared(error)), |error| {
+        let next = match error.downcast_ref() {
+            Some(ReadError::Failed { cause }) => Some(&**cause as &(dyn Error + 'static)),
+            _ => error.source(),
+        };
+        next.map(unshared)
+    })
+}
+
+/// What to do about a request that SQLite refused, when its refusal is among
+/// the causes of `error` (`userFacingDatabaseErrorMessage`).
+#[must_use]
+pub fn sqlite_error_message(error: &(dyn Error + 'static)) -> Option<&'static str> {
+    error_chain(error)
+        .find_map(|error| error.downcast_ref::<ffi::Error>())
+        .map(|refused| database_error_message(Some(refused.extended_code)))
+}
+
+/// `userFacingDispatchErrorMessage`: the advice about the database when SQLite
+/// refused, which upstream puts in place of the database error and all under
+/// it, so it is the most specific; else the most specific sentence of the error
+/// and its causes, a refused capability in a person's words. `None` when all of
+/// them are generic.
+#[must_use]
+pub fn user_facing_error(error: &(dyn Error + 'static)) -> Option<String> {
+    if let Some(advice) = sqlite_error_message(error) {
+        return Some(advice.to_owned());
+    }
+    let messages: Vec<String> = std::iter::successors(Some(error), |error| (*error).source())
+        .map(|error| {
+            let refused = unshared(error).downcast_ref::<CapabilityUnsupported>();
+            refused.map_or_else(|| error.to_string(), CapabilityUnsupported::user_message)
+        })
+        .collect();
+    dispatch_error_message(messages.iter().map(String::as_str)).map(str::to_owned)
 }
 
 /// `providerDisplayName`.
@@ -118,9 +173,9 @@ pub fn capability_rejection_message(instance_id: &str, capability: &str) -> Opti
 }
 
 /// The message to show for a failed dispatch, out of the messages of the error
-/// and its causes, outermost first (`userFacingDispatchErrorMessage`). The
-/// caller puts [`database_error_message`] alone in place of a database error
-/// and what caused it, and the refusal sentence in place of a refusal.
+/// and its causes, outermost first. [`user_facing_error`] takes the error
+/// itself and knows a database error; here the caller puts the refusal sentence
+/// in place of a refusal.
 #[must_use]
 pub fn dispatch_error_message<'a>(messages: impl IntoIterator<Item = &'a str>) -> Option<&'a str> {
     let mut seen: Vec<&str> = Vec::new();
