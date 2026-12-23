@@ -55,6 +55,7 @@ mod machines;
 mod many;
 mod mcp_sign_in;
 mod models;
+mod narrow;
 mod navigate;
 mod notices;
 mod offline;
