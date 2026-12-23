@@ -22,6 +22,7 @@ use crate::project_setup_view;
 use crate::providers_view;
 use crate::schedule_form_view;
 use crate::scheduled_view;
+use crate::secrets_page_view;
 use crate::shortcuts_view;
 use crate::sign_in_view;
 use crate::tools_view;
@@ -139,12 +140,12 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
         Page::SourceControl => trackers_view::page(look, main),
         Page::Worktrees => upkeep_view::worktrees(look, app, main, &mut layer),
         Page::Access => access_view::page(look, app, main, &mut layer),
-        Page::Secrets => tools_view::secrets(look, app, main, &mut layer),
+        Page::Secrets => secrets_page_view::page(look, main),
         Page::Maintenance => upkeep_view::maintenance(look, app, main, &mut layer),
         Page::Diagnostics => upkeep_view::diagnostics(look, app, main, &mut layer),
         Page::About => updates_view::page(look, app, main, &mut layer),
         Page::Archived => archive_view::page(look, app, main, &mut layer),
-        Page::Links => crate::handoff_view::page(look, main, app.now),
+        Page::Links => crate::linking_view::page(look, main, app.now),
     };
     let problem = main.settings_problem().map(|words| {
         text(words.to_owned())
@@ -215,8 +216,12 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
             .children(providers_view::dialogs(look, main, window))
             .children(sign_in_view::dialogs(look, main, window))
             .children(trackers_view::question(look, main, window))
+            .children(access_view::dialogs(look, main, window))
+            .children(tools_view::dialogs(look, main, window))
+            .children(secrets_page_view::dialogs(look, main, window))
             .children(scheduled_view::dialogs(look, main, window))
-            .children(schedule_form_view::dialog(look, main, window, app.now)),
+            .children(schedule_form_view::dialog(look, main, window, app.now))
+            .children(crate::linking_view::dialog(app, main, dark)),
     )
 }
 
@@ -292,10 +297,12 @@ fn nav(look: &Look, main: &Main, page: Page) -> El {
         .iter()
         .enumerate()
         .filter_map(|(at, (heading, pages))| {
-            // Without a microphone there is nothing to set.
+            // Without a microphone there is nothing to set, and secrets are listed only for a server
+            // that has secret providers turned on.
             let offered = |one: Page| match one {
                 Page::Links => main.links_offered(),
                 Page::Voice => main.has_microphone() || main.has_speaker(),
+                Page::Secrets => one == page || main.offers_secrets(),
                 _ => true,
             };
             let mut shown = pages

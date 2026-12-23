@@ -36,23 +36,63 @@ session, "who am I", ticket, socket, coming back with the cookie.
 - `tests/upstream/record.sh` runs upstream's real auth layers with a fixed key,
   clock and random source, and sends the requests of `cases.mjs`. A second run
   gives the same files.
-- `tests/it/replay.rs` sends all 18 cases to talia and compares status, body,
+- `tests/it/replay.rs` sends all 24 cases to talia and compares status, body,
   the headers that matter, every event and the rows at the end. The only thing
   replaced is the cookie name of a loopback server, which hashes the state
   directory (the hash itself is compared through `functions.json`), and trace
   ids.
 - `scopes.json` (281 methods, 91 payloads, the errors) and `functions.json` are
   compared in unit tests.
-- `ways_in.rs`, `sockets.rs` and the unit tests of `files.rs` and `token.rs`
-  cover what no recording shows: key permissions, tampered tokens, one code used
-  by many at once, secrets in logs and refusals, sockets that end.
+- The six `dpop-*` cases (`cases-dpop.mjs`) sign with upstream's own curve
+  library, from keys made from names, so a new recording gives the same files.
+- `ways_in.rs`, `sockets.rs`, `proofs.rs` and the unit tests of `files.rs`,
+  `token.rs` and `dpop.rs` cover what no recording shows: key permissions,
+  tampered tokens, one code or proof used by many at once, secrets in logs and
+  refusals, sockets that end, old proof markers.
+
+## Tokens bound to a key (DPoP)
+
+A client that sends a proof with its pairing code gets a token that is only good
+with a fresh proof by the same key (`dpop.rs`). From a plain pairing link the
+session renews: the token lasts an hour, the client trades it, expired or not,
+for the next one, and the session lasts thirty days from each renewal. Other
+bound sessions (the startup address, the desktop app) last an hour. The link
+printed for a tunnel carries an ordinary pairing code with every right instead
+of the startup code, so a phone paired by it renews. Sessions that are not bound
+are as before: thirty days, no renewal. A browser that opens the server's own
+`/pair` page gets such a cookie, as upstream.
+
+- A proof counts once: a marker file in `secrets/` under upstream's name, so a
+  restart forgets none. Markers older than a day are removed after a proof was
+  taken, at most hourly and without the request waiting (upstream has a task for
+  it). A marker does not repeat the proof's `jti`, as upstream's does: the
+  device chooses it, and only its hash, in the file's name, is read.
+- Whatever asks for a session before the route does (the tunnel's gate, and
+  talia's look at a request while strangers hold all their connections) must call
+  `checked_twice` on the request, or the second look is a replay. A connection is
+  vouched for only after the proof was taken.
+- The address a proof names is the request's `Host` with `https` only when
+  `x-forwarded-proto` says so, as upstream reads it. So a copy of a device's
+  token is not quite worth nothing: a server that same device has paired with,
+  which also holds the copy, can get the device's proofs and bring them here with
+  its own name as `Host`. Upstream is the same. A tunnel request could be held to
+  the tunnel's name later.
+- `accessTokenRenewal` and `sessionKeyPairing` are announced by this feature.
+  Upstream's web app then pairs with a key when a server is added by the code of
+  a pairing link.
+- Walked with that app, on talia and on upstream's server (`another server added
+  by its pairing link stays signed in`): add, restart the other server, renew,
+  revoke. The walk does not wait an hour: it tells the app its token has run out.
+  The server's side of the hour and of the thirty days is in the recordings, on a
+  set clock. No phone or desktop app was tried.
 
 ## Left out
 
 Each of these is refused, never half accepted:
 
-- DPoP: any `dpop` header, also an empty one, is refused as `invalid_proof`, and
-  so are tokens and tickets bound to a key. Never fall back to the bearer token.
+- A socket follows its own session's row. Upstream also keeps it open while a
+  later session of the same key and subject lasts (a device that pairs again);
+  here it closes with its own row and the client comes back with the later one.
 - `/api/auth/connect-devices/approve` always fails with
   `connect_device_approve_failed`: no device can wait without cloud accounts.
   Known devices are listed and can be revoked.

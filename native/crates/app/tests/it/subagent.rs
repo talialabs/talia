@@ -115,6 +115,15 @@ fn a_subagent_has_its_row_and_its_thread_opens_from_it() {
         labelled(runtime, &open).is_some()
     });
     assert!(labelled(&runtime, "Stopped").is_some());
+    // Under the pointer: its whole title, what it ran on, how it ended and after how long.
+    let elements = runtime.elements();
+    let hover = elements.iter().find_map(|one| {
+        let help = one.help.as_deref()?;
+        help.starts_with(&title).then_some(help)
+    });
+    let hover = hover.expect("the hover text of the row");
+    let ended = |word: &str| hover.lines().any(|line| line.starts_with(word));
+    assert!(ended("Interrupted · ") || ended("Cancelled · "), "{hover}");
     drop(runtime);
     tokio.block_on(server.kill());
 }

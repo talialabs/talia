@@ -9,6 +9,7 @@ use talia_native_client::attached::{self, Source};
 use talia_native_client::catalog::{Branch, Catalog};
 use talia_native_client::commits::pulls::{self, PullRef};
 use talia_native_client::connection::State as Connection;
+use talia_native_client::events::Failure;
 use talia_native_client::output::{Color as Ink, Detail, Fetch, Style, Styled};
 use talia_native_client::requests::{Approval, Asked, Decision, File, Reply, Waiting};
 use talia_native_client::send::Picture;
@@ -30,17 +31,21 @@ use crate::app::settings::Page;
 use crate::app::usage::{Breakdown, Metric};
 use crate::app::{App, Main, Pairing, Screen, Server};
 use crate::background_scenes;
+use crate::browser_draw_scenes;
 use crate::browser_extras_scenes;
 use crate::browser_scenes;
 use crate::code_blocks_scenes;
 use crate::devices_scenes;
+use crate::devices_tools_scenes;
 use crate::dictation_scenes;
 use crate::diff_scenes;
 use crate::environments;
+use crate::events_scenes;
 use crate::field::Menu;
 use crate::find_scenes;
 use crate::forks_scenes;
 use crate::handoff_scenes;
+use crate::html_scenes;
 use crate::issue_links_scenes;
 use crate::issues_scenes;
 use crate::links_scenes;
@@ -61,7 +66,9 @@ use crate::trackers_scenes;
 use crate::turns_scenes;
 use crate::usage_scenes;
 use crate::waits_scenes;
+use crate::ways_scenes;
 use crate::workflows_scenes;
+use crate::writing_scenes;
 
 /// 2026-12-21 12:00 UTC.
 pub const NOW: Millis = 1_797_854_400_000;
@@ -91,10 +98,13 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::details_card_scenes::ALL,
     crate::preferences_scenes::ALL,
     crate::providers_scenes::ALL,
+    crate::model_picker_scenes::ALL,
+    crate::many_scenes::ALL,
     crate::project_setup_scenes::ALL,
     crate::forges_scenes::ALL,
     crate::access_scenes::ALL,
     crate::tools_scenes::ALL,
+    crate::secrets_page_scenes::ALL,
     crate::upkeep_scenes::ALL,
     crate::pull_review_scenes::ALL,
 ];
@@ -301,6 +311,8 @@ const FIRST: &[(&str, Scene)] = &[
     ("issue-picker-dark", |app| {
         issue_links_scenes::picker(app, true)
     }),
+    ("html-page", |app| html_scenes::page(app, false)),
+    ("html-page-dark", |app| html_scenes::page(app, true)),
     ("pulls", |app| pulls_scenes::page(app, false)),
     ("pulls-dark", |app| pulls_scenes::page(app, true)),
     ("pulls-chosen", |app| pulls_scenes::chosen(app, false)),
@@ -317,6 +329,10 @@ const FIRST: &[(&str, Scene)] = &[
         handoff_scenes::moved(app, true, "failed")
     }),
     ("linked-machines", |app| handoff_scenes::linked(app, false)),
+    ("link-machine", |app| handoff_scenes::linking(app, false)),
+    ("forget-machine-dark", |app| {
+        handoff_scenes::forgetting(app, true)
+    }),
     ("linked-machines-dark", |app| {
         handoff_scenes::linked(app, true)
     }),
@@ -414,12 +430,22 @@ const FIRST: &[(&str, Scene)] = &[
     ("lineage-unlisted", |app| {
         forks_scenes::lineage_unlisted(app, false)
     }),
+    ("events", |app| events_scenes::happened(app, false)),
+    ("events-dark", |app| events_scenes::happened(app, true)),
+    ("events-senders", |app| events_scenes::senders(app, false)),
+    ("events-senders-dark", |app| {
+        events_scenes::senders(app, true)
+    }),
     ("cite", |app| quotes_scenes::cite(app, false)),
     ("cite-dark", |app| quotes_scenes::cite(app, true)),
     ("quoted", |app| quotes_scenes::quoted(app, false)),
     ("quoted-dark", |app| quotes_scenes::quoted(app, true)),
     ("cite-comment", |app| quotes_scenes::comment(app, false)),
     ("cite-comment-dark", |app| quotes_scenes::comment(app, true)),
+    ("code-language", |app| writing_scenes::language(app, false)),
+    ("code-language-dark", |app| {
+        writing_scenes::language(app, true)
+    }),
     ("panel", |app| panel(app, false)),
     ("panel-dark", |app| panel(app, true)),
     ("terminal", |app| terminal_scenes::terminal(app, false)),
@@ -434,6 +460,12 @@ const FIRST: &[(&str, Scene)] = &[
     ("browser", |app| browser_scenes::page(app, false)),
     ("browser-dark", |app| browser_scenes::page(app, true)),
     ("browser-empty", |app| browser_scenes::empty(app, false)),
+    ("browser-draw", |app| {
+        browser_draw_scenes::drawing(app, false)
+    }),
+    ("browser-draw-dark", |app| {
+        browser_draw_scenes::drawing(app, true)
+    }),
     ("browser-files", |app| {
         browser_extras_scenes::files(app, false)
     }),
@@ -470,6 +502,15 @@ const FIRST: &[(&str, Scene)] = &[
     ("devices-none", |app| devices_scenes::none(app, false)),
     ("device", |app| devices_scenes::screen(app, false)),
     ("device-dark", |app| devices_scenes::screen(app, true)),
+    ("device-tools", |app| {
+        devices_tools_scenes::tools(app, false)
+    }),
+    ("device-tools-dark", |app| {
+        devices_tools_scenes::tools(app, true)
+    }),
+    ("device-tools-phone", |app| {
+        devices_tools_scenes::phone(app, false)
+    }),
     ("device-slow", |app| devices_scenes::slow(app, false)),
     ("diff", |app| diff(app, false, diff_scenes::opened)),
     ("diff-dark", |app| diff(app, true, diff_scenes::opened)),
@@ -492,6 +533,8 @@ const FIRST: &[(&str, Scene)] = &[
     ("diff-commits-dark", |app| {
         diff(app, true, diff_scenes::commits)
     }),
+    ("diff-call", |app| diff(app, false, diff_scenes::call)),
+    ("diff-call-dark", |app| diff(app, true, diff_scenes::call)),
     ("diff-more", |app| diff(app, false, diff_scenes::more)),
     ("diff-more-dark", |app| diff(app, true, diff_scenes::more)),
     ("subagents", |app| subagent_scenes::rows(app, false)),
@@ -514,6 +557,14 @@ const FIRST: &[(&str, Scene)] = &[
             app,
             &["fold:first-words", "group:thought", "run-tests", "edit"],
         );
+    }),
+    ("ways-stash", |app| ways_scenes::stash(app, false)),
+    ("ways-stash-dark", |app| ways_scenes::stash(app, true)),
+    ("ways-held", |app| ways_scenes::held(app, false)),
+    ("ways-held-dark", |app| ways_scenes::held(app, true)),
+    ("ways-suggest", |app| ways_scenes::suggestion(app, false)),
+    ("ways-suggest-dark", |app| {
+        ways_scenes::suggestion(app, true)
     }),
     ("palette", |app| palette_scenes::open(app, false, "")),
     ("palette-dark", |app| palette_scenes::open(app, true, "")),
@@ -661,6 +712,8 @@ fn live(app: &mut App) {
         return;
     };
     app.stop_time(now);
+    // A picture starts no server.
+    app.here.config = None;
     app.resume();
     if let (Some(main), Some(thread)) = (app.main_mut(), set("TALIA_LOOKS_THREAD")) {
         main.open_thread(&thread);
@@ -829,6 +882,8 @@ fn shell(first: ThreadState) -> ShellView {
             title: title.into(),
             scripts: Vec::new(),
             repository_identity: None,
+            tracks_folders: false,
+            pinned: false,
             workspace_root: format!("/work/{}", title.to_lowercase().replace(' ', "-")),
         })
     };
@@ -927,6 +982,8 @@ pub(crate) fn user(id: &str, run: &str, text: &str) -> Arc<Item> {
         attachments: Vec::new(),
         context: serde_json::Value::Null,
         retried: false,
+        author: Default::default(),
+        fresh: false,
     };
     item(id, run, Status::Done, kind)
 }
@@ -951,6 +1008,7 @@ fn tool(kind: ToolKind, title: &str, subject: &str) -> Tool {
         exit_code: None,
         args: Vec::new(),
         omitted: false,
+        changes: Vec::new(),
     }
 }
 
@@ -1411,6 +1469,8 @@ fn sent_pictures(app: &mut App, dark: bool) {
             attachments,
             context: serde_json::Value::Null,
             retried: false,
+            author: Default::default(),
+            fresh: false,
         };
         item(id, run, Status::Done, kind)
     };
@@ -1519,7 +1579,17 @@ fn run_failed(app: &mut App, dark: bool) {
     let items = vec![
         user("ask", "r1", "Import last year's tide log."),
         answer("first-words", "r1", "I'll read the log first."),
-        item("error", "r1", Status::Failed, Kind::Error(error.into())),
+        item(
+            "error",
+            "r1",
+            Status::Failed,
+            Kind::Error(Failure {
+                label: "Provider error".into(),
+                detail: error.into(),
+                failed: true,
+                ..Failure::default()
+            }),
+        ),
     ];
     show(app, dark, thread_of(items, &[("r1", RunStatus::Failed)]));
     if let Some(main) = app.main_mut() {
@@ -1755,22 +1825,26 @@ fn two_accounts(app: &mut App) {
     let Some(main) = app.main_mut() else {
         return;
     };
-    let mut other = main.view.catalog.providers.first().cloned();
-    if let Some(other) = &mut other {
-        "codex".clone_into(&mut other.instance);
-        "Codex".clone_into(&mut other.name);
-        for (model, name) in other.models.iter_mut().zip(["GPT-6", "GPT-6 Mini"]) {
-            name.clone_into(&mut model.name);
-        }
+    let mut config = providers();
+    let mut other = config["providers"][0].clone();
+    other["instanceId"] = "codex".into();
+    other["driver"] = "codex".into();
+    other["displayName"] = "Codex".into();
+    for (at, name) in ["GPT-6", "GPT-6 Mini"].into_iter().enumerate() {
+        other["models"][at]["name"] = name.into();
     }
-    let providers = main.view.catalog.providers.iter().cloned().chain(other);
-    main.view.catalog = Arc::new(Catalog {
-        providers: providers.collect(),
-    });
+    if let Some(all) = config["providers"].as_array_mut() {
+        all.push(other);
+    }
+    main.view.catalog = Arc::new(Catalog::read(&config));
     main.open_menu(Menu::Model);
 }
 
 fn catalog() -> Catalog {
+    Catalog::read(&providers())
+}
+
+fn providers() -> serde_json::Value {
     let model = |slug: &str, name: &str| {
         serde_json::json!({"slug": slug, "name": name, "capabilities": {"optionDescriptors": [
             {"id": "effort", "label": "Effort", "type": "select", "options": [
@@ -1786,7 +1860,7 @@ fn catalog() -> Catalog {
         serde_json::json!({"name": name, "scope": scope, "shortDescription": description,
             "path": format!("/work/skills/{name}/SKILL.md"), "enabled": true})
     };
-    Catalog::read(&serde_json::json!({"providers": [
+    serde_json::json!({"providers": [
         {"instanceId": "claudeAgent", "driver": "claudeAgent", "displayName": "Claude",
          "enabled": true, "models": models,
          "slashCommands": [
@@ -1796,7 +1870,7 @@ fn catalog() -> Catalog {
          "skills": [
             skill("release-notes", "project", "Write what changed since the last version"),
             skill("tide-tables", "user", "Read the harbour's tide tables")]}
-    ]}))
+    ]})
 }
 
 fn branches() -> Vec<Branch> {

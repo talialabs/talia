@@ -59,7 +59,7 @@ const SUCCESS = {
   create: Contracts.IssueCreateResult,
 };
 /** What the agents' tools ask: several arguments, and an answer with no schema. */
-const PLAIN = new Set(["projectScope", "resolveUrl"]);
+const PLAIN = new Set(["projectScope", "resolveUrl", "linkMetadata"]);
 const Failure = Schema.Union([Contracts.IssueUnavailableError, Contracts.IssueOperationError]);
 
 const plain = (value) => JSON.parse(JSON.stringify(value, (key, each) => (key === "cause" ? undefined : each)));

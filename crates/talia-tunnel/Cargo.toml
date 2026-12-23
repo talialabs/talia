@@ -15,7 +15,10 @@ name = "it"
 path = "tests/it/main.rs"
 
 [dependencies]
+async-trait.workspace = true
 base64.workspace = true
+http-body-util.workspace = true
+hyper.workspace = true
 regex.workspace = true
 rustix = { workspace = true, features = ["process"] }
 serde.workspace = true
@@ -25,9 +28,11 @@ talia-app = { path = "../talia-app" }
 talia-install = { path = "../talia-install" }
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
+talia-net = { path = "../talia-net" }
 talia-opencode = { path = "../talia-opencode" }
 talia-prims = { path = "../talia-prims" }
 talia-store = { path = "../talia-store" }
+talia-tls = { path = "../talia-tls" }
 tempfile.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
@@ -35,4 +40,5 @@ tokio-util = { workspace = true, features = ["rt"] }
 tracing.workspace = true
 
 [dev-dependencies]
+talia-contracts-rpc = { path = "../talia-contracts-rpc" }
 tokio = { workspace = true, features = ["test-util"] }

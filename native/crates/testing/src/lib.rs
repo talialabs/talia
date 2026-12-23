@@ -79,6 +79,13 @@ impl Home {
         home
     }
 
+    /// Starts the server with these `T3CODE_FEATURE_FLAGS`.
+    #[must_use]
+    pub fn feature_flags(self, flags: &str) -> Self {
+        std::fs::write(self.path().join("feature-flags"), flags).expect("a file");
+        self
+    }
+
     /// Lets the streamed answer go on: the pieces are numbered from 1, and one past the last ends
     /// the turn.
     pub fn release(&self, number: usize) {
@@ -136,6 +143,18 @@ fn headless_shell() -> Option<(&'static str, PathBuf)> {
     Some((platform, binary))
 }
 
+/// The server's program, for what starts it itself.
+#[must_use]
+pub fn server_program() -> PathBuf {
+    program("talia")
+}
+
+/// What [`Home::feature_flags`] asked for.
+fn flags(home: &Home) -> Option<(&'static str, String)> {
+    let flags = std::fs::read_to_string(home.path().join("feature-flags")).ok()?;
+    Some(("T3CODE_FEATURE_FLAGS", flags))
+}
+
 /// `TALIA_SERVER_PROGRAMS` names another folder than the debug build of this checkout.
 fn program(name: &str) -> PathBuf {
     let folder = std::env::var_os("TALIA_SERVER_PROGRAMS").map_or_else(
@@ -184,6 +203,7 @@ impl Server {
             .env_clear()
             .env("PATH", path_with(&home.path().join("bin")))
             .envs(devices::environment(home))
+            .envs(flags(home))
             .env("HOME", home.path().join("home"))
             // Test machines forbid the browser's sandbox.
             .env("T3CODE_SERVER_BROWSER_SANDBOX", "0")
@@ -313,6 +333,14 @@ impl Server {
 /// # Panics
 /// When the server refuses it.
 pub async fn call(session: &Session, method: &str, payload: &Value) {
+    ask(session, method, payload).await;
+}
+
+/// [`call`], with what the server answered.
+///
+/// # Panics
+/// When the server refuses it.
+pub async fn ask(session: &Session, method: &str, payload: &Value) -> Value {
     let mut request = socket_url(&session.origin)
         .into_client_request()
         .expect("a request");
@@ -338,5 +366,8 @@ pub async fn call(session: &Session, method: &str, payload: &Value) {
     };
     let answer = tokio::time::timeout(PATIENCE, answer).await;
     let result = answer.unwrap_or_else(|_| panic!("{method}: no answer"));
-    result.unwrap_or_else(|refusal| panic!("{method}: {refusal:?}"));
+    let result = result.unwrap_or_else(|refusal| panic!("{method}: {refusal:?}"));
+    result.map_or(Value::Null, |raw| {
+        talia_json::parse(raw.get()).expect("JSON")
+    })
 }

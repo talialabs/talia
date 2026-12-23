@@ -25,11 +25,13 @@ mod elicitation;
 mod events;
 mod exec;
 mod feature;
+mod helper;
 pub mod home;
 #[cfg(test)]
 mod home_tests;
 mod host;
 pub mod limits;
+mod login;
 pub mod managed;
 #[cfg(test)]
 mod oracle_tests;

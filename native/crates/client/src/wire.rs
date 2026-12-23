@@ -40,7 +40,10 @@ pub enum ShellItem {
     #[serde(rename = "cursor")]
     Cursor { sequence: i64 },
     #[serde(rename = "project.updated")]
-    ProjectUpdated { sequence: i64, project: Project },
+    ProjectUpdated {
+        sequence: i64,
+        project: Box<Project>,
+    },
     #[serde(rename = "project.removed", rename_all = "camelCase")]
     ProjectRemoved { sequence: i64, project_id: String },
     #[serde(rename = "thread.updated")]
@@ -85,6 +88,24 @@ pub struct Project {
     /// The repository it is a checkout of; the server may say so only later.
     #[serde(default)]
     pub repository_identity: Option<crate::thread_pulls::identity::Identity>,
+    /// It is a project of several: folders in it are tracked, each asked for by
+    /// `workspace.listFolders`.
+    #[serde(default, rename = "trackedFolders", deserialize_with = "any")]
+    pub tracks_folders: bool,
+    /// The user pinned it (the server says when); it is offered first.
+    #[serde(default, rename = "pinnedAt", deserialize_with = "is_said")]
+    pub pinned: bool,
+}
+
+/// Whether a list that may be left out has anything in it.
+fn any<'de, D: serde::Deserializer<'de>>(list: D) -> Result<bool, D::Error> {
+    let list = Option::<Vec<serde::de::IgnoredAny>>::deserialize(list)?;
+    Ok(list.is_some_and(|list| !list.is_empty()))
+}
+
+/// Whether a member that is a value or null is a value.
+fn is_said<'de, D: serde::Deserializer<'de>>(from: D) -> Result<bool, D::Error> {
+    Ok(Option::<serde::de::IgnoredAny>::deserialize(from)?.is_some())
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -153,6 +174,9 @@ pub struct Thread {
     pub branch_pull_request: Option<crate::commits::pulls::Linked>,
     /// Where the user put it among the pinned ones.
     pub pin_order_key: Option<String>,
+    /// Where the user put it among the active ones, and when.
+    pub active_order_key: Option<String>,
+    pub active_order_at: Option<String>,
     // What a row of the list says (`glance.rs`).
     pub has_actionable_proposed_plan: bool,
     pub running_subagent_count: Option<u64>,
@@ -555,6 +579,8 @@ pub struct TurnItem {
     // Which item of the provider this is, to find the files an approval is about.
     pub provider_turn_id: Option<String>,
     pub provider_thread_id: Option<String>,
+    /// The thread the item is of.
+    pub thread_id: Option<String>,
     pub native_item_ref: Option<NativeRef>,
     pub changes: Option<Vec<FileOperation>>,
 
@@ -602,6 +628,20 @@ pub struct TurnItem {
 
     // Notices.
     pub message: Option<String>,
+    /// `info`, `warning` or `error`.
+    pub level: Option<String>,
+    pub mcp_sign_in: Value,
+    /// How often the provider has tried again, on an `error` item.
+    pub retry: Value,
+
+    // Who sent a message, when it was not the user.
+    pub created_by: Option<String>,
+    pub creation_source: Option<String>,
+    pub scheduled_task_id: Option<String>,
+    pub sender_thread_id: Option<String>,
+    pub linked_sender: Value,
+    /// The message started the agent anew.
+    pub fresh_context: Option<bool>,
     /// An object on an `error` item, words on a card that failed.
     pub failure: Value,
     pub steps: Option<Vec<Step>>,
@@ -617,6 +657,8 @@ pub struct ForkSource {
     /// What a `notification` tells of, which its `source` names: a command, a monitor and so on.
     #[serde(rename = "kind")]
     pub work: String,
+    /// The subagent's thread a `notification` is about.
+    pub child_thread_id: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -631,6 +673,13 @@ pub struct NativeRef {
 pub struct FileOperation {
     pub path: String,
     pub operation: Option<String>,
+    /// Where a moved file was.
+    #[serde(rename = "oldPath")]
+    pub old_path: Option<String>,
+    #[serde(rename = "fileType")]
+    pub file_type: Option<String>,
+    #[serde(rename = "mimeType")]
+    pub mime_type: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]

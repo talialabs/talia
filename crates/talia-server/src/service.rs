@@ -66,10 +66,15 @@ pub fn run(command: Command) -> ExitCode {
         config_home: folder("XDG_CONFIG_HOME"),
         runtime_dir: folder("XDG_RUNTIME_DIR"),
         uid,
+        root: PathBuf::from("/"),
         sudo: uid == 0 && std::env::var_os("SUDO_USER").is_some(),
         inside: std::fs::read_to_string("/proc/self/cgroup")
             .is_ok_and(|cgroup| talia_service::is_inside(&cgroup)),
         path: None,
+        shell: folder("SHELL"),
+        zdotdir: std::env::var_os("ZDOTDIR")
+            .filter(|folder| !folder.is_empty())
+            .map(PathBuf::from),
         variables: std::env::vars_os()
             .filter_map(|(name, _)| name.into_string().ok())
             .collect(),

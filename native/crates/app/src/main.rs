@@ -1,13 +1,19 @@
 //! The native desktop app of talia. `--list-scenes` and `--snap` draw it without a window and
 //! without a server: see `docs/design/native.md`.
 
-fn main() {
+fn main() -> std::process::ExitCode {
+    // A second start hands over to the running app before anything of a window is made.
+    let start = match talia_native::app::outside::claim() {
+        Ok(start) => start,
+        Err(code) => return code,
+    };
     #[cfg(target_os = "macos")]
     rune::prewarm_gpu();
     if std::env::var_os("TALIA_MEASURE").is_some() {
         std::thread::spawn(print_launch);
     }
-    talia_native::host().run();
+    start.run();
+    std::process::ExitCode::SUCCESS
 }
 
 /// How long the launch took, step by step, for `scripts/measure`.

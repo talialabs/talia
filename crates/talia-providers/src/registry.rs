@@ -6,12 +6,13 @@ mod periodic;
 pub use periodic::interval as health_interval;
 
 use std::collections::{BTreeSet, HashMap};
+use std::ops::Deref;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 
 use futures_util::StreamExt;
-use futures_util::future::join_all;
+use futures_util::future::{BoxFuture, join_all};
 use serde_json::Value;
 use talia_app::{LimitSources, LoginPath, Rescan, Want};
 use talia_claude::compatibility;
@@ -23,7 +24,7 @@ use talia_kernel::{
 use talia_maintenance::{Maintenance, Program, installed_version};
 use talia_prims::{Clock, collate};
 use talia_provider::Secret;
-use tokio::sync::watch;
+use tokio::sync::{mpsc, watch};
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 
@@ -71,7 +72,23 @@ struct Hydrated {
 
 struct Slot {
     instance: Instance,
-    answers: Answers,
+    answers: Arc<Answers>,
+    /// Whether a timer runs its periodic check.
+    timed: AtomicBool,
+    found: Arc<Found>,
+}
+
+impl Deref for Slot {
+    type Target = Found;
+
+    fn deref(&self) -> &Found {
+        &self.found
+    }
+}
+
+/// What has been found out about an instance. A change of its name, colour or
+/// usage access alone keeps it.
+struct Found {
     snapshot: Mutex<Value>,
     /// Locked before `snapshot` when both are.
     usage: Mutex<Published>,
@@ -81,8 +98,8 @@ struct Slot {
     /// Held while a check runs, so that requests made meanwhile share it.
     checking: tokio::sync::Mutex<()>,
     checks: AtomicU64,
-    /// Whether a timer runs its periodic check.
-    timed: AtomicBool,
+    /// The access to its usage has changed: it is checked without waiting.
+    due: AtomicBool,
     /// A failed periodic check was not shown; the next one comes soon.
     recheck: AtomicBool,
     folders: Mutex<Folders>,
@@ -107,7 +124,7 @@ enum Why {
 
 impl Slot {
     fn status(&self) -> Option<Arc<dyn ProviderStatus>> {
-        match &self.answers {
+        match &*self.answers {
             Answers::Status(status) => Some(Arc::clone(status)),
             Answers::Named(held) => lock(held).as_ref().map(|held| Arc::clone(&held.status)),
             Answers::Unreadable(_) | Answers::Nobody => None,
@@ -116,7 +133,7 @@ impl Slot {
 
     /// The secrets to read for this instance, none when it is off.
     fn secrets(&self) -> Vec<SecretReference> {
-        match self.answers {
+        match *self.answers {
             Answers::Named(_) => secrets::references(&self.instance),
             _ => Vec::new(),
         }
@@ -326,7 +343,7 @@ impl Providers {
         let Some(folder) = self.kept.get().cloned() else {
             return;
         };
-        if !matches!(slot.answers, Answers::Status(_)) {
+        if !matches!(*slot.answers, Answers::Status(_)) {
             return;
         }
         let instance = slot.instance.id.clone();
@@ -375,7 +392,7 @@ impl Providers {
     /// read, also while another of its secrets cannot be. The caller holds
     /// `slot.checking`.
     fn carry(&self, slot: &Slot, reference: &SecretReference, value: &Secret) {
-        let Answers::Named(held) = &slot.answers else {
+        let Answers::Named(held) = &*slot.answers else {
             return;
         };
         let mut held = lock(held);
@@ -402,7 +419,7 @@ impl Providers {
     /// no settings save says: once an instance that names secrets has read
     /// them, the sessions compare what they were started with.
     async fn retire_rotated(&self, slot: &Slot) {
-        if matches!(slot.answers, Answers::Named(_))
+        if matches!(*slot.answers, Answers::Named(_))
             && let Some(sessions) = self.sessions.get().and_then(Want::get)
         {
             sessions.release_reconfigured().await;
@@ -642,6 +659,52 @@ impl Providers {
         snapshot
     }
 
+    /// The same agent under another name, colour or usage access. Upstream goes
+    /// on with the running instance, so its entry stays as it is but for those
+    /// (`withLivePresentation`), and after another usage access it is read at
+    /// once.
+    fn relabelled(&self, before: &Slot, instance: Instance) -> Arc<Slot> {
+        let mut answers = Arc::clone(&before.answers);
+        if before.instance.entry.usage_access != instance.entry.usage_access {
+            // A driver takes the access from the entry it was built from; one
+            // with secrets is built anew by its next check.
+            if matches!(*answers, Answers::Status(_)) {
+                answers = Arc::new(self.answers(&instance));
+            }
+            before.due.store(true, Ordering::Release);
+        }
+        let named = self.unchecked(&instance, &answers);
+        {
+            let mut snapshot = lock(&before.snapshot);
+            let mut next = snapshot.clone();
+            if let Some(next) = next.as_object_mut() {
+                for key in ["displayName", "accentColor"] {
+                    match named.get(key) {
+                        Some(value) => next.insert(key.to_owned(), value.clone()),
+                        None => next.shift_remove(key),
+                    };
+                }
+            }
+            *snapshot = encoded(next);
+        }
+        Arc::new(Slot {
+            instance,
+            answers,
+            timed: AtomicBool::new(false),
+            found: Arc::clone(&before.found),
+        })
+    }
+
+    /// The instance as the settings have it now, which a check that began
+    /// before a change of its name has to say.
+    fn latest(&self, slot: &Slot) -> Instance {
+        let slots = lock(&self.slots);
+        let now = slots
+            .iter()
+            .find(|now| Arc::ptr_eq(&now.found, &slot.found));
+        now.map_or_else(|| slot.instance.clone(), |now| now.instance.clone())
+    }
+
     /// Brings the slots in line with the settings and returns them.
     fn slots(&self) -> Vec<Arc<Slot>> {
         let instances = config::instances(&(self.settings)());
@@ -654,6 +717,10 @@ impl Providers {
                 if let Some(kept) = slots.iter().find(|slot| slot.instance == instance) {
                     return Arc::clone(kept);
                 }
+                let before = slots.iter().find(|slot| slot.instance.id == instance.id);
+                if let Some(before) = before.filter(|slot| slot.instance.runs_as(&instance)) {
+                    return self.relabelled(before, instance);
+                }
                 let answers = if secrets::references(&instance).is_empty() {
                     self.answers(&instance)
                 } else if instance.enabled() {
@@ -661,7 +728,6 @@ impl Providers {
                 } else {
                     self.answers(&secrets::without(&instance))
                 };
-                let before = slots.iter().find(|slot| slot.instance.id == instance.id);
                 let snapshot = match before {
                     Some(before) => self.succeeding(before, &instance, &answers),
                     None if starting => self.at_start(&instance, &answers),
@@ -672,19 +738,22 @@ impl Providers {
                     .filter(|_| matches!(answers, Answers::Status(_) | Answers::Named(_)))
                     .and_then(|before| lock(&before.rescanned).clone());
                 Arc::new(Slot {
-                    snapshot: Mutex::new(snapshot),
                     instance,
-                    answers,
-                    checking: tokio::sync::Mutex::new(()),
-                    checks: AtomicU64::new(0),
+                    answers: Arc::new(answers),
                     timed: AtomicBool::new(false),
-                    recheck: AtomicBool::new(false),
-                    usage: Mutex::default(),
-                    reading: tokio::sync::Mutex::new(()),
-                    readings: AtomicU64::new(0),
-                    folders: Mutex::default(),
-                    scans: Mutex::default(),
-                    rescanned: Mutex::new(rescanned),
+                    found: Arc::new(Found {
+                        snapshot: Mutex::new(snapshot),
+                        checking: tokio::sync::Mutex::new(()),
+                        checks: AtomicU64::new(0),
+                        due: AtomicBool::new(false),
+                        recheck: AtomicBool::new(false),
+                        usage: Mutex::default(),
+                        reading: tokio::sync::Mutex::new(()),
+                        readings: AtomicU64::new(0),
+                        folders: Mutex::default(),
+                        scans: Mutex::default(),
+                        rescanned: Mutex::new(rescanned),
+                    }),
                 })
             })
             .collect();
@@ -746,7 +815,7 @@ impl Providers {
         let of = |slot: &Arc<Slot>| {
             // Held over both, so that the readings are of the limits shown.
             let usage = lock(&slot.usage);
-            let awaits = matches!(slot.answers, Answers::Status(_) | Answers::Named(_))
+            let awaits = matches!(*slot.answers, Answers::Status(_) | Answers::Named(_))
                 && slot.checks.load(Ordering::Acquire) == 0;
             Usage {
                 snapshot: slot.shown(),
@@ -790,16 +859,19 @@ impl Providers {
             Ok(instance) => {
                 // All are read, by whoever asks: nothing is left to carry.
                 self.carried().forget(&slot.instance.id);
-                if let Some(held) = lock(held).as_ref()
-                    && held.entry == instance.entry
-                {
-                    return Some(Arc::clone(&held.status));
+                // Under another name it is not told of anew.
+                let mut relabelled = false;
+                if let Some(held) = lock(held).as_ref() {
+                    if held.entry == instance.entry {
+                        return Some(Arc::clone(&held.status));
+                    }
+                    relabelled = config::same_runtime(&held.entry, &instance.entry);
                 }
                 if let Answers::Status(status) = self.answers(&instance) {
                     // A new instance is told of before its first check.
                     let answers = Answers::Status(Arc::clone(&status));
                     let pending = self.unchecked(&slot.instance, &answers);
-                    {
+                    if !relabelled {
                         let mut shown = lock(&slot.snapshot);
                         *shown = encoded(merge::snapshots(&shown, pending));
                     }
@@ -868,13 +940,15 @@ impl Providers {
     /// failure over a ready entry is not shown: it may well pass, and the
     /// timer looks again soon.
     async fn check_now(&self, slot: &Arc<Slot>, defer: bool) {
-        let instance = &slot.instance;
-        let status = match &slot.answers {
+        let status = match &*slot.answers {
             Answers::Named(held) => self.hydrated(slot, held).await,
             _ => slot.status(),
         };
         self.retire_rotated(slot).await;
         if let Some(status) = status {
+            if let Some(changes) = status.outside_changes() {
+                self.follow(slot.instance.id.to_string(), changes);
+            }
             let now = self.now();
             let reports = lock(&slot.usage).reports();
             let over_ready = defer && {
@@ -895,7 +969,7 @@ impl Providers {
                 return;
             }
             let probed = limits_of(&checked);
-            let checked = encoded(self.complete(instance, checked, now));
+            let checked = encoded(self.complete(&self.latest(slot), checked, now));
             let next = merge::snapshots(&lock(&slot.snapshot), checked);
             let mut usage = lock(&slot.usage);
             let mut snapshot = lock(&slot.snapshot);
@@ -931,8 +1005,8 @@ impl Providers {
             // What happened while the agent was asked counts over its answer.
             restated(&*status, &mut next);
             *snapshot = next;
-        } else if !matches!(slot.answers, Answers::Named(_)) {
-            *lock(&slot.snapshot) = self.unchecked(instance, &slot.answers);
+        } else if !matches!(*slot.answers, Answers::Named(_)) {
+            *lock(&slot.snapshot) = self.unchecked(&self.latest(slot), &slot.answers);
         }
         self.keep(slot).await;
         slot.checks.fetch_add(1, Ordering::Release);
@@ -1099,6 +1173,22 @@ impl Providers {
         }
     }
 
+    /// Checks `instance` at each of its `changes`, until whoever tells of them
+    /// is gone.
+    fn follow(&self, instance: String, mut changes: mpsc::Receiver<()>) {
+        let me = self.me.clone();
+        // Boxed, as a check is what leads here.
+        let follow: BoxFuture<'static, ()> = Box::pin(async move {
+            while changes.recv().await.is_some() {
+                let Some(providers) = me.upgrade() else {
+                    break;
+                };
+                providers.account_changed(&instance).await;
+            }
+        });
+        tokio::spawn(follow);
+    }
+
     /// Finds out what `instance` offers in a folder, unless that is known
     /// (`refreshWorkspaceSnapshot`), and returns the list. `fresh` asks again,
     /// the machine too, and has the other instances forget the folder.
@@ -1169,8 +1259,10 @@ impl Providers {
                 Err(_) => {
                     let scans = scan.lock().await;
                     // The one that ran meanwhile serves this request too, if
-                    // it came to an end.
-                    if why == Why::Asked && *scans > 0 {
+                    // it came to an end, unless it read another folder in this
+                    // one's place.
+                    let other = lock(&slot.folders).read_instead(cwd, fallback);
+                    if why == Why::Asked && *scans > 0 && !other {
                         return;
                     }
                     scans
@@ -1330,7 +1422,10 @@ impl Providers {
         // is new is what has not been checked.
         let fresh: Vec<_> = slots
             .iter()
-            .filter(|slot| slot.checks.load(Ordering::Acquire) == 0)
+            .filter(|slot| {
+                let due = slot.due.swap(false, Ordering::AcqRel);
+                due || slot.checks.load(Ordering::Acquire) == 0
+            })
             .collect();
         self.check_each(fresh, false).await;
         self.vaults_changed().await;

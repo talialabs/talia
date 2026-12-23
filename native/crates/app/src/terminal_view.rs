@@ -1,4 +1,4 @@
-//! A terminal in the panel: its grid of letters, what the keyboard and the pointer do on it, and
+//! A terminal: its grid of letters, what the keyboard and the pointer do on it, and
 //! the question before one is closed.
 
 use std::rc::Rc;
@@ -23,7 +23,7 @@ const FONT: TextStyle = TextStyle::new(13.0, 400.0)
     .lh(LINE)
     .features("'liga' 0, 'calt' 0");
 const LINE: f32 = 17.0;
-/// Between the panel's edge and the letters.
+/// Between the pane's edge and the letters.
 const PAD_X: f32 = 12.0;
 const PAD_Y: f32 = 8.0;
 /// Letters of the line that is measured to know how wide one is.
@@ -242,7 +242,9 @@ fn menu(look: &Look, main: &Main, layers: &mut Vec<El>) {
             offers.selected,
             |main, tx, terminal| {
                 if main.terminal_add_to_chat(terminal) {
-                    composer::focus(tx);
+                    // Of the thread's conversation, not of the pane with the terminal.
+                    main.focus_pane(main.panel_pane());
+                    composer::focus(main, tx);
                 }
             },
         ));
@@ -474,7 +476,8 @@ pub fn body(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
                 let at = cell(screen, wide, drag.x, drag.y);
                 match drag.phase {
                     Phase::Down => {
-                        tx.focus(key(&pointer), false);
+                        // Another thread's can have the same id.
+                        tx.focus_in(main.pane_key(), key(&pointer), false);
                         main.terminal_press(&pointer, at, drag.clicks, drag.press_mods.shift);
                     }
                     Phase::Move => {
@@ -572,13 +575,13 @@ pub fn body(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
 
 /// Shows a terminal and gives it the keyboard, or hides it. False where there is no panel to see.
 pub(crate) fn toggle(app: &mut App, tx: &mut Tx) -> bool {
-    // The settings page is in front of the panel.
+    // The settings page is in front of the panes.
     let shown = app.main_mut().filter(|main| main.settings_page().is_none());
     let Some(main) = shown else {
         return false;
     };
-    if let Some(terminal) = main.toggle_terminal() {
-        tx.focus(key(&terminal), false);
+    if main.toggle_terminal() {
+        composer::focus(main, tx);
     }
     true
 }

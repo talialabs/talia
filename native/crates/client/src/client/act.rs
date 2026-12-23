@@ -170,6 +170,10 @@ impl Worker {
                 self.read_aloud(ask);
                 Ok(())
             }
+            Action::Access { number, ask } => {
+                self.access(number, ask);
+                Ok(())
+            }
             action @ (Action::Watch { .. }
             | Action::Tell { .. }
             | Action::Unwatch { .. }

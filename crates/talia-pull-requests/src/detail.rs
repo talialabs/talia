@@ -453,6 +453,9 @@ impl Listing {
         if let Some((_, repository)) = self.on_forgejo(input).await {
             return Ok(repository);
         }
+        if let Some((_, repository)) = self.on_bitbucket(input).await {
+            return Ok(repository);
+        }
         self.addressed(input).await
     }
 
@@ -474,6 +477,11 @@ impl Listing {
         }
         if let Some((gt, repository)) = self.on_forgejo(input).await {
             let detail = self.forgejo_detail(gt, &repository, input).await?;
+            self.see(key, about, mark, &detail, || ());
+            return Ok(detail);
+        }
+        if let Some((api, repository)) = self.on_bitbucket(input).await {
+            let detail = self.bitbucket_detail(api, &repository, input).await?;
             self.see(key, about, mark, &detail, || ());
             return Ok(detail);
         }
@@ -547,6 +555,13 @@ impl Listing {
         if let Some((gt, repository)) = self.on_forgejo(input).await {
             self.release(&key);
             let detail = self.forgejo_detail(gt, &repository, input).await;
+            let detail = detail.map_err(|error| ReadFailure::of_wire(&error))?;
+            self.see(&key, about, mark, &detail, || ());
+            return Ok(detail);
+        }
+        if let Some((api, repository)) = self.on_bitbucket(input).await {
+            self.release(&key);
+            let detail = self.bitbucket_detail(api, &repository, input).await;
             let detail = detail.map_err(|error| ReadFailure::of_wire(&error))?;
             self.see(&key, about, mark, &detail, || ());
             return Ok(detail);
@@ -672,8 +687,9 @@ impl Listing {
                 max_bytes: None,
                 timeout: None,
             };
-            let context =
-                Context::new(&repository.host, "getPullRequestDetail").interactive(interactive);
+            let context = Context::new(&repository.host, "getPullRequestDetail")
+                .repository(&repository.name)
+                .interactive(interactive);
             self.github.graphql(&context, request).await
         };
         let scope = self
@@ -886,8 +902,9 @@ impl Listing {
             max_bytes: None,
             timeout: None,
         };
-        let context =
-            Context::new(&repository.host, "getPullRequestDetail").interactive(interactive);
+        let context = Context::new(&repository.host, "getPullRequestDetail")
+            .repository(&repository.name)
+            .interactive(interactive);
         Ok(self.github.graphql(&context, request).await?.strict()?)
     }
 
