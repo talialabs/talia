@@ -6,14 +6,13 @@
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use rune::TextEdit;
 use rune::{Mods, Tx, Waker};
 use serde_json::Value;
 use talia_native_client::client::Client;
 use talia_native_client::dictation::vocabulary::{Word, vocabulary};
 use talia_native_client::dictation::{
     Ask, Capabilities, Capture, Chosen, ChosenMicrophone, Draft, Heard, ModelChange, Models, Offer,
-    Options, VoiceDevice, Way, change,
+    Options, Shortcut, VoiceDevice, Way, change,
     order::{preferred_id, remember},
     project_words,
 };
@@ -36,6 +35,7 @@ mod words;
 use comment::{Note, Then};
 pub use key_form::KeyForm;
 pub use mic_test::{MicTest, Played, SECONDS as TEST_SECONDS, Taking, TestPhase};
+pub use words::{Book, SHARED as SHARED_WORDS};
 
 /// Opens the microphone of this id, or the system's. The app is given one; tests give their own,
 /// and nothing else records.
@@ -77,9 +77,11 @@ pub struct State {
     found: Vec<ChosenMicrophone>,
     device: VoiceDevice,
     picking: Option<Pick>,
-    /// What stands in the dictionary's field, and the word another spelling is being typed for.
-    word: TextEdit,
-    alias: Option<(String, TextEdit)>,
+    /// What is typed for the dictionaries, by [`Book`].
+    typed: [words::Typed; 2],
+    /// The server's shared words as they were last sent, until it has answered, and the sends.
+    shared_held: Option<(u64, Vec<Word>)>,
+    shared_sends: u64,
     /// What plays the test of a microphone back.
     speaker: Option<Rc<dyn Speaker>>,
     test: Option<MicTest>,
@@ -573,6 +575,11 @@ impl Main {
 
     /// The keys that just began a recording are down (`beginHold`).
     pub(super) fn hold_dictation_keys(&mut self, key: Option<String>, mods: Mods, since: Millis) {
+        // "Toggle": letting go says nothing.
+        if self.dictation.device.shortcut == Shortcut::Toggle {
+            self.dictation.keys = None;
+            return;
+        }
         let number = self.dictation.run.as_ref().map(|run| run.number);
         self.dictation.keys = number.zip(key).map(|(number, key)| Keys {
             number,
@@ -583,13 +590,14 @@ impl Main {
     }
 
     /// One of the keys came up, or the window lost the keyboard: what was held long enough is
-    /// written down. A short press leaves the recording running (`voiceShortcutMode` "auto").
+    /// written down. A short press leaves the recording running unless the mode is "hold".
     fn let_dictation_go(&mut self, now: Millis) {
         let Some(keys) = self.dictation.keys.take() else {
             return;
         };
         let run = self.dictation.run.as_ref();
-        if run.is_some_and(|run| run.number == keys.number) && now - keys.since >= HELD {
+        let held = self.dictation.device.shortcut == Shortcut::Hold || now - keys.since >= HELD;
+        if run.is_some_and(|run| run.number == keys.number) && held {
             self.finish_dictation();
         }
     }

@@ -1232,7 +1232,11 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   its usage and the page adds them up (`usage::merge`, `pools::read`, recorded
   from the web's code). A machine that did not answer is named above the sums and
   never counted as zero; while a newly chosen period is read, the old sums stay,
-  marked stale. The web's pinning of machines in that menu is not built.
+  marked stale. A machine
+  is pinned from its row (kept among this computer's preferences as
+  `pinnedEnvironmentIds`; removing the machine drops it). Pinned ones come first
+  once the list is opened again. Missing: the web app's pin shortcut on the
+  highlighted row, and its pins' effect on its other pickers of machines.
 - The price fields offer the model names seen in the sessions of the chosen
   machines, behind a button beside the field (the web uses `datalist`s).
 - Not built yet (web files under `apps/web/src/components/usage/` unless said):
@@ -1437,8 +1441,19 @@ samples, where the transcript goes, the microphone), `app/src/app/dictation.rs`,
 Page Voice also holds "Your dictionary" (this device; other spellings; at most 100 words) and the
 switches translate (only where the server's model translates), silence filtering (off for OpenAI)
 and filler words; all go with each recording. Spellings are not brought to one Unicode form, as the
-web app does. Missing: cleanup, the project's dictionary editor, raw audio, the shortcut's mode,
-the model test and the engine rows.
+web app does. The dictation shortcut's mode (Auto, Hold, Toggle) is chosen there too.
+Missing: cleanup, raw audio, the model test and the engine rows.
+
+Under it stands the "Shared dictionary" (the server's `speechProjectCustomWords`), and with a
+project picked in the page's head the "Project dictionary": it shows the server's list until the
+project has its own, the first change gives it one, and the arrow beside it gives it up. The list
+is sent whole, so of two people who change it at once the later one wins, as in the web app. "Your
+dictionary" cannot be changed under a project, and the shared one not while the server is out of
+reach. The shared card is drawn only once the server's list is read: with settings not there yet,
+from a server without the setting, or with an entry of an unknown shape, nothing may be sent, since
+it would replace everybody's words. Missing: the web app's other locks on this page (managed policy,
+a connection without the right to change settings, device switches under a project). The server
+refuses such a change and the refusal is shown.
 
 ## Reading aloud
 
@@ -1634,6 +1649,12 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `changes`, `termina
   waits for a second press ends when the keyboard leaves (`lose_keyboard`).
 - What `tx` focuses or scrolls in a surface is named with its pane (`pane_view::focus`,
   `scroll_center_in`): two panes may have a find field each.
+- Every pane has the same keys (`message`, `screen:term-1`), and `tx.focus(key)` takes the
+  first in the window: the leftmost pane, whose agent or shell then gets the next words. Use
+  `pane_view::focus` (waits until it is there) or `focus_now`; a menu gives the keyboard back
+  with `.focus_return(pane_view::way_back(main, key))`, the key of a box round the field or the
+  grid with the pane in it. `tests/it/focus.rs` refuses the forms without a pane; layers and
+  pages of the window are in its list, each with the reason.
 - An edit of a queued message is kept with the drafts (`Unsent::editing`) through a
   quit and a new pairing, and comes back once the thread's queue is here: into the
   message while it waits, else into the field. It is still lost when its pane
@@ -2463,7 +2484,8 @@ Missing or not tried:
   and the search, `app/src/threads_page.rs` the new-thread rows.
 - A setting of the server is changed there and holds in the web app. A client setting, which the
   web app keeps in the browser, is in `preferences.json` on this device and holds only here.
-- Threads and Browser have the picker of a project (`app::preferences::SCOPED_PAGES`). There is
+- Threads, Browser, Source control and Voice have the picker of a project
+  (`app::preferences::SCOPED_PAGES`). There is
   none of a machine: a window talks to one server. Projects are listed one by one, not grouped by
   repository. A value that a project's `t3.json` gives is not shown as such.
 - A change the server refuses is said under the page's head, and a typed field shows again what
@@ -2624,9 +2646,14 @@ What was chosen is kept on the device under the web app's client setting keys
 - **Contrast** moves words and lines in `Look::styled`, by the web app's own
   mixes.
 
-Missing: the previews under the fonts, font smoothing (Mac), "Restore device
-defaults". The other rows of the web app's page (style, motion, app icon and so
-on) are not of row 55.
+"Restore device defaults" (General, and beside "Appearance mode") puts back
+what was changed, after a question that names it (`client/src/restore.rs`: the
+list, in the web app's order; `app/restore.rs`: applying it). It takes the
+device's settings and, where a server is shown, the server's settings the web
+button writes.
+
+Missing: the previews under the fonts, font smoothing (Mac). The other rows of
+the web app's page (style, motion, app icon and so on) are not of row 55.
 
 ### Themes
 
@@ -2658,7 +2685,7 @@ the web app does it).
 Missing against the web app: `lab()`, `lch()` and `color()` in a file; a theme's
 style sheet and code colours; the themes a server publishes (`t3 theme set`);
 editing a theme's name into another installed one does not merge them; black
-chrome; the search of Open VSX and VS Code theme import.
+chrome; the search of Open VSX and VS Code theme files.
 
 ## Compacting idle threads
 

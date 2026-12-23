@@ -1,6 +1,6 @@
 //! The header's choice of machines (`UsageEnvironmentFilter`).
 
-use rune::{El, col, icon, row, text};
+use rune::{El, col, el, icon, row, text};
 use rune_kit::{Menu, MenuItem};
 
 use crate::app::usage::Metric;
@@ -58,12 +58,19 @@ pub fn filter(look: &Look, main: &Main, together: &Together, layer: &mut Vec<El>
                 .on_select(move |app: &mut App| app.choose_all_usage_machines(!all)),
         )
         .separator();
-    for (id, label, on, state) in &together.machines {
+    let mut before = false;
+    for (id, label, on, state, pinned) in &together.machines {
+        // A line between the pinned ones and the rest (`isPinnedSectionBoundary`).
+        if before && !pinned {
+            menu = menu.separator_keyed(format!("usage-pins-before-{id}"));
+        }
+        before = *pinned;
         let id = id.clone();
         let mut item = MenuItem::new(label.as_str())
             .key(format!("usage-machine-{id}"))
             .checked(*on)
-            .close_on_select(false);
+            .close_on_select(false)
+            .lead(pin(look, &id, label, *pinned));
         if status {
             item = item.shortcut(state.words());
         }
@@ -77,4 +84,24 @@ pub fn filter(look: &Look, main: &Main, together: &Together, layer: &mut Vec<El>
         .on_close(|app: &mut App| app.open_usage_machines(false))
         .build(&look.kit, layer);
     col().child(trigger)
+}
+
+/// The pin of a machine's row (`ProjectPinButton`), which leaves the row's own choice alone.
+fn pin(look: &Look, id: &str, name: &str, pinned: bool) -> El {
+    let words = if pinned {
+        format!("Unpin {name}")
+    } else {
+        format!("Pin {name}")
+    };
+    let id = id.to_owned();
+    el().key(format!("usage-pin-{id}"))
+        .size(20.0, 20.0)
+        .radius(5.0)
+        .center()
+        .role("button")
+        .label(words.clone())
+        .help(words)
+        .hover_fill(look.hover)
+        .child(icon(&icons::PIN, 13.0).color(if pinned { look.text } else { look.faint }))
+        .on_press(move |app: &mut App| app.pin_usage_machine(&id, !pinned))
 }

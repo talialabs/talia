@@ -109,6 +109,7 @@ pub mod quotes;
 pub mod read_aloud;
 pub mod recent;
 pub mod releases;
+pub mod restore;
 pub mod resume;
 pub mod review;
 pub mod rewind;
