@@ -1062,8 +1062,25 @@ the existing link". The address and the code are typed by hand.
 
 ## Pages, and usage
 
-`app/src/app/pages.rs` and `pages_view.rs`: a page is opened from the foot of
-the sidebar. `client/src/usage.rs` sums one environment's answer and words the
+`app/src/app/pages.rs` and `pages_view.rs`. Usage and the settings lie over the window.
+Issues, pull requests and workflows are tabs (`Content::Page`), one of each for a server's
+whole layout: the foot of the sidebar, the palette and a new tab go to the one that is there.
+
+- `Main::tab_page()` is the page of the pane that is worked for, `shows_page(..)` whether any
+  pane shows it. What runs by itself (lists that are followed, answers that come late) asks
+  the second; keys and what is said of "the open thread" ask the first.
+- A pane that shows a page has no thread (`sync_panes` leaves it). `sync_pages` runs after
+  every change of the tabs: a page that comes on the screen reads its lists, one that left stops.
+- What is chosen is in the tab's `href` in the web app's words (`client/src/tabs/href.rs`;
+  `note_page` writes it, `take_chosen` reads it), so it is there after a restart, when the
+  closed tab is opened again, and on the way back. A tab opened anew chooses nothing, but
+  workflows go on as they were left: a file may be half written.
+- Back and forward go through pages (`app/going.rs`, `Place`), and open one that was closed.
+- Each server has its own tabs. Picking another server on the workflows page closes that tab
+  here and opens it there; a server that is removed takes its tabs along.
+- A tab of a kind that cannot be read is left out, not the whole layout as in the web app.
+
+`client/src/usage.rs` sums one environment's answer and words the
 numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
 `app/src/usage_view.rs` and `usage_chart.rs` draw the sheet and its chart.
 
@@ -1350,7 +1367,7 @@ is the state, `tabs_view.rs` the strip, the new tab and the menu.
   there is more than one pane), answered in `View::beside` by id; `DetailsOf` and
   `LoadOlderOf` name the thread.
 - Not built: "Copy
-  link" and the like in the menu, pages as tabs and their rows in the launcher, subagents as
+  link" and the like in the menu, subagents as
   a surface, "No project" in the launcher, the parent's back link.
 
 Side by side. `lib.rs` `panes()` draws `Main::pane_columns()` (columns with their
@@ -1451,7 +1468,7 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `changes`, `termina
 - `Main::view` stays the server's. A pane reads its thread with `thread()`,
   `own_changes()` and `own_detail()`, never `view.thread`.
 - Rows are keyed by `revision`, which counts from another number in each pane and server.
-- Menus, dialogs, pages and the details are drawn for the pane with the keyboard only,
+- Menus, dialogs and the details are drawn for the pane with the keyboard only,
   but for the lists of a Diff tab, which hang on their pane's own buttons. A question that
   waits for a second press ends when the keyboard leaves (`lose_keyboard`).
 - What `tx` focuses or scrolls in a surface is named with its pane (`pane_view::focus`,
@@ -1477,7 +1494,7 @@ list it is placed there, over a message field it is added to the message, anywhe
 in the window it is carried to the panes, `drag_view::takes_rows`.)
 
 - What can be dragged: a tab, or several chosen with ⌘ and ⇧; the "+" (a new tab);
-  a thread of the list. To: a place among tabs, a side of a pane, the left and right
+  a thread of the list; the buttons of the pages at its foot. To: a place among tabs, a side of a pane, the left and right
   edge of all panes. A thread's menu has "Open to the side". Only threads of the
   shown server: the panes are one server's.
 - A drag only looks until it is dropped, and the drop is one `rearrange`. A change of the
@@ -1501,7 +1518,7 @@ in the window it is carried to the panes, `drag_view::takes_rows`.)
   a row (`Main::field_under`); of several chosen tabs, each that shows a thread.
 - A file, a diff, a terminal or another surface is a tab like any other here.
 - Not built: what only the web's scrolling workspaces have (the bottom edge, the double
-  click on an edge, hints), pages as tabs, rows of another server.
+  click on an edge, hints), rows of another server.
 
 ## A side chat's field
 
