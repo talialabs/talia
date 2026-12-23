@@ -113,6 +113,8 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::tools_scenes::ALL,
     crate::secrets_page_scenes::ALL,
     crate::upkeep_scenes::ALL,
+    crate::pull_code_scenes::ALL,
+    crate::pull_timeline_scenes::ALL,
     crate::pull_review_scenes::ALL,
     crate::navigate_scenes::ALL,
 ];
@@ -267,6 +269,10 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("voice-consent", |app| dictation_scenes::consent(app, false)),
     ("speech-models", |app| dictation_scenes::models(app, false)),
+    ("dictate-comment", |app| {
+        dictation_scenes::comment(app, false)
+    }),
+    ("voice-device", |app| dictation_scenes::devices(app, false)),
     ("read-aloud", |app| read_aloud_scenes::reading(app, false)),
     ("read-aloud-dark", |app| {
         read_aloud_scenes::reading(app, true)
@@ -368,6 +374,17 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("handoff", |app| handoff_scenes::question(app, false)),
     ("handoff-dark", |app| handoff_scenes::question(app, true)),
+    ("handoff-asked", |app| handoff_scenes::asked(app, false)),
+    ("handoff-asked-named", |app| {
+        handoff_scenes::asked_named(app, false);
+    }),
+    ("handoff-asked-fork", |app| {
+        handoff_scenes::asked_elsewhere(app, false);
+    }),
+    ("handoff-asked-done", |app| {
+        handoff_scenes::asked_answered(app, false);
+    }),
+    ("handoff-adopt", |app| handoff_scenes::adoptable(app, false)),
     ("handoff-moved", |app| {
         handoff_scenes::moved(app, false, "departed")
     }),
@@ -413,6 +430,9 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("source-control-token", |app| {
         trackers_scenes::host(app, false)
+    }),
+    ("source-control-fields", |app| {
+        trackers_scenes::fields(app, false)
     }),
     ("source-control-remove", |app| {
         trackers_scenes::removal(app, false)
@@ -529,6 +549,15 @@ const FIRST: &[(&str, Scene)] = &[
     ("terminal-menu", |app| terminal_scenes::menu(app, false)),
     ("terminal-menu-dark", |app| terminal_scenes::menu(app, true)),
     ("terminal-chat", |app| terminal_scenes::chat(app, false)),
+    ("terminal-split", |app| {
+        terminal_scenes::split(app, false, false)
+    }),
+    ("terminal-split-dark", |app| {
+        terminal_scenes::split(app, true, false)
+    }),
+    ("terminal-stacked", |app| {
+        terminal_scenes::split(app, false, true)
+    }),
     ("browser", |app| browser_scenes::page(app, false)),
     ("browser-dark", |app| browser_scenes::page(app, true)),
     ("browser-empty", |app| browser_scenes::empty(app, false)),
@@ -926,11 +955,7 @@ fn pull(app: &mut App, dark: bool) {
 }
 
 /// Answers the page's two reads, which a scene's server never does.
-pub(crate) fn answer_pull(
-    main: &mut Main,
-    detail: &serde_json::Value,
-    activity: &serde_json::Value,
-) {
+pub fn answer_pull(main: &mut Main, detail: &serde_json::Value, activity: &serde_json::Value) {
     let Server::Scripted(actions) = &main.server else {
         return;
     };

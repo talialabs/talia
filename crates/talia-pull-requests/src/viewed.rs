@@ -1,7 +1,6 @@
 //! Which files of a pull request its reader has ticked off:
-//! `pullRequests.filesViewed` and `setFilesViewed`. GitHub keeps them; for
-//! GitLab and Forgejo they are kept here (`viewed_kept`), and for Bitbucket
-//! (`viewed_here`).
+//! `pullRequests.filesViewed` and `setFilesViewed`. GitHub keeps them; for the
+//! other hosts they are kept here (`viewed_here.rs`).
 
 use std::fmt::Write;
 
@@ -11,8 +10,7 @@ use crate::act::{Refused, Target};
 use crate::answers::About;
 use crate::bitbucket::waited_for;
 use crate::detail::{nodes, trimmed};
-use crate::list::{Listing, Repository, lock};
-use crate::viewed_kept::Forge;
+use crate::list::{Listing, lock};
 
 const HELD_MS: i64 = 15_000;
 const MAX_PAGES: usize = 5;
@@ -51,20 +49,8 @@ impl Listing {
     }
 
     pub async fn files_viewed(&self, input: &Value) -> Result<Value, Value> {
-        if let Some((api, repository)) = self.on_bitbucket(input).await {
-            return self.bitbucket_files_viewed(api, &repository, input).await;
-        }
-        if let Some((forge, repository)) = self.keeps_none(input).await {
-            let key = format!("{} kept", key(input));
-            if let Some(held) = self.held(&key, HELD_MS, HELD_MS) {
-                return Ok(held);
-            }
-            let about = About::of(&repository, input["number"].as_u64().unwrap_or_default());
-            let since = *lock(&self.tick_epoch);
-            let read = self.kept_viewed(forge, &repository, input).await;
-            let answer = read.map_err(|refused| refused.0)?;
-            self.hold_ticks(since, key, about, &answer);
-            return Ok(answer);
+        if let Some((host, repository)) = self.ticked_here(input).await {
+            return self.files_viewed_here(host, &repository, input).await;
         }
         let repository = self.addressed(input).await?;
         // The ticks are one account's.
@@ -93,13 +79,8 @@ impl Listing {
     }
 
     pub async fn set_files_viewed(&self, input: &Value) -> Result<(), Value> {
-        if let Some((api, repository)) = self.on_bitbucket(input).await {
-            return waited_for(self.bitbucket_set_files_viewed(api, &repository, input)).await;
-        }
-        if let Some((forge, repository)) = self.keeps_none(input).await {
-            let done = self.keep_viewed(forge, &repository, input).await;
-            self.forget_viewed(Some(input));
-            return done.map_err(|refused| refused.0);
+        if let Some((host, repository)) = self.ticked_here(input).await {
+            return waited_for(self.set_files_viewed_here(host, &repository, input)).await;
         }
         let repository = self.addressed(input).await?;
         let done = match Target::new("setFilesViewed", repository, input) {
@@ -110,15 +91,6 @@ impl Listing {
         // are read again, also after a write that got part of the way.
         self.forget_viewed(Some(input));
         done.map_err(|refused| refused.0)
-    }
-
-    /// The forge of a pull request whose host keeps no ticks.
-    async fn keeps_none(&self, input: &Value) -> Option<(Forge<'_>, Repository)> {
-        if let Some((glab, repository)) = self.on_gitlab(input).await {
-            return Some((Forge::GitLab(glab), repository));
-        }
-        let (gt, repository) = self.on_forgejo(input).await?;
-        Some((Forge::Forgejo(gt), repository))
     }
 
     async fn read_viewed(&self, target: &Target<'_>) -> Result<Value, Refused> {

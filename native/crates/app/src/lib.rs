@@ -91,6 +91,7 @@ mod forks_view;
 pub mod git_actions;
 mod glance_scenes;
 mod glance_view;
+mod handoff_card_view;
 mod handoff_scenes;
 mod handoff_view;
 pub mod html_scenes;
@@ -146,9 +147,13 @@ mod providers_scenes;
 mod providers_view;
 mod publish_scenes;
 mod publish_view;
+pub mod pull_code_scenes;
+mod pull_code_view;
 pub mod pull_review_scenes;
 pub mod pull_review_view;
 mod pull_talk_view;
+pub mod pull_timeline_scenes;
+mod pull_timeline_view;
 pub mod pulls_scenes;
 pub mod pulls_view;
 mod pullwork_scenes;
@@ -222,6 +227,7 @@ pub mod usage_scenes;
 pub mod usage_view;
 pub mod viewer_scenes;
 mod viewer_view;
+mod voice_device_view;
 mod waits_scenes;
 mod warnings_view;
 mod ways_scenes;
@@ -302,6 +308,7 @@ fn host_in(
         // Only the app itself, the one that also notifies, records: a picture or a test is
         // given no microphone.
         app.microphone = notify.then(|| Rc::new(microphone::open) as app::dictation::Microphone);
+        app.microphones = notify.then(|| Rc::new(microphone::list) as app::dictation::Microphones);
         app.speaker = notify.then(speaker::machine);
         app.here.config = here;
         app

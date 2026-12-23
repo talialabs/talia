@@ -278,6 +278,8 @@ fn item_row(item: &Item, shown: &Shown) -> El {
         Kind::Notice {
             words, info, count, ..
         } => warning(look, words, *info, *count),
+        // Drawn with what is done at it (`handoff_card_view`).
+        Kind::HandoffRequest(_) => el(),
         Kind::Created { .. } => events_view::created(look, item, false, shown.aside.events.opens),
         Kind::Unshown => unshown(look, item.status == Status::Running),
         Kind::Page(page) => {

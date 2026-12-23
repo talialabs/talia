@@ -19,19 +19,52 @@ const DIFF_LEAST: f32 = 256.0;
 const ROW: f32 = 26.0;
 const INDENT: f32 = 12.0;
 
-/// Its width, in a tab `wide` points across.
-#[must_use]
-pub fn width(main: &Main, wide: f32) -> f32 {
+/// Whose files the list is of: the Diff tab's, or a pull request's.
+pub struct Of {
+    /// How each file changed, in the order the lines number them.
+    pub changes: fn(&Main) -> Vec<Option<&str>>,
+    pub lines: fn(&Main) -> Vec<Line>,
+    pub picked: fn(&Main) -> Option<&str>,
+    pub some_closed: fn(&Main) -> bool,
+    pub toggle_all: fn(&mut Main),
+    pub toggle_folder: fn(&mut Main, &str),
+    pub pick: fn(&mut Main, usize, &mut Tx),
+    pub chosen_width: fn(&Main) -> Option<f32>,
+    pub set_width: fn(&mut Main, f32),
+}
+
+const CHANGES: Of = Of {
+    changes: |main| {
+        { main.diff_files().iter() }
+            .map(|file| file.entry.change_type.as_deref())
+            .collect()
+    },
+    lines: Main::diff_tree,
+    picked: |main| main.changes.picked.as_deref(),
+    some_closed: Main::some_folder_closed,
+    toggle_all: Main::toggle_all_folders,
+    toggle_folder: Main::toggle_folder,
+    pick: Main::pick_file,
+    chosen_width: |main| main.changes.tree_width,
+    set_width: |main, wide| main.changes.tree_width = Some(wide),
+};
+
+fn wide_of(main: &Main, of: &Of, wide: f32) -> f32 {
     let usual = (wide * 0.4).clamp(NARROWEST, USUAL);
     let most = (wide - DIFF_LEAST).clamp(usual, WIDEST);
-    main.changes
-        .tree_width
+    (of.chosen_width)(main)
         .unwrap_or(usual)
         .clamp(NARROWEST, most)
 }
 
+/// The Diff tab's list's width, in a tab `wide` points across.
+#[must_use]
+pub fn width(main: &Main, wide: f32) -> f32 {
+    wide_of(main, &CHANGES, wide)
+}
+
 /// The bar at its left edge, which is dragged to size it.
-fn handle(look: &Look, at: f32) -> El {
+fn handle(look: &Look, of: &'static Of, at: f32) -> El {
     el().key("diff-tree-resize")
         .role("separator")
         .label("Resize Changes files")
@@ -45,16 +78,15 @@ fn handle(look: &Look, at: f32) -> El {
                 return;
             }
             if let Some(main) = app.main_mut() {
-                main.changes.tree_width = Some((drag.data - drag.dx).clamp(NARROWEST, WIDEST));
+                (of.set_width)(main, (drag.data - drag.dx).clamp(NARROWEST, WIDEST));
             }
         })
 }
 
-fn head(look: &Look, main: &Main, lines: &[Line]) -> El {
-    let count = main.diff_files().len();
+fn head(look: &Look, main: &Main, of: &'static Of, count: usize, lines: &[Line]) -> El {
     let folders = lines.iter().any(|line| line.file.is_none());
     let all = folders.then(|| {
-        let closed = main.some_folder_closed();
+        let closed = (of.some_closed)(main);
         let (words, sign) = if closed {
             ("Expand all folders", &icons::CHEVRONS_OUT)
         } else {
@@ -68,9 +100,9 @@ fn head(look: &Look, main: &Main, lines: &[Line]) -> El {
             .radius(6.0)
             .center()
             .hover_fill(look.hover)
-            .on_press(|app: &mut App| {
+            .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
-                    main.toggle_all_folders();
+                    (of.toggle_all)(main);
                 }
             })
             .child(icon(sign, 14.0).color(look.muted))
@@ -96,8 +128,8 @@ fn letter(look: &Look, change: Option<&str>) -> (&'static str, rune::Color) {
     }
 }
 
-fn line(look: &Look, main: &Main, line: &Line) -> El {
-    let file = line.file.and_then(|index| main.diff_files().get(index));
+fn line(look: &Look, main: &Main, of: &'static Of, changes: &[Option<String>], line: &Line) -> El {
+    let file = line.file.and_then(|index| changes.get(index));
     let shown = row()
         .key("line")
         .role("treeitem")
@@ -127,20 +159,20 @@ fn line(look: &Look, main: &Main, line: &Line) -> El {
             .expanded(line.open)
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
-                    main.toggle_folder(&path);
+                    (of.toggle_folder)(main, &path);
                 }
             })
             .child(icon(chevron, 12.0).color(look.muted))
             .child(icon(&icons::FOLDER, 14.0).color(look.muted))
             .child(name);
     };
-    let picked = main.changes.picked.as_deref() == Some(&line.path);
-    let (mark, ink) = letter(look, file.entry.change_type.as_deref());
+    let picked = (of.picked)(main) == Some(&line.path);
+    let (mark, ink) = letter(look, file.as_deref());
     let shown = shown
         .a11y_selected(picked)
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
-                main.pick_file(index, tx);
+                (of.pick)(main, index, tx);
             }
         })
         // Where a folder has its chevron.
@@ -157,11 +189,21 @@ fn line(look: &Look, main: &Main, line: &Line) -> El {
 
 /// The column at the right of the diff, in a tab `wide` points across.
 pub fn view(app: &App, main: &Main, dark: bool, wide: f32) -> [El; 2] {
+    list(app, main, &CHANGES, dark, wide)
+}
+
+/// The same of any set of files.
+pub fn list(app: &App, main: &Main, of: &'static Of, dark: bool, wide: f32) -> [El; 2] {
     let look = app.look(dark);
-    let lines = Rc::new(main.diff_tree());
-    let head = head(look, main, &lines);
+    let lines = Rc::new((of.lines)(main));
+    let changes: Rc<Vec<Option<String>>> = Rc::new(
+        { (of.changes)(main).into_iter() }
+            .map(|change| change.map(str::to_owned))
+            .collect(),
+    );
+    let head = head(look, main, of, changes.len(), &lines);
     let keys = Rc::clone(&lines);
-    let wanted = width(main, wide);
+    let wanted = wide_of(main, of, wide);
     let list = col()
         .role("tree")
         .label("Changed files")
@@ -179,7 +221,7 @@ pub fn view(app: &App, main: &Main, dark: bool, wide: f32) -> [El; 2] {
                 let (Some(main), Some(one)) = (app.main(), lines.get(index)) else {
                     return el();
                 };
-                line(app.look(dark), main, one)
+                line(app.look(dark), main, of, &changes, one)
             },
         );
     let column = col()
@@ -197,5 +239,5 @@ pub fn view(app: &App, main: &Main, dark: bool, wide: f32) -> [El; 2] {
                 })
                 .child(list),
         );
-    [handle(look, wanted), column]
+    [handle(look, of, wanted), column]
 }

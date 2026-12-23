@@ -33,7 +33,6 @@ use crate::summary::{ReadFailure, Reason};
 use crate::sync::Notices;
 use crate::watch::Fingerprint;
 use crate::{remote, repository};
-use talia_store::Store;
 
 const DEFAULT_LIMIT: usize = 99;
 const SEARCH_MAX_ROWS: usize = 100;
@@ -142,11 +141,8 @@ pub struct Listing {
     flights: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     /// The line counts of listed rows, by login and pull request.
     pub(crate) counts: Mutex<HashMap<String, (i64, Value, About)>>,
-    /// Where the ticks of hosts that keep none are written.
-    pub(crate) ticks: Option<Store>,
     /// How often the held ticks were dropped (`filesViewedEpoch`).
     pub(crate) tick_epoch: Mutex<u64>,
-    pub(crate) tick_gates: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     viewers: Mutex<HashMap<String, (i64, String)>>,
     coverage: Mutex<HashMap<String, (i64, bool)>>,
     pub(crate) refused: Refusals,
@@ -532,9 +528,7 @@ impl Listing {
             clock,
             cache: Mutex::default(),
             counts: Mutex::default(),
-            ticks: None,
             tick_epoch: Mutex::default(),
-            tick_gates: Mutex::default(),
             viewers: Mutex::default(),
             coverage: Mutex::default(),
             refused: Refusals::default(),
@@ -568,7 +562,7 @@ impl Listing {
         self
     }
 
-    /// Keeps stacks across a restart.
+    /// Keeps stacks, and the files ticked as viewed, across a restart.
     #[must_use]
     pub fn with_store(mut self, store: talia_store::Store) -> Self {
         self.store = Some(store);
@@ -592,12 +586,6 @@ impl Listing {
     pub fn with_gitlab(mut self, env: HashMap<String, String>) -> Self {
         let glab = Glab::new(env, self.git.clone(), Arc::clone(&self.clock));
         self.glab = Some(glab);
-        self
-    }
-
-    /// Keeps in `store` which files were ticked off on hosts that keep none.
-    pub fn with_ticks(mut self, store: Store) -> Self {
-        self.ticks = Some(store);
         self
     }
 

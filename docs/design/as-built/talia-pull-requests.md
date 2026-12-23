@@ -74,11 +74,6 @@ requests and pages that read and write; on Azure DevOps the reads, opening one a
   a bare path of three parts or more is taken for `host/group/project` where the first part
   names a host glab knows, and a URL is read as its host and its whole path at any depth
   (less a configured subfolder). Not run: no `glab` is on this machine.
-- Files ticked as viewed on GitLab and Forgejo (`viewed_kept.rs`): upstream's table
-  `pull_request_files_viewed`, under the host's login; a file is `dismissed` when the head's
-  blob (GitLab's GraphQL, Forgejo's `.diff`) is not the one that was ticked. Upstream holds
-  those blobs for a minute; they are asked again here. A read that began before a write is
-  not held (`filesViewedEpoch`).
 - The pull request pages of a Forgejo or Gitea project, over `gt` (`forgejo.rs`,
   `forgejo_page.rs`, `forgejo_checks.rs`): the list (carried on from page to page), a pull
   request with its statuses and the ones the branch requires, its conversation with reactions,
@@ -98,10 +93,6 @@ requests and pages that read and write; on Azure DevOps the reads, opening one a
 - A check's log and running its pipeline again, for the agents' tools (`bitbucket_logs.rs`). A
   re-run is one POST; a pipeline with variables is refused, as upstream. A finished log is
   followed to the server that stores it, without the token (`Bitbucket::log`).
-- Files ticked as viewed there (`viewed_here.rs`): Bitbucket keeps none, so this server does, in
-  `pull_request_files_viewed`, by the account signed in and the blob each file had. A file whose
-  blob changed reads `dismissed`. The head's blobs are held for a minute, without upstream's
-  serving of an older answer while it reads again.
 - After a 429 from Bitbucket, reads that nobody waits for are not asked until the time it named,
   or 30 s and doubling (`bitbucket.rs`, the same memory as GitHub's, `github/limits.rs`). The
   detail, conversation and checks of an open page, and every change, still go out.
@@ -131,6 +122,12 @@ requests and pages that read and write; on Azure DevOps the reads, opening one a
   SSH names of the key file and a match without the port are for SSH remotes, for `gt` too. A page
   names a host, so the checkout's remotes say which of the two it is. `fj` is run first to renew the token, and its checkout is git's
   own fetch of `refs/pull/<n>/head` into `pulls/<n>`, which leaves an existing branch alone.
+- Files ticked as viewed on GitLab, Bitbucket, Forgejo, Gitea and Azure DevOps (`viewed_here.rs`), which
+  keep no ticks of their own: this server does, in `pull_request_files_viewed`, by the account
+  signed in and the blob each file had. A file whose blob changed reads `dismissed`. The head's
+  blobs are held for a minute, without upstream's serving of an older answer while it reads
+  again. Held on each host against its script of `tests/upstream`. GitLab is asked for the blobs
+  of the ticked paths alone.
 - One open page costs GitHub what upstream's does, request for request (counted in the walk on
   the same fake): 8 to open (core, file counts, two run lists, conversation, review threads,
   commit counts, stack), 2 more for the Code tab (diff, viewed files), then 3 about every 38 s
@@ -309,6 +306,8 @@ approves, ticks a file and merges. All of it against a server of our own, never 
   is fed by both), so it asks GitHub once more.
 - GitLab, Forgejo and Gitea have one login a host: their answers name none.
 - No Enterprise variant of the core query.
+- Approving workflows says only that the waiting ones could not be determined, where upstream's
+  errors name why (more than one pull request with the head, a list too long).
 - GitLab pages read neither a file GitLab withholds nor instances too old for `/diffs`.
   Nothing done on one has run against a GitLab: a script plays `glab`.
 - Forgejo pages change nothing but labels. There is no hover preview or line counts, and `gt`
@@ -390,6 +389,10 @@ Not as upstream:
 
 ## What surprised
 
+- Acting reads more than once on purpose (`record.sh act`). Merge, auto-merge and "update
+  branch" go on where GitHub has no `refs/pull/<n>/head` and fails only the comparison. Each
+  waiting workflow is approved after a fresh read of the head and the runs. A layer merged
+  without its stack follows the rules, every page of them, of the branch under the stack.
 - The page asks for the detail and its checks at once, and upstream makes one read of it. Without
   the same coalescing (`Listing::flight`) every opened page cost a second core read and two more.
 - Upstream's check of who may see another file's lines is the diff itself: a path that the diff
@@ -398,6 +401,8 @@ Not as upstream:
   project's own repository.
 - After a manual refresh of everything upstream forgets which project is on which repository and
   sends unscoped turn refreshes until the next listing; talia always knows and scopes them.
+
+When the lookup of a branch's pull request fails, storage clean-up shows why in upstream's words for GitHub and GitLab (`branch/words.rs`, `BranchPullRequest::failure`); for Forgejo, Bitbucket and Azure DevOps it says only that the pull request could not be read, since their words were not compared.
 
 ## Next on these forges, not begun
 
