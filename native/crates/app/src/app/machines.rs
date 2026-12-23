@@ -736,7 +736,12 @@ impl Main {
         old.hear_closing();
         old.hear_behind();
         let untold = old.tidy_let_go("The connection was replaced.");
-        let open = old.selected.clone();
+        // The tabs of the last time bring back what was shown. Without them a file's thread is
+        // where its text can be found again.
+        let open = old.selected.clone().or_else(|| {
+            let of = old.thread_id().filter(|_| !self.has_tabs());
+            of.map(str::to_owned)
+        });
         old.stop_writing();
         old.each_pane(|old| {
             // An answer in the field stays with its question; the message comes back.
@@ -751,6 +756,7 @@ impl Main {
                 old.drafts.insert(open, words);
             }
         });
+        let side = old.side_leftovers();
         let unanswered = old.handoffs_unanswered();
         // A pane that shows something else has its edits beside it.
         for pane in old.panes() {
@@ -803,6 +809,7 @@ impl Main {
         self.return_launches();
         self.publish_lost(old.publish.lost());
         self.return_rounds();
+        self.side_take_over(side);
         self.asks = old.asks;
         for ask in self.asks.values_mut() {
             ask.responding = false;

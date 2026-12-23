@@ -120,7 +120,7 @@ fn a_server_is_looked_after_when_none_is_saved_or_this_computers_is() {
         origin: "http://127.0.0.1:1".to_owned(),
         environment_id: id.to_owned(),
         label: id.to_owned(),
-        token: "token".to_owned(),
+        token: "token".into(),
     };
     store.save(&session("elsewhere")).unwrap();
     assert!(!wanted(&store));

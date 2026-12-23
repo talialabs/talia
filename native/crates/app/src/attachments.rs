@@ -17,13 +17,13 @@ const TILE: f32 = 64.0;
 const REMOVE: f32 = 18.0;
 
 /// The tiles, then the rows; nothing when there is nothing attached.
-pub fn view(look: &Look, main: &Main) -> Option<El> {
-    let (pictures, files) = (main.pictures(), main.files());
+pub fn view(look: &Look, main: &Main, thread: &str) -> Option<El> {
+    let (pictures, files) = (main.pictures_for(thread), main.files_for(thread));
     if pictures.is_empty() && files.is_empty() {
         return None;
     }
     let tiles = pictures.iter().enumerate();
-    let tiles = tiles.map(|(index, picture)| tile(look, main, index, picture));
+    let tiles = tiles.map(|(index, picture)| tile(look, main, thread, index, picture));
     let strip = (!pictures.is_empty()).then(|| {
         row()
             .key("pictures")
@@ -39,7 +39,7 @@ pub fn view(look: &Look, main: &Main) -> Option<El> {
             .role("list")
             .label("Attached files")
             .gap(4.0)
-            .children(files.iter().map(|file| line(look, file)))
+            .children(files.iter().map(|file| line(look, thread, file)))
     });
     Some(
         col()
@@ -52,7 +52,8 @@ pub fn view(look: &Look, main: &Main) -> Option<El> {
     )
 }
 
-fn tile(look: &Look, main: &Main, index: usize, picture: &Picture) -> El {
+fn tile(look: &Look, main: &Main, thread: &str, index: usize, picture: &Picture) -> El {
+    let in_thread = thread.to_owned();
     let shown = main.thumbnail(picture);
     let image = el().size(TILE, TILE).center().fill(look.code);
     let image = match shown {
@@ -65,16 +66,21 @@ fn tile(look: &Look, main: &Main, index: usize, picture: &Picture) -> El {
         None => image,
     };
     let of = Arc::clone(&picture.bytes);
-    let image = image
-        .key("open-picture")
-        .role("button")
-        .focusable(true)
-        .label(format!("Preview {}", picture.name))
-        .on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.open_draft_picture(index);
-            }
-        });
+    // The viewer, where it is drawn on, is for the pictures of the thread's own message.
+    let image = if main.thread_id() != Some(thread) {
+        image
+    } else {
+        image
+            .key("open-picture")
+            .role("button")
+            .focusable(true)
+            .label(format!("Preview {}", picture.name))
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.open_draft_picture(index);
+                }
+            })
+    };
     let remove = el()
         .key("remove-picture")
         .absolute(TILE - REMOVE - 4.0, 4.0)
@@ -88,7 +94,7 @@ fn tile(look: &Look, main: &Main, index: usize, picture: &Picture) -> El {
         .child(icon(&icons::CLOSE, 12.0).color(Color::WHITE))
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
-                main.detach(index);
+                main.detach(&in_thread, index);
             }
         });
     el().key(format!("picture-{index}"))
@@ -104,8 +110,8 @@ fn tile(look: &Look, main: &Main, index: usize, picture: &Picture) -> El {
         .child(remove)
 }
 
-fn line(look: &Look, file: &File) -> El {
-    let tag = file.tag;
+fn line(look: &Look, thread: &str, file: &File) -> El {
+    let (tag, retried, removed) = (file.tag, thread.to_owned(), thread.to_owned());
     let small = |key: String, name: String| {
         el().key(key)
             .role("button")
@@ -129,7 +135,7 @@ fn line(look: &Look, file: &File) -> El {
         .child(text("↻").font(BODY).color(look.muted))
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
-                main.retry_file(tag);
+                main.retry_file(&retried, tag);
             }
         })
     });
@@ -140,7 +146,7 @@ fn line(look: &Look, file: &File) -> El {
     .child(icon(&icons::CLOSE, 12.0).color(look.muted))
     .on_press(move |app: &mut App| {
         if let Some(main) = app.main_mut() {
-            main.remove_file(tag);
+            main.remove_file(&removed, tag);
         }
     });
     row()
