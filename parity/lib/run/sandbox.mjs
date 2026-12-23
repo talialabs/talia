@@ -3,7 +3,7 @@
 // through the environment: no real agent CLIs, no runtime directory, no
 // network.
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -31,11 +31,17 @@ export function removeRoot(root) {
 }
 
 /** Puts the scripted stand-in of an agent on the PATH of a sandbox. */
-export function addAgent({ bin }, name) {
+export function addAgent({ base, bin }, name) {
   const path = join(bin, name);
-  const script = join(PARITY, `fake-${name}`, `${name}.mjs`);
-  writeFileSync(path, `#!/bin/sh\nexec '${process.execPath}' '${script}' "$@"\n`);
+  const folder = join(PARITY, `fake-${name}`);
+  writeFileSync(path, `#!/bin/sh\nexec '${process.execPath}' '${join(folder, `${name}.mjs`)}' "$@"\n`);
   chmodSync(path, 0o755);
+  // An agent of the ACP Registry brings the index that names it: no server can fetch one.
+  const index = join(folder, "registry.json");
+  if (!existsSync(index)) return;
+  const caches = join(base, "caches", "acp-registry");
+  mkdirSync(caches, { recursive: true });
+  copyFileSync(index, join(caches, "registry.json"));
 }
 
 export const addCodex = (sandbox) => addAgent(sandbox, "codex");

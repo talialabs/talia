@@ -120,6 +120,11 @@ impl State {
             self.session_state(session, updates, out, now);
             return None;
         }
+        if self.work.follows
+            && let Some(follow) = self.follow_child(session, params, out, now)
+        {
+            return follow;
+        }
         // The sessions of subagents report here too, and what they say and call
         // is read in their threads.
         if !active {
@@ -242,12 +247,21 @@ impl State {
                 let compacted = call.id.starts_with("acp-compaction:")
                     && call.status == Some(CallStatus::Completed);
                 let previous = turn.tools.get(&call.id).map(|known| known.status);
+                let reads = !flavor.subagents_need_work_state() || state.work.follows;
+                // A call can tell of a subagent that was left at work.
+                if reads
+                    && !state.carried.is_empty()
+                    && let Some(report) = flavor.subagent(&call)
+                    && state.carried_by_call(&report, emit)
+                {
+                    return false;
+                }
                 turn.tool(
                     emit,
                     &call,
                     None,
                     |call| flavor.normalize_call(call),
-                    |call| flavor.subagent(call),
+                    |call| reads.then(|| flavor.subagent(call)).flatten(),
                     &mut usage,
                 );
                 state

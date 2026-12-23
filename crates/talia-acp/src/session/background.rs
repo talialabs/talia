@@ -401,6 +401,7 @@ impl State {
         self.background.asked = None;
         self.background.generation += 1;
         self.background.parked_at = None;
+        self.end_children(SubagentStatus::Interrupted, out, now);
         self.work.forget();
         self.end_released(out, now, "interrupted");
         self.end_carried(out, now);

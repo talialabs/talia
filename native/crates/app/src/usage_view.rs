@@ -6,7 +6,8 @@ use rune::{Color, El, Icon, ScrollSpec, col, el, hex, icon, row, text};
 use rune_kit::{Menu, MenuItem};
 use talia_native_client::usage::{self, Model, PERIODS, Period, Provider, Segment, Usage};
 
-use crate::app::usage::{Breakdown, ChartOf, Metric, Shown};
+use crate::app::usage::{Breakdown, ChartOf, Metric};
+use crate::app::usage_many::{Machine, Status, Together, Totals};
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
@@ -33,11 +34,12 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> El {
     };
     let wide = window.0 - 2.0 * x >= WIDE;
     let mut layer = Vec::new();
-    let header = header(look, main, &mut layer);
+    let together = app.usage_together();
+    let header = header(look, main, &together, &mut layer);
     let details = (main.usage.metric != Metric::Limits)
-        .then(|| main.usage.shown())
+        .then_some(together.totals.as_ref())
         .flatten()
-        .and_then(|shown| usage_model_view::dialog(look, main, shown));
+        .and_then(|totals| usage_model_view::dialog(app, look, main, totals));
     let sheet = col()
         .key("usage")
         .role("dialog")
@@ -71,12 +73,12 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> El {
                         .pt(22.0)
                         .pb(32.0)
                         .gap(20.0)
-                        .children(body(look, main, wide)),
+                        .children(body(app, look, main, &together, wide)),
                 ),
         )
         .children(layer)
         .children(details)
-        .children(crate::usage_rest_view::dialog(look, main, window));
+        .children(crate::usage_rest_view::dialog(app, look, main, window));
     col()
         .key("usage-layer")
         .absolute(0.0, 0.0)
@@ -255,7 +257,7 @@ fn filter(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     .build(&look.kit, layer)
 }
 
-fn header(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
+fn header(look: &Look, main: &Main, together: &Together, layer: &mut Vec<El>) -> El {
     let periods = PERIODS
         .iter()
         .map(|&(days, words)| {
@@ -306,12 +308,13 @@ fn header(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     } else {
         refresh.on_press(move |app: &mut App| {
             let now = app.time();
-            if let Some(main) = app.main_mut() {
-                if limits {
-                    main.refresh_limits(now, false);
-                } else {
-                    main.refresh_usage(now);
-                }
+            if let Some(main) = app.main_mut()
+                && !limits
+            {
+                main.refresh_usage(now);
+            }
+            if limits {
+                app.refresh_all_limits(now);
             }
         })
     };
@@ -338,12 +341,7 @@ fn header(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
         .items_center()
         .child(text("Usage").role("heading").font(TITLE).color(look.text))
         .child(text("/").font(SMALL).color(look.faint))
-        .child(
-            text(main.environment.as_str())
-                .font(SMALL)
-                .color(look.muted)
-                .truncate(),
-        )
+        .child(crate::usage_many_view::filter(look, main, together, layer))
         .child(text("/").font(SMALL).color(look.faint))
         .child(filter(look, main, layer))
         .child(el().grow(1.0))
@@ -406,72 +404,109 @@ fn skeleton(look: &Look) -> El {
         .child(el().w_full().h(160.0).radius(8.0).fill(look.hover))
 }
 
-fn body(look: &Look, main: &Main, wide: bool) -> Vec<El> {
-    let asks = main.usage_asks();
+fn body(app: &App, look: &Look, main: &Main, together: &Together, wide: bool) -> Vec<El> {
+    let asks = app.usage_asks_together();
     if !asks.is_empty() {
-        return vec![access(look, main, &asks)];
+        return vec![access(app, look, &asks)];
+    }
+    if together.machines.iter().all(|one| !one.2) {
+        let words = if main.usage.metric == Metric::Limits {
+            "Select an environment to see limits."
+        } else {
+            "Select an environment to see usage."
+        };
+        return vec![notice(look, "No environment selected", words, None)];
     }
     if main.usage.metric == Metric::Limits {
-        if !main.server_config().loaded() {
-            return vec![skeleton(look)];
-        }
-        return usage_limits_view::body(look, main, wide);
+        return usage_limits_view::body(app, look, main, wide)
+            .unwrap_or_else(|| vec![skeleton(look)]);
     }
-    let Some(shown) = main.usage.shown() else {
-        if main.usage.problem().is_none() {
-            return vec![skeleton(look)];
-        }
-        let words = format!(
-            "{}: This environment could not report usage.",
-            main.environment
-        );
-        let retry = button(look, "usage-retry", "Retry").on_press(|app: &mut App| {
+    let retry = || {
+        button(look, "usage-retry", "Retry").on_press(|app: &mut App| {
             let now = app.time();
             if let Some(main) = app.main_mut() {
                 main.load_usage(now);
             }
-        });
-        return vec![notice(look, "Could not read usage", &words, Some(retry))];
+        })
     };
-    if let Some(direction) = shown.usage.mismatch {
-        let words = if direction == "serverBehind" {
-            format!(
-                "{} runs an older server version and is excluded from totals.",
-                main.environment
-            )
-        } else {
-            format!(
-                "This client is older than the server on {}; its usage is excluded from totals.",
-                main.environment
-            )
-        };
-        return vec![notice(look, "Usage unavailable", &words, None)];
+    let failed = !together.missing.is_empty()
+        && (together.machines.iter())
+            .filter(|one| one.2)
+            .all(|one| one.3 == Status::Unavailable);
+    if failed {
+        let words = together.missing.join(" ");
+        return vec![notice(look, "Could not read usage", &words, Some(retry()))];
     }
-    if shown.usage.sessions == 0.0 && shown.usage.messages.is_empty() {
-        // A kept empty answer says nothing about the newly asked period.
-        if shown.window.days != main.usage.days() {
+    // What is left out is said above the sums, so that they are not taken for all of them.
+    let lines: Vec<El> = (together.missing.iter().chain(&together.notes))
+        .enumerate()
+        .map(|(at, words)| {
+            text(words.as_str())
+                .key(format!("usage-left-out-{at}"))
+                .role("status")
+                .font(SMALL)
+                .color(look.muted)
+                .wrap()
+        })
+        .collect();
+    let Some(totals) = &together.totals else {
+        if together
+            .machines
+            .iter()
+            .any(|one| one.2 && one.3 == Status::Scanning)
+        {
             return vec![skeleton(look)];
         }
-        let title = match shown.window.days {
+        let words = together.missing.join(" ");
+        return vec![notice(look, "Could not read usage", &words, Some(retry()))];
+    };
+    let usage = &totals.usage;
+    let with_lines = |parts: Vec<El>| lines.into_iter().chain(parts).collect();
+    if let Some(direction) = usage.mismatch {
+        let words = together
+            .notes
+            .first()
+            .cloned()
+            .unwrap_or_else(|| direction.to_owned());
+        return vec![notice(look, "Usage unavailable", &words, None)];
+    }
+    if usage.sessions == 0.0 && usage.messages.is_empty() {
+        // A kept empty answer says nothing about the newly asked period.
+        if totals.window.days != main.usage.days() {
+            return vec![skeleton(look)];
+        }
+        let title = match totals.window.days {
             1 => "No usage in the past 24 hours".to_owned(),
             days => format!("No usage in the past {days} days"),
         };
         let words = "Sessions from your providers show up here once they run. Pick a longer period to look further back.";
-        return vec![notice(look, &title, words, None)];
+        return with_lines(vec![notice(look, &title, words, None)]);
     }
-    let faded = main.usage.loading();
-    overview(look, main, shown, wide)
-        .into_iter()
-        .map(|part| if faded { part.opacity(0.4) } else { part })
-        .collect()
+    let faded = totals.stale || main.usage.loading();
+    with_lines(
+        overview(look, main, totals, wide)
+            .into_iter()
+            .map(|part| if faded { part.opacity(0.4) } else { part })
+            .collect(),
+    )
 }
 
 /// The question whether the agents' files may be read (`UsageAccessQuestion`).
-fn access(look: &Look, main: &Main, asks: &[usage::Ask]) -> El {
-    let saving = main.usage.saving();
-    let rows = asks.iter().map(move |ask| {
-        let on = !main.usage.declined(&ask.instance);
+fn access(app: &App, look: &Look, asks: &[(Machine<'_>, usage::Ask)]) -> El {
+    let saving = (asks.iter()).any(|(one, _)| one.main.is_some_and(|main| main.usage.saving()));
+    let several = app.usage_machines().len() > 1;
+    let declined = |one: &Machine<'_>, instance: &str| {
+        one.main.is_some_and(|main| main.usage.declined(instance))
+    };
+    let rows = asks.iter().map(move |(machine, ask)| {
+        let on = !declined(machine, &ask.instance);
         let instance = ask.instance.clone();
+        let of = machine.id.clone();
+        let name = if several {
+            format!("{} on {}", ask.name, machine.label)
+        } else {
+            ask.name.clone()
+        };
         let sign = if ask.driver == "claudeAgent" {
             mark(look, Provider::Claude, 18.0)
         } else {
@@ -481,7 +516,7 @@ fn access(look: &Look, main: &Main, asks: &[usage::Ask]) -> El {
             .key(format!("usage-allow-{}", ask.instance))
             .role("switch")
             .focusable(true)
-            .label(ask.name.as_str())
+            .label(name.as_str())
             .checked(on)
             .w(34.0)
             .h(20.0)
@@ -494,13 +529,15 @@ fn access(look: &Look, main: &Main, asks: &[usage::Ask]) -> El {
             switch.aria_disabled(true).opacity(0.5)
         } else {
             switch.on_press(move |app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.toggle_usage_ask(&instance);
-                }
+                app.toggle_usage_ask_of(&of, &instance);
             })
         };
         row()
-            .key(format!("usage-ask:{}", ask.instance))
+            .key(if machine.shown {
+                format!("usage-ask:{}", ask.instance)
+            } else {
+                format!("usage-ask:{}:{}", machine.id, ask.instance)
+            })
             .px(16.0)
             .py(14.0)
             .gap(14.0)
@@ -518,14 +555,16 @@ fn access(look: &Look, main: &Main, asks: &[usage::Ask]) -> El {
                     .grow(1.0)
                     .min_w(0.0)
                     .gap(2.0)
-                    .child(text(ask.name.as_str()).font(SMALL_MEDIUM).color(look.text))
+                    .child(text(name.as_str()).font(SMALL_MEDIUM).color(look.text))
                     .child(text(ask.reads()).font(TINY).color(look.muted)),
             )
             .child(switch)
     });
-    let none = asks.iter().all(|ask| main.usage.declined(&ask.instance));
+    let none = (asks.iter()).all(|(one, ask)| declined(one, &ask.instance));
     // A press answers for what stands on the screen, not for what has come since.
-    let drawn: Vec<String> = asks.iter().map(|ask| ask.instance.clone()).collect();
+    let drawn: Vec<(String, String)> = (asks.iter())
+        .map(|(one, ask)| (one.id.clone(), ask.instance.clone()))
+        .collect();
     let answer = |one: El, allow: bool, off: bool| {
         if off {
             one.aria_disabled(true).opacity(0.5)
@@ -533,18 +572,32 @@ fn access(look: &Look, main: &Main, asks: &[usage::Ask]) -> El {
             let drawn = drawn.clone();
             one.on_press(move |app: &mut App| {
                 let now = app.time();
-                if let Some(main) = app.main_mut() {
-                    main.answer_usage_asks(allow, &drawn, now);
-                }
+                app.answer_usage_asks_of(allow, &drawn, now);
             })
         }
     };
-    let problem = main.usage.save_problem().map(|words| {
+    let mut said: Vec<(String, String)> = (asks.iter())
+        .filter_map(|(one, _)| {
+            let words = one.main?.usage.save_problem()?;
+            let words = if several {
+                format!("{}: {words}", one.label)
+            } else {
+                words.to_owned()
+            };
+            Some((one.id.clone(), words))
+        })
+        .collect();
+    said.dedup();
+    let problem = said.iter().enumerate().map(|(at, (_, words))| {
         row()
-            .key("usage-access-problem")
+            .key(if at == 0 {
+                "usage-access-problem".to_owned()
+            } else {
+                format!("usage-access-problem-{at}")
+            })
             .role("alert")
-            .label(words)
-            .child(text(words).font(SMALL).color(look.failed).wrap())
+            .label(words.as_str())
+            .child(text(words.as_str()).font(SMALL).color(look.failed).wrap())
     });
     col()
         .key("usage-question")
@@ -584,7 +637,13 @@ fn access(look: &Look, main: &Main, asks: &[usage::Ask]) -> El {
                 .child(
                     row()
                         // A button held while the list changes is not the one released.
-                        .key(format!("usage-answers-{}", drawn.join("+")))
+                        .key(format!(
+                            "usage-answers-{}",
+                            (drawn.iter())
+                                .map(|one| one.1.as_str())
+                                .collect::<Vec<_>>()
+                                .join("+")
+                        ))
                         .gap(8.0)
                         .justify_end()
                         .child(answer(
@@ -714,7 +773,7 @@ fn sessions(count: f64) -> String {
     format!("{} {word}", usage::count(count))
 }
 
-fn overview(look: &Look, main: &Main, shown: &Shown, wide: bool) -> Vec<El> {
+fn overview(look: &Look, main: &Main, shown: &Totals, wide: bool) -> Vec<El> {
     let data = &shown.usage;
     let metric = main.usage.metric;
     let providers = active(data);
@@ -1115,7 +1174,7 @@ fn by_model(look: &Look, data: &Usage, metric: Metric) -> El {
 }
 
 /// Days or hours, the newest first.
-fn by_time(look: &Look, shown: &Shown, providers: &[Provider]) -> El {
+fn by_time(look: &Look, shown: &Totals, providers: &[Provider]) -> El {
     let hourly = shown.window.hours.is_some();
     let zone = shown.window.zone();
     let periods = shown.window.periods();
@@ -1184,7 +1243,7 @@ fn by_time(look: &Look, shown: &Shown, providers: &[Provider]) -> El {
         .children(rows)
 }
 
-fn breakdown(look: &Look, main: &Main, shown: &Shown, providers: &[Provider]) -> El {
+fn breakdown(look: &Look, main: &Main, shown: &Totals, providers: &[Provider]) -> El {
     let time = if shown.window.hours.is_some() {
         "Hour"
     } else {

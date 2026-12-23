@@ -6,16 +6,31 @@ use serde_json::Value;
 
 const PCM16: u32 = 0x8000_0000;
 
-/// How a recording is to be written down (`SpeechTranscriptionOptions`). This app has the
-/// language of the web app's preferences; the rest have their defaults.
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+/// How a recording is to be written down (`SpeechTranscriptionOptions`).
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(into = "Wire")]
 pub struct Options {
     /// The language spoken; empty for [`AUTO`](super::AUTO).
     pub language: String,
-    /// The project's dictionary.
+    /// The dictionaries, the project's first.
     pub words: Vec<Value>,
     pub hints: Vec<String>,
+    pub translate: bool,
+    pub remove_fillers: bool,
+    pub silence_filtering: bool,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            language: String::new(),
+            words: Vec::new(),
+            hints: Vec::new(),
+            translate: false,
+            remove_fillers: true,
+            silence_filtering: true,
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -38,11 +53,11 @@ impl From<Options> for Wire {
             } else {
                 options.language
             },
-            speech_translate_to_english: false,
+            speech_translate_to_english: options.translate,
             speech_custom_words: options.words,
             speech_hints: options.hints,
-            speech_remove_filler_words: true,
-            speech_silence_filtering: true,
+            speech_remove_filler_words: options.remove_fillers,
+            speech_silence_filtering: options.silence_filtering,
         }
     }
 }

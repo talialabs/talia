@@ -528,6 +528,12 @@ task).
   `orchestration.getWorktreeThreadIds` names nobody who stays, asked again
   after the thread is gone, and without force. No button of a question answers
   until a double click would be over.
+  Known difference: a worktree with a submodule that is checked out stays, and
+  the server's reason is shown. The web app's question and the storage cleanup
+  remove it when nothing in the submodule would be lost. The web app asks with
+  `force: true`, at which an upstream server deletes the folder with all that is
+  in it; nothing on the wire says whether a server is talia's, so this app never
+  sends it.
 - On the desktop, Return on a focused button does not press it unless it has
   `press_on_return`; the dialog's buttons do.
 - A thread's tab has the thread's menu (a press on the shown title, or a right click on any thread's tab;
@@ -825,7 +831,7 @@ Of the rest, in the web app's order:
 - reactions: built here (below);
 - labels: shown on rows, not changed; reviewers: not there;
 - title and text: shown, not edited; close and reopen in the page: not there;
-- update the branch: not there; auto-merge: its state is said, not switched;
+- update the branch and auto-merge: built here (below);
 - code with "viewed", and the timeline: built (below);
 - a thread from a pull request: not there.
 
@@ -858,6 +864,24 @@ is said of a refusal; held against the web's code by
   web app.
 - Not built: comments on lines of the code from this page.
 
+Update branch and auto-merge (`pull-branch`): `client/src/pull_branch.rs` (held
+against the web's code by `tests/upstream/pull_branch.mjs`),
+`app/src/app/pull_branch.rs` and `pull_branch_view.rs`, in the page's merge card.
+
+- Behind its base and mergeable: "N commits behind …" with "Update branch" and
+  "Update with rebase", as far as the forge and the person allow.
+- "Auto-merge" (first where the checks are not through) takes a second press.
+  GitHub merges at once on it where nothing required holds the pull request, so
+  it goes the way a merge does: read again, sent only if head, base, checks and
+  method still are what was asked about, and the next read says merged, queued,
+  or on. The question says so and counts the checks.
+- "Update with rebase" takes a second press too, under upstream's sentence.
+- "Disable auto-merge" and "Remove from queue" take one, in a stack as well;
+  who may not is told why. While it is armed, "Merge now" stays.
+- A lost answer or a 5xx is said as "it may have been done", and the page is read
+  again.
+- Not built: merging, arming or rebasing a whole stack.
+
 The Code and Timeline tabs (`pull-code`): `client/src/pull_code*`,
 `client/src/pull_timeline.rs` (order of files, test files, folds, rows of the
 timeline and body previews are held against the web's code by
@@ -869,9 +893,12 @@ timeline and body previews are held against the web's code by
 - As in the web app, files start folded while "Default diff file state" is
   collapsed, which it is by default.
 - When a timeline was last looked at is kept in `pull-timeline-seen.json`.
-- Not built in Code: previews of changed images, showing the unchanged lines
-  around a hunk, links to a line, "Add to
-  agent"; the tree and "hide tests" are not kept across starts.
+- Not built in Code: previews of changed images, "Add to agent"; the tree and
+  "hide tests" are not kept across starts.
+- A link into the diff of the page that is shown, pressed in its words, opens
+  the Code tab at the file and line (`client/src/pull_code/link.rs`, held
+  against `shared/pullRequestAnchor.ts` by `tests/upstream/pull_link.mjs`;
+  `app/src/app/pull_code/link.rs`). GitHub's old MD5 names are not matched.
 - Comments on lines (`client/src/pull_code/comments.rs`, held against
   `resolveDiffReviewAnchor` by `tests/upstream/pull_lines.mjs`;
   `app/src/app/pull_lines.rs`, `pull_lines_view.rs`, scenes `pull-lines*`) are
@@ -889,6 +916,10 @@ timeline and body previews are held against the web's code by
   comment goes again only after "Send them as they are"; one found in a new
   conversation of one's own is taken out, and that is said. The diff is read
   only after `pullRequests.invalidate`: the server keeps it for minutes.
+- Unchanged lines open from `pullRequests.diffFileContents`, taken only where
+  the two texts are those of the patch (`client/src/pull_code/context.rs`, held
+  against the web app's `reproducesPatch`). A line outside the hunks takes no
+  comment, and a conversation on one stays above the diff.
 - Left out of this version: pictures in the diff.
 - Left out of this version: editing a held comment (remove it and write it again).
 - Left out of this version: completion of names in a comment's field.
@@ -1186,20 +1217,18 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   `usage_rest_view.rs`): what a field takes, what the table says and what a
   save sends are in `client/src/usage/prices.rs`, held against the web's code
   by `tests/upstream/usage-prices.mjs`. One write at a time; after a broken
-  connection the edits stay and nothing is sent again by itself. The models
-  seen in the sessions are not offered in the fields, as the web's lists do.
+  connection the edits stay and nothing is sent again by itself.
 - Period, metric and left-out providers are kept in this device's preferences
   (`client/src/usage/kept.rs`).
+- Several machines (`app/src/app/usage_many.rs`, `usage_many_view.rs`): the
+  header chooses which machines the page counts; each machine's own screen reads
+  its usage and the page adds them up (`usage::merge`, `pools::read`, recorded
+  from the web's code). A machine that did not answer is named above the sums and
+  never counted as zero; while a newly chosen period is read, the old sums stay,
+  marked stale. The web's pinning of machines in that menu is not built.
+- The price fields offer the model names seen in the sessions of the chosen
+  machines, behind a button beside the field (the web uses `datalist`s).
 - Not built yet (web files under `apps/web/src/components/usage/` unless said):
-  - Model names offered in the price fields: the `datalist`s of
-    `UsagePriceOverrides.tsx`.
-  - Several machines side by side, chosen from the header: `UsagePage.tsx`
-    (`UsageEnvironmentFilter`), `apps/web/src/state/usage.ts`,
-    `packages/client-runtime/src/state/usageSelection.ts`,
-    `packages/shared/src/usageMerge.ts` (`claimSources`, `ownedContribution`;
-    `owners` in `client/src/usage.rs` holds only part of them, and nothing of
-    the newer partial scans). Other machines' screens are parked in
-    `app/src/app/machines.rs`; limits pool them too (`UsageLimitsPooled.tsx`).
   - One price for several machines, with a result and a retry for each:
     `UsagePriceOverrides.tsx`, `usagePriceTargets.ts`. `prices.rs` already
     decides over several targets; `app/src/app/usage_rest.rs` gives it one.
@@ -1260,8 +1289,19 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   by its value when the list changes elsewhere. Unlike the web app, the dialog
   has no variables for a local program (they are added on its card: the rows are
   tied to the card), no field of a card shows a lock of the policy's
-  `lockedInstanceFields`, and there are no agents' icons and no list of their
-  sessions.
+  `lockedInstanceFields`, and there is no list of their sessions.
+- An agent of the registry has its own icon wherever a provider has its sign
+  (the registry's list and the picked agent, the providers' settings, the model
+  picker and the composer, the @ menu's models, the sidebar, the command
+  palette, the card at a glance), in the colour of the text around it. The
+  general sign stays while it is not here or cannot be drawn
+  (`client/src/acp_registry.rs` for the address, compared with the web app's
+  code; `app/favicons.rs`, `agent_sign.rs`). The app fetches it itself, as the
+  web app does, since the server only names it: https on the registry's host
+  alone, no redirect, no cookie or token, 512 KiB at most, and only once a sign
+  is drawn. Unlike the web app, one that failed is asked again at the next start
+  and not before, and one over 24 KiB is not kept on the device. Rows of
+  subagents and of a thread's forks keep the general sign.
 - Install and update are under "Installing an agent's program". Not built here:
   per-project overrides.
 
@@ -1356,8 +1396,14 @@ samples, where the transcript goes, the microphone), `app/src/app/dictation.rs`,
   `app/src/voice_device_view.rs`). A chosen input that is gone gives way to the
   system's. The list of inputs is Rune's; only the app itself asks for it, and
   no real one was listed or opened by a test. Languages the table has no name
-  for are shown by their code. The web app keeps an order of microphones; this
-  keeps the one chosen.
+  for are shown by their code.
+- Microphones are kept in the person's order, as the web keeps it
+  (`client/src/dictation/order.rs`, held to `microphoneOrder.ts`): the first
+  that is there records. "Test microphone" records ten seconds and plays them
+  back, on this device only (`app/dictation/mic_test.rs`,
+  `voice_mic_view.rs`); the microphone is closed when the page is left or
+  another one is preferred. Rows move with buttons, not by dragging. No real
+  microphone or speaker was used by a test.
 - A provider's key is saved and removed from the same page
   (`dictation/keys.rs`, `app/dictation/key_form.rs`, `voice_keys_view.rs`). The
   server keeps it and never gives it out; the app holds what is typed only while
@@ -1380,6 +1426,12 @@ samples, where the transcript goes, the microphone), `app/src/app/dictation.rs`,
   field, the shortcut, the button's context menu.
 - A waiting send that is dropped says why. Pairing the server again keeps the
   words still being written: the old connection is held until they are there.
+
+Page Voice also holds "Your dictionary" (this device; other spellings; at most 100 words) and the
+switches translate (only where the server's model translates), silence filtering (off for OpenAI)
+and filler words; all go with each recording. Spellings are not brought to one Unicode form, as the
+web app does. Missing: cleanup, the project's dictionary editor, raw audio, the shortcut's mode,
+the model test and the engine rows.
 
 ## Reading aloud
 
@@ -1941,8 +1993,37 @@ and browser.
   changed) and takes no press on Connect for half a second, counted from the filling, not
   from when the screen is drawn. It does not write over a link typed there. One that
   starts the app waits for the screen of that start.
+- A pull request's web address, given by the system or the command line, opens the app's
+  pull request page (`app/src/app/outside/web.rs`, upstream's
+  `DesktopWebLinkCoordinator.tsx`) where `pullRequestLinksOpenInApp` is set and a project
+  has the repository; else it is a web page like any other. It only shows: a server or a
+  request that cannot be read says so on that page.
+- A pull request by `talia://new?pr=` (`owner/name#N` or a forge's address;
+  `app/src/app/outside/pull.rs`, upstream's `NewThreadLinkView.tsx`) opens the latest
+  listed thread that shows it, else one the projects' server knows
+  (`pullRequests.linkedThreads`), with the prompt. Else it asks "Check out" (a new
+  worktree, where the server runs the project's setup script: nothing before that press),
+  or offers the clone. Only the server shown is looked at; upstream searches every one it
+  knows.
+- A new thread waits for one checkout, the last one asked for it (upstream's
+  `trackPendingDraftCheckout`): a send waits with it and does not go if the words change,
+  the checkout fails or its message is put away; a thread that goes to another project or
+  machine gets nothing, and says that the message was not sent. The link's task comes after
+  what was written meanwhile. It applies to the checkout dialog's answer too.
+- A question with a long name, address or folder says its start and its end. With several
+  paired servers it names the machine.
+- A repository that no project has, of `repo=` or `pr=`: "Clone {name}" or "Use without
+  project", both on a press; the question names the address and the folder, which is the
+  server's for new projects and never the link's. Only a host whose kind the app knows is
+  cloned from (`forge_of_host`), over https. After a `pr=` clone the link is opened again,
+  as upstream. An archived project does not count, as upstream; a folder opened from
+  outside does bring one back.
+- Stricter than upstream: an address with a user, a password or a token in it is not read.
 - Registration: `scripts/mac-app` (`talia`, `http`, `https`, `.html`);
   `scripts/release/talia-desktop.desktop` (`.html`) and `talia-desktop-url.desktop` (`talia`).
+  Folders are no document type: upstream registers web pages and links only
+  (`scripts/build-desktop-artifact.ts`), and where a Linux desktop has no default for
+  folders, a program that claims them can become it.
 - `talia app [folder]` (`client/src/outside/control.rs`, `control/unix.rs`, upstream's
   `DesktopAppActivation.ts`): the app that runs listens at `<tmp>/talia-<uid>/<hash>.sock`,
   hashed from `~/.talia/userdata`, one line each way, upstream's codes and sentences
@@ -1961,11 +2042,9 @@ and browser.
 - The command is not built here yet, so the two have not been tried against each other.
   The real program was seen to bind the socket; answering it in a real window was not tried
   (the build machine has no `libxkbcommon-x11`).
-- Missing: a `pr=` link; a web address of a pull request is loaded as a page, where
-  upstream first tries to open it as the pull request in the app
-  (`DesktopWebLinkCoordinator.tsx`); offering to clone the repository a link names; Linux as the
-  web browser; folders as a document type; unarchiving the project of an opened folder;
-  a Mac link that starts a program which is not the bundle. Not tried on a real desktop.
+- Missing: Linux as the web browser; a Mac link that starts a program which is not the
+  bundle. Not tried on a real desktop, and no clone or checkout of a link was run against a
+  real host.
 
 ## Settings, and names in the tree
 
@@ -2416,7 +2495,7 @@ A setting is offered only when what it sets exists here. Missing, with whose row
 - Labs: only workflows, MCP gateway and guest links have something here to switch.
 - About: welcome page. Not drawn: update track (talia's releases have one track), mobile app,
   privacy policy (talia has no text of one).
-- Connections: local and remote environments, load balancing, pull request sharing (78).
+- Connections: local and remote environments, load balancing (78).
 
 ## Settings, Layout and Diffs
 
@@ -2460,6 +2539,25 @@ A setting is offered only when what it sets exists here. Missing, with whose row
   answer was lost, and a connection that is away, show it as open until the server says how it is.
 - Not drawn, they are the hosted account service's: approval of new devices, webhooks while the
   server is offline, agent activity.
+
+## Settings: pull request sharing
+
+- On the page of machines, folded, with two machines or more. It lends one machine's access to a
+  code host to another, so every machine is "Off" until chosen, and both ends need "Read PRs" for a
+  read and "Read and act" for a write. Choices are in `pull-request-routing.json` of the app's
+  store, tied to the machine's saved address, and read again for every call. Removing a machine
+  forgets its choice. No token leaves its machine: the other one is asked over this app's own
+  connection to it.
+- The rules are `client/pull_sharing/route.rs` (the web app's `pullRequestRouting.ts`), checked
+  against calls recorded from the web app's own code (`tests/upstream/pull_routing.mjs`).
+  `app/pull_sharing.rs` holds back a screen's pull request calls while any machine is trusted.
+  A write goes to one machine, and on to the next only when it was refused before it was sent.
+- Trust is held against the address the machine's **screen** talks to, not the saved list's: pairing
+  moves the screen first, and a save that fails leaves the list at the old address.
+- A write leaves within 15 s of the press or not at all (`route::SEND_WITHIN`, and the screens that
+  read first check it themselves): a question that waited through the computer's sleep must not send
+  a merge hours later. Its probes are asked once.
+- Not as the web: two calls at once each ask which account is signed in.
 
 ## Settings: Worktrees, Maintenance and Diagnostics (`upkeep`)
 
@@ -2956,3 +3054,30 @@ and the frame rate by `preview.reportProfiles`.
   an agent forces it up.
 - The recording of key and mouse presses stays hidden until `PRESSES_RECORDED`
   is set.
+
+## SnapShots: taking the picture
+
+"Take snapshot" in the command palette takes a picture of another window and puts it, with what it
+is of (`source`), into the draft of the thread that was in front when it was asked for. Mac only:
+on another system there is no row. The server drops `source` when it saves the file, so
+`send::with_sources` puts it back, on every way of sending. A draft on disk keeps it.
+
+- A way of taking it is behind `talia_native_client::snapshot::Desktop`. `mac.rs`: `osascript` (the
+  windows of the app in front), `screencapture -l`, `sips` when the picture is larger than the
+  window. A Wayland way (the screenshot portal) is not offered; it is kept on the branch
+  `wip/native2-snapshot-portal`.
+- The window picked is checked against upstream's own code (`tests/upstream/snapshot_window.mjs`).
+  Asked from inside talia, or with nothing but a sharing mark in front, the app behind is taken.
+- What goes to the agent with the picture, the program's name and the window's title, is on the
+  tile and whole above the opened picture.
+- A message that waits for an upload is taken back, with a notice, when a snapshot arrives, or
+  another picture that was added after the press: nothing leaves that was not seen.
+- One capture at a time. A picture file that a run left by ending mid-capture is swept at the
+  next start.
+- A Mac without Screen Recording is asked for it and its settings are opened.
+
+Missing: app text and the app's icon, "Copy snapshot", Linux, bringing a picture back with its
+`source` when a sent message is rewound.
+
+Not verified: nothing here has taken a picture of a real screen, and the lookup script has not run
+against a real window list. A person has to try both, and the permission, on a Mac.

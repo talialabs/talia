@@ -484,6 +484,8 @@ impl Main {
             self.new_thread_in(&project.id);
             return;
         }
+        // What is checked out in the project it leaves is not for it.
+        self.leave_checkout(&id);
         let has_threads = self.has_threads(&project.id);
         let config = self.settings.config().value();
         if let Some(draft) = self.threads.drafts.iter_mut().find(|one| one.row.id == id) {
@@ -694,6 +696,7 @@ impl Main {
             return;
         };
         launching.sent = true;
+        let attachments = talia_native_client::send::with_sources(attachments, &launching.pictures);
         let title = start::title(&launch.text, launching.pictures.len());
         let payload = launch.payload(&command, &title, attachments);
         // A message of the user's, so it is sent again after a broken connection, with its
