@@ -90,6 +90,26 @@ impl Main {
         }
     }
 
+    /// The thread's draft is thrown away, or the thread is gone: so is the sound being recorded
+    /// for it, which would else be attached and sent to the server afterwards.
+    pub(in crate::app) fn drop_recording_of(&mut self, thread: &str) {
+        if self.records_for(thread) {
+            self.cancel_dictation();
+        }
+    }
+
+    /// The thread's draft moves away: what is being recorded for it goes into it first.
+    pub(in crate::app) fn finish_recording_of(&mut self, thread: &str) {
+        if self.records_for(thread) {
+            self.finish_dictation();
+        }
+    }
+
+    fn records_for(&self, thread: &str) -> bool {
+        let run = self.dictation.run.as_ref();
+        run.is_some_and(|run| run.audio.is_some() && run.thread == thread && run.is_busy())
+    }
+
     /// The recording has as much sound as a file may have: it ends here.
     pub(super) fn end_a_long_recording(&mut self) -> bool {
         let audio = self.dictation.run.as_ref().and_then(|run| run.audio.as_ref());
@@ -107,6 +127,10 @@ impl Main {
         let Some(mut run) = self.dictation.run.take() else {
             return;
         };
+        // The tick is what sends the message, or takes the note away.
+        if let Some(waker) = &self.dictation.waker {
+            waker();
+        }
         let mut samples = run.audio.take().unwrap_or_default();
         samples.truncate(MOST_SAMPLES);
         if samples.is_empty() {

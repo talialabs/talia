@@ -214,6 +214,7 @@ impl Main {
             return;
         }
         let open = self.thread_id() == Some(thread);
+        self.drop_recording_of(thread);
         let words = self.own_words(thread);
         // The field is emptied before the pane goes, so that nothing puts the words back.
         self.set_own_words(thread, "");

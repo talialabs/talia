@@ -953,6 +953,10 @@ impl Main {
         let audio = run.audio.is_some();
         if broke_off {
             run.open = None;
+            // The sound of a recording that broke off is not kept.
+            if let Some(audio) = &mut run.audio {
+                *audio = Vec::new();
+            }
             run.phase = Phase::Failed {
                 message: "Voice recording was interrupted.".to_owned(),
                 again: false,

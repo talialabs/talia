@@ -417,3 +417,39 @@ fn a_thrown_away_draft_keeps_the_servers_copy_only_while_it_can_come_back() {
     settle(&mut runtime);
     assert_eq!(deleted(&runtime), ["a5"]);
 }
+
+#[test]
+fn leaving_the_thread_leaves_the_recording_with_it() {
+    let (mut runtime, mic) = ready();
+    switch(&mut runtime);
+    let main = main_of(&runtime);
+    let first = main.thread_id().expect("a thread").to_owned();
+    let second = main.view.shell.threads.iter().find(|one| one.id != first);
+    let second = second.expect("another").id.clone();
+    click(&mut runtime, "dictate");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_thread(&second);
+    settle(&mut runtime);
+    woken(&mut runtime);
+    assert_eq!(mic.open.get(), 0);
+    assert!(files(&runtime).is_empty());
+    assert_eq!(main_of(&runtime).files_for(&first).len(), 1);
+}
+
+#[test]
+fn a_draft_thrown_away_while_it_records_records_nothing() {
+    let (mut runtime, mic) = ready();
+    switch(&mut runtime);
+    let main = runtime.state.main_mut().expect("the main screen");
+    let thread = main.thread_id().expect("a thread").to_owned();
+    main.draft.replace_text("never mind");
+    settle(&mut runtime);
+    click(&mut runtime, "dictate");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.discard_draft(&thread);
+    settle(&mut runtime);
+    woken(&mut runtime);
+    assert_eq!(mic.open.get(), 0);
+    assert!(files(&runtime).is_empty());
+    assert!(calls(&runtime, "attachments.createUploadUrl").is_empty());
+}
