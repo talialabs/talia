@@ -1285,13 +1285,13 @@ impl Main {
         self.thread_row().map_or(&[], |row| &row.issues)
     }
 
-    /// The details card shows where each linked issue stands: what is not here yet is read.
     /// The linked issues are read again: what failed without a connection, and what changed
     /// meanwhile.
     pub(super) fn forget_linked_issues(&mut self) {
         self.issues.read_links.clear();
     }
 
+    /// The details card shows where each linked issue stands: what is not here yet is read.
     pub(super) fn load_linked_issues(&mut self) {
         let links: Vec<Link> = { self.linked_issues().iter() }
             .filter(|link| !self.issues.read_links.contains(&id(&link.reference())))
