@@ -282,6 +282,16 @@ const FIRST: &[(&str, Scene)] = &[
     ("scheduled-webhook", |app| {
         scheduled_scenes::webhook(app, false)
     }),
+    ("scheduled-read-only", |app| {
+        let allowed = ["orchestration:read"];
+        scheduled_scenes::page_for(app, false, &scheduled_scenes::list(), &allowed)
+    }),
+    ("scheduled-deliveries", |app| {
+        scheduled_scenes::deliveries(app, false, false)
+    }),
+    ("scheduled-delivery", |app| {
+        scheduled_scenes::deliveries(app, true, true)
+    }),
     ("settings-general", |app| {
         alerts_scenes::settings(app, false)
     }),
@@ -301,6 +311,9 @@ const FIRST: &[(&str, Scene)] = &[
     ("voice-consent", |app| dictation_scenes::consent(app, false)),
     ("voice-cleanup", |app| dictation_scenes::cleanup(app, false)),
     ("speech-models", |app| dictation_scenes::models(app, false)),
+    ("speech-model-test", |app| {
+        dictation_scenes::model_test(app, false)
+    }),
     ("dictate-comment", |app| {
         dictation_scenes::comment(app, false)
     }),
@@ -784,6 +797,8 @@ const FIRST: &[(&str, Scene)] = &[
     ("subagents", |app| subagent_scenes::rows(app, false)),
     ("subagents-dark", |app| subagent_scenes::rows(app, true)),
     ("subagent-panel", |app| subagent_scenes::panel(app, false)),
+    ("subagent-card", |app| subagent_scenes::card(app, false)),
+    ("subagent-card-dark", |app| subagent_scenes::card(app, true)),
     ("subagent-panel-dark", |app| {
         subagent_scenes::panel(app, true)
     }),
@@ -1307,6 +1322,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
         stop: None,
         tasks: None,
         resume: Default::default(),
+        stamps: Default::default(),
     }
 }
 

@@ -3,28 +3,30 @@
 
 use std::os::unix::fs::PermissionsExt;
 
-use rune::{Env, Runtime};
+use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
+use talia_native::app::settings::Page;
 use talia_native::{SIZE, host_with};
-use talia_native_client::Store;
+use talia_native_client::dictation::{Chosen, Provider, Way};
+use talia_native_client::{Session, Store};
 use talia_native_testing::{Home, Server};
 
+use crate::dictation::Mic;
 use crate::server::{now, until};
 use crate::window::main_of;
-use crate::{FRAME, enter};
+use crate::{FRAME, enter, settle};
 
-/// The window, connected to a server of this home by a link of its own.
+/// The window, connected to a server of this home by a link of its own, which `session` makes.
+/// (The link the server prints works once.)
 fn window(
     tokio: &tokio::runtime::Runtime,
     home: &Home,
     server: &Server,
+    session: &Session,
     store: &str,
 ) -> Runtime<App> {
-    let link = tokio.block_on(async {
-        let session = server.pair().await;
-        server.new_pairing_url(&session).await
-    });
+    let link = tokio.block_on(server.new_pairing_url(session));
     let host = host_with(Store::in_home(&home.path().join(store)), now);
     let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
     runtime.frame(FRAME);
@@ -102,7 +104,8 @@ fn a_reset_credit_is_used_once_on_a_real_server() {
     let path = home.path().join("base/userdata/settings.json");
     std::fs::write(path, settings.to_string()).expect("the settings");
     let server = tokio.block_on(Server::start(&home, 0));
-    let mut runtime = window(&tokio, &home, &server, "home");
+    let session = tokio.block_on(server.pair());
+    let mut runtime = window(&tokio, &home, &server, &session, "home");
     let asked = |method: &str| -> Vec<Value> {
         let log = std::fs::read_to_string(folder.join("asked")).unwrap_or_default();
         (log.lines())
@@ -139,5 +142,115 @@ fn a_reset_credit_is_used_once_on_a_real_server() {
     let consumed = asked("account/rateLimitResetCredit/consume");
     assert_eq!(consumed.len(), 1, "{consumed:?}");
     assert!(consumed[0]["params"]["idempotencyKey"].is_string());
+    tokio.block_on(server.kill());
+}
+
+/// What the server has written of its settings.
+fn kept(home: &Home) -> Value {
+    let path = home.path().join("base/userdata/settings.json");
+    let text = std::fs::read_to_string(path).unwrap_or_default();
+    serde_json::from_str(&text).unwrap_or_default()
+}
+
+/// Brought into view and pressed: the pages are longer than the window.
+fn press(runtime: &mut Runtime<App>, key: &str) {
+    // What the server has to answer first is not there at once.
+    until(runtime, key, |runtime| runtime.find(key).is_some());
+    let seen = key.to_owned();
+    runtime.update(move |_, tx| tx.scroll_center(seen));
+    settle(runtime);
+    runtime.click(key);
+    settle(runtime);
+}
+
+/// Settings, Voice of a window with a microphone, cleanup on.
+fn voice_page(runtime: &mut Runtime<App>) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    let way = Chosen::Way(Way::Cloud(Provider::Openai));
+    let microphone = Some(Mic::default().microphone());
+    main.dictation.set_up(microphone, false, way);
+    main.open_settings(Page::Voice);
+    settle(runtime);
+    press(runtime, "voice-cleanup");
+    until(runtime, "the switch of the cleanup model", |runtime| {
+        let switch = runtime.find("own-speech-post-processing-model");
+        switch.is_some()
+    });
+}
+
+#[test]
+fn the_cleanup_model_and_the_shared_words_are_kept_by_a_real_server() {
+    const MODEL: &str = "speechPostProcessingModelSelection";
+    const WORDS: &str = "speechProjectCustomWords";
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let server = tokio.block_on(Server::start(&home, 0));
+    let session = tokio.block_on(server.pair());
+    let mut first = window(&tokio, &home, &server, &session, "home");
+    until(&mut first, "two models", |runtime| {
+        let catalog = main_of(runtime).server_config().catalog();
+        let claude = catalog.provider("claudeAgent");
+        claude.is_some_and(|one| one.models.len() > 1)
+    });
+    voice_page(&mut first);
+    press(&mut first, "own-speech-post-processing-model");
+    until(&mut first, "a model of its own", |_| {
+        kept(&home)[MODEL]["model"].is_string()
+    });
+    let seeded = kept(&home)[MODEL]["model"].clone();
+    let catalog = main_of(&first).server_config().catalog();
+    let claude = catalog.provider("claudeAgent").expect("claude");
+    let mut models = claude.models.iter().map(|model| model.slug.clone());
+    let other = models
+        .find(|slug| seeded != slug.as_str())
+        .expect("another model");
+    press(&mut first, "cleanup-model-trigger");
+    // Not scrolled to: the list of a picker stands by its trigger.
+    let option = format!("cleanup-model-option-claudeAgent\n{other}");
+    until(&mut first, "the list", |runtime| {
+        runtime.find(&option).is_some()
+    });
+    first.click(&option);
+    settle(&mut first);
+    until(&mut first, "the chosen model", |_| {
+        kept(&home)[MODEL]["model"] == json!(other)
+    });
+    press(&mut first, "voice-shared-word");
+    for letter in "Lighthouse".chars() {
+        first.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    first.key(KeyEvent::from(Key::Enter));
+    settle(&mut first);
+    let words = json!([{"term": "Lighthouse", "aliases": []}]);
+    until(&mut first, "the word", |_| kept(&home)[WORDS] == words);
+
+    let mut second = window(&tokio, &home, &server, &session, "second");
+    voice_page(&mut second);
+    until(&mut second, "the word read back", |runtime| {
+        runtime.find("shared-word:Lighthouse").is_some()
+    });
+    let settings = main_of(&second).scoped_config().settings().clone();
+    assert_eq!(settings[MODEL]["model"], json!(other), "{settings}");
+    let name = catalog.provider("claudeAgent").and_then(|claude| {
+        let found = claude.models.iter().find(|model| model.slug == other);
+        found.map(|model| model.short.clone())
+    });
+    let name = name.expect("its name");
+    // The picker says the model by its name; the label says which picker it is.
+    let elements = second.elements();
+    let named = |one: &Option<String>| one.as_deref().is_some_and(|one| one.contains(&name));
+    let said = elements
+        .iter()
+        .any(|one| named(&one.text) || named(&one.label));
+    assert!(said, "{name} is not on the page");
+    // And the word goes from the server when the second window removes it.
+    press(&mut second, "shared-remove-word:Lighthouse");
+    until(&mut second, "the word gone", |_| {
+        let kept = kept(&home);
+        kept[WORDS].as_array().is_none_or(Vec::is_empty)
+    });
+    until(&mut first, "gone in the first window", |runtime| {
+        runtime.find("shared-word:Lighthouse").is_none()
+    });
     tokio.block_on(server.kill());
 }

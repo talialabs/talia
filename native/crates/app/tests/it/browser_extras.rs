@@ -586,6 +586,55 @@ fn the_dialogs_files_go_only_to_the_picker_it_was_opened_for() {
 }
 
 #[test]
+fn files_dropped_on_the_picker_answer_it_and_one_file_means_one() {
+    let mut runtime = scene("browser-files");
+    let drop = |runtime: &mut Runtime<App>, files: &[&str]| {
+        let found = runtime.elements();
+        let found = found
+            .iter()
+            .find(|one| one.path.ends_with("/browser-files"));
+        let [x, y, w, _] = found.expect("the picker").rect;
+        let over = Some((x + w / 2.0, y + 12.0));
+        let files: Vec<std::path::PathBuf> = files.iter().map(Into::into).collect();
+        runtime.drag_files(files.clone(), over);
+        settle(runtime);
+        runtime.drop_files(files, over);
+        settle(runtime);
+    };
+    say(
+        &mut runtime,
+        json!({"type": "fileChooser", "id": "one", "multiple": false, "accept": ".csv,.txt"}),
+    );
+    assert!(shows(&runtime, "Accepts .csv,.txt"));
+    drop(&mut runtime, &["/home/keeper/a.csv", "/home/keeper/b.csv"]);
+    assert!(job(&runtime).is_none(), "{:?}", job(&runtime));
+    assert!(shows(&runtime, "The page takes one file."));
+    drop(&mut runtime, &["/home/keeper/a.csv"]);
+    let (_, asked) = job(&runtime).expect("an upload");
+    let Job::Upload { path, files } = asked else {
+        panic!("{asked:?}");
+    };
+    assert!(path.ends_with("chooser=one"), "{path}");
+    assert_eq!(files, [std::path::PathBuf::from("/home/keeper/a.csv")]);
+}
+
+#[test]
+fn who_lost_control_while_choosing_sends_nothing() {
+    let mut runtime = scene("browser-files");
+    runtime.click("browser-files:choose");
+    say(
+        &mut runtime,
+        json!({"type": "control", "controller": "agent", "canOperate": true}),
+    );
+    runtime
+        .resolve_file_dialog_files(Some(vec!["/home/keeper/secret.txt".into()]))
+        .expect("a dialog");
+    settle(&mut runtime);
+    assert!(job(&runtime).is_none(), "{:?}", job(&runtime));
+    assert!(shows(&runtime, "The files were not sent"));
+}
+
+#[test]
 fn a_refused_upload_and_a_lost_one_are_told_apart() {
     let upload = |runtime: &mut Runtime<App>| {
         runtime.click("browser-files:choose");

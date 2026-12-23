@@ -1,6 +1,7 @@
 //! The client against the real server with a scripted `claude`.
 
 mod comment_help;
+mod composer_tokens;
 mod device_settings;
 mod dictation;
 mod first_run;

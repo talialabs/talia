@@ -22,7 +22,7 @@ use talia_native_client::{commands, commits};
 
 use crate::app::notices::Notice;
 use crate::app::pasted::Place;
-use crate::app::quotes::{links_to_chips, put, written};
+use crate::app::quotes::{put, written};
 use crate::app::right::Surface;
 use crate::app::{Aside, Main, PaneId, WHOLE};
 
@@ -146,7 +146,7 @@ impl Main {
                 thread: row.id.clone(),
                 title: row.title.clone(),
                 model: row.model.clone(),
-                running: row.state.is_running(),
+                running: row.is_running(),
             })
             .collect();
         lines.sort_by_key(|line| !line.running);
@@ -408,7 +408,7 @@ impl Main {
     /// Something runs in it, which "Stop" ends.
     #[must_use]
     pub fn side_running(&self, thread: &str) -> bool {
-        let listed = { self.view.shell.thread(thread) }.is_some_and(|row| row.state.is_running());
+        let listed = { self.view.shell.thread(thread) }.is_some_and(|row| row.is_running());
         listed || { self.side_chat(thread) }.is_some_and(|chat| {
             let mut rows = chat.rows.iter().rev();
             rows.any(|row| matches!(row, Row::Working { .. }))
@@ -417,9 +417,7 @@ impl Main {
 
     /// The field's text or caret changed: a pasted link becomes a chip, as in the thread's field.
     pub fn side_typed(&mut self, thread: &str) {
-        if let Some(field) = self.side_field(thread) {
-            links_to_chips(field);
-        }
+        self.chips_in_side(thread);
     }
 
     /// What was written goes: as a message, or as the answer while a question waits.

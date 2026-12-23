@@ -140,6 +140,17 @@ draft is kept as the words (`Main::draft_words`).
   left meanwhile gets the words in the chip's comment; a chip that is gone, in
   the message field. The live words stand under the field, not in it.
 
+## Chips for files and skills in the field
+
+A file chosen with `@` and a skill chosen with `$` are pills too: what is kept, copied and sent is the
+source (`Main::draft_words`). What counts as one is the web app's rule, ported in
+`client/src/composer_tokens.rs` (compared with its code by `tests/upstream/composer_tokens.mjs`).
+
+- A word the caret still stands in is not made a chip while it is typed, and nothing is after an undo
+  while a redo waits: either would take the undo away again.
+- Missing: a press on a file's chip does not open the file (the web app's does). Formulas between `$`
+  are told from skills only roughly. A skill in a side chat's restored draft is a chip once typed in.
+
 ## A path in code
 
 Inline code of an answer that names a file is a link to it (`client/src/code_path.rs`, the web
@@ -255,9 +266,20 @@ while its page is off the screen (the socket stays). The file is H.264
 own; what it cannot keep up with is left out. Ten seconds of 1280x800 at 30 are
 about 1.1 MB standing and 1.5 MB scrolling text. A `<video>` of
 chrome-headless-shell reads its size and length; no Mac has played one. Missing:
-key and mouse presses drawn into the movie; a movie that is open when the
+a movie that is open when the
 program is killed is left unfinished; a movie above the attachment limit is not
 offered as a path; no floating-page button to start one.
+
+**Pointers, presses and keys in the movie** (`client/src/browser_record/input.rs`,
+`app/src/browser_record_paint.rs`), as `RecordingCursor.ts`, `RecordingInput.ts` and
+`recordingCompositor.ts`: your pointer and the agent's always, the ring at a press and
+the pressed key where their settings are on. Held against that code by
+`client/tests/upstream/recording_input.mjs`. **A key that writes is never shown** (a
+letter, digit, sign, space, Alt or AltGr text): the web app's desktop window shows them
+except in a password field, a frame or a custom element, and this app cannot know what
+has the keyboard on the server's page. Not drawn: the agent's key presses (the server
+tells a viewer only where its pointer goes) and a modifier pressed alone (not sent to
+the page). The web app records no device screen with marks, and records none at all.
 
 A device's screen is recorded the same way, from the button of its rail, out of
 the pictures that are drawn (turned as shown); it is saved when no pane watches
@@ -992,7 +1014,9 @@ From a pull request into a thread (`pull-ask`): `client/src/pull_ask.rs`,
   says when more may exist. A remark goes without its HTML comments; those in
   indented code blocks are taken for comments too, and a long review is cut
   between letters, not graphemes.
-- Not built: the web's "Add to agent" of lines chosen in the diff.
+- "Add to agent" beside "Add to review" in the Code tab: what was written and
+  the chosen lines into the thread beside, else a new one. Not built: the same
+  where the person may not comment on lines, which has no "+" here.
 
 The Code and Timeline tabs (`pull-code`): `client/src/pull_code*`,
 `client/src/pull_timeline.rs` (order of files, test files, folds, rows of the
@@ -1757,9 +1781,11 @@ is drawn for each pane, `top` says which of them has the window's corner.
   work. An answer or a stream in a pane never takes the keyboard.
 - The things that `tx` names are named by pane: `Main::scroll_key()`, `keyboard_key()`
   and `composer::focus(main, tx)`. Do not write `tx.focus("message")`.
-- The details card is there only while one pane is; side by side the message field shows
-  what it has. In a pane narrower than 500 (`NARROW`) the choices under the field are
-  signs without words.
+- The details card stands beside its conversation while the panes are one column and the
+  window is wide enough (`panel::FITS`); a terminal under it stays at full width. Side by
+  side, or in a narrower window, the button and its key open it over the window
+  (`panel::floating`). Which pane it is about: `Main::card_pane`. In a pane narrower than 500
+  (`NARROW`) the choices under the field are signs without words.
 
 - "Fill the window" (menu, or `layout.fill`) is kept by what the tab shows, so each tab of a
   pane fills or not by itself; "Show every pane" ends it. The keys between panes do
@@ -2306,6 +2332,14 @@ and browser.
 - Row 25 so far (`app/src/app/settings.rs`, `settings_page.rs`, `client/src/settings.rs`): the page and the way back,
   the theme, defaults for new threads, providers with their state, on/off and signing in again (`app/sign_in.rs`,
   `sign_in_view.rs`), scheduled tasks. Pages are one table (`Page`, `NOT_BUILT`).
+- Scheduled tasks started by a webhook: "On webhook" in the editor with upstream's fields (`client/webhook.rs`,
+  `app/webhook.rs`, `webhook_view.rs`), the address with copy and "Rotate" (asks first), and "Deliveries" in the
+  row's menu (`client/deliveries.rs`, `app/deliveries.rs`, `deliveries_view.rs`). What the form saves, the address,
+  and an outcome's name and colour are compared with the web app's code (`tests/upstream/webhook.mjs`). The address
+  and a signing secret are in no log; a delivery is plain text and in no `Debug`. Left out: the hosted service's
+  address setting and its notes, and an administrator's ban of webhooks.
+- A session without `orchestration:operate` (or one not heard of yet) finds New, the switch, the row's menu, Save
+  and "Rotate" locked.
 - Open from row 25: adding, renaming and removing a provider's account. `app/providers.rs` and `providers_view.rs` are
   empty places for it; ask the lead whose they are. Code there that deletes an account or stores a key is reviewed first.
 - Rune names an element without a key by its place among its siblings. Give a key to whatever holds a button or a field
@@ -2895,8 +2929,17 @@ list, in the web app's order; `app/restore.rs`: applying it). It takes the
 device's settings and, where a server is shown, the server's settings the web
 button writes.
 
-Missing: the previews under the fonts, font smoothing (Mac). The other rows of
-the web app's page (style, motion, app icon and so on) are not of row 55.
+**Font smoothing** (`fontSmoothing`, Mac only, under Typography's Advanced) is
+on unless switched off, as in the web app: Rune then draws text without the
+Mac's own thickening.
+
+**Black chrome** (`themeBlackChrome`, the "…" of the Light tile, the command
+palette, the appearance cycle) is the light appearance with the window and the
+sidebar in the dark look on black (`Look::chrome`, `App::chrome_dark`). The web
+app's notch, the black tab cut into the pane, is in the tile's picture only.
+
+Missing: the previews under the fonts. The other rows of the web app's page
+(motion, app icon and so on) are not of row 55.
 
 ### Themes
 
@@ -2959,7 +3002,7 @@ has no surface style and animates no panel, so neither setting is shown, and no
 Missing against the web app: the icons of search results (a palette sign
 instead); `color()` of culori's own `--hsv`, `--lab-d65` and `--lch-d65`; a
 theme's style sheet; editing a theme's name into another installed one does not
-merge them; code colours and black chrome (built beside this).
+merge them; code colours (built beside this).
 
 ### The themes of a server
 
@@ -3511,6 +3554,12 @@ UTF-16 units. Unlike the web app: a waiting size still goes after a refused inpu
 sentences go when the attempt ends, so that they do not hide the attempt's own. No talia server offered
 such a sign-in when this was written: tried with the scripted server only.
 
+## A field that a press opens
+
+Every field a press opens in place takes the keyboard through `app/src/opened.rs`
+(Rune's `autofocus` speaks to dialogs alone). A new such field goes through it,
+and into `tests/it/opened_fields.rs`.
+
 ## What is asked before the server is reached
 
 After a start the list and the opened threads come from the copy on this computer, and every request
@@ -3531,3 +3580,11 @@ worktrees name no base and the server decides, as in the web app (`planComposerT
   says it of its primary server; here each server's notice is on that server's screen.
 
 Tried with the scripted server only.
+
+## The subagents in the card's "Lineage"
+
+As `ThreadRelationshipsControl.tsx`: those at work with their Stop, then "n previous agents", five at
+a time and twelve more (`app/forks/lineage/agents.rs`, `forks_view/lineage.rs`). The rows are those of
+the panel "Subagents" (`Main::subagent_lines`) plus the threads of the list whose parent is this one,
+so nothing is read a second time. Unlike the web app: an archived subagent's thread is not listed, a
+row has a tooltip and no hover card, and "Close right panel" closes the "Subagents" tab.
