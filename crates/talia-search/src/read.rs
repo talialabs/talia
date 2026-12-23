@@ -74,6 +74,11 @@ impl Reader {
         Self { store, turns }
     }
 
+    /// Moves when the database is written ([`Store::commits`]).
+    pub(crate) fn version(&self) -> Option<u64> {
+        self.store.commits()
+    }
+
     /// One snapshot of the database.
     pub(crate) async fn read<T: Send + 'static>(
         &self,

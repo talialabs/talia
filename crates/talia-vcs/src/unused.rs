@@ -111,6 +111,8 @@ impl Services {
             listed.extend(below.await.map_err(cause)?);
         }
         let mut folders = self.with_nested(listed, &projects).await;
+        // An undo works there too. The rest there is that server's.
+        roots.extend(self.imported_worktree_roots().await);
         let beside = tokio::task::spawn_blocking(move || moved_beside(&worktrees, &roots));
         let beside = beside.await.map_err(cause)?.into_iter();
         folders.extend(beside.map(|folder| (folder, PLAIN)));

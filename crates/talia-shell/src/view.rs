@@ -118,8 +118,6 @@ struct Held {
     rows: HashMap<String, Option<String>>,
     /// Whether these are all the rows the client holds, as after a snapshot.
     complete: bool,
-    /// Items up to here are already in the latest snapshot.
-    covered: Option<i64>,
     /// Ancestors the latest snapshot did not have either.
     absent: HashSet<String>,
 }
@@ -162,7 +160,6 @@ impl Held {
             .filter_map(|row| Some((row.get("id")?.as_str()?.to_owned(), next_in_walk(row))))
             .collect();
         self.complete = true;
-        self.covered = snapshot.get("snapshotSequence").and_then(Value::as_i64);
         self.absent = threads
             .filter(|row| needs_chain(row))
             .filter_map(|row| self.missing_ancestor(next_in_walk(row)))
@@ -224,6 +221,10 @@ pub(crate) struct View {
     trimmed: bool,
     sent: Sent,
     held: Held,
+    /// Items up to here are already in the latest snapshot.
+    covered: i64,
+    /// The sequence the client is at: it ignores what is not newer.
+    newest: i64,
     /// The projects of each root as last sent for their identity
     /// (`dedupeShellEnrichment`).
     identified: HashMap<String, Vec<Value>>,
@@ -237,17 +238,27 @@ impl View {
             trimmed,
             sent: Sent::default(),
             held: Held::default(),
+            covered: 0,
+            newest: 0,
             identified: HashMap::new(),
         }
     }
 
-    /// Whether `item` cannot go out before a fresh snapshot: a live child
-    /// whose ancestors the client does not hold.
+    /// Whether `item` cannot go out before a fresh snapshot: the client would
+    /// ignore it, as the projects' feed or the threads' was behind the other; or
+    /// it is a live child whose ancestors the client does not hold.
     pub(crate) fn needs_snapshot(&self, item: &Item) -> bool {
+        if self.covers(item) {
+            return false;
+        }
+        // Two items never share a sequence, so an equal one was sent already.
+        if item.sequence().is_some_and(|it| it < self.newest) {
+            return true;
+        }
         let Item::ThreadUpdated { shell, .. } = item else {
             return false;
         };
-        if !self.trimmed || self.covers(item) || !needs_chain(&shell.0) {
+        if !self.trimmed || !needs_chain(&shell.0) {
             return false;
         }
         let row = shell.lineage();
@@ -259,11 +270,7 @@ impl View {
     }
 
     fn covers(&self, item: &Item) -> bool {
-        self.trimmed
-            && item
-                .sequence()
-                .zip(self.held.covered)
-                .is_some_and(|(sequence, covered)| sequence <= covered)
+        item.sequence().is_some_and(|it| it <= self.covered)
     }
 
     /// The wire object for `item`, if the client has to hear of it.
@@ -271,6 +278,21 @@ impl View {
         if self.covers(&item) {
             return None;
         }
+        let sequence = match &item {
+            Item::Snapshot(snapshot) => {
+                let sequence = snapshot.get("snapshotSequence").and_then(Value::as_i64);
+                self.covered = sequence.unwrap_or(0);
+                sequence
+            }
+            Item::Synchronized(through) => *through,
+            other => other.sequence(),
+        };
+        let written = self.shape(item, now)?;
+        self.newest = self.newest.max(sequence.unwrap_or(0));
+        Some(written)
+    }
+
+    fn shape(&mut self, item: Item, now: i64) -> Option<Value> {
         let form = self.form;
         if matches!(
             item,
