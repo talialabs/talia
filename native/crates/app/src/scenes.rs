@@ -666,6 +666,12 @@ const FIRST: &[(&str, Scene)] = &[
     ("subagent-panel-dark", |app| {
         subagent_scenes::panel(app, true)
     }),
+    ("subagent-panel-workflow", |app| {
+        subagent_scenes::panel_workflow(app, false)
+    }),
+    ("subagent-panel-workflow-dark", |app| {
+        subagent_scenes::panel_workflow(app, true)
+    }),
     ("subagent-asks", |app| subagent_scenes::asking(app, false)),
     ("subagent-approvals", |app| {
         subagent_scenes::approvals(app, false)

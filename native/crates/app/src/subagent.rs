@@ -35,6 +35,15 @@ pub(crate) fn sign(look: &Look, driver: &str, size: f32) -> El {
     }
 }
 
+/// The provider's sign with how it is doing at its corner.
+pub(crate) fn avatar(look: &Look, driver: &str, state: State) -> El {
+    let corner = el().absolute(11.0, 11.0).child(state_mark(look, state));
+    el().size(25.0, 25.0)
+        .center()
+        .child(sign(look, driver, 14.0))
+        .child(corner)
+}
+
 fn state_mark(look: &Look, state: State) -> El {
     let mark = match state {
         _ if state.is_live() => Spinner::new().size(12.0).color(look.muted).build(&look.kit),
