@@ -299,7 +299,11 @@ fn a_link_clones_a_repository_and_puts_its_task_in_the_new_projects_thread() {
         .expect("the project");
     let folder = PathBuf::from(&tower.workspace_root);
     assert!(folder.starts_with(home.path()), "{}", folder.display());
-    assert!(folder.join("lamp.txt").is_file());
+    // The project is there when the clone has begun; its files follow.
+    until(&mut runtime, "the clone's files", |_| {
+        folder.join("lamp.txt").is_file()
+    });
+    let main = main_of(&runtime);
     assert_eq!(main.view.shell.threads.len(), 1, "nothing was sent");
     assert_eq!(alerts(&runtime), Vec::<String>::new());
     drop(runtime);
