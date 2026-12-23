@@ -118,7 +118,7 @@ draft is kept as the words (`Main::draft_words`).
 
 ## The terminal
 
-A tab of the panel: "+" → Terminal, or Ctrl/⌘ J. `alacritty_terminal`
+A tab below its thread: Ctrl/⌘ J, or "+" → Terminal in the panel. `alacritty_terminal`
 (Apache-2.0) is only the grid and the parser; the server owns the shell.
 `client/src/terminal.rs` and `terminal/vt.rs`, `app/src/app/terminal.rs`,
 `app/src/terminal_view.rs`, tests with a real shell in `app/tests/it/terminal.rs`.
@@ -549,8 +549,8 @@ is the state, `tabs_view.rs` the strip, the new tab and the menu.
   there is more than one pane), answered in `View::beside` by id; `DetailsOf` and
   `LoadOlderOf` name the thread.
 - Not built: dragging a tab, sizes changed by hand (J6), several selected tabs, "Copy
-  link" and the like in the menu, surfaces (diff, terminal, file, browser) and pages as
-  tabs, the launcher's rows for them, "No project" in the launcher, the parent's
+  link" and the like in the menu, the other surfaces (diff, file, pull request, browser,
+  device) and pages as tabs, the launcher's rows for them, "No project" in the launcher, the parent's
   back link.
 
 Side by side. `lib.rs` `panes()` draws `Main::pane_columns()` (columns with their
@@ -568,6 +568,28 @@ is drawn for each pane, `top` says which of them has the window's corner.
 - The details card is there only while one pane is; side by side the message field shows
   what it has. In a pane narrower than 500 (`NARROW`) the choices under the field are
   signs without words.
+
+- "Fill the window" (menu, or `layout.fill`) is kept by what the tab shows, so each tab of a
+  pane fills or not by itself; "Show every pane" ends it. The keys between panes do
+  nothing while a page covers them.
+
+Terminals as tabs (`app/src/app/companions.rs`). A pane whose shown tab is a terminal is
+a pane on that thread that draws the terminal instead of the conversation: `Main::held()`
+says which, `thread_id()` is its thread, `pane_of(thread)` stays the pane with the
+conversation.
+
+- The tab is the layout's, the shell is `app/terminal.rs`'s. A tab can go and its shell go
+  on. Only closing the tab asks, and ends the shell.
+- A terminal opens below its conversation, the next ones beside it. ⌘J puts them behind
+  the conversation as tabs, and back below it. The height the user left is kept.
+- When another thread takes the conversation's place, the terminals go away with it and
+  come back with it (`State::follow`, the web's `followLayoutCompanions`), also after a
+  restart (`PutAway` in `client/src/tabs/kept.rs`).
+- Closing the thread's tab leaves its terminal where it is, as in the web app. Settling,
+  archiving and deleting take it along.
+- What is opened from a terminal's pane (a click in the list, a page's link) goes to the
+  pane with a conversation (`other_talk`). Thread commands and the panel are those of its
+  thread there (`panel_pane`); `terminal.*` are the terminal's own.
 
 Panes (`app/src/app/pane.rs`, `app/src/pane_view.rs`). `Main` holds the panes of the
 shown workspace and derefs to the one that is worked for, so `main.draft` is that

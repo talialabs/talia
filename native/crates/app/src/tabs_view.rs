@@ -2,12 +2,12 @@
 
 use rune::{El, Key, KeyEvent, PointerPress, ScrollSpec, TextStyle, Tx, col, el, icon, row, text};
 use rune_kit::{Menu, MenuItem};
-use talia_native_client::tabs::{Direction, Tab};
+use talia_native_client::tabs::{Content, Direction, Tab};
 
 use crate::app::right::Surface;
 use crate::app::{App, Main};
 use crate::look::{COLUMN_PAD, Look, SMALL_MEDIUM, TINY};
-use crate::{composer, icons, sidebar};
+use crate::{composer, icons, sidebar, terminal_view};
 
 /// The list of a new tab, which has the keyboard when it opens.
 const NEW_TAB: &str = "new-tab-list";
@@ -95,6 +95,9 @@ fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
     let name = main.tab_name(tab);
     let sign = match name.project {
         _ if tab.content.is_launcher() => icon(&icons::SQUARE_DASHED, 14.0).color(look.muted),
+        _ if matches!(tab.content, Content::Surface { .. }) => {
+            icon(&icons::TERMINAL, 14.0).color(look.muted)
+        }
         _ if name.draft => icon(&icons::SQUARE_PEN, 14.0).color(look.muted),
         Some(project) => sidebar::badge(look, project),
         None => el(),
@@ -148,7 +151,7 @@ fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
                 .children(cross),
         )
         .child(
-            text(name.title.to_owned())
+            text(name.title.clone().into_owned())
                 .font(font)
                 .color(ink)
                 .max_w(if shown { TITLES.1 } else { TITLES.0 })
@@ -160,7 +163,7 @@ fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
         .key(format!("thread-tab:{}", tab.id))
         .role("tab")
         .focusable(true)
-        .label(name.title.to_owned())
+        .label(name.title.clone().into_owned())
         .a11y_selected(shown)
         .hover_group()
         .on_press(move |app: &mut App, tx: &mut Tx| {
@@ -179,7 +182,7 @@ fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
                 format!("{project} / {}\nDouble-click to keep open", name.title)
             }
             (_, Some(project)) => format!("{project} / {}", name.title),
-            _ => name.title.to_owned(),
+            _ => name.title.clone().into_owned(),
         })
         .child(if shown { face.fill(look.panel) } else { face })
 }
@@ -264,6 +267,28 @@ pub fn menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         .focus_return(composer::FIELD)
         .on_close(|app: &mut App| act(app, Main::close_tab_menu));
     entries(main, menu).build_overlay(&app.look(dark).kit, layer);
+}
+
+/// A pane that shows a terminal of a thread instead of its conversation.
+pub fn held(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
+    let look = app.look(dark);
+    col()
+        .grow(1.0)
+        .min_w(0.0)
+        .h_full()
+        .pr(8.0)
+        .pb(8.0)
+        .child(top(app, main, dark))
+        .child(
+            col()
+                .key("panel")
+                .grow(1.0)
+                .min_h(0.0)
+                .fill(look.panel)
+                .corners(corners(main))
+                .clip_rounded(12.0)
+                .child(terminal_view::body(app, main, dark, terminal)),
+        )
 }
 
 /// A new tab: the projects a thread can be started in (`NewTabLauncher`).
@@ -392,7 +417,7 @@ pub fn fill(main: &mut Main, _: &mut Tx) -> bool {
 
 /// `mod+w`: the tab of the panel first, as long as that is no tab of this strip, then the shown one.
 pub fn close(main: &mut Main, tx: &mut Tx) -> bool {
-    let surface = main.surface().filter(|_| main.page().is_none());
+    let surface = { main.surface() }.filter(|_| main.page().is_none() && main.held().is_none());
     if let Some(surface) = surface.map(Surface::id) {
         main.close_surface(&surface);
         return true;

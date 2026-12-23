@@ -87,6 +87,7 @@ fn tab_menu(runtime: &mut Runtime<App>, entry: &str) {
     runtime.secondary_up(x + w / 2.0, y + h / 2.0);
     settle(runtime);
     choose(runtime, entry);
+    assert!(main_of(runtime).row_menu().is_none(), "the menu goes");
 }
 
 #[test]

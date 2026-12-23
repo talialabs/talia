@@ -1,4 +1,4 @@
-//! Terminals one can type in: the state, and what changes it. A terminal is a tab of the panel
+//! Terminals one can type in: the state, and what changes it. A terminal is a tab beside its thread
 //! ([`Surface::Terminal`]); its shell is the server's and starts when the tab is first drawn, when
 //! it is known how large it is. It is followed until the tab is closed, whichever tab or thread is
 //! shown meanwhile.
@@ -177,7 +177,7 @@ impl Main {
         Some(self.title_of(thread, terminal))
     }
 
-    fn title_of(&self, thread: &str, terminal: &str) -> String {
+    pub(super) fn title_of(&self, thread: &str, terminal: &str) -> String {
         let listed = { self.terminal.listed.iter() }
             .find(|one| one.thread_id == thread && one.terminal_id == terminal);
         wire::label(terminal, listed)
@@ -233,10 +233,8 @@ impl Main {
         let thread = self.thread_id().map(str::to_owned)?;
         self.follow_terminals();
         let suffix = (!self.terminal.known).then(|| self.uuid());
-        let open = self.tabs_of_thread().iter().filter_map(|tab| match tab {
-            Surface::Terminal(id) => Some(id.as_str()),
-            _ => None,
-        });
+        let open = self.terminals_of(&thread);
+        let open = open.iter().map(String::as_str);
         let listed = { self.terminal.listed.iter() }
             .filter(|one| one.thread_id == thread)
             .map(|one| one.terminal_id.as_str());
@@ -272,6 +270,24 @@ impl Main {
     pub(super) fn forget_runs(&mut self) {
         let waiting = std::mem::take(&mut self.terminal.to_run);
         self.terminal.unrun.extend(waiting);
+    }
+
+    /// And those whose terminal is not on the screen any more: their shells would open later.
+    pub(super) fn forget_unseen_runs(&mut self) {
+        if self.terminal.to_run.is_empty() {
+            return;
+        }
+        let shown = self.of_all_panes(|main| {
+            Some((
+                main.thread_id()?.to_owned(),
+                main.held_terminal()?.to_owned(),
+            ))
+        });
+        let waiting = std::mem::take(&mut self.terminal.to_run);
+        let (seen, unseen): (Vec<_>, Vec<_>) = { waiting.into_iter() }
+            .partition(|(id, _)| shown.iter().flatten().any(|one| one == id));
+        self.terminal.to_run = seen.into_iter().collect();
+        self.terminal.unrun.extend(unseen);
     }
 
     /// What the open thread's terminal says of a line that was not run in it.
@@ -813,26 +829,25 @@ impl Main {
         }
     }
 
-    /// ⌘J: the thread's terminal is shown or put away; there is one afterwards. Returns the
-    /// terminal that has the keyboard now.
-    pub fn toggle_terminal(&mut self) -> Option<String> {
-        if let Some(Surface::Terminal(_)) = self.surface() {
-            self.toggle_panel();
-            return None;
+    /// ⌘J: the thread's terminals are shown or put away; there is one afterwards. False where a
+    /// shell has no folder.
+    pub fn toggle_terminal(&mut self) -> bool {
+        if self.toggle_terminal_tabs() {
+            return true;
         }
-        self.terminal_place()?;
-        let tabs = self.tabs_of_thread().iter().find_map(|tab| match tab {
-            Surface::Terminal(id) => Some(id.clone()),
-            _ => None,
-        });
-        match tabs {
-            Some(id) => self.open_surface(Surface::Terminal(id)),
+        if self.terminal_place().is_none() {
+            return false;
+        }
+        // One that runs without a tab, since the app was started again or in another client.
+        let thread = self.thread_id();
+        let listed = { self.terminal.listed.iter() }
+            .find(|one| Some(one.thread_id.as_str()) == thread)
+            .map(|one| one.terminal_id.clone());
+        match listed {
+            Some(id) => self.open_terminal_tab(&id),
             None => self.new_terminal(),
         }
-        match self.surface() {
-            Some(Surface::Terminal(id)) => Some(id.clone()),
-            _ => None,
-        }
+        true
     }
 
     /// The colours a program is told when it asks for them.
@@ -844,7 +859,7 @@ impl Main {
         }
     }
 
-    /// Closing this tab of the panel would end a shell, or one that is being opened, and clear its
+    /// Closing this tab would end a shell, or one that is being opened, and clear its
     /// history: it is asked first. Without a connection it is refused, as the shell could not be
     /// ended and the tab is the way back to it. True when the tab is to stay.
     pub(super) fn keeps_tab(&mut self, thread: &str, surface: &str) -> bool {
