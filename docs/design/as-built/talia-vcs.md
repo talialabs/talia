@@ -138,14 +138,22 @@ A removal that a person asked for writes no note. If the server is killed during
   between, the next undo or start of a turn in that worktree, of any thread, does all this
   before it prunes, and fails with the reason if it cannot.
 - Until that is done the record has git's `locked` file, so that no prune drops it, not
-  even one for another thread's worktree or by a person. The file says that talia made it;
-  one that a person made stays, and then git makes no worktree there until they unlock it.
-  Our lock never goes by itself when its aside is not found: a disk that is away, a folder
-  that was moved and one that was deleted look the same. Git refuses the worktree then, and
-  the message of the turn or undo says what happened and how to unlock it (`WorktreeLocked`).
-- If the repository was moved, `record` and `.git` lead nowhere. The record of the same name
-  in the project's repository is taken if it is for this worktree. If there is none, the
-  aside stays as it is until the repository it belongs to is back, and nothing waits for it.
+  even one for another thread's worktree or by a person. The file says that talia made it,
+  and for which aside: only that aside removes it, or saves from a record it does not lead
+  to. One without that part, of an earlier version, belongs to the only aside with a
+  `record`, else to none. One that a person made stays, and then git makes no worktree
+  there until they unlock it. Our lock never goes by itself when its aside is not found: a
+  disk that is away, a folder that was moved and one that was deleted look the same. Git
+  refuses the worktree then, and the message of the turn or undo says what happened, what
+  to keep first and how to unlock it (`WorktreeLocked`).
+- The record counts as the aside's if it names the worktree (also through a folder that is a
+  link since), names `changed` (`git worktree repair`), or has the aside's lock. If `changed`
+  was moved out, commits and `modules` are saved all the same. If it cannot be read, that is
+  an error.
+- If the repository was moved, `record` leads nowhere. The record of the same name in the
+  project's repository is taken if it has this aside's lock; a clone's has not. If there is
+  none, `record` stays until the repository it belongs to is back, and nothing waits for it.
+  An aside of a version before the lock has no `record`, and is not followed.
 - Not saved: what else only the record names, which is the reflog, what was staged and then
   changed again, and the autostash and state of a rebase. The objects stay in the
   repository until git's gc removes them, by default after two weeks: `git fsck

@@ -27,7 +27,7 @@ use async_trait::async_trait;
 use rustix::fs::{CWD, RenameFlags, renameat_with};
 use rustix::io::Errno;
 use talia_git::{
-    CountToo, GitDriver, Invoke, NewWorktree, SubmoduleWork, UnsavedWork, WorktreeSettings,
+    CountToo, Done, GitDriver, Invoke, NewWorktree, SubmoduleWork, UnsavedWork, WorktreeSettings,
     resolve_path,
 };
 use talia_kernel::{
@@ -73,8 +73,9 @@ const MODULES: &str = "modules";
 /// A link to what git knows of the worktree, before that gets our [`LOCK`] and until it
 /// is gone again.
 const RECORD: &str = "record";
-/// In git's file `locked`, which keeps a prune from what git knows of a worktree. The
-/// file of a person has something else in it.
+/// In git's file `locked`, which keeps a prune from what git knows of a worktree, with
+/// the random part of the name of the [`Aside`] after it. The file of a person has
+/// something else in it.
 const LOCK: &str = "an undo of talia moves this checkout";
 /// Before the random part of the name of an [`Aside`]: a ref on the commit that is
 /// checked out in [`CHANGED`], if no branch is. The server never deletes it.
@@ -205,46 +206,85 @@ impl Aside {
         let Some(record) = record.filter(|record| is_record_of(record, &was_at)) else {
             return Ok(());
         };
-        // First, so that a lock can be found after a kill.
+        // First, so that a lock can be found after a kill. An earlier one is of a
+        // checkout that never came here.
+        unless_gone(fs::remove_file(self.0.join(RECORD)))?;
         symlink(&record, self.0.join(RECORD))?;
         let new = record.join("talia-lock");
-        write_synced(&new, LOCK.as_bytes())?;
+        write_synced(&new, self.its_lock().as_bytes())?;
         match rename_new(&new, &record.join("locked")) {
-            // Of a person: it stays.
+            // Of a person or another undo: it stays.
             Err(error) if error.kind() == ErrorKind::AlreadyExists => fs::remove_file(new),
             done => done,
         }
     }
 
+    fn its_lock(&self) -> String {
+        format!("{LOCK} {}", self.random())
+    }
+
+    /// The end of its name.
+    fn random(&self) -> String {
+        let name = self.0.file_name().unwrap_or_default().to_string_lossy();
+        let random = name.rsplit_once('-').map_or("", |(_, random)| random);
+        random.to_owned()
+    }
+
+    /// Whether this made the [`LOCK`] there, and not another one, also of a clone.
+    fn has_locked(&self, record: &Path) -> io::Result<bool> {
+        let lock = lock_on(record)?;
+        // Earlier versions did not say which one made it.
+        Ok(lock == self.its_lock().as_bytes()
+            || (lock == LOCK.as_bytes() && !self.is_one_of_many()?))
+    }
+
+    /// Whether another one beside it has a [`RECORD`]. True in doubt.
+    fn is_one_of_many(&self) -> io::Result<bool> {
+        let name = self.0.file_name().unwrap_or_default().as_bytes();
+        let its = name.strip_suffix(self.random().as_bytes()).unwrap_or(name);
+        let beside = all_in(self.0.parent().unwrap_or(&self.0))?;
+        Ok(beside.iter().any(|it| {
+            it.file_name() != OsStr::from_bytes(name)
+                && it.file_name().as_bytes().starts_with(its)
+                && may_be_there(&it.path().join(RECORD))
+        }))
+    }
+
+    /// What [`RECORD`] leads to can be on a disk that is away: the link stays then.
     fn unlock(&self) -> io::Result<()> {
         let link = self.0.join(RECORD);
-        if let Ok(record) = fs::read_link(&link)
-            && has_our_lock(&record)?
-        {
-            unless_gone(fs::remove_file(record.join("locked")))?;
+        if let Ok(record) = fs::read_link(&link) {
+            if !may_be_there(&record) {
+                return Ok(());
+            }
+            if self.has_locked(&record)? {
+                unless_gone(fs::remove_file(record.join("locked")))?;
+            }
         }
         unless_gone(fs::remove_file(link))
     }
 
     /// Lets [`RECORD`] lead to what the git folder `common` has of the worktree, if the
-    /// repository was moved since. False if this is of another one that is not there
-    /// now, say on a disk that is away: it has to stay as it is until that is back.
+    /// repository was moved since. A clone can have one of the same name: only the lock
+    /// tells them apart. False if nothing but `.git` says where it was, and that is in
+    /// another repository: it has to stay as it is until that is back.
     fn follow(&self, common: &Path, worktree: &Path) -> io::Result<bool> {
-        let was_at = as_git_writes(worktree);
         let (link, new) = (self.0.join(RECORD), self.0.join("record.new"));
-        let named = fs::read_link(&link).ok();
-        let named = named.or_else(|| git_folder(&self.0.join(CHANGED).join(".git"), &was_at));
-        let Some(named) = named.filter(|named| !may_be_there(named)) else {
-            return Ok(true);
+        let Ok(named) = fs::read_link(&link) else {
+            let git = self.0.join(CHANGED).join(".git");
+            let named = git_folder(&git, &as_git_writes(worktree));
+            let named = named.filter(|named| !may_be_there(named));
+            let common = fs::canonicalize(common)?;
+            return Ok(named.is_none_or(|named| named.starts_with(common)));
         };
         let record = common.join("worktrees");
         let record = record.join(named.file_name().unwrap_or_default());
-        if !is_record_of(&record, &was_at) {
-            return Ok(named.starts_with(fs::canonicalize(common)?));
+        if !may_be_there(&named) && self.has_locked(&record)? {
+            unless_gone(fs::remove_file(&new))?;
+            symlink(record, &new)?;
+            fs::rename(new, link)?;
         }
-        unless_gone(fs::remove_file(&new))?;
-        symlink(record, &new)?;
-        fs::rename(new, link).map(|()| true)
+        Ok(true)
     }
 
     /// Gives [`FOLDER`] its place again, where nothing is.
@@ -262,22 +302,32 @@ impl Aside {
             && !further.iter().any(|name| self.has(name))
     }
 
-    /// [`CHANGED`], if git still takes it for the worktree that was at `worktree`.
-    fn attached(&self, worktree: &Path) -> Option<Attached> {
-        let changed = self.0.join(CHANGED);
+    /// What git still has of the checkout that was at `worktree` and gave way.
+    fn attached(&self, worktree: &Path) -> io::Result<Attached> {
+        let (changed, was_at) = (self.0.join(CHANGED), as_git_writes(worktree));
+        let link = fs::read_link(self.0.join(RECORD)).ok();
         let git = changed.join(".git");
-        // A folder is a repository of its own.
-        if !fs::symlink_metadata(&git).is_ok_and(|kind| !kind.is_dir()) {
-            return None;
+        let git = match fs::symlink_metadata(&git) {
+            // A folder is a repository of its own.
+            Ok(kind) => (!kind.is_dir()).then_some(git),
+            // Moved away by a person, or done with before.
+            Err(error) if error.kind() == ErrorKind::NotFound => None,
+            // It may still have to be done.
+            Err(error) if link.is_some() => return Err(error),
+            Err(_) => None,
+        };
+        let is_needed = git.is_some() || !self.has(CHECKOUT);
+        let named = git.as_ref().and_then(|git| git_folder(git, &was_at));
+        let mut record = None;
+        if let Some(named) = link.or_else(|| named.clone()).filter(|_| is_needed) {
+            let is_its = is_record_of(&named, &was_at)
+                || is_record_of(&named, &as_git_writes(&changed))
+                || self.has_locked(&named)?;
+            record = (is_its && !is_used_at(&named, worktree, &was_at)).then_some(named);
         }
-        let was_at = as_git_writes(worktree);
-        let record = fs::read_link(self.0.join(RECORD)).ok();
-        let record = record.or_else(|| git_folder(&git, &was_at));
-        let record = record.filter(|record| {
-            is_record_of(record, &was_at) && !may_be_there(&worktree.join(".git"))
-        });
-        Some(Attached {
-            changed,
+        Ok(Attached {
+            git,
+            named,
             was_at,
             record,
         })
@@ -285,29 +335,28 @@ impl Aside {
 
     /// Takes [`CHANGED`] from git, see [`GIT_WAS`]. The repositories of its
     /// submodules come here first; the submodules name the place where they were.
-    fn detach(&self, attached: &Attached) -> io::Result<()> {
-        let (changed, was_at) = (&attached.changed, &attached.was_at);
-        let git = changed.join(".git");
+    fn detach(&self, attached: Attached) -> io::Result<()> {
         if let Some(record) = &attached.record {
             let modules = self.0.join(MODULES);
             unless_gone(move_folder(&record.join("modules"), &modules))?;
         }
-        // The submodules name the same, also when it was moved.
-        if let Some(named) = git_folder(&git, was_at)
-            && let Err(error) = detach_below(changed, was_at, Path::new(""), &named)
-        {
-            self.warn(Some(&error));
+        if let Some(git) = attached.git {
+            let changed = self.0.join(CHANGED);
+            // The submodules name the same, also when it was moved.
+            if let Some(named) = attached.named
+                && let Err(error) = detach_below(&changed, &attached.was_at, Path::new(""), &named)
+            {
+                self.warn(Some(&error));
+            }
+            // Last: with it here all of this is done again.
+            fs::rename(git, changed.join(GIT_WAS))?;
         }
-        // Last: with it here all of this is done again.
-        fs::rename(git, changed.join(GIT_WAS))?;
         self.unlock()
     }
 
     /// See [`COMMIT_REFS`].
     fn commit_ref(&self) -> String {
-        let name = self.0.file_name().unwrap_or_default().to_string_lossy();
-        let random = name.rsplit_once('-').map_or("", |(_, random)| random);
-        format!("{COMMIT_REFS}{random}")
+        format!("{COMMIT_REFS}{}", self.random())
     }
 
     /// Before a message names this as kept.
@@ -439,8 +488,10 @@ impl Aside {
 
     /// Removes what nobody needs once [`FOLDER`] is not here any more.
     fn remove_if_done(&self) -> io::Result<()> {
-        if !self.has(CHANGED) {
-            self.unlock()?;
+        if self.has(RECORD) {
+            // What only git has could not be saved yet, and this says where it is.
+            self.warn(None);
+            return Ok(());
         }
         unless_gone(fs::remove_dir_all(self.0.join(CHECKOUT)))?;
         for file in [MERGED, SUPERSEDED, UNSURE, REQUEST, FAILED] {
@@ -538,6 +589,8 @@ fn copy_whole(from: &Path, to: &Path) -> io::Result<()> {
         unless_gone(fs::remove_dir_all(&part))?;
         copy_folder(from, &part)?;
         fs::rename(part, to)?;
+        // Before the source goes.
+        sync(to.parent().unwrap_or(to))?;
     }
     fs::remove_dir_all(from)
 }
@@ -553,10 +606,15 @@ fn copy_folder(from: &Path, to: &Path) -> io::Result<()> {
         } else if kind.is_symlink() {
             symlink(fs::read_link(source)?, target)?;
         } else if kind.is_file() {
-            fs::copy(source, target)?;
+            fs::copy(source, &target)?;
+            sync(&target)?;
         }
     }
-    Ok(())
+    sync(to)
+}
+
+fn sync(path: &Path) -> io::Result<()> {
+    fs::File::open(path)?.sync_all()
 }
 
 fn write_synced(file: &Path, contents: &[u8]) -> io::Result<()> {
@@ -603,33 +661,52 @@ fn as_git_writes(worktree: &Path) -> PathBuf {
     }
 }
 
-/// Whether git has there what it knows of the worktree at `was_at`.
+/// Whether git has there what it knows of the worktree at `was_at`. Git can have
+/// written its path before a folder above it became a link.
 fn is_record_of(record: &Path, was_at: &Path) -> bool {
     let names = fs::read_to_string(record.join("gitdir"));
     let names = names.map(|names| resolve_path(record, names.trim_end_matches('\n')));
-    names.is_ok_and(|names| names == was_at.join(".git"))
+    names.is_ok_and(|names| {
+        names == was_at.join(".git") || names.parent().map(as_git_writes).as_deref() == Some(was_at)
+    })
 }
 
-fn has_our_lock(record: &Path) -> io::Result<bool> {
+/// Whether a checkout is at `worktree` that has this record. True in doubt.
+fn is_used_at(record: &Path, worktree: &Path, was_at: &Path) -> bool {
+    let git = worktree.join(".git");
+    let real = |path: &Path| fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
+    may_be_there(&git) && git_folder(&git, was_at).is_none_or(|named| real(&named) == real(record))
+}
+
+/// Empty if there is none.
+fn lock_on(record: &Path) -> io::Result<Vec<u8>> {
     match fs::read(record.join("locked")) {
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),
-        lock => Ok(lock? == LOCK.as_bytes()),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(Vec::new()),
+        lock => lock,
     }
 }
 
-/// Whether [`LOCK`] is on what the git folder `common` has of the worktree.
-fn is_locked(common: &Path, worktree: &Path) -> bool {
+/// What the git folder `common` has of the worktree, if a [`LOCK`] is on that.
+fn locked_record(common: &Path, worktree: &Path) -> Option<PathBuf> {
     let was_at = as_git_writes(worktree);
-    let Ok(records) = all_in(&common.join("worktrees")) else {
-        return false;
-    };
+    let records = all_in(&common.join("worktrees")).ok()?;
     let mut records = records.iter().map(fs::DirEntry::path);
-    records.any(|it| is_record_of(&it, &was_at) && has_our_lock(&it).unwrap_or(false))
+    records.find(|it| {
+        let is_ours = lock_on(it).is_ok_and(|lock| lock.starts_with(LOCK.as_bytes()));
+        is_ours && is_record_of(it, &was_at)
+    })
+}
+
+/// For a shell.
+fn quoted(path: &Path) -> String {
+    format!("'{}'", path.to_string_lossy().replace('\'', r"'\''"))
 }
 
 /// See [`Aside::attached`].
 struct Attached {
-    changed: PathBuf,
+    /// In [`CHANGED`], and what it names.
+    git: Option<PathBuf>,
+    named: Option<PathBuf>,
     was_at: PathBuf,
     /// Where git has what it knows of the worktree. `None` when that is gone, or is of
     /// a worktree made since, which got the same.
@@ -954,7 +1031,7 @@ impl Place {
             aside.warn(None);
             return Ok(());
         }
-        let of = aside.clone();
+        let (of, again) = (aside.clone(), aside.clone());
         // None of them when it is kept anyway.
         let others = Arc::clone(&self).block(move |place| match of.is_spared() {
             true => Ok(Some(Vec::new())),
@@ -963,11 +1040,16 @@ impl Place {
         let others = others
             .await
             .unwrap_or_else(|| Err(ErrorKind::Other.into()))?;
-        let keeps = match others {
-            Some(others) => !others.is_empty() && self.has_ignored(&others).await,
+        let keeps = match &others {
+            Some(others) => !others.is_empty() && self.has_ignored(others).await,
             None => true,
         };
-        let dropped = self.block(move |_| aside.drop_folder(keeps));
+        let dropped = self.block(move |place| {
+            // Written while git was asked.
+            let is_new = || again.others(&place.worktree).map(|now| now != others);
+            let keeps = keeps || (!again.is_spared() && is_new()?);
+            aside.drop_folder(keeps)
+        });
         dropped.await.unwrap_or(Ok(()))
     }
 
@@ -996,36 +1078,48 @@ impl Place {
 /// only in there. Until this has worked our [`LOCK`] keeps git from forgetting it.
 async fn detach(git: &GitDriver, aside: &Aside, worktree: &Path) -> Result<(), Cause> {
     let (its, was_at) = (aside.clone(), worktree.to_owned());
-    let look = move || match its.attached(&was_at) {
-        None => its.unlock().map(|()| None),
-        attached => Ok(attached),
-    };
-    let look = tokio::task::spawn_blocking(look).await.map_err(cause)?;
-    let Some(attached) = look.map_err(cause)? else {
-        return Ok(());
-    };
+    let look = tokio::task::spawn_blocking(move || its.attached(&was_at));
+    let attached = look.await.map_err(cause)?.map_err(cause)?;
     if let Some(record) = &attached.record {
-        // The path in `.git` can be relative to where the checkout was.
-        let mut at = OsString::from("--git-dir=");
-        at.push(record);
-        let run = async |args: &[&str]| {
-            let args = iter::once(&*at).chain(args.iter().map(OsStr::new));
-            let ran = Invoke::new("CheckpointRollback.keepCommit", &attached.changed, args);
-            git.run(ran.allow_failure()).await.map_err(cause)
-        };
-        let branch = run(&["symbolic-ref", "-q", "HEAD"]).await?;
-        let done = match branch.exit_code {
-            // No branch is checked out.
-            1 => run(&["update-ref", &aside.commit_ref(), "HEAD"]).await?,
-            _ => branch,
-        };
-        if done.exit_code != 0 {
-            return Err(cause(done.stderr.trim().to_owned()));
+        if let Head::Commit(commit) = head_of(git, record).await? {
+            let keep = ["update-ref", &aside.commit_ref(), &commit];
+            said(run_in(git, record, &keep).await?)?;
         }
     }
     let its = aside.clone();
-    let detach = tokio::task::spawn_blocking(move || its.detach(&attached));
+    let detach = tokio::task::spawn_blocking(move || its.detach(attached));
     detach.await.map_err(cause)?.map_err(cause)
+}
+
+/// Runs git with what it has of a worktree, whose folder may be gone.
+async fn run_in(git: &GitDriver, record: &Path, args: &[&str]) -> Result<Done, Cause> {
+    let mut at = OsString::from("--git-dir=");
+    at.push(record);
+    let args = iter::once(&*at).chain(args.iter().map(OsStr::new));
+    let ran = Invoke::new("CheckpointRollback.keepCommit", record, args);
+    git.run(ran.allow_failure()).await.map_err(cause)
+}
+
+fn said(ran: Done) -> Result<String, Cause> {
+    match ran.exit_code {
+        0 => Ok(ran.stdout.trim().to_owned()),
+        _ => Err(cause(ran.stderr.trim().to_owned())),
+    }
+}
+
+/// What is checked out in a worktree.
+enum Head {
+    Branch,
+    Commit(String),
+}
+
+async fn head_of(git: &GitDriver, record: &Path) -> Result<Head, Cause> {
+    let branch = run_in(git, record, &["symbolic-ref", "-q", "HEAD"]).await?;
+    if branch.exit_code != 1 {
+        return said(branch).map(|_| Head::Branch);
+    }
+    let commit = run_in(git, record, &["rev-parse", "--verify", "HEAD"]).await?;
+    said(commit).map(Head::Commit)
 }
 
 /// What the next attempt of an undo has to know.
@@ -1237,19 +1331,41 @@ impl Services {
             return error;
         };
         let its = worktree.to_owned();
-        let is_locked = tokio::task::spawn_blocking(move || is_locked(&common, &its)).await;
-        if !is_locked.unwrap_or(false) {
+        let locked = tokio::task::spawn_blocking(move || locked_record(&common, &its)).await;
+        let Ok(Some(record)) = locked else {
             return error;
+        };
+        let repository = quoted(repository);
+        let mut keep = String::new();
+        match head_of(&self.workflow.git, &record).await {
+            Ok(Head::Branch) => {}
+            Ok(Head::Commit(commit)) => keep.push_str(&format!(
+                " Commits that were made there without a branch would be lost, so keep them \
+                 first: `git -C {repository} branch rescued {commit}`."
+            )),
+            Err(error) => keep.push_str(&format!(
+                " Commits that were made there without a branch would be lost, and git cannot \
+                 say whether there are any: {error}."
+            )),
+        }
+        let modules = record.join("modules");
+        if tokio::fs::try_exists(&modules).await.unwrap_or(true) {
+            keep.push_str(&format!(
+                " What was only in its submodules, such as branches and stashes, would be lost \
+                 too: copy {} first.",
+                quoted(&modules)
+            ));
         }
         let name = worktree.file_name().unwrap_or_default().display();
-        let (repository, worktree) = (repository.display(), worktree.display());
         cause(WorktreeLocked(format!(
-            "An earlier undo in the worktree {worktree} was cut off, and the folder \
-             {PREFIX}{name}-… with what it set aside was not found beside it. Nothing was \
-             changed. If that folder was moved or its disk is away, bring it back and try \
-             again. Only if it is really gone, run \
-             `git -C '{repository}' worktree unlock '{worktree}'`: what git still has of \
-             that checkout is deleted then."
+            "An earlier undo in the worktree {} was cut off, and the folder \
+             {PREFIX}{name}-… with what it set aside was not found beside it or cannot be \
+             read. Nothing was changed. If that folder was moved or its disk is away, bring \
+             it back and try again. Only if it is really gone, unlock the worktree; git then \
+             deletes what it still has of that checkout.{keep} To unlock it: \
+             `git -C {repository} worktree unlock {}`.",
+            worktree.display(),
+            quoted(worktree)
         )))
     }
 

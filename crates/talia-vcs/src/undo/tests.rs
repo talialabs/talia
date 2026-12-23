@@ -34,6 +34,43 @@ fn write(folder: &Path, name: &str, contents: &str) {
     fs::write(file, contents).unwrap();
 }
 
+/// Earlier versions did not say in the lock which one made it.
+#[test]
+fn a_lock_goes_only_with_the_one_that_made_it() {
+    let it = beside(&[("a.txt", "mine")]);
+    let record = it.worktree.with_file_name("record of git");
+    let lock = record.join("locked");
+    let other = it.aside.0.with_file_name(".replaced-one-efgh");
+    fs::create_dir_all(&other).unwrap();
+    for (says, has_other, goes) in [
+        (format!("{LOCK} abcd"), true, true),
+        (format!("{LOCK} efgh"), false, false),
+        (LOCK.to_owned(), false, true),
+        (LOCK.to_owned(), true, false),
+        ("mine".to_owned(), false, false),
+    ] {
+        write(&record, "locked", &says);
+        symlink(&record, it.aside.0.join(RECORD)).unwrap();
+        if has_other {
+            symlink(&record, other.join(RECORD)).unwrap();
+        }
+        it.aside.unlock().unwrap();
+        assert_eq!(!lock.exists(), goes, "{says} {has_other}");
+        assert!(!it.aside.has(RECORD));
+        unless_gone(fs::remove_file(other.join(RECORD))).unwrap();
+    }
+}
+
+#[test]
+fn a_path_is_one_word_for_a_shell() {
+    let path = "/it's $HOME `x`/a b";
+    let command = format!("printf %s {}", quoted(Path::new(path)));
+    let ran = std::process::Command::new("sh")
+        .args(["-c", &command])
+        .output();
+    assert_eq!(ran.unwrap().stdout, path.as_bytes());
+}
+
 /// The time of a file has steps. What is written from now on is a step later.
 fn next_step(it: &Beside) {
     let probe = it.worktree.with_file_name("probe");
