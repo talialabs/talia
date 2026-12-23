@@ -540,6 +540,9 @@ pub(crate) fn over_window(
         })
         .child(content);
     col()
+        // By key: a dialog or a list that appears before it would else make it anew, and a press
+        // made at that moment would be lost.
+        .key(format!("{name}-backdrop"))
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()

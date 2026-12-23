@@ -43,6 +43,7 @@ use crate::issues_scenes;
 use crate::palette_scenes;
 use crate::pulls_scenes;
 use crate::quotes_scenes;
+use crate::rewind_scenes;
 use crate::scheduled_scenes;
 use crate::settings_scenes;
 use crate::sign_in_scenes;
@@ -210,6 +211,7 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("issues-views", |app| issues_scenes::views(app, false)),
     ("issue-reactions", |app| issues_scenes::react(app, false)),
+    ("issue-rewrite", |app| issues_scenes::rewrite(app, false)),
     ("issue-labels", |app| issues_scenes::pick_labels(app, false)),
     ("issue-labels-dark", |app| {
         issues_scenes::pick_labels(app, true)
@@ -291,6 +293,11 @@ const FIRST: &[(&str, Scene)] = &[
     ("plan-dark", |app| turns_scenes::plan(app, true)),
     ("plan-menu", turns_scenes::plan_menu),
     ("plan-save", turns_scenes::plan_save),
+    ("rewind", |app| rewind_scenes::shown(app, false, true)),
+    ("rewind-confirm", |app| rewind_scenes::confirm(app, false)),
+    ("rewind-confirm-dark", |app| {
+        rewind_scenes::confirm(app, true)
+    }),
     ("queue", |app| turns_scenes::queue(app, false)),
     ("queue-dark", |app| turns_scenes::queue(app, true)),
     ("queue-edit", turns_scenes::queue_edit),
@@ -393,8 +400,18 @@ const FIRST: &[(&str, Scene)] = &[
     ("new-thread-dark", |app| new_thread(app, true)),
     ("row-menu", |app| threads_scenes::row_menu(app, false)),
     ("row-menu-dark", |app| threads_scenes::row_menu(app, true)),
+    ("row-buttons", |app| threads_scenes::row_buttons(app, false)),
+    ("row-buttons-dark", |app| {
+        threads_scenes::row_buttons(app, true)
+    }),
     ("snooze", |app| threads_scenes::snooze(app, false)),
     ("snooze-dark", |app| threads_scenes::snooze(app, true)),
+    ("snoozed-shelf", |app| {
+        threads_scenes::snoozed_shelf(app, false);
+    }),
+    ("snoozed-shelf-dark", |app| {
+        threads_scenes::snoozed_shelf(app, true);
+    }),
     ("custom-snooze", |app| {
         threads_scenes::custom_snooze(app, false)
     }),
@@ -444,6 +461,12 @@ const FIRST: &[(&str, Scene)] = &[
     ("actions-delete-dark", |app| {
         actions_scenes::delete(app, true)
     }),
+    ("actions-running", |app| actions_scenes::running(app, false)),
+    ("actions-running-dark", |app| {
+        actions_scenes::running(app, true)
+    }),
+    ("actions-icons", |app| actions_scenes::icons(app, false)),
+    ("actions-icons-dark", |app| actions_scenes::icons(app, true)),
     ("streaming", |app| streaming(app, false)),
     ("streaming-dark", |app| streaming(app, true)),
     ("stopped", stopped),
@@ -738,6 +761,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
         problem: None,
         queued: Arc::default(),
         turns: Arc::default(),
+        rewind: Default::default(),
         work: Arc::default(),
         origins: Arc::default(),
         stop: None,
@@ -1116,6 +1140,7 @@ pub(crate) fn actions(app: &mut App, dark: bool) {
             },
             ..Detail::default()
         }),
+        typed: None,
     }));
 }
 
