@@ -2,6 +2,7 @@
 
 pub mod agent;
 pub mod agent_model;
+pub mod panel;
 
 use std::cell::OnceCell;
 use std::collections::HashMap;
@@ -50,6 +51,8 @@ pub struct ThreadView {
     pub context: Option<ContextUsage>,
     /// The workflows the agent runs itself, in the order they started.
     pub workflows: Arc<[Arc<Workflow>]>,
+    /// What the server records of each subagent the thread has started.
+    pub subagents: Arc<[Arc<agent::Record>]>,
     /// What the turns changed.
     pub turns: Arc<[changes::Turn]>,
     /// What editing an earlier message looks at.
@@ -772,7 +775,7 @@ pub struct ThreadFold {
     facts: OnceCell<Arc<Facts>>,
     requests: HashMap<String, RuntimeRequest>,
     workflows: Vec<Arc<Workflow>>,
-    subagents: HashMap<String, agent::Record>,
+    subagents: HashMap<String, Arc<agent::Record>>,
     /// The user's messages: their text and how many pictures, by id.
     /// The user's messages, without what tasks and watches send by themselves.
     said: HashMap<String, Said>,
@@ -977,7 +980,7 @@ impl ThreadFold {
     fn note(&mut self, records: Vec<agent::Record>) {
         let records = records.into_iter();
         self.subagents
-            .extend(records.map(|record| (record.id.clone(), record)));
+            .extend(records.map(|record| (record.id.clone(), Arc::new(record))));
     }
 
     /// Puts into each approval and question where its request stands, and into each subagent's
@@ -1491,6 +1494,11 @@ impl ThreadFold {
             problem: self.problem.clone(),
             context: self.context(),
             workflows: self.workflows.clone().into(),
+            subagents: {
+                let mut all: Vec<_> = self.subagents.values().cloned().collect();
+                all.sort_by(|one, two| one.id.cmp(&two.id));
+                all.into()
+            },
             turns: changes::turns(&self.checkpoints).into(),
             rewind: Arc::clone(self.facts.get_or_init(|| Arc::new(self.rewind_facts()))),
             work: Arc::new(self.work()),

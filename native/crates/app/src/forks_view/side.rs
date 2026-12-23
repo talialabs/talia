@@ -314,7 +314,7 @@ pub fn actions(look: &Look, main: &Main, thread: &str) -> El {
 }
 
 /// A button of a sign alone.
-fn sign(look: &Look, key: &str, name: &str, icon_of: &'static Icon) -> El {
+pub(super) fn sign(look: &Look, key: &str, name: &str, icon_of: &'static Icon) -> El {
     el().key(key)
         .role("button")
         .focusable(true)

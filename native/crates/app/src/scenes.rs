@@ -603,6 +603,10 @@ const FIRST: &[(&str, Scene)] = &[
     ("diff-more-dark", |app| diff(app, true, diff_scenes::more)),
     ("subagents", |app| subagent_scenes::rows(app, false)),
     ("subagents-dark", |app| subagent_scenes::rows(app, true)),
+    ("subagent-panel", |app| subagent_scenes::panel(app, false)),
+    ("subagent-panel-dark", |app| {
+        subagent_scenes::panel(app, true)
+    }),
     ("subagent-asks", |app| subagent_scenes::asking(app, false)),
     ("subagent-approvals", |app| {
         subagent_scenes::approvals(app, false)
@@ -1041,6 +1045,7 @@ fn shell(first: ThreadState) -> ShellView {
 pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> ThreadView {
     ThreadView {
         workflows: Arc::default(),
+        subagents: Arc::default(),
         context: Some(ContextUsage {
             used_tokens: 61_000,
             max_tokens: Some(200_000),

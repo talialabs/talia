@@ -714,6 +714,7 @@ mod tests {
         ThreadView {
             context: None,
             workflows: Arc::default(),
+            subagents: Arc::default(),
             turns: Arc::default(),
             work: Arc::default(),
             origins: Arc::default(),
