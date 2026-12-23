@@ -8,10 +8,10 @@ use async_trait::async_trait;
 use talia_app::{EnvironmentCapabilities, Feature, Need, Phase, Registry, ServerOptions, Want};
 use talia_git::{GitDriver, GitSettings};
 use talia_kernel::{
-    BackgroundWork, BranchPullRequests, Cause, CheckedOut, Dispatcher, Env, FolderLeases,
-    ImportedWork, ManagedCeiling, Reads, ScriptTerminals, SettingsReader, SettleScripts,
-    ThreadFolders, ThreadRepositories, ThreadWorktrees, VcsStatusRefresh, WorkspaceHolds,
-    WorktreeCleanup, WorktreeLaunches, WorktreeRestore,
+    BackgroundWork, BranchPullRequests, Cause, CheckedOut, CheckpointScopes, Dispatcher, Env,
+    FolderLeases, ImportedWork, ManagedCeiling, Reads, ScriptTerminals, SettingsReader,
+    SettleScripts, ThreadFolders, ThreadRepositories, ThreadWorktrees, VcsStatusRefresh,
+    WorkspaceHolds, WorktreeCleanup, WorktreeLaunches, WorktreeRestore,
 };
 use talia_store::Store;
 use tokio_util::sync::CancellationToken;
@@ -45,6 +45,7 @@ pub(crate) struct Services {
     pub terminals: Want<dyn ScriptTerminals>,
     pub reads: Want<dyn Reads>,
     pub ceiling: Want<dyn ManagedCeiling>,
+    pub checkpoints: Want<dyn CheckpointScopes>,
     /// For what the server records by itself: a worktree's branch.
     pub dispatcher: Want<dyn Dispatcher>,
     /// Where new worktrees go unless the settings say otherwise.
@@ -108,6 +109,7 @@ struct Needs {
     terminals: Want<dyn ScriptTerminals>,
     reads: Want<dyn Reads>,
     ceiling: Want<dyn ManagedCeiling>,
+    checkpoints: Want<dyn CheckpointScopes>,
     imported: Want<dyn ImportedWork>,
     dispatcher: Want<dyn Dispatcher>,
     background: Want<dyn BackgroundWork>,
@@ -159,6 +161,7 @@ impl Needs {
             terminals: self.terminals,
             reads: self.reads,
             ceiling: self.ceiling,
+            checkpoints: self.checkpoints,
             dispatcher: self.dispatcher,
             worktrees: base.join("worktrees"),
             home,
@@ -256,6 +259,7 @@ impl Feature for VcsFeature {
             terminals: app.wants::<dyn ScriptTerminals>(),
             reads: app.wants::<dyn Reads>(),
             ceiling: app.wants::<dyn ManagedCeiling>(),
+            checkpoints: app.wants::<dyn CheckpointScopes>(),
             imported: app.wants::<dyn ImportedWork>(),
             dispatcher: app.wants::<dyn Dispatcher>(),
             background: app.wants::<dyn BackgroundWork>(),

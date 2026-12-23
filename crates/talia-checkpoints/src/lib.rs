@@ -22,8 +22,10 @@ mod restore;
 mod rewind;
 mod rollback;
 mod service;
+mod staging;
 mod undo;
 
+use std::path::Path;
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
@@ -153,6 +155,10 @@ impl CheckpointScopes for SharedCheckpoints {
         self.get().capture_baseline(input).await
     }
 
+    async fn leave_folder(&self, folder: &Path) {
+        self.get().leave_folder(folder).await;
+    }
+
     async fn prepare_project_checkpoint(&self, cwd: &str) {
         let Ok(_one) = self.preparing.try_lock() else {
             return;
@@ -206,6 +212,7 @@ impl Feature for CheckpointsFeature {
         app.on_stop(move || {
             let ((refreshes, checkpoints), env) = (stopped.clone(), env.clone());
             async move {
+                checkpoints.get().stop().await;
                 checkpoints.finish_restores(&*env.get().clock).await;
                 refreshes.stop().await;
                 Ok(())

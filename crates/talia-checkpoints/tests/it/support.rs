@@ -114,7 +114,7 @@ impl Place {
             settings.program = git;
         }
         Checkpoints::new(
-            GitDriver::new(settings, Arc::clone(&env.uuids)),
+            GitDriver::new(settings, Arc::clone(&env.uuids)).with_clock(Arc::clone(&env.clock)),
             env.clone(),
         )
     }

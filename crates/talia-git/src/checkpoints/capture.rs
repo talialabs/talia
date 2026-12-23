@@ -2,6 +2,8 @@
 
 use super::prepared;
 use super::*;
+use std::pin::pin;
+use tokio::sync::Notify;
 
 const GITLINK: &str = "160000";
 
@@ -67,12 +69,49 @@ impl GitDriver {
     /// Snapshots `cwd` as `capture.checkpoint_ref`. Returns the range from the
     /// previous checkpoint, or `None` when there is none to compare with.
     pub fn capture_checkpoint<'a>(&'a self, capture: &'a Capture) -> CaptureFuture<'a> {
-        Box::pin(async move {
-            let own = self.capture_alone(capture, None).await?;
-            self.capture_submodules(capture, own.top_level.as_deref())
-                .await?;
-            Ok(own.range)
-        })
+        Box::pin(async move { self.capture_or_tell(capture, &mut None).await })
+    }
+
+    /// [`Self::capture_checkpoint`]. When `git add` ran out of time, `slow` is what
+    /// [`Self::prepare_objects`] goes on with.
+    pub async fn capture_or_tell(
+        &self,
+        capture: &Capture,
+        slow: &mut Option<SlowStaging>,
+    ) -> Result<Option<CheckpointRange>> {
+        let own = self.capture_alone(capture, None, slow).await?;
+        self.capture_submodules(capture, own.top_level.as_deref())
+            .await?;
+        Ok(own.range)
+    }
+
+    /// Stages the folder once more, with minutes instead of seconds, and keeps only
+    /// the objects: the next capture finds them and is done in time. Files can
+    /// change meanwhile, so this writes no tree, no index and no ref.
+    pub async fn prepare_objects(&self, slow: &SlowStaging) -> Result<()> {
+        let capture = &slow.capture;
+        let cwd = capture.cwd.as_path();
+        let exclusions = self.exclusions(capture).await?;
+        let repo = self.capture_repository(cwd).await?;
+        if repo.common_dir != slow.common_dir {
+            return Ok(());
+        }
+        let (config, workspace_ignored) = tokio::join!(
+            self.capture_config(cwd),
+            self.is_workspace_ignored(cwd, &repo.prefix),
+        );
+        let config = config?.stdout;
+        let store = self.private_store(cwd, &repo).await?;
+        let staging = Staging {
+            workspace_ignored: workspace_ignored?,
+            limit: PREPARATION_TIMEOUT,
+            recovery_limit: PREPARATION_TIMEOUT,
+            ..self.staging(cwd, &config, &store).await?
+        };
+        self.fill_index(&staging, &repo, &store, capture).await?;
+        self.stage_with_recovery(&staging, &exclusions).await?;
+        // Not those of LFS: its filter runs again in the next capture.
+        store.publish(cwd).await
     }
 
     /// Snapshots `cwd` as `checkpoint_ref` before a restore of `target`, with the
@@ -96,7 +135,9 @@ impl GitDriver {
             };
             let commit = self.resolve_checkpoint_commit(cwd, target).await?;
             let before = BeforeRestore { target: commit };
-            let own = self.capture_alone(&capture, Some(&before)).await?;
+            let own = self
+                .capture_alone(&capture, Some(&before), &mut None)
+                .await?;
             let mut submodules = { self.present_submodules(cwd, own.top_level.as_deref()) }.await?;
             if let Some(commit) = &before.target {
                 let restored = self.checked_out_gitlinks(cwd, commit).await;
@@ -126,23 +167,115 @@ impl GitDriver {
         })
     }
 
+    /// The folders that others snapshot. git add rejects a pathspec naming an
+    /// ignored one.
+    async fn exclusions(&self, capture: &Capture) -> Result<Vec<String>> {
+        if capture.exclude_paths.is_empty() {
+            return Ok(Vec::new());
+        }
+        let kept = self.filter_ignored_paths(&capture.cwd, &capture.exclude_paths);
+        Ok(excluded(&kept.await?))
+    }
+
+    /// Where a capture writes until all of it is there.
+    async fn private_store(&self, cwd: &Path, repo: &Repo) -> Result<Store> {
+        let id = self.ids.v4();
+        let index = repo.common_dir.join(format!("t3-checkpoint-index-{id}"));
+        let shared = repo.common_dir.join("objects");
+        let private = shared.join(format!("tmp_objdir-t3-checkpoint-{id}"));
+        let mut scratch = Scratch {
+            files: vec![index.clone(), index.with_added_extension("lock")],
+            directory: None,
+        };
+        create_private_directory(&private)
+            .await
+            .map_err(|source| storage(cwd, "isolate", source))?;
+        scratch.directory = Some(private.clone());
+        Ok(Store {
+            id,
+            index,
+            shared,
+            // git-lfs copies files into its storage while hashing them.
+            private_lfs: private.join("lfs"),
+            private,
+            scratch,
+        })
+    }
+
+    /// For a checkpoint of a folder that git does not ignore.
+    async fn staging<'a>(
+        &self,
+        cwd: &'a Path,
+        config: &'a str,
+        store: &Store,
+    ) -> Result<Staging<'a>> {
+        let mut env = Env::new();
+        env.insert("GIT_INDEX_FILE".into(), store.index.clone().into());
+        env.insert("GIT_OBJECT_DIRECTORY".into(), store.private.clone().into());
+        // A filter must not publish refs that depend on a disposable store.
+        env.insert("GIT_QUARANTINE_PATH".into(), store.private.clone().into());
+        let quoted = patch_path::quote(&store.shared.to_string_lossy());
+        let alternates = if quoted.starts_with('"') {
+            quoted
+        } else {
+            format!("\"{quoted}\"")
+        };
+        env.insert("GIT_ALTERNATE_OBJECT_DIRECTORIES".into(), alternates.into());
+        for (key, value) in IDENTITY {
+            env.insert(key.into(), value.into());
+        }
+        let lfs = [("lfs.storage", store.private_lfs.clone().into_os_string())];
+        for (key, value) in git_config_entries(&self.vcs.settings.env, &lfs) {
+            env.insert(key.into(), value);
+        }
+
+        let mut sparse = config_enabled(config, "core.sparsecheckout");
+        if sparse {
+            let help = self
+                .vcs
+                .run(Invoke::new(CAPTURE, cwd, ["add", "-h"]).allow_failure())
+                .await?;
+            let text = help.stdout + &help.stderr;
+            sparse = text.contains("--sparse") || text.contains("--[no-]sparse");
+        }
+        Ok(Staging {
+            cwd,
+            config,
+            env,
+            index: store.index.clone(),
+            sparse,
+            workspace_ignored: false,
+            whole: false,
+            limit: DEFAULT_TIMEOUT,
+            recovery_limit: RECOVERY_TIMEOUT,
+        })
+    }
+
+    /// Everything that `git add` starts from.
+    async fn fill_index(
+        &self,
+        staging: &Staging<'_>,
+        repo: &Repo,
+        store: &Store,
+        capture: &Capture,
+    ) -> Result<()> {
+        if repo.head_exists {
+            self.prepare_index(staging, repo, &store.scratch).await?;
+        }
+        let ignore_case = config_enabled(staging.config, "core.ignorecase");
+        self.seed_staged_additions(staging, &capture.exclude_paths, ignore_case)
+            .await
+    }
+
     /// Without the submodules.
     async fn capture_alone(
         &self,
         capture: &Capture,
         before: Option<&BeforeRestore>,
+        slow: &mut Option<SlowStaging>,
     ) -> Result<Alone> {
         let cwd = capture.cwd.as_path();
-        // git add rejects a pathspec naming an ignored folder.
-        let exclusions = if capture.exclude_paths.is_empty() {
-            Vec::new()
-        } else {
-            excluded(
-                &self
-                    .filter_ignored_paths(cwd, &capture.exclude_paths)
-                    .await?,
-            )
-        };
+        let exclusions = self.exclusions(capture).await?;
         let repo = self.capture_repository(cwd).await?;
         let moves = async {
             match repo.head {
@@ -157,66 +290,13 @@ impl GitDriver {
         );
         let (config, workspace_ignored) = (config?, workspace_ignored?);
 
-        let id = self.ids.v4();
-        let index = repo.common_dir.join(format!("t3-checkpoint-index-{id}"));
-        let shared = repo.common_dir.join("objects");
-        let private = shared.join(format!("tmp_objdir-t3-checkpoint-{id}"));
-        let mut scratch = Scratch {
-            files: vec![index.clone(), index.with_added_extension("lock")],
-            directory: None,
-        };
-        create_private_directory(&private)
-            .await
-            .map_err(|source| storage(cwd, "isolate", source))?;
-        scratch.directory = Some(private.clone());
-        // git-lfs copies files into its storage while hashing them.
-        let private_lfs = private.join("lfs");
-
-        let mut env = Env::new();
-        env.insert("GIT_INDEX_FILE".into(), index.clone().into());
-        env.insert("GIT_OBJECT_DIRECTORY".into(), private.clone().into());
-        // A filter must not publish refs that depend on a disposable store.
-        env.insert("GIT_QUARANTINE_PATH".into(), private.clone().into());
-        let quoted = patch_path::quote(&shared.to_string_lossy());
-        let alternates = if quoted.starts_with('"') {
-            quoted
-        } else {
-            format!("\"{quoted}\"")
-        };
-        env.insert("GIT_ALTERNATE_OBJECT_DIRECTORIES".into(), alternates.into());
-        for (key, value) in IDENTITY {
-            env.insert(key.into(), value.into());
-        }
-        let lfs = [("lfs.storage", private_lfs.clone().into_os_string())];
-        for (key, value) in git_config_entries(&self.vcs.settings.env, &lfs) {
-            env.insert(key.into(), value);
-        }
-
-        let mut sparse = config_enabled(&config.stdout, "core.sparsecheckout");
-        if sparse {
-            let help = self
-                .vcs
-                .run(Invoke::new(CAPTURE, cwd, ["add", "-h"]).allow_failure())
-                .await?;
-            let text = help.stdout + &help.stderr;
-            sparse = text.contains("--sparse") || text.contains("--[no-]sparse");
-        }
+        let store = self.private_store(cwd, &repo).await?;
         let staging = Staging {
-            cwd,
-            config: &config.stdout,
-            env,
-            index,
-            sparse,
             workspace_ignored,
             whole: before.is_some(),
+            ..self.staging(cwd, &config.stdout, &store).await?
         };
-
-        if repo.head_exists {
-            self.prepare_index(&staging, &repo, &scratch).await?;
-        }
-        let ignore_case = config_enabled(&config.stdout, "core.ignorecase");
-        self.seed_staged_additions(&staging, &capture.exclude_paths, ignore_case)
-            .await?;
+        self.fill_index(&staging, &repo, &store, capture).await?;
         if let Some(target) = before.and_then(|before| before.target.as_deref()) {
             self.seed_target(&staging, target).await?;
         }
@@ -243,7 +323,15 @@ impl GitDriver {
 
         let all_moves: Vec<&HeadMove> = moves.iter().collect();
         let mark = mark_of(&all_moves, repo.head.as_deref());
-        self.stage_with_recovery(&staging, &exclusions).await?;
+        if let Err(error) = self.stage_with_recovery(&staging, &exclusions).await {
+            if matches!(error, Error::Timeout { .. }) {
+                *slow = Some(SlowStaging {
+                    capture: capture.clone(),
+                    common_dir: repo.common_dir,
+                });
+            }
+            return Err(error);
+        }
         let ignored = match before {
             Some(before) => {
                 if let Some(target) = &before.target {
@@ -326,18 +414,15 @@ impl GitDriver {
             ));
         }
 
-        self.publish_lfs_objects(cwd, &repo.common_dir, &private_lfs, &id)
+        self.publish_lfs_objects(cwd, &repo.common_dir, &store.private_lfs, &store.id)
             .await?;
-        let (from, to) = (private.clone(), shared.clone());
-        blocking(move || publish_objects(&from, &to))
-            .await
-            .map_err(|source| storage(cwd, "publish", source))?;
+        store.publish(cwd).await?;
         let update = args([
             DURABLE_WRITE,
             &["update-ref", &capture.checkpoint_ref, &commit],
         ]);
         self.git(CAPTURE, cwd, update).await?;
-        drop(scratch);
+        drop(store);
 
         let range = previous.map(|previous| {
             let start_tree = turn_start.as_ref().map(|s| s.tree.as_str());
@@ -989,16 +1074,48 @@ impl GitDriver {
         });
         command.extend(["--".into(), ".".into()]);
         command.extend(exclusions.iter().map(OsString::from));
-        let result = self
-            .vcs
-            .run(Invoke::new(CAPTURE, staging.cwd, command).env(&staging.env))
-            .await;
-        match result {
+        match self.within_limit(staging, command).await {
             // With --ignore-errors, exit 1 only reports the skipped files.
             Err(Error::Exit(error)) if ignore_errors && error.exit_code == 1 && !staging.whole => {
                 Ok(())
             }
             other => other.map(drop),
+        }
+    }
+
+    /// Runs a command for as long as `staging` may take, by the driver's clock.
+    async fn within_limit(&self, staging: &Staging<'_>, command: Vec<OsString>) -> Result<Done> {
+        let (cwd, limit) = (staging.cwd, staging.limit);
+        // With `-C` and the folder.
+        let argument_count = command.len() + 2;
+        let stop = self.vcs.cancel.child_token();
+        let git = self.with_cancel(stop.clone());
+        let started = Notify::new();
+        let mut on_spawn = || started.notify_one();
+        let mut invoke = Invoke::new(CAPTURE, cwd, command).env(&staging.env);
+        invoke.timeout = limit;
+        invoke.on_spawn = Some(&mut on_spawn);
+        let mut run = pin!(git.vcs.run(invoke));
+        let is_over = async {
+            started.notified().await;
+            self.clock.sleep(limit).await;
+        };
+        tokio::select! {
+            biased;
+            done = run.as_mut() => return done,
+            () = is_over => stop.cancel(),
+        }
+        match run.await {
+            Err(Error::Cancelled) if !self.vcs.cancel.is_cancelled() => Err(Error::Timeout {
+                at: Box::new(Invocation {
+                    operation: CAPTURE,
+                    command: "git".to_owned(),
+                    cwd: cwd.to_owned(),
+                    argument_count,
+                }),
+                timeout_ms: u64::try_from(limit.as_millis()).unwrap_or(u64::MAX),
+            }),
+            done => done,
         }
     }
 
@@ -1059,7 +1176,7 @@ impl GitDriver {
             self.stage_files(staging, &all, true).await?;
             Ok(true)
         };
-        match tokio::time::timeout(RECOVERY_TIMEOUT, recovery).await {
+        match tokio::time::timeout(staging.recovery_limit, recovery).await {
             Ok(Ok(true)) => Ok(()),
             Ok(Err(error)) => Err(error),
             Ok(Ok(false)) | Err(_) => Err(original),

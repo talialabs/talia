@@ -176,10 +176,26 @@ with the scripted `claude`.
   with what was done in between; the snapshots of both stay until it succeeds, and
   then go. If it fails, the message names them.
 - The other repositories of a thread do not go back (`undo.rs`, above).
-- Objects staged before a timeout are not reused by the next capture; `talia-git`
-  has no such option. Costs time only.
 - The crate makes its own `GitDriver`, so the limit of concurrent git commands
   holds per crate, not for the server.
+
+## Folders that take minutes to stage
+
+`staging.rs` (`CheckpointService.prepareObjects`). When the `git add` of a turn's
+capture hits its 30 seconds, that turn has no checkpoint, but git stages the folder
+once more in the background, with five minutes, and keeps the objects
+(`GitDriver::prepare_objects`): the next capture finds them and is done in time. It
+writes no tree, index or ref, as files can change meanwhile. As upstream: one per
+folder and two at once, no baseline meanwhile, and not again until a capture there
+has succeeded (a folder in which hashing alone takes too long gains nothing).
+Baselines and submodules start none.
+
+It holds no lock and no lease, so captures, undos and the person's git go on beside
+it. It ends with the server, and before a person's removal of the worktree looks
+for programs in it (`CheckpointScopes::leave_folder`; without that the removal
+would be refused, as git runs there). Upstream has neither: it removes the folder
+under git. The storage cleanup does not end it but keeps the folder until it comes
+by again.
 
 ## Made ready ahead
 
