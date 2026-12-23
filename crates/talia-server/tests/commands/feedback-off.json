@@ -1,5 +1,3 @@
 [
-  {"args": ["feedback", "--kind", "bug", "--subject", "general", "--expected", "a", "--actual", "b"]},
-  {"args": ["feedback", "list"]},
-  {"args": ["feedback", "list", "--json"]}
+  {"args": ["feedback", "--kind", "bug", "--subject", "general", "--expected", "a", "--actual", "b"]}
 ]

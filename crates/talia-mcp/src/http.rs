@@ -17,11 +17,11 @@ use http_body_util::LengthLimitError;
 use serde_json::{Map, Value, json};
 use talia_app::{Need, Want};
 use talia_auth::LinkSessions;
-use talia_kernel::{Env, SettingsReader};
+use talia_kernel::{AgentFeedback, Env, SettingsReader};
 use tokio::sync::broadcast::{self, error::RecvError};
 use tokio_util::sync::CancellationToken;
 
-use crate::caller::{Caller, Who};
+use crate::caller::{Caller, FEEDBACK_COMMAND, Who};
 use crate::credentials::Credentials;
 use crate::exposure::{Exposure, Loaded};
 use crate::linked;
@@ -47,6 +47,7 @@ pub struct Endpoint {
     pub settings: Want<dyn SettingsReader>,
     pub tools: Need<Tools>,
     pub credentials: Arc<Credentials>,
+    pub feedback: Want<dyn AgentFeedback>,
     /// Lets linked environments and other signed-in clients in. Without it only
     /// agents here may call.
     pub links: Want<dyn LinkSessions>,
@@ -367,14 +368,22 @@ impl Endpoint {
             }
         };
         let settings = self.settings.get().map(|reader| reader.current());
+        let offered = self.feedback.get().is_some_and(|reports| reports.offered());
+        // The command saves a person's report whatever agents are offered.
+        let command = matches!(&who, Who::Outside(client) if client.label == FEEDBACK_COMMAND);
+        let allowed = settings
+            .as_ref()
+            .is_some_and(|settings| settings.agent_feedback.mode.as_str() != "off");
         let caller = Arc::new(Caller {
             who,
+            feedback_offered: offered,
             thread_groups: settings
                 .as_ref()
                 .is_some_and(|settings| settings.thread_groups_enabled),
-            agent_feedback: settings
-                .as_ref()
-                .is_some_and(|settings| settings.agent_feedback.mode.as_str() != "off"),
+            agent_feedback: match offered {
+                true => allowed,
+                false => command,
+            },
             origin: origin(headers),
             exposure: Exposure::read(headers),
             // Told by the session or the request, which are read later.

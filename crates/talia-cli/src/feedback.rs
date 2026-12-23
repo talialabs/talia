@@ -1,9 +1,10 @@
 //! `talia feedback` and `talia feedback list` (`cli/feedback.ts`). Upstream
 //! can send a report's outline to T3 Code's telemetry; talia has none, so a
 //! report is only ever kept on this machine. Saving one asks the running
-//! server, as an agent's `t3_feedback` does; listing reads the database.
+//! server through its `t3_feedback`; listing reads the database.
 
 use serde_json::{Map, Value, json};
+use talia_kernel::AGENT_FEEDBACK_OFFERED;
 
 use crate::Around;
 use crate::failure::Failure;
@@ -69,10 +70,14 @@ fn list(line: &Line, around: &Around) -> Result<(), Failure> {
         ))
     };
     // The settings first, from the file alone: off never opens the database.
-    let settings = talia_settings::file_settings(&state.join("settings.json"))
-        .map_err(|error| unreadable(&error))?;
-    if settings["agentFeedback"]["mode"] == "off" {
-        return Err(Failure::new(OFF));
+    // While agents are offered nothing the web app hides the setting, and the
+    // kept reports are for their person whatever it says.
+    if AGENT_FEEDBACK_OFFERED {
+        let settings = talia_settings::file_settings(&state.join("settings.json"))
+            .map_err(|error| unreadable(&error))?;
+        if settings["agentFeedback"]["mode"] == "off" {
+            return Err(Failure::new(OFF));
+        }
     }
     let database = talia_store::StateDir::new(&state).database();
     let reports = if database.exists() {

@@ -2756,6 +2756,7 @@ dependencies = [
  "talia-auth",
  "talia-contracts",
  "talia-contracts-rpc",
+ "talia-feedback",
  "talia-json",
  "talia-kernel",
  "talia-peers",

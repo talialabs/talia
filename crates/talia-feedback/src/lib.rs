@@ -19,9 +19,20 @@ use std::sync::Arc;
 use serde_json::Value;
 use talia_app::{EnvironmentCapabilities, Feature, Registry, RpcError, RpcRequest};
 use talia_contracts_rpc::AgentFeedbackAnswerInput;
-use talia_kernel::{AgentFeedback, OrchestrationRegistry};
+use talia_kernel::{AGENT_FEEDBACK_OFFERED, AgentFeedback, OrchestrationRegistry};
 
-pub struct FeedbackFeature;
+pub struct FeedbackFeature {
+    /// Whether agents are offered reports ([`AGENT_FEEDBACK_OFFERED`]).
+    pub offered: bool,
+}
+
+impl Default for FeedbackFeature {
+    fn default() -> Self {
+        Self {
+            offered: AGENT_FEEDBACK_OFFERED,
+        }
+    }
+}
 
 impl Feature for FeedbackFeature {
     fn name(&self) -> &'static str {
@@ -38,10 +49,13 @@ impl Feature for FeedbackFeature {
             settings: app.needs(),
             providers: app.wants(),
             limits: tokio::sync::Mutex::default(),
+            offered: self.offered,
         };
         app.provides::<dyn AgentFeedback>(Arc::new(submit));
-        app.slot::<EnvironmentCapabilities>()
-            .announce(&["agentFeedback"]);
+        if self.offered {
+            app.slot::<EnvironmentCapabilities>()
+                .announce(&["agentFeedback"]);
+        }
         let reports = Arc::new(answer::Reports {
             env: app.needs(),
             store: app.needs(),
@@ -49,6 +63,7 @@ impl Feature for FeedbackFeature {
             dispatcher: app.needs(),
             settings: app.needs(),
             answering: tokio::sync::Mutex::default(),
+            offered: self.offered,
         });
         app.unary("agentFeedback.answerRequest", move |request: RpcRequest| {
             let reports = Arc::clone(&reports);

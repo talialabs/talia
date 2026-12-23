@@ -481,7 +481,7 @@ const FEEDBACK_KINDS: &[&str] = &[
 /// Runs without a subcommand too, as its required flags tell the parser.
 const FEEDBACK: Spec = Spec {
     name: "feedback",
-    description: "Keep feedback about talia on this machine: talia sends nothing to anybody. Set Agent feedback to Automatic in Settings > Maintenance to save from the CLI. To review a report first, ask your agent in a thread.",
+    description: "Keep a feedback report about talia on this machine. Nothing is sent to anybody; `talia feedback list` shows what was kept.",
     arguments: &[],
     flags: &[
         BASE_DIR,
@@ -513,7 +513,7 @@ const FEEDBACK: Spec = Spec {
     ],
     commands: &[leaf(
         "list",
-        "List recent feedback reports saved on this machine, newest first.",
+        "List the feedback reports kept on this machine, newest first; nothing was sent. --json prints them whole, to send where you like.",
         &[],
         &[BASE_DIR, JSON],
     )],

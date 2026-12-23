@@ -27,7 +27,8 @@ pub enum ListError {
 pub fn list(path: &Path) -> Result<Vec<Value>, ListError> {
     let database = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     database.busy_timeout(Duration::from_secs(5))?;
-    let table = "SELECT COUNT(*) FROM sqlite_schema WHERE type = 'table' AND name = 'agent_feedback'";
+    let table =
+        "SELECT COUNT(*) FROM sqlite_schema WHERE type = 'table' AND name = 'agent_feedback'";
     if database.query_row(table, [], |row| row.get::<_, i64>(0))? == 0 {
         return Ok(Vec::new());
     }

@@ -372,7 +372,8 @@ impl Feature for Stack {
         }));
         CmdDelegation.register(app);
         talia_cmd_control::CmdControl.register(app);
-        talia_feedback::FeedbackFeature.register(app);
+        // The tool itself is tested as upstream has it: see `listings`.
+        talia_feedback::FeedbackFeature { offered: true }.register(app);
         talia_themes::ThemesFeature.register(app);
         talia_search::SearchFeature.register(app);
         // Who reads the members of a thread group.
