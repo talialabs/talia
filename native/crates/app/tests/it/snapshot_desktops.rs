@@ -77,6 +77,8 @@ fn niri_s_change_is_shown_line_by_line_before_it_is_saved() {
     ] {
         assert!(dialog.contains(words), "{words}: {dialog}");
     }
+    // Nothing is in the config yet.
+    assert!(!dialog.contains("Shortcut saved"), "{dialog}");
     press(&mut runtime, "snap-shot-cancel");
     assert!(!there(&runtime, "snap-shot-diff"));
     assert!(there(&runtime, "snap-shot-review-changes"));

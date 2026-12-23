@@ -109,7 +109,7 @@ fn from_the_portal(desktop: &setup::State) -> bool {
 }
 
 /// Whether the keys are a line of the desktop's own config.
-fn in_config(desktop: &setup::State) -> bool {
+pub(crate) fn in_config(desktop: &setup::State) -> bool {
     matches!(desktop.backend, Some(Backend::Niri | Backend::Hyprland))
 }
 

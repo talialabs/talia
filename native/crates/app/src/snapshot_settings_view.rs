@@ -157,9 +157,19 @@ fn of_shortcut(app: &App) -> Option<String> {
     Some(match &app.snap.bound {
         Bound::Off => return None,
         Bound::Binding => "Checking shortcut…".to_owned(),
+        // Niri's and Hyprland's keys are a line of their config, saved or not.
+        Bound::On if keys_in_config(app) => return None,
         Bound::On => "Shortcut saved".to_owned(),
         Bound::Failed(error) => why(error),
     })
+}
+
+fn keys_in_config(app: &App) -> bool {
+    app.snap
+        .linux
+        .desktop
+        .as_ref()
+        .is_some_and(crate::snapshot_linux_view::in_config)
 }
 
 fn why(error: &ShortcutError) -> String {
