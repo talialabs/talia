@@ -702,7 +702,7 @@ pub fn automations(look: &Look, main: &Main, now: Millis) -> Option<El> {
     if let Some(why) = lost {
         let words = format!("Could not load automations: {why}");
         rows.push(
-            row()
+            col()
                 .px(10.0)
                 .py(4.0)
                 .child(text(words).font(TINY).color(look.failed).wrap()),
