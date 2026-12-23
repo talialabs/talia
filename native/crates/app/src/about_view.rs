@@ -1,0 +1,280 @@
+//! What the About page holds beside the versions: the row of the `talia` command, the legal row
+//! and the list of licences. The web app's `AboutSettingsPanel`, `CliCommandSettingsRow` and
+//! `OpenSourceLicenses`. talia has no text of a privacy policy, so there is no row for one.
+
+use rune::{El, Key, KeyEvent, TextEdit, Tx, col, el, icon, row, text};
+use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
+use talia_native_client::about_licenses::{self as licenses, Entry};
+use talia_native_client::command_link::{State as Command, Status};
+
+use crate::app::notices::Notice;
+use crate::app::{App, Main};
+use crate::icons;
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::settings_page::{card, heading, setting};
+
+const SEARCH: &str = "licenses-search";
+const REPOSITORY: &str = "https://github.com/talialabs/talia";
+
+fn small(look: &Look, key: &str, words: &str, on: bool, press: fn(&mut App)) -> El {
+    Button::new(words)
+        .variant(ButtonVariant::Neutral)
+        .control_size(ControlSize::Regular)
+        .disabled(!on)
+        .on_press(press)
+        .build(&look.kit)
+        .key(key.to_owned())
+        .press_on_return()
+}
+
+/// What the row says, by how the command stands.
+fn said(status: &Status) -> String {
+    let at = status.link.display();
+    if status.temporary {
+        return "talia runs from a temporary copy that macOS made. Move talia to Applications and \
+            open it again to install its command."
+            .to_owned();
+    }
+    if let Some(other) = &status.shadowed_by {
+        return format!(
+            "Another talia at {} runs first in a new terminal. Remove it to use this one.",
+            other.display()
+        );
+    }
+    match status.state {
+        Command::Missing => "Run talia's CLI as `talia` from any terminal.".to_owned(),
+        Command::Installed | Command::Itself if status.on_path => {
+            format!("Installed at {at}. Open a new terminal to use it.")
+        }
+        Command::Installed | Command::Itself => format!(
+            "Installed at {at}. If a new terminal does not find `talia`, add {} to your PATH.",
+            status
+                .link
+                .parent()
+                .map(|folder| folder.display().to_string())
+                .unwrap_or_default()
+        ),
+        Command::Stale => {
+            format!("{at} leads to a talia that is gone. Install puts this one there.")
+        }
+        Command::Other => format!("{at} leads to another talia. Replace puts this one there."),
+        Command::Launcher => {
+            format!("`talia install` made the command at {at}. It stays as it is.")
+        }
+        Command::Taken => {
+            format!("{at} is something else's. Remove it yourself to install talia's command.")
+        }
+    }
+}
+
+/// The row of the command, for an app that knows a program of talia.
+pub(crate) fn command_row(look: &Look, app: &App) -> Option<El> {
+    let status = app.about.command.as_ref()?;
+    let installed = status.state == Command::Installed;
+    let control = (!matches!(status.state, Command::Itself | Command::Launcher)).then(|| {
+        let words = match status.state {
+            Command::Installed => "Remove",
+            Command::Other => "Replace",
+            _ => "Install",
+        };
+        let barred = status.shadowed_by.is_some() || status.temporary;
+        let on = installed || (status.state != Command::Taken && !barred);
+        small(look, "command-press", words, on, App::press_command)
+    });
+    Some(
+        setting(
+            look,
+            "talia command",
+            &said(status),
+            None,
+            control.into_iter().collect(),
+        )
+        .key("command-row"),
+    )
+}
+
+/// The "Legal" section.
+pub(crate) fn legal(look: &Look) -> El {
+    let view = small(look, "view-licenses", "View licenses", true, |app| {
+        app.open_licenses();
+    });
+    let row = setting(
+        look,
+        "Open source licenses",
+        "Notices for dependencies, assets, and libraries used by talia and its server.",
+        None,
+        vec![view],
+    );
+    col()
+        .key("legal")
+        .gap(10.0)
+        .child(heading(look, "Legal"))
+        .child(card(look, vec![row]))
+}
+
+fn open_link(app: &mut App, address: &str, tx: &mut Tx) {
+    if tx.open_url(address).is_err()
+        && let Some(main) = app.main_mut()
+    {
+        main.notify(Notice::error("Unable to open link").text(address.to_owned()));
+    }
+}
+
+fn query(app: &mut App) -> &mut TextEdit {
+    &mut app.about.query
+}
+
+fn link_button(look: &Look, key: &str, words: &str, address: String) -> El {
+    Button::new(words)
+        .variant(ButtonVariant::Neutral)
+        .control_size(ControlSize::Regular)
+        .on_press(move |app: &mut App, tx: &mut Tx| open_link(app, &address, tx))
+        .build(&look.kit)
+        .key(key.to_owned())
+        .press_on_return()
+}
+
+/// One entry: name over version and where it is, its licence, and the notice when it is open.
+fn entry(look: &Look, app: &App, one: &'static Entry) -> El {
+    let id = one.id();
+    let open = app.about.open.as_deref() == Some(id.as_str());
+    let under = [one.version.clone(), one.bundles()];
+    let under: Vec<&str> = under
+        .iter()
+        .map(String::as_str)
+        .filter(|one| !one.is_empty())
+        .collect();
+    let pressed = id.clone();
+    let head = row()
+        .key(format!("license-{id}"))
+        .role("button")
+        .focusable(true)
+        .label(format!("{}, {}", id.trim_end(), one.license))
+        .checked(open)
+        .px(16.0)
+        .py(10.0)
+        .gap(12.0)
+        .items_center()
+        .hover_fill(look.hover)
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(2.0)
+                .child(text(one.name.clone()).font(SMALL_MEDIUM).color(look.text))
+                .child(text(under.join(" · ")).font(TINY).color(look.muted)),
+        )
+        .child(text(one.license.clone()).font(TINY).color(look.muted))
+        .child(icon(&icons::CHEVRON, 12.0).color(look.faint))
+        .on_press(move |app: &mut App| app.toggle_license(&pressed))
+        .press_on_return();
+    let body = open.then(|| {
+        let notice = one.notice();
+        let notice = if notice.is_empty() {
+            "Its sources carry no licence file.".to_owned()
+        } else {
+            notice
+        };
+        let source = (one.source.starts_with("https://") || one.source.starts_with("http://"))
+            .then(|| {
+                row().child(link_button(
+                    look,
+                    "license-source",
+                    "Project source",
+                    one.source.clone(),
+                ))
+            });
+        col()
+            .key(format!("notice-{id}"))
+            .px(16.0)
+            .pb(14.0)
+            .gap(8.0)
+            .children(source)
+            .child(
+                text(notice.clone())
+                    .font(TINY.mono())
+                    .color(look.text)
+                    .wrap()
+                    .label(notice),
+            )
+    });
+    col().key(format!("entry-{id}")).child(head).children(body)
+}
+
+/// The page of the licences, in the About page's place.
+pub(crate) fn licenses_page(look: &Look, app: &App, main: &Main) -> El {
+    let server = licenses::server_system(
+        main.server_config().value()["environment"]["platform"]["os"].as_str(),
+    );
+    let asked = app.about.query.text.trim().to_owned();
+    let found = licenses::entries(server, &asked);
+    let back = small(look, "licenses-back", "Back to About", true, |app| {
+        app.close_licenses();
+    });
+    let search = TextInput::new(&app.about.query)
+        .label("Search licenses")
+        .placeholder("Search licenses")
+        .width(None)
+        .height(32.0)
+        .text_style(SMALL)
+        .leading_icon(&icons::SEARCH)
+        .leading_icon_size(14.0)
+        .on_edit(query)
+        // Escape clears the words, and only from an empty field leaves the settings.
+        .on_key_preview(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
+            let clear = event.key == Key::Escape && !app.about.query.text.is_empty();
+            if clear {
+                app.about.query = TextEdit::default();
+            }
+            clear
+        })
+        .build(&look.kit)
+        .key(SEARCH)
+        .fill(look.raised)
+        .radius(8.0);
+    let own = setting(
+        look,
+        "talia",
+        "talialabs/talia · MIT",
+        None,
+        vec![link_button(
+            look,
+            "own-source",
+            "Open",
+            REPOSITORY.to_owned(),
+        )],
+    );
+    let list = if found.is_empty() {
+        let none = col()
+            .key("licenses-none")
+            .role("status")
+            .padding(24.0)
+            .gap(8.0)
+            .items_center()
+            .child(
+                text(format!("No licenses match “{asked}”."))
+                    .font(SMALL)
+                    .color(look.muted)
+                    .wrap(),
+            )
+            .child(small(look, "licenses-clear", "Clear search", true, |app| {
+                app.about.query = TextEdit::default();
+            }));
+        card(look, vec![none])
+    } else {
+        card(
+            look,
+            found.into_iter().map(|one| entry(look, app, one)).collect(),
+        )
+    };
+    col()
+        .key("licenses-page")
+        .gap(10.0)
+        .child(row().child(back))
+        .child(search)
+        .child(heading(look, "Project source"))
+        .child(card(look, vec![own]))
+        .child(heading(look, "Third-party notices"))
+        .child(list.key("licenses-list"))
+        .child(el().h(TITLE.size))
+}

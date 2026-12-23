@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use talia_prims::{Clock as _, SystemClock, descriptors};
+use talia_prims::{Clock as _, SystemClock, descriptors, stack};
 use talia_server::DESCRIPTORS;
 use talia_server::TraceLines;
 use talia_server::launcher;
@@ -15,6 +15,7 @@ use talia_server::options::{Command, Options, Surroundings, USAGE, parse};
 use talia_server::shell::leave_agent;
 use talia_server::version;
 use talia_sign_ins::chatgpt::token;
+use tokio::runtime::Builder;
 use tokio::signal::unix::{SignalKind, signal};
 use tracing::{Level, Subscriber};
 use tracing_subscriber::filter::{FilterExt as _, LevelFilter, filter_fn};
@@ -227,10 +228,7 @@ fn main() -> ExitCode {
     if let Err(error) = read {
         tracing::warn!(%error, "the login shell's PATH was not taken up");
     }
-    let runtime = match tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .build()
-    {
+    let runtime = match stack::runtime(Builder::new_multi_thread()) {
         Ok(runtime) => runtime,
         Err(error) => {
             eprintln!("Could not start: {error}");
@@ -248,7 +246,7 @@ fn main() -> ExitCode {
 }
 
 fn run_tunnel(command: talia_tunnel::command::Command, state_dir: PathBuf) -> ExitCode {
-    let runtime = match tokio::runtime::Runtime::new() {
+    let runtime = match stack::runtime(Builder::new_multi_thread()) {
         Ok(runtime) => runtime,
         Err(error) => {
             eprintln!("Could not start: {error}");
@@ -275,7 +273,7 @@ fn run_tunnel(command: talia_tunnel::command::Command, state_dir: PathBuf) -> Ex
 }
 
 fn run_import(import: talia_import::Import) -> ExitCode {
-    let runtime = match tokio::runtime::Runtime::new() {
+    let runtime = match stack::runtime(Builder::new_multi_thread()) {
         Ok(runtime) => runtime,
         Err(error) => {
             eprintln!("Could not start: {error}");

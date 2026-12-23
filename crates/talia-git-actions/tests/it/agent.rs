@@ -155,10 +155,11 @@ async fn a_branch_of_another_worktree_is_pushed_and_opened_with_what_the_agent_w
     Ok(())
 }
 
-/// The status is read when the request is open, and that can pull.
+/// The tool links the thread after this returns: a status told now would show
+/// the branch's request to an app that has no link for it yet.
 #[tokio::test]
-async fn the_checkout_is_free_again_when_the_status_is_read() -> Result<()> {
-    let heard = Arc::new(Heard::that_pulls());
+async fn the_status_is_forgotten_and_told_to_nobody_before_the_link() -> Result<()> {
+    let heard = Arc::new(Heard::default());
     let host = Host {
         heard: Arc::clone(&heard),
         writes: false,
@@ -167,12 +168,21 @@ async fn the_checkout_is_free_again_when_the_status_is_read() -> Result<()> {
     stack.server.sh("mkdir tree/inner")?;
     let mut asked = stack.asked(None);
     asked.cwd = format!("{}/tree/inner", stack.server.root);
-    let opened = tokio::time::timeout(std::time::Duration::from_secs(20), stack.open(asked));
-    let opened = opened.await.context("it waits for itself")?;
-    ensure!(opened.map_err(anyhow::Error::msg)?.created);
+    ensure!(stack.open(asked).await.map_err(anyhow::Error::msg)?.created);
+    let list = |list: &Mutex<Vec<String>>| {
+        let list = list.lock().unwrap_or_else(PoisonError::into_inner);
+        list.clone()
+    };
+    ensure!(list(&heard.told).is_empty(), "{:?}", list(&heard.told));
+    let inner = format!("{}/tree/inner", stack.server.root);
+    ensure!(
+        list(&heard.forgotten) == [inner],
+        "{:?}",
+        list(&heard.forgotten)
+    );
     // By the name that a switch or a pull has for it.
-    let held = heard.held.lock().unwrap_or_else(PoisonError::into_inner);
-    ensure!(*held == [format!("{}/tree", stack.server.root)], "{held:?}");
+    let held = list(&heard.held);
+    ensure!(held == [format!("{}/tree", stack.server.root)], "{held:?}");
     Ok(())
 }
 

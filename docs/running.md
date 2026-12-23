@@ -331,6 +331,12 @@ is enough to report a problem**; the times in the log are UTC.
   says how it is, and `talia tunnel remove` ends it. talia needs a pairing link there too.
   Or let talia make tunnel and DNS record: `talia tunnel setup --domain example.org --api-token-file
   <file>` (Account > Cloudflare Tunnel > Edit, Zone > DNS > Edit).
+  An assistant outside, such as claude.ai or ChatGPT, connects to `https://<host>/mcp` through it. It
+  shows you a page of talia, where you choose what it may do and enter a pairing code.
+  Approve only a sign-in that you have just started yourself: anybody can send you such a link, under
+  any name. When you type a code, the page has "Auto" chosen: the assistant can start agents here that
+  do routine things without asking you. Choose less if you want less. Revoking its access later shuts it out, but the threads
+  it already started go on: stop those yourself.
 - **Guest links** show one thread to somebody without an account for 24 hours, over that tunnel:
   switch them on in Settings > Labs, then "Share with guest" in a thread. What a guest writes waits for you.
   A guest sees the thread as you do, only not the text of file changes: also what every tool was given

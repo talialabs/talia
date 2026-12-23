@@ -209,3 +209,64 @@ fn a_long_list_is_filtered_and_escape_takes_the_filter_away() {
     // Only the filter was left: the page is still open.
     assert!(runtime.find("models-filter").is_some());
 }
+
+/// The entry of the added models that a change asks the server to keep.
+fn kept(payload: &Value) -> &Value {
+    &payload["providerInstanceMutation"]["instance"]["config"]["customModels"]
+}
+
+#[test]
+fn an_own_model_gets_a_name_and_options_and_the_editor_stays_until_the_server_has_them() {
+    let mut runtime = open();
+    let edit = format!("model-edit-{OWN}");
+    let sent = actions(&runtime).len();
+    // Escape leaves what was typed.
+    press(&mut runtime, &edit);
+    type_in(&mut runtime, "model-edit-name", "Half");
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(runtime.find("model-edit-name").is_none());
+    assert_eq!(actions(&runtime).len(), sent);
+
+    press(&mut runtime, &edit);
+    type_in(&mut runtime, "model-edit-name", "Lantern");
+    press(&mut runtime, "model-option-add");
+    press(&mut runtime, "model-edit-save");
+    assert!(runtime.find("model-edit-error").is_some());
+    assert_eq!(actions(&runtime).len(), sent);
+
+    press(&mut runtime, "model-option-remove-1");
+    assert!(runtime.find("model-edit-error").is_none());
+    press(&mut runtime, "model-option-add-effort");
+    // A ready one is not offered twice.
+    assert!(runtime.find("model-option-add-effort").is_none());
+    press(&mut runtime, "model-edit-save");
+    let (number, payload) = asked(&runtime);
+    let model = &kept(&payload)[0];
+    assert_eq!(model["slug"], OWN);
+    assert_eq!(model["name"], "Lantern");
+    let options = &model["capabilities"]["optionDescriptors"];
+    assert_eq!(options[0]["id"], "effort");
+    assert_eq!(options[0]["currentValue"], "high");
+
+    answer(&mut runtime, number, Err("No."));
+    assert!(runtime.find("model-edit-name").is_some());
+    close_message(&mut runtime);
+    type_in(&mut runtime, "model-edit-name", "Lantern");
+    return_key(&mut runtime);
+    let (number, payload) = asked(&runtime);
+    let instance = payload["providerInstanceMutation"]["instance"].clone();
+    let saved = with(&runtime, |settings| {
+        settings["providerInstances"][WORK] = instance;
+    });
+    answer(&mut runtime, number, Ok(saved));
+    assert!(runtime.find("model-edit-name").is_none());
+
+    // Opened again it has what was saved, and saving that sends nothing.
+    press(&mut runtime, &edit);
+    assert!(runtime.find("model-option-1").is_some());
+    let sent = actions(&runtime).len();
+    press(&mut runtime, "model-edit-save");
+    assert_eq!(actions(&runtime).len(), sent);
+    assert!(runtime.find("model-edit-name").is_none());
+}
