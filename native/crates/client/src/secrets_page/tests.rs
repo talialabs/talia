@@ -44,8 +44,7 @@ fn a_draft_is_saved_or_refused_as_the_web_app_does() {
         let made = entry(draft, &existing, case["editing"].as_str());
         match made {
             Ok(made) => {
-                let made =
-                    json!({ "id": made.id, "label": made.label, "account": made.account });
+                let made = json!({ "id": made.id, "label": made.label, "account": made.account });
                 assert_eq!(made, case["entry"], "{case}");
             }
             Err(issues) => {

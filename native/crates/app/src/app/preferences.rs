@@ -149,12 +149,23 @@ impl Main {
         self.preferences.active.min(count.saturating_sub(1))
     }
 
+    /// What the search of the settings finds here, the best first.
+    #[must_use]
+    pub fn found_settings(&self) -> Vec<&'static preferences::Item> {
+        let mut found = preferences::search(&self.preferences.search.text);
+        // As the list of pages: secrets only for a server that has secret providers turned on.
+        if !self.offers_secrets() {
+            found.retain(|item| item.page != "secrets");
+        }
+        found
+    }
+
     pub fn search_typed(&mut self) {
         self.preferences.active = 0;
     }
 
     pub fn move_setting(&mut self, down: bool) {
-        let count = preferences::search(&self.preferences.search.text).len();
+        let count = self.found_settings().len();
         if count == 0 {
             return;
         }
@@ -183,7 +194,7 @@ impl Main {
 
     /// The result the arrows stand on, opened.
     pub fn open_found_setting(&mut self, tx: &mut Tx) {
-        let found = preferences::search(&self.preferences.search.text);
+        let found = self.found_settings();
         if let Some(item) = found.get(self.active_setting(found.len())) {
             self.open_setting(&item.id, tx);
         }

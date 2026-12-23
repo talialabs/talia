@@ -641,6 +641,21 @@ runs their logic.
 - Missing: "Needs attention", remembered Codex approvals, a project's own
   servers, what a managed policy locks, the confirmations after a save.
 
+## Settings, Secrets
+
+`client/src/secrets_page.rs`, `app/src/app/secrets_page.rs`, `app/src/secrets_page_view.rs`. The
+web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
+`tests/upstream/secrets_page.mjs` runs their logic.
+
+- The providers (1Password accounts, the one kind there is): list, add, edit, and remove with what
+  still reads from one. The page is in the list and the search only for a server whose
+  `featureFlags.secretProviders` is on, as in the web app.
+- No secret passes through the page: a provider is a name and an account, and the server reads
+  values itself. The app now asks for `settingsSecretReferences` when it connects, so the server says
+  which field reads from which provider instead of "••••••".
+- Not built: picking a provider as the source of a provider variable (Settings → Providers), so a
+  provider added here is used by what the web app or the settings file points at it.
+
 ## What is missing
 
 See "Against the web app" in [`../native.md`](../native.md).

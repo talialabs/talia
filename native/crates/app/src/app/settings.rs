@@ -42,7 +42,6 @@ const NOT_BUILT: &[Page] = &[
     Page::SourceControl,
     Page::Worktrees,
     Page::Access,
-    Page::Secrets,
     Page::Maintenance,
     Page::Diagnostics,
     Page::About,
@@ -208,6 +207,7 @@ impl Main {
         self.sync_scheduled();
         self.sync_providers();
         self.sync_tools();
+        self.sync_secrets_page();
         self.sync_archive();
     }
 
@@ -220,6 +220,7 @@ impl Main {
         self.sync_scheduled();
         self.sync_providers();
         self.sync_tools();
+        self.sync_secrets_page();
         self.sync_archive();
     }
 
@@ -288,6 +289,7 @@ impl Main {
             self.settings.reread();
             self.aim_drafts();
             self.sync_tools();
+            self.sync_secrets_page();
             self.follow_action_form();
         }
     }
@@ -336,6 +338,7 @@ impl Main {
             self.sync_browser();
             self.usage_settings_arrived();
             self.sync_tools();
+            self.sync_secrets_page();
             self.follow_action_form();
         }
     }

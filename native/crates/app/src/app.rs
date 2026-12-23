@@ -53,6 +53,7 @@ pub mod right;
 pub mod saved_views;
 pub mod schedule_form;
 pub mod scheduled;
+pub mod secrets_page;
 pub mod settings;
 pub mod shortcuts;
 pub mod sign_in;
@@ -298,6 +299,7 @@ pub struct Main {
     pub forges: forges::State,
     pub access: access::State,
     pub tools: tools::State,
+    pub secrets_page: secrets_page::State,
     pub upkeep: upkeep::State,
 }
 
@@ -967,6 +969,7 @@ impl Main {
             forges: forges::State::default(),
             access: access::State::default(),
             tools: tools::State::default(),
+            secrets_page: secrets_page::State::default(),
             upkeep: upkeep::State::default(),
         }
     }

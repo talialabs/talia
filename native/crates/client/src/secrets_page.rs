@@ -92,12 +92,16 @@ pub fn entry(draft: Draft, existing: &[Provider], editing: Option<&str>) -> Resu
     let mut issues = Issues {
         name: match label {
             "" => Some("Enter a name."),
-            label if length(label) > NAME_MAX => Some("Expected a value with a length of at most 64"),
+            label if length(label) > NAME_MAX => {
+                Some("Expected a value with a length of at most 64")
+            }
             _ => None,
         },
         account: match account {
             "" => Some("Enter the 1Password account."),
-            account if length(account) > ACCOUNT_MAX => Some("Expected a value with a length of at most 253"),
+            account if length(account) > ACCOUNT_MAX => {
+                Some("Expected a value with a length of at most 253")
+            }
             account if !is_account(account) => Some(
                 "1Password account must be a shorthand, sign-in address, or ID with no spaces.",
             ),
@@ -194,8 +198,15 @@ pub fn remove(id: &str) -> Call {
     update(json!({ id: null }))
 }
 
-/// The forges whose settings can read from a provider, and their fields that can.
-const FORGES: [(&str, &str, &[(&str, &str)]); 4] = [
+/// A forge's kind, its name, and its fields that can read from a provider with what each is called.
+/// A field called nothing is a map with a token for each host.
+type Forge = (
+    &'static str,
+    &'static str,
+    &'static [(&'static str, &'static str)],
+);
+
+const FORGES: [Forge; 4] = [
     ("github", "GitHub", &[("tokens", "")]),
     ("gitcafe", "GitCafe", &[("token", "Token")]),
     ("tanstack-source", "TanStack Source", &[("tokens", "")]),
@@ -259,7 +270,12 @@ pub fn uses(settings: &Value, id: &str) -> Vec<String> {
         }
     }
     for (list, address, field, label) in [
-        ("usageLimitSources", "url", "managementKey", "Management Key"),
+        (
+            "usageLimitSources",
+            "url",
+            "managementKey",
+            "Management Key",
+        ),
         ("textGenerators", "baseUrl", "apiKey", "Api Key"),
     ] {
         for (_, held) in entries(&settings[list]) {
