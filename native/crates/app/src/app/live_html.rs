@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 
 use rune::{KeyEvent, Pixels, WakeKey};
 use talia_native_client::Action;
-use talia_native_client::browser::stream::{Seen, Watch};
+use talia_native_client::browser::stream::{NOT_SERVED, Seen, Watch};
 use talia_native_client::browser::{self, Act, Button, Input, Mouse, Said, SelectMenu};
 use talia_native_client::html::{self, Page, Told};
 
@@ -326,9 +326,16 @@ impl Main {
             // What it had is gone with the connection: the still picture is shown again, and
             // the next point at it runs it anew.
             Seen::Lost => self.close_live(number),
-            Seen::Over { reason, .. } => {
+            Seen::Over { code, reason } => {
                 let key = (live.spot, live.page.attachment.clone());
-                let why = if reason.is_empty() {
+                let app = live.app.as_ref().filter(|_| *code == NOT_SERVED);
+                let why = if let Some(run) = app {
+                    let server = &run.app.app.server;
+                    format!(
+                        "The {server} app needs a newer talia server on this environment. Update \
+                         the server to use it."
+                    )
+                } else if reason.is_empty() {
                     "This page cannot be run.".to_owned()
                 } else {
                     reason.clone()

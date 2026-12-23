@@ -1,16 +1,17 @@
 //! What the top of a pull request's page says of its checks, its reviews and its commits
-//! (`PullRequestReadinessCard`, `latestPullRequestReviewOutcomes`).
+//! (`PullRequestReadinessCard`).
 //! `tests/upstream/pull_checks.mjs` records the web app's answers.
 
 use serde::Deserialize;
+use serde::de::IgnoredAny;
 use serde_json::Value;
 
 use crate::commits::pulls::{Check, Detail, checks_words};
 use crate::lenient;
 use crate::pull_branch::{checks_state, grouped};
-use crate::pull_timeline::Outcome;
+use crate::pull_reviews::{self, Outcome, Standing};
 use crate::pullwork;
-use crate::time::{Millis, millis};
+use crate::time::millis;
 
 #[derive(Default, Deserialize)]
 #[serde(default)]
@@ -20,213 +21,45 @@ struct Actor {
 
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
-struct Comment {
-    id: String,
-    author: Option<Actor>,
-    created_at: String,
-    review_state: Option<String>,
-}
-
-#[derive(Default, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-struct Commit {
-    committed_date: String,
-}
-
-#[derive(Default, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
 struct Activity {
     #[serde(deserialize_with = "lenient::rows")]
-    comments: Vec<Comment>,
-    #[serde(deserialize_with = "lenient::rows")]
-    commits: Vec<Commit>,
+    commits: Vec<IgnoredAny>,
     reviewers: Option<Vec<Actor>>,
-    comments_truncated: bool,
 }
 
-/// One person's newest verdict that still stands.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Verdict {
-    /// The login, or `ghost:<comment>` where the host names nobody.
-    pub key: String,
-    pub login: Option<String>,
-    pub outcome: Outcome,
-    /// Given before the newest commit.
-    pub stale: bool,
-    at: Option<Millis>,
-}
-
-/// What `pullRequests.activity` says of the reviews and the commits.
+/// What else the card takes from `pullRequests.activity`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Reviewed {
-    pub verdicts: Vec<Verdict>,
     /// Who is asked, where the answer says it.
     pub reviewers: Option<Vec<String>>,
     pub commits: usize,
-    /// Only the recent conversation was read.
-    pub truncated: bool,
 }
 
-/// `latestPullRequestReviewOutcomes`, with what else the card takes from the answer.
 #[must_use]
 pub fn reviewed(activity: &Value) -> Reviewed {
     let activity = Activity::deserialize(activity).unwrap_or_default();
-    let newest = { activity.commits.iter() }
-        .filter_map(|commit| millis(&commit.committed_date))
-        .max();
-    let mut verdicts: Vec<Verdict> = Vec::new();
-    for comment in &activity.comments {
-        let Some(outcome) = Outcome::of(comment.review_state.as_deref()) else {
-            continue;
-        };
-        let login = comment.author.as_ref().map(|actor| actor.login.clone());
-        let key = login
-            .clone()
-            .unwrap_or_else(|| format!("ghost:{}", comment.id));
-        let at = millis(&comment.created_at);
-        let one = Verdict {
-            stale: at.zip(newest).is_some_and(|(at, newest)| at < newest),
-            key,
-            login,
-            outcome,
-            at,
-        };
-        match verdicts.iter_mut().find(|held| held.key == one.key) {
-            // Hosts can return reviews out of order.
-            Some(held) if held.at.zip(one.at).is_some_and(|(held, at)| held > at) => {}
-            Some(held) => *held = one,
-            None => verdicts.push(one),
-        }
-    }
-    verdicts.retain(|verdict| verdict.outcome != Outcome::Dismissed);
     Reviewed {
-        verdicts,
         reviewers: { activity.reviewers }
             .map(|all| all.into_iter().map(|actor| actor.login).collect()),
         commits: activity.commits.len(),
-        truncated: activity.comments_truncated,
     }
 }
 
-/// Where a reviewer stands.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Reviewer {
-    pub login: String,
-    pub outcome: Option<Outcome>,
-    pub stale: bool,
-}
-
-impl Reviewer {
-    /// `pullRequestReviewOutcomeLabel`, the stale one, or "Pending".
-    #[must_use]
-    pub fn verdict_words(&self) -> &'static str {
-        match (self.outcome, self.stale) {
-            (None, _) => "Pending",
-            (Some(Outcome::Approved), false) => "Approved",
-            (Some(Outcome::Approved), true) => "Approved earlier changes",
-            (Some(Outcome::ChangesRequested), false) => "Changes requested",
-            (Some(Outcome::ChangesRequested), true) => "Changes requested earlier changes",
-            (Some(Outcome::Dismissed), false) => "Review dismissed",
-            (Some(Outcome::Dismissed), true) => "Review dismissed on earlier changes",
-        }
-    }
-}
-
-/// The reviews row.
-#[derive(Debug, PartialEq, Eq)]
-pub struct Reviews {
-    /// The verdict its sign says, where one stands for the whole.
-    pub standing: Option<Outcome>,
-    pub label: String,
-    /// "1 of 2 approved".
-    pub meta: Option<String>,
-    pub people: Vec<Reviewer>,
-}
-
-/// The reviewers asked and those who reviewed unasked, each with where they stand.
-fn people(reviewed: &Reviewed, detail: &Detail) -> Vec<Reviewer> {
-    let asked: Vec<String> = match &reviewed.reviewers {
-        Some(logins) => logins.clone(),
+/// The reviews row: `pull_reviews`' rules over who is asked, which the conversation's answer says
+/// over the page's. `read` is None until the conversation has been read.
+#[must_use]
+pub fn reviews(read: Option<(&Reviewed, &[Outcome])>, detail: &Detail) -> Standing {
+    let asked: Vec<&str> = match read.and_then(|(reviewed, _)| reviewed.reviewers.as_ref()) {
+        Some(logins) => logins.iter().map(String::as_str).collect(),
         None => { detail.reviewers.iter() }
-            .map(|actor| actor.login.clone())
+            .map(|actor| actor.login.as_str())
             .collect(),
     };
-    let same = |a: &str, b: &str| a.to_lowercase() == b.to_lowercase();
-    let mut people: Vec<Reviewer> = { asked.iter() }
-        .map(|login| {
-            let verdict = { reviewed.verdicts.iter() }
-                .rev()
-                .find(|one| one.login.as_deref().is_some_and(|by| same(by, login)));
-            Reviewer {
-                login: login.clone(),
-                outcome: verdict.map(|one| one.outcome),
-                stale: verdict.is_some_and(|one| one.stale),
-            }
-        })
-        .collect();
-    let unasked = { reviewed.verdicts.iter() }.filter(|verdict| {
-        let by = verdict.login.as_deref();
-        !asked
-            .iter()
-            .any(|login| by.is_some_and(|by| same(by, login)))
-    });
-    people.extend(unasked.map(|verdict| Reviewer {
-        login: verdict.login.clone().unwrap_or_else(|| "ghost".to_owned()),
-        outcome: Some(verdict.outcome),
-        stale: verdict.stale,
-    }));
-    people
-}
-
-/// What the reviews row says once the conversation is read.
-#[must_use]
-pub fn reviews(reviewed: &Reviewed, detail: &Detail) -> Reviews {
-    let people = people(reviewed, detail);
-    let standing = |outcome: Outcome| -> Vec<&Verdict> {
-        { reviewed.verdicts.iter() }
-            .filter(|one| !one.stale && one.outcome == outcome)
-            .collect()
-    };
-    let changes = standing(Outcome::ChangesRequested);
-    let approved = standing(Outcome::Approved);
-    // Where the host says what its rules require, a personal approval does not stand for it.
-    let required =
-        detail.review_decision.as_deref() == Some("review-required") && changes.is_empty();
-    let outcome = if !changes.is_empty() {
-        Some(Outcome::ChangesRequested)
-    } else if !approved.is_empty() && !required {
-        Some(Outcome::Approved)
-    } else {
-        None
-    };
-    let by = |what: &str, verdicts: &[&Verdict]| {
-        let first = { verdicts.first() }
-            .and_then(|one| one.login.as_deref())
-            .unwrap_or("ghost");
-        match verdicts.len() {
-            0 | 1 => format!("{what} by {first}"),
-            more => format!("{what} by {first} and {} more", more - 1),
-        }
-    };
-    let label = if required && !approved.is_empty() {
-        "Awaiting review".to_owned()
-    } else if !changes.is_empty() {
-        by("Changes requested", &changes)
-    } else if !approved.is_empty() {
-        by("Approved", &approved)
-    } else if people.is_empty() {
-        "No reviews yet".to_owned()
-    } else {
-        "Waiting on reviews".to_owned()
-    };
-    let meta =
-        (!people.is_empty()).then(|| format!("{} of {} approved", approved.len(), people.len()));
-    Reviews {
-        standing: outcome,
-        label,
-        meta,
-        people,
-    }
+    pull_reviews::standing(
+        &asked,
+        detail.review_decision.as_deref(),
+        read.map(|(_, outcomes)| outcomes),
+    )
 }
 
 /// The checks row.
@@ -374,8 +207,9 @@ pub fn commit_words(commits: usize) -> String {
 mod tests {
     use serde_json::{Value, json};
 
-    use super::{checks_row, fix_prompt, reviewed, reviews, run_words};
+    use super::{checks_row, fix_prompt, reviews, run_words};
     use crate::commits::pulls::{Check, Detail};
+    use crate::pull_talk;
 
     #[test]
     fn the_card_says_what_the_web_app_says() {
@@ -384,9 +218,10 @@ mod tests {
                 .expect("recorded");
         for one in expected["reviews"].as_array().expect("reviews") {
             let detail: Detail = serde_json::from_value(one["detail"].clone()).expect("detail");
-            let read = reviews(&reviewed(&one["activity"]), &detail);
-            let people: Vec<Value> = { read.people.iter() }
-                .map(|p| json!([p.login, p.verdict_words()]))
+            let talk = pull_talk::read(&one["activity"]);
+            let read = reviews(Some((&talk.reviewed, &talk.outcomes)), &detail);
+            let people: Vec<Value> = { read.reviewers.iter() }
+                .map(|p| json!([p.login, p.verdict]))
                 .collect();
             let ours = json!({"label": read.label, "meta": read.meta, "people": people});
             assert_eq!(ours, one["shown"], "{one}");

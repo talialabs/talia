@@ -185,14 +185,18 @@ pub struct Abilities {
     #[serde(deserialize_with = "lenient::rows")]
     pub update_methods: Vec<String>,
     pub delete_branch: Option<bool>,
+    /// The host has a page of what was built for it.
+    pub artifacts: Option<bool>,
     /// The host has stacks of pull requests, and merges them.
     #[serde(deserialize_with = "lenient::or_default")]
     pub stacks: bool,
     #[serde(deserialize_with = "lenient::or_default")]
     pub stack_actions: bool,
     /// The host arms auto-merge for a layer and all below it.
+    #[serde(deserialize_with = "lenient::or_default")]
     pub stack_auto_merge: bool,
     /// The person may rebase the stack.
+    #[serde(deserialize_with = "lenient::or_default")]
     pub stack_rebase: bool,
     pub comment: bool,
     /// The person may resolve threads; for the host's own abilities see `review`.
@@ -237,6 +241,7 @@ pub struct ReviewerAbilities {
 pub struct EditAbilities {
     pub change_request: bool,
     pub comment: bool,
+    #[serde(deserialize_with = "lenient::or_default")]
     pub maintainer_edits: bool,
 }
 

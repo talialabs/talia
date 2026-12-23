@@ -312,6 +312,28 @@ pub fn settings(look: &Look, main: &Main, layers: &mut Vec<El>) -> El {
             vec![code],
         ),
     ];
+    let (label, sign) = if main.previewing() {
+        ("Stop preview", &icons::STOP)
+    } else {
+        ("Play preview", &icons::PLAY)
+    };
+    let preview = Button::new(label)
+        .variant(ButtonVariant::Outline)
+        .leading(icon(sign, 12.0).color(look.text))
+        .on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.press_preview();
+            }
+        });
+    let mut rows = rows;
+    rows.push(setting(
+        look,
+        "Preview",
+        main.preview_error()
+            .unwrap_or("Play a short sample using the selected speech provider."),
+        None,
+        vec![preview.build(&look.kit).key("reader-preview")],
+    ));
     parts.push(card(look, rows).key("reader-rows"));
     col().key("read-aloud").gap(10.0).children(parts)
 }

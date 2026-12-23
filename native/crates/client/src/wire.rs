@@ -667,6 +667,7 @@ pub struct Attempt {
     pub run_id: String,
     pub root_node_id: String,
     pub status: String,
+    pub completed_at: Option<String>,
 }
 
 /// Any item of a turn. Upstream has a type for each kind; they share the fields up to
@@ -802,6 +803,12 @@ pub struct TurnItem {
     pub mcp_sign_in: Value,
     /// How often the provider has tried again, on an `error` item.
     pub retry: Value,
+    /// How many tests a command's run says failed.
+    pub failed_test_count: Option<u64>,
+    /// The run of the subagent's turn a `notification` tells of.
+    pub source_run_id: Option<String>,
+    /// `commentary` or `final_answer`, of an agent's message where the provider says.
+    pub phase: Option<String>,
 
     // Who sent a message, when it was not the user.
     pub created_by: Option<String>,
@@ -836,6 +843,9 @@ pub struct ForkSource {
     pub work: String,
     /// The subagent's thread a `notification` is about.
     pub child_thread_id: Option<String>,
+    /// The delegated tasks it reports.
+    #[serde(deserialize_with = "or_default")]
+    pub task_ids: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]

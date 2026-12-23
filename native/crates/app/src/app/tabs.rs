@@ -16,6 +16,7 @@ use talia_native_client::tabs::{
     Tab, Target, ThreadRef,
 };
 use talia_native_client::thread::agent;
+use talia_native_client::work;
 
 use super::beside::Ask;
 use super::companions::{self, Held};
@@ -151,6 +152,7 @@ impl Main {
             if let Some(before) = &before {
                 layout.arrange(before, room, NoRoom::Shrink);
             }
+            companions.take_sizes(&mut layout);
             layout
         });
         let changed = before.as_ref() != Some(&layout) || companions != self.tabs.companions;
@@ -440,7 +442,8 @@ impl Main {
     /// (`forgetCompanionShares`).
     pub(super) fn forget_companion_shares(&mut self) {
         let beside = &mut self.tabs.companions.0;
-        if beside.share.take().is_some() | beside.panel_share.take().is_some() {
+        let own = !std::mem::take(&mut beside.panel_shares).is_empty();
+        if beside.share.take().is_some() | beside.panel_share.take().is_some() | own {
             self.keep_tabs();
         }
     }
@@ -520,6 +523,37 @@ impl Main {
             self.act(Action::Open(None));
         }
         self.tell_followed();
+    }
+
+    /// "Open in main view": the tab of a side chat or a subagent becomes the thread's own
+    /// (`showSideThreadTabAsChat`). Where the thread has a tab, that one is gone to.
+    pub fn tab_to_main_view(&mut self, tab: &str, thread: &str) {
+        self.close_tab_menu();
+        let chat = self.chat(thread);
+        if self
+            .tabs
+            .layout
+            .as_ref()
+            .is_some_and(|one| one.find_content(&chat).is_none())
+        {
+            self.arrange_with(|companions, layout, ids| {
+                let before = layout.clone();
+                layout.replace(tab, chat, false, ids);
+                layout.focus_tab(tab, ids);
+                companions.follow(&before, layout, ids);
+            });
+        }
+        self.open_thread(thread);
+    }
+
+    /// A file of a thread's folder by its whole path, as "Copy path" gives it.
+    #[must_use]
+    pub fn path_of(&self, thread: Option<&str>, path: &str) -> Option<String> {
+        let row = thread.and_then(|thread| self.listed(thread));
+        match row.filter(|row| !row.cwd.is_empty()) {
+            Some(row) => Some(work::whole_path(path, Some(&row.cwd))),
+            None => self.absolute(path),
+        }
     }
 
     pub(super) fn chat(&self, thread: &str) -> Content {
@@ -690,6 +724,10 @@ impl Main {
     /// With the first list of threads: opens what was open the last time. True when that was a
     /// thread.
     pub(super) fn resume_tabs(&mut self) -> bool {
+        linked::State::keeping_gone_to(self, Self::resume_kept_tabs)
+    }
+
+    fn resume_kept_tabs(&mut self) -> bool {
         let kept = std::mem::take(&mut self.tabs.kept);
         if self.view.shell.copied {
             self.tabs.unsure = true;

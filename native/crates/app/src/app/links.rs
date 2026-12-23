@@ -195,6 +195,7 @@ impl Main {
             && self.thread_id().is_some()
             && self.browser_supported();
         if here {
+            self.record_visit(url);
             self.new_browser_tab(Some(url.to_owned()));
         }
         here
@@ -265,7 +266,8 @@ impl Main {
         } else {
             "Thread no longer available"
         };
-        (written.unwrap_or(unknown).to_owned(), true)
+        // A thread elsewhere may well open: it is not marked as gone.
+        (written.unwrap_or(unknown).to_owned(), !elsewhere)
     }
 
     /// The project of a linked thread, where both are known.
@@ -349,6 +351,10 @@ impl Main {
             if let Some((id, ..)) = self.linked_thread(&link) {
                 self.close_link_card();
                 self.open_thread(&id);
+            } else if let Some((machine, id)) = (link.candidates(self.environment_id()).into_iter())
+                .find(|(environment, _)| environment != self.environment_id())
+            {
+                self.linked_threads.wanted = Some((machine, id));
             }
             return Followed::Done;
         }

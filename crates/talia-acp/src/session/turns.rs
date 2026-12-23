@@ -311,6 +311,7 @@ impl State {
         now: Timestamp,
     ) {
         self.with_turn(out, now, |_, turn, emit| {
+            turn.subagents_end = true;
             turn.end_tools(emit, "failed", false)
         });
         let failure = provider_failure(FailureInput {
@@ -789,6 +790,9 @@ impl Shared {
                 out,
             };
             emit.turn(&input.thread_id, turn.record(&names, None, false));
+            for subagent in &mut state.carried {
+                subagent.show_end(&mut emit);
+            }
             let mut changes = state.thread_state(&native, &input.provider_thread);
             changes["status"] = json!("active");
             changes["updatedAt"] = json!(now);
@@ -1058,6 +1062,7 @@ impl Shared {
             let failed = self.stop_failure(reason, &answer["error"]);
             if let Some(failure) = failed.filter(|_| !interrupted) {
                 state.with_turn(out, now, |_, turn, emit| {
+                    turn.subagents_heard = true;
                     turn.end_tools(emit, "failed", false)
                 });
                 state.finish(self, Ending::Failed, Some(failure), out, now);
@@ -1195,10 +1200,11 @@ impl Shared {
             let Some(turn) = running.filter(|turn| turn.prompts == sequence) else {
                 return;
             };
+            // An agent that answered may still finish what it started.
+            let answered = matches!(error, AcpError::Request { .. });
+            turn.subagents_end |= !answered;
             if !turn.interrupted {
                 tracing::warn!(%error, "an ACP prompt failed");
-                // An agent that answered may still finish what it started.
-                let answered = matches!(error, AcpError::Request { .. });
                 state.with_turn(out, now, |_, turn, emit| {
                     turn.end_tools(emit, "failed", answered)
                 });

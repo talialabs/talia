@@ -4,12 +4,13 @@ use std::cell::Cell;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::{Duration, Instant};
 
-use rune::{Env, Key, KeyEvent, Runtime};
+use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::browser_mark::MarkTool;
 use talia_native::app::{App, Server, poll};
-use talia_native::{SIZE, host_with, scenes};
+use talia_native::{SIZE, dictation_scenes, host_with, scenes};
 use talia_native_client::browser::stream::Seen;
+use talia_native_client::dictation::Heard;
 use talia_native_client::{Action, Event, Store};
 use talia_native_testing::{Home, Server as Talia};
 
@@ -552,4 +553,78 @@ fn a_press_as_the_panel_comes_does_nothing() {
     assert_eq!(asked(&runtime), before);
     press_panel(&mut runtime, "browser-mark-add");
     assert_eq!(last(&runtime)["op"], "submit");
+}
+
+/// A page that is being marked on a device that can be dictated to, with a made-up microphone.
+fn speaking() -> Runtime<App> {
+    let mut runtime = marking_scene();
+    let main = runtime.state.main_mut().expect("the main screen");
+    dictation_scenes::able(main, dictation_scenes::microphone());
+    settle(&mut runtime);
+    start(&mut runtime);
+    say(&mut runtime, selection(1));
+    runtime
+}
+
+fn told(runtime: &mut Runtime<App>, heard: Heard) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    dictation_scenes::told(main, heard);
+    settle(runtime);
+}
+
+fn comment(runtime: &Runtime<App>) -> String {
+    let main = runtime.state.main().expect("the main screen");
+    let thread = main.thread_id().expect("a thread").to_owned();
+    let comment = main.mark_comment(&thread, "tab-1").expect("a comment");
+    comment.text.to_string()
+}
+
+#[test]
+fn a_comment_is_spoken_and_a_send_waits_for_the_words() {
+    let mut runtime = speaking();
+    press(&mut runtime, "dictate:browser-mark-comment");
+    let before = asked(&runtime);
+    press_panel(&mut runtime, "browser-mark-send");
+    // Not before the words are there.
+    assert_eq!(asked(&runtime), before);
+    told(&mut runtime, Heard::Transcript("Make it bluer.".to_owned()));
+    assert_eq!(comment(&runtime), "Make it bluer.");
+    assert_eq!(last(&runtime)["op"], "submit");
+}
+
+#[test]
+fn escape_drops_the_words_first_and_a_lost_page_says_they_are_gone() {
+    let mut runtime = speaking();
+    press(&mut runtime, "dictate:browser-mark-comment");
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    // Only what was being said is dropped.
+    assert!(picking(&runtime));
+    told(&mut runtime, Heard::Transcript("Too late.".to_owned()));
+    assert_eq!(comment(&runtime), "");
+
+    press(&mut runtime, "dictate:browser-mark-comment");
+    say(
+        &mut runtime,
+        json!({"type": "control", "controller": "agent", "canOperate": true}),
+    );
+    assert!(!picking(&runtime));
+    assert!(shows(&runtime, "What you were saying was not added."));
+}
+
+#[test]
+fn the_dictation_keys_on_the_page_are_the_annotations() {
+    let mut runtime = speaking();
+    drag(&mut runtime, (0.8, 0.8), (0.8, 0.8));
+    runtime.key(KeyEvent {
+        key: Key::Text("d".to_owned()),
+        mods: Mods {
+            ctrl: true,
+            shift: true,
+            ..Mods::default()
+        },
+    });
+    settle(&mut runtime);
+    told(&mut runtime, Heard::Transcript("From the page.".to_owned()));
+    assert_eq!(comment(&runtime), "From the page.");
 }

@@ -8,6 +8,7 @@ use talia_native_client::attached;
 use talia_native_client::file_tools::table::{Kind, Table, column_label};
 
 use crate::app::{App, Main};
+use crate::broadcast_view;
 use crate::diff_stat::grouped;
 use crate::look::{Look, SMALL, TINY};
 use crate::pane_view;
@@ -272,7 +273,7 @@ pub(crate) fn view(
             drawn.table.rows.len(),
             ROW,
             |_: &App, index| index.to_string().into(),
-            move |app: &App, index| line(app.look(dark), &rows, index),
+            broadcast_view::rows(move |app: &App, index| line(app.look(dark), &rows, index)),
         );
     let pane = main.pane();
     let scrolled = col()

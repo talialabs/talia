@@ -63,7 +63,22 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
             main.open_tab_menu(&shown, PointerPress { x: 320.0, y: 30.0 }, now);
         }
     }),
+    ("tab-menu-file", |app| file_menu(app, false)),
+    ("tab-menu-file-dark", |app| file_menu(app, true)),
 ];
+
+/// The menu of a file's tab, the file only looked at, beside its thread.
+fn file_menu(app: &mut App, dark: bool) {
+    scenes::tools(app, dark);
+    let now = app.now;
+    let Some(main) = app.main_mut() else { return };
+    main.open_project_file("src/wick.rs", None, false);
+    main.open_project_file("src/lamp.rs", None, true);
+    let shown = main.tab_pane().and_then(|pane| pane.active.clone());
+    if let Some(shown) = shown {
+        main.open_tab_menu(&shown, PointerPress { x: 960.0, y: 30.0 }, now);
+    }
+}
 
 /// Two threads whose tabs stay, a third that is only looked at, and the first one in front.
 fn tabs(app: &mut App, dark: bool) {

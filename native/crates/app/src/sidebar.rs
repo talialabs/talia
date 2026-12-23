@@ -32,6 +32,7 @@ use crate::app::palette::Page;
 use crate::app::thread_groups::Entry;
 use crate::app::tidy as app_tidy;
 use crate::app::{App, Main, Screen};
+use crate::broadcast_view;
 use crate::composer;
 use crate::drafts_view;
 use crate::environments;
@@ -99,12 +100,11 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
     let listed: Threads = app_tidy::top_rows(&all, shelved).into();
     let folders = app_folders::on(main);
     let hints = app.row_hints();
-    // What is written and not sent stands above the threads, and is not searched.
-    let drafts = if searching || main.hides(app.shown_server()) {
-        Vec::new()
-    } else {
-        main.listed_drafts()
-    };
+    if !searching {
+        main.list_seen(app_tidy::drawn(app), app.time());
+    }
+    // What is written and not sent stands above the threads.
+    let drafts = app.every_draft(main);
     // Nothing runs, waits or is listed, and a settled thread says it only under a filter.
     let none = main.view.shell.loaded
         && drafts.is_empty()
@@ -192,9 +192,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
                     stick_bottom: false,
                 })
                 .child(el().key(LIST_TOP).h(0.0))
-                .children(drafts_view::rows(look, main, &drafts, |thread| {
-                    hints.of(app.shown_server(), thread)
-                }))
+                .children(drafts_view::rows(app, look, main, &drafts, &hints))
                 .child(list)
                 .children(empty(Marker::ActivePlaceholder)),
         )
@@ -231,9 +229,10 @@ fn header(look: &Look, main: &Main, wide: f32) -> El {
             &icons::SIDEBAR,
             "Hide sidebar",
             true,
-            |app, _| {
+            |app, tx| {
                 if let Some(main) = app.main_mut() {
                     main.sidebar_hidden = true;
+                    main.move_panels(tx);
                 }
             },
         ))
@@ -265,7 +264,12 @@ fn rail(main: &Main, look: &Look) -> El {
         .key("sidebar")
         .w(RAIL)
         .h_full()
-        .pt(40.0)
+        // Without the window's buttons there is nothing to stand below.
+        .pt(if main.window_controls_hidden() {
+            12.0
+        } else {
+            40.0
+        })
         .items_center()
         .window_drag()
         .child(tool(
@@ -274,9 +278,10 @@ fn rail(main: &Main, look: &Look) -> El {
             &icons::SIDEBAR,
             "Show sidebar",
             true,
-            |app, _| {
+            |app, tx| {
                 if let Some(main) = app.main_mut() {
                     main.sidebar_hidden = false;
+                    main.move_panels(tx);
                 }
             },
         ))
@@ -423,7 +428,7 @@ fn cards(
                 let key = keys.get(at).map(|it| it.key.clone());
                 key.unwrap_or_default().into()
             },
-            move |app: &App, index| {
+            broadcast_view::rows(move |app: &App, index| {
                 let entry = lines.as_ref().map(|lines| lines.get(index));
                 // Under headings, where a group's thread has a short row.
                 let headed = entry.is_some();
@@ -669,9 +674,13 @@ fn cards(
                 };
                 match renaming {
                     Some(_) => draw(Some(title)),
-                    None => memo(&it.key, version, || draw(None)),
+                    None => memo(
+                        &it.key,
+                        (version, broadcast_view::on(app), look.stamp),
+                        || broadcast_view::shown(app, draw(None)),
+                    ),
                 }
-            },
+            }),
         );
     // As they were where every card is as tall as the others.
     if estimated.is_none() && !arranged {
@@ -951,7 +960,10 @@ pub(crate) fn surface(look: &Look, row: El, it: Row) -> El {
         ..
     } = it;
     let (fill, hover) = if chosen {
-        (look.card, look.card)
+        // The open row's face is laid over below; under the pointer it stays as it is.
+        let face = look.finishes.as_ref().map(|all| all.open.middle());
+        let face = face.unwrap_or(look.card);
+        (face, face)
     } else if draft {
         // Something of it is written and not sent.
         (look.waiting.alpha(0.04), look.hover)
@@ -973,11 +985,7 @@ pub(crate) fn surface(look: &Look, row: El, it: Row) -> El {
         .hover_fill(hover);
     let row = presses(look, row, server, &thread.id);
     let row = glance_card_view::pointed(row, server, &thread.id, CardPart::Row);
-    if chosen {
-        row.box_shadow(look.raised_shadow)
-    } else {
-        row
-    }
+    if chosen { look.open_face(row) } else { row }
 }
 
 /// What a row that is dragged carries: the thread it stands for, and its server.
@@ -988,16 +996,29 @@ pub(crate) struct ThreadDrag {
     pub(crate) heading: Option<(Part, String)>,
 }
 
+/// Whether a press on a row counts. One of the keyboard always does, one of the pointer not on a
+/// row that the list has just moved (the web app's shift guard).
+fn counts(app: &App, server: &Arc<str>, thread: &str, tx: &Tx) -> bool {
+    let takes = |main: &Main| main.row_takes_press(server, thread, app.time());
+    !app.shift_guard || tx.press_point().is_none() || app.main().is_none_or(takes)
+}
+
 /// What a press does on a row, on the screen of its server.
 fn presses(look: &Look, row: El, server: &Arc<str>, thread: &str) -> El {
     let one = || (Arc::clone(server), thread.to_owned());
     let (of, id) = one();
-    let row = row.on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
+    let row = row.on_secondary_press(move |app: &mut App, at: PointerPress, tx: &mut Tx| {
         app.close_thread_card();
+        if !counts(app, &of, &id, tx) {
+            return;
+        }
         app.row_menu_on(&of, |main, now| main.open_row_menu(&id, at, now));
     });
     let (of, id) = one();
     let row = row.on_middle_press(move |app: &mut App, tx: &mut Tx| {
+        if !counts(app, &of, &id, tx) {
+            return;
+        }
         app.open_there(&of, tx, |main| main.open_in_tab(&id));
         composer::focus_shown(app, tx);
     });
@@ -1014,6 +1035,9 @@ fn presses(look: &Look, row: El, server: &Arc<str>, thread: &str) -> El {
     let (of, id) = one();
     row.on_press(move |app: &mut App, tx: &mut Tx| {
         app.close_thread_card();
+        if !counts(app, &of, &id, tx) {
+            return;
+        }
         if tidy_view::pressed(app, &of, &id, tx.mods()) {
             return;
         }
@@ -1344,6 +1368,9 @@ pub(crate) fn actions(
             .w(20.0)
             .child(icon(sign, 12.0).color(color))
             .on_press(move |app: &mut App, tx: &mut Tx| {
+                if !counts(app, &of, &id, tx) {
+                    return;
+                }
                 // From the keyboard there is no point to open at: beside the list's head.
                 let at = tx
                     .press_point()
@@ -1395,9 +1422,16 @@ pub(crate) fn small(look: &Look, key: &str, words: &str) -> El {
         .hover_fill(look.hover)
 }
 
-fn row_entry(server: &Arc<str>, thread: &str, action: RowAction) -> impl Fn(&mut App) + 'static {
+fn row_entry(
+    server: &Arc<str>,
+    thread: &str,
+    action: RowAction,
+) -> impl Fn(&mut App, &mut Tx) + 'static {
     let (server, id) = (Arc::clone(server), thread.to_owned());
-    move |app: &mut App| {
+    move |app: &mut App, tx: &mut Tx| {
+        if !counts(app, &server, &id, tx) {
+            return;
+        }
         if let Some(main) = app.server_mut(&server) {
             main.row_action(&id, action);
         }

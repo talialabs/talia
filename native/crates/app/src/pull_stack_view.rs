@@ -2,16 +2,18 @@
 //! question before that and what became of each layer (`PullRequestStackMenu`,
 //! `PullRequestStackLayers`).
 
-use rune::{Color, El, Tx, col, el, row, text};
+use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant};
 use talia_native_client::commits::pulls::{self, Detail};
 use talia_native_client::pull_review;
 use talia_native_client::pull_stack::{self, Act, Layer, Stack};
+use talia_native_client::scheduled;
 
 use crate::app::commits::pulls::{Page, Stack as Membership};
 use crate::app::pull_stack::Drawn;
 use crate::app::{App, Main};
 use crate::git_actions::pull::{card as framed, heading, quiet};
+use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 
 fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
@@ -84,11 +86,16 @@ fn listed(look: &Look, main: &Main, page: &Page, detail: &Detail, stack: &Stack,
         .child(quiet(look, pull_stack::counted(size, term)));
     let number = main.shown_pull().map_or(0, |shown| shown.number);
     // The top one first, down to the base.
-    let layers = { stack.layers.iter().rev() }.map(|layer| row_of(look, main, layer, number));
+    let layers = { stack.layers.iter().rev() }
+        .map(|layer| row_of(look, main, layer, number, &detail.provider));
     let mut card = card
         .child(head)
         .child(col().key("pull-stack-layers").children(layers))
-        .child(quiet(look, stack.base.clone()).key("pull-stack-base"));
+        .child(quiet(look, stack.base.clone()).key("pull-stack-base"))
+        .children(main.pull_stack_synced().map(|(read, now)| {
+            let words = format!("Synced {}", scheduled::relative(read, now));
+            quiet(look, words).key("pull-stack-synced")
+        }));
     card = match page.stack {
         Membership::Failed => card.child(retry(
             look,
@@ -101,11 +108,35 @@ fn listed(look: &Look, main: &Main, page: &Page, detail: &Detail, stack: &Stack,
     card.children(actions(look, main, stack, number))
 }
 
-fn row_of(look: &Look, main: &Main, layer: &Layer, current: u64) -> El {
-    let here = layer.number == current;
+/// The sign of a layer's state, with the rail down to the one below.
+fn state_sign(look: &Look, layer: &Layer) -> El {
+    let (sign, color): (&'static Icon, Color) = match layer.state.as_str() {
+        "merged" => (&icons::MERGE, look.project(13)),
+        "closed" => (&icons::PULL_REQUEST, look.failed),
+        _ if layer.is_draft == Some(true) => (&icons::PULL_REQUEST, look.muted),
+        _ => (&icons::PULL_REQUEST, look.done),
+    };
+    let mark = el()
+        .role("img")
+        .label(layer.state_words())
+        .child(icon(sign, 14.0).color(color));
+    col()
+        .items_center()
+        .gap(2.0)
+        .child(mark)
+        .child(el().w(1.0).h(10.0).fill(look.line))
+}
+
+/// One layer as a row: its state's sign, its name, its number and branch. `here` marks the one
+/// the list was opened for.
+pub(crate) fn layer_item(look: &Look, layer: &Layer, here: bool, provider: &str) -> El {
     let number = layer.number;
     let badge = if here {
-        "This PR"
+        match pull_review::term(provider) {
+            "merge request" => "This MR",
+            "change request" => "This change request",
+            _ => "This PR",
+        }
     } else {
         match layer.state_words() {
             "Open" => "",
@@ -123,7 +154,7 @@ fn row_of(look: &Look, main: &Main, layer: &Layer, current: u64) -> El {
                 .truncate(),
         )
         .child(text(under).font(TINY).color(look.muted).truncate());
-    let item = row()
+    row()
         .key(format!("pull-stack-layer:{number}"))
         .label(format!(
             "#{number} {}, {}{}",
@@ -136,8 +167,15 @@ fn row_of(look: &Look, main: &Main, layer: &Layer, current: u64) -> El {
         .py(3.0)
         .radius(7.0)
         .items_center()
+        .child(state_sign(look, layer))
         .child(words)
-        .children((!badge.is_empty()).then(|| text(badge).font(TINY_MEDIUM).color(look.muted)));
+        .children((!badge.is_empty()).then(|| text(badge).font(TINY_MEDIUM).color(look.muted)))
+}
+
+fn row_of(look: &Look, main: &Main, layer: &Layer, current: u64, provider: &str) -> El {
+    let here = layer.number == current;
+    let number = layer.number;
+    let item = layer_item(look, layer, here, provider);
     // Told apart from what was there when the person last looked.
     let newer = !here
         && main
@@ -206,7 +244,18 @@ fn actions(look: &Look, main: &Main, stack: &Stack, number: u64) -> Option<El> {
         })
         .collect();
     buttons.extend(disarm(look, main));
-    if buttons.is_empty() && running.is_none() {
+    // The host cannot merge through it, so neither merging nor arming is offered.
+    let conflicts = { main.pull_page().and_then(|page| page.detail.as_ref()) }
+        .filter(|detail| {
+            crate::app::pull_stack::OFFERED
+                && detail.mergeability == "conflicting"
+                && detail.capabilities.stack_actions
+        })
+        .map(|detail| {
+            let base = &detail.base_branch;
+            format!("Resolve the conflicts with {base} before merging.")
+        });
+    if buttons.is_empty() && running.is_none() && conflicts.is_none() {
         return None;
     }
     let methods = main.pull_page().and_then(|page| page.detail.as_ref());
@@ -256,6 +305,7 @@ fn actions(look: &Look, main: &Main, stack: &Stack, number: u64) -> Option<El> {
                     .children(buttons),
             )
             .children(why.map(|why| warning(look, &why).key("pull-stack-why")))
+            .children(conflicts.map(|words| warning(look, &words).key("pull-stack-conflicts")))
             .children(
                 running.map(|kind| {
                     line(look, pull_stack::running_words(kind)).key("pull-stack-running")

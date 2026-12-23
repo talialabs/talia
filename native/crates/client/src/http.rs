@@ -39,6 +39,8 @@ pub enum HttpError {
     NotSent(String),
     #[error("The server did not answer in time.")]
     Silent,
+    #[error("Another server answers at {0}.")]
+    OtherMachine(String),
     /// The code or the session is not good any more.
     #[error("The server does not accept this sign-in any more.")]
     SignInRefused,
@@ -420,7 +422,7 @@ struct Token {
 /// # Errors
 /// When the server is not there, or the code was used or is too old.
 pub async fn pair(pairing: &Pairing) -> Result<Session, HttpError> {
-    exchange(pairing, &Trust::default()).await
+    exchange(pairing, &Trust::default(), None).await
 }
 
 /// [`pair`] with a certificate of a test's own.
@@ -429,11 +431,19 @@ pub async fn pair(pairing: &Pairing) -> Result<Session, HttpError> {
 /// As [`pair`].
 #[cfg(feature = "testing")]
 pub async fn pair_trusting(pairing: &Pairing, trust: &Trust) -> Result<Session, HttpError> {
-    exchange(pairing, trust).await
+    exchange(pairing, trust, None).await
 }
 
-async fn exchange(pairing: &Pairing, trust: &Trust) -> Result<Session, HttpError> {
+async fn exchange(
+    pairing: &Pairing,
+    trust: &Trust,
+    expected: Option<&str>,
+) -> Result<Session, HttpError> {
     let environment = environment_trusting(&pairing.origin, trust).await?;
+    // The code is not given to a server that is not the one it is for.
+    if expected.is_some_and(|expected| expected != environment.environment_id) {
+        return Err(HttpError::OtherMachine(pairing.origin.clone()));
+    }
     let body = Serializer::new(String::new())
         .append_pair(
             "grant_type",
@@ -469,12 +479,24 @@ async fn exchange(pairing: &Pairing, trust: &Trust) -> Result<Session, HttpError
 /// # Errors
 /// As [`pair`], and when the system gives no runtime.
 pub fn pair_blocking(pairing: &Pairing) -> Result<Session, HttpError> {
+    blocking(pairing, None)
+}
+
+/// [`pair_blocking`] with one machine only: whoever else answers at the address gets no code.
+///
+/// # Errors
+/// As [`pair_blocking`], and when the server there is another one.
+pub fn pair_blocking_expecting(pairing: &Pairing, machine: &str) -> Result<Session, HttpError> {
+    blocking(pairing, Some(machine))
+}
+
+fn blocking(pairing: &Pairing, expected: Option<&str>) -> Result<Session, HttpError> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build();
     let runtime = runtime
         .map_err(|error| HttpError::Unreachable(pairing.origin.clone(), error.to_string()))?;
-    let session = runtime.block_on(pair(pairing));
+    let session = runtime.block_on(exchange(pairing, &Trust::default(), expected));
     // Dropping the runtime would wait for a name lookup that is still under way.
     runtime.shutdown_background();
     session
@@ -550,7 +572,7 @@ mod tests {
         assert_eq!(got, b"video/mp4");
         let asked = told.recv().unwrap();
         assert!(asked.contains("\nrange: bytes=0-0"), "{asked}");
-        assert!(!asked.contains("authorization"), "{asked}");
+        assert!(!asked.contains("\nauthorization:"), "{asked}");
         let (address, told) = heard("HTTP/1.1 502 Bad Gateway\r\ncontent-length: 0\r\n\r\n");
         let got = foreign_media(&address, &trust, false).await.unwrap_err();
         assert!(

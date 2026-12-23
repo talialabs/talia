@@ -3,7 +3,7 @@
 
 use std::os::unix::fs::PermissionsExt;
 
-use rune::{Env, Key, KeyEvent, Runtime};
+use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::settings::Page;
@@ -261,4 +261,110 @@ fn the_cleanup_model_and_the_shared_words_are_kept_by_a_real_server() {
         runtime.find("shared-word:Lighthouse").is_none()
     });
     tokio.block_on(server.kill());
+}
+
+/// Settings, Browser.
+fn browser_page(runtime: &mut Runtime<App>) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(Page::Browser);
+    settle(runtime);
+}
+
+/// The ids of the profiles that are listed.
+fn listed(runtime: &Runtime<App>) -> Vec<String> {
+    let keys = runtime.elements().into_iter().filter_map(|one| one.key);
+    keys.filter_map(|key| key.strip_prefix("browser-profile:").map(str::to_owned))
+        .collect()
+}
+
+/// What a browser of this profile would have left where the server keeps it.
+fn profile_data(home: &Home, id: &str) -> std::path::PathBuf {
+    let profiles = home.path().join("base/userdata/server-browser/profiles");
+    // The server names the folder as `encodeURIComponent` writes the id.
+    let folder = profiles.join(id.replace(':', "%3A"));
+    std::fs::create_dir_all(&folder).expect("the folder of a profile");
+    std::fs::write(folder.join("Cookies"), "invented").expect("a file");
+    folder
+}
+
+/// Asks about a profile and says yes, once a press is no longer a double click's second.
+fn confirm(runtime: &mut Runtime<App>, key: &str) {
+    press(runtime, key);
+    for _ in 0..80 {
+        runtime.frame(FRAME);
+    }
+    press(runtime, "browser-profile-confirm");
+}
+
+#[test]
+fn a_browser_profile_is_made_named_cleared_and_removed_on_a_real_server() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let server = tokio.block_on(Server::start(&home, 0));
+    let session = tokio.block_on(server.pair());
+    let mut first = window(&tokio, &home, &server, &session, "home");
+    browser_page(&mut first);
+    until(&mut first, "the list", |runtime| {
+        listed(runtime) == ["default"]
+    });
+    press(&mut first, "browser-profile-new");
+    until(&mut first, "a second profile", |runtime| {
+        listed(runtime).len() == 2
+    });
+    let id = listed(&first).pop().expect("the new one");
+    press(&mut first, &format!("browser-profile-name:{id}"));
+    let all = Mods {
+        cmd: true,
+        ..Mods::default()
+    };
+    first.key(KeyEvent {
+        key: Key::Text("a".to_owned()),
+        mods: all,
+    });
+    enter(&mut first, "Work");
+    settle(&mut first);
+    press(&mut first, &format!("browser-profile-choose:{id}"));
+    drop(first);
+
+    // Another window of the same store lists it by its name, as the default.
+    // It is paired already: nothing to type.
+    let host = host_with(Store::in_home(&home.path().join("home")), now);
+    let mut second = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    until(&mut second, "the configuration", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.server_config().loaded())
+    });
+    browser_page(&mut second);
+    let badge = format!("browser-profile-default:{id}");
+    until(&mut second, "the kept profile", |runtime| {
+        runtime.find(&badge).is_some()
+    });
+    let named = |one: rune::ElementInfo| one.label.as_deref() == Some("Rename Work");
+    assert!(second.elements().into_iter().any(named));
+
+    let kept = profile_data(&home, "default");
+    let data = profile_data(&home, &id);
+    let clear = format!("browser-profile-clear:{id}");
+    confirm(&mut second, &clear);
+    until(&mut second, "the data cleared", |runtime| {
+        said(runtime, "Cleared Work's cookies and cache")
+    });
+    assert!(!data.exists() && kept.exists());
+    assert_eq!(listed(&second), ["default", id.as_str()]);
+
+    let data = profile_data(&home, &id);
+    confirm(&mut second, &format!("browser-profile-remove:{id}"));
+    until(&mut second, "the profile removed", |runtime| {
+        listed(runtime) == ["default"]
+    });
+    assert!(!data.exists() && kept.exists());
+    assert!(!said(
+        &second,
+        "The server did not take the browser settings"
+    ));
+}
+
+fn said(runtime: &Runtime<App>, title: &str) -> bool {
+    let notices = main_of(runtime).notices_said();
+    notices.iter().any(|(_, one, _)| one == title)
 }

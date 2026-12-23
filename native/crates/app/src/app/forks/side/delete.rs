@@ -75,6 +75,8 @@ impl Main {
             || self.side_deleting(thread)
             || wrote
             || !self.side_untyped(thread)
+            // Not asked for by a session that may not operate, as in the web app.
+            || self.session_denies_operate()
         {
             return;
         }

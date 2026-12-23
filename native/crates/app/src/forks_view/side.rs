@@ -13,7 +13,9 @@ use talia_native_client::timeline::Row;
 use crate::app::forks::{Chat, SideLine};
 use crate::app::pasted::Place;
 use crate::app::{App, Main, handoff_request};
+use crate::broadcast_view;
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::opened::opened_in_pane;
 use crate::rows::{self, Shown};
 use crate::{attachments, choose, composer, icons, pane_view, pasted_view, thread};
 
@@ -87,6 +89,7 @@ fn entry(look: &Look, line: SideLine) -> El {
         .items_center()
         .radius(7.0)
         .hover_fill(look.hover)
+        .on_secondary_press(crate::small_menu_view::side(&thread))
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.open_related(&thread);
@@ -195,7 +198,7 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words) -> El {
     let read = if let Some(problem) = chat.problem().filter(|_| !chat.loaded()) {
         hint(look, problem)
     } else {
-        conversation(main, dark, chat, thread, words.log)
+        conversation(main, look, dark, chat, thread, words.log)
     };
     let above = match words.above {
         Above::Side => Some(
@@ -279,6 +282,8 @@ fn question(look: &Look, main: &Main, thread: &str) -> Option<El> {
         .pt(8.0)
         .gap(6.0)
         .items_center();
+    // It has the keyboard, so that a second press of the key that asked says no.
+    let keep = opened_in_pane(keep.press_on_return(), "keep-side");
     Some(line.child(asked).child(keep).child(delete))
 }
 
@@ -363,7 +368,14 @@ fn hint(look: &Look, words: &str) -> El {
         .child(text(words).font(SMALL).color(look.muted).wrap())
 }
 
-fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str, label: &str) -> El {
+fn conversation(
+    main: &Main,
+    look: &Look,
+    dark: bool,
+    chat: &Chat,
+    thread: &str,
+    label: &str,
+) -> El {
     let (of_key, of_row, of_height) = (thread.to_owned(), thread.to_owned(), thread.to_owned());
     let (pane, revision) = (main.pane(), main.side_revision());
     let rows = col()
@@ -383,15 +395,18 @@ fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str, label: &str)
                 let row = chat.and_then(|chat| chat.rows.get(index));
                 row.map_or("", Row::key).into()
             },
-            move |app: &App, index| {
+            broadcast_view::rows(move |app: &App, index| {
                 let row = |main: &Main| side_row(app, main, &of_row, index, revision, dark);
                 app.drawn_pane(pane, row).unwrap_or_else(el)
-            },
+            }),
         )
         .virtual_rows_version(
-            revision
-                .wrapping_mul(1_000_003)
-                .wrapping_add(main.viewer_version()),
+            look.versioned(broadcast_view::of_main(
+                main,
+                revision
+                    .wrapping_mul(1_000_003)
+                    .wrapping_add(main.viewer_version()),
+            )),
         )
         .virtual_row_estimates(move |app: &App, index| {
             let chat = app.main_with(pane)?.side_chat(&of_height)?;
@@ -438,6 +453,7 @@ fn side_row(app: &App, main: &Main, of_row: &str, index: usize, revision: u64, d
         aside: &aside,
         root: main.view.shell.thread(of_row).map(|row| &*row.root),
         tight,
+        joined: (index.checked_sub(1).and_then(|at| chat.rows.get(at))).is_some_and(rows::is_own),
         pictures: main.sent_pictures(),
         seen: main.seen(),
         code: &main.code_blocks,
@@ -463,6 +479,8 @@ fn side_row(app: &App, main: &Main, of_row: &str, index: usize, revision: u64, d
         main.revision,
         main.pane(),
         around.clone(),
+        main.sent_players_drawn(),
+        main.tall.get(line.key()).copied(),
     );
     let deps = (
         revision,
@@ -470,10 +488,13 @@ fn side_row(app: &App, main: &Main, of_row: &str, index: usize, revision: u64, d
         now,
         drawn,
         talia_native_client::time::hour12(),
+        broadcast_view::on(app),
+        app.look(dark).stamp,
     );
     // It is built when it is scrolled to, so the walk over the pane misses it.
     memo(line.key(), deps, || {
-        pane_view::own(main.pane(), rows::view(line, &shown))
+        let row = pane_view::own(main.pane(), rows::view(line, &shown));
+        broadcast_view::shown(app, row)
     })
 }
 

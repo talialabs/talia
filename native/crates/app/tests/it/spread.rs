@@ -6,6 +6,7 @@ use talia_native::app::{App, Server};
 use talia_native_client::Action;
 use talia_native_client::client::Event;
 use talia_native_client::send::Picture;
+use talia_native_client::tabs::Direction;
 
 use crate::{scene, settle};
 
@@ -209,6 +210,56 @@ fn a_send_asks_the_loads_again_and_starts_where_there_is_room() {
             .starts_with("tower-")
     );
     assert!(asked(&mut runtime, "env-desk", "orchestration.launchThread").is_empty());
+}
+
+/// The pane of a machine gets the keyboard, as by a press in it.
+fn go_to(runtime: &mut Runtime<App>, machine: &str) {
+    let pane = main_of(&mut runtime.state, machine).keyboard_pane();
+    runtime.update(move |app, tx| app.keyboard_in(pane, tx));
+    settle(runtime);
+}
+
+#[test]
+fn a_send_that_waits_goes_out_when_the_other_servers_pane_is_pressed_meanwhile() {
+    let mut runtime = scene("spread-beside");
+    poll(&mut runtime);
+    loads(&mut runtime, 0.1, 0.9);
+    assert_eq!(shown(&runtime), "Desk");
+    type_words(&mut runtime, "light the lamp");
+    send(&mut runtime);
+    go_to(&mut runtime, "env-tower");
+    assert_eq!(shown(&runtime), "Tower");
+    poll(&mut runtime);
+    // Tower has more to spare by now, but somebody works there.
+    loads(&mut runtime, 0.5, 0.1);
+    refs(&mut runtime, "env-desk");
+    no_commands(&mut runtime, "env-desk");
+    let started = asked(&mut runtime, "env-desk", "orchestration.launchThread");
+    assert_eq!(started.len(), 1, "{:?}", said(&runtime));
+    assert!(asked(&mut runtime, "env-tower", "orchestration.launchThread").is_empty());
+    assert_eq!(shown(&runtime), "Tower");
+    assert_eq!(words(&runtime), "");
+}
+
+#[test]
+fn a_send_that_waits_goes_out_when_another_pane_of_its_server_is_gone_to() {
+    let mut runtime = scene("spread");
+    poll(&mut runtime);
+    loads(&mut runtime, 0.1, 0.9);
+    type_words(&mut runtime, "light the lamp");
+    send(&mut runtime);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let threads = &main.view.shell.threads;
+        let other = threads.first().expect("a thread").id.clone();
+        main.open_beside(&other, Direction::Right);
+    });
+    poll(&mut runtime);
+    loads(&mut runtime, 0.1, 0.9);
+    refs(&mut runtime, "env-desk");
+    no_commands(&mut runtime, "env-desk");
+    let started = asked(&mut runtime, "env-desk", "orchestration.launchThread");
+    assert_eq!(started.len(), 1, "{:?}", said(&runtime));
 }
 
 #[test]
@@ -426,4 +477,19 @@ fn a_new_thread_is_not_moved_while_something_is_being_said_for_it() {
     loads(&mut runtime, 0.9, 0.1);
     assert_eq!(shown(&runtime), "Desk");
     assert_eq!(mic.open.get(), 1);
+
+    // Send, pressed while speaking, waits for the choice and then goes through.
+    send(&mut runtime);
+    let main = runtime.state.main_mut().expect("the main screen");
+    let words = talia_native_client::dictation::Heard::Transcript("sound it".to_owned());
+    talia_native::dictation_scenes::told(main, words);
+    settle(&mut runtime);
+    poll(&mut runtime);
+    loads(&mut runtime, 0.9, 0.1);
+    assert_eq!(shown(&runtime), "Tower");
+    assert!(
+        !said(&runtime).iter().any(|one| one.contains("machine")),
+        "{:?}",
+        said(&runtime)
+    );
 }

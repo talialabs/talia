@@ -18,6 +18,10 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("spread-dark", |app| spread(app, true)),
     ("spread-menu", |app| menu(app, false)),
     ("spread-menu-dark", |app| menu(app, true)),
+    ("spread-beside", |app| {
+        spread(app, false);
+        app.lay_out_scripted(&["env-desk", "env-tower"]);
+    }),
     ("spread-settings", |app| settings(app, false)),
     ("spread-settings-dark", |app| settings(app, true)),
     ("spread-settings-away", |app| away(app, false)),

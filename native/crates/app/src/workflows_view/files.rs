@@ -1,6 +1,6 @@
 //! The definition files (`WorkflowDefinitionEditor`): their list, and one in a code editor.
 
-use rune::{El, KeyEvent, TextDecoration, TextEdit, Tx, col, el, icon, row, text};
+use rune::{El, KeyEvent, PointerPress, TextDecoration, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::{
     Button, ButtonVariant, CodeEditor, ControlSize, GutterMarker, MarkerTone, TextInput,
 };
@@ -56,9 +56,15 @@ pub(super) fn header(look: &Look, main: &Main) -> Vec<El> {
     parts.push(slash());
     parts.push(
         text(open.name.clone())
+            .key("definition-title")
             .font(SMALL_MEDIUM)
             .color(look.title)
-            .truncate(),
+            .truncate()
+            .on_secondary_press(|app: &mut App, at: PointerPress, _: &mut Tx| {
+                if let Some(main) = app.main_mut() {
+                    main.open_definition_menu(at);
+                }
+            }),
     );
     parts.push(el().grow(1.0));
     parts.extend(main.definition_status().map(|status| {
@@ -472,6 +478,7 @@ fn editor(app: &App, main: &Main, dark: bool, files: &Files) -> El {
     let code = CodeEditor::new(draft)
         .label(open.name.clone())
         .language("typescript")
+        .syntax_theme(look.syntax_theme())
         .on_edit(|app: &mut App| match &mut app.screen {
             Screen::Main(main) => main.editor_mut(),
             Screen::Pairing(_) => &mut app.nowhere,
@@ -494,6 +501,7 @@ fn editor(app: &App, main: &Main, dark: bool, files: &Files) -> El {
     };
     let code = marked(look, code, &draft.text, listed)
         .build(&look.kit)
+        .data(crate::broadcast_view::Mask::Written)
         .key(EDITOR);
     col()
         .grow(1.0)

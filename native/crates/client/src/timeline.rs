@@ -2,8 +2,9 @@
 //! `MessagesTimeline.logic.ts`.
 
 mod times;
+pub mod turn_fold;
 
-pub use times::{Stamp, Stamps};
+pub use times::{Phase, Report, Stamp, Stamps, Superseded};
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -57,6 +58,8 @@ pub enum Row {
         open: bool,
         /// The lines the turn added and removed.
         diff: Option<(u64, u64)>,
+        /// How it ended, where each turn's work is folded as one ([`turn_fold`]).
+        turn: Option<Box<turn_fold::TurnEnd>>,
     },
     /// The subagents of a turn beyond the first few: how many, and whether they are all shown.
     More {
@@ -74,6 +77,8 @@ pub enum Row {
         compacting: bool,
         /// What the turn warns of; they stand on this line while it runs.
         warnings: Vec<Warning>,
+        /// Its work stands under this line ([`turn_fold`]).
+        history: Option<turn_fold::History>,
     },
 }
 
@@ -380,6 +385,20 @@ pub fn rows_shown(
     asking: &HashSet<String>,
     calls: Calls,
 ) -> Vec<Row> {
+    rows_folded(thread, open, asks, asking, calls, false)
+}
+
+/// [`rows_shown`], and with `by_turn` one fold for each turn's work (`turnWorkFoldEnabled`).
+#[must_use]
+#[expect(clippy::implicit_hasher, reason = "the app has one set")]
+pub fn rows_folded(
+    thread: &ThreadView,
+    open: &HashSet<String>,
+    asks: bool,
+    asking: &HashSet<String>,
+    calls: Calls,
+    by_turn: bool,
+) -> Vec<Row> {
     let shown = without_delegation_rows(shown_items(thread, calls, asking));
     let mut rows = Vec::with_capacity(shown.len() + 2);
     if thread.older != Older::None {
@@ -390,8 +409,19 @@ pub fn rows_shown(
         .iter()
         .rfind(|run| run.status != RunStatus::Held);
     let turns = times::Turns::of(thread);
+    // A steer not read yet has begun no reply: it waits below the work (`pendingSteerPredicate`).
+    let unsettled = latest.filter(|run| run.status == RunStatus::Running);
+    let (unread, shown): (Vec<_>, Vec<_>) = shown.into_iter().partition(|item| {
+        matches!(item.kind, Kind::User { steer: Some(_), .. })
+            && item.status == Status::Running
+            && unsettled.is_some_and(|run| item.run.as_deref() == Some(&*run.id))
+    });
     // A segment is what follows one message of the user within one turn.
     let mut items = &shown[..];
+    if by_turn {
+        turn_fold::rows(&mut rows, thread, &shown, open, asking, calls);
+        items = &[];
+    }
     while let Some(first) = items.first() {
         if let Kind::User { retried, .. } = &first.kind {
             // What a retry sends again is above already, under the failed run.
@@ -452,6 +482,8 @@ pub fn rows_shown(
         })
     };
     let worked = latest.filter(|run| run.status == RunStatus::Running && !ahead(&run.id));
+    // Work of the running turn that stands under its line, apart from the rows until the end.
+    let mut under = Vec::new();
     if let Some(run) = worked {
         let warnings = take_warnings(&mut rows, &run.id);
         // It heads the turn: under the message that began it, above the work, as in the web app.
@@ -464,15 +496,28 @@ pub fn rows_shown(
                 matches!(&rows[first], Row::Item(item) if matches!(item.kind, Kind::User { .. }));
             first + usize::from(began)
         });
+        let window = (by_turn && calls != Calls::Zen)
+            .then(|| turn_fold::window(&mut rows, thread, &run.id, open, asking));
+        let at = window.as_ref().map(|window| window.at).or(at);
+        let paused = paused_since(thread, asks);
+        let compacting = compacting(thread, &run.id);
+        let history = window.map(|window| {
+            under = window.rows;
+            if window.thinking && paused.is_none() && !compacting {
+                under.push(turn_fold::thinking(&run.id));
+            }
+            window.history
+        });
         rows.insert(
             at.unwrap_or(rows.len()),
             Row::Working {
+                history,
                 preview: (calls == Calls::Zen)
                     .then(|| preview_line(thread, &run.id))
                     .flatten(),
                 since: run.started,
-                paused: paused_since(thread, asks),
-                compacting: compacting(thread, &run.id),
+                paused,
+                compacting,
                 warnings,
             },
         );
@@ -492,8 +537,18 @@ pub fn rows_shown(
         !matches!(row, Row::Item(item) if running(item))
     });
     mark_answers(&mut rows, thread);
-    limit_agents(&mut rows, open, asking);
-    gather(rows, thread, open)
+    if !by_turn {
+        limit_agents(&mut rows, open, asking);
+    }
+    let mut rows = gather(rows, thread, open);
+    if let Some(at) = rows
+        .iter()
+        .position(|row| matches!(row, Row::Working { .. }))
+    {
+        rows.splice(at + 1..at + 1, under);
+    }
+    rows.extend(unread.into_iter().map(Row::Item));
+    rows
 }
 
 /// A step that can share a line with its neighbours. What failed as a whole, what waits for the
@@ -837,6 +892,7 @@ fn segment_rows(
         label,
         open: is_open,
         diff,
+        turn: None,
     });
     for (index, item) in segment.iter().enumerate().skip(woke) {
         if !after(index) && (is_open || !hides(index)) {
@@ -886,6 +942,7 @@ mod tests {
 
     fn user(id: &str, run: &str) -> Arc<Item> {
         let kind = Kind::User {
+            steer: None,
             text: id.into(),
             attachments: Vec::new(),
             context: serde_json::Value::Null,
@@ -949,6 +1006,7 @@ mod tests {
                     started: Some(0),
                     completed: (*status != RunStatus::Running).then_some(1_600),
                     stop_asked: false,
+                    limited: false,
                     retry_preparation: false,
                 })
                 .collect(),
@@ -1187,6 +1245,7 @@ mod tests {
     fn asked_to_stop(run: RunTimes) -> RunTimes {
         RunTimes {
             stop_asked: true,
+            limited: false,
             ..run
         }
     }
@@ -1220,6 +1279,7 @@ mod tests {
         stopped.runs = runs
             .map(|run| RunTimes {
                 stop_asked: run.id == "a",
+                limited: false,
                 ..run
             })
             .collect();
@@ -1250,6 +1310,7 @@ mod tests {
     fn a_compaction_shows_as_work_until_it_is_over_and_then_as_a_line() {
         let asked = |id: &str, run: &str| {
             let kind = Kind::User {
+                steer: None,
                 text: "/compact".into(),
                 attachments: Vec::new(),
                 context: serde_json::Value::Null,
@@ -1306,7 +1367,8 @@ mod tests {
                 since: Some(0),
                 paused: Some(300),
                 compacting: false,
-                warnings: Vec::new()
+                warnings: Vec::new(),
+                history: None
             })
         );
         // Even in a turn that is over, what still waits is not folded away.
