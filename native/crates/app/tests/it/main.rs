@@ -87,6 +87,7 @@ mod notices;
 mod offline;
 mod one_list;
 mod outside;
+mod page_panel;
 mod pages;
 mod palette;
 mod palette_rest;

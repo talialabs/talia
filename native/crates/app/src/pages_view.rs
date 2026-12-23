@@ -14,6 +14,8 @@ use crate::{
     workflows_view,
 };
 
+mod panel;
+
 /// The pages that have an entry, in the web app's order.
 const ENTRIES: &[Page] = &[Page::Pulls, Page::Issues, Page::Workflows, Page::Usage];
 
@@ -63,9 +65,11 @@ pub fn beside_width(wide: f32) -> f32 {
 /// What is chosen in the list of a page.
 pub struct Beside {
     pub key: &'static str,
+    /// What its tab says.
     pub title: String,
     /// The key of the button that closes it, and its names in the list's place and beside it.
     pub close: (&'static str, &'static str, &'static str),
+    /// Takes it away from beside the list.
     pub on_close: fn(&mut Main),
     pub shown: El,
 }
@@ -112,32 +116,25 @@ pub fn with_beside(
                     .children(shown),
             )
     };
-    let close = |one: &Beside| {
-        let (key, back, close) = one.close;
-        let on_close = one.on_close;
-        let button = if narrow {
-            tool(look, key, &icons::CHEVRON_LEFT, back)
-        } else {
-            tool(look, key, &icons::CLOSE, close)
-        };
-        button.on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                on_close(main);
-            }
-        })
-    };
     let drawn = row().key(key).grow(1.0).min_w(0.0).h_full();
     match beside {
         None => drawn.child(list(column, listed.collect())),
         Some(one) if narrow => {
+            let (key, back, _) = one.close;
+            let on_close = one.on_close;
+            let back = tool(look, key, &icons::CHEVRON_LEFT, back).on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    on_close(main);
+                }
+            });
             let bar = row()
                 .h(40.0)
                 .px(8.0)
                 .gap(6.0)
                 .items_center()
                 .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
-                .child(close(&one))
-                .child(text(one.title.clone()).font(SMALL_MEDIUM).color(look.text));
+                .child(back)
+                .child(panel::tabs(look, main, page, &one.title, None));
             let shown = col().key(one.key).w_full().grow(1.0).min_h(0.0);
             drawn.child(list("page-alone", vec![shown.child(bar).child(one.shown)]))
         }
@@ -153,25 +150,11 @@ pub fn with_beside(
                         .h(bar(main))
                         .items_end()
                         .window_drag()
-                        .child(heading(look, one.title.clone(), sign(page)))
-                        .child(close(&one).mb(4.0).ml(6.0)),
+                        .child(panel::tabs(look, main, page, &one.title, Some(one.close))),
                 )
                 .child(panel([0.0, 12.0, 12.0, 12.0]).child(one.shown)),
         ),
     }
-}
-
-/// What stands over what is chosen, as a tab does.
-fn heading(look: &Look, words: String, sign: &'static Icon) -> El {
-    row()
-        .h(36.0)
-        .px(12.0)
-        .gap(7.0)
-        .items_center()
-        .corners([9.0, 9.0, 0.0, 0.0])
-        .fill(look.panel)
-        .child(icon(sign, 14.0).color(look.muted))
-        .child(text(words).font(SMALL_MEDIUM).color(look.text))
 }
 
 /// A page whose feature the server has switched off has no button.

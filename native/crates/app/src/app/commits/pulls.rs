@@ -1,5 +1,6 @@
 //! The pages of the pull requests open in the panel: what was read, and merging.
 
+use crate::app::pulls::Chosen;
 use crate::app::notices::Notice;
 use std::collections::HashMap;
 use std::time::Duration;
@@ -300,6 +301,14 @@ impl Main {
                 one.number,
             ));
         }
+        if let Some(one) = self.issues_page_pull() {
+            return Some(Shown::new(
+                &one.project,
+                Some(&one.host),
+                &one.repository,
+                one.number,
+            ));
+        }
         // On the workflows page no panel is in sight: only what a run links to.
         if self.page() == Some(Open::Workflows) {
             let one = self.workflow_beside()?.pull()?;
@@ -396,6 +405,13 @@ impl Main {
     pub fn pull_page(&self) -> Option<&Page> {
         let shown = self.shown_pull()?;
         self.commits.pulls.pages.get(&shown.key)
+    }
+
+    /// The state of this one and whether it is a draft, once its page was read.
+    pub(crate) fn read_pull_state(&self, one: &Chosen) -> Option<(&str, bool)> {
+        let shown = Shown::new(&one.project, Some(&one.host), &one.repository, one.number);
+        let detail = self.commits.pulls.pages.get(&shown.key)?.detail.as_ref()?;
+        Some((&detail.state, detail.is_draft))
     }
 
     /// No page asks to be pressed again any more: what is in front of the user has changed, or
