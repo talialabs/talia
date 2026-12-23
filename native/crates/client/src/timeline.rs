@@ -891,6 +891,7 @@ mod tests {
             pictures: 0,
             viewed: None,
             changes: Vec::new(),
+            own: None,
         });
         item(id, run, kind)
     }

@@ -39,6 +39,7 @@ fn tool(title: &str) -> Tool {
         pictures: 0,
         viewed: None,
         changes: Vec::new(),
+        own: None,
     }
 }
 

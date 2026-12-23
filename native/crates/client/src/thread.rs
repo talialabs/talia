@@ -25,6 +25,7 @@ use crate::requests::{Approval, Asked, Decision, File, Reply, Waiting, given};
 use crate::rewind::{self, Facts, Mark, Scope, ThreadRecord};
 use crate::secret;
 use crate::time::{Millis, optional};
+use crate::tool_sentences;
 use crate::turns::banners::{self, Interrupt, RunStop};
 use crate::turns::compact;
 use crate::turns::resume;
@@ -245,6 +246,8 @@ pub struct Tool {
     pub viewed: Option<String>,
     /// Of a file change that says more than the one file: see [`crate::work::changed`].
     pub changes: Vec<FileOperation>,
+    /// Of a tool of the server itself: see [`crate::tool_sentences`].
+    pub own: Option<Box<crate::tool_sentences::Call>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -346,6 +349,7 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
             pictures: 0,
             viewed: None,
             changes: Vec::new(),
+            own: None,
         }))
     };
     match item.kind.as_str() {
@@ -454,7 +458,14 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
                 Some(_) => 0,
                 None => pictures::output_images(&item.output),
             };
+            let named = name.as_deref().filter(|name| !name.is_empty());
+            let named = named.or(item.title.as_deref());
+            let own = named.and_then(|name| {
+                let status = item.status.as_str();
+                tool_sentences::read(name, status, declined, &item.input, &item.output)
+            });
             Some(Kind::Tool(Tool {
+                own,
                 pictures,
                 viewed: viewed.map(str::to_owned),
                 kind: ToolKind::Other,

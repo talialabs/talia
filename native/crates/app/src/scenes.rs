@@ -1319,6 +1319,7 @@ pub(crate) fn tool(kind: ToolKind, title: &str, subject: &str) -> Tool {
         pictures: 0,
         viewed: None,
         changes: Vec::new(),
+        own: None,
     }
 }
 
