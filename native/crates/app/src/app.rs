@@ -29,9 +29,11 @@ mod children;
 mod chimes;
 pub mod code_blocks;
 pub mod codex_setup;
+pub mod comment_help;
 pub mod commits;
 pub mod companions;
 pub mod conversation;
+pub mod deliveries;
 pub mod details_card;
 mod device;
 pub mod device_settings;
@@ -104,7 +106,9 @@ pub mod pull_branch;
 pub mod pull_code;
 pub mod pull_edit;
 pub mod pull_guide;
+pub mod pull_guide_lines;
 pub mod pull_lines;
+pub mod pull_media;
 pub mod pull_review;
 pub(crate) mod pull_sharing;
 pub mod pull_talk;
@@ -162,6 +166,7 @@ pub mod updater;
 pub mod updates;
 pub mod upkeep;
 pub mod usage;
+pub mod usage_credit;
 pub mod usage_many;
 pub mod usage_rest;
 pub mod usage_sources;
@@ -183,7 +188,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use rune::text::FontSmoothing;
 use rune::{CloseResponse, Latest, QuitResponse, TextEdit, Tx, WakeKey, Waker};
+use talia_native_client::appearance as look_settings;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::dictation::Chosen;
 use talia_native_client::http::pair_blocking;
@@ -222,10 +229,16 @@ const HINGE: WakeKey = WakeKey::new(180);
 const ADVANCE_AFTER: Millis = 200;
 
 pub struct App {
+    /// The credits that wait, of all machines.
+    pub(crate) credit_book: usage_credit::Book,
     /// The icons of projects, which the looks draw.
     pub(crate) icons: favicons::Icons,
     pub screen: Screen,
     pub looks: [Look; 2],
+    /// The dark look while "Black chrome" has its place in [`Self::looks`].
+    black: bool,
+    /// How glyphs are to be drawn, until the next poll tells the window: only a Mac has the choice.
+    smoothing: Option<FontSmoothing>,
     /// The theme that is being made or changed; the app wears it meanwhile.
     pub theme_editor: Option<appearance::Editor>,
     /// Light or dark; none follows the system.
@@ -363,6 +376,9 @@ pub struct Main {
     pub(crate) spread: spread::Machine,
     pub(crate) sharing: pull_sharing::Held,
     pub server: Server,
+    /// What a scripted server was asked.
+    #[cfg(debug_assertions)]
+    asked: crate::wire_guard::Asked,
     pub view: View,
     /// What the sidebar looks for.
     pub search: TextEdit,
@@ -424,17 +440,20 @@ pub struct Main {
     pub palette: palette::State,
     pub pasted: pasted::State,
     pub usage: usage::State,
+    pub(crate) credit: usage_credit::State,
     viewer: viewer::State,
     pub workflows: workflows::State,
     pub issues: issues::State,
     pub pulls: pulls::State,
     pub pull_code: pull_code::State,
     pub pull_timeline: pull_timeline::State,
+    pub pull_media: pull_media::State,
     pub pull_review: pull_review::State,
     pub pull_talk: pull_talk::State,
     pub pull_branch: pull_branch::State,
     pub pull_guide: pull_guide::State,
     pub pull_edit: pull_edit::State,
+    pub comment_help: comment_help::State,
     pub issue_links: issue_links::State,
     pub links: links::State,
     pub thread_pulls: thread_pulls::State,
@@ -637,7 +656,7 @@ impl App {
     #[must_use]
     pub fn new(store: Store, clock: fn() -> Millis) -> Self {
         let icons = favicons::Icons::kept_in(store.icons_file());
-        Self {
+        let mut app = Self {
             quitting: None,
             groups: thread_groups::Groups::default(),
             spread: spread::State::default(),
@@ -655,6 +674,8 @@ impl App {
             microphones: None,
             speaker: None,
             looks: Look::both(&store.device()).map(|look| look.with_icons(&icons)),
+            black: false,
+            smoothing: None,
             icons,
             theme_editor: None,
             dark: store.appearance().dark(),
@@ -673,6 +694,7 @@ impl App {
             local_env: local_env::State::default(),
             math: rune_kit::math::Client::default(),
             sharing: pull_sharing::State::new(store.clone(), clock),
+            credit_book: usage_credit::Ledger::read(store.clone(), clock),
             store,
             choices_seen: 0,
             keeper: None,
@@ -688,7 +710,13 @@ impl App {
             network: None,
             dragging: drag::State::default(),
             second: second_machine::State::default(),
+        };
+        let device = app.store.device();
+        app.smoothing = smoothing(&device);
+        if look_settings::black_chrome(&device) {
+            app.restyle(&device);
         }
+        app
     }
 
     /// Now, for a handler: [`App::now`] is of the last change.
@@ -706,7 +734,26 @@ impl App {
             }
             None => Look::both(device),
         };
-        self.looks = looks.map(|look| look.with_icons(&self.icons));
+        let mut looks = looks.map(|look| look.with_icons(&self.icons));
+        // Black chrome is part of the light appearance, where the dark look has no other use.
+        self.black = self.dark == Some(false) && look_settings::black_chrome(device);
+        if self.black {
+            looks[1] = Look::chrome(device).with_icons(&self.icons);
+        }
+        self.looks = looks;
+        self.smoothing = smoothing(device);
+    }
+
+    /// The window and the sidebar are black under the light appearance.
+    #[must_use]
+    pub fn black_chrome(&self) -> bool {
+        self.black
+    }
+
+    /// Which of the looks the window and the sidebar take, of a screen that is `dark` or not.
+    #[must_use]
+    pub fn chrome_dark(&self, dark: bool) -> bool {
+        dark || self.black_chrome()
     }
 
     #[must_use]
@@ -966,6 +1013,7 @@ impl App {
                 .chain(background)
                 .chain(main.workflows_changes_at(self.now))
                 .chain(main.subagents_change_at(self.now))
+                .chain(main.lineage_changes_at(self.now))
                 .min()
         });
         let pages = main.of_all_panes(|main| main.browser_due());
@@ -1130,6 +1178,17 @@ pub fn quit(app: &mut App, tx: &mut Tx) {
     app.updater.leaves();
 }
 
+/// The web app's "Font smoothing", which is `-webkit-font-smoothing: antialiased` while it is on.
+/// Elsewhere than on a Mac Rune draws its own way, and the web app offers no switch.
+fn smoothing(device: &Device) -> Option<FontSmoothing> {
+    let thin = look_settings::font_smoothing(device);
+    cfg!(target_os = "macos").then_some(if thin {
+        FontSmoothing::Off
+    } else {
+        FontSmoothing::On
+    })
+}
+
 pub fn setup(app: &mut App, waker: Waker) {
     app.releases.set_waker(waker.clone());
     app.math.set_waker(waker.clone());
@@ -1139,6 +1198,9 @@ pub fn setup(app: &mut App, waker: Waker) {
 
 /// Runs when something woke the window. True when there is something new to draw.
 pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
+    if let Some(mode) = app.smoothing.take() {
+        tx.set_font_smoothing(mode);
+    }
     let mut changed = app.hear_keeper(tx);
     if app
         .main_mut()
@@ -1151,6 +1213,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     let (again, told) = app.releases_tick(app.time());
     changed |= told;
     changed |= app.updater_tick(tx);
+    changed |= app.theme_search_tick();
     if let Some(due) = again {
         tx.wake_at_unix_key(releases::WAKE, due);
     }
@@ -1173,6 +1236,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         main.each_pane(|main| changed |= main.answer_pull_reveal(tx));
     }
     // After the servers, shown or not, were heard.
+    changed |= app.tend_server_themes();
     changed |= app.relay_handoff_links();
     changed |= app.relay_adoptions();
     changed |= app.settle_profile_deletions();
@@ -1326,11 +1390,15 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
             tx.wake_at_unix_key(pdf::WAKE, due);
         }
         main.each_pane(|main| changed |= main.answer_pictures_arrived());
+        main.each_pane(|main| changed |= main.pull_media_arrived());
         changed |= main.issues_tick(now);
         changed |= main.registry_tick(now);
         changed |= main.pulls_tick(now);
         if let Some(due) = main.pull_edit_tick(now) {
             tx.wake_at_unix_key(pull_edit::WAKE, due);
+        }
+        if let Some(due) = main.help_tick(now) {
+            tx.wake_at_unix_key(comment_help::WAKE, due);
         }
         changed |= main.tick_git(now);
         main.each_pane(|main| main.resume_tick(now));
@@ -1391,6 +1459,8 @@ impl Main {
             spread: spread::Machine::default(),
             sharing: pull_sharing::Held::default(),
             server,
+            #[cfg(debug_assertions)]
+            asked: crate::wire_guard::Asked::default(),
             origin: String::new(),
             closing: None,
             view: View {
@@ -1442,6 +1512,7 @@ impl Main {
             palette: palette::State::default(),
             pasted: pasted::State::default(),
             usage: usage::State::default(),
+            credit: usage_credit::State::default(),
             viewer: viewer::State::default(),
             restoring: restoring::State::default(),
             workflows: workflows::State::default(),
@@ -1449,11 +1520,13 @@ impl Main {
             pulls: pulls::State::default(),
             pull_code: pull_code::State::default(),
             pull_timeline: pull_timeline::State::default(),
+            pull_media: pull_media::State::default(),
             pull_review: pull_review::State::default(),
             pull_talk: pull_talk::State::default(),
             pull_branch: pull_branch::State::default(),
             pull_guide: pull_guide::State::default(),
             pull_edit: pull_edit::State::default(),
+            comment_help: comment_help::State::default(),
             issue_links: issue_links::State::default(),
             links: links::State::default(),
             thread_pulls: thread_pulls::State::default(),
@@ -1535,7 +1608,11 @@ impl Main {
     pub fn act(&mut self, action: Action) {
         match &mut self.server {
             Server::Live(client) => client.act(action),
-            Server::Scripted(actions) => actions.push(action),
+            Server::Scripted(actions) => {
+                #[cfg(debug_assertions)]
+                self.asked.sent(&action);
+                actions.push(action);
+            }
         }
     }
 
@@ -1663,6 +1740,7 @@ impl Main {
             self.forget_runs();
         } else if !was {
             self.trackers_reconnected();
+            self.forget_credit_question();
             self.pages_reconnected();
             self.device_settings_reconnected();
             self.handoff.connections += 1;
@@ -1737,6 +1815,8 @@ impl Main {
 
     /// What happened once on the server.
     pub fn heard(&mut self, event: Event) {
+        #[cfg(debug_assertions)]
+        self.asked.heard(&event);
         match event {
             Event::Sent {
                 thread,
@@ -1851,7 +1931,7 @@ impl Main {
 
     #[must_use]
     pub fn is_running(&self) -> bool {
-        let listed = self.thread_row().is_some_and(|row| row.state.is_running());
+        let listed = self.thread_row().is_some_and(|row| row.is_running());
         let working = |entry: &Entry| matches!(entry.row, Row::Working { .. });
         listed || self.rows.iter().rev().any(working)
     }

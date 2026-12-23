@@ -1,0 +1,2092 @@
+{
+ "cases": [
+  {
+   "name": "the logs of what failed",
+   "method": "checkLogs",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "tailLines": 3
+   },
+   "answer": {
+    "ok": [
+     {
+      "name": "Test",
+      "url": "https://github.com/acme/web/runs/555",
+      "log": "test\n\u001b[31mFAIL\u001b[0m a.test.ts\ndone",
+      "truncated": true,
+      "detail": null
+     },
+     {
+      "name": "Test 2",
+      "url": "https://github.com/acme/web/actions/runs/1/job/556",
+      "log": "only the end",
+      "truncated": true,
+      "detail": null
+     },
+     {
+      "name": "Build",
+      "url": "https://git.cafe/acme/web/actions/runs/actwfrun_abc",
+      "log": null,
+      "truncated": false,
+      "detail": "GitCafe holds no log for this check. Open its url."
+     },
+     {
+      "name": "Build arm",
+      "url": "https://git.cafe/acme/web/actions/runs/actwfrun_abc",
+      "log": null,
+      "truncated": false,
+      "detail": "GitCafe holds no log for this check. Open its url."
+     },
+     {
+      "name": "Release",
+      "url": "https://git.cafe/acme/web/actions/runs/actwfrun_def",
+      "log": null,
+      "truncated": false,
+      "detail": "GitCafe holds no log for this check. Open its url."
+     },
+     {
+      "name": "vercel",
+      "url": "https://ci.example.test/6",
+      "log": null,
+      "truncated": false,
+      "detail": "Not read, to keep the reply short. Ask for this check by name."
+     },
+     {
+      "name": "No address",
+      "url": null,
+      "log": null,
+      "truncated": false,
+      "detail": "Not read, to keep the reply short. Ask for this check by name."
+     }
+    ]
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-a\",\"handle\":\"author-one\",\"displayName\":\"Author\",\"avatarUrl\":\"/avatars/a.png\"},\"createdAt\":\"2026-01-04T00:00:00.000Z\",\"updatedAt\":\"2026-01-14T00:00:00.000Z\",\"version\":3,\"description\":\"What it does.\",\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/status",
+     "reply": {
+      "status": 200,
+      "body": "{\"merge\":{\"conflicts\":\"none\",\"fastForward\":true,\"strategies\":[\"merge\"],\"permitted\":true,\"reasons\":[],\"blockers\":[]},\"checks\":{\"pending\":0,\"failing\":1,\"total\":1}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/commits/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/checks?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[{\"id\":\"1\",\"name\":\"Test\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://github.com/acme/web/runs/555\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Test said\"},{\"id\":\"2\",\"name\":\"Test 2\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://github.com/acme/web/actions/runs/1/job/556\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Test 2 said\"},{\"id\":\"3\",\"name\":\"Build\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_abc\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Build said\"},{\"id\":\"4\",\"name\":\"Build arm\",\"status\":\"completed\",\"conclusion\":\"cancelled\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_abc\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Build arm said\"},{\"id\":\"5\",\"name\":\"Release\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_def\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Release said\"},{\"id\":\"6\",\"name\":\"vercel\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://ci.example.test/6\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"vercel said\"},{\"id\":\"7\",\"name\":\"No address\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":null,\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"No address said\"},{\"id\":\"8\",\"name\":\"Lint\",\"status\":\"completed\",\"conclusion\":\"success\",\"detailsUrl\":\"https://github.com/acme/web/runs/557\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Lint said\"}],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/changes?expectedVersion=3&limit=500",
+     "reply": {
+      "status": 200,
+      "body": "{\"version\":3,\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"comparisonBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/reviewers?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/labels?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/ci/github/checks/555/log?tailBytes=262144",
+     "reply": {
+      "status": 200,
+      "body": "{\"content\":\"install\\ntest\\n\\u001b[31mFAIL\\u001b[0m a.test.ts\\ndone\\n\",\"truncated\":false}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/ci/github/checks/556/log?tailBytes=262144",
+     "reply": {
+      "status": 200,
+      "body": "{\"content\":\"only the end\\n\",\"truncated\":true}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "the whole log",
+   "method": "checkLogs",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "tailLines": 200,
+    "check": "Test"
+   },
+   "answer": {
+    "ok": [
+     {
+      "name": "Test",
+      "url": "https://github.com/acme/web/runs/555",
+      "log": "install\ntest\n\u001b[31mFAIL\u001b[0m a.test.ts\ndone",
+      "truncated": false,
+      "detail": null
+     }
+    ]
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-a\",\"handle\":\"author-one\",\"displayName\":\"Author\",\"avatarUrl\":\"/avatars/a.png\"},\"createdAt\":\"2026-01-04T00:00:00.000Z\",\"updatedAt\":\"2026-01-14T00:00:00.000Z\",\"version\":3,\"description\":\"What it does.\",\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/status",
+     "reply": {
+      "status": 200,
+      "body": "{\"merge\":{\"conflicts\":\"none\",\"fastForward\":true,\"strategies\":[\"merge\"],\"permitted\":true,\"reasons\":[],\"blockers\":[]},\"checks\":{\"pending\":0,\"failing\":1,\"total\":1}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/commits/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/checks?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[{\"id\":\"1\",\"name\":\"Test\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://github.com/acme/web/runs/555\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Test said\"},{\"id\":\"2\",\"name\":\"Test 2\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://github.com/acme/web/actions/runs/1/job/556\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Test 2 said\"},{\"id\":\"3\",\"name\":\"Build\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_abc\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Build said\"},{\"id\":\"4\",\"name\":\"Build arm\",\"status\":\"completed\",\"conclusion\":\"cancelled\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_abc\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Build arm said\"},{\"id\":\"5\",\"name\":\"Release\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_def\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Release said\"},{\"id\":\"6\",\"name\":\"vercel\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://ci.example.test/6\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"vercel said\"},{\"id\":\"7\",\"name\":\"No address\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":null,\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"No address said\"},{\"id\":\"8\",\"name\":\"Lint\",\"status\":\"completed\",\"conclusion\":\"success\",\"detailsUrl\":\"https://github.com/acme/web/runs/557\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Lint said\"}],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/changes?expectedVersion=3&limit=500",
+     "reply": {
+      "status": 200,
+      "body": "{\"version\":3,\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"comparisonBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/reviewers?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/labels?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/ci/github/checks/555/log?tailBytes=262144",
+     "reply": {
+      "status": 200,
+      "body": "{\"content\":\"install\\ntest\\n\\u001b[31mFAIL\\u001b[0m a.test.ts\\ndone\\n\",\"truncated\":false}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a name in another case",
+   "method": "checkLogs",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "tailLines": 3,
+    "check": " TEST 2 "
+   },
+   "answer": {
+    "ok": [
+     {
+      "name": "Test 2",
+      "url": "https://github.com/acme/web/actions/runs/1/job/556",
+      "log": "only the end",
+      "truncated": true,
+      "detail": null
+     }
+    ]
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-a\",\"handle\":\"author-one\",\"displayName\":\"Author\",\"avatarUrl\":\"/avatars/a.png\"},\"createdAt\":\"2026-01-04T00:00:00.000Z\",\"updatedAt\":\"2026-01-14T00:00:00.000Z\",\"version\":3,\"description\":\"What it does.\",\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/status",
+     "reply": {
+      "status": 200,
+      "body": "{\"merge\":{\"conflicts\":\"none\",\"fastForward\":true,\"strategies\":[\"merge\"],\"permitted\":true,\"reasons\":[],\"blockers\":[]},\"checks\":{\"pending\":0,\"failing\":1,\"total\":1}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/commits/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/checks?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[{\"id\":\"1\",\"name\":\"Test\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://github.com/acme/web/runs/555\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Test said\"},{\"id\":\"2\",\"name\":\"Test 2\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://github.com/acme/web/actions/runs/1/job/556\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Test 2 said\"},{\"id\":\"3\",\"name\":\"Build\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_abc\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Build said\"},{\"id\":\"4\",\"name\":\"Build arm\",\"status\":\"completed\",\"conclusion\":\"cancelled\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_abc\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Build arm said\"},{\"id\":\"5\",\"name\":\"Release\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_def\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Release said\"},{\"id\":\"6\",\"name\":\"vercel\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://ci.example.test/6\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"vercel said\"},{\"id\":\"7\",\"name\":\"No address\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":null,\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"No address said\"},{\"id\":\"8\",\"name\":\"Lint\",\"status\":\"completed\",\"conclusion\":\"success\",\"detailsUrl\":\"https://github.com/acme/web/runs/557\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Lint said\"}],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/changes?expectedVersion=3&limit=500",
+     "reply": {
+      "status": 200,
+      "body": "{\"version\":3,\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"comparisonBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/reviewers?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/labels?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/ci/github/checks/556/log?tailBytes=262144",
+     "reply": {
+      "status": 200,
+      "body": "{\"content\":\"only the end\\n\",\"truncated\":true}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "an empty log",
+   "method": "checkLogs",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "tailLines": 3,
+    "check": "Lint"
+   },
+   "answer": {
+    "ok": [
+     {
+      "name": "Lint",
+      "url": "https://github.com/acme/web/runs/557",
+      "log": "",
+      "truncated": false,
+      "detail": null
+     }
+    ]
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-a\",\"handle\":\"author-one\",\"displayName\":\"Author\",\"avatarUrl\":\"/avatars/a.png\"},\"createdAt\":\"2026-01-04T00:00:00.000Z\",\"updatedAt\":\"2026-01-14T00:00:00.000Z\",\"version\":3,\"description\":\"What it does.\",\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/status",
+     "reply": {
+      "status": 200,
+      "body": "{\"merge\":{\"conflicts\":\"none\",\"fastForward\":true,\"strategies\":[\"merge\"],\"permitted\":true,\"reasons\":[],\"blockers\":[]},\"checks\":{\"pending\":0,\"failing\":1,\"total\":1}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/commits/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/checks?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[{\"id\":\"1\",\"name\":\"Test\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://github.com/acme/web/runs/555\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Test said\"},{\"id\":\"2\",\"name\":\"Test 2\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://github.com/acme/web/actions/runs/1/job/556\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Test 2 said\"},{\"id\":\"3\",\"name\":\"Build\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_abc\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Build said\"},{\"id\":\"4\",\"name\":\"Build arm\",\"status\":\"completed\",\"conclusion\":\"cancelled\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_abc\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Build arm said\"},{\"id\":\"5\",\"name\":\"Release\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_def\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Release said\"},{\"id\":\"6\",\"name\":\"vercel\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://ci.example.test/6\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"vercel said\"},{\"id\":\"7\",\"name\":\"No address\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":null,\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"No address said\"},{\"id\":\"8\",\"name\":\"Lint\",\"status\":\"completed\",\"conclusion\":\"success\",\"detailsUrl\":\"https://github.com/acme/web/runs/557\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Lint said\"}],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/changes?expectedVersion=3&limit=500",
+     "reply": {
+      "status": 200,
+      "body": "{\"version\":3,\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"comparisonBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/reviewers?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/labels?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/ci/github/checks/557/log?tailBytes=262144",
+     "reply": {
+      "status": 200,
+      "body": "{\"content\":\"\",\"truncated\":false}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a log of a run of its own",
+   "method": "checkLogs",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "tailLines": 3,
+    "check": "Build"
+   },
+   "answer": {
+    "ok": [
+     {
+      "name": "Build",
+      "url": "https://git.cafe/acme/web/actions/runs/actwfrun_abc",
+      "log": null,
+      "truncated": false,
+      "detail": "GitCafe holds no log for this check. Open its url."
+     }
+    ]
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-a\",\"handle\":\"author-one\",\"displayName\":\"Author\",\"avatarUrl\":\"/avatars/a.png\"},\"createdAt\":\"2026-01-04T00:00:00.000Z\",\"updatedAt\":\"2026-01-14T00:00:00.000Z\",\"version\":3,\"description\":\"What it does.\",\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/status",
+     "reply": {
+      "status": 200,
+      "body": "{\"merge\":{\"conflicts\":\"none\",\"fastForward\":true,\"strategies\":[\"merge\"],\"permitted\":true,\"reasons\":[],\"blockers\":[]},\"checks\":{\"pending\":0,\"failing\":1,\"total\":1}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/commits/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/checks?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[{\"id\":\"1\",\"name\":\"Test\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://github.com/acme/web/runs/555\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Test said\"},{\"id\":\"2\",\"name\":\"Test 2\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://github.com/acme/web/actions/runs/1/job/556\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Test 2 said\"},{\"id\":\"3\",\"name\":\"Build\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_abc\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Build said\"},{\"id\":\"4\",\"name\":\"Build arm\",\"status\":\"completed\",\"conclusion\":\"cancelled\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_abc\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Build arm said\"},{\"id\":\"5\",\"name\":\"Release\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_def\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Release said\"},{\"id\":\"6\",\"name\":\"vercel\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://ci.example.test/6\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"vercel said\"},{\"id\":\"7\",\"name\":\"No address\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":null,\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"No address said\"},{\"id\":\"8\",\"name\":\"Lint\",\"status\":\"completed\",\"conclusion\":\"success\",\"detailsUrl\":\"https://github.com/acme/web/runs/557\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Lint said\"}],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/changes?expectedVersion=3&limit=500",
+     "reply": {
+      "status": 200,
+      "body": "{\"version\":3,\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"comparisonBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/reviewers?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/labels?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a check elsewhere",
+   "method": "checkLogs",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "tailLines": 3,
+    "check": "vercel"
+   },
+   "answer": {
+    "ok": [
+     {
+      "name": "vercel",
+      "url": "https://ci.example.test/6",
+      "log": null,
+      "truncated": false,
+      "detail": "GitCafe holds no log for this check. Open its url."
+     }
+    ]
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-a\",\"handle\":\"author-one\",\"displayName\":\"Author\",\"avatarUrl\":\"/avatars/a.png\"},\"createdAt\":\"2026-01-04T00:00:00.000Z\",\"updatedAt\":\"2026-01-14T00:00:00.000Z\",\"version\":3,\"description\":\"What it does.\",\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/status",
+     "reply": {
+      "status": 200,
+      "body": "{\"merge\":{\"conflicts\":\"none\",\"fastForward\":true,\"strategies\":[\"merge\"],\"permitted\":true,\"reasons\":[],\"blockers\":[]},\"checks\":{\"pending\":0,\"failing\":1,\"total\":1}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/commits/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/checks?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[{\"id\":\"1\",\"name\":\"Test\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://github.com/acme/web/runs/555\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Test said\"},{\"id\":\"2\",\"name\":\"Test 2\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://github.com/acme/web/actions/runs/1/job/556\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Test 2 said\"},{\"id\":\"3\",\"name\":\"Build\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_abc\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Build said\"},{\"id\":\"4\",\"name\":\"Build arm\",\"status\":\"completed\",\"conclusion\":\"cancelled\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_abc\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Build arm said\"},{\"id\":\"5\",\"name\":\"Release\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_def\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Release said\"},{\"id\":\"6\",\"name\":\"vercel\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://ci.example.test/6\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"vercel said\"},{\"id\":\"7\",\"name\":\"No address\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":null,\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"No address said\"},{\"id\":\"8\",\"name\":\"Lint\",\"status\":\"completed\",\"conclusion\":\"success\",\"detailsUrl\":\"https://github.com/acme/web/runs/557\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Lint said\"}],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/changes?expectedVersion=3&limit=500",
+     "reply": {
+      "status": 200,
+      "body": "{\"version\":3,\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"comparisonBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/reviewers?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/labels?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a check without an address",
+   "method": "checkLogs",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "tailLines": 3,
+    "check": "No address"
+   },
+   "answer": {
+    "ok": [
+     {
+      "name": "No address",
+      "url": null,
+      "log": null,
+      "truncated": false,
+      "detail": "GitCafe holds no log for this check. Open its url."
+     }
+    ]
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-a\",\"handle\":\"author-one\",\"displayName\":\"Author\",\"avatarUrl\":\"/avatars/a.png\"},\"createdAt\":\"2026-01-04T00:00:00.000Z\",\"updatedAt\":\"2026-01-14T00:00:00.000Z\",\"version\":3,\"description\":\"What it does.\",\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/status",
+     "reply": {
+      "status": 200,
+      "body": "{\"merge\":{\"conflicts\":\"none\",\"fastForward\":true,\"strategies\":[\"merge\"],\"permitted\":true,\"reasons\":[],\"blockers\":[]},\"checks\":{\"pending\":0,\"failing\":1,\"total\":1}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/commits/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/checks?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[{\"id\":\"1\",\"name\":\"Test\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://github.com/acme/web/runs/555\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Test said\"},{\"id\":\"2\",\"name\":\"Test 2\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://github.com/acme/web/actions/runs/1/job/556\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Test 2 said\"},{\"id\":\"3\",\"name\":\"Build\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_abc\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Build said\"},{\"id\":\"4\",\"name\":\"Build arm\",\"status\":\"completed\",\"conclusion\":\"cancelled\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_abc\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Build arm said\"},{\"id\":\"5\",\"name\":\"Release\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_def\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Release said\"},{\"id\":\"6\",\"name\":\"vercel\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://ci.example.test/6\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"vercel said\"},{\"id\":\"7\",\"name\":\"No address\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":null,\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"No address said\"},{\"id\":\"8\",\"name\":\"Lint\",\"status\":\"completed\",\"conclusion\":\"success\",\"detailsUrl\":\"https://github.com/acme/web/runs/557\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Lint said\"}],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/changes?expectedVersion=3&limit=500",
+     "reply": {
+      "status": 200,
+      "body": "{\"version\":3,\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"comparisonBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/reviewers?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/labels?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a name that is none",
+   "method": "checkLogs",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "tailLines": 3,
+    "check": "nothing"
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "checkLogs",
+     "detail": "No check is named nothing. Checks: Test, Test 2, Build, Build arm, Release, vercel, No address, Lint."
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-a\",\"handle\":\"author-one\",\"displayName\":\"Author\",\"avatarUrl\":\"/avatars/a.png\"},\"createdAt\":\"2026-01-04T00:00:00.000Z\",\"updatedAt\":\"2026-01-14T00:00:00.000Z\",\"version\":3,\"description\":\"What it does.\",\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/status",
+     "reply": {
+      "status": 200,
+      "body": "{\"merge\":{\"conflicts\":\"none\",\"fastForward\":true,\"strategies\":[\"merge\"],\"permitted\":true,\"reasons\":[],\"blockers\":[]},\"checks\":{\"pending\":0,\"failing\":1,\"total\":1}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/commits/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/checks?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[{\"id\":\"1\",\"name\":\"Test\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://github.com/acme/web/runs/555\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Test said\"},{\"id\":\"2\",\"name\":\"Test 2\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://github.com/acme/web/actions/runs/1/job/556\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Test 2 said\"},{\"id\":\"3\",\"name\":\"Build\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_abc\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Build said\"},{\"id\":\"4\",\"name\":\"Build arm\",\"status\":\"completed\",\"conclusion\":\"cancelled\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_abc\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Build arm said\"},{\"id\":\"5\",\"name\":\"Release\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_def\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Release said\"},{\"id\":\"6\",\"name\":\"vercel\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://ci.example.test/6\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"vercel said\"},{\"id\":\"7\",\"name\":\"No address\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":null,\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"No address said\"},{\"id\":\"8\",\"name\":\"Lint\",\"status\":\"completed\",\"conclusion\":\"success\",\"detailsUrl\":\"https://github.com/acme/web/runs/557\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Lint said\"}],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/changes?expectedVersion=3&limit=500",
+     "reply": {
+      "status": 200,
+      "body": "{\"version\":3,\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"comparisonBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/reviewers?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/labels?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "nothing failed",
+   "method": "checkLogs",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "tailLines": 3
+   },
+   "answer": {
+    "ok": []
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-a\",\"handle\":\"author-one\",\"displayName\":\"Author\",\"avatarUrl\":\"/avatars/a.png\"},\"createdAt\":\"2026-01-04T00:00:00.000Z\",\"updatedAt\":\"2026-01-14T00:00:00.000Z\",\"version\":3,\"description\":\"What it does.\",\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/status",
+     "reply": {
+      "status": 200,
+      "body": "{\"merge\":{\"conflicts\":\"none\",\"fastForward\":true,\"strategies\":[\"merge\"],\"permitted\":true,\"reasons\":[],\"blockers\":[]},\"checks\":{\"pending\":0,\"failing\":1,\"total\":1}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/commits/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/checks?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[{\"id\":\"8\",\"name\":\"Lint\",\"status\":\"completed\",\"conclusion\":\"success\",\"detailsUrl\":\"https://github.com/acme/web/runs/557\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Lint said\"}],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/changes?expectedVersion=3&limit=500",
+     "reply": {
+      "status": 200,
+      "body": "{\"version\":3,\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"comparisonBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/reviewers?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/labels?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a log that is not there",
+   "method": "checkLogs",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "tailLines": 3,
+    "check": "Test"
+   },
+   "answer": {
+    "ok": [
+     {
+      "name": "Test",
+      "url": "https://github.com/acme/web/runs/555",
+      "log": null,
+      "truncated": false,
+      "detail": "Gone."
+     }
+    ]
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-a\",\"handle\":\"author-one\",\"displayName\":\"Author\",\"avatarUrl\":\"/avatars/a.png\"},\"createdAt\":\"2026-01-04T00:00:00.000Z\",\"updatedAt\":\"2026-01-14T00:00:00.000Z\",\"version\":3,\"description\":\"What it does.\",\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/status",
+     "reply": {
+      "status": 200,
+      "body": "{\"merge\":{\"conflicts\":\"none\",\"fastForward\":true,\"strategies\":[\"merge\"],\"permitted\":true,\"reasons\":[],\"blockers\":[]},\"checks\":{\"pending\":0,\"failing\":1,\"total\":1}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/commits/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/checks?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[{\"id\":\"1\",\"name\":\"Test\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://github.com/acme/web/runs/555\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Test said\"},{\"id\":\"2\",\"name\":\"Test 2\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://github.com/acme/web/actions/runs/1/job/556\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Test 2 said\"},{\"id\":\"3\",\"name\":\"Build\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_abc\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Build said\"},{\"id\":\"4\",\"name\":\"Build arm\",\"status\":\"completed\",\"conclusion\":\"cancelled\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_abc\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Build arm said\"},{\"id\":\"5\",\"name\":\"Release\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_def\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Release said\"},{\"id\":\"6\",\"name\":\"vercel\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://ci.example.test/6\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"vercel said\"},{\"id\":\"7\",\"name\":\"No address\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":null,\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"No address said\"},{\"id\":\"8\",\"name\":\"Lint\",\"status\":\"completed\",\"conclusion\":\"success\",\"detailsUrl\":\"https://github.com/acme/web/runs/557\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Lint said\"}],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/changes?expectedVersion=3&limit=500",
+     "reply": {
+      "status": 200,
+      "body": "{\"version\":3,\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"comparisonBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/reviewers?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/labels?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/ci/github/checks/555/log?tailBytes=262144",
+     "reply": {
+      "status": 404,
+      "body": "{\"detail\":\"Gone.\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a log that is forbidden",
+   "method": "checkLogs",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "tailLines": 3,
+    "check": "Test"
+   },
+   "answer": {
+    "ok": [
+     {
+      "name": "Test",
+      "url": "https://github.com/acme/web/runs/555",
+      "log": null,
+      "truncated": false,
+      "detail": "No"
+     }
+    ]
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-a\",\"handle\":\"author-one\",\"displayName\":\"Author\",\"avatarUrl\":\"/avatars/a.png\"},\"createdAt\":\"2026-01-04T00:00:00.000Z\",\"updatedAt\":\"2026-01-14T00:00:00.000Z\",\"version\":3,\"description\":\"What it does.\",\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/status",
+     "reply": {
+      "status": 200,
+      "body": "{\"merge\":{\"conflicts\":\"none\",\"fastForward\":true,\"strategies\":[\"merge\"],\"permitted\":true,\"reasons\":[],\"blockers\":[]},\"checks\":{\"pending\":0,\"failing\":1,\"total\":1}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/commits/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/checks?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[{\"id\":\"1\",\"name\":\"Test\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://github.com/acme/web/runs/555\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Test said\"},{\"id\":\"2\",\"name\":\"Test 2\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://github.com/acme/web/actions/runs/1/job/556\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Test 2 said\"},{\"id\":\"3\",\"name\":\"Build\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_abc\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Build said\"},{\"id\":\"4\",\"name\":\"Build arm\",\"status\":\"completed\",\"conclusion\":\"cancelled\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_abc\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Build arm said\"},{\"id\":\"5\",\"name\":\"Release\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_def\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Release said\"},{\"id\":\"6\",\"name\":\"vercel\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://ci.example.test/6\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"vercel said\"},{\"id\":\"7\",\"name\":\"No address\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":null,\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"No address said\"},{\"id\":\"8\",\"name\":\"Lint\",\"status\":\"completed\",\"conclusion\":\"success\",\"detailsUrl\":\"https://github.com/acme/web/runs/557\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Lint said\"}],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/changes?expectedVersion=3&limit=500",
+     "reply": {
+      "status": 200,
+      "body": "{\"version\":3,\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"comparisonBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/reviewers?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/labels?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/ci/github/checks/555/log?tailBytes=262144",
+     "reply": {
+      "status": 403,
+      "body": "{\"title\":\"No\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a log the host fails on",
+   "method": "checkLogs",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "tailLines": 3,
+    "check": "Test"
+   },
+   "answer": {
+    "ok": [
+     {
+      "name": "Test",
+      "url": "https://github.com/acme/web/runs/555",
+      "log": null,
+      "truncated": false,
+      "detail": "No"
+     }
+    ]
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-a\",\"handle\":\"author-one\",\"displayName\":\"Author\",\"avatarUrl\":\"/avatars/a.png\"},\"createdAt\":\"2026-01-04T00:00:00.000Z\",\"updatedAt\":\"2026-01-14T00:00:00.000Z\",\"version\":3,\"description\":\"What it does.\",\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/status",
+     "reply": {
+      "status": 200,
+      "body": "{\"merge\":{\"conflicts\":\"none\",\"fastForward\":true,\"strategies\":[\"merge\"],\"permitted\":true,\"reasons\":[],\"blockers\":[]},\"checks\":{\"pending\":0,\"failing\":1,\"total\":1}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/commits/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/checks?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[{\"id\":\"1\",\"name\":\"Test\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://github.com/acme/web/runs/555\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Test said\"},{\"id\":\"2\",\"name\":\"Test 2\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://github.com/acme/web/actions/runs/1/job/556\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Test 2 said\"},{\"id\":\"3\",\"name\":\"Build\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_abc\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Build said\"},{\"id\":\"4\",\"name\":\"Build arm\",\"status\":\"completed\",\"conclusion\":\"cancelled\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_abc\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Build arm said\"},{\"id\":\"5\",\"name\":\"Release\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_def\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Release said\"},{\"id\":\"6\",\"name\":\"vercel\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://ci.example.test/6\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"vercel said\"},{\"id\":\"7\",\"name\":\"No address\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":null,\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"No address said\"},{\"id\":\"8\",\"name\":\"Lint\",\"status\":\"completed\",\"conclusion\":\"success\",\"detailsUrl\":\"https://github.com/acme/web/runs/557\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Lint said\"}],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/changes?expectedVersion=3&limit=500",
+     "reply": {
+      "status": 200,
+      "body": "{\"version\":3,\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"comparisonBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/reviewers?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/labels?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/ci/github/checks/555/log?tailBytes=262144",
+     "reply": {
+      "status": 500,
+      "body": "{\"title\":\"No\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "an unreadable log",
+   "method": "checkLogs",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "tailLines": 3,
+    "check": "Test"
+   },
+   "answer": {
+    "ok": [
+     {
+      "name": "Test",
+      "url": "https://github.com/acme/web/runs/555",
+      "log": null,
+      "truncated": false,
+      "detail": "GitCafe returned an unreadable response."
+     }
+    ]
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-a\",\"handle\":\"author-one\",\"displayName\":\"Author\",\"avatarUrl\":\"/avatars/a.png\"},\"createdAt\":\"2026-01-04T00:00:00.000Z\",\"updatedAt\":\"2026-01-14T00:00:00.000Z\",\"version\":3,\"description\":\"What it does.\",\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/status",
+     "reply": {
+      "status": 200,
+      "body": "{\"merge\":{\"conflicts\":\"none\",\"fastForward\":true,\"strategies\":[\"merge\"],\"permitted\":true,\"reasons\":[],\"blockers\":[]},\"checks\":{\"pending\":0,\"failing\":1,\"total\":1}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/commits/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/checks?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[{\"id\":\"1\",\"name\":\"Test\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://github.com/acme/web/runs/555\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Test said\"},{\"id\":\"2\",\"name\":\"Test 2\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://github.com/acme/web/actions/runs/1/job/556\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Test 2 said\"},{\"id\":\"3\",\"name\":\"Build\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_abc\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Build said\"},{\"id\":\"4\",\"name\":\"Build arm\",\"status\":\"completed\",\"conclusion\":\"cancelled\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_abc\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Build arm said\"},{\"id\":\"5\",\"name\":\"Release\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_def\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Release said\"},{\"id\":\"6\",\"name\":\"vercel\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://ci.example.test/6\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"vercel said\"},{\"id\":\"7\",\"name\":\"No address\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":null,\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"No address said\"},{\"id\":\"8\",\"name\":\"Lint\",\"status\":\"completed\",\"conclusion\":\"success\",\"detailsUrl\":\"https://github.com/acme/web/runs/557\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Lint said\"}],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/changes?expectedVersion=3&limit=500",
+     "reply": {
+      "status": 200,
+      "body": "{\"version\":3,\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"comparisonBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/reviewers?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/labels?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/ci/github/checks/555/log?tailBytes=262144",
+     "reply": {
+      "status": 200,
+      "body": "{\"content\":\"x\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a log the token may not ask for",
+   "method": "checkLogs",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "tailLines": 3,
+    "check": "Test"
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestUnavailableError",
+     "reason": "cli-unauthenticated",
+     "provider": "gitcafe"
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-a\",\"handle\":\"author-one\",\"displayName\":\"Author\",\"avatarUrl\":\"/avatars/a.png\"},\"createdAt\":\"2026-01-04T00:00:00.000Z\",\"updatedAt\":\"2026-01-14T00:00:00.000Z\",\"version\":3,\"description\":\"What it does.\",\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/status",
+     "reply": {
+      "status": 200,
+      "body": "{\"merge\":{\"conflicts\":\"none\",\"fastForward\":true,\"strategies\":[\"merge\"],\"permitted\":true,\"reasons\":[],\"blockers\":[]},\"checks\":{\"pending\":0,\"failing\":1,\"total\":1}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/commits/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/checks?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[{\"id\":\"1\",\"name\":\"Test\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://github.com/acme/web/runs/555\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Test said\"},{\"id\":\"2\",\"name\":\"Test 2\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://github.com/acme/web/actions/runs/1/job/556\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Test 2 said\"},{\"id\":\"3\",\"name\":\"Build\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_abc\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Build said\"},{\"id\":\"4\",\"name\":\"Build arm\",\"status\":\"completed\",\"conclusion\":\"cancelled\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_abc\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Build arm said\"},{\"id\":\"5\",\"name\":\"Release\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_def\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Release said\"},{\"id\":\"6\",\"name\":\"vercel\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://ci.example.test/6\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"vercel said\"},{\"id\":\"7\",\"name\":\"No address\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":null,\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"No address said\"},{\"id\":\"8\",\"name\":\"Lint\",\"status\":\"completed\",\"conclusion\":\"success\",\"detailsUrl\":\"https://github.com/acme/web/runs/557\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Lint said\"}],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/changes?expectedVersion=3&limit=500",
+     "reply": {
+      "status": 200,
+      "body": "{\"version\":3,\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"comparisonBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/reviewers?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/labels?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/ci/github/checks/555/log?tailBytes=262144",
+     "reply": {
+      "status": 401,
+      "body": "{\"title\":\"No\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a log that is limited",
+   "method": "checkLogs",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "tailLines": 3,
+    "check": "Test"
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "checkLogs",
+     "detail": "No"
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-a\",\"handle\":\"author-one\",\"displayName\":\"Author\",\"avatarUrl\":\"/avatars/a.png\"},\"createdAt\":\"2026-01-04T00:00:00.000Z\",\"updatedAt\":\"2026-01-14T00:00:00.000Z\",\"version\":3,\"description\":\"What it does.\",\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/status",
+     "reply": {
+      "status": 200,
+      "body": "{\"merge\":{\"conflicts\":\"none\",\"fastForward\":true,\"strategies\":[\"merge\"],\"permitted\":true,\"reasons\":[],\"blockers\":[]},\"checks\":{\"pending\":0,\"failing\":1,\"total\":1}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/commits/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/checks?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[{\"id\":\"1\",\"name\":\"Test\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://github.com/acme/web/runs/555\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Test said\"},{\"id\":\"2\",\"name\":\"Test 2\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://github.com/acme/web/actions/runs/1/job/556\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Test 2 said\"},{\"id\":\"3\",\"name\":\"Build\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_abc\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Build said\"},{\"id\":\"4\",\"name\":\"Build arm\",\"status\":\"completed\",\"conclusion\":\"cancelled\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_abc\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Build arm said\"},{\"id\":\"5\",\"name\":\"Release\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_def\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Release said\"},{\"id\":\"6\",\"name\":\"vercel\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://ci.example.test/6\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"vercel said\"},{\"id\":\"7\",\"name\":\"No address\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":null,\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"No address said\"},{\"id\":\"8\",\"name\":\"Lint\",\"status\":\"completed\",\"conclusion\":\"success\",\"detailsUrl\":\"https://github.com/acme/web/runs/557\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Lint said\"}],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/changes?expectedVersion=3&limit=500",
+     "reply": {
+      "status": 200,
+      "body": "{\"version\":3,\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"comparisonBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/reviewers?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/labels?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/ci/github/checks/555/log?tailBytes=262144",
+     "reply": {
+      "status": 429,
+      "body": "{\"title\":\"No\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "checks that are refused",
+   "method": "checkLogs",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "tailLines": 3
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestUnavailableError",
+     "reason": "cli-unauthenticated",
+     "provider": "gitcafe"
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-a\",\"handle\":\"author-one\",\"displayName\":\"Author\",\"avatarUrl\":\"/avatars/a.png\"},\"createdAt\":\"2026-01-04T00:00:00.000Z\",\"updatedAt\":\"2026-01-14T00:00:00.000Z\",\"version\":3,\"description\":\"What it does.\",\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/status",
+     "reply": {
+      "status": 200,
+      "body": "{\"merge\":{\"conflicts\":\"none\",\"fastForward\":true,\"strategies\":[\"merge\"],\"permitted\":true,\"reasons\":[],\"blockers\":[]},\"checks\":{\"pending\":0,\"failing\":1,\"total\":1}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/commits/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/checks?limit=100",
+     "reply": {
+      "status": 401,
+      "body": "{\"title\":\"No\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/changes?expectedVersion=3&limit=500",
+     "reply": {
+      "status": 200,
+      "body": "{\"version\":3,\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"comparisonBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/reviewers?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/labels?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "what failed runs again",
+   "method": "rerunChecks",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4
+   },
+   "answer": {
+    "ok": [
+     {
+      "name": "Test",
+      "rerun": false,
+      "detail": "This check ran on the GitHub mirror, so GitCafe cannot re-run it. Re-run it on GitHub."
+     },
+     {
+      "name": "Test 2",
+      "rerun": false,
+      "detail": "This check ran on the GitHub mirror, so GitCafe cannot re-run it. Re-run it on GitHub."
+     },
+     {
+      "name": "Build",
+      "rerun": true,
+      "detail": null
+     },
+     {
+      "name": "Build arm",
+      "rerun": true,
+      "detail": null
+     },
+     {
+      "name": "Release",
+      "rerun": true,
+      "detail": null
+     },
+     {
+      "name": "vercel",
+      "rerun": false,
+      "detail": "GitCafe cannot re-run this check."
+     },
+     {
+      "name": "No address",
+      "rerun": false,
+      "detail": "GitCafe cannot re-run this check."
+     }
+    ]
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-a\",\"handle\":\"author-one\",\"displayName\":\"Author\",\"avatarUrl\":\"/avatars/a.png\"},\"createdAt\":\"2026-01-04T00:00:00.000Z\",\"updatedAt\":\"2026-01-14T00:00:00.000Z\",\"version\":3,\"description\":\"What it does.\",\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/status",
+     "reply": {
+      "status": 200,
+      "body": "{\"merge\":{\"conflicts\":\"none\",\"fastForward\":true,\"strategies\":[\"merge\"],\"permitted\":true,\"reasons\":[],\"blockers\":[]},\"checks\":{\"pending\":0,\"failing\":1,\"total\":1}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/commits/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/checks?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[{\"id\":\"1\",\"name\":\"Test\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://github.com/acme/web/runs/555\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Test said\"},{\"id\":\"2\",\"name\":\"Test 2\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://github.com/acme/web/actions/runs/1/job/556\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Test 2 said\"},{\"id\":\"3\",\"name\":\"Build\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_abc\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Build said\"},{\"id\":\"4\",\"name\":\"Build arm\",\"status\":\"completed\",\"conclusion\":\"cancelled\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_abc\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Build arm said\"},{\"id\":\"5\",\"name\":\"Release\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_def\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Release said\"},{\"id\":\"6\",\"name\":\"vercel\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://ci.example.test/6\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"vercel said\"},{\"id\":\"7\",\"name\":\"No address\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":null,\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"No address said\"},{\"id\":\"8\",\"name\":\"Lint\",\"status\":\"completed\",\"conclusion\":\"success\",\"detailsUrl\":\"https://github.com/acme/web/runs/557\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Lint said\"}],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/changes?expectedVersion=3&limit=500",
+     "reply": {
+      "status": 200,
+      "body": "{\"version\":3,\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"comparisonBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/reviewers?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/labels?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "POST",
+     "url": "https://git.cafe/api/repos/acme/web/actions/runs/actwfrun_abc/rerun",
+     "reply": {
+      "status": 200,
+      "body": "{}"
+     }
+    },
+    {
+     "method": "POST",
+     "url": "https://git.cafe/api/repos/acme/web/actions/runs/actwfrun_def/rerun",
+     "reply": {
+      "status": 200,
+      "body": "{}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "one run again",
+   "method": "rerunChecks",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "check": "Release"
+   },
+   "answer": {
+    "ok": [
+     {
+      "name": "Release",
+      "rerun": true,
+      "detail": null
+     }
+    ]
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-a\",\"handle\":\"author-one\",\"displayName\":\"Author\",\"avatarUrl\":\"/avatars/a.png\"},\"createdAt\":\"2026-01-04T00:00:00.000Z\",\"updatedAt\":\"2026-01-14T00:00:00.000Z\",\"version\":3,\"description\":\"What it does.\",\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/status",
+     "reply": {
+      "status": 200,
+      "body": "{\"merge\":{\"conflicts\":\"none\",\"fastForward\":true,\"strategies\":[\"merge\"],\"permitted\":true,\"reasons\":[],\"blockers\":[]},\"checks\":{\"pending\":0,\"failing\":1,\"total\":1}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/commits/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/checks?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[{\"id\":\"1\",\"name\":\"Test\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://github.com/acme/web/runs/555\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Test said\"},{\"id\":\"2\",\"name\":\"Test 2\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://github.com/acme/web/actions/runs/1/job/556\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Test 2 said\"},{\"id\":\"3\",\"name\":\"Build\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_abc\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Build said\"},{\"id\":\"4\",\"name\":\"Build arm\",\"status\":\"completed\",\"conclusion\":\"cancelled\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_abc\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Build arm said\"},{\"id\":\"5\",\"name\":\"Release\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_def\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Release said\"},{\"id\":\"6\",\"name\":\"vercel\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://ci.example.test/6\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"vercel said\"},{\"id\":\"7\",\"name\":\"No address\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":null,\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"No address said\"},{\"id\":\"8\",\"name\":\"Lint\",\"status\":\"completed\",\"conclusion\":\"success\",\"detailsUrl\":\"https://github.com/acme/web/runs/557\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Lint said\"}],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/changes?expectedVersion=3&limit=500",
+     "reply": {
+      "status": 200,
+      "body": "{\"version\":3,\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"comparisonBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/reviewers?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/labels?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "POST",
+     "url": "https://git.cafe/api/repos/acme/web/actions/runs/actwfrun_def/rerun",
+     "reply": {
+      "status": 200,
+      "body": "{}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "one on the mirror",
+   "method": "rerunChecks",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "check": "Test"
+   },
+   "answer": {
+    "ok": [
+     {
+      "name": "Test",
+      "rerun": false,
+      "detail": "This check ran on the GitHub mirror, so GitCafe cannot re-run it. Re-run it on GitHub."
+     }
+    ]
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-a\",\"handle\":\"author-one\",\"displayName\":\"Author\",\"avatarUrl\":\"/avatars/a.png\"},\"createdAt\":\"2026-01-04T00:00:00.000Z\",\"updatedAt\":\"2026-01-14T00:00:00.000Z\",\"version\":3,\"description\":\"What it does.\",\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/status",
+     "reply": {
+      "status": 200,
+      "body": "{\"merge\":{\"conflicts\":\"none\",\"fastForward\":true,\"strategies\":[\"merge\"],\"permitted\":true,\"reasons\":[],\"blockers\":[]},\"checks\":{\"pending\":0,\"failing\":1,\"total\":1}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/commits/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/checks?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[{\"id\":\"1\",\"name\":\"Test\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://github.com/acme/web/runs/555\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Test said\"},{\"id\":\"2\",\"name\":\"Test 2\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://github.com/acme/web/actions/runs/1/job/556\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Test 2 said\"},{\"id\":\"3\",\"name\":\"Build\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_abc\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Build said\"},{\"id\":\"4\",\"name\":\"Build arm\",\"status\":\"completed\",\"conclusion\":\"cancelled\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_abc\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Build arm said\"},{\"id\":\"5\",\"name\":\"Release\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_def\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Release said\"},{\"id\":\"6\",\"name\":\"vercel\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://ci.example.test/6\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"vercel said\"},{\"id\":\"7\",\"name\":\"No address\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":null,\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"No address said\"},{\"id\":\"8\",\"name\":\"Lint\",\"status\":\"completed\",\"conclusion\":\"success\",\"detailsUrl\":\"https://github.com/acme/web/runs/557\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Lint said\"}],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/changes?expectedVersion=3&limit=500",
+     "reply": {
+      "status": 200,
+      "body": "{\"version\":3,\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"comparisonBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/reviewers?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/labels?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "one elsewhere",
+   "method": "rerunChecks",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "check": "vercel"
+   },
+   "answer": {
+    "ok": [
+     {
+      "name": "vercel",
+      "rerun": false,
+      "detail": "GitCafe cannot re-run this check."
+     }
+    ]
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-a\",\"handle\":\"author-one\",\"displayName\":\"Author\",\"avatarUrl\":\"/avatars/a.png\"},\"createdAt\":\"2026-01-04T00:00:00.000Z\",\"updatedAt\":\"2026-01-14T00:00:00.000Z\",\"version\":3,\"description\":\"What it does.\",\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/status",
+     "reply": {
+      "status": 200,
+      "body": "{\"merge\":{\"conflicts\":\"none\",\"fastForward\":true,\"strategies\":[\"merge\"],\"permitted\":true,\"reasons\":[],\"blockers\":[]},\"checks\":{\"pending\":0,\"failing\":1,\"total\":1}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/commits/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/checks?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[{\"id\":\"1\",\"name\":\"Test\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://github.com/acme/web/runs/555\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Test said\"},{\"id\":\"2\",\"name\":\"Test 2\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://github.com/acme/web/actions/runs/1/job/556\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Test 2 said\"},{\"id\":\"3\",\"name\":\"Build\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_abc\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Build said\"},{\"id\":\"4\",\"name\":\"Build arm\",\"status\":\"completed\",\"conclusion\":\"cancelled\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_abc\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Build arm said\"},{\"id\":\"5\",\"name\":\"Release\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_def\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Release said\"},{\"id\":\"6\",\"name\":\"vercel\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://ci.example.test/6\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"vercel said\"},{\"id\":\"7\",\"name\":\"No address\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":null,\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"No address said\"},{\"id\":\"8\",\"name\":\"Lint\",\"status\":\"completed\",\"conclusion\":\"success\",\"detailsUrl\":\"https://github.com/acme/web/runs/557\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Lint said\"}],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/changes?expectedVersion=3&limit=500",
+     "reply": {
+      "status": 200,
+      "body": "{\"version\":3,\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"comparisonBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/reviewers?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/labels?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "nothing to run again",
+   "method": "rerunChecks",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4
+   },
+   "answer": {
+    "ok": []
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-a\",\"handle\":\"author-one\",\"displayName\":\"Author\",\"avatarUrl\":\"/avatars/a.png\"},\"createdAt\":\"2026-01-04T00:00:00.000Z\",\"updatedAt\":\"2026-01-14T00:00:00.000Z\",\"version\":3,\"description\":\"What it does.\",\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/status",
+     "reply": {
+      "status": 200,
+      "body": "{\"merge\":{\"conflicts\":\"none\",\"fastForward\":true,\"strategies\":[\"merge\"],\"permitted\":true,\"reasons\":[],\"blockers\":[]},\"checks\":{\"pending\":0,\"failing\":1,\"total\":1}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/commits/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/checks?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[{\"id\":\"8\",\"name\":\"Lint\",\"status\":\"completed\",\"conclusion\":\"success\",\"detailsUrl\":\"https://github.com/acme/web/runs/557\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Lint said\"}],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/changes?expectedVersion=3&limit=500",
+     "reply": {
+      "status": 200,
+      "body": "{\"version\":3,\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"comparisonBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/reviewers?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/labels?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a run that is refused",
+   "method": "rerunChecks",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4
+   },
+   "answer": {
+    "ok": [
+     {
+      "name": "Test",
+      "rerun": false,
+      "detail": "This check ran on the GitHub mirror, so GitCafe cannot re-run it. Re-run it on GitHub."
+     },
+     {
+      "name": "Test 2",
+      "rerun": false,
+      "detail": "This check ran on the GitHub mirror, so GitCafe cannot re-run it. Re-run it on GitHub."
+     },
+     {
+      "name": "Build",
+      "rerun": true,
+      "detail": null
+     },
+     {
+      "name": "Build arm",
+      "rerun": true,
+      "detail": null
+     },
+     {
+      "name": "Release",
+      "rerun": false,
+      "detail": "This token cannot re-run."
+     },
+     {
+      "name": "vercel",
+      "rerun": false,
+      "detail": "GitCafe cannot re-run this check."
+     },
+     {
+      "name": "No address",
+      "rerun": false,
+      "detail": "GitCafe cannot re-run this check."
+     }
+    ]
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-a\",\"handle\":\"author-one\",\"displayName\":\"Author\",\"avatarUrl\":\"/avatars/a.png\"},\"createdAt\":\"2026-01-04T00:00:00.000Z\",\"updatedAt\":\"2026-01-14T00:00:00.000Z\",\"version\":3,\"description\":\"What it does.\",\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/status",
+     "reply": {
+      "status": 200,
+      "body": "{\"merge\":{\"conflicts\":\"none\",\"fastForward\":true,\"strategies\":[\"merge\"],\"permitted\":true,\"reasons\":[],\"blockers\":[]},\"checks\":{\"pending\":0,\"failing\":1,\"total\":1}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/commits/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/checks?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[{\"id\":\"1\",\"name\":\"Test\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://github.com/acme/web/runs/555\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Test said\"},{\"id\":\"2\",\"name\":\"Test 2\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://github.com/acme/web/actions/runs/1/job/556\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Test 2 said\"},{\"id\":\"3\",\"name\":\"Build\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_abc\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Build said\"},{\"id\":\"4\",\"name\":\"Build arm\",\"status\":\"completed\",\"conclusion\":\"cancelled\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_abc\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Build arm said\"},{\"id\":\"5\",\"name\":\"Release\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_def\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Release said\"},{\"id\":\"6\",\"name\":\"vercel\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://ci.example.test/6\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"vercel said\"},{\"id\":\"7\",\"name\":\"No address\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":null,\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"No address said\"},{\"id\":\"8\",\"name\":\"Lint\",\"status\":\"completed\",\"conclusion\":\"success\",\"detailsUrl\":\"https://github.com/acme/web/runs/557\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Lint said\"}],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/changes?expectedVersion=3&limit=500",
+     "reply": {
+      "status": 200,
+      "body": "{\"version\":3,\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"comparisonBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/reviewers?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/labels?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "POST",
+     "url": "https://git.cafe/api/repos/acme/web/actions/runs/actwfrun_abc/rerun",
+     "reply": {
+      "status": 200,
+      "body": "{}"
+     }
+    },
+    {
+     "method": "POST",
+     "url": "https://git.cafe/api/repos/acme/web/actions/runs/actwfrun_def/rerun",
+     "reply": {
+      "status": 403,
+      "body": "{\"detail\":\"This token cannot re-run.\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "runs that are refused",
+   "method": "rerunChecks",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4
+   },
+   "answer": {
+    "ok": [
+     {
+      "name": "Test",
+      "rerun": false,
+      "detail": "This check ran on the GitHub mirror, so GitCafe cannot re-run it. Re-run it on GitHub."
+     },
+     {
+      "name": "Test 2",
+      "rerun": false,
+      "detail": "This check ran on the GitHub mirror, so GitCafe cannot re-run it. Re-run it on GitHub."
+     },
+     {
+      "name": "Build",
+      "rerun": false,
+      "detail": "Still running"
+     },
+     {
+      "name": "Build arm",
+      "rerun": false,
+      "detail": "Still running"
+     },
+     {
+      "name": "Release",
+      "rerun": false,
+      "detail": "Still running"
+     },
+     {
+      "name": "vercel",
+      "rerun": false,
+      "detail": "GitCafe cannot re-run this check."
+     },
+     {
+      "name": "No address",
+      "rerun": false,
+      "detail": "GitCafe cannot re-run this check."
+     }
+    ]
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-a\",\"handle\":\"author-one\",\"displayName\":\"Author\",\"avatarUrl\":\"/avatars/a.png\"},\"createdAt\":\"2026-01-04T00:00:00.000Z\",\"updatedAt\":\"2026-01-14T00:00:00.000Z\",\"version\":3,\"description\":\"What it does.\",\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/status",
+     "reply": {
+      "status": 200,
+      "body": "{\"merge\":{\"conflicts\":\"none\",\"fastForward\":true,\"strategies\":[\"merge\"],\"permitted\":true,\"reasons\":[],\"blockers\":[]},\"checks\":{\"pending\":0,\"failing\":1,\"total\":1}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/commits/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/checks?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[{\"id\":\"1\",\"name\":\"Test\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://github.com/acme/web/runs/555\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Test said\"},{\"id\":\"2\",\"name\":\"Test 2\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://github.com/acme/web/actions/runs/1/job/556\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Test 2 said\"},{\"id\":\"3\",\"name\":\"Build\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_abc\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Build said\"},{\"id\":\"4\",\"name\":\"Build arm\",\"status\":\"completed\",\"conclusion\":\"cancelled\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_abc\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Build arm said\"},{\"id\":\"5\",\"name\":\"Release\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_def\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Release said\"},{\"id\":\"6\",\"name\":\"vercel\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://ci.example.test/6\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"vercel said\"},{\"id\":\"7\",\"name\":\"No address\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":null,\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"No address said\"},{\"id\":\"8\",\"name\":\"Lint\",\"status\":\"completed\",\"conclusion\":\"success\",\"detailsUrl\":\"https://github.com/acme/web/runs/557\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Lint said\"}],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/changes?expectedVersion=3&limit=500",
+     "reply": {
+      "status": 200,
+      "body": "{\"version\":3,\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"comparisonBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/reviewers?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/labels?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "POST",
+     "url": "https://git.cafe/api/repos/acme/web/actions/runs/actwfrun_abc/rerun",
+     "reply": {
+      "status": 409,
+      "body": "{\"title\":\"Still running\"}"
+     }
+    },
+    {
+     "method": "POST",
+     "url": "https://git.cafe/api/repos/acme/web/actions/runs/actwfrun_def/rerun",
+     "reply": {
+      "status": 409,
+      "body": "{\"title\":\"Still running\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a token that may not run",
+   "method": "rerunChecks",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestUnavailableError",
+     "reason": "cli-unauthenticated",
+     "provider": "gitcafe"
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-a\",\"handle\":\"author-one\",\"displayName\":\"Author\",\"avatarUrl\":\"/avatars/a.png\"},\"createdAt\":\"2026-01-04T00:00:00.000Z\",\"updatedAt\":\"2026-01-14T00:00:00.000Z\",\"version\":3,\"description\":\"What it does.\",\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/status",
+     "reply": {
+      "status": 200,
+      "body": "{\"merge\":{\"conflicts\":\"none\",\"fastForward\":true,\"strategies\":[\"merge\"],\"permitted\":true,\"reasons\":[],\"blockers\":[]},\"checks\":{\"pending\":0,\"failing\":1,\"total\":1}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/commits/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/checks?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[{\"id\":\"1\",\"name\":\"Test\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://github.com/acme/web/runs/555\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Test said\"},{\"id\":\"2\",\"name\":\"Test 2\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://github.com/acme/web/actions/runs/1/job/556\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Test 2 said\"},{\"id\":\"3\",\"name\":\"Build\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_abc\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Build said\"},{\"id\":\"4\",\"name\":\"Build arm\",\"status\":\"completed\",\"conclusion\":\"cancelled\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_abc\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Build arm said\"},{\"id\":\"5\",\"name\":\"Release\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_def\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Release said\"},{\"id\":\"6\",\"name\":\"vercel\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://ci.example.test/6\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"vercel said\"},{\"id\":\"7\",\"name\":\"No address\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":null,\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"No address said\"},{\"id\":\"8\",\"name\":\"Lint\",\"status\":\"completed\",\"conclusion\":\"success\",\"detailsUrl\":\"https://github.com/acme/web/runs/557\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Lint said\"}],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/changes?expectedVersion=3&limit=500",
+     "reply": {
+      "status": 200,
+      "body": "{\"version\":3,\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"comparisonBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/reviewers?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/labels?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "POST",
+     "url": "https://git.cafe/api/repos/acme/web/actions/runs/actwfrun_abc/rerun",
+     "reply": {
+      "status": 401,
+      "body": "{\"title\":\"No\"}"
+     }
+    },
+    {
+     "method": "POST",
+     "url": "https://git.cafe/api/repos/acme/web/actions/runs/actwfrun_def/rerun",
+     "reply": {
+      "status": 401,
+      "body": "{\"title\":\"No\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "too many reruns",
+   "method": "rerunChecks",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "rerunChecks",
+     "detail": "No"
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-a\",\"handle\":\"author-one\",\"displayName\":\"Author\",\"avatarUrl\":\"/avatars/a.png\"},\"createdAt\":\"2026-01-04T00:00:00.000Z\",\"updatedAt\":\"2026-01-14T00:00:00.000Z\",\"version\":3,\"description\":\"What it does.\",\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/status",
+     "reply": {
+      "status": 200,
+      "body": "{\"merge\":{\"conflicts\":\"none\",\"fastForward\":true,\"strategies\":[\"merge\"],\"permitted\":true,\"reasons\":[],\"blockers\":[]},\"checks\":{\"pending\":0,\"failing\":1,\"total\":1}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/commits/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/checks?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[{\"id\":\"1\",\"name\":\"Test\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://github.com/acme/web/runs/555\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Test said\"},{\"id\":\"2\",\"name\":\"Test 2\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://github.com/acme/web/actions/runs/1/job/556\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Test 2 said\"},{\"id\":\"3\",\"name\":\"Build\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_abc\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Build said\"},{\"id\":\"4\",\"name\":\"Build arm\",\"status\":\"completed\",\"conclusion\":\"cancelled\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_abc\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Build arm said\"},{\"id\":\"5\",\"name\":\"Release\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://git.cafe/acme/web/actions/runs/actwfrun_def\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Release said\"},{\"id\":\"6\",\"name\":\"vercel\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":\"https://ci.example.test/6\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"vercel said\"},{\"id\":\"7\",\"name\":\"No address\",\"status\":\"completed\",\"conclusion\":\"failure\",\"detailsUrl\":null,\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"No address said\"},{\"id\":\"8\",\"name\":\"Lint\",\"status\":\"completed\",\"conclusion\":\"success\",\"detailsUrl\":\"https://github.com/acme/web/runs/557\",\"provider\":\"github\",\"githubApp\":\"actions\",\"summary\":\"Lint said\"}],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/changes?expectedVersion=3&limit=500",
+     "reply": {
+      "status": 200,
+      "body": "{\"version\":3,\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"comparisonBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/reviewers?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/labels?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "POST",
+     "url": "https://git.cafe/api/repos/acme/web/actions/runs/actwfrun_abc/rerun",
+     "reply": {
+      "status": 429,
+      "body": "{\"title\":\"No\"}"
+     }
+    },
+    {
+     "method": "POST",
+     "url": "https://git.cafe/api/repos/acme/web/actions/runs/actwfrun_def/rerun",
+     "reply": {
+      "status": 429,
+      "body": "{\"title\":\"No\"}"
+     }
+    }
+   ]
+  }
+ ]
+}
