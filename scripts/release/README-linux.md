@@ -11,11 +11,10 @@ It runs with glibc 2.34 or newer (Ubuntu 22.04, Debian 12, Fedora 35, RHEL 9, an
   T3 Code is not changed.
 - **As a service (systemd):** move this folder to `~/.local/share/talia-app`, then run
   `~/.local/share/talia-app/talia service install`.
-- **Update:** talia does not update itself and has no button for it. Unpack the newer download with
-  `tar -xzf talia-linux-@ARCH@.tar.gz`, stop talia, put the new folder in this one's place, start it
-  (as a service: `talia service restart`). A newer version keeps a copy of the database before it
-  changes it; an older talia may not open the changed one. Your agents update as before, or under
-  Settings → Providers.
+- **Update:** `./talia update` fetches the newest release, checks it, installs it below
+  `~/.local/share` (it needs `python3`) and says how to start it; the service it restarts, after a
+  question. A newer version keeps a copy of the database before it changes it; an older talia may
+  not open the changed one. Your agents update as before, or under Settings → Providers.
 - **Remove:** `./talia service uninstall` if you installed the service, then delete this folder and
   `~/.talia` (the worktrees that talia made are in it).
 
