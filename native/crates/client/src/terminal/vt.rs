@@ -467,8 +467,9 @@ impl Vt {
                 while line < bottom && self.goes_on(line) {
                     line += 1;
                 }
+                // Blank rows below the cursor, which a shorter screen no longer has.
                 if line >= bottom {
-                    return None;
+                    return Some(Point::new(bottom, Column(usize::from(self.size.cols) - 1)));
                 }
                 line += 1;
             }
@@ -1048,5 +1049,12 @@ mod tests {
         let all = vt.selected();
         vt.resize(Size::new(9, 4));
         assert_eq!(vt.selected(), all);
+        // All of it reaches the blank rows below the cursor, which a shorter screen drops.
+        vt.resize(Size::new(40, 30));
+        vt.select_all();
+        vt.resize(Size::new(50, 6));
+        let kept = vt.selected().unwrap_or_default();
+        assert!(kept.starts_with("one two"), "{kept:?}");
+        assert!(kept.contains("six seven"), "{kept:?}");
     }
 }
