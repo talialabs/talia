@@ -21,6 +21,9 @@ pub(crate) enum FolderEvent {
     },
     /// The folder itself is gone, and nothing more will come.
     Gone,
+    /// Events were lost, so anything may have changed: the folder may be gone,
+    /// or be another of the same name than the one watched.
+    Changed,
 }
 
 type Listener = (u64, mpsc::UnboundedSender<FolderEvent>);
@@ -66,13 +69,9 @@ impl Shared {
         }
     }
 
-    /// Events were lost, so anything may have changed.
     fn lost(&self) {
         for (_, listener) in self.lock().folders.values().flatten() {
-            let _ = listener.send(FolderEvent::File {
-                name: "HEAD".to_owned(),
-                removed: false,
-            });
+            let _ = listener.send(FolderEvent::Changed);
         }
     }
 }
@@ -132,11 +131,13 @@ impl Inner {
         (id, known.len() == 1)
     }
 
-    /// Whether that was the last listener of the folder.
+    /// Whether nobody listens to the folder any more.
     fn leave(&self, folder: &Path, id: u64) -> bool {
         let mut listeners = self.shared.lock();
         let Some(known) = listeners.folders.get_mut(folder) else {
-            return false;
+            // Taken out when the folder went away, which the system, still
+            // watching one that was renamed, has yet to hear.
+            return true;
         };
         known.retain(|(listener, _)| *listener != id);
         let last = known.is_empty();
@@ -151,14 +152,29 @@ impl Folders {
     /// Watches the files directly in `folder`. Once this returns no change is
     /// missed.
     pub fn watch(&self, folder: &Path) -> notify::Result<FolderWatch> {
+        self.add(folder, false)
+    }
+
+    /// The same after `Gone` or `Changed`: what has the name now is watched,
+    /// also while others still listen.
+    pub fn watch_anew(&self, folder: &Path) -> notify::Result<FolderWatch> {
+        self.add(folder, true)
+    }
+
+    fn add(&self, folder: &Path, anew: bool) -> notify::Result<FolderWatch> {
         let (sender, events) = mpsc::unbounded_channel();
         // Held throughout, so that a folder somebody leaves meanwhile is not
         // forgotten after it was added here.
         let mut watcher = self.0.watcher();
         let (id, first) = self.0.listen(folder, sender);
-        if first {
+        if first || anew {
             let added = match watcher.as_mut() {
-                Some(watcher) => watcher.watch(folder, RecursiveMode::NonRecursive),
+                Some(watcher) => {
+                    // It may still hold the name for a folder that was renamed
+                    // away or deleted, and would leave it at that.
+                    let _ = watcher.unwatch(folder);
+                    watcher.watch(folder, RecursiveMode::NonRecursive)
+                }
                 None => self.0.start().and_then(|mut started| {
                     started.watch(folder, RecursiveMode::NonRecursive)?;
                     *watcher = Some(started);
@@ -194,6 +210,23 @@ impl Drop for FolderWatch {
     }
 }
 
+#[cfg(test)]
+impl Folders {
+    /// Ends the system's watch without telling anybody, as when the events
+    /// that told of its end were lost.
+    pub(crate) fn deafen(&self, folder: &Path) -> bool {
+        let mut watcher = self.0.watcher();
+        watcher
+            .as_mut()
+            .is_some_and(|watcher| watcher.unwatch(folder).is_ok())
+    }
+
+    /// As when the system's queue of events overflows.
+    pub(crate) fn lose(&self) {
+        self.0.shared.lost();
+    }
+}
+
 /// Whether a folder could not be watched because it is not there.
 pub(crate) fn is_missing(error: &notify::Error) -> bool {
     match &error.kind {
@@ -208,7 +241,40 @@ mod tests {
     use super::*;
 
     async fn next(watch: &mut FolderWatch) -> FolderEvent {
-        watch.events.recv().await.expect("the watch goes on")
+        let heard = tokio::time::timeout(LIMIT, watch.events.recv()).await;
+        heard.expect("an event").expect("the watch goes on")
+    }
+
+    /// Far beyond what an event takes.
+    const LIMIT: std::time::Duration = std::time::Duration::from_secs(20);
+
+    /// A folder that was renamed away is let go of, and what has its name
+    /// next is heard.
+    #[tokio::test]
+    async fn a_folder_renamed_away_leaves_no_watch() {
+        let top = tempfile::tempdir().unwrap();
+        let top = top.path().canonicalize().unwrap();
+        let folder = top.join("watched");
+        std::fs::create_dir(&folder).unwrap();
+        let folders = Folders::default();
+        let mut one = folders.watch(&folder).unwrap();
+        std::fs::rename(&folder, top.join("away")).unwrap();
+        while next(&mut one).await != FolderEvent::Gone {}
+
+        // While the old watch is still held, as by a task that has not yet
+        // heard.
+        std::fs::create_dir(&folder).unwrap();
+        let mut two = folders.watch(&folder).unwrap();
+        std::fs::write(folder.join("index"), "x").unwrap();
+        assert!(matches!(next(&mut two).await, FolderEvent::File { .. }));
+        drop(two);
+        drop(one);
+
+        let mut three = folders.watch(&folder).unwrap();
+        std::fs::rename(&folder, top.join("away again")).unwrap();
+        while next(&mut three).await != FolderEvent::Gone {}
+        drop(three);
+        assert!(!folders.deafen(&folder), "the system still watched it");
     }
 
     #[tokio::test]
