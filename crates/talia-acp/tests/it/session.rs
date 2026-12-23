@@ -281,6 +281,44 @@ async fn only_the_first_prompt_after_a_resume_cancels() {
     assert_eq!(agent.count("session/cancel"), 0);
 }
 
+/// A Stop and a message that takes the turn's place wait for no steer, also
+/// where the message is a prompt of its own that the agent never answers.
+#[tokio::test]
+async fn a_stop_does_not_wait_for_a_steer_prompt_the_agent_never_answers() {
+    for restart in [true, false] {
+        let agent = Agent::new(|method, _| match method {
+            "session/prompt" => Reply::Later,
+            _ => usual()(method, &Value::Null),
+        });
+        let flavor = Plain {
+            steers_with_prompt: true,
+            ..Plain::default()
+        };
+        let (mut session, _prompt) = running(&agent, flavor, "full-access").await;
+        let like = session.next_turn("one more thing");
+        let steer = SteerTurn {
+            thread_id: like.thread_id,
+            run_id: like.run_id,
+            provider_thread: session.thread.clone(),
+            provider_turn_id: session.turn.clone().unwrap(),
+            message: session.message("one more thing", "steer-1"),
+            model_selection: None,
+            app_context: Vec::new(),
+            requeued_if_unread: false,
+        };
+        soon("the steer", session.runtime.steer_turn(steer))
+            .await
+            .expect("the message is sent");
+        let _unanswered = agent.heard("session/prompt").await;
+        let stop = match restart {
+            true => session.stop(),
+            false => session.replace(),
+        };
+        agent.heard("session/cancel").await;
+        stop.abort();
+    }
+}
+
 /// The turn ends while a message sent into it is on its way. It must not be
 /// taken as sent and lost.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

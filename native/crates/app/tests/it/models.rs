@@ -385,3 +385,42 @@ fn a_real_server_keeps_a_favourite_over_a_new_start_of_the_app() {
     drop(runtime);
     tokio.block_on(server.kill());
 }
+
+/// Every element of the line with this key, its words among them.
+fn parts(runtime: &Runtime<App>, key: &str) -> Vec<[f32; 4]> {
+    let elements = runtime.elements();
+    let found = elements
+        .iter()
+        .filter(|one| one.path.split('/').any(|step| step == key));
+    found.map(|one| one.rect).collect()
+}
+
+/// Why a provider cannot be used is read to its end, however long, in a narrow window too.
+#[test]
+fn the_reason_a_provider_cannot_be_used_is_shown_whole() {
+    let lines = [
+        ("cursor", "no-models"),
+        ("opencode", "backend:opencode:Zen"),
+    ];
+    for (tab, line) in lines {
+        let size = (760.0, 700.0);
+        let mut runtime = crate::scene_in("model-long-reason", size, || talia_native::scenes::NOW);
+        press(&mut runtime, &format!("models-tab:{tab}"));
+        let parts = parts(&runtime, line);
+        let list = runtime.elements().into_iter();
+        let [left, _, width, _] = list
+            .filter(|one| one.key.as_deref() == Some("model-lines"))
+            .map(|one| one.rect)
+            .next()
+            .expect("the list");
+        assert!(left + width <= 760.0, "{tab}: the list leaves the window");
+        for [x, _, w, _] in &parts {
+            assert!(
+                x + w <= left + width + 0.5,
+                "{tab}: cut off at the right: {parts:?}"
+            );
+        }
+        // Far too long for one line.
+        assert!(parts.iter().any(|one| one[3] > 40.0), "{tab}: {parts:?}");
+    }
+}

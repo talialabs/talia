@@ -1,0 +1,66 @@
+[
+ {
+  "name": "one the index has too",
+  "payload": {
+   "cwd": "<root>/find",
+   "query": "apps/web/src/index.ts",
+   "limit": 12
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [
+     {
+      "path": "apps/web/src/index.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/lib/index.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/routes/index.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/git/index.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/auth/index.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/project/index.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/provider/index.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/workspace/index.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/workspace/WorkspaceSearchIndex.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/main.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/workspace/WorkspaceSearchIndex.test.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/Sidebar.tsx",
+      "kind": "file"
+     }
+    ],
+    "truncated": true
+   }
+  }
+ }
+]
