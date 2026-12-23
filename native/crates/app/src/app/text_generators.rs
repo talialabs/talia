@@ -9,12 +9,14 @@ use rune::TextEdit;
 use serde_json::Value;
 use talia_native_client::commits::refusal_words;
 use talia_native_client::provider_models::rows;
+use talia_native_client::providers::{self, Reference};
 use talia_native_client::settings::{self, UPDATE};
 use talia_native_client::text_generators::{self as rules, Generator, Model, Preset};
 use talia_native_client::{Call, Refusal};
 
 use super::Main;
 use super::notices::Notice;
+use super::providers::{SourceAt, SourceDraft};
 
 /// How long a model may take to answer the test, a little over what the server gives it.
 const TRYING: Duration = Duration::from_secs(150);
@@ -64,6 +66,9 @@ pub struct Wizard {
     pub base_url: TextEdit,
     /// Emptied when it is sent.
     pub key: TextEdit,
+    /// Where the key is read from instead, and what stands beside the field for it.
+    pub source: SourceDraft,
+    pub from: Option<Reference>,
     pub label: TextEdit,
     pub checking: bool,
     pub error: Option<String>,
@@ -154,6 +159,7 @@ impl Main {
 
     /// Lets go of what is open when the providers page is left.
     pub(super) fn leave_generators(&mut self) {
+        self.close_generator_source();
         let state = &mut self.generators;
         state.menu = None;
         state.removing = None;
@@ -266,6 +272,7 @@ impl Main {
         let preset = &rules::PRESETS[0];
         let held = |words: &str| TextEdit::new(words);
         self.generators.open_select = None;
+        let from = opened.as_ref().and_then(Generator::key_reference);
         self.generators.wizard = Some(Wizard {
             number: self.generators.wizards,
             step: 0,
@@ -273,6 +280,8 @@ impl Main {
             saved: opened.as_ref().map(|one| one.id.clone()),
             base_url: held(opened.as_ref().map_or(preset.base_url, Generator::base_url)),
             key: TextEdit::new("").secure(),
+            source: SourceDraft::new(from.as_ref()),
+            from,
             label: held(opened.as_ref().map_or("", Generator::label)),
             opened,
             checking: false,
@@ -282,6 +291,7 @@ impl Main {
     }
 
     pub fn close_generator_form(&mut self) {
+        self.close_generator_source();
         self.generators.wizard = None;
         self.generators.open_select = None;
         self.generators.tests.clear();
@@ -304,8 +314,32 @@ impl Main {
         }
     }
 
-    /// The saved key the form stands on while nothing is typed: the server's marker for it, or
-    /// where it is read from.
+    pub(super) fn generator_source(&mut self) -> Option<(&mut SourceDraft, Option<Reference>)> {
+        let wizard = self.generators.wizard.as_mut()?;
+        Some((&mut wizard.source, wizard.from.clone()))
+    }
+
+    pub(super) fn set_generator_source(&mut self, from: Option<Reference>) {
+        if let Some(wizard) = &mut self.generators.wizard {
+            wizard.from = from;
+            wizard.error = None;
+        }
+    }
+
+    pub(super) fn clear_generator_key(&mut self) {
+        if let Some(wizard) = &mut self.generators.wizard {
+            wizard.key = TextEdit::new("").secure();
+            wizard.error = None;
+        }
+    }
+
+    fn close_generator_source(&mut self) {
+        if self.open_source() == Some(SourceAt::Generator) {
+            self.toggle_source(SourceAt::Generator);
+        }
+    }
+
+    /// The saved key the form stands on while nothing is typed: the server's marker for it.
     fn kept_key(&self, wizard: &Wizard) -> Value {
         let Some(saved) = wizard.saved.as_deref().and_then(|id| self.generator(id)) else {
             return "".into();
@@ -314,7 +348,27 @@ impl Main {
         if wizard.opened.is_none() && saved.base_url() != wizard.base_url.text.trim() {
             return "".into();
         }
-        saved.key()
+        match saved.key_reference() {
+            Some(_) => "".into(),
+            None => saved.key(),
+        }
+    }
+
+    /// The key the form would save; `None` while a provider is picked and no path reads.
+    fn generator_key(&self, wizard: &Wizard) -> Option<Value> {
+        if let Some(provider) = wizard.source.provider(wizard.from.as_ref()) {
+            let sources = providers::sources(self.server_config().value());
+            let known = sources.iter().any(|one| one.id == provider);
+            let path = &wizard.source.reference.text;
+            let read = providers::parse(known, provider, path)?;
+            return Some(read.value());
+        }
+        let typed = wizard.key.text.trim();
+        Some(if typed.is_empty() {
+            self.kept_key(wizard)
+        } else {
+            typed.into()
+        })
     }
 
     /// Whether a key is saved that the form keeps when nothing is typed.
@@ -342,12 +396,7 @@ impl Main {
     /// What the form would save, or `None` while it cannot.
     fn generator_entry(&self) -> Option<Value> {
         let wizard = self.generators.wizard.as_ref()?;
-        let typed = wizard.key.text.trim();
-        let key = if typed.is_empty() {
-            self.kept_key(wizard)
-        } else {
-            typed.into()
-        };
+        let key = self.generator_key(wizard)?;
         if self.generator_needs_key() && key == "" {
             return None;
         }
@@ -387,6 +436,8 @@ impl Main {
 
     /// Checks the form by listing the service's models, and saves the generator when it answers.
     pub fn connect_generator(&mut self) {
+        // A path that is still being typed is taken as it stands.
+        self.commit_reference(SourceAt::Generator);
         if !self.can_connect_generator() {
             return;
         }

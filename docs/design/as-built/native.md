@@ -1092,8 +1092,7 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   second step opens only once the server has saved the generator, a form that is
   cancelled during the check saves nothing, and a sent key leaves its field.
   The model pickers there are plain lists by provider, without the model
-  picker's favourites and search. A key read from a secret provider is kept but
-  cannot be chosen.
+  picker's favourites and search. The key can be read from a secret provider.
 - "Or choose from ACP Registry" in "Add provider": search, have the server
   prepare the picked agent, add it under its name and open its sign-in on its
   card (`client/src/acp_registry.rs`, compared with the web app's code;
@@ -1911,9 +1910,11 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
 - Managed policy on Tools: a locked server, adding one, and the agents' servers that are off are
   inert with "Managed by <organization>.". talia's server sends no `managedPolicy`, so this shows
   only against upstream's.
-- Not built: the select on text generators' API key. The native app has no dialog for a
-  usage-limit source and no editor for an Expo or Simlock device host, so there is nothing to add
-  it to. Voice keys are not here (the web app has no source select on them).
+- The form of a text generator has it on its API key: the path is checked and saved by
+  "Connect", and a key that is read from a provider shows its provider and path when edited.
+- Not built: the native app has no dialog for a usage-limit source and no editor for an Expo or
+  Simlock device host, so there is nothing to add it to. Voice keys are not here (the web app has
+  no source select on them).
 
 ## Looking closely at pictures
 

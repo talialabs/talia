@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native_client::Action;
 
-use crate::providers::{WHOLE, answer, as_it_is, close_message, press, sized, type_in};
+use crate::providers::{WHOLE, answer, as_it_is, close_message, press, return_key, sized, type_in};
 use crate::settle;
 use crate::window::{actions, toast, toasted};
 
@@ -149,6 +149,31 @@ fn a_new_generator_is_checked_saved_and_put_to_use() {
 
     press(&mut runtime, "generator-done");
     assert!(runtime.find("generator-dialog").is_none());
+}
+
+#[test]
+fn a_key_is_read_from_a_secret_provider() {
+    let mut runtime = sized("generators-key-source", WHOLE);
+    let before = actions(&runtime).len();
+    type_in(&mut runtime, "generator-key-reference", "op://Lighthouse");
+    return_key(&mut runtime);
+    assert!(said(
+        &runtime,
+        "Use a 1Password reference like op://vault/item/field."
+    ));
+    press(&mut runtime, "generator-connect");
+    assert_eq!(actions(&runtime).len(), before, "the path does not read");
+
+    let path = "op://Lighthouse/OpenAI/key";
+    type_in(&mut runtime, "generator-key-reference", path);
+    press(&mut runtime, "generator-connect");
+    let (number, payload) = called(&runtime, MODELS);
+    let from = json!({"provider": "team", "reference": path});
+    assert_eq!(payload["config"]["apiKey"], from);
+    answer(&mut runtime, number, Ok(models_answer()));
+    let (_, payload) = called(&runtime, UPDATE);
+    let saved = &payload["patch"]["textGenerators"]["openai-2"];
+    assert_eq!(saved["apiKey"], from);
 }
 
 #[test]
