@@ -240,6 +240,12 @@ fn a_merge_beside_the_list_is_of_the_chosen_one_and_its_question_ends_with_it() 
     heard(&mut runtime, "pullRequests.runAction", Value::Null);
     assert!(asked(&runtime, "pullRequests.invalidate").contains(&json!({})));
 
+    // The one opened beside it has a tab of its own, and stands there next.
+    press(&mut runtime, "pulls-close");
+    assert_eq!(
+        main_of(&runtime).pulls.chosen().map(|one| one.number),
+        Some(42)
+    );
     press(&mut runtime, "pulls-close");
     assert!(runtime.find("pull-page").is_none());
 }

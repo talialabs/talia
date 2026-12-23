@@ -99,6 +99,7 @@ mod one_list;
 mod opened_fields;
 mod outside;
 mod page_files;
+mod page_panel;
 mod pages;
 mod palette;
 mod palette_rest;
