@@ -1296,10 +1296,13 @@ fn register_methods(app: &mut Registry, services: &Shared) {
 
 /// `sourceControl.*` but for finding and cloning, which the projects share.
 fn register_source_control(app: &mut Registry, services: &Shared) {
-    // GitHub's host is always github.com, so no checkout is asked for one.
-    app.unary("sourceControl.publishHost", |request: RpcRequest| async {
-        read_as::<SourceControlPublishHostInput>(request.payload)?;
-        Ok(json!({ "host": null }))
+    let shared = services.clone();
+    app.unary("sourceControl.publishHost", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let input = read_as::<SourceControlPublishHostInput>(request.payload)?;
+            Ok(shared.0.repositories.publish_host(&input).await)
+        }
     });
     let shared = services.clone();
     let shells = app.wants::<dyn ProjectShells>();

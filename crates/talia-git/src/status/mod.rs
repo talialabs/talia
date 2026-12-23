@@ -5,6 +5,7 @@ mod branch;
 mod fetch;
 mod files;
 mod index;
+mod objects;
 pub(crate) mod parse;
 mod poll;
 pub mod refresh;
