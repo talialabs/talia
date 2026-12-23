@@ -1358,6 +1358,20 @@ is `app/src/links_view.rs`, its state and requests `app/src/app/links.rs`.
   A pull request or an issue is read when its card opens, once, and kept.
 - As in the web app a pull request or issue link carries no state of its own:
   the state is in the card.
+- `<details>` in an answer is a part that opens and closes, written open or not.
+  The renderer drops HTML, so `client/src/details.rs` cuts the answer around it
+  (held against the web app's reading, `details.mjs`); `app/src/answer.rs` draws
+  it. A text keeps its number whether it is shown or not, and quotes count by it.
+  A part is open while the find bar stands on its answer.
+- A right press on a web link or a file link has the web app's entries in its
+  order (`app/src/app/link_menu.rs`). "Open diff" takes the newest turn that
+  changed the file (held against `findLatestTurnChangingFile`).
+
+Differences from the web app in these two:
+
+- Link reference definitions outside a `<details>` are not seen inside it.
+- "Preview media" is offered for pictures only and opens the file panel.
+- "Open diff" does not look at other repositories under the thread's folder.
 
 Missing:
 

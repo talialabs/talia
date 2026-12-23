@@ -25,7 +25,7 @@ use crate::app::{App, Aside, Main};
 use crate::look::{BODY, Look, PARAGRAPH, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::media;
 use crate::{
-    approval, ask, code_blocks_view, compaction, diff_stat, events_view, forks_view, icons,
+    answer, approval, ask, code_blocks_view, compaction, diff_stat, events_view, forks_view, icons,
     links_view, plan, printed, subagent, tables, warnings_view,
 };
 
@@ -381,9 +381,8 @@ pub fn action_button(
 pub fn said(look: &Look, id: &str, words: &str, streaming: bool, main: &Main) -> El {
     let words = &*main.relabelled(words);
     let code = &main.code_blocks;
-    let parts = tables::parts(words);
-    let count = parts.len();
-    let parts = parts.into_iter().enumerate().map(|(index, part)| {
+    let count = answer::texts(words).len();
+    let text = |index: usize, part: &tables::Part| {
         let key = if index == 0 {
             format!("text:{id}")
         } else {
@@ -424,12 +423,19 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, main: &Main) ->
             .pt(if index > 0 { PARAGRAPH } else { 0.0 })
             .child(text)
             .children(copy)
-    });
+    };
+    let folds = answer::Folds {
+        look,
+        id,
+        toggled: main.details.get(id).copied().unwrap_or_default(),
+        // What was found may be in a part that is closed.
+        all: main.found_row() == Some(id),
+    };
     let answer = col()
         .py(2.0)
         .role("article")
         .label("Answer")
-        .children(parts);
+        .children(answer::parts(words, &folds, &text));
     // What it names is got when it is on screen, as a page's pictures are.
     if streaming || !words.contains("![") {
         return answer;

@@ -22,6 +22,7 @@ pub mod actions_scenes;
 pub mod add_project;
 mod alerts_scenes;
 mod alerts_view;
+mod answer;
 pub mod app;
 mod appearance_scenes;
 mod appearance_view;
@@ -98,6 +99,7 @@ pub mod keyboard_view;
 pub mod keys;
 pub mod kit;
 pub mod limits;
+mod link_menu_view;
 mod linking_view;
 mod links_scenes;
 mod links_view;
@@ -498,6 +500,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     thread_pulls_view::menus(app, main, dark, &mut menus);
     code_blocks_view::layers(app, main, dark, cx.window_size(), &mut menus);
     links_view::card(app, main, dark, &mut menus);
+    link_menu_view::view(app, main, dark, &mut menus);
     browse_view::menu(app, main, dark, &mut menus);
     if details {
         issue_links_view::hover_card(app, main, dark, &mut menus);

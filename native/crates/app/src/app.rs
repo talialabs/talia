@@ -41,6 +41,7 @@ pub mod issue_links;
 pub mod issues;
 mod keeping;
 pub mod keyboard;
+pub mod link_menu;
 pub mod linking;
 pub mod links;
 pub mod machines;
@@ -1155,6 +1156,7 @@ impl Main {
         if let Some(row) = self.take_found() {
             tx.scroll_center(row);
         }
+        self.take_diff_jump(tx);
         self.each_pane(|main| crate::navigate_view::show(main, tx));
         changed || back
     }
