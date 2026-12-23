@@ -126,6 +126,10 @@ pub struct VoiceDevice {
     /// The word said to mark a correction (`speechCorrectionWord`).
     #[serde(default)]
     pub cue: String,
+    /// "Raw audio": a recording is attached instead of written down, where the model hears it.
+    /// None until the person was told of it or chose (`voice-raw-audio`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub raw_audio: Option<bool>,
 }
 
 fn on() -> bool {
@@ -188,6 +192,7 @@ impl Default for VoiceDevice {
             own_instructions: false,
             instructions: String::new(),
             cue: String::new(),
+            raw_audio: None,
         }
     }
 }
@@ -242,6 +247,7 @@ mod tests {
             own_instructions,
             instructions,
             cue,
+            raw_audio,
         } = serde_json::from_str(first).expect("the first form");
         assert_eq!(language, "de");
         assert_eq!(microphone.map(|one| one.name).as_deref(), Some("Desk"));
@@ -249,7 +255,7 @@ mod tests {
         assert!(!translate && silence_filtering && remove_fillers && streaming);
         assert_eq!(shortcut, Shortcut::Auto);
         assert!(!cleanup && !own_instructions && cleanup_grant == 0);
-        assert!(instructions.is_empty() && cue.is_empty());
+        assert!(instructions.is_empty() && cue.is_empty() && raw_audio.is_none());
 
         let before = r#"{"language":"fr",
             "microphones":[{"kind":"device","deviceId":"b","label":"Lamp"},{"kind":"default"}],

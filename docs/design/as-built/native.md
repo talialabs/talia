@@ -1655,6 +1655,23 @@ from a server without the setting, or with an entry of an unknown shape, nothing
 it would replace everybody's words. Missing: the web app's other locks on this page (managed policy,
 a connection without the right to change settings, device switches under a project). The server
 refuses such a change and the refusal is shown.
+- "Raw audio" (Settings → Voice, off until the person turns it on, this
+  device's): where the next message's model takes audio, the button records
+  "recording-<ms>.wav" (`client/src/raw_audio.rs`, the web's bytes) and attaches
+  it; no transcription service gets it. The first dictation to such a model says
+  so once. The file is a draft's file: on disk here until sent or thrown away,
+  and uploaded to the thread's server like any other. Thrown away (its chip, a
+  stashed or discarded draft once it cannot come back, a deleted thread, a move
+  to another machine), `attachments.delete` takes the server's unclaimed copy;
+  a delete the server does not confirm is said (`app/dictation/raw_audio.rs`).
+  A stashed file taken up again is sent anew only if the server no longer has
+  it (`assets.createUrl`). While a queued message is edited the microphone
+  writes words; a recording under way ends first. It also ends into its draft
+  when a link replaces the draft (and goes with it) or the app quits (closing
+  the last window quits: read in Rune, not tried on a Mac), and it keeps the
+  automatic choice of a machine where it is. Other than the web: a thread left
+  while recording keeps the recording, and it stops at the 50 MB a file may
+  have. No real microphone was used.
 
 ## Reading aloud
 
