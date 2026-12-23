@@ -550,15 +550,13 @@ fn unchanged_lines_around_an_excerpt_are_read_and_shown() {
 fn the_header_menu_offers_a_guide_and_waits_for_the_first_on_its_tab() {
     let mut runtime = timed("pull-guide-none");
     reach(&mut runtime, "pull-tab-summary");
-    let main = runtime.state.main_mut().expect("main");
-    assert_eq!(main.pull_guide_menu(), Some(("Write guide", false)));
-    let page = main.pull_key().expect("a page");
-    main.choose_pull_guide_menu(&page);
-    settle(&mut runtime);
+    press(&mut runtime, "pull-more-actions");
+    assert!(says(&runtime, "Write guide"));
+    press(&mut runtime, "pull-write-guide");
     assert_eq!(asked(&runtime, WRITE).len(), 1);
-    let main = main_of(&runtime);
-    assert_eq!(main.pull_tab(), Tab::Guide);
-    assert_eq!(main.pull_guide_menu(), Some(("Writing guide...", true)));
+    assert_eq!(main_of(&runtime).pull_tab(), Tab::Guide);
+    press(&mut runtime, "pull-more-actions");
+    assert!(says(&runtime, "Writing guide..."));
 }
 
 #[test]
