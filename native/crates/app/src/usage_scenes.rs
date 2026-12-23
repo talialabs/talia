@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 use talia_native_client::attached::{File, Source};
-use talia_native_client::usage::{Provider, SUMMARY, iso};
+use talia_native_client::usage::{Provider, SESSION, SUMMARY, iso};
 use talia_native_client::{Action, Event};
 
 use crate::app::usage::{Breakdown, Metric};
