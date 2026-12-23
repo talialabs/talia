@@ -17,7 +17,6 @@ use talia_native_client::settings::{self, UPDATE};
 use talia_native_client::{Call, NOT_REACHED, Refusal};
 
 use super::Main;
-use super::Server;
 use super::acp_registry::Registry;
 use super::model_editor;
 use super::notices::Notice;
