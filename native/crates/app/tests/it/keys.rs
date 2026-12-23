@@ -238,7 +238,7 @@ fn every_entry_of_the_menu_bar_does_something() {
 
 /// The keys an entry of the menu bar shows under these rules.
 fn shown(rules: &[Rule], title: &str) -> Option<String> {
-    let items = menu::items(true, rules);
+    let items = menu::items(true, false, rules);
     let item = items.iter().find(|item| item.title() == title);
     let keys = item.expect("an entry").key_equivalent_shortcut();
     keys.map(|keys| keys.to_string())
