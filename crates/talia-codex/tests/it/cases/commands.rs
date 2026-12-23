@@ -127,12 +127,15 @@ async fn a_command_can_be_stopped_after_its_turn() {
             assert!(play.runtime.has_background_work(None).await);
         }
         let stop = play.stops(&turn);
-        if how == "unloaded" {
-            let error = "thread not found: native";
-            soon(play.codex.refuses_with(TERMINATE, -32600, error)).await;
-        } else {
-            soon(play.codex.takes(TERMINATE, json!({ "terminated": true }))).await;
-        }
+        let served = play.codex.serves(|method, _| match (method, how) {
+            (LIST, _) => Ok(listed(&["4242"])),
+            (TERMINATE, "unloaded") => {
+                Err(json!({ "code": -32600, "message": "thread not found: native" }))
+            }
+            (TERMINATE, _) => Ok(json!({ "terminated": true })),
+            (other, _) => panic!("{other}"),
+        });
+        served.await;
         soon(stop).await.unwrap().unwrap();
         let rows = play.latest("command_execution").await;
         assert_eq!(rows[0]["status"], "interrupted", "{how}");

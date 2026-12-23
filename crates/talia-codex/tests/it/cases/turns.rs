@@ -92,6 +92,8 @@ async fn a_restart_sends_its_prompt_when_no_goal_is_active() {
     let mut turn = play.input("Continue");
     turn.restart_continuation_of = Some(from(json!("run before")));
     let started = starts(&play, turn);
+    let no_goal = json!({ "goal": null });
+    soon(play.codex.takes("thread/goal/get", no_goal)).await;
     let asked = play.begins(ROOT.1).await;
     soon(started).await.unwrap().unwrap();
     assert_eq!(asked["input"][0]["text"], "Continue");

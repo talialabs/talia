@@ -66,7 +66,7 @@ values upstream's own code wrote. A scenario is one of `parity/scenarios/`.
 | 1271 | what full access still asks | same (approvals.rs) |
 | 2142 | a question Codex does not wait for | same (settings.rs) |
 | 2219 | an answer has the id of the question | same (approvals.rs) |
-| 2372 | a yes for the session | same (approvals.rs) |
+| 2372 | a yes for the session | **repaired** (approvals.rs): a yes that came after the mode had changed counted once the mode was back |
 | 7514 | files of an approval, out of order | same (approvals.rs) |
 | 7584 | all files of a change | same (approvals.rs) |
 | 7663 | what an approval grants beside the reason | same (approvals.rs) |
