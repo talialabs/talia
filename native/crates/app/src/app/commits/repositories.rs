@@ -4,11 +4,20 @@
 use std::collections::BTreeSet;
 
 use serde_json::json;
-use talia_native_client::details_card::repositories::{self, Repository, VISIBLE};
+use talia_native_client::details_card::repositories::{
+    self, Folder, Pinned, READ_FOLDERS, Repository, VISIBLE,
+};
 use talia_native_client::{Call, Follow, News};
 
-use super::{Checkout, STATUS, checkout_news};
+use super::{Checkout, STATUS, checkout_news, refusal_words};
 use crate::app::Main;
+
+/// The list of the repositories that can be added to a thread.
+pub(super) struct Picker {
+    thread: String,
+    /// The project's folders, or why there are none; nothing until the server has answered.
+    folders: Option<Result<Vec<Folder>, String>>,
+}
 
 impl Main {
     /// Those of the open thread, none where the card does not have them.
@@ -21,7 +30,103 @@ impl Main {
             return Vec::new();
         }
         let cwd = self.thread_row().map(|row| row.cwd.as_str());
-        repositories::changed(&thread.rewind.scopes, &thread.rewind.marks, cwd)
+        let changed = repositories::changed(&thread.rewind.scopes, &thread.rewind.marks, cwd);
+        let pinned = self.commits.pinned.get(&thread.id);
+        let pinned = pinned.map(Vec::as_slice).unwrap_or_default();
+        repositories::sections(changed, pinned, cwd, self.reaches_tracked())
+    }
+
+    /// The thread changes tracked folders where they are. One in a worktree of its own does not
+    /// reach the project's repositories.
+    #[must_use]
+    pub(crate) fn reaches_tracked(&self) -> bool {
+        let Some(row) = self.thread_row().filter(|row| !row.worktree) else {
+            return false;
+        };
+        let mut projects = self.view.shell.projects.iter();
+        projects.any(|one| one.id == row.project_id && one.tracks_folders)
+    }
+
+    /// The card has "Other repositories..." under its list.
+    #[must_use]
+    pub fn offers_repositories(&self) -> bool {
+        self.card_shows("repositories") && self.reaches_tracked() && self.card_may(READ_FOLDERS)
+    }
+
+    #[must_use]
+    pub fn repository_picker_open(&self) -> bool {
+        self.commits.picker.is_some()
+    }
+
+    /// Opens or closes the list to add from. The folders are asked for each time it opens.
+    pub fn toggle_repository_picker(&mut self) {
+        let open = self.repository_picker_open();
+        self.close_git_menus();
+        if open || !self.offers_repositories() {
+            return;
+        }
+        let Some(row) = self.thread_row() else { return };
+        let (thread, project) = (row.id.clone(), row.project_id.clone());
+        self.close_menu();
+        self.commits.picker = Some(Picker {
+            thread: thread.clone(),
+            folders: None,
+        });
+        let call = Call::read("workspace.listFolders", json!({ "projectId": project }));
+        self.call(call, move |main, answer| {
+            let picker = main.commits.picker.as_mut();
+            if let Some(picker) = picker.filter(|one| one.thread == thread) {
+                picker.folders = Some(match answer {
+                    Ok(answer) => Ok(repositories::folders(&answer)),
+                    Err(refusal) => Err(refusal_words(&refusal)),
+                });
+            }
+        });
+    }
+
+    /// What the open list offers: nothing while the server is asked, and why where it did not
+    /// say.
+    #[must_use]
+    pub fn pinnable_repositories(&self) -> Option<Result<Vec<Pinned>, &str>> {
+        let folders = self.commits.picker.as_ref()?.folders.as_ref()?;
+        let cwd = self.thread_row().map(|row| row.cwd.as_str());
+        Some(match folders {
+            Ok(folders) => Ok(repositories::pinnable(folders, &self.repositories(), cwd)),
+            Err(why) => Err(why),
+        })
+    }
+
+    /// Adds a repository to the thread's list. Nothing is asked of the server: the list is the
+    /// app's own.
+    pub fn pin_repository(&mut self, repository: Pinned) {
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        self.commits.picker = None;
+        let pinned = self.commits.pinned.entry(thread.clone()).or_default();
+        if pinned.iter().any(|one| one.path == repository.path) {
+            return;
+        }
+        // Beyond those shown it would be added out of sight.
+        if pinned.len() >= VISIBLE {
+            self.commits.expanded = Some(thread);
+        }
+        pinned.push(repository);
+        self.follow_repositories();
+    }
+
+    /// "Remove from this thread": takes it out of the app's list of pins
+    /// (`unpinThreadRepository`). No call to the server, and no file is touched. One the thread
+    /// changed stays listed as that.
+    pub fn unpin_repository(&mut self, path: &str) {
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        self.commits.row_menu = None;
+        if let Some(pinned) = self.commits.pinned.get_mut(&thread) {
+            pinned.retain(|one| one.path != path);
+        }
+        self.follow_repositories();
     }
 
     /// All of them are listed, not only the first ones.
@@ -66,11 +171,15 @@ impl Main {
         if self.commits.others_thread != thread {
             self.commits.others_thread = thread;
             self.commits.row_menu = None;
+            self.commits.picker = None;
             // What was asked about another thread's repository is not asked over this one.
             let own = self.status_folder().map(str::to_owned);
             let other = |cwd: &str| own.as_deref() != Some(cwd);
             self.commits.dialog.take_if(|one| other(&one.cwd));
             self.commits.question.take_if(|one| other(&one.cwd));
+        }
+        if self.details_hidden || !self.offers_repositories() {
+            self.commits.picker = None;
         }
         let wanted: BTreeSet<String> = if self.details_hidden {
             BTreeSet::new()
@@ -122,7 +231,8 @@ impl Main {
         self.commits.row_menu.as_deref()
     }
 
-    /// Opens or closes the actions of a listed repository. Opening asks for what the remote has.
+    /// Opens or closes the list of a listed repository. Where it has Git actions, opening asks
+    /// for what the remote has.
     pub fn toggle_repository_menu(&mut self, cwd: &str) {
         let open = self.repository_menu() == Some(cwd);
         self.close_git_menus();
@@ -131,6 +241,10 @@ impl Main {
         }
         self.close_menu();
         self.commits.row_menu = Some(cwd.to_owned());
+        let repository = self.git_of(cwd).is_some_and(|status| status.is_repo);
+        if !repository || !self.card_shows("gitActions") {
+            return;
+        }
         let call = Call::read("vcs.refreshStatus", json!({ "cwd": cwd }));
         // What it finds arrives on the status' stream.
         self.call(call, |_, _| {});

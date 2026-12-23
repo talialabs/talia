@@ -26,6 +26,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("details-load", |app| load(app, false)),
     ("details-load-dark", |app| load(app, true)),
     ("details-repositories", |app| repositories(app, false)),
+    ("details-repositories-add", |app| addable(app, false)),
+    ("details-repositories-add-dark", |app| addable(app, true)),
     ("details-repositories-dark", |app| repositories(app, true)),
     ("details-tasks", |app| tasks(app, false)),
     ("details-tasks-dark", |app| tasks(app, true)),
@@ -176,6 +178,37 @@ pub fn repositories(app: &mut App, dark: bool) {
             let news = News::Values(vec![status]);
             main.heard(Event::Streamed { number, news });
         }
+    }
+}
+
+/// The same thread in a project that tracks folders, with the list of those that can be added
+/// open.
+pub fn addable(app: &mut App, dark: bool) {
+    repositories(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let id = main.thread_row().map(|row| row.project_id.clone());
+    let mut shell = (*main.view.shell).clone();
+    for project in &mut shell.projects {
+        if Some(&project.id) == id.as_ref() {
+            Arc::make_mut(project).tracks_folders = true;
+        }
+    }
+    main.view.shell = Arc::new(shell);
+    main.show_on_card("repositories", true);
+    allow(main, &["filesystem:read"]);
+    main.toggle_repository_picker();
+    let folder = |name: &str, state: &str| {
+        json!({"name": name, "path": format!("/work/{name}"), "state": state})
+    };
+    let folders = json!({"folders": [folder("api", "git"), folder("lantern", "git"),
+        folder("notes", "plain"), folder("quay", "git")]});
+    let asked = last(main, |action| match action {
+        Action::Call { number, call } if call.method == "workspace.listFolders" => Some(*number),
+        _ => None,
+    });
+    if let Some(number) = asked {
+        let answer = Ok(folders);
+        main.heard(Event::Answered { number, answer });
     }
 }
 

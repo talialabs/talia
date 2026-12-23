@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use rune::TextEdit;
 use serde_json::{Value, json};
+use talia_native_client::details_card::repositories::Pinned;
 use talia_native_client::commits::editors::{self, open_payload};
 use talia_native_client::commits::{
     Confirmation, Items, Next, Progress, Run, Stacked, Status, Term, confirmation, failure_words,
@@ -44,6 +45,10 @@ pub struct State {
     row_menu: Option<String>,
     /// The thread whose repositories are all listed.
     expanded: Option<String>,
+    /// The repositories added by hand, by thread. Only for as long as the app runs.
+    pinned: BTreeMap<String, Vec<Pinned>>,
+    /// The list of those that can be added, while it is open.
+    picker: Option<repositories::Picker>,
     pub dialog: Option<Dialog>,
     pub question: Option<Question>,
     pub pulls: pulls::State,
@@ -332,6 +337,7 @@ impl Main {
     pub fn close_git_menus(&mut self) {
         self.commits.menu = false;
         self.commits.row_menu = None;
+        self.commits.picker = None;
     }
 
     /// The status of the folder the dialog commits in, or of the open one without a dialog.
