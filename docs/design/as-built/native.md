@@ -1306,9 +1306,14 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   never counted as zero; while a newly chosen period is read, the old sums stay,
   marked stale. A machine
   is pinned from its row (kept among this computer's preferences as
-  `pinnedEnvironmentIds`; removing the machine drops it). Pinned ones come first
-  once the list is opened again. Missing: the web app's pin shortcut on the
-  highlighted row, and its pins' effect on its other pickers of machines.
+  `pinnedEnvironmentIds`; removing the machine drops it). One pin counts in
+  every list of machines (`app/pins.rs`, `pin_view.rs`): here, "Run on" of a new
+  thread, the list at the foot of the sidebar (under "Pinned" and "Other
+  environments", as the web's Settings lists saved machines) and load balancing.
+  An open list keeps its order until it is opened again. The pin shortcut
+  (`thread.pin`) pins the row that has the keyboard, here and in "Run on".
+  The sidebar's filter by machine lists them first too. The web's settings scope
+  picker has no counterpart here.
 - "Apply to" of the price dialog chooses the machines written to, starting from
   the page's choice. Each is written over its own connection, answers for itself
   and only a failed one is written again ("Retry failed saves"); after a lost
@@ -2622,7 +2627,7 @@ Each is dimmed until the server has said the session may change it (`providers:m
 
 A setting is offered only when what it sets exists here. Missing, with whose row it is:
 
-- General: project order, navigation entries (52). Join requests (T3 Connect).
+- General: navigation entries (52). Join requests (T3 Connect).
   The language (the app is English). Time format, "show usage consumed", confirmations of
   archiving and unpinning: no row, not built.
 - Chat: rich text (51), image resizing, side chats' place (64), opening at your last message,
@@ -2964,7 +2969,7 @@ Absent, each a row of its own (files under `apps/web/src`):
 - New project (`hooks/useNewProject.ts`), new thread on the branch, move to project, turn into
   project, thread groups, auto-settle per thread, pop out (`threadActionMenu.logic.ts`) as palette entries.
 - Share with a guest, use in another app (`components/mcp`), port forward
-  (`CommandPalettePortForwardItems.tsx`), triage, custom frontend, boring sidebar, design system.
+  (`CommandPalettePortForwardItems.tsx`), triage, custom frontend, design system.
 - Change theme, app icon, theme editor (`CommandPaletteThemeItems.tsx`).
 - Fill the window, the sheet of shortcuts, rows of workspaces (`layout/`; the last behind Labs).
 
@@ -3142,6 +3147,37 @@ is not drawn over the blurred rows, and a group keeps its old place until the
 server answers. Against a real server, a test covers a group's icon and one drag to
 pin; no other group command has been tried there.
 
+## The list by project folders
+
+`client/src/folders.rs`, `app/src/app/folders.rs`, `folders_view.rs`,
+`folders_scenes.rs`; tests `tests/it/folders.rs`. What is listed, in which order
+and what a folder says are recorded from the web app's own code
+(`client/tests/upstream/folders.mjs`).
+
+- Settings, Labs: "Boring sidebar (group by project)" and two-line rows, and the
+  palette's "Turn on/off boring sidebar". Kept on the device.
+- Pinned threads stand above the folders, pinned projects first and archived
+  ones last; snoozed and settled stay on their shelves below. There is no
+  Working shelf. A folder shows six and "Show more"; the open thread stays
+  listed in a closed one, and a closed one has a dot for what waits in it.
+- A folder folds by a press, or by Right and Left, and has a menu (New thread,
+  Copy path, Pin, Project settings) and a button for a new thread. A thread let
+  go on another folder is asked to be moved there. In this list nothing else is
+  moved by hand: a row goes to a message field or onto a folder.
+- A folder's row shows what the row layout does not hide; with two lines, the
+  card's other lines stand under the title as one.
+- "Project order" (General): last message, created, or manual. It orders the
+  folders, the palette's and the pickers' projects, and the project filters.
+  With manual, a folder is dragged within the pinned, the other or the archived
+  ones; a save that fails puts it back. As upstream, there is no way to do this
+  by keyboard.
+- Kept in `project-folders.json`: what is folded, and the order made by hand.
+- Checkouts join into one folder by the device's grouping rule
+  (`sidebarProjectGroupingMode` and a checkout's own).
+- A long list: one tree of 1500 threads takes 8 ms in a debug build, and it is
+  made for each picture.
+- Not built: the web app's drag animation.
+
 ## Where the session's token goes
 
 - `client/src/store/keys.rs` opens a connection, asks on it who the server is and
@@ -3249,11 +3285,14 @@ for a guide, waiting for it (asked every five seconds, also with another page op
 guide" on the notice that says how the run ended, the tour with the code of its excerpts and
 the letters of its notes, "J" and "K", and "Finish review" back to the Summary.
 
+A question of a stop is a button, and so is "Ask about this stop": the words and the two
+chips go into the composer of the thread beside, else of a new thread that keeps the guide
+beside it (`client::pull_ask::guide_stop`, checked against the web's own code).
+
 Missing, against the web:
 
 - "Write guide" and "Rewrite guide" in the menu of the page's header: the page has no such
   menu. Both are on the Guide tab.
 - Commenting on an excerpt's lines and asking about them.
-- The questions of a stop are words, not buttons.
 - "Also in this stop" opens a file on the Code tab; the web app folds it out in place.
 - At most 200 lines of one excerpt are drawn.

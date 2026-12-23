@@ -98,6 +98,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::tidy_scenes::ALL,
     crate::thread_menu_scenes::ALL,
     crate::thread_groups_scenes::ALL,
+    crate::folders_scenes::ALL,
     crate::archive_scenes::ALL,
     crate::tabs_scenes::ALL,
     crate::drag_scenes::ALL,
@@ -1176,6 +1177,7 @@ fn shell(first: ThreadState) -> ShellView {
             tracks_folders: false,
             pinned: false,
             archived: false,
+            created_at: String::new(),
             workspace_root: format!("/work/{}", title.to_lowercase().replace(' ', "-")),
         })
     };

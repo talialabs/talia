@@ -4,6 +4,8 @@
 //! starts inherits. A small shell script stands before it: it starts the
 //! command only once the gate opens, and if talia goes away it ends the group.
 //! What the command leaves in the background stays until the terminal is ended.
+//! The release of a command that has ended by itself ends the group alone, so
+//! what left it on purpose goes on.
 
 use std::io::{self, Write as _};
 use std::os::fd::OwnedFd;
@@ -214,6 +216,28 @@ impl Process {
         self.lock().take();
     }
 
+    /// `terminal/release`. A command that has ended by itself gets what
+    /// upstream's scope gives it: TERM to its group, and KILL to what is still
+    /// in it after `grace`. What left the group on purpose (`setsid`: a server,
+    /// `tmux`, `gpg-agent`) is not looked for. One that still runs ends whole.
+    pub async fn release(&self, clock: &dyn Clock, grace: Duration) {
+        if self.exit.borrow().is_none() {
+            return self.end(clock, grace).await;
+        }
+        if self.lock().is_none() {
+            return;
+        }
+        self.signal_group(Signal::TERM);
+        let gone = async {
+            while !self.in_group().await.is_empty() {
+                clock.sleep(POLL).await;
+            }
+        };
+        let _ = talia_prims::clock::timeout(clock, grace, gone).await;
+        self.signal_group(Signal::KILL);
+        self.lock().take();
+    }
+
     /// Ends everything at once, without waiting for it.
     pub fn end_now(&self) {
         if self.lock().is_none() {
@@ -246,6 +270,15 @@ impl Process {
         let found = tokio::task::spawn_blocking(move || marked(&mark)).await;
         found.unwrap_or_default()
     }
+
+    /// What is still in the command's group, with the mark or without.
+    async fn in_group(&self) -> Vec<Pid> {
+        let Some(group) = self.group else {
+            return Vec::new();
+        };
+        let found = tokio::task::spawn_blocking(move || members(group)).await;
+        found.unwrap_or_default()
+    }
 }
 
 impl Drop for Process {
@@ -259,12 +292,29 @@ impl Drop for Process {
 /// is given time to end. `kill_marked` finds the others there too.
 fn marked(mark: &str) -> Vec<Pid> {
     let wanted = format!("{PROCESS_MARKER}={mark}").into_bytes();
-    let Ok(entries) = std::fs::read_dir("/proc") else {
-        return Vec::new();
-    };
-    let carries = |folder: &Path| {
+    processes(|folder| {
         let environ = std::fs::read(folder.join("environ")).unwrap_or_default();
         environ.split(|byte| *byte == 0).any(|line| line == wanted)
+    })
+}
+
+/// The living processes of a group, without the script that watches them.
+/// Where there is no `/proc`, nothing is found.
+fn members(group: Pid) -> Vec<Pid> {
+    let group = group.as_raw_nonzero().get().to_string();
+    processes(|folder| {
+        let stat = std::fs::read_to_string(folder.join("stat")).unwrap_or_default();
+        // After the name, which may hold anything: state, parent, group.
+        let mut fields = stat.rsplit(')').next().unwrap_or("").split_whitespace();
+        let state = fields.next();
+        state != Some("Z") && fields.nth(1) == Some(group.as_str())
+    })
+}
+
+/// Those of `/proc` that are asked for, without the watching scripts.
+fn processes(wanted: impl Fn(&Path) -> bool) -> Vec<Pid> {
+    let Ok(entries) = std::fs::read_dir("/proc") else {
+        return Vec::new();
     };
     let watches = |folder: &Path| {
         let line = std::fs::read(folder.join("cmdline")).unwrap_or_default();
@@ -275,7 +325,7 @@ fn marked(mark: &str) -> Vec<Pid> {
         .filter_map(|entry| {
             let pid: i32 = entry.file_name().to_str()?.parse().ok()?;
             let folder = entry.path();
-            (carries(&folder) && !watches(&folder)).then(|| Pid::from_raw(pid))?
+            (wanted(&folder) && !watches(&folder)).then(|| Pid::from_raw(pid))?
         })
         .collect()
 }

@@ -2,11 +2,14 @@
 //! remark of its conversation.
 
 use talia_native_client::pull_ask;
+use talia_native_client::pull_guide::Stop;
 use talia_native_client::pullwork;
 use talia_native_client::review::Record;
 
 use super::Main;
 use super::notices::Notice;
+use super::pull_code::Tab;
+use super::right::Surface;
 
 /// What the thread is asked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -77,12 +80,43 @@ impl Main {
             self.asked_thread(&project)
         };
         let Some(thread) = thread else { return };
-        let what = if prompt.is_empty() {
-            format!("The {term} is in the composer. Type your question, then send.")
-        } else {
-            "The question is in the composer. Read it over, then send.".to_owned()
-        };
+        let what = asked_words(term, &prompt);
         self.write_for_thread(&thread, &prompt, vec![record], &what);
+    }
+
+    /// A question of a stop of the review guide, or the stop alone: into the thread beside the
+    /// page, else a new one in the project, which keeps the guide beside it.
+    pub fn ask_about_stop(&mut self, page: &str, stop: &Stop, index: usize, question: &str) {
+        let Some(shown) = self.shown_pull().filter(|shown| shown.key == page) else {
+            return;
+        };
+        let Some(detail) = self.pull_page().and_then(|page| page.detail.as_ref()) else {
+            return;
+        };
+        let (_, term) = pull_ask::terms(&detail.url);
+        let (prompt, records) = pull_ask::guide_stop(detail, shown.number, stop, index, question);
+        let what = asked_words(term, &prompt);
+        if self.hands_off() {
+            if let Some(thread) = self.thread_id().map(str::to_owned) {
+                self.write_for_thread(&thread, &prompt, records.into(), &what);
+            }
+            return;
+        }
+        let words = |name: &str| shown.payload[name].as_str().map(str::to_owned);
+        let (Some(project), Some(repository)) = (words("projectId"), words("repository")) else {
+            return;
+        };
+        let Some(thread) = self.asked_thread(&project) else {
+            return;
+        };
+        self.write_for_thread(&thread, &prompt, records.into(), &what);
+        self.open_surface(Surface::PullRequest {
+            project: Some(project),
+            host: words("host"),
+            repository,
+            number: shown.number,
+        });
+        self.choose_pull_tab(Tab::Guide);
     }
 
     /// A new thread on the pull request: the checkout dialog, with its address, asks where.
@@ -127,5 +161,14 @@ impl Main {
         let mut words = String::new();
         self.in_message_of(thread, |main| words = main.own_draft_words());
         words
+    }
+}
+
+/// What is said once the composer has it (`startAsk`).
+fn asked_words(term: &str, prompt: &str) -> String {
+    if prompt.is_empty() {
+        format!("The {term} is in the composer. Type your question, then send.")
+    } else {
+        "The question is in the composer. Read it over, then send.".to_owned()
     }
 }
