@@ -21,7 +21,7 @@
 //!
 //! What the message field itself says (a send that failed) stays [`Main::notice`].
 
-use rune::Tx;
+use rune::{Tx, WakeKey};
 pub use talia_native_client::notices::Kind;
 use talia_native_client::notices::{Hold, Stack};
 use talia_native_client::time::Millis;
@@ -29,7 +29,7 @@ use talia_native_client::time::Millis;
 use super::{App, Main};
 
 /// The wake-up that takes a message away.
-const WAKE: &str = "notices";
+const WAKE: WakeKey = WakeKey::new(40);
 /// How long the copy button says that it copied.
 const COPIED: Millis = 2_000;
 
@@ -171,7 +171,11 @@ impl Main {
 
     /// The button of a message was pressed.
     pub(crate) fn press_notice(&mut self, id: u64, tx: &mut Tx) {
-        let run = self.notices.stack.remove(id).and_then(|notice| notice.button);
+        let run = self
+            .notices
+            .stack
+            .remove(id)
+            .and_then(|notice| notice.button);
         if let Some((_, Some(run))) = run {
             run(self, tx);
         }
@@ -212,8 +216,7 @@ impl Main {
         let thread = self.thread_id().map(str::to_owned);
         let covered = self.settings_page().is_some() || self.page().is_some();
         let gone = self.notices.stack.tick(now, |notice| {
-            { notice.thread.as_deref() }
-                .is_none_or(|of| !covered && thread.as_deref() == Some(of))
+            { notice.thread.as_deref() }.is_none_or(|of| !covered && thread.as_deref() == Some(of))
         });
         let said = match &mut self.notices.copied {
             Some((_, until @ None)) => {
