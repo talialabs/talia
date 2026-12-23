@@ -4,9 +4,11 @@
 //!
 //! **What this changes on the machine**: one unit file, that it is enabled, and
 //! whether it runs; `update` also the installed version, as `scripts/install`
-//! does. Only `protect` uses `sudo` and adds settings to units of others, after
+//! does. `talia install` adds a command and `talia uninstall` removes all of it.
+//! Only `protect` uses `sudo` and adds settings to units of others, after
 //! it has shown them.
 
+mod command;
 mod launchd;
 mod manager;
 mod protect;
@@ -103,6 +105,12 @@ pub enum Command {
     Update(PathBuf),
     /// Keep the server's memory when agents fill the machine's.
     Protect(Protect),
+    /// `talia install`: the command `talia`.
+    AddCommand,
+    /// `talia uninstall`: the service, the command and every version.
+    RemoveAll {
+        yes: bool,
+    },
     /// `talia up`: who can reach the service, and the service if there is none.
     Up(Up),
     /// `talia status`, for the data in this folder.
@@ -144,6 +152,9 @@ pub struct Around {
     /// Where `systemctl`, `launchctl` and the like are looked for. None: the `PATH` of
     /// this process.
     pub path: Option<OsString>,
+    /// `SHELL` and `ZDOTDIR`.
+    pub shell: Option<PathBuf>,
+    pub zdotdir: Option<PathBuf>,
     /// The names of the variables that are set.
     pub variables: Vec<String>,
     /// What the package of a program says it is.
@@ -183,8 +194,14 @@ impl Around {
 pub async fn run(command: Command, around: &Around) -> Result<String, Refused> {
     if around.sudo {
         return Err(Refused(
-            "Run this as yourself, without sudo: the service would be root's otherwise.".to_owned(),
+            "Run this as yourself, without sudo: what it makes would be root's otherwise."
+                .to_owned(),
         ));
+    }
+    match command {
+        Command::AddCommand => return command::put(around),
+        Command::RemoveAll { yes } => return command::uninstall(around, yes).await,
+        _ => {}
     }
     let mut reached = Manager::reach(around).await;
     let installs = !around.launchd && matches!(command, Command::Install(_) | Command::Up(_));
@@ -220,6 +237,8 @@ pub async fn run(command: Command, around: &Around) -> Result<String, Refused> {
         Command::Uninstall => service.uninstall().await,
         Command::Update(package) => service.update(&package).await,
         Command::Protect(protect) => service.protect(protect).await,
+        // Above: neither needs a manager.
+        Command::AddCommand | Command::RemoveAll { .. } => Ok(String::new()),
     }
 }
 
@@ -859,6 +878,20 @@ impl Service<'_> {
         ))
     }
 
+    /// Stops the service and removes it, without a word of what then.
+    async fn take_out(&self) -> Result<(), Refused> {
+        if self.manager.state().await?.is_up() {
+            (self.around.progress)("Stopping talia ...");
+        }
+        self.manager.disable().await?;
+        let path = self.manager.unit();
+        std::fs::remove_file(&path)
+            .map_err(|error| Refused(format!("Could not remove {}: {error}", path.display())))?;
+        self.manager.reload().await?;
+        self.manager.forget().await;
+        Ok(())
+    }
+
     async fn uninstall(&self) -> Result<String, Refused> {
         if self.around.inside {
             return Err(Refused(
@@ -870,15 +903,7 @@ impl Service<'_> {
         let Some(options) = self.installed()? else {
             return Ok("talia is not installed as a service. Nothing was changed.\n".to_owned());
         };
-        if self.manager.state().await?.is_up() {
-            (self.around.progress)("Stopping talia ...");
-        }
-        self.manager.disable().await?;
-        let path = self.manager.unit();
-        std::fs::remove_file(&path)
-            .map_err(|error| Refused(format!("Could not remove {}: {error}", path.display())))?;
-        self.manager.reload().await?;
-        self.manager.forget().await;
+        self.take_out().await?;
         let protected = match self.is_protected() {
             true => format!(
                 "\nThe settings of `service protect` are still there. `{}` removes them.\n",

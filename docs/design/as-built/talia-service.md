@@ -20,6 +20,12 @@ user, with systemd or, on a Mac, with launchd. Upstream: `cli/service.ts`, `clou
   service. The choice is `--lan` in the unit, and `up` installs again with that alone changed. `status
   --json` has upstream's keys, with `connect: null` as in its builds without T3 Connect. While a server
   runs, its own record says who can reach it, not the unit; a server started by hand is named.
+- `protect.rs`: `talia service protect [--undo] [--yes]` (upstream's `cloud/serviceProtection.ts`): settings for
+  the user's slice and manager as root, and for the service as the user, in files `90-talia-protect.conf`. Those
+  of T3 Code have another name, and neither touches the other's. The files and the root script are compared with
+  what upstream's code gives (`tests/upstream/protect.mjs`).
+- `command.rs`: `talia install` (a script `~/.local/bin/talia`) and `talia uninstall` (service, command, versions;
+  never the data). Only what is talia's by its content or its target is replaced or removed.
 - `update.rs`: `talia service update <package>`. It runs `scripts/install`, which is compiled into the
   program (it needs python3), restarts, and waits up to half an hour for the record. When the new version
   fails, the service is stopped, `scripts/install` points the link at the version that ran before, and that
@@ -116,6 +122,15 @@ What launchd answers was measured on GitHub's Mac (macOS 15, Intel), because its
 - After `daemon-reload` upstream's script gives systemd-oomd its watch back (`RESTORE_OOMD_WATCH`). Kept
   word for word: without it, installing talia would switch off that protection for T3 Code as well.
 
+- **`service protect` is refused while the agents are in the service's own group**, which is so unless the server
+  has `TALIA_AGENT_SCOPES=1`: they would take the server's score (-900) and be kept in memory with it. The variable
+  is looked for in the environment of the server that runs. For the same reason `MemoryLow` and the weights are
+  in the drop-in, where upstream has them in the unit. If the scopes are on by default one day, `has_scopes`
+  has to know that. When systemd does not answer at a start, agents run without a scope (`talia-agent-scope.md`)
+  and, protected, with the server's score, as `git` does; upstream raises the score of both.
+- `uninstall` refuses while a talia started by hand has the data, or while `protect` is set up. Upstream removes
+  everything under both.
+
 ## Missing
 
 In the order in which a person would miss it:
@@ -124,11 +139,12 @@ In the order in which a person would miss it:
    version: talia has no releases yet, so `service update` wants the folder of a package.
 2. On a Mac: agents that left talia's process group outlive a restart (`macos.md`), and nobody has seen it
    come back after a sign-out and sign-in, which GitHub's machine cannot do.
-3. `service protect` and the memory settings of the unit (`MemoryLow`, `OOMScoreAdjust`): the
-   memory limit has another owner. Upstream reserves memory for the server alone, which needs its agents in
-   a scope of their own: here they share the service's group.
+3. `talia update` with `--channel`, `--allow-downgrade` and `--github-token`: see 1. It says to use
+   `service update`. The offer to install the command (`offerCliInstall`) is for upstream's `npx`.
 4. After an update that changes the unit itself, only `service install` writes the new one.
 5. Windows.
+
+`service protect` was never tried on a real systemd: it changes slices that everything on a machine is in.
 
 ## Proof
 

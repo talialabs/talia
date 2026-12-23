@@ -47,6 +47,8 @@ Usage: talia [start|serve] [options] [cwd]
        talia service protect [--undo] [--yes]
        talia up [--lan|--no-lan] [--yes] [--base-dir <dir>]
        talia status [--json] [--base-dir <dir>]
+       talia install
+       talia uninstall [--yes]
        talia tunnel setup --token-file <file> --address https://<host>
        talia tunnel status|remove
 
@@ -100,6 +102,10 @@ Usage: talia [start|serve] [options] [cwd]
   no longer; it installs the service if there is none and asks what is not said.
     --yes            ask nothing, and keep what is not named
   status shows the service and who can reach it; --json is for scripts.
+
+  install makes the command `talia` in ~/.local/bin for the installed version.
+  uninstall removes the service, that command and every installed version; your
+  data stays. It asks first; --yes does not.
 
   tunnel lets you reach talia from anywhere through a Cloudflare tunnel of your
   own, which leads https://<host> to http://127.0.0.1:4773 (talia's port). talia
@@ -752,6 +758,35 @@ pub fn parse(
     if let Some(what) = arguments.next_if(|first| first == "up" || first == "status") {
         return access(what == "up", arguments, around);
     }
+    if arguments.next_if(|first| first == "install").is_some() {
+        return match arguments.next() {
+            None => Ok(Command::Service(talia_service::Command::AddCommand)),
+            Some(help) if help == "-h" || help == "--help" => Ok(Command::Help),
+            Some(other) => Err(UsageError(format!(
+                "install does not take {}: it makes the command `talia` for the installed \
+                 version. `scripts/install <package>` installs one",
+                other.to_string_lossy()
+            ))),
+        };
+    }
+    if arguments.next_if(|first| first == "uninstall").is_some() {
+        let mut yes = false;
+        for argument in arguments {
+            match argument.to_string_lossy().as_ref() {
+                "--yes" | "-y" => yes = true,
+                "-h" | "--help" => return Ok(Command::Help),
+                other => return Err(UsageError(format!("uninstall does not take {other}"))),
+            }
+        }
+        return Ok(Command::Service(talia_service::Command::RemoveAll { yes }));
+    }
+    if arguments.next_if(|first| first == "update").is_some() {
+        return Err(UsageError(
+            "talia cannot fetch new versions by itself yet. `talia service update <package>` \
+             installs one that `scripts/package.sh` made"
+                .to_owned(),
+        ));
+    }
     if arguments.next_if(|first| first == "tunnel").is_some() {
         return tunnel(arguments, around);
     }
@@ -1368,6 +1403,10 @@ mod tests {
                 yes: true
             }))
         );
+        assert_eq!(read("install"), Ok(talia_service::Command::AddCommand));
+        let remove = |yes| Ok(talia_service::Command::RemoveAll { yes });
+        assert_eq!(read("uninstall"), remove(false));
+        assert_eq!(read("uninstall -y"), remove(true));
         assert_eq!(read("up"), up(None, false));
         assert_eq!(read("up --yes --lan"), up(Some(true), true));
         assert_eq!(read("up --no-lan"), up(Some(false), false));
@@ -1384,6 +1423,9 @@ mod tests {
             ("service update --port 5", "does not take --port"),
             ("service update a b", "unexpected argument b"),
             ("service protect --port 5", "does not take --port"),
+            ("install target/package", "scripts/install <package>"),
+            ("uninstall talia", "does not take talia"),
+            ("update", "talia service update <package>"),
             ("up --port 5", "up does not take --port"),
             ("status --yes", "unknown option --yes"),
             ("status here", "unexpected argument here"),

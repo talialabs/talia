@@ -208,6 +208,8 @@ impl Machine {
                 sudo: false,
                 inside: false,
                 path: Some(bin.into()),
+                shell: Some("/bin/bash".into()),
+                zdotdir: None,
                 variables: Vec::new(),
                 version_of,
                 address: |host, port, _| match host {

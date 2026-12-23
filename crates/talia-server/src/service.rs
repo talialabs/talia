@@ -73,6 +73,10 @@ pub fn run(command: Command) -> ExitCode {
             || std::fs::read_to_string("/proc/self/cgroup")
                 .is_ok_and(|cgroup| talia_service::is_inside(&cgroup)),
         path: None,
+        shell: folder("SHELL"),
+        zdotdir: std::env::var_os("ZDOTDIR")
+            .filter(|folder| !folder.is_empty())
+            .map(PathBuf::from),
         variables: std::env::vars_os()
             .filter_map(|(name, _)| name.into_string().ok())
             .collect(),
