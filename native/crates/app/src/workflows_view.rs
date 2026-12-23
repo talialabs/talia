@@ -13,7 +13,6 @@ use talia_native_client::time::{Millis, age};
 use talia_native_client::workflows::list::{self, Node, Row, Tone};
 use talia_native_client::workflows::{Reference, Snapshot};
 
-use crate::app::pages::Page;
 use crate::app::workflows::{Deciding, Scope};
 use crate::app::{App, Main, Screen};
 use crate::icons;
@@ -26,7 +25,7 @@ const LIST: f32 = 420.0;
 const SLOTS: usize = 8;
 
 /// Lucide's "workflow".
-static WORKFLOW: Icon = Icon {
+pub(crate) static WORKFLOW: Icon = Icon {
     name: "talia-workflow",
     view: 16.0,
     body: concat!(
@@ -36,25 +35,6 @@ static WORKFLOW: Icon = Icon {
         r#"<rect x="9" y="9" width="5" height="5" rx="1.25"/></g>"#
     ),
 };
-
-/// The page's button at the bottom of the sidebar.
-pub fn entry(look: &Look) -> El {
-    el().key("open-workflows")
-        .size(32.0, 32.0)
-        .radius(8.0)
-        .center()
-        .role("button")
-        .focusable(true)
-        .label("Workflows")
-        .help("Workflows")
-        .hover_fill(look.hover)
-        .child(icon(&WORKFLOW, 16.0).color(look.muted))
-        .on_press(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.open_page(Page::Workflows);
-            }
-        })
-}
 
 /// The page, in the thread's place.
 pub fn page(app: &App, main: &Main, dark: bool) -> El {

@@ -2,21 +2,21 @@
 //! (`SidebarUtilityMenu`): after the settings' gear, one for each page that works, and on a page
 //! only the way back.
 
-use rune::{El, icon, row, text};
+use rune::{El, el, icon, row, text};
 
 use crate::app::pages::Page;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL_MEDIUM};
-use crate::settings_page;
-use crate::workflows_view;
+use crate::{issues_view, settings_page, workflows_view};
 
 /// The pages that have an entry, in the web app's order.
-const ENTRIES: &[Page] = &[Page::Workflows];
+const ENTRIES: &[Page] = &[Page::Issues, Page::Workflows];
 
 /// The page in the thread's place, if one is open.
 pub fn view(app: &App, main: &Main, dark: bool) -> Option<El> {
     match main.page()? {
+        Page::Issues => Some(issues_view::view(app, main, dark)),
         Page::Workflows => Some(workflows_view::page(app, main, dark)),
     }
 }
@@ -24,6 +24,7 @@ pub fn view(app: &App, main: &Main, dark: bool) -> Option<El> {
 /// A page whose feature the server has switched off has no button.
 fn available(main: &Main, page: Page) -> bool {
     match page {
+        Page::Issues => true,
         Page::Workflows => main.workflows_on(),
     }
 }
@@ -38,9 +39,25 @@ pub fn footer(look: &Look, main: &Main) -> El {
 }
 
 fn entry(look: &Look, page: Page) -> El {
-    match page {
-        Page::Workflows => workflows_view::entry(look),
-    }
+    let (key, sign, words) = match page {
+        Page::Issues => ("open-issues", &icons::CIRCLE_DOT, "Issues"),
+        Page::Workflows => ("open-workflows", &workflows_view::WORKFLOW, "Workflows"),
+    };
+    el().key(key)
+        .size(32.0, 32.0)
+        .radius(8.0)
+        .center()
+        .role("button")
+        .focusable(true)
+        .label(words)
+        .help(words)
+        .hover_fill(look.hover)
+        .child(icon(sign, 16.0).color(look.muted))
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.open_page(page);
+            }
+        })
 }
 
 fn back(look: &Look) -> El {

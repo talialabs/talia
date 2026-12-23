@@ -81,6 +81,16 @@ fn read_file(path: &Path) -> Result<DecodedFile, SettingsError> {
     }
 }
 
+/// Why a server would reject the settings file at `path`, if it would. Reads
+/// only (`talia doctor`).
+///
+/// # Errors
+///
+/// The file cannot be read.
+pub fn file_failure(path: &Path) -> Result<Option<FileFailure>, SettingsError> {
+    Ok(read_file(path)?.failure)
+}
+
 /// Values written into the file beside their field move to the secret store.
 /// Environment variables stay as written.
 fn move_inline_secrets(settings: &mut Value, secrets: &SecretFiles) -> bool {
@@ -784,6 +794,26 @@ impl SettingsReader for SettingsService {
     fn changes(&self) -> BoxStream<'static, ()> {
         ticks(self.changes.subscribe())
     }
+
+    fn values(&self) -> BoxStream<'static, Arc<ServerSettings>> {
+        each(self.changes.subscribe())
+    }
+}
+
+fn each(changes: broadcast::Receiver<Arc<Value>>) -> BoxStream<'static, Arc<ServerSettings>> {
+    Box::pin(stream::unfold(changes, |mut changes| async move {
+        loop {
+            match changes.recv().await {
+                Ok(value) => match typed(&value) {
+                    Ok(settings) => return Some((Arc::new(settings), changes)),
+                    Err(error) => tracing::error!(%error, "a settings change does not read"),
+                },
+                // What was missed is older than what follows.
+                Err(RecvError::Lagged(_)) => {}
+                Err(RecvError::Closed) => return None,
+            }
+        }
+    }))
 }
 
 fn ticks(changes: broadcast::Receiver<Arc<Value>>) -> BoxStream<'static, ()> {
