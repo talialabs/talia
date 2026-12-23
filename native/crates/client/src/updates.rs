@@ -336,6 +336,8 @@ pub struct Accepted {
     pub update_id: Option<String>,
     /// To be given back, so that the desktop app installs what it prepared.
     pub token: Option<String>,
+    /// The connection broke before the answer, so whether the server took it on is not known.
+    pub unheard: bool,
 }
 
 impl Accepted {
@@ -347,7 +349,23 @@ impl Accepted {
             desktop: result["method"] == "desktop-app",
             update_id: text("updateId"),
             token: text("desktopUpdateToken"),
+            unheard: false,
         })
+    }
+
+    /// What stands for an answer that was lost. `progress` is the last event before that, or
+    /// null: talia says in each which update it is and what version it will say, which can be
+    /// another one than `asked`.
+    #[must_use]
+    pub fn unheard(asked: &str, progress: &Value) -> Self {
+        let text = |key: &str| progress[key].as_str().map(str::to_owned);
+        Self {
+            target: text("targetVersion").unwrap_or_else(|| asked.to_owned()),
+            desktop: false,
+            update_id: text("updateId"),
+            token: None,
+            unheard: true,
+        }
     }
 }
 
@@ -390,7 +408,8 @@ impl Ready {
 
     /// Whether this is the server the update was to bring, or the end of the wait for it
     /// (`matchesServerUpdateResumeEvent`). `accepted_at`: when the process that took the update
-    /// on said it was ready.
+    /// on said it was ready. After a lost answer another process alone ends nothing: only the word
+    /// on this very update does.
     #[must_use]
     pub fn ends(&self, accepted: &Accepted, accepted_at: Option<&str>) -> bool {
         if accepted.desktop && accepted.token.is_some() {
@@ -400,7 +419,7 @@ impl Ready {
             None => self.version == accepted.target,
             Some(id) => {
                 self.outcome.as_ref().is_some_and(|one| one.id == *id)
-                    || accepted_at.is_some_and(|at| at != self.at)
+                    || (!accepted.unheard && accepted_at.is_some_and(|at| at != self.at))
             }
         }
     }
