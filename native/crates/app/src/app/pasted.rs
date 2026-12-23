@@ -524,6 +524,12 @@ impl Main {
         (self.thread_id() == Some(dialog.thread.as_str())).then_some(dialog)
     }
 
+    /// Whether "Add a secret" is up with something in it.
+    pub(super) fn adds_a_secret(&self) -> bool {
+        self.add_secret_dialog()
+            .is_some_and(|one| !(one.value.text.is_empty() && one.name.text.is_empty()))
+    }
+
     /// The name follows the value until one is typed.
     pub(crate) fn secret_value_changed(&mut self) {
         let Some(dialog) = &mut self.pasted.dialog else {

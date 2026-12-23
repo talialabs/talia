@@ -108,6 +108,13 @@ impl Links {
         self.cards.get(item).map(|card| card.revision)
     }
 
+    /// Whether "Add environment" holds something typed. A link that is being made has been sent.
+    pub(super) fn typed(&self) -> bool {
+        self.dialog.as_ref().is_some_and(|open| {
+            !open.busy && !(open.typed.text.is_empty() && open.code.text.is_empty())
+        })
+    }
+
     /// Wipes what is typed and drops the dialog.
     pub(super) fn close(&mut self) {
         self.dialog = None;
