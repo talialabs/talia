@@ -585,6 +585,7 @@ impl Main {
         self.follow_diff();
         self.open_added_project();
         self.open_fork();
+        self.name_relatives();
         self.follow_checkout();
     }
 
