@@ -1,6 +1,10 @@
 //! A checkout's pull requests on Forgejo and Gitea, for the git menu and for
 //! opening one as a thread (`ForgejoSourceControlProvider`).
 
+use std::cmp::Reverse;
+use std::collections::HashMap;
+use std::sync::Arc;
+
 use serde_json::{Value, json};
 use talia_kernel::CloneUrls;
 use talia_prims::DateTimeUtc;
@@ -9,12 +13,30 @@ use crate::forgejo::{
     Account, ForgejoCli, ForgejoError, Reach, Target, encoded, ssh_host, web_address,
 };
 use crate::github::{HeadPullRequest, State};
+use crate::list::lock;
 use crate::remote;
 
 /// Forgejo's default page limit.
 const PAGE: usize = 50;
-/// Pages walked for a branch: an older Forgejo ignores `head` and lists all.
-const PAGES: usize = 10;
+/// No repository has this many pages: a server that answers more repeats itself.
+const MOST_PAGES: usize = 2_000;
+/// A renamed fork or a deleted pull request moves nothing in the list, so it is
+/// read in full again.
+const UNFILTERED_AGE_MS: i64 = 60 * 60_000;
+#[derive(Default)]
+pub(crate) struct Unfiltered(tokio::sync::Mutex<Held>);
+
+/// Every pull request of one repository.
+#[derive(Default)]
+struct Held {
+    /// Only what is matched: a repository can hold thousands, and the server's
+    /// whole answer for each is many times this.
+    pulls: HashMap<i64, HeadPullRequest>,
+    /// The newest `updated_at` on the first page when it was last read.
+    newest: Option<i64>,
+    read_at: i64,
+}
+
 /// Forgejo cuts a title there.
 const TITLE_BYTES: usize = 255;
 
@@ -148,6 +170,27 @@ impl ForgejoCli {
         self.api(cwd, target, "GET", path, None).await?.json()
     }
 
+    async fn listed(
+        &self,
+        cwd: &str,
+        target: &Target,
+        query: &str,
+        page: usize,
+    ) -> Result<Vec<Value>, ForgejoError> {
+        if page > MOST_PAGES {
+            return Err(failed("Forgejo's list of pull requests does not end."));
+        }
+        let path = format!(
+            "{}/pulls?{query}&sort=recentupdate&limit={PAGE}&page={page}",
+            target.repository
+        );
+        match self.value(cwd, target, &path).await? {
+            Value::Array(listed) => Ok(listed),
+            Value::Null => Ok(Vec::new()),
+            _ => Err(failed("Forgejo returned an invalid response.")),
+        }
+    }
+
     /// The pull requests whose head is `selector`, newest first.
     pub(crate) async fn pull_requests(
         &self,
@@ -160,36 +203,128 @@ impl ForgejoCli {
         let target = self.target_at(cwd, remote_url).await?;
         let (owner, branch) = split(selector);
         let state = if open_only { "open" } else { "all" };
-        let mut found = Vec::new();
-        for page in 1..=PAGES {
-            let path = format!(
-                "{}/pulls?state={state}&head={}&sort=recentupdate&limit={PAGE}&page={page}",
-                target.repository,
-                encoded(branch)
-            );
-            let listed = self.value(cwd, &target, &path).await?;
-            let listed = match listed {
-                Value::Array(listed) => listed,
-                Value::Null => Vec::new(),
-                _ => return Err(failed("Forgejo returned an invalid response.")),
-            };
-            if listed.is_empty() {
-                break;
+        let matches = |pr: &HeadPullRequest| {
+            pr.head_ref == branch
+                && owner.is_none_or(|owner| {
+                    let head = pr.head_owner.as_deref();
+                    head.is_some_and(|head| head.eq_ignore_ascii_case(owner))
+                })
+                && (!open_only || pr.state == State::Open)
+        };
+        let matching = |raw: &Value| pull_request(raw).filter(&matches);
+        let key = format!("{}\n{}", target.base_url, target.repository);
+        let mut known = lock(&self.unfiltered).get(&key).cloned();
+        let mut first = None;
+        if known.is_none() {
+            let query = format!("state={state}&head={}", encoded(branch));
+            let mut found = Vec::new();
+            for page in 1.. {
+                let listed = self.listed(cwd, &target, &query, page).await?;
+                // A deleted branch keeps its name only in `label`.
+                let ignored = listed
+                    .iter()
+                    .any(|raw| raw["head"]["ref"] != branch && raw["head"]["label"] != branch);
+                if ignored {
+                    known = Some(Arc::clone(lock(&self.unfiltered).entry(key).or_default()));
+                    if page == 1 && !open_only {
+                        first = Some(listed);
+                    }
+                    break;
+                }
+                found.extend(listed.iter().filter_map(&matching));
+                if listed.is_empty() || found.len() >= limit {
+                    break;
+                }
             }
-            let matching = listed.iter().filter_map(pull_request).filter(|pr| {
-                pr.head_ref == branch
-                    && owner.is_none_or(|owner| {
-                        let head = pr.head_owner.as_deref();
-                        head.is_some_and(|head| head.eq_ignore_ascii_case(owner))
-                    })
-            });
-            found.extend(matching);
+            if known.is_none() {
+                found.truncate(limit);
+                return Ok(found);
+            }
+        }
+        // Gitea, and Forgejo before 16, list everything whatever `head` says.
+        let known = known.unwrap_or_default();
+        let mut held = known.0.lock().await;
+        self.read_all(cwd, &target, &mut held, first).await?;
+        let mut candidates: Vec<HeadPullRequest> = held
+            .pulls
+            .values()
+            .filter(|pr| matches(pr))
+            .cloned()
+            .collect();
+        candidates.sort_by_key(|pr| Reverse((pr.updated_at.unwrap_or(0), pr.number)));
+        let mut found = Vec::new();
+        for candidate in candidates {
             if found.len() >= limit {
                 break;
             }
+            // A deleted pull request moves nothing in the list, so a remembered
+            // one is read again.
+            let path = format!("{}/pulls/{}", target.repository, candidate.number);
+            let current = match self.value(cwd, &target, &path).await {
+                Ok(current) => current,
+                Err(ForgejoError::NotFound) => Value::Null,
+                Err(error) => return Err(error),
+            };
+            if current["number"].as_i64() != Some(candidate.number) {
+                held.pulls.remove(&candidate.number);
+                continue;
+            }
+            found.extend(matching(&current));
         }
-        found.truncate(limit);
         Ok(found)
+    }
+
+    /// Reads the whole list once, and after that only what is newer than what
+    /// was read, for an hour.
+    async fn read_all(
+        &self,
+        cwd: &str,
+        target: &Target,
+        held: &mut Held,
+        first: Option<Vec<Value>>,
+    ) -> Result<(), ForgejoError> {
+        let now = self.clock.now_millis();
+        let since = held
+            .newest
+            .filter(|_| now - held.read_at < UNFILTERED_AGE_MS);
+        let mut all = HashMap::new();
+        let mut newest = since;
+        let mut first = first.filter(|_| held.pulls.is_empty());
+        for page in 1.. {
+            let listed = match first.take() {
+                Some(listed) => listed,
+                None => self.listed(cwd, target, "state=all", page).await?,
+            };
+            let updated: Vec<i64> = listed
+                .iter()
+                .filter_map(|raw| DateTimeUtc::parse(raw["updated_at"].as_str()?))
+                .map(DateTimeUtc::millis)
+                .collect();
+            let done = listed.is_empty()
+                || since.is_some_and(|since| updated.iter().any(|at| *at < since));
+            all.extend(
+                listed
+                    .iter()
+                    .filter_map(pull_request)
+                    .map(|pr| (pr.number, pr)),
+            );
+            // Only the first page's: a later one can hold updates newer than
+            // it, which pushed down what is not read yet.
+            if page == 1 {
+                newest = updated.into_iter().max().or(newest);
+            }
+            if done {
+                break;
+            }
+        }
+        if since.is_none() {
+            held.read_at = now;
+            held.pulls = all;
+        } else {
+            held.pulls.extend(all);
+        }
+        held.newest = newest;
+        Ok(())
     }
 
     /// The pull request a number or its address names, in the checkout's own

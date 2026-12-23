@@ -1,19 +1,15 @@
-//! Small pictures and signs: a project's own favicon (`ProjectFavicon`, `projectFaviconCache`),
-//! the icon a project was given instead (`projectIcon`), and where the web app gets the icon of
-//! another site (`faviconUrlForOrigin`).
+//! Small pictures: what of a project's icon stays on this device (`projectFaviconCache`), and
+//! where the web app gets the icon of another site (`faviconUrlForOrigin`).
 
 use std::path::Path;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
 use url::Url;
 
 mod hosts;
 pub use hosts::public_host;
-
-use crate::Call;
 
 /// As the web app's `PROJECT_FAVICON_MAX_SOURCE_BYTES`.
 pub const LARGEST_ICON: usize = 4 * 1024 * 1024;
@@ -26,102 +22,13 @@ const MOST_KEPT: usize = 128;
 const MISSING: &str = "project-favicon-missing";
 /// Each mint signs a new URL, so the shown one is renewed (`REFRESH_INTERVAL`).
 pub const RENEW_AFTER_MS: i64 = 30 * 60 * 1000;
-/// The web app's `ProjectIconColor`, in its order, which is the order of the letters' colours.
-const COLOURS: [&str; 18] = [
-    "gray", "red", "orange", "amber", "yellow", "lime", "green", "emerald", "teal", "cyan", "sky",
-    "blue", "indigo", "violet", "purple", "fuchsia", "pink", "rose",
-];
-
-/// `assets.createUrl` for a project's icon. Asking again makes the server look for the file again.
+/// The version of the file an `assets.createUrl` answer names (`v<sha256>-<name>`, the last part
+/// of its path); `None` for "there is no icon file".
 #[must_use]
-pub fn ask(root: &str, path: Option<&str>) -> Call {
-    let mut resource = json!({ "_tag": "project-favicon", "cwd": root });
-    if let Some(path) = path {
-        resource["path"] = json!(path);
-    }
-    Call::read("assets.createUrl", json!({ "resource": resource }))
-}
-
-fn last_segment(url: &str) -> &str {
+pub fn revision(url: &str) -> Option<&str> {
     let end = url.find(['?', '#']).unwrap_or(url.len());
-    url[..end].rsplit('/').next().unwrap_or_default()
-}
-
-/// What `assets.createUrl` answered: the path to get, or `None` for "there is no icon file".
-/// An answer that cannot be read is an error, never "no icon".
-///
-/// # Errors
-/// When there is no path of this server in the answer.
-pub fn answer(value: &Value) -> Result<Option<(String, String)>, ()> {
-    let url = value["relativeUrl"].as_str().ok_or(())?;
-    if !url.starts_with('/') || url.starts_with("//") {
-        return Err(());
-    }
-    // The last segment names the file and its version (`v<sha256>-<name>`).
-    let revision = last_segment(url);
-    Ok((revision != MISSING).then(|| (url.to_owned(), revision.to_owned())))
-}
-
-/// The most files the picker shows (the web app lists 200, which are not all drawn here).
-pub const PICKED: usize = 50;
-
-/// The image files of a project that match, or those used most for no words.
-#[must_use]
-pub fn search(root: &str, query: &str) -> Call {
-    let mut call = crate::browse::search(root, query, true);
-    call.payload["imageOnly"] = json!(true);
-    call.payload["limit"] = json!(PICKED);
-    call
-}
-
-/// Asks where an image file of the project can be got, to draw it in the picker.
-#[must_use]
-pub fn thumbnail(root: &str, path: &str) -> Call {
-    let resource = json!({ "_tag": "draft-workspace-file", "cwd": root, "path": path });
-    Call::read("assets.createUrl", json!({ "resource": resource }))
-}
-
-/// Makes `path` the project's icon, or gives it back to the server with `None`.
-#[must_use]
-pub fn choose(command: &str, project: &str, path: Option<&str>) -> Call {
-    let payload = json!({
-        "type": "project.update", "commandId": command, "projectId": project,
-        "faviconPath": path, "projectIcon": null,
-    });
-    Call::change("projects.mutate", payload)
-}
-
-/// What a person gave a project instead of a file (`projectIcon`).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Given {
-    /// Letters on a tile; the colour is the index of the letters' colours.
-    Letters {
-        text: String,
-        colour: usize,
-    },
-    Emoji(String),
-    /// One of the web app's line icons, which are not drawn here: the letters take its colour.
-    Sign {
-        colour: usize,
-    },
-}
-
-/// `None` for none, and for a kind that is not known here.
-#[must_use]
-pub fn given(icon: &Value) -> Option<Given> {
-    let colour = || {
-        let name = icon["color"].as_str()?;
-        COLOURS.iter().position(|one| *one == name)
-    };
-    match icon["kind"].as_str()? {
-        "monogram" => Some(Given::Letters {
-            text: icon["text"].as_str()?.to_owned(),
-            colour: colour()?,
-        }),
-        "emoji" => Some(Given::Emoji(icon["emoji"].as_str()?.to_owned())),
-        "lucide" => Some(Given::Sign { colour: colour()? }),
-        _ => None,
-    }
+    let last = url[..end].rsplit('/').next().unwrap_or_default();
+    (last != MISSING).then_some(last)
 }
 
 /// `faviconUrlForOrigin`: the public service the web app asks for the icon of another site, and
@@ -265,6 +172,8 @@ impl Kept {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::{Value, json};
+
     use super::*;
 
     const EXPECTED: &str = include_str!("../tests/upstream/expected/favicons.json");
@@ -290,37 +199,12 @@ mod tests {
     fn an_answer_names_the_file_and_its_version_as_the_web_app_reads_it() {
         for case in cases("urls") {
             let url = case["url"].as_str().expect("a url");
-            let read = answer(&json!({ "relativeUrl": url })).expect("an answer");
+            let read = revision(url);
             assert_eq!(json!(read.is_none()), case["missing"], "{url}");
-            assert_eq!(json!(last_segment(url)), case["revision"], "{url}");
+            if let Some(read) = read {
+                assert_eq!(json!(read), case["revision"], "{url}");
+            }
         }
-        for bad in [
-            json!({}),
-            json!({"relativeUrl": "//other/x"}),
-            json!({"relativeUrl": "http://x/y"}),
-        ] {
-            assert_eq!(answer(&bad), Err(()), "{bad}");
-        }
-    }
-
-    #[test]
-    fn a_given_icon_is_read_and_an_unknown_one_is_none() {
-        assert_eq!(
-            given(&json!({"kind": "monogram", "text": "Q", "color": "sky"})),
-            Some(Given::Letters {
-                text: "Q".into(),
-                colour: 10
-            })
-        );
-        assert_eq!(
-            given(&json!({"kind": "emoji", "emoji": "🐙"})),
-            Some(Given::Emoji("🐙".into()))
-        );
-        assert_eq!(
-            given(&json!({"kind": "lucide", "name": "anchor", "color": "red"})),
-            Some(Given::Sign { colour: 1 })
-        );
-        assert_eq!(given(&json!({"kind": "image", "url": "https://x"})), None);
     }
 
     #[test]

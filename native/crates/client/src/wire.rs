@@ -87,18 +87,18 @@ pub struct Project {
     pub updated_at: String,
     #[serde(default)]
     pub workspace_root: String,
-    /// An icon file the user chose for it, in place of the one the server finds.
-    #[serde(default)]
-    pub favicon_path: Option<String>,
-    /// What the user gave it instead of a file (`favicons::given`).
-    #[serde(default)]
-    pub project_icon: Option<serde_json::Value>,
     /// Its actions, as the server has them: what is not read here goes back unchanged.
     #[serde(default)]
     pub scripts: Vec<serde_json::Value>,
     /// The repository it is a checkout of; the server may say so only later.
     #[serde(default)]
     pub repository_identity: Option<crate::thread_pulls::identity::Identity>,
+    /// The picture chosen as its icon, a file of the project or of the machine.
+    #[serde(default)]
+    pub favicon_path: Option<String>,
+    /// The icon chosen for it (`ProjectIconOverride`).
+    #[serde(default)]
+    pub project_icon: Option<serde_json::Value>,
     /// It is a project of several: folders in it are tracked, each asked for by
     /// `workspace.listFolders`.
     #[serde(default, rename = "trackedFolders", deserialize_with = "any")]

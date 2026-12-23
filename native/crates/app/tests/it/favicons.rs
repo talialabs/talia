@@ -1,4 +1,5 @@
-//! Projects' own icons and the icons of other sites, with a list in place of a server.
+//! The projects' icon files kept on this device, and the icons of other sites, with a list in
+//! place of a server.
 
 use std::cell::Cell;
 use std::path::PathBuf;
@@ -8,12 +9,12 @@ use rune::Runtime;
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::{SIZE, scenes};
+use talia_native_client::Action;
 use talia_native_client::attached::{File, Source};
 use talia_native_client::client::Event;
 use talia_native_client::favicons::RENEW_AFTER_MS;
-use talia_native_client::{Action, Refusal};
 
-use crate::window::{actions, toasted};
+use crate::window::actions;
 use crate::{FRAME, scene_with, settle};
 
 const PICTURE: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8">
@@ -92,14 +93,13 @@ fn asked_for(runtime: &Runtime<App>, root: &str) -> u64 {
         .0
 }
 
-fn has(runtime: &Runtime<App>, key: &str) -> bool {
-    runtime.find(key).is_some()
-}
-
-fn click(runtime: &mut Runtime<App>, key: &str) {
-    assert!(runtime.find(key).is_some(), "no {key}");
-    runtime.click(key);
-    tick(runtime);
+/// Whether the project in this folder is drawn with a picture.
+fn pictured(runtime: &Runtime<App>, root: &str) -> bool {
+    let main = runtime.state.main().expect("main");
+    let mut projects = main.view.shell.projects.iter();
+    let project = projects.find(|one| one.workspace_root == root);
+    main.project_picture(project.expect("the project"))
+        .is_some()
 }
 
 #[test]
@@ -107,7 +107,7 @@ fn a_projects_icon_is_asked_for_drawn_kept_and_renewed() {
     let folder = tempfile::tempdir().expect("a folder");
     let mut runtime = open(folder.path().to_owned(), "light");
     assert!(
-        !has(&runtime, "project-icon"),
+        !pictured(&runtime, "/work/lighthouse"),
         "letters until the icon is here"
     );
     let lighthouse = asked_for(&runtime, "/work/lighthouse");
@@ -134,66 +134,25 @@ fn a_projects_icon_is_asked_for_drawn_kept_and_renewed() {
         Some((_, Source::Path(path))) if path == "/api/assets/b/v1-favicon.svg"
     ));
     deliver(&mut runtime, PICTURE);
-    assert!(has(&runtime, "project-icon"));
+    assert!(pictured(&runtime, "/work/lighthouse"));
 
     // After half an hour it asks again; the same version is not got again.
     CLOCK.with(|clock| clock.set(clock.get() + RENEW_AFTER_MS));
     tick(&mut runtime);
     let again = asked_for(&runtime, "/work/lighthouse");
     assert_ne!(again, lighthouse);
+    assert!(
+        pictured(&runtime, "/work/lighthouse"),
+        "drawn while it asks"
+    );
     let got = fetches(&runtime).len();
     answer(&mut runtime, again, "/api/assets/c/v1-favicon.svg");
     assert_eq!(fetches(&runtime).len(), got);
 
     // The next start draws it before the server has said anything.
     let runtime = open(folder.path().to_owned(), "light");
-    assert!(has(&runtime, "project-icon"));
-}
-
-#[test]
-fn a_file_is_chosen_from_the_projects_images_and_a_refusal_is_said() {
-    let folder = tempfile::tempdir().expect("a folder");
-    let mut runtime = open(folder.path().to_owned(), "light");
-    runtime.update(|app, _| app.main_mut().expect("main").edit_project("p1"));
-    tick(&mut runtime);
-    click(&mut runtime, "choose-icon");
-    let search = calls(&runtime, "projects.searchEntries", "");
-    let (number, payload) = search.last().expect("a search").clone();
-    assert_eq!(payload["cwd"], "/work/lighthouse");
-    assert_eq!(payload["imageOnly"], true);
-    assert_eq!(payload["kind"], "file");
-    let entries =
-        json!({"entries": [{"path": "art/lamp.svg", "kind": "file"}], "truncated": false});
-    hear(
-        &mut runtime,
-        Event::Answered {
-            number,
-            answer: Ok(entries),
-        },
-    );
-    let thumbnail = calls(&runtime, "assets.createUrl", "draft-workspace-file");
-    let (number, payload) = thumbnail.last().expect("a thumbnail").clone();
-    assert_eq!(payload["resource"]["path"], "art/lamp.svg");
-    answer(&mut runtime, number, "/api/assets/d/lamp.svg");
-    deliver(&mut runtime, PICTURE);
-    assert!(has(&runtime, "thumbnail:art/lamp.svg"));
-
-    click(&mut runtime, "icon-file:art/lamp.svg");
-    assert!(!has(&runtime, "icon-picker"));
-    let sent = calls(&runtime, "projects.mutate", "");
-    let (number, payload) = sent.last().expect("a change").clone();
-    assert_eq!(payload["type"], "project.update");
-    assert_eq!(payload["projectId"], "p1");
-    assert_eq!(payload["faviconPath"], "art/lamp.svg");
-    assert_eq!(payload["projectIcon"], Value::Null);
-    let answer = Err(Refusal {
-        tag: String::new(),
-        text: "The file is gone.".to_owned(),
-    });
-    hear(&mut runtime, Event::Answered { number, answer });
-    let (title, text) = toasted(&runtime).expect("a notice");
-    assert_eq!(title, "Failed to update project icon");
-    assert_eq!(text, "The file is gone.");
+    assert!(pictured(&runtime, "/work/lighthouse"));
+    assert!(!pictured(&runtime, "/work/harbour-map"));
 }
 
 #[test]

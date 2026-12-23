@@ -376,12 +376,34 @@ async fn the_newest_release_is_fetched_checked_and_run() {
         said,
         "talia and its background service are already on 0.2.0 (stable).\n"
     );
+    machine.run(Command::Stop).await.unwrap();
+    let said = update(&machine, asked_for()).await.unwrap();
+    let down = "talia 0.2.0 is installed already (stable), and its background service is not \
+                running: ";
+    assert!(said.starts_with(down), "{said}");
+    assert!(said.contains("service restart` starts it."), "{said}");
     // What was installed is known for a version of talia when all of it goes, and
     // so is what an update that was killed has left.
     std::fs::create_dir(apps(&machine).join(".fetching")).unwrap();
     std::fs::write(apps(&machine).join(".fetching/download.tar.gz"), "").unwrap();
     let said = machine.run(Command::RemoveAll { yes: true }).await.unwrap();
     assert!(!apps(&machine).exists(), "{said}");
+}
+
+/// The room is asked for before a few hundred megabytes are fetched.
+#[tokio::test]
+async fn an_update_without_room_fetches_nothing() {
+    let mut machine = machine().await;
+    // No disk here has room for two of these. Nothing of it is written.
+    let large = std::fs::File::create(app(&machine).join("web/large")).unwrap();
+    large.set_len(1 << 42).unwrap();
+    let hub = hub("0.2.0");
+    let asked = Arc::clone(&hub.asked);
+    hub.serve(&mut machine);
+    let refused = update(&machine, asked_for()).await.unwrap_err();
+    assert!(refused.contains("and the update needs about "), "{refused}");
+    assert!(refused.ends_with("Nothing was changed."), "{refused}");
+    assert_eq!(asked.lock().unwrap().len(), 1);
 }
 
 /// The file server is another company's, and its address is signed.

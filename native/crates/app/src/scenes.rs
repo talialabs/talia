@@ -340,16 +340,7 @@ const FIRST: &[(&str, Scene)] = &[
     ("issue-linked", |app| issues_scenes::linked(app, false)),
     ("issue-beside", |app| issues_scenes::beside(app, false)),
     ("issue-beside-dark", |app| issues_scenes::beside(app, true)),
-    ("project-icons", |app| favicons_scenes::sidebar(app, false)),
-    ("project-icons-dark", |app| {
-        favicons_scenes::sidebar(app, true)
-    }),
-    ("project-icon-dialog", |app| {
-        favicons_scenes::dialog(app, false)
-    }),
-    ("project-icon-picker", |app| {
-        favicons_scenes::picker(app, false)
-    }),
+    ("site-icons", |app| favicons_scenes::sites(app, false)),
     ("links", |app| links_scenes::answered(app, false)),
     ("links-dark", |app| links_scenes::answered(app, true)),
     ("links-pull", |app| links_scenes::pull(app, false)),
@@ -800,6 +791,13 @@ const FIRST: &[(&str, Scene)] = &[
     ("references-dark", |app| references(app, true)),
     ("commands", |app| mentions(app, false, "/")),
     ("skills", |app| mentions(app, false, "$")),
+    ("side-commands", |app| {
+        mentions(app, false, "/");
+        forks_scenes::offers_side_chats(app);
+        if let Some(main) = app.main_mut() {
+            main.typed(NOW);
+        }
+    }),
     ("attached", |app| attached(app, false)),
     ("attached-dark", |app| attached(app, true)),
     ("add-project", |app| adding_project(app, false, None)),
@@ -815,9 +813,8 @@ const FIRST: &[(&str, Scene)] = &[
             main.toggle_projects();
         }
     }),
-    ("project", |app| a_project(app, false, false)),
-    ("remove-project", |app| a_project(app, false, true)),
-    ("remove-project-dark", |app| a_project(app, true, true)),
+    ("remove-project", |app| a_removal(app, false)),
+    ("remove-project-dark", |app| a_removal(app, true)),
     ("models", two_accounts),
     ("actions", |app| actions(app, false)),
     ("actions-menu", |app| actions_scenes::menu(app, false)),
@@ -1062,9 +1059,9 @@ fn shell(first: ThreadState) -> ShellView {
             has_custom_title: false,
             updated_at: String::new(),
             scripts: Vec::new(),
+            repository_identity: None,
             favicon_path: None,
             project_icon: None,
-            repository_identity: None,
             tracks_folders: false,
             pinned: false,
             workspace_root: format!("/work/{}", title.to_lowercase().replace(' ', "-")),
@@ -1450,17 +1447,14 @@ fn adding_project(app: &mut App, dark: bool, source: Option<Step>) {
     main.add_project_key(&KeyEvent::from(Key::Down), NOW);
 }
 
-/// The dialog of a project, or the question before it goes.
-fn a_project(app: &mut App, dark: bool, removing: bool) {
+/// The question before a project goes.
+fn a_removal(app: &mut App, dark: bool) {
     tools(app, dark);
     let Some(main) = app.main_mut() else {
         return;
     };
-    main.edit_project("p1");
-    if removing {
-        // It has stood long enough to be answered.
-        main.ask_removal(NOW - 1000);
-    }
+    // It has stood long enough to be answered.
+    main.ask_removal("p1", NOW - 1000);
 }
 
 /// Makes the pixels that were asked for, as the thread beside the window would.

@@ -11,8 +11,10 @@ use talia_native_client::time::age;
 
 use crate::app::find::FoundAt;
 use crate::app::{App, Main, Screen};
+use crate::icons;
 use crate::look::{BODY, Look, SMALL, TINY, TINY_MEDIUM, TITLE};
-use crate::{icons, sidebar, tidy_view};
+use crate::project_setup_view::icon;
+use crate::tidy_view;
 
 /// The button of the project filter.
 pub const SCOPE: &str = "project-list";
@@ -49,11 +51,11 @@ pub fn scope_button(app: &App, look: &Look, main: &Main) -> El {
     };
     let sign = match &scoped[..] {
         [] => icon(&icons::FOLDER, 16.0).color(look.muted),
-        [one] => sidebar::badge(look, one),
+        [one] => icon::named(look, main, one, 16.0),
         [first, second, ..] => row()
             .gap(1.0)
-            .child(sidebar::badge(look, first))
-            .child(sidebar::badge(look, second)),
+            .child(icon::named(look, main, first, 16.0))
+            .child(icon::named(look, main, second, 16.0)),
     };
     el().key(SCOPE)
         .size(28.0, 28.0)
@@ -85,7 +87,7 @@ fn close(app: &mut App) {
 }
 
 /// A line of the project list.
-fn choice(look: &Look, key: String, label: &str, sign: El, on: Option<bool>) -> El {
+pub(crate) fn choice(look: &Look, key: String, label: &str, sign: El, on: Option<bool>) -> El {
     let line = row()
         .key(key)
         .role(if on.is_some() {
@@ -207,7 +209,10 @@ fn project_line(app: &App, look: &Look, line: Line) -> El {
         let screen = app.server_screen(server);
         screen.is_some_and(|screen| screen.scoped_projects().iter().any(|one| one.id == *id))
     });
-    let sign = sidebar::badge(look, &name);
+    let sign = match app.server_screen(&server) {
+        Some(screen) => icon::of(look, screen, &id, 16.0),
+        None => el().size(16.0, 16.0),
+    };
     let (name_of_pin, pins) = (name.clone(), members.clone());
     // The keys of the shown server's lines are the plain ones.
     let key = if *server == *app.shown_server() {
@@ -228,7 +233,7 @@ fn project_line(app: &App, look: &Look, line: Line) -> El {
             if *server != *app.shown_server() {
                 close(app);
             }
-            app.open_there(&server, tx, |main| main.edit_project(&id));
+            app.open_there(&server, tx, |main| main.set_up_project(&id));
         });
     let mut choice = choice(look, format!("scope:{key}"), &name, sign, Some(on));
     if let Some(servers) = servers {
@@ -302,6 +307,11 @@ pub fn scope_menu(app: &App, main: &Main, dark: bool) -> Option<El> {
         );
     }
     let mut listed = project_lines(app, main);
+    // Those of a machine that is filtered out are not offered.
+    for line in &mut listed {
+        line.members.retain(|(server, _)| !main.hides(server));
+    }
+    listed.retain(|line| !line.members.is_empty());
     listed.sort_by_key(|line| !tidy_view::pinned(app, &line.members));
     let found: Vec<El> = listed
         .into_iter()
@@ -344,7 +354,8 @@ pub fn scope_menu(app: &App, main: &Main, dark: bool) -> Option<El> {
             .hit()
             .modal(true, close)
             .child(field)
-            .child(list),
+            .child(list)
+            .children(tidy_view::machine_filter(app, look, main)),
     )
 }
 
@@ -361,10 +372,12 @@ pub fn no_threads(app: &App, look: &Look, main: &Main) -> El {
     let none = app
         .every_screen(main)
         .all(|(_, screen)| screen.view.shell.projects.is_empty());
+    let filtered = !main.hidden_servers().is_empty();
     let words = if none {
         "No projects yet".to_owned()
     } else {
         match &scoped[..] {
+            [] if filtered => "No threads in the selected environments".to_owned(),
             [] => "No threads yet".to_owned(),
             [one] if settled => format!("No active threads in {one}"),
             [one] => format!("No threads in {one} yet"),
@@ -383,6 +396,7 @@ pub fn no_threads(app: &App, look: &Look, main: &Main) -> El {
                 .color(look.faint)
                 .wrap()
         }))
+        .children((!none && filtered && scoped.is_empty()).then(|| tidy_view::show_all(look)))
 }
 
 /// The row of the thread that a search result led to.
@@ -475,7 +489,10 @@ fn result(
         .gap(6.0)
         .items_center()
         .radius(8.0)
-        .child(sidebar::badge_of(look, &thread.project_id, &thread.project))
+        .children(
+            app.main()
+                .map(|main| icon::of(look, main, &thread.project_id, 16.0)),
+        )
         .child(words)
         .on_press(move |app: &mut App, tx: &mut Tx| {
             app.open_there(&at, tx, |main| main.open_result(&id));

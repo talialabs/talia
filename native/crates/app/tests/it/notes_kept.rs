@@ -13,7 +13,7 @@ use talia_native_client::{Action, Event};
 use crate::diff_comments::{comment, says};
 use crate::requests::{change, resolve};
 use crate::window::{actions, main_of};
-use crate::{enter, scene, settle};
+use crate::{beside, enter, scene, settle};
 
 const CHIP: &str = "](t3-context://v1/review-comment/";
 
@@ -30,8 +30,16 @@ fn main_do(runtime: &mut Runtime<App>, run: impl FnOnce(&mut talia_native::app::
     settle(runtime);
 }
 
+/// The same at the conversation: the diff beside it is a pane of its own, with the keyboard.
+fn talk_do(runtime: &mut Runtime<App>, run: impl FnOnce(&mut talia_native::app::Main)) {
+    main_do(runtime, |main| {
+        let talk = main.talk_pane();
+        main.in_pane(talk, run).expect("the conversation");
+    });
+}
+
 fn draft(runtime: &Runtime<App>) -> String {
-    main_of(runtime).draft_words()
+    beside::talk(runtime, talia_native::app::Main::draft_words)
 }
 
 /// The comment is kept: its card and the tray show it, the person is told, the field is as it was.
@@ -63,7 +71,7 @@ fn a_comment_made_while_a_question_waits_outlives_a_choice() {
     comment(&mut runtime, "Why 900?");
     assert_kept(&runtime, "");
 
-    main_do(&mut runtime, |main| {
+    talk_do(&mut runtime, |main| {
         main.pick("200 m", 0);
         main.advance();
         main.pick("Fog", 0);
@@ -116,7 +124,7 @@ fn editing() -> (Runtime<App>, String) {
     let run = main_of(&runtime).thread().expect("a thread").queued[1]
         .run
         .clone();
-    main_do(&mut runtime, |main| main.edit_queued(&run));
+    talk_do(&mut runtime, |main| main.edit_queued(&run));
     let words = draft(&runtime);
     assert!(!words.is_empty());
     comment(&mut runtime, "Why 900?");
@@ -127,7 +135,7 @@ fn editing() -> (Runtime<App>, String) {
 #[test]
 fn a_comment_made_while_a_queued_message_is_edited_stays_when_the_edit_is_cancelled() {
     let (mut runtime, _) = editing();
-    main_do(&mut runtime, |main| main.cancel_queued_edit());
+    talk_do(&mut runtime, |main| main.cancel_queued_edit());
     assert!(draft(&runtime).contains(CHIP), "{}", draft(&runtime));
     sends_the_record(&mut runtime);
 }
@@ -266,7 +274,7 @@ fn not_sent(thread: &str, text: &str) -> Event {
 
 #[test]
 fn with_split_panes_what_is_added_goes_to_the_thread_that_was_meant() {
-    let mut runtime = with_diff("question");
+    let mut runtime = scene("question");
     let mut split = KeyEvent::from(Key::Command('\\'));
     split.mods = Mods {
         cmd: true,
@@ -288,9 +296,10 @@ fn with_split_panes_what_is_added_goes_to_the_thread_that_was_meant() {
     });
     assert_eq!(draft(&runtime), "beside");
 
-    // The pane still has its diff open.
     main_do(&mut runtime, |main| main.open_thread("t1"));
     assert_ne!(main_of(&runtime).pane(), beside);
+    runtime.update(|app, _| diff_scenes::opened(app));
+    settle(&mut runtime);
     comment(&mut runtime, "Why 900?");
     assert_kept(&runtime, "");
     let words = answered(&mut runtime);

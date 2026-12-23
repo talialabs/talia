@@ -7,7 +7,7 @@ use talia_native_client::threads::Mode;
 use crate::app::threads::{Draft, Menu, Stage};
 use crate::app::{App, Main};
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
-use crate::{composer, icons, sidebar, starts_view, tabs_view};
+use crate::{composer, icons, project_setup_view, starts_view, tabs_view};
 
 /// The widest the list of projects is.
 const PROJECTS: f32 = 440.0;
@@ -118,7 +118,7 @@ fn projects(look: &Look, main: &Main, draft: &Draft) -> El {
                 look.card.alpha(0.0)
             })
             .hover_fill(look.hover)
-            .child(sidebar::badge_of(look, &project.id, &project.title))
+            .child(project_setup_view::icon::of(look, main, &project.id, 16.0))
             .child(
                 text(project.title.clone())
                     .font(SMALL_MEDIUM)

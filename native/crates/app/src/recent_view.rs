@@ -9,7 +9,8 @@ use talia_native_client::time::age;
 use crate::app::recent::Stop;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
-use crate::{glance_view, palette_view, sidebar};
+use crate::project_setup_view::icon;
+use crate::{glance_view, palette_view};
 
 const WIDTH: f32 = 520.0;
 
@@ -150,6 +151,10 @@ fn line(
         .child(dim(thread.project.clone()))
         .children(server.clone().map(&dim))
         .child(palette_view::mark(look, &thread.provider));
+    let sign = match app.server_screen(&stop.0) {
+        Some(screen) => icon::of(look, screen, &thread.project_id, 16.0),
+        None => el().size(16.0, 16.0),
+    };
     let drawn = row()
         .key(row_key(stop))
         .gap(8.0)
@@ -157,7 +162,7 @@ fn line(
         .py(6.0)
         .items_start()
         .radius(8.0)
-        .child(sidebar::badge_of(look, &thread.project_id, &thread.project))
+        .child(sign)
         .child(
             col()
                 .grow(1.0)

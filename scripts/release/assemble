@@ -55,7 +55,7 @@ case $kind in
     mkdir "$folder"
     cp "$built" "$folder/talia-desktop"
     cp "$source/assets/icon.svg" "$folder/talia-desktop.svg"
-    cp "$tools/talia-desktop.desktop" "$folder/"
+    cp "$tools/talia-desktop.desktop" "$tools/talia-desktop-url.desktop" "$folder/"
     printf 'talia %s\nrelease %s\n' "$commit" "$version" >"$folder/VERSION"
     # Rune's licence and notices and those of the fonts it brings, as native/scripts/mac-app has them.
     rune=$(cd "$source/native" && cargo metadata --format-version 1 --locked |
