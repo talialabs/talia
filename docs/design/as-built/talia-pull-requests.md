@@ -94,9 +94,9 @@ requests and pages that read and write; on Azure DevOps the reads, opening one a
   pull request is looked for through the whole list: where the server ignores `head` it is read
   once and then only what is newer, for an hour, as upstream does (tested against a server of our
   own, not recorded from upstream).
-- On a Forgejo remote, over `gt` (`forgejo_branch.rs`): the git menu opens a pull request (a
-  draft by its `WIP:` title) and finds the open one, a branch's status names it, and one is
-  opened as a thread (`gt pr checkout`, or its `refs/pull/<n>/head`). An address of another
+- On a Forgejo remote, over `gt` (`forgejo_branch.rs`): the git menu and `pull_request_create`
+  open a pull request (a draft by its `WIP:` title) and find the open one, a branch's status
+  names it, and one is opened as a thread (`gt pr checkout`, or its `refs/pull/<n>/head`). An address of another
   repository is refused; upstream reads that number in the checkout's own.
 - The pull request pages of a Bitbucket project (`bitbucket.rs`, `bitbucket_page.rs`): the list (searched and filtered by Bitbucket, carried on from page to page), a pull
   request with its statuses, line counts and conflicts, its conversation and commits, its

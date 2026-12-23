@@ -17,7 +17,7 @@ use crate::writing::{Change, Writing};
 
 /// What the pull request of one checkout is made with.
 pub(crate) struct PullRequests<'a> {
-    /// `github`, `gitlab` or `azure-devops`, as errors name it.
+    /// `github`, `forgejo` and so on, as errors name it.
     pub provider: &'static str,
     pub git: &'a GitDriver,
     pub cwd: &'a Path,

@@ -923,3 +923,29 @@ async fn opening_a_pull_request_on_tanstack_source_gets_as_far_as_its_login() ->
     ensure!(said.contains("is turned off in Settings"), "{said}");
     Ok(())
 }
+
+/// A request to open that was answered by nothing is not sent again, and the
+/// next action finds what the first one opened.
+#[tokio::test]
+async fn a_forgejo_pull_request_whose_answer_was_lost_is_not_asked_for_twice() -> Result<()> {
+    let server = Server::with_github(&[]).await?;
+    // It opens the request and then fails.
+    let posted = r#"*POST*) touch "$here/opened"; echo "$pull" ;;"#;
+    let on = ON_FORGEJO.replace(posted, r#"*POST*) touch "$here/opened"; exit 1 ;;"#);
+    ensure!(on != ON_FORGEJO, "the stand-in was not changed");
+    server.sh(&on)?;
+    server.project("app", "app", &json!([])).await?;
+    let run = |action: &str| json!({"actionId": action, "cwd": format!("{}/app", server.root), "action": action});
+    let lost = server.run(run("commit_push_pr")).await;
+    ensure!(lost["exit"]["_tag"] == "Failure", "{}", lost["exit"]);
+    server.sh("[ $(grep -c POST \"$PATH/gt-log\") = 1 ]")?;
+    let again = server.run(run("create_pr")).await;
+    ensure!(again["exit"]["_tag"] == "Success", "{}", again["exit"]);
+    ensure!(
+        again.to_string().contains("opened_existing"),
+        "{}",
+        again["exit"]
+    );
+    server.sh("[ $(grep -c POST \"$PATH/gt-log\") = 1 ]")?;
+    Ok(())
+}
