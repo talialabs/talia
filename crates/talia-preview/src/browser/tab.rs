@@ -220,6 +220,21 @@ pub struct Tab {
     viewer_came: Notify,
 }
 
+/// The parameters of `Emulation.setEmulatedMedia` for a color scheme.
+fn media(color_scheme: ColorScheme) -> Value {
+    let value = match color_scheme {
+        ColorScheme::System => "",
+        ColorScheme::Light => "light",
+        ColorScheme::Dark => "dark",
+    };
+    json!({ "features": [{ "name": "prefers-color-scheme", "value": value }] })
+}
+
+/// What a new session is to emulate, unless it is the browser's own.
+pub(super) fn emulated_media(color_scheme: ColorScheme) -> Option<Value> {
+    (color_scheme != ColorScheme::System).then(|| media(color_scheme))
+}
+
 fn push_bounded<T>(queue: &mut VecDeque<T>, entry: T) {
     if queue.len() == ENTRY_LIMIT {
         queue.pop_front();
@@ -441,6 +456,8 @@ impl Tab {
     }
 
     async fn set_up(&self, snapshot: &Snapshot) -> Result<(), CdpError> {
+        // A frame in a process of its own has a session of its own.
+        self.follow_apart(&self.session);
         // Which frames are the tab's, for what names only a frame.
         self.browser.connection.follow_frames(&self.session);
         for domain in [
@@ -454,6 +471,10 @@ impl Tab {
         self.call("Page.setLifecycleEventsEnabled", json!({ "enabled": true }))
             .await?;
         self.record_copies().await?;
+        // For picking an element: it has to be there before the page's React.
+        let hook = json!({ "source": super::viewer::REACT_GRAB, "runImmediately": true });
+        self.call("Page.addScriptToEvaluateOnNewDocument", hook)
+            .await?;
         let pdfs = self.pdf_pattern().await?;
         self.hear_sign_in(pdfs).await?;
         // Its own picker would be on the server's screen.
@@ -583,16 +604,11 @@ impl Tab {
             changed
         };
         if scheme_changed {
-            let value = match color_scheme {
-                ColorScheme::System => "",
-                ColorScheme::Light => "light",
-                ColorScheme::Dark => "dark",
-            };
-            self.call(
-                "Emulation.setEmulatedMedia",
-                json!({ "features": [{ "name": "prefers-color-scheme", "value": value }] }),
-            )
-            .await?;
+            let media = media(color_scheme);
+            for apart in self.frames_apart() {
+                self.tell_in(&apart.session, "Emulation.setEmulatedMedia", media.clone());
+            }
+            self.call("Emulation.setEmulatedMedia", media).await?;
         }
         if zoom_changed {
             self.apply_viewport().await?;
@@ -1030,6 +1046,13 @@ impl Tab {
                 biased;
                 () = self.gone.cancelled() => return,
                 event = events.recv() => match event {
+                    Some(event)
+                        if event.session != self.session
+                            || event.method.starts_with("Target.") =>
+                    {
+                        self.heard_apart(&event);
+                        continue;
+                    }
                     Some(event) if self.at_once(&event.method, &event.params) => continue,
                     Some(event) => Unread::Event(event),
                     None => return,
@@ -1260,7 +1283,7 @@ impl Tab {
     }
 
     /// A frame has another document, or none: what was read of it is over.
-    fn document_changed(&self, frame: &Value) {
+    pub(super) fn document_changed(&self, frame: &Value) {
         self.refs().end();
         let frame = frame.as_str().unwrap_or_default();
         self.close_chooser(Some(frame));
@@ -1632,6 +1655,7 @@ impl Tab {
         let recording = self.recording().take();
         let connection = &self.browser.connection;
         connection.forget(&self.session);
+        self.forget_apart();
         let discarded = async {
             if let Some(recording) = recording {
                 self.discard(recording).await;
