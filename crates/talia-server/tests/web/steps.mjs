@@ -3514,13 +3514,17 @@ function traced(sandbox) {
 }
 
 /**
- * What the calls that failed said: the server's own in their `exit`, those that
- * the web app sent in their `status`, as OpenTelemetry has it.
+ * What the diagnostics page quotes: what the calls that failed said (the server's
+ * own in their `exit`, those that the web app sent in their `status`, as
+ * OpenTelemetry has it), and the warnings and errors of the server's log.
  */
-function tracedFailures(sandbox) {
-  return traced(sandbox).flatMap(({ exit, status }) => {
-    if (exit?._tag === "Failure") return [exit.cause];
-    return status?.code === "2" ? [status.message ?? "Failure"] : [];
+function quotedFailures(sandbox) {
+  return traced(sandbox).flatMap(({ exit, status, events = [] }) => {
+    const logged = events.filter(({ attributes }) => /^(WARN|ERROR|FATAL)/i.test(attributes?.["effect.logLevel"] ?? ""));
+    const said = logged.map((event) => event.name);
+    if (exit?._tag === "Failure") said.push(exit.cause);
+    if (status?.code === "2") said.push(status.message ?? "Failure");
+    return said;
   });
 }
 
@@ -3565,7 +3569,7 @@ async function everySettingsPage(walk) {
     if (Date.now() - since > 500) detail(`${name}: was loading for ${Date.now() - since} ms after it was quiet`);
     const body = (await shown.allInnerTexts()).join("\n");
     // The diagnostics page quotes what failed, as the trace file says it.
-    const quoted = name === "diagnostics" ? tracedFailures(sandbox) : [];
+    const quoted = name === "diagnostics" ? quotedFailures(sandbox) : [];
     for (const line of body.split("\n").map((line) => line.trim())) {
       const broken = BROKEN.test(line) && !quoted.some((cause) => cause.includes(line));
       if (LOADING.test(line) || broken) wrong.push(`${name}: ${line.slice(0, 200)}`);
