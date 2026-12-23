@@ -137,8 +137,9 @@ struct Line {
 fn project_lines(app: &App, main: &Main) -> Vec<Line> {
     if !app.several_servers() {
         let server: Arc<str> = Arc::from(app.shown_server());
-        let projects = main.view.shell.projects.iter();
+        let projects = main.projects_in_order(&main.view.shell.projects);
         return projects
+            .into_iter()
             .map(|project| Line {
                 name: project.title.clone(),
                 stands: (Arc::clone(&server), project.id.clone()),
