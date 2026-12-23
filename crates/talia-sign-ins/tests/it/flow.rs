@@ -279,7 +279,10 @@ impl World {
         let drained =
             |from: &mut States| std::iter::from_fn(|| from.try_recv().ok()).collect::<Vec<_>>();
         let (own, other) = (drained(&mut self.own), drained(&mut self.other));
-        let answers: Vec<Value> = self.answers.iter_mut().flat_map(drained).collect();
+        let answers = self.answers.iter_mut();
+        let answers: Vec<Value> = answers
+            .flat_map(|from| std::iter::from_fn(|| from.try_recv().ok()))
+            .collect();
         let own: Vec<_> = own.into_iter().map(|state| self.named(state)).collect();
         let other: Vec<_> = other.into_iter().map(|state| self.named(state)).collect();
         let answers: Vec<_> = answers

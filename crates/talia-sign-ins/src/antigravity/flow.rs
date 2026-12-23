@@ -16,7 +16,7 @@ use talia_kernel::Env;
 use talia_model::ProviderInstanceId;
 use talia_prims::Clock;
 use talia_prims::clock::timeout;
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::oneshot;
 use tokio_util::sync::{CancellationToken, DropGuard};
 use tokio_util::task::TaskTracker;
 use url::Url;

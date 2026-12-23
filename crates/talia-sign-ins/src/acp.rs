@@ -463,7 +463,8 @@ impl SignIn for AcpSignIn {
             return Err(refused("methods", detail));
         }
         let asked = async {
-            let agent = self.start(&instance, "methods", Ear::deaf()).await?;
+            let command = self.command(&instance, "methods").await?;
+            let agent = self.start(command, "methods", Ear::deaf()).await?;
             Ok(offered(&agent.0.initialized()))
         };
         let asked = clock::timeout(&*self.env.clock, METHODS_WITHIN, asked).await;
@@ -497,7 +498,8 @@ impl SignIn for AcpSignIn {
     async fn logout(&self) -> Result<Option<String>, Refused> {
         let instance = self.resolved("logout").await?;
         let out = async {
-            let agent = self.start(&instance, "logout", Ear::deaf()).await?;
+            let command = self.command(&instance, "logout").await?;
+            let agent = self.start(command, "logout", Ear::deaf()).await?;
             let answer = agent.0.request("logout", json!({})).await;
             answer.map_err(|error| {
                 let detail =
