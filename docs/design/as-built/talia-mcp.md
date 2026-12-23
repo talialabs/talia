@@ -57,9 +57,7 @@ The text agents get about these tools is upstream's (`talia-claude`'s `data/mcp-
 
 ## Home Screen widgets
 
-`t3_widget_set`, `t3_widget_list` and `t3_widget_delete` (`tools/widgets.rs`) over `talia-widgets`, registered by `WidgetToolsFeature` only when `T3CODE_FEATURE_FLAGS` turns `home_widgets` on, as upstream's server does. Their definitions are a file of their own (`data/widget-tools.json`) and their arguments are decoded by upstream's schema (`talia-schema`), because the advertised one merges the elements' union. `tests/upstream/TaliaMcpWidgets.test.ts` records upstream's answers with the flag on; `tests/it/widgets.rs` makes the same calls. The flag is read here and in `talia-pull-requests` (`github_app_client_id`); `secret_providers` is not built.
-
-The orchestration instructions do not yet carry upstream's line that names `t3_widget_set` (`WIDGET_ROUTING`).
+`t3_widget_set`, `t3_widget_list` and `t3_widget_delete` (`tools/widgets.rs`) over `talia-widgets`, registered by `WidgetToolsFeature` only when `T3CODE_FEATURE_FLAGS` turns `home_widgets` on, as upstream's server does. Their definitions are a file of their own (`data/widget-tools.json`) and their arguments are decoded by upstream's schema (`talia-schema`), because the advertised one merges the elements' union. `tests/upstream/TaliaMcpWidgets.test.ts` records upstream's answers with the flag on; `tests/it/widgets.rs` makes the same calls. `talia-prims::feature_flags` reads the list as upstream does, one bad switch turning every flag off (also the GitHub App's client id in `talia-pull-requests`); the warning is logged once, by `WidgetToolsFeature`. Claude's and Codex's orchestration texts carry upstream's line on `t3_widget_set`, which `offered` leaves out while the tool is missing.
 
 ## HTML pages
 

@@ -8,6 +8,7 @@ pub mod collate;
 mod date_parse;
 pub mod datetime;
 pub mod duration;
+pub mod feature_flags;
 pub mod ids;
 pub mod js;
 pub mod random;

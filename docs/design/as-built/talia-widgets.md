@@ -13,9 +13,6 @@ The walk has an agent write a widget and reads the table.
 
 ## Not built
 
-- The line of the orchestration instructions that tells an agent to prefer
-  `t3_widget_set` over widget code (`WIDGET_ROUTING`): the providers' recorded
-  texts were made without it.
 - The `cause` upstream sends with a database or decoding error: talia logs it.
 
 ## Proof

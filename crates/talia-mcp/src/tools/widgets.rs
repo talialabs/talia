@@ -7,7 +7,8 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_app::{Feature, Registry, Want};
-use talia_prims::js;
+use talia_prims::feature_flags::{self, FeatureFlags, InvalidFlags};
+use talia_provider::McpCapability;
 use talia_widgets::{WidgetError, Widgets};
 
 use super::access::{Services, unavailable};
@@ -33,8 +34,15 @@ struct WidgetTool {
 }
 
 impl WidgetTool {
-    /// `McpToolAccess.writes`: an agent whose turn runs, and no work a link started.
+    /// `McpToolAccess.writes`: a credential that controls threads, an agent whose turn runs,
+    /// and no work a link started.
     async fn writes(&self, call: &ToolCall) -> Result<(), ToolError> {
+        if !call.caller.may(McpCapability::Orchestration) {
+            return Err(ToolError::orchestrator(
+                "capability_denied",
+                "This credential cannot control threads.",
+            ));
+        }
         let calling = self.services.acting_caller(&call.caller).await?;
         calling.not_linked(CHANGES)
     }
@@ -83,30 +91,9 @@ impl Tool for WidgetTool {
     }
 }
 
-/// `home_widgets` of a `name,name=value` list: a bare name is on, a later entry wins, and one
-/// value that is no switch turns every flag off.
-fn home_widgets(list: Option<&str>) -> bool {
-    let truth = |word: &str| match word {
-        "true" | "yes" | "on" | "1" | "y" => Some(true),
-        "false" | "no" | "off" | "0" | "n" => Some(false),
-        _ => None,
-    };
-    // An empty value is as good as none.
-    let mut switches = [("secret_providers", ""), ("home_widgets", "")];
-    for entry in list.unwrap_or_default().split(',') {
-        let (name, value) = entry.split_once('=').unwrap_or((entry, "true"));
-        let name = js::trim(name);
-        if let Some(switch) = switches.iter_mut().find(|(known, _)| *known == name) {
-            switch.1 = js::trim(value);
-        }
-    }
-    let bad = |(_, value): &(_, &str)| !value.is_empty() && truth(value).is_none();
-    !switches.iter().any(bad) && truth(switches[1].1) == Some(true)
-}
-
 /// The widget tools, when the flag is on.
 pub struct WidgetToolsFeature {
-    on: bool,
+    flags: Result<FeatureFlags, InvalidFlags>,
 }
 
 impl WidgetToolsFeature {
@@ -114,14 +101,14 @@ impl WidgetToolsFeature {
     #[must_use]
     pub fn new(flags: Option<&str>) -> Self {
         Self {
-            on: home_widgets(flags),
+            flags: feature_flags::parse(flags),
         }
     }
 }
 
 impl Default for WidgetToolsFeature {
     fn default() -> Self {
-        Self::new(std::env::var("T3CODE_FEATURE_FLAGS").ok().as_deref())
+        Self::new(std::env::var(feature_flags::VARIABLE).ok().as_deref())
     }
 }
 
@@ -131,8 +118,14 @@ impl Feature for WidgetToolsFeature {
     }
 
     fn register(&self, app: &mut Registry) {
-        if !self.on {
-            return;
+        match &self.flags {
+            Ok(flags) if flags.home_widgets => {}
+            Ok(_) => return,
+            // Said once, here: the other readers of the list only go without it.
+            Err(invalid) => {
+                tracing::warn!("{invalid}");
+                return;
+            }
         }
         let services = services(app);
         for (name, which) in [
@@ -153,17 +146,21 @@ impl Feature for WidgetToolsFeature {
 #[cfg(test)]
 mod tests {
     use serde_json::Value;
+    use talia_prims::feature_flags::parse;
 
     #[test]
-    fn reads_the_flag_as_upstream_does() {
+    fn reads_the_flags_as_upstream_does() {
         let recorded: Value =
             serde_json::from_str(include_str!("../../tests/fixtures/wire/widget-tools.json"))
                 .unwrap();
         let cases = recorded["flags"].as_array().unwrap();
-        assert!(cases.len() > 10);
+        assert!(cases.len() > 20);
         for case in cases {
-            let on = super::home_widgets(case[0].as_str());
-            assert_eq!(on, case[1].as_bool().unwrap(), "{}", case[0]);
+            let flags = parse(case[0].as_str()).unwrap_or_default();
+            assert_eq!(flags.home_widgets, case[1], "{}", case[0]);
+            assert_eq!(flags.secret_providers, case[2], "{}", case[0]);
+            let app = flags.github_app_client_id.as_deref();
+            assert_eq!(app, case[3].as_str(), "{}", case[0]);
         }
     }
 }
