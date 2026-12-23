@@ -1,0 +1,459 @@
+//! Getting around in a long thread: what of it is in sight, the way to its end, from one message
+//! of the user to the next, and find in the thread. One [`State`] is for one view of a thread.
+
+use std::ops::Range;
+use std::sync::Arc;
+
+use rune::{TextEdit, WakeKey};
+use talia_native_client::navigate::{self, Found, Hit, Start};
+use talia_native_client::requests::Reply;
+use talia_native_client::thread::{Item, Kind, Older};
+use talia_native_client::time::Millis;
+
+use super::*;
+
+/// The wake of the find field's wait.
+pub(crate) const WAKE: WakeKey = WakeKey::new(31);
+
+#[derive(Default)]
+pub struct State {
+    /// The thread that `find` and `hover` are about.
+    thread: Option<String>,
+    /// The end of the conversation is out of sight.
+    pub away: bool,
+    /// The rows in sight, but for one of which only the last points still show.
+    pub seen: Range<usize>,
+    /// The pointer is over the overview.
+    pub over: bool,
+    /// The width and height of the conversation.
+    pub size: (f32, f32),
+    /// The rows of the user's messages.
+    pub turns: Arc<[usize]>,
+    /// The approvals of this thread that wait, and those of its subagents.
+    pub approvals: (usize, usize),
+    /// The message of the overview under the pointer or the keys.
+    pub hover: Option<usize>,
+    pub find: Option<Find>,
+    /// Where to scroll to, once.
+    scroll: Option<Scroll>,
+}
+
+/// Where the conversation is to be scrolled to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Scroll {
+    /// This row just under the top.
+    Top(String),
+    /// The hit marked in this row, or the row, into sight.
+    Hit(String),
+    End,
+}
+
+/// Find in the thread, while its bar is open.
+pub struct Find {
+    pub query: TextEdit,
+    /// What is searched: the field's words.
+    pub words: String,
+    /// Where the search starts, and how many hits from there.
+    start: Option<Start>,
+    offset: i64,
+    /// When the field's words are to be sent.
+    due: Option<Millis>,
+    /// Another one whenever the user asks for something; an answer to an older one is dropped.
+    number: u64,
+    pub searching: bool,
+    pub failed: bool,
+    /// The answer for `words`.
+    pub found: Option<Found>,
+    /// The hit that is shown, and its place among all.
+    pub index: u64,
+    pub hit: Option<Hit>,
+    /// The row of the shown hit.
+    pub row: Option<String>,
+    /// The hit is still to be brought into sight: older turns may have to be loaded first.
+    reveal: bool,
+    /// The thread's items that the answer was for.
+    items: Option<Arc<[Arc<Item>]>>,
+    /// The thread has changed since: ask again, without moving.
+    stale: bool,
+    /// The request under way only counts anew.
+    quiet: bool,
+}
+
+impl Find {
+    fn new() -> Self {
+        Self {
+            query: TextEdit::new(""),
+            words: String::new(),
+            start: None,
+            offset: 0,
+            due: None,
+            number: 0,
+            searching: false,
+            failed: false,
+            found: None,
+            index: 0,
+            hit: None,
+            row: None,
+            reveal: false,
+            items: None,
+            stale: false,
+            quiet: false,
+        }
+    }
+
+    /// What stands beside the field.
+    #[must_use]
+    pub fn label(&self) -> String {
+        if self.words.is_empty() {
+            String::new()
+        } else if self.failed {
+            "Search failed".to_owned()
+        } else if let Some(found) = &self.found {
+            navigate::count_label(self.index, found.total_matches)
+        } else {
+            "Searching…".to_owned()
+        }
+    }
+
+    /// There is a hit to step from.
+    #[must_use]
+    pub fn steps(&self) -> bool {
+        !self.failed && self.found.as_ref().is_some_and(|found| found.total_matches > 0)
+    }
+
+    /// The words to mark in the conversation: only while something was found for them.
+    #[must_use]
+    pub fn marked(&self) -> Option<&str> {
+        self.steps().then_some(&*self.words)
+    }
+}
+
+/// The id find knows a row's message, plan or card by.
+fn entry_of(item: &Item) -> Option<&str> {
+    match item.kind {
+        Kind::User { .. } | Kind::Assistant { .. } => item.message.as_deref(),
+        Kind::Plan { .. } | Kind::Question(_) => Some(&item.id),
+        _ => None,
+    }
+}
+
+impl Main {
+    /// The rows have changed, or the thread that is shown.
+    pub(super) fn navigate_refold(&mut self) {
+        let thread = self.thread_id().map(str::to_owned);
+        if self.navigate.thread != thread {
+            self.navigate.thread = thread;
+            self.navigate.find = None;
+            self.navigate.hover = None;
+            self.navigate.scroll = None;
+        }
+        let turns: Vec<usize> = (self.rows.iter().enumerate())
+            .filter(|(_, entry)| {
+                matches!(&entry.row, Row::Item(item) if matches!(item.kind, Kind::User { .. }))
+            })
+            .map(|(index, _)| index)
+            .collect();
+        let approvals = self.thread().map_or((0, 0), |thread| {
+            let own = (thread.items.iter())
+                .filter(|item| {
+                    matches!(&item.kind, Kind::Approval(approval)
+                        if approval.waiting.pending && approval.waiting.reply != Reply::Lost)
+                })
+                .count();
+            (own, self.approvals_below(thread))
+        });
+        self.navigate.turns = turns.into();
+        self.navigate.approvals = approvals;
+        let items = self.thread().map(|thread| Arc::clone(&thread.items));
+        if let Some(find) = &mut self.navigate.find
+            && !find.words.is_empty()
+            && let (Some(before), Some(now)) = (&find.items, &items)
+            && !Arc::ptr_eq(before, now)
+        {
+            find.stale = true;
+        }
+        self.find_reveal();
+    }
+
+    /// The row that stands at `number` of the overview.
+    fn turn_row(&self, number: usize) -> Option<&Entry> {
+        self.rows.get(*self.navigate.turns.get(number)?)
+    }
+
+    /// The message of the overview whose turn is being read.
+    #[must_use]
+    pub fn current_turn(&self) -> Option<usize> {
+        navigate::current_index(&self.navigate.seen, &self.navigate.turns)
+    }
+
+    /// The message before or after the one being read; none at an end.
+    #[must_use]
+    pub fn turn_beside(&self, forward: bool) -> Option<usize> {
+        let current = self.current_turn()?;
+        if forward {
+            let next = current + 1;
+            (self.navigate.away && next < self.navigate.turns.len()).then_some(next)
+        } else {
+            current.checked_sub(1)
+        }
+    }
+
+    /// Goes to the message at `number` of the overview.
+    pub fn go_to_turn(&mut self, number: usize) {
+        if let Some(key) = self.turn_row(number).map(|entry| entry.row.key().to_owned()) {
+            self.navigate.scroll = Some(Scroll::Top(key));
+        }
+    }
+
+    /// Goes to the message before or after. False when there is none.
+    pub fn step_turn(&mut self, forward: bool) -> bool {
+        let next = self.turn_beside(forward);
+        if let Some(number) = next {
+            self.go_to_turn(number);
+        }
+        next.is_some()
+    }
+
+    /// Goes to the end.
+    pub fn go_to_end(&mut self) {
+        self.navigate.scroll = Some(Scroll::End);
+    }
+
+    /// Where to scroll to, once.
+    pub fn take_scroll(&mut self) -> Option<Scroll> {
+        self.navigate.scroll.take()
+    }
+
+    /// Whether the server finds in threads, and there is a thread to find in.
+    #[must_use]
+    pub fn finds(&self) -> bool {
+        self.thread().is_some() && self.server_config().value()["threadFind"] == true
+    }
+
+    /// Opens find. Open already, it starts again from what is in sight. False when the server
+    /// cannot.
+    pub fn open_find(&mut self, now: Millis) -> bool {
+        if !self.finds() {
+            return false;
+        }
+        self.navigate.hover = None;
+        let start = self.find_position();
+        let find = self.navigate.find.get_or_insert_with(Find::new);
+        let length = find.query.text.len();
+        find.query.set_selection(0, length);
+        if !find.words.is_empty() {
+            find.start = start;
+            find.offset = 0;
+            find.number += 1;
+            find.due = Some(now);
+        }
+        true
+    }
+
+    pub fn close_find(&mut self) {
+        self.navigate.find = None;
+    }
+
+    /// The first message, plan or card in sight: where a new search starts.
+    fn find_position(&self) -> Option<Start> {
+        let rows = self.rows.get(self.navigate.seen.start..)?;
+        let entry = rows.iter().find_map(|entry| match &entry.row {
+            Row::Item(item) | Row::Answer(item) => entry_of(item),
+            _ => None,
+        })?;
+        Some(Start {
+            entry: entry.to_owned(),
+            occurrence: 0,
+        })
+    }
+
+    /// The find field was edited. Returns when [`Main::find_tick`] is due.
+    pub fn find_typed(&mut self, now: Millis) -> Option<Millis> {
+        let start = self.find_position();
+        let find = self.navigate.find.as_mut()?;
+        let words = navigate::find_query(&find.query.text);
+        if words == find.words {
+            return find.due;
+        }
+        find.words = words;
+        find.start = start;
+        find.offset = 0;
+        find.number += 1;
+        find.found = None;
+        find.hit = None;
+        find.row = None;
+        find.index = 0;
+        find.failed = false;
+        find.reveal = false;
+        find.searching = !find.words.is_empty();
+        find.due = find.searching.then_some(now + navigate::FIND_DEBOUNCE_MS);
+        find.due
+    }
+
+    /// Sends what waits to be sent. Returns when to come again.
+    pub fn find_tick(&mut self, now: Millis) -> Option<Millis> {
+        let find = self.navigate.find.as_mut()?;
+        if find.stale && find.due.is_none() && !find.searching {
+            find.stale = false;
+            find.quiet = true;
+            find.due = Some(now + navigate::FIND_REFRESH_MS);
+        }
+        let due = find.due?;
+        if due > now {
+            return Some(due);
+        }
+        find.due = None;
+        if std::mem::take(&mut find.quiet) {
+            if let Some(hit) = &find.hit {
+                find.start = Some(Start {
+                    entry: hit.entry.clone(),
+                    occurrence: hit.occurrence,
+                });
+                find.offset = 0;
+            }
+            self.find_ask(false);
+        } else {
+            self.find_ask(true);
+        }
+        None
+    }
+
+    /// Asks the server. `moves` brings the answered hit into sight.
+    fn find_ask(&mut self, moves: bool) {
+        let provider = self.thread_row().map(|row| row.selection.instance_id.clone());
+        let thread = self.thread_id().map(str::to_owned);
+        let (Some(thread), Some(find)) = (thread, self.navigate.find.as_mut()) else {
+            return;
+        };
+        if find.words.is_empty() {
+            return;
+        }
+        find.searching = true;
+        find.failed = false;
+        find.stale = false;
+        let number = find.number;
+        // What find reads is the same in the light and in the dark.
+        let dark = true;
+        let call = navigate::find_call(
+            &thread,
+            &find.words,
+            dark,
+            provider.as_deref(),
+            find.start.as_ref(),
+            find.offset,
+        );
+        self.call(call, move |main, answer| {
+            let items = main.thread().map(|thread| Arc::clone(&thread.items));
+            let Some(find) = main.navigate.find.as_mut() else {
+                return;
+            };
+            if find.number != number || main.navigate.thread.as_deref() != Some(&*thread) {
+                return;
+            }
+            find.searching = false;
+            let found = answer.ok().and_then(|answer| navigate::found(&answer));
+            let Some(found) = found else {
+                // A count that failed behind the user's back leaves what is there.
+                if moves {
+                    find.failed = true;
+                    find.found = None;
+                }
+                return;
+            };
+            find.items = items;
+            find.index = found.active_index;
+            find.hit.clone_from(&found.hit);
+            find.found = Some(found);
+            find.reveal = moves && find.hit.is_some();
+            if find.hit.is_none() {
+                find.row = None;
+            }
+            main.find_reveal();
+        });
+    }
+
+    /// Goes to the hit after or before. Returns true when there was something to step from.
+    pub fn step_find(&mut self, forward: bool) -> bool {
+        let delta = if forward { 1 } else { -1 };
+        let Some(find) = self.navigate.find.as_mut() else {
+            return false;
+        };
+        if !find.steps() {
+            return false;
+        }
+        let Some(found) = &find.found else {
+            return false;
+        };
+        let next = navigate::step_index(find.index, found.total_matches, delta);
+        find.number += 1;
+        // Behind a request that is under way the steps add up.
+        if !find.searching
+            && let Some(hit) = found.listed(next)
+        {
+            find.index = next;
+            find.hit = Some(hit);
+            find.reveal = true;
+            self.find_reveal();
+            return true;
+        }
+        if find.searching {
+            find.offset += delta;
+        } else {
+            find.start = find.hit.as_ref().map(|hit| Start {
+                entry: hit.entry.clone(),
+                occurrence: hit.occurrence,
+            });
+            find.offset = delta;
+        }
+        self.find_ask(true);
+        true
+    }
+
+    /// Asks again after a search that failed.
+    pub fn retry_find(&mut self) {
+        if let Some(find) = self.navigate.find.as_mut() {
+            find.number += 1;
+        }
+        self.find_ask(true);
+    }
+
+    /// Brings the shown hit into sight: opens the fold it is in, or loads older turns.
+    fn find_reveal(&mut self) {
+        let Some(find) = self.navigate.find.as_ref().filter(|find| find.reveal) else {
+            return;
+        };
+        let Some(entry) = find.hit.as_ref().map(|hit| hit.entry.clone()) else {
+            return;
+        };
+        let Some(thread) = self.thread() else {
+            return;
+        };
+        let at = (thread.items.iter()).position(|item| entry_of(item) == Some(&*entry));
+        let Some(at) = at else {
+            match thread.older {
+                Older::More => {
+                    self.load_older();
+                }
+                Older::Loading => {}
+                _ => self.found_nowhere(),
+            }
+            return;
+        };
+        let key = thread.items[at].id.clone();
+        // Before the row is opened: that folds anew, and comes by here again.
+        if let Some(find) = self.navigate.find.as_mut() {
+            find.reveal = false;
+            find.row = Some(key.clone());
+        }
+        self.open_to(at);
+        self.navigate.scroll = Some(Scroll::Hit(key));
+    }
+
+    /// The hit is in nothing that can be shown.
+    fn found_nowhere(&mut self) {
+        if let Some(find) = self.navigate.find.as_mut() {
+            find.reveal = false;
+            find.row = None;
+        }
+    }
+}

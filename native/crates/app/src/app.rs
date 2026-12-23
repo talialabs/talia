@@ -34,6 +34,7 @@ pub mod issues;
 mod keeping;
 pub mod keyboard;
 pub mod machines;
+pub mod navigate;
 mod message;
 pub mod notices;
 pub mod offline;
@@ -247,6 +248,7 @@ pub struct Main {
     pub forks: forks::State,
     pub quotes: quotes::State,
     pub find: find::State,
+    pub navigate: navigate::State,
     pub background: background::State,
     pub code_blocks: code_blocks::State,
     pub read_aloud: read_aloud::State,
@@ -805,6 +807,12 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     {
         tx.wake_at_unix_key(find::WAKE, due);
     }
+    if let Some(main) = app.main_mut() {
+        if let Some(due) = main.find_tick(now) {
+            tx.wake_at_unix_key(navigate::WAKE, due);
+        }
+        crate::navigate_view::show(main, tx);
+    }
     if let Some(main) = app.main_mut()
         && let Some(due) = main.palette_tick(now)
     {
@@ -913,6 +921,7 @@ impl Main {
             forks: forks::State::default(),
             quotes: quotes::State::default(),
             find: find::State::default(),
+            navigate: navigate::State::default(),
             background: background::State::default(),
             code_blocks: code_blocks::State::default(),
             read_aloud: read_aloud::State::default(),
@@ -1008,6 +1017,7 @@ impl Main {
         if let Some(row) = self.take_found() {
             tx.scroll_center(row);
         }
+        crate::navigate_view::show(self, tx);
         changed || back
     }
 

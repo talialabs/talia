@@ -24,7 +24,9 @@ use crate::app::pages::Page;
 use crate::app::right::Surface;
 use crate::app::{App, Main};
 use crate::field::Menu;
-use crate::{browse_view, composer, palette_view, quotes_view, right_panel, terminal_view};
+use crate::{
+    browse_view, composer, navigate_view, palette_view, quotes_view, right_panel, terminal_view,
+};
 
 #[derive(Default)]
 pub struct State {
@@ -49,7 +51,10 @@ type Run = fn(&mut Main, &mut Tx) -> bool;
 /// The commands this app has. `thread.jump.1` to `9` stand together as `thread.jump`.
 const DONE: &[(&str, Reach, Run)] = &[
     // Over the file that is shown; there is no search in the conversation yet.
-    ("chat.find", Reach::Thread, browse_view::find_in_file),
+    // In the file that has the panel, or in the thread.
+    ("chat.find", Reach::Thread, |main, tx| {
+        browse_view::find_in_file(main, tx) || navigate_view::find_in_thread(main, tx)
+    }),
     // Bound while a part of an answer is selected.
     ("chat.citeSelection", Reach::Thread, |main, tx| {
         quotes_view::cite(main, tx);
@@ -137,9 +142,15 @@ const DONE: &[(&str, Reach, Run)] = &[
     }),
     ("thread.jump", Reach::List, |_, _| false),
     ("thread.next", Reach::List, |main, tx| step(main, tx, false)),
+    ("thread.nextTurn", Reach::Thread, |main, tx| {
+        navigate_view::turn(main, tx, true)
+    }),
     ("thread.pin", Reach::Thread, |main, _| main.thread_key("p")),
     ("thread.previous", Reach::List, |main, tx| {
         step(main, tx, true)
+    }),
+    ("thread.previousTurn", Reach::Thread, |main, tx| {
+        navigate_view::turn(main, tx, false)
     }),
     ("thread.settle", Reach::Thread, |main, _| {
         main.thread_key("s")
@@ -423,6 +434,9 @@ mod tests {
             [] as [&&str; 0]
         );
         let both: BTreeSet<&str> = done.union(&waiting).copied().collect();
+        // The two turn commands have no key of their own; the user may give them one.
+        let mut commands = commands;
+        commands.extend(["thread.nextTurn", "thread.previousTurn"]);
         assert_eq!(both, commands);
         assert_eq!((done.len(), waiting.len()), (DONE.len(), WAITING.len()));
     }

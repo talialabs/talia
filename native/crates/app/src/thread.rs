@@ -7,7 +7,7 @@ use talia_native_client::timeline::Row;
 use crate::app::{App, Main};
 use crate::look::{COLUMN, COLUMN_PAD, Look, SMALL, SMALL_MEDIUM};
 use crate::rows::{self, Shown};
-use crate::{composer, find_view, setup_card, sidebar, subagent};
+use crate::{composer, find_view, navigate_view, setup_card, sidebar, subagent};
 
 /// The key of the scrolled rows.
 pub const SCROLL: &str = "timeline";
@@ -60,6 +60,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
                 .fill(look.panel)
                 .clip_rounded(12.0)
                 .child(conversation(app, main, dark))
+                .children(navigate_view::overlays(app, main, dark))
                 .children(
                     { main.thread_row() }
                         .and_then(|row| row.asking.as_ref())
@@ -157,11 +158,19 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
                     .flatten();
                 // Versions count by themselves in each server's thread.
                 let found = main.found_row() == Some(entry.row.key());
+                // The find in the thread marks its words, and the hit it is at.
+                let find = main.navigate.find.as_ref();
+                let words = find.and_then(|find| find.marked());
+                let at = find
+                    .filter(|find| find.row.as_deref() == Some(entry.row.key()))
+                    .and_then(|find| find.hit.as_ref().map(|hit| hit.occurrence));
                 let deps = (
                     app.place(),
                     deps,
                     card.map(|(_, watch)| (watch.revision, app.now / 1_000)),
                     found,
+                    words.map(str::to_owned),
+                    at,
                 );
                 memo(entry.row.key(), deps, || {
                     let row = rows::view(&entry.row, &shown);
@@ -169,6 +178,10 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
                         find_view::mark(shown.look, row)
                     } else {
                         row
+                    };
+                    let row = match words {
+                        Some(words) => navigate_view::mark(shown.look, row, words, at),
+                        None => row,
                     };
                     let card = card.map(|(setup, watch)| {
                         setup_card::view(shown.look, setup, &watch.open, app.now)
@@ -185,7 +198,9 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
         })
         .on_visible_rows(|app: &mut App, visible| {
             visible.start == 0 && app.main_mut().is_some_and(Main::load_older)
-        });
+        })
+        .visible_rows_inset(navigate_view::INSET, 0.0)
+        .on_visible_rows_detail(navigate_view::seen);
     col()
         .key(SCROLL)
         .grow(1.0)
@@ -193,6 +208,8 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
         .items_center()
         .scroll(ScrollSpec { stick_bottom: true })
         .scroll_anchor_off_top()
+        .on_layout(navigate_view::laid_out)
+        .on_at_bottom_if(navigate_view::at_end)
         .child(rows)
 }
 
