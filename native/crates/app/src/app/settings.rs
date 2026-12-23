@@ -41,8 +41,6 @@ pub enum Page {
 /// Pages the web app has and this app does not show yet: whoever builds one takes its line away.
 const NOT_BUILT: &[Page] = &[
     Page::Projects,
-    Page::Access,
-    Page::Secrets,
     Page::Worktrees,
     Page::Maintenance,
     Page::Diagnostics,
