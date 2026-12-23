@@ -1,0 +1,43 @@
+[package]
+name = "talia-guest"
+version = "0.0.0"
+description = "Guest links: one thread for one browser without a session, and what it may see and send"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+axum.workspace = true
+base64.workspace = true
+futures-util.workspace = true
+http-body-util.workspace = true
+multer.workspace = true
+pulldown-cmark.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+talia-app = { path = "../talia-app" }
+talia-contracts = { path = "../talia-contracts" }
+talia-json = { path = "../talia-json" }
+talia-kernel = { path = "../talia-kernel" }
+talia-model = { path = "../talia-model" }
+talia-prims = { path = "../talia-prims" }
+talia-rules = { path = "../talia-rules" }
+talia-store = { path = "../talia-store" }
+talia-thread-stream = { path = "../talia-thread-stream" }
+talia-timeline = { path = "../talia-timeline" }
+talia-web = { path = "../talia-web" }
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+talia-kernel = { path = "../talia-kernel", features = ["testing"] }
+tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+tower-service.workspace = true

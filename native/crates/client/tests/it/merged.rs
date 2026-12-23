@@ -10,7 +10,7 @@ use talia_native_client::time::millis;
 use talia_native_client::wire::ShellItem;
 
 /// What one server's list is here: its stream's snapshot, read as the app reads it.
-fn view(threads: &Value, now: &str) -> ShellView {
+pub(crate) fn view(threads: &Value, now: &str) -> ShellView {
     let item = json!({"kind": "snapshot", "snapshot": {
         "schemaVersion": 1, "snapshotSequence": 1, "archivedThreads": [],
         "projects": [{"id": "p", "title": "A project"}, {"id": "q", "title": "Another"}],
@@ -23,7 +23,7 @@ fn view(threads: &Value, now: &str) -> ShellView {
     view
 }
 
-fn named(it: &Placed<'_>) -> String {
+pub(crate) fn named(it: &Placed<'_>) -> String {
     format!("{} {}", it.server, it.row.id)
 }
 

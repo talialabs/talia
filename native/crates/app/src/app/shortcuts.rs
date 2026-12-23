@@ -16,16 +16,19 @@ use std::rc::Rc;
 
 use rune::{Key, KeyEvent, Tx};
 use serde_json::Value;
+use talia_native_client::preferences::Return;
 use talia_native_client::shortcuts::{self, Context, Rule, Stroke};
 use talia_native_client::time::Millis;
 
 use crate::app::browser::{ADDRESS, PAGE};
 use crate::app::pages::Page;
 use crate::app::right::Surface;
+use crate::app::ways::Then;
 use crate::app::{App, Main};
 use crate::field::Menu;
 use crate::{
-    browse_view, composer, navigate_view, palette_view, quotes_view, right_panel, terminal_view,
+    browse_view, composer, navigate_view, palette_view, quotes_view, right_panel, tabs_view,
+    terminal_view,
 };
 
 #[derive(Default)]
@@ -65,6 +68,17 @@ const DONE: &[(&str, Reach, Run)] = &[
         composer::focus(tx);
         true
     }),
+    ("composer.sendAndNewThread", Reach::Thread, |main, tx| {
+        send_on(main, tx, Then::New)
+    }),
+    ("composer.sendAndNextThread", Reach::Thread, |main, tx| {
+        send_on(main, tx, Then::Next)
+    }),
+    // Of a new thread: it starts, and the window goes on to another new one.
+    ("composer.sendBackground", Reach::Thread, |main, tx| {
+        send_on(main, tx, Then::New)
+    }),
+    ("composer.stash", Reach::Thread, |main, _| main.stash_key()),
     ("commandPalette.toggle", Reach::Everywhere, |_, _| false),
     ("diff.toggle", Reach::Thread, |main, _| {
         right_panel::toggle_diff(main);
@@ -111,12 +125,13 @@ const DONE: &[(&str, Reach, Run)] = &[
         main.sidebar_hidden = !main.sidebar_hidden;
         true
     }),
-    ("tab.close", Reach::Thread, |main, _| {
-        let open = main.surface().map(Surface::id);
-        if let Some(id) = &open {
-            main.close_surface(id);
-        }
-        open.is_some()
+    ("tab.close", Reach::List, tabs_view::close),
+    ("tab.new", Reach::List, tabs_view::new),
+    ("tab.next", Reach::List, |main, tx| {
+        tabs_view::step(main, tx, false)
+    }),
+    ("tab.previous", Reach::List, |main, tx| {
+        tabs_view::step(main, tx, true)
     }),
     // Closing asks first: it ends the shell.
     ("terminal.close", Reach::Thread, |main, _| {
@@ -155,6 +170,7 @@ const DONE: &[(&str, Reach, Run)] = &[
     ("thread.settle", Reach::Thread, |main, _| {
         main.thread_key("s")
     }),
+    ("view.reopenClosed", Reach::List, tabs_view::reopen),
 ];
 
 /// The default commands whose function the app does not have. Their keys do nothing here.
@@ -171,10 +187,6 @@ pub const WAITING: &[&str] = &[
     "composer.mode",
     "composer.previousWorktree",
     "composer.sendAlternate",
-    "composer.sendAndNewThread",
-    "composer.sendAndNextThread",
-    "composer.sendBackground",
-    "composer.stash",
     "composer.workspace",
     "layout.centerColumn",
     "layout.cycleColumnWidth",
@@ -215,9 +227,6 @@ pub const WAITING: &[&str] = &[
     "pullRequest.copyNumber",
     "pullRequests.toggle",
     "rightPanel.toggleMaximized",
-    "tab.new",
-    "tab.next",
-    "tab.previous",
     "terminal.next",
     "terminal.previous",
     "terminal.split",
@@ -238,7 +247,6 @@ pub const WAITING: &[&str] = &[
     "usage.period.quarter",
     "usage.period.week",
     "usage.tokens",
-    "view.reopenClosed",
     "workspace.focusNext",
     "workspace.focusPrevious",
 ];
@@ -249,6 +257,16 @@ fn step(main: &mut Main, tx: &mut Tx, back: bool) -> bool {
         composer::focus(tx);
     }
     went
+}
+
+/// Sends the message and goes where `then` says.
+fn send_on(main: &mut Main, tx: &mut Tx, then: Then) -> bool {
+    let queue = main.follow_up_queues(false);
+    let taken = main.send_then(tx, queue, Some(then));
+    if taken {
+        composer::focus(tx);
+    }
+    taken
 }
 
 /// The name a command has in [`DONE`] and [`WAITING`], and its number: `thread.jump.3` is
@@ -329,7 +347,10 @@ impl Main {
             mac,
             terminal_focus: focused.is_some_and(|key| key.starts_with(&terminal)),
             editable_focus: tx.text_focused(),
-            composer_focus: focused == Some("message"),
+            // The key of the element with the focus is the one inside the field.
+            composer_focus: tx.focus_within(composer::FIELD),
+            // The "Send shortcut" then moves the other ways of sending to Shift and Return.
+            composer_requires_modifier: matches!(self.return_does(false, false), Return::Line),
             composer_empty: self.draft.text.is_empty()
                 && self.pictures().is_empty()
                 && self.files().is_empty(),
@@ -339,7 +360,6 @@ impl Main {
             usage_page_open: self.page() == Some(Page::Usage),
             preview_focus: focused.is_some_and(|key| key == PAGE || key == ADDRESS),
             assistant_selection: self.citable().is_some(),
-            ..Context::default()
         }
     }
 

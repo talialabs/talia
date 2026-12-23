@@ -344,10 +344,13 @@ impl Main {
         );
         self.call(call, move |main, answer| {
             let items = main.thread().map(|thread| Arc::clone(&thread.items));
+            if main.navigate.thread.as_deref() != Some(&*thread) {
+                return;
+            }
             let Some(find) = main.navigate.find.as_mut() else {
                 return;
             };
-            if find.number != number || main.navigate.thread.as_deref() != Some(&*thread) {
+            if find.number != number {
                 return;
             }
             find.searching = false;

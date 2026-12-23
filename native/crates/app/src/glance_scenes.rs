@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 use talia_native_client::connection::State as Connection;
+use talia_native_client::glance::marks::{State as PullState, Summary};
 use talia_native_client::shell::ShellFold;
 use talia_native_client::thread::RunStatus;
 use talia_native_client::wire::ShellItem;
@@ -16,6 +17,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("states", |app| states(app, false)),
     ("states-dark", |app| states(app, true)),
     ("states-offline", offline),
+    ("marks", |app| marks(app, false)),
+    ("marks-dark", |app| marks(app, true)),
 ];
 
 /// A thread for each word a row can say, under the titles that name them.
@@ -134,4 +137,121 @@ fn offline(app: &mut App) {
             pair_again: false,
         };
     }
+}
+
+/// A pull request of each state, a stack, issues, a running terminal and subagents.
+fn marks(app: &mut App, dark: bool) {
+    let link = |number: u64, state: &str, draft: bool, base: &str| {
+        json!({
+            "host": "github.com", "repository": "keeper/lamp", "number": number,
+            "url": format!("https://github.com/keeper/lamp/pull/{number}"),
+            "source": "agent", "linkedAt": "2026-12-21T10:00:00Z", "stack": null,
+            "snapshot": {
+                "title": "Trim the wick", "state": state, "isDraft": draft,
+                "headBranch": format!("layer-{number}"), "baseBranch": base,
+            },
+        })
+    };
+    let issue = |number: u64| {
+        json!({
+            "tracker": "github", "host": "github.com", "scope": "keeper/lamp",
+            "key": number.to_string(), "projectId": "p1", "displayKey": format!("#{number}"),
+            "url": format!("https://github.com/keeper/lamp/issues/{number}"),
+            "title": "The lamp flickers", "linkedAt": "2026-12-21T10:00:00Z",
+        })
+    };
+    let marked = [
+        (
+            "Open, with an issue",
+            json!([link(12, "open", false, "main")]),
+            json!([issue(7)]),
+        ),
+        (
+            "A draft, two terminals",
+            json!([link(13, "open", true, "main")]),
+            json!([]),
+        ),
+        (
+            "Merged, settled",
+            json!([link(14, "merged", false, "main")]),
+            json!([]),
+        ),
+        (
+            "Closed, with two issues",
+            json!([link(15, "closed", false, "main")]),
+            json!([issue(8), issue(9)]),
+        ),
+        (
+            "A stack of two",
+            json!([
+                link(16, "open", false, "main"),
+                link(17, "open", false, "layer-16")
+            ]),
+            json!([]),
+        ),
+        (
+            "Two apart",
+            json!([
+                link(18, "open", false, "main"),
+                link(19, "merged", false, "main")
+            ]),
+            json!([]),
+        ),
+        ("The branch's own, two subagents", json!([]), json!([])),
+    ];
+    let shell: Vec<Value> = { marked.iter().enumerate() }
+        .map(|(index, (title, links, issues))| {
+            let mut thread = json!({
+                "id": format!("m{index}"), "projectId": "p1", "title": title,
+                "modelSelection": {"instanceId": "claudeAgent", "model": "claude-sonnet-5-5"},
+                "runtimeMode": "full-access", "interactionMode": "default",
+                "branch": "lamp", "worktreePath": null,
+                "createdAt": "2026-12-21T09:00:00Z", "updatedAt": "2026-12-21T09:00:00Z",
+                "status": "completed", "latestRunId": null,
+                "pullRequests": links, "issues": issues,
+            });
+            if index == 2 {
+                thread["settledOverride"] = json!("settled");
+                thread["settledAt"] = json!("2026-12-21T09:00:00Z");
+            }
+            if index == 6 {
+                thread["branchPullRequest"] = json!({
+                    "repository": "keeper/lamp", "number": 21,
+                    "url": "https://github.com/keeper/lamp/pull/21",
+                });
+                thread["runningSubagentCount"] = json!(2);
+            }
+            thread
+        })
+        .collect();
+    states(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let item = json!({"kind": "snapshot", "snapshot": {
+        "schemaVersion": 1, "snapshotSequence": 2, "archivedThreads": [],
+        "projects": [{"id": "p1", "title": "Lighthouse", "workspaceRoot": "/work/lighthouse"}],
+        "threads": shell,
+    }});
+    let mut fold = ShellFold::default();
+    let Ok(item) = serde_json::from_value::<ShellItem>(item) else {
+        return;
+    };
+    fold.apply(item);
+    main.view.shell = Arc::new(fold.view());
+    for terminal in ["t-1", "t-2"] {
+        main.hear_terminals(&json!({"type": "upsert", "terminal": {
+            "threadId": "m1", "terminalId": terminal, "label": "cargo",
+            "hasRunningSubprocess": true,
+        }}));
+    }
+    main.set_pull_summary(
+        "p1",
+        "keeper/lamp",
+        21,
+        Summary {
+            state: PullState::Open,
+            title: "Oil the hinge".to_owned(),
+        },
+    );
+    main.settled_open = Some(true);
+    main.open_thread("m0");
 }

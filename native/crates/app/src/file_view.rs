@@ -42,10 +42,18 @@ pub fn view(look: &Look, app: &App, path: &str, dark: bool, stacked: bool) -> El
         )
         .children(main.map_or_else(Vec::new, |main| file_tools_view::head(look, main, path)))
         .children(buttons);
+    // A page has no lines to look through; the field waits for the source.
+    let found = main
+        .filter(|main| main.shows_lines(path))
+        .and_then(|main| crate::browse_view::find_bar(look, main, path));
     if let Some(body) = main.and_then(|main| file_tools_view::body(app, main, path, dark)) {
-        return col().grow(1.0).min_h(0.0).child(head).child(body);
+        return col()
+            .grow(1.0)
+            .min_h(0.0)
+            .child(head)
+            .children(found)
+            .child(body);
     }
-    let found = main.and_then(|main| crate::browse_view::find_bar(look, main, path));
     let body = match main.zip(opened) {
         Some((
             main,

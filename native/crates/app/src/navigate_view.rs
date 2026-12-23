@@ -3,7 +3,7 @@
 //! `TimelineMinimap.tsx` and `ThreadFindBar.tsx`.
 
 use rune::{
-    Align, El, Key, KeyEvent, PointerEvent, Side, TextEdit, TextHighlight, Tx, col, el, icon, row,
+    Align, El, Key, KeyEvent, PointerEvent, Side, TextHighlight, Tx, col, el, icon, row,
     text,
 };
 use rune_kit::TextInput;
@@ -12,7 +12,7 @@ use talia_native_client::thread::Kind;
 use talia_native_client::timeline::Row;
 
 use crate::app::navigate::{Find, Scroll, WAKE};
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main, PaneId};
 use crate::look::{COLUMN, COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::thread::SCROLL;
 use crate::{composer, icons};
@@ -25,20 +25,31 @@ const HIT: &str = "thread-find-hit";
 const BUTTON: f32 = 28.0;
 const BAR_WIDTH: f32 = 340.0;
 
+/// The key of this pane's element, for what is found by its key: beside others, every pane has one
+/// of each.
+fn own_key(main: &Main, key: &str) -> String {
+    if main.panes().len() > 1 {
+        format!("pane:{}/panel/{key}", main.place())
+    } else {
+        key.to_owned()
+    }
+}
+
 /// Carries out a jump that is waiting.
 pub fn show(main: &mut Main, tx: &mut Tx) {
     let Some(scroll) = main.take_scroll() else {
         return;
     };
+    let timeline = own_key(main, SCROLL);
     match scroll {
-        Scroll::End => tx.scroll_to_bottom(SCROLL),
+        Scroll::End => tx.scroll_to_bottom(timeline),
         Scroll::Top(row) => {
-            tx.release_stick_bottom(SCROLL);
+            tx.release_stick_bottom(timeline);
             tx.scroll_key_to(row, TARGET_OFFSET);
         }
         Scroll::Hit(row) => {
-            tx.release_stick_bottom(SCROLL);
-            tx.scroll_center_highlight_unless_visible_in(SCROLL, row, HIT);
+            tx.release_stick_bottom(timeline.clone());
+            tx.scroll_center_highlight_unless_visible_in(timeline, row, HIT);
         }
     }
 }
@@ -57,24 +68,27 @@ pub fn laid_out(app: &mut App, [_, _, width, height]: [f32; 4]) {
     }
 }
 
-/// Whether the conversation shows its end.
-pub fn at_end(app: &mut App, at_end: bool) -> bool {
-    let Some(main) = app.main_mut() else {
-        return false;
-    };
-    let changed = main.navigate.away == at_end;
-    main.navigate.away = !at_end;
-    changed
+/// Whether the conversation shows its end. Like [`seen`], this is not heard in a pane by itself.
+pub fn at_end(app: &mut App, pane: PaneId, at_end: bool) -> bool {
+    in_pane(app, pane, |main| {
+        let changed = main.navigate.away == at_end;
+        main.navigate.away = !at_end;
+        changed
+    })
 }
 
 /// The rows in sight.
-pub fn seen(app: &mut App, rows: rune::VisibleRows) -> bool {
-    let Some(main) = app.main_mut() else {
-        return false;
-    };
-    let changed = main.navigate.seen != rows.overlapping;
-    main.navigate.seen = rows.overlapping;
-    changed
+pub fn seen(app: &mut App, pane: PaneId, rows: rune::VisibleRows) -> bool {
+    in_pane(app, pane, |main| {
+        let changed = main.navigate.seen != rows.overlapping;
+        main.navigate.seen = rows.overlapping;
+        changed
+    })
+}
+
+fn in_pane(app: &mut App, pane: PaneId, run: impl FnOnce(&mut Main) -> bool) -> bool {
+    let done = app.main_mut().and_then(|main| main.in_pane(pane, run));
+    done.unwrap_or(false)
 }
 
 /// `chat.find` in the thread. False when there is nothing to find in.
@@ -86,8 +100,16 @@ pub(crate) fn find_in_thread(main: &mut Main, tx: &mut Tx) -> bool {
     if let Some(due) = main.find_tick(now) {
         tx.wake_at_unix_key(WAKE, due);
     }
-    tx.focus_when_shown(FIELD, false);
+    focus_field(main, tx);
     true
+}
+
+fn focus_field(main: &Main, tx: &mut Tx) {
+    if main.panes().len() > 1 {
+        tx.focus_when_shown_in(format!("pane:{}", main.place()), FIELD, false);
+    } else {
+        tx.focus_when_shown(FIELD, false);
+    }
 }
 
 /// `thread.previousTurn` and `thread.nextTurn`.
@@ -122,7 +144,7 @@ pub fn overlays(app: &App, main: &Main, dark: bool) -> Vec<El> {
     }
     over.extend(overview(look, main));
     if let Some(find) = &main.navigate.find {
-        over.push(find_bar(look, find));
+        over.push(find_bar(look, main, find));
     } else if main.navigate.away {
         over.push(to_end(look, main));
     }
@@ -156,7 +178,7 @@ fn to_end(look: &Look, main: &Main) -> El {
         .box_shadow(look.raised_shadow)
         .hover_fill(look.hover)
         .hit()
-        .anchored(SCROLL, Side::Bottom, Align::Center, -(28.0 + 10.0))
+        .anchored(own_key(main, SCROLL), Side::Bottom, Align::Center, -(28.0 + 10.0))
         .children((total > 0).then(|| icon(&icons::SHIELD, 14.0).color(look.waiting)))
         .child(text(words).font(TINY_MEDIUM).color(look.text))
         .child(icon(&icons::CHEVRON_DOWN, 14.0).color(look.muted))
@@ -288,7 +310,7 @@ fn overview(look: &Look, main: &Main) -> Option<El> {
             .w(wide.max(20.0))
             .h(room)
             .gap(6.0)
-            .anchored(SCROLL, Side::Left, Align::Center, -(left + wide.max(20.0)))
+            .anchored(own_key(main, SCROLL), Side::Left, Align::Center, -(left + wide.max(20.0)))
             .on_hover_change(|app: &mut App, over: bool, _: &mut Tx| {
                 if let Some(main) = app.main_mut() {
                     main.navigate.over = over;
@@ -345,7 +367,7 @@ fn card(look: &Look, main: &Main, at: usize, mark: usize) -> El {
         .border(1.0, look.line)
         .box_shadow(look.raised_shadow)
         .anchored(
-            format!("overview-mark-{mark}"),
+            own_key(main, &format!("overview/overview-rail/overview-mark-{mark}")),
             Side::Right,
             Align::Center,
             16.0,
@@ -394,16 +416,6 @@ fn rail_key(app: &mut App, items: usize, event: &KeyEvent, tx: &mut Tx) -> bool 
     true
 }
 
-fn edit(app: &mut App) -> &mut TextEdit {
-    match &mut app.screen {
-        Screen::Main(main) => match &mut main.navigate.find {
-            Some(find) => &mut find.query,
-            None => &mut app.nowhere,
-        },
-        Screen::Pairing(_) => &mut app.nowhere,
-    }
-}
-
 fn typed(app: &mut App, tx: &mut Tx) {
     let now = app.time();
     if let Some(due) = app.main_mut().and_then(|main| main.find_typed(now)) {
@@ -438,7 +450,8 @@ fn keys(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-fn find_bar(look: &Look, find: &Find) -> El {
+fn find_bar(look: &Look, main: &Main, find: &Find) -> El {
+    let pane = main.pane();
     let field = TextInput::new(&find.query)
         .label("Find in thread")
         .placeholder("Find in thread")
@@ -446,7 +459,9 @@ fn find_bar(look: &Look, find: &Find) -> El {
         .height(BUTTON)
         .text_style(SMALL)
         .on_change(typed)
-        .on_edit(edit)
+        .on_edit(move |app: &mut App| {
+            app.text_in(pane, |pane| Some(&mut pane.navigate.find.as_mut()?.query))
+        })
         .build(&look.kit)
         .key(FIELD)
         .radius(8.0)
@@ -486,7 +501,7 @@ fn find_bar(look: &Look, find: &Find) -> El {
         .border(1.0, look.line)
         .box_shadow(look.raised_shadow)
         .hit()
-        .anchored(SCROLL, Side::Top, Align::End, -(38.0 + 10.0))
+        .anchored(own_key(main, SCROLL), Side::Top, Align::End, -(38.0 + 10.0))
         .child(col().grow(1.0).min_w(0.0).child(field))
         .child(
             text(label)
