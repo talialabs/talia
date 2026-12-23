@@ -947,7 +947,7 @@ fn a_project_s_commands_run_only_after_a_yes_on_the_real_server() {
     });
     assert!(shows(&runtime, &create));
     assert_eq!(worktrees(), 3);
-    press(&mut runtime, "layout-approve:3");
+    press(&mut runtime, "layout-approve:4");
     started(&mut runtime, &third);
     assert_eq!((ran().as_str(), worktrees()), ("one\none\ntwo\n", 4));
     assert_ne!(main_of(&runtime).thread_id(), Some(third.as_str()));

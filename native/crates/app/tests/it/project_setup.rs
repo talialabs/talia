@@ -12,6 +12,9 @@ use talia_native_client::shell::Access;
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, PROJECT, Server};
 
+use crate::machines::open;
+use crate::one_list::{pair_both, serve};
+use crate::pulls::says;
 use crate::server::until;
 use crate::window::{actions, main_of};
 use crate::{FRAME, enter, settle};
@@ -394,6 +397,86 @@ fn a_command_is_approved_as_it_reads_and_the_approval_taken_back() {
     settle(&mut runtime);
     let (_, payload) = asked(&runtime, "workspace.approveLayoutCommands");
     assert_eq!(payload["approvals"][0]["command"], "./lay.sh --all");
+}
+
+/// The press lands on the button as it was drawn: a command that has changed since is not
+/// approved by it.
+#[test]
+fn a_command_that_changed_under_the_press_is_not_approved() {
+    let mut runtime = page_of_p1();
+    let commands =
+        |text| json!({"commands": [{"kind": "create", "command": text, "approved": false}]});
+    reply_to(
+        &mut runtime,
+        "workspace.layoutCommands",
+        commands("./lay.sh"),
+    );
+    wait();
+    runtime.click("approve-create");
+    settle(&mut runtime);
+    let (number, _) = asked(&runtime, "workspace.approveLayoutCommands");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.heard(Event::Answered {
+        number,
+        answer: Err(Refusal {
+            tag: NOT_REACHED.to_owned(),
+            text: "The server did not answer.".to_owned(),
+        }),
+    });
+    settle(&mut runtime);
+    // It is read again, a while later, and the text is another one: a press that was on its
+    // way to the old one does nothing.
+    let (read, _) = asked(&runtime, "workspace.layoutCommands");
+    wait();
+    settle(&mut runtime);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.heard(Event::Answered {
+        number: read,
+        answer: Ok(commands("./lay.sh --wipe")),
+    });
+    runtime.click("approve-create");
+    settle(&mut runtime);
+    assert_eq!(asked(&runtime, "workspace.approveLayoutCommands").0, number);
+    // Read, it is approved as it now reads.
+    wait();
+    runtime.click("approve-create");
+    settle(&mut runtime);
+    let (_, payload) = asked(&runtime, "workspace.approveLayoutCommands");
+    assert_eq!(payload["approvals"][0]["command"], "./lay.sh --wipe");
+}
+
+/// With two servers the question before a removal says which one the project is on.
+#[test]
+fn the_question_before_a_removal_names_the_server() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second, own) = (Home::new(), Home::new(), Home::new());
+    let (a, link_a) = serve(&tokio, &first, "one", "First thread");
+    let (b, link_b) = serve(&tokio, &second, "two", "Second thread");
+    let store = Store::in_home(&own.path().join("home"));
+    pair_both(&store, &link_a, &link_b);
+
+    let host = host_with(store, talia_native::clock);
+    let mut runtime = host.headless_runtime_with_on_ready(TALL, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    until(&mut runtime, "both servers' threads", |runtime| {
+        open(runtime) == Some("two") && runtime.find("one/card").is_some()
+    });
+    runtime.click("open-settings");
+    runtime.frame(FRAME);
+    runtime.click("nav-projects");
+    until(&mut runtime, "the project of the list", |runtime| {
+        runtime.find(&format!("open-project-{PROJECT}")).is_some()
+    });
+    runtime.click(&format!("open-project-{PROJECT}"));
+    runtime.frame(FRAME);
+    runtime.click("remove-project");
+    runtime.frame(FRAME);
+    let label = main_of(&runtime).environment.clone();
+    assert!(!label.is_empty());
+    assert!(says(&runtime, &format!("Environment: {label}")));
+    drop(runtime);
+    tokio.block_on(a.kill());
+    tokio.block_on(b.kill());
 }
 
 /// What the server keeps, which is what the web app reads.
