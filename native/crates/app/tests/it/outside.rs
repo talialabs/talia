@@ -846,6 +846,27 @@ fn every_way_in_asks_before_it_takes_what_is_written_in_settings() {
         main.thread_id() == Some("thread-a") && main.settings_page().is_none()
     });
 
+    // The dialog of a project's action, which another thread would take down.
+    runtime.update(|app, _| app.main_mut().expect("a server").toggle_new_action());
+    settle(&mut runtime);
+    let acting = |runtime: &Runtime<App>| {
+        let main = runtime.state.main().expect("a server");
+        main.action_form.is_some()
+    };
+    assert!(acting(&runtime));
+    open(&mut runtime, &folder.display().to_string());
+    until(&mut runtime, "the folder taken up", |runtime| {
+        runtime.state.outside_waiting() == 0
+    });
+    assert!(acting(&runtime), "the dialog stands");
+    assert!(
+        says(&runtime, "Leave the project action to open a folder?"),
+        "{:?}",
+        alerts(&runtime)
+    );
+    answer(&mut runtime);
+    new_thread_of(&mut runtime, "tower");
+
     // A pairing link, whose screen puts the server aside.
     write(&mut runtime);
     assert!(follow(&mut runtime, &pairing_link(&pairing)));

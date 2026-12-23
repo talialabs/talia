@@ -738,9 +738,15 @@ impl Main {
         true
     }
 
-    /// Where something is being written that going elsewhere would lose: a form of Settings.
+    /// Where something is being written that going elsewhere would lose: a form of Settings, or
+    /// the dialog of a project's action.
     fn being_written(&self) -> Option<&'static str> {
-        self.writing_in_settings().then_some("Settings")
+        if self.writing_in_settings() {
+            return Some("Settings");
+        }
+        // The one of the project's settings page goes with that page.
+        let card = self.action_form.as_ref().is_some_and(|form| !form.on_page);
+        card.then_some("the project action")
     }
 
     fn writing_in_settings(&self) -> bool {
