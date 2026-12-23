@@ -451,10 +451,7 @@ impl IssueTracker for TanStack {
             scope: at.scope,
         };
         let mut summary = summary(&detail.issue, scope, latest);
-        let count = detail
-            .issue
-            .comments
-            .map_or(comments.len() as i64, |count| count);
+        let count = detail.issue.comments.unwrap_or(comments.len() as i64);
         summary.insert("commentCount".into(), json!(count));
         let repository = without_owner_mark(at.scope);
         let repository = match repository.len().checked_sub(".private".len()) {
