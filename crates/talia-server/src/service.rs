@@ -56,6 +56,7 @@ pub fn run(command: Command) -> ExitCode {
     };
     let uid = rustix::process::getuid().as_raw();
     let around = Around {
+        launchd: cfg!(target_os = "macos"),
         clock: Arc::new(SystemClock::new()),
         since_boot: || {
             let now = rustix::time::clock_gettime(rustix::time::ClockId::Monotonic);
