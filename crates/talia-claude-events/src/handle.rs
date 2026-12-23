@@ -2,7 +2,7 @@
 
 use serde_json::Value;
 use talia_contracts::{
-    OrchestrationV2NotificationSource,
+    ContextBreakdownEntry, OrchestrationV2NotificationSource,
     OrchestrationV2NotificationSourceMonitorPullRequestSectionOutcome as NotificationOutcome,
     OrchestrationV2NotificationSourceSystem, OrchestrationV2ProviderGoalStatus, lit,
 };
@@ -10,7 +10,7 @@ use talia_model::*;
 use talia_prims::js;
 use talia_provider::{AdapterEvent, ModelCooldown, SteerStatus};
 
-use crate::api::Action;
+use crate::api::{Action, ProcessId};
 use crate::assistant::Published;
 use crate::background::report_outcome;
 use crate::failure::{self, Class, NewFailure, regex};
@@ -675,7 +675,7 @@ impl ClaudeEvents {
                     requested_at: Some(self.now),
                     usage: Some(usage.clone()),
                 });
-                self.emit_context_usage(turn, &ContextUsage::Request(usage));
+                self.emit_context_usage(turn, &ContextUsage::Request(usage), None);
             }
             "message_stop" => {
                 if let Some(message_id) = turn.reasoning.message_id.clone() {
@@ -689,7 +689,7 @@ impl ClaudeEvents {
                 {
                     let merged = usage::merge_stream_usage(current, delta);
                     stream.usage = Some(merged.clone());
-                    self.emit_context_usage(turn, &ContextUsage::Request(merged));
+                    self.emit_context_usage(turn, &ContextUsage::Request(merged), None);
                 }
             }
             "content_block_start" => {
@@ -744,14 +744,20 @@ impl ClaudeEvents {
         }
     }
 
-    /// `emitContextUsage`: how full the context window is.
-    fn emit_context_usage(&mut self, turn: &mut TurnState, usage: &ContextUsage) {
+    /// `emitContextUsage`: how full the context window is. `breakdown` is
+    /// what fills it; empty says that what was said before no longer holds.
+    fn emit_context_usage(
+        &mut self,
+        turn: &mut TurnState,
+        usage: &ContextUsage,
+        breakdown: Option<Vec<ContextBreakdownEntry>>,
+    ) {
         let max_tokens = self.context_window(&turn.input().model_selection);
         let requested_at = turn
             .stream_usage
             .as_ref()
             .and_then(|stream| stream.requested_at);
-        let Some(token_usage) = usage::context_usage(
+        let Some(mut token_usage) = usage::context_usage(
             usage,
             max_tokens,
             &turn.turn.auto_compact_window,
@@ -763,6 +769,7 @@ impl ClaudeEvents {
         if matches!(usage, ContextUsage::Request(_)) {
             turn.compaction_tokens = None;
         }
+        token_usage.breakdown = breakdown.map(Some);
         let mut record = turn.record(Status::Running, None);
         record.native_turn_ref = Some(native_ref(&turn.native_turn_id, Strong));
         record.token_usage = Some(Some(token_usage));
@@ -930,7 +937,7 @@ impl ClaudeEvents {
                 }
             };
             if let Some(usage) = update {
-                self.emit_context_usage(turn, &ContextUsage::Request(usage));
+                self.emit_context_usage(turn, &ContextUsage::Request(usage), None);
             }
         }
         let model = js::trim(model);
@@ -1007,7 +1014,7 @@ impl ClaudeEvents {
                 stream.usage = None;
             }
             turn.compaction_tokens = Some(0);
-            self.emit_context_usage(turn, &ContextUsage::Tokens(0));
+            self.emit_context_usage(turn, &ContextUsage::Tokens(0), None);
             return true;
         }
         let begins = is_status && status == Some("compacting");
@@ -1048,17 +1055,25 @@ impl ClaudeEvents {
             && metadata.get("preserved_messages").is_none();
         self.compaction_done(turn, whole);
         self.forget_app_context(turn);
-        if let Some(stream) = &mut turn.stream_usage {
-            stream.usage = None;
-        }
-        let after = metadata
-            .get("post_tokens")
-            .and_then(Value::as_f64)
-            .filter(|tokens| *tokens > 0.0)
-            .map(|tokens| (tokens + 0.5).floor() as u64);
+        let previous = turn
+            .stream_usage
+            .as_mut()
+            .and_then(|stream| stream.usage.take());
+        let tokens = |key: &str| {
+            metadata
+                .get(key)
+                .and_then(Value::as_f64)
+                .map(|tokens| (tokens + 0.5).floor() as u64)
+        };
+        let after = tokens("post_tokens").filter(|tokens| *tokens > 0);
         turn.compaction_tokens = after;
-        if let Some(after) = after {
-            self.emit_context_usage(turn, &ContextUsage::Tokens(after));
+        let compacted = after
+            .map(ContextUsage::Tokens)
+            .or_else(|| previous.map(ContextUsage::Request))
+            .or_else(|| tokens("pre_tokens").map(ContextUsage::Tokens));
+        // The categories measured before are of a conversation that is gone.
+        if let Some(compacted) = compacted {
+            self.emit_context_usage(turn, &compacted, Some(Vec::new()));
         }
         compaction.status = Status::Completed;
         compaction.title = "Context compacted";
@@ -1491,6 +1506,67 @@ impl ClaudeEvents {
 
     // ---- The result ----
 
+    /// Called before a `result` is handled: whether to ask the CLI what fills
+    /// its window (`getContextUsage`), for [`Self::context_breakdown`]. No
+    /// steer joins the turn while it is asked, unless the turn goes on.
+    pub fn before_result(
+        &mut self,
+        process: ProcessId,
+        message: &talia_claude_cli::Message,
+    ) -> bool {
+        let echo = self
+            .process
+            .as_ref()
+            .filter(|live| live.id == process)
+            .map(|live| live.echo);
+        let (Some(echo), Some(result)) = (echo, ResultFrame::of(message)) else {
+            return false;
+        };
+        let Some(turn) = self.active.as_mut().filter(|turn| !turn.ended) else {
+            return false;
+        };
+        let of_task =
+            frames::is_task_notification_result(message) && !is_continuation(turn.input());
+        if of_task && frames::num_turns(message) == Some(0.0) {
+            return false;
+        }
+        let prompt = turn
+            .turn
+            .prompt_uuid
+            .as_deref()
+            .filter(|_| !turn.echo_confirmed);
+        if let Some(prompt) = prompt {
+            let echoed = frames::echoed_prompts(message);
+            if !echoed.contains(&prompt) && answers_other_turn(turn, prompt, message, echo) {
+                return false;
+            }
+        }
+        // Lines held for the prompt's echo are read with this result.
+        if turn.measured_context().is_none() && turn.held.is_empty() {
+            return false;
+        }
+        let echoed = frames::echoed_prompts(message);
+        let continues = (!turn.interrupted && turn.steered && result.aborted())
+            || (!echoed.is_empty()
+                && turn
+                    .pending_steers
+                    .keys()
+                    .any(|uuid| !echoed.contains(&uuid.as_str())));
+        if !continues {
+            turn.steers_closed = true;
+        }
+        true
+    }
+
+    /// The CLI's `get_context_usage` reply, `None` when it did not answer.
+    pub fn context_breakdown(&mut self, process: ProcessId, reply: Option<&Value>) {
+        if self.process.as_ref().is_some_and(|live| live.id == process)
+            && let Some(turn) = &mut self.active
+        {
+            turn.breakdown = reply.and_then(usage::breakdown);
+        }
+    }
+
     fn result(&mut self, turn: &mut TurnState, frame: &Frame, result: &ResultFrame<'_>) {
         let message = &*frame.message;
         let of_task =
@@ -1528,8 +1604,10 @@ impl ClaudeEvents {
                 provider_thread: turn.input().provider_thread.id.clone(),
             });
         }
-        if let Some(usage) = turn.measured_context().filter(|_| frame.new_window) {
-            self.emit_context_usage(turn, &usage);
+        let breakdown = turn.breakdown.take();
+        let repeats = frame.new_window || breakdown.is_some();
+        if let Some(usage) = turn.measured_context().filter(|_| repeats) {
+            self.emit_context_usage(turn, &usage, breakdown);
         }
         let was_steered = turn.steered;
         turn.absorb_held_result();

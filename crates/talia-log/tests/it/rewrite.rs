@@ -181,3 +181,42 @@ async fn an_older_snapshot_of_a_run_keeps_the_newer_usage() {
     assert_eq!(written[0]["contextUsage"]["usedTokens"], 7);
     assert_eq!(written[0]["updatedAt"], "2026-12-21T12:00:00.000Z");
 }
+
+#[tokio::test]
+async fn usage_between_two_summaries_keeps_what_fills_the_window() {
+    let h = Harness::new().await;
+    let turn = |usage: Value| {
+        json!({
+            "id": "provider-turn:1", "providerThreadId": "provider-thread:1",
+            "nodeId": "node:1", "runAttemptId": "attempt:1", "nativeTurnRef": null,
+            "ordinal": 1, "status": "running", "startedAt": null, "completedAt": null,
+            "tokenUsage": usage,
+        })
+    };
+    let entry = |kind: &str, tokens: u64| json!({"kind": kind, "tokens": tokens});
+    let used = |tokens: u64| json!({"usedTokens": tokens, "updatedAt": "2026-12-23T10:00:00.000Z"});
+    let report = |n: u32, usage: Value| {
+        let id = format!("event:{n}");
+        let mut event = about("thread:a", &id, "provider-turn.updated", &turn(usage));
+        event.draft.driver = Some(crate::harness::id("claudeAgent"));
+        one(event)
+    };
+    let measured = with(
+        used(100),
+        json!({"breakdown": [entry("system_prompt", 30), entry("messages", 70)]}),
+    );
+    h.seed_provider_turn("thread:a", &turn(measured)).await;
+
+    let written = write(&h, report(1, used(130))).await;
+    let expected = json!([entry("system_prompt", 30), entry("messages", 100)]);
+    assert_eq!(written[0]["tokenUsage"]["breakdown"], expected);
+
+    // Less than the rest alone: the split no longer holds.
+    let written = write(&h, report(2, used(10))).await;
+    assert_eq!(written[0]["tokenUsage"]["breakdown"], json!([]));
+
+    // An empty split stays empty.
+    let emptied = with(used(100), json!({"breakdown": []}));
+    let written = write(&h, report(3, emptied)).await;
+    assert_eq!(written[0]["tokenUsage"]["breakdown"], json!([]));
+}

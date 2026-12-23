@@ -3,7 +3,10 @@
 
 use indexmap::{IndexMap, IndexSet};
 use serde_json::{Map, Value, json};
-use talia_contracts::{OrchestrationV2ProviderTurnTokenUsage, TurnTokenUsage};
+use talia_contracts::{
+    ContextBreakdownEntry, ContextBreakdownKind, OrchestrationV2ProviderTurnTokenUsage,
+    TurnTokenUsage,
+};
 use talia_model::Timestamp;
 
 /// `Math.round` of a count that is a number and not negative.
@@ -304,6 +307,7 @@ pub(crate) fn context_usage(
                 prompt_cache_ttl_ms: None,
                 auto_compact_threshold: threshold,
                 prompt_cache_expires_at: None,
+                breakdown: None,
                 updated_at: now.to_string(),
             });
         }
@@ -349,6 +353,63 @@ pub(crate) fn context_usage(
         prompt_cache_ttl_ms: ttl.map(Some),
         auto_compact_threshold: threshold,
         prompt_cache_expires_at: expires.map(Some),
+        breakdown: None,
         updated_at: now.to_string(),
     })
+}
+
+/// The in-window rows of Claude's `/context`, from a `get_context_usage` reply.
+/// A CLI that predates category ids reports none (`claudeContextBreakdown`).
+pub fn breakdown(reply: &Value) -> Option<Vec<ContextBreakdownEntry>> {
+    use ContextBreakdownKind as Kind;
+    let categories = reply.get("categories")?.as_array()?;
+    if !categories
+        .iter()
+        .any(|category| category.get("id").is_some())
+    {
+        return None;
+    }
+    let number = |value: &Value| value.get("tokens").and_then(Value::as_f64).unwrap_or(0.0);
+    let round = |tokens: f64| (tokens + 0.5).floor().max(0.0) as u64;
+    let mut tokens: IndexMap<Kind, u64> = IndexMap::new();
+    for category in categories {
+        if category.get("kind").and_then(Value::as_str) != Some("used") {
+            continue;
+        }
+        let kind = match category.get("id").and_then(Value::as_str) {
+            Some("system_prompt") => Kind::SystemPrompt,
+            Some("system_tools") => Kind::SystemTools,
+            Some("mcp_tools") => Kind::McpTools,
+            Some("memory_files") => Kind::MemoryFiles,
+            Some("skills") => Kind::Skills,
+            Some("custom_agents") => Kind::CustomAgents,
+            Some("messages") => Kind::Messages,
+            _ => Kind::Other,
+        };
+        *tokens.entry(kind).or_default() += round(number(category));
+    }
+    // This server's own tools are told apart from other servers'.
+    let own: f64 = reply
+        .get("mcpTools")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|tool| {
+            tool.get("serverName").and_then(Value::as_str) == Some("t3-code")
+                && tool.get("isLoaded") != Some(&Value::Bool(false))
+        })
+        .map(number)
+        .sum();
+    let own = round(own).min(tokens.get(&Kind::McpTools).copied().unwrap_or(0));
+    if own > 0 {
+        *tokens.entry(Kind::McpTools).or_default() -= own;
+        *tokens.entry(Kind::T3Tools).or_default() += own;
+    }
+    Some(
+        tokens
+            .into_iter()
+            .filter(|(_, tokens)| *tokens > 0)
+            .map(|(kind, tokens)| ContextBreakdownEntry { kind, tokens })
+            .collect(),
+    )
 }

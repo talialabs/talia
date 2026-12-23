@@ -45,6 +45,10 @@ pub const EXPECTATION_FAILED: i32 = 70;
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Script {
     pub steps: Vec<Step>,
+    /// Requests answered whenever they come, by subtype: a script cannot say
+    /// when.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub answers: Vec<(String, Value)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -102,6 +106,12 @@ impl Script {
 
     /// Expects a control request of this subtype and saves it under `name`.
     #[must_use]
+    #[must_use]
+    pub fn answering(mut self, subtype: &str, response: Value) -> Self {
+        self.answers.push((subtype.to_owned(), response));
+        self
+    }
+
     pub fn expect_request(self, subtype: &str, name: &str) -> Self {
         self.step(Step::Expect {
             pattern: json!({"type": "control_request", "request": {"subtype": subtype}}),
@@ -219,6 +229,7 @@ struct Player<R, W> {
     stdout: W,
     unmatched: VecDeque<Value>,
     saved: HashMap<String, String>,
+    answers: Vec<(String, Value)>,
 }
 
 impl<R: AsyncRead + Unpin + Send, W: AsyncWrite + Unpin + Send> Player<R, W> {
@@ -226,9 +237,23 @@ impl<R: AsyncRead + Unpin + Send, W: AsyncWrite + Unpin + Send> Player<R, W> {
         loop {
             let line = self.lines.next_line().await.ok().flatten()?;
             host.received(&line);
-            if let Ok(value) = talia_json::parse(&line) {
+            let Ok(value) = talia_json::parse(&line) else {
+                continue;
+            };
+            let asked = value["type"] == "control_request";
+            let answer = asked
+                .then(|| {
+                    let subtype = value["request"]["subtype"].as_str()?;
+                    let mut answers = self.answers.iter();
+                    answers.find(|(known, _)| known == subtype)
+                })
+                .flatten();
+            let Some((_, response)) = answer else {
                 return Some(value);
-            }
+            };
+            let id = value["request_id"].as_str().unwrap_or("");
+            let reply = success(id, Some(response.clone()));
+            self.write(&talia_json::stringify(&reply)).await;
         }
     }
 
@@ -287,6 +312,7 @@ where
         stdout,
         unmatched: VecDeque::new(),
         saved: HashMap::new(),
+        answers: script.answers.clone(),
     };
     for step in &script.steps {
         match step {
@@ -341,6 +367,7 @@ where
         stdout,
         unmatched: VecDeque::new(),
         saved: HashMap::new(),
+        answers: Vec::new(),
     };
     let mut turn = 0;
     while let Some(line) = player.read(host).await {

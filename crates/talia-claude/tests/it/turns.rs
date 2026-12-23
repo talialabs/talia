@@ -20,7 +20,8 @@ const ACTED: &str = "acted";
 /// Answers as the oracle's fake did, in the order upstream asked.
 fn script(run: &Value, play: &Value) -> Script {
     let mut prompts = play.as_array().into_iter().flatten();
-    let mut script = Script::new();
+    // The pin does not ask what fills the window; the redesign does.
+    let mut script = Script::new().answering("get_context_usage", json!({}));
     let mut asked = 0;
     let mut after_interrupt: Option<&Value> = None;
     let mut after_move: Option<&Value> = None;
@@ -349,7 +350,7 @@ async fn play(case: &Value) -> Result<(), String> {
     // What follows an answer, such as a change of the model that waited for it.
     let all: usize = runs.iter().map(|run| sent_lines(run).count()).sum();
     let waits = async {
-        while scripts.played.lines().len() < all {
+        while upstreams(scripts.played.lines()).len() < all {
             tokio::task::yield_now().await;
         }
     };
@@ -466,11 +467,17 @@ async fn turn_of(
     result
 }
 
+/// What the CLI got that upstream's pin also sends.
+fn upstreams(mut lines: Vec<String>) -> Vec<String> {
+    lines.retain(|line| !line.contains(r#""subtype":"get_context_usage""#));
+    lines
+}
+
 fn compare(case: &Value, dir: &Path, scripts: &Scripts, outcome: &[Value]) -> Result<(), String> {
     let runs = case["runs"].as_array().unwrap();
     let played = &scripts.played;
     let commands = played.commands();
-    let mut lines = played.lines().into_iter();
+    let mut lines = upstreams(played.lines()).into_iter();
     let mut stable = Stable {
         dir: dir.display().to_string(),
         ids: Vec::new(),

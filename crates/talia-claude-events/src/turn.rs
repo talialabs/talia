@@ -7,7 +7,8 @@ use indexmap::{IndexMap, IndexSet};
 use serde_json::Value;
 use talia_claude_cli::Message;
 use talia_contracts::{
-    OrchestrationV2Actor, OrchestrationV2CreationSource, OrchestrationV2ExecutionNodeKind,
+    ContextBreakdownEntry, OrchestrationV2Actor, OrchestrationV2CreationSource,
+    OrchestrationV2ExecutionNodeKind,
 };
 use talia_model::*;
 use talia_provider::StartTurn;
@@ -145,6 +146,8 @@ pub(crate) struct TurnState {
     pub reasoning: ReasoningState,
     pub stream_usage: Option<StreamUsage>,
     pub compaction_tokens: Option<u64>,
+    /// What Claude said fills its window, for the usage its result repeats.
+    pub breakdown: Option<Vec<ContextBreakdownEntry>>,
     pub tool_calls: IndexMap<String, ToolCall>,
     pub stream_tools: HashMap<u64, StreamedTool>,
     /// The main agent's calls without a result, with the message each came in
@@ -230,6 +233,7 @@ impl TurnState {
             reasoning: Default::default(),
             stream_usage: None,
             compaction_tokens: None,
+            breakdown: None,
             tool_calls: IndexMap::new(),
             stream_tools: HashMap::new(),
             unresolved_calls: IndexMap::new(),
