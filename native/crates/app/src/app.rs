@@ -32,6 +32,7 @@ pub mod devices_tools;
 pub mod dictation;
 pub(crate) mod drag;
 pub mod drawing;
+pub mod favicons;
 pub mod file_tools;
 pub mod find;
 pub mod first_run;
@@ -176,6 +177,8 @@ const LOAD: WakeKey = WakeKey::new(94);
 const ADVANCE_AFTER: Millis = 200;
 
 pub struct App {
+    /// The icons of projects, which the looks draw.
+    pub(crate) icons: favicons::Icons,
     pub screen: Screen,
     pub looks: [Look; 2],
     /// The theme that is being made or changed; the app wears it meanwhile.
@@ -549,6 +552,7 @@ impl Pairing {
 impl App {
     #[must_use]
     pub fn new(store: Store, clock: fn() -> Millis) -> Self {
+        let icons = favicons::Icons::kept_in(store.icons_file());
         Self {
             quitting: None,
             groups: thread_groups::Groups::default(),
@@ -562,7 +566,8 @@ impl App {
             microphone: None,
             microphones: None,
             speaker: None,
-            looks: Look::both(&store.device()),
+            looks: Look::both(&store.device()).map(|look| look.with_icons(&icons)),
+            icons,
             theme_editor: None,
             dark: store.appearance().dark(),
             nowhere: TextEdit::new(""),
@@ -599,13 +604,14 @@ impl App {
 
     /// The colours anew, after a choice of this device.
     pub(crate) fn restyle(&mut self, device: &Device) {
-        self.looks = match &self.theme_editor {
+        let looks = match &self.theme_editor {
             Some(editor) => {
                 let (colors, only) = editor.preview();
                 Look::preview(device, colors, only)
             }
             None => Look::both(device),
         };
+        self.looks = looks.map(|look| look.with_icons(&self.icons));
     }
 
     #[must_use]
@@ -865,6 +871,7 @@ impl App {
             .chain(main.side_advance_at())
             .chain(banners.into_iter().flatten())
             .chain(main.offline_changes_at(self.now))
+            .chain(main.icons_due())
             .chain(note)
             .chain(main.access_changes_at(self.now))
             .min()
@@ -1005,6 +1012,7 @@ pub fn quit(app: &mut App, tx: &mut Tx) {
 pub fn setup(app: &mut App, waker: Waker) {
     app.releases.set_waker(waker.clone());
     app.math.set_waker(waker.clone());
+    app.icons.set_waker(waker.clone());
     app.waker = Some(waker);
 }
 
@@ -1025,6 +1033,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         tx.wake_at_unix_key(releases::WAKE, due);
     }
     changed |= app.hear_parked();
+    changed |= app.icons_tick(app.time());
     app.sync_forwards();
     changed |= app.math.changed();
     changed |= app.hear_here();
