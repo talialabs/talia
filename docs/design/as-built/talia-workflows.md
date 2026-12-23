@@ -40,8 +40,11 @@ in one sentence, and it is looked for again every 15 seconds. For a review befor
   `workflows.subscribe`, `.counts`, `.get`, `.about`, `.getDefinition`, `.saveDefinition`,
   `.deleteDefinition`, `.resume`, `.cancel`.
 - The MCP tool `t3_workflow` (`src/agent.rs`, the kernel's `WorkflowRuns`): runs with filters and
-  paging, start, resume, cancel, hooks with their secret paths, and the key-value store (its table
-  is read and written).
+  paging, start, resume, cancel, signal, withdraw, hooks with their secret paths, and the key-value
+  store (its table is read and written). A signal from the tool is what upstream's passes: it
+  grants no pool place; on the wait of an `ask` it answers that question, checked as a person's
+  answer is, and names the outside client, or nobody for a thread. `withdraw` closes only a
+  question.
 - `POST /api/hooks/wf-<workflow>.<name>/<token>`: upstream's ids, answers, delivery keys,
   60 runs a minute, 1 MiB.
 - Between runs: `signal`, `signalAll`, `withdraw` (`src/signals.rs`: a signal nothing waits for

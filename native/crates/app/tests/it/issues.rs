@@ -249,6 +249,90 @@ fn picked_labels_and_people_are_written_when_the_picker_closes() {
     assert_eq!(written["assignees"], json!(["juno", "mira"]));
 }
 
+#[test]
+fn a_refusal_that_comes_after_the_issue_was_closed_is_said_on_the_page() {
+    let mut runtime = scene("issue-labels");
+    press(&mut runtime, "label:harbour");
+    press(&mut runtime, "issue-close");
+    let refused = Refusal {
+        tag: "IssueOperationError".to_owned(),
+        text: r#"{"_tag":"IssueOperationError","operation":"update","detail":"Not yours."}"#
+            .to_owned(),
+    };
+    answer(&mut runtime, "issues.update", Err(refused));
+    assert!(says(&runtime, "#41: Could not change labels: Not yours."));
+    press(&mut runtime, "issues-notice-close");
+    assert!(runtime.find("issues-notice").is_none());
+}
+
+#[test]
+fn a_view_is_saved_applied_renamed_and_deleted() {
+    let mut runtime = scene("issues");
+    press(&mut runtime, "saved-views");
+    assert!(runtime.find("view-rename").is_none());
+    press(&mut runtime, "view-save");
+    assert!(runtime.find("view-dialog").is_some());
+    // Nothing is said of a name not yet written, and nothing is kept without one.
+    assert!(runtime.find("view-error").is_none());
+    press(&mut runtime, "view-keep");
+    assert!(runtime.find("view-dialog").is_some());
+    enter(&mut runtime, "Open ones");
+    settle(&mut runtime);
+    assert!(runtime.find("view-dialog").is_none());
+    assert!(says(&runtime, "Saved issue views: Open ones"));
+    press(&mut runtime, "issue-filters");
+    press(&mut runtime, "filter-state");
+    press(&mut runtime, "state:Closed");
+    press(&mut runtime, "issue-filters");
+    assert!(says(
+        &runtime,
+        "Saved issue views: Open ones, modified view"
+    ));
+    // The same name twice is refused in the web app's words.
+    press(&mut runtime, "saved-views");
+    press(&mut runtime, "view-save");
+    for letter in "open ONES".chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(&mut runtime);
+    assert!(says(&runtime, "A view with this name already exists."));
+    press(&mut runtime, "view-cancel");
+    press(&mut runtime, "saved-views");
+    press(&mut runtime, "view:Open ones");
+    assert_eq!(asked(&runtime, "issues.list")["state"], "open");
+    assert!(!says(&runtime, "modified view"));
+    press(&mut runtime, "saved-views");
+    press(&mut runtime, "view-rename");
+    enter(&mut runtime, " now");
+    settle(&mut runtime);
+    assert!(says(&runtime, "Saved issue views: Open ones now"));
+    press(&mut runtime, "saved-views");
+    press(&mut runtime, "view-delete");
+    assert!(main_of(&runtime).issues.views.list().is_empty());
+    assert!(says(&runtime, "Saved issue views: Views"));
+}
+
+#[test]
+fn picks_are_written_when_the_person_leaves_with_the_picker_open() {
+    // Another thread, as a shortcut or back and forth opens it, and the panel's close button.
+    for leave in ["thread", "issue"] {
+        let mut runtime = scene("issue-labels");
+        press(&mut runtime, "label:harbour");
+        let main = runtime.state.main_mut().expect("the main screen");
+        match leave {
+            "thread" => main.open_thread("t1"),
+            _ => main.close_issue(),
+        }
+        settle(&mut runtime);
+        let written = asked(&runtime, "issues.update");
+        assert_eq!(
+            written["labels"],
+            json!(["bug", "lamp", "harbour"]),
+            "{leave}"
+        );
+    }
+}
+
 /// The invented GitHub on a socket: the answers of the server's issue tests, and what was asked.
 struct GitHub {
     asked: Arc<Mutex<Vec<(String, Value)>>>,

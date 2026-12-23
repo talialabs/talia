@@ -1076,6 +1076,30 @@ const workflowService = Layer.mock(Workflows.Workflows)({
   stored: (prefix) => ask(["stored", prefix], Effect.succeed([{ key: `${prefix}a`, value: 1 }])),
   storeSet: (key, value) => ask(["store", key, value], Effect.void),
   storeDelete: (key) => ask(["store", key, null], Effect.void),
+  signal: (address, value, options) =>
+    ask(
+      [
+        "signal",
+        address,
+        value,
+        /^[0-9a-f-]{36}$/.test(options.id) ? "<new>" : options.id,
+        options.answeredBy ?? null,
+      ],
+      Effect.succeed(
+        "channel" in address
+          ? ("buffered" as const)
+          : address.wait === "again"
+            ? ("already_delivered" as const)
+            : ("delivered" as const),
+      ),
+    ),
+  withdraw: (runId, wait, options) =>
+    ask(
+      ["withdraw", runId, wait, options.by, options.reason ?? null],
+      runId === "wf:none"
+        ? Effect.fail(new Workflows.WorkflowRunNotFoundError({ runId }))
+        : Effect.succeed(wait === "shut" ? ("not_open" as const) : ("withdrawn" as const)),
+    ),
 });
 
 const scratchFolders = Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
@@ -1608,6 +1632,8 @@ const changes = [
   workflow("hooks", { action: "hooks" }),
   workflow("keep a value", { action: "store_set", key: "flags/on", value: true }),
   workflow("cancel", { action: "cancel", runId: "wf:1" }),
+  workflow("signal", { action: "signal", runId: "wf:1", wait: "go", value: { choice: "yes" } }),
+  workflow("withdraw", { action: "withdraw", runId: "wf:1", wait: "go" }),
 ];
 const workflowCalls = [
   workflow("every run", { action: "list" }),
@@ -1649,6 +1675,33 @@ const workflowCalls = [
   }),
   workflow("a signal to half of one", { action: "signal", value: 1, runId: "wf:1" }),
   workflow("a signal to nobody", { action: "signal", value: 1 }),
+  workflow("a signal to a channel", {
+    action: "signal",
+    workflow: " nightly ",
+    channel: " push ",
+    value: null,
+    signalId: " one ",
+  }),
+  workflow("a signal sent again", {
+    action: "signal",
+    runId: " wf:1 ",
+    wait: "again",
+    value: true,
+    signalId: "one",
+  }),
+  workflow("a blank signal id", { action: "signal", runId: "wf:1", wait: "go", value: 1, signalId: " " }),
+  workflow("withdraw with a reason", {
+    action: "withdraw",
+    runId: "wf:1",
+    wait: " go ",
+    reason: "not needed",
+  }),
+  workflow("withdraw what is closed", { action: "withdraw", runId: "wf:1", wait: "shut" }),
+  workflow("withdraw from a run that is not there", {
+    action: "withdraw",
+    runId: "wf:none",
+    wait: "go",
+  }),
   workflow("withdraw from which run", { action: "withdraw", wait: "go" }),
   workflow("withdraw which question", { action: "withdraw", runId: "wf:1" }),
   workflow("keep a value without a key", { action: "store_set", value: 1 }),
