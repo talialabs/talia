@@ -6,7 +6,7 @@ use rune::{Key, KeyEvent, Runtime};
 use talia_native::app::viewer::Origin;
 use talia_native::app::{App, Main};
 use talia_native::viewer_scenes::{serve, serve_at};
-use talia_native_client::thread::{Item, Kind, Status};
+use talia_native_client::thread::{Item, Kind, Status, ToolKind};
 use talia_native_client::{Action, Event, Refusal};
 
 use crate::window::{actions, main_of};
@@ -217,7 +217,8 @@ fn fetched(runtime: &Runtime<App>) -> usize {
         .count()
 }
 
-/// Another step of the turn ended: a read of `path`, or else a command.
+/// Another step of the turn ended: a search that looked at `path`, which writes nothing, or else
+/// a command.
 fn stepped(main: &mut Main, id: &str, path: Option<&str>) {
     let mut view = main.view.clone();
     let mut thread = (**view.thread.as_ref().expect("a thread")).clone();
@@ -227,6 +228,11 @@ fn stepped(main: &mut Main, id: &str, path: Option<&str>) {
     step.id = id.to_owned();
     step.status = Status::Done;
     if let Kind::Tool(tool) = &mut step.kind {
+        tool.kind = if path.is_some() {
+            ToolKind::Search
+        } else {
+            ToolKind::Command
+        };
         tool.viewed = path.map(str::to_owned);
         tool.pictures = 0;
     }
