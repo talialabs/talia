@@ -8,6 +8,7 @@ use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::Value;
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Main, PaneId};
+use talia_native_client::tabs::Direction;
 
 use crate::panes::{both, main_mut, path_in, press};
 use crate::server::now;
@@ -91,8 +92,8 @@ const EXCEPT: &[(&str, usize, &str)] = &[
     ),
 ];
 
-#[test]
-fn nothing_in_a_pane_gives_the_keyboard_to_the_first_of_a_key_in_the_window() {
+/// The files that have more of `asks` than of the forms `right` and than `known` allows.
+fn more_than_known(asks: &[&str], right: &[&str], known: &[(&str, usize, &str)]) -> Vec<String> {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut files = Vec::new();
     sources(&folder, &mut files);
@@ -101,23 +102,63 @@ fn nothing_in_a_pane_gives_the_keyboard_to_the_first_of_a_key_in_the_window() {
         let text = fs::read_to_string(&file).expect("a source file");
         // A call can be on several lines.
         let text: String = text.split_whitespace().collect();
-        let asks: usize = WHOLE_WINDOW
-            .map(|ask| text.matches(ask).count())
-            .iter()
-            .sum();
-        let asks = asks - text.matches(WITH_PANE).count();
+        let count = |of: &[&str]| -> usize { of.iter().map(|one| text.matches(one).count()).sum() };
+        let asks = count(asks) - count(right);
         let name = file.strip_prefix(&folder).expect("a file of the app");
         let name = name.to_string_lossy().replace('\\', "/");
-        let may = EXCEPT.iter().find(|(file, ..)| *file == name);
+        let may = known.iter().find(|(file, ..)| *file == name);
         let may = may.map_or(0, |(_, count, _)| *count);
         // Fewer is no fault: what is taken away needs no change here.
         if asks > may {
             wrong.push(format!("{name}: {asks}, and {may} are known"));
         }
     }
+    wrong
+}
+
+#[test]
+fn nothing_in_a_pane_gives_the_keyboard_to_the_first_of_a_key_in_the_window() {
+    let wrong = more_than_known(&WHOLE_WINDOW, &[WITH_PANE], EXCEPT);
     assert!(
         wrong.is_empty(),
         "use `pane_view::focus`, or say in this list why the first of the window is right: {wrong:#?}"
+    );
+}
+
+/// What hangs a list on the first of a key in the whole window.
+const HANGS: [&str; 3] = [".anchored(", ".anchored_fit(", ".anchored_backdrop("];
+
+/// The files whose lists hang on a key without a pane, how often, and why that is there once.
+const HUNG: &[(&str, usize, &str)] = &[
+    ("diff_panel.rs", 2, "the pane is in the key"),
+    ("issues_view.rs", 5, "the pane is in the key, or a page"),
+    ("mentions.rs", 1, "the pane is in the key"),
+    ("navigate_view.rs", 4, "the pane is in the key"),
+    (
+        "git_actions/repositories.rs",
+        2,
+        "the card beside the panes is there once",
+    ),
+    ("plan.rs", 2, "a plan's id is its own"),
+    ("find_view.rs", 1, "the list of threads is there once"),
+    ("release_view.rs", 1, "the list of threads is there once"),
+    ("pulls_view.rs", 3, "a page in the place of the panes"),
+    ("saved_views_view.rs", 2, "a page in the place of the panes"),
+    (
+        "voice_device_view.rs",
+        2,
+        "the settings lie over the window",
+    ),
+];
+
+#[test]
+fn no_list_in_a_pane_hangs_on_the_first_of_a_key_in_the_window() {
+    let with_pane = HANGS.map(|hang| format!("{hang}pane_view::way_back("));
+    let with_pane = with_pane.each_ref().map(String::as_str);
+    let wrong = more_than_known(&HANGS, &with_pane, HUNG);
+    assert!(
+        wrong.is_empty(),
+        "use `pane_view::opens` and `way_back`, or say in this list why its key is there once: {wrong:#?}"
     );
 }
 
@@ -278,5 +319,60 @@ fn a_shells_menu_gives_the_keyboard_back_to_that_shell() {
         }
         settle(&mut runtime);
         assert_eq!(next_goes_to(&mut runtime), "t3", "{entry:?}");
+    }
+}
+
+/// The box `[x, y, w, h]` of the only one with this path.
+fn only(runtime: &Runtime<App>, path: &str) -> [f32; 4] {
+    let end = format!("/{path}");
+    let elements = runtime.elements();
+    let mut found = elements.iter().filter(|one| one.path.ends_with(&end));
+    let one = found.next().unwrap_or_else(|| panic!("there is no {path}"));
+    assert!(found.next().is_none(), "one {path}");
+    one.rect
+}
+
+/// Presses a button in a pane, whose list then hangs on it.
+fn hangs(runtime: &mut Runtime<App>, pane: PaneId, button: &str, list: &str) {
+    press(runtime, pane, button);
+    let path = path_in(runtime, pane, button).expect("the button");
+    let (x, y) = runtime.find(&path).expect("its place");
+    let [left, top, wide, high] = only(runtime, list);
+    assert!(
+        left - 20.0 <= x && x <= left + wide + 20.0,
+        "{list} at {left}, {wide} wide, and {button} at {x}"
+    );
+    let away = (top - y).max(y - top - high);
+    assert!(
+        (0.0..40.0).contains(&away),
+        "{list} at {top}, {high} high, and {button} at {y}"
+    );
+    key(runtime, Key::Escape);
+}
+
+#[test]
+fn the_warnings_of_a_turn_open_at_the_line_of_their_own_pane() {
+    let mut runtime = scene("beside-warnings");
+    for thread in ["t4", "t3"] {
+        let pane = main_of(&runtime).pane_of(thread).expect("a pane");
+        hangs(&mut runtime, pane, "turn-warnings", "turn-warnings-list");
+        // The same button closes it.
+        press(&mut runtime, pane, "turn-warnings-scrim");
+    }
+}
+
+#[test]
+fn the_lists_of_an_issue_open_in_the_pane_where_they_were_asked_for() {
+    let mut runtime = scene("issue-beside");
+    let main = main_mut(&mut runtime);
+    let link = main.linked_issues().first().cloned().expect("a link");
+    let left = main.pane();
+    main.open_beside("t3", Direction::Right);
+    let right = main.pane_of("t3").expect("a pane");
+    main.in_pane(right, |main| main.open_linked_issue(&link));
+    settle(&mut runtime);
+    for pane in [right, left] {
+        hangs(&mut runtime, pane, "issue-actions", "issue-menu");
+        hangs(&mut runtime, pane, "react-add:c1", "issue-menu");
     }
 }
