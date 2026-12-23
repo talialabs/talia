@@ -154,6 +154,8 @@ pub struct Thread {
     pub last_error: Option<String>,
     pub pending_runtime_request: Option<PendingRequest>,
     pub latest_user_message_at: Option<String>,
+    /// Who handed this work to the thread, for one that another delegated.
+    pub delegated_from: Value,
     pub latest_user_authored_message_at: Option<String>,
     pub latest_run_requested_at: Option<String>,
     pub latest_run_started_at: Option<String>,
@@ -173,12 +175,16 @@ pub struct Thread {
     pub pinned_at: Option<String>,
     /// Set while the server is writing a new title.
     pub title_regeneration: Option<serde_json::Value>,
+    pub last_title_regeneration: Option<serde_json::Value>,
+    pub auto_settle_disabled_at: Option<String>,
     pub pull_requests: Vec<crate::thread_pulls::Link>,
     pub linked_pull_request: Option<crate::commits::pulls::Linked>,
     pub handoff: Option<crate::handoff::Handoff>,
     pub branch_pull_request: Option<crate::commits::pulls::Linked>,
     /// Where the user put it among the pinned ones.
     pub pin_order_key: Option<String>,
+    /// The group of threads it is in.
+    pub group: Option<crate::thread_groups::Group>,
     /// Where the user put it among the active ones, and when.
     pub active_order_key: Option<String>,
     pub active_order_at: Option<String>,
@@ -586,6 +592,8 @@ pub struct TurnItem {
     // Which item of the provider this is, to find the files an approval is about.
     pub provider_turn_id: Option<String>,
     pub provider_thread_id: Option<String>,
+    /// The thread the item is of.
+    pub thread_id: Option<String>,
     pub native_item_ref: Option<NativeRef>,
     pub changes: Option<Vec<FileOperation>>,
 

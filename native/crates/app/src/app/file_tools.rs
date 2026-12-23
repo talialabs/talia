@@ -2,12 +2,16 @@
 
 mod edit;
 mod quit;
+mod table;
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 use std::sync::Arc;
 
 use rune::{Image, ImageCache, Pixels, Waker};
 use talia_native_client::attached::{self, Decoded, Source};
+use talia_native_client::file_tools::diff::Difference;
 use talia_native_client::file_tools::{self, Form, Views, markdown};
 use talia_native_client::time::Millis;
 use talia_native_client::{NOT_REACHED, Refusal, Store};
@@ -27,6 +31,9 @@ pub const MIN_ZOOM: f32 = 0.05;
 pub const MAX_ZOOM: f32 = 8.0;
 /// Around a picture that is fitted, both sides together.
 const MARGIN: f32 = 32.0;
+/// Lines of both texts around each change, and the most rows of a difference.
+const AROUND: usize = 2;
+const ROWS: usize = 200;
 /// Pictures kept besides the one that is shown.
 const KEPT: usize = 8;
 
@@ -55,6 +62,9 @@ pub struct State {
     editing: HashMap<Key, Editing>,
     /// When the window last looked at them.
     now: Millis,
+    table: table::State,
+    /// The last two texts that were compared, and what tells them apart.
+    compared: RefCell<Option<(String, String, Rc<Difference>)>>,
     /// The byte of the editor's text to scroll to, once.
     reveal: Option<usize>,
     /// Whether there was a connection when the window last looked.
@@ -179,6 +189,7 @@ impl Main {
         if changed {
             self.file_tools.embedded.clear();
             self.file_tools.decoding.clear();
+            self.file_tools.table.left();
             if let Some(before) = &before {
                 self.leave_file(before);
             }
@@ -426,6 +437,21 @@ impl Main {
         true
     }
 
+    /// What tells the file's text on the disk from the person's, both with the editor's line
+    /// breaks.
+    #[must_use]
+    pub fn file_difference(&self, theirs: &str, mine: &str) -> Rc<Difference> {
+        let mut compared = self.file_tools.compared.borrow_mut();
+        match &*compared {
+            Some((one, other, found)) if one == theirs && other == mine => Rc::clone(found),
+            _ => {
+                let found = Rc::new(Difference::between(theirs, mine, AROUND, ROWS));
+                *compared = Some((theirs.to_owned(), mine.to_owned(), Rc::clone(&found)));
+                found
+            }
+        }
+    }
+
     /// How files were last shown.
     pub(crate) fn load_file_views(&mut self, store: Store) {
         self.file_tools.views = store.file_views();
@@ -436,15 +462,35 @@ impl Main {
     /// rendered form is asked for.
     #[must_use]
     pub fn renders_markdown(&self, path: &str) -> bool {
-        let line = self.opened_line(path);
-        let handled = self.file_tools.handled.as_ref();
-        file_tools::form(path) == Form::Markdown
-            && self.file_tools.views.markdown
-            && line.is_none_or(|line| handled.is_some_and(|(of, at)| of == path && *at == line))
+        file_tools::form(path) == Form::Markdown && self.renders(path)
     }
 
-    pub fn set_markdown_rendered(&mut self, path: &str, rendered: bool) {
-        let views = Views { markdown: rendered };
+    /// Whether a CSV or TSV file is shown as a table, which holds by the same rule.
+    #[must_use]
+    pub fn renders_table(&self, path: &str) -> bool {
+        file_tools::form(path) == Form::Table && self.renders(path)
+    }
+
+    /// Whether the other form of a file that has one is chosen, and no line waits to be seen.
+    fn renders(&self, path: &str) -> bool {
+        let chosen = match file_tools::form(path) {
+            Form::Markdown => self.file_tools.views.markdown,
+            Form::Table => self.file_tools.views.table,
+            Form::Picture | Form::Text => false,
+        };
+        let line = self.opened_line(path);
+        let handled = self.file_tools.handled.as_ref();
+        chosen && line.is_none_or(|line| handled.is_some_and(|(of, at)| of == path && *at == line))
+    }
+
+    /// Chooses how files of this kind are shown: rendered, or as their source.
+    pub fn set_rendered(&mut self, path: &str, rendered: bool) {
+        let mut views = self.file_tools.views;
+        match file_tools::form(path) {
+            Form::Markdown => views.markdown = rendered,
+            Form::Table => views.table = rendered,
+            Form::Picture | Form::Text => return,
+        }
         let line = self.opened_line(path).filter(|_| rendered);
         self.file_tools.handled = line.map(|line| (path.to_owned(), line));
         self.file_tools.views = views;

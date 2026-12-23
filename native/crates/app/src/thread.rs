@@ -34,7 +34,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                 .child(navigate_view::edge(main, navigate_view::TOP))
                 .child(conversation(app, main, dark))
                 .child(navigate_view::edge(main, navigate_view::BOTTOM))
-                .children(navigate_view::overlays(app, main, dark))
+                .children(navigate_view::overlays(app, main, dark, details))
                 .children(
                     { main.thread_row() }
                         .and_then(|row| row.asking.as_ref())
@@ -154,6 +154,10 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         code: &main.code_blocks,
         machines: &app.machines.known,
         links: main,
+        beside: None,
+        html: &main.html,
+        dark,
+        place: crate::app::html::Place::Conversation,
     };
     // The row of a running turn counts seconds.
     let now = (matches!(entry.row, Row::Working { paused: None, .. }) || entry.counts_seconds())
@@ -163,6 +167,9 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         main.code_blocks.version(),
         main.viewer_version(),
         main.links.stamp(entry.row.key()),
+        main.html.version,
+        // What a row asks for is named by its pane.
+        main.pane(),
     );
     let deps = (entry.version, dark, now, tight, drawn);
     let card = (first_sent == Some(index))
@@ -191,9 +198,12 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         } else {
             row
         };
+        // An answer and a plan are marked where their Markdown is made (`rows::said`).
+        let marks_itself = matches!(&entry.row, Row::Item(item) | Row::Answer(item)
+            if matches!(item.kind, Kind::Assistant { .. } | Kind::Plan { .. }));
         let row = match words {
-            Some(words) => navigate_view::mark(shown.look, row, words, at),
-            None => row,
+            Some(words) if !marks_itself => navigate_view::mark(shown.look, row, words, at),
+            _ => row,
         };
         // With and without the card: its coming must not move the message's buttons.
         let card =
@@ -212,6 +222,7 @@ pub(crate) fn estimate(row: &Row) -> f32 {
     };
     match row {
         Row::Member(_) => 28.0,
+        Row::Viewed { .. } => 176.0,
         Row::Group { .. } => 32.0,
         Row::Item(item) => match &item.kind {
             Kind::User {
@@ -221,6 +232,7 @@ pub(crate) fn estimate(row: &Row) -> f32 {
                 lines(text, 75) * 22.0 + 68.0 + media
             }
             Kind::Assistant { text, .. } | Kind::Plan { text, .. } => lines(text, 95) * 26.0 + 12.0,
+            Kind::Page(page) => f32::from(u16::try_from(page.height).unwrap_or(u16::MAX)) + 12.0,
             _ => 32.0,
         },
         Row::Answer(item) => match &item.kind {

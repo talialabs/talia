@@ -3,7 +3,7 @@
 
 use serde_json::Value;
 
-use super::refusal_words;
+use super::{Stacked, refusal_words};
 use crate::rpc::Refusal;
 use crate::time::Millis;
 
@@ -18,6 +18,30 @@ pub struct Done {
     pub branch: Option<String>,
     /// A pull request was opened.
     pub opened_request: bool,
+    /// What the server offers to do next (`toast.cta`).
+    pub next: Option<Next>,
+}
+
+/// The button of a result: its words and what it does.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Next {
+    OpenRequest { label: String, url: String },
+    Run { label: String, action: Stacked },
+}
+
+fn next(cta: &Value) -> Option<Next> {
+    let label = cta["label"].as_str()?.to_owned();
+    match cta["kind"].as_str()? {
+        "open_pr" => {
+            let url = cta["url"].as_str()?.to_owned();
+            Some(Next::OpenRequest { label, url })
+        }
+        "run_action" => {
+            let action = Stacked::read(cta["action"]["kind"].as_str()?)?;
+            Some(Next::Run { label, action })
+        }
+        _ => None,
+    }
 }
 
 /// How far a running action is.
@@ -86,6 +110,7 @@ impl Progress {
                         .then(|| words(&branch["name"]))
                         .flatten(),
                     opened_request: result["pr"]["status"] == "created",
+                    next: next(&result["toast"]["cta"]),
                 });
             }
             _ => {}
@@ -157,6 +182,23 @@ mod tests {
             "toast": {"title": "Committed abc1234", "description": "Light the lamp", "cta": {"kind": "none"}},
         }}));
         let done = progress.done.unwrap();
+        assert_eq!(done.next, None);
+        let push = json!({"kind": "run_action", "label": "Push", "action": {"kind": "push"}});
+        assert_eq!(
+            next(&push),
+            Some(Next::Run {
+                label: "Push".into(),
+                action: Stacked::Push
+            })
+        );
+        let open = json!({"kind": "open_pr", "label": "View PR", "url": "https://x.test/1"});
+        assert_eq!(
+            next(&open),
+            Some(Next::OpenRequest {
+                label: "View PR".into(),
+                url: "https://x.test/1".into()
+            })
+        );
         assert_eq!(done.title, "Committed abc1234");
         assert!(done.committed && done.branch.is_none());
     }

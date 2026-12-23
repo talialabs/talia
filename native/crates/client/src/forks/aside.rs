@@ -13,7 +13,13 @@ const LONGEST: usize = 200;
 /// `toKindScopedComposerContextId("thread", ..)`.
 #[must_use]
 pub fn context_id(thread: &str) -> String {
-    let id = format!("thread_{thread}");
+    scoped_id("thread", thread)
+}
+
+/// `toKindScopedComposerContextId`.
+#[must_use]
+pub fn scoped_id(kind: &str, producer: &str) -> String {
+    let id = format!("{kind}_{producer}");
     let fits = |letter: char| letter.is_ascii_alphanumeric() || letter == '_' || letter == '-';
     if id.len() <= 128 && id.chars().all(fits) {
         return id;
@@ -46,6 +52,11 @@ fn hash(words: &str) -> String {
 /// `sanitizeComposerContextLabel` of a thread's title.
 #[must_use]
 pub fn label(title: &str) -> String {
+    label_or(title, "thread")
+}
+
+/// `sanitizeComposerContextLabel`: the kind stands where nothing is left.
+fn label_or(title: &str, kind: &str) -> String {
     let plain = |letter: char| matches!(letter, '[' | ']' | '\\') || crate::quotes::space(letter);
     let words: Vec<&str> = title.split(plain).filter(|word| !word.is_empty()).collect();
     let mut units = 0;
@@ -57,7 +68,7 @@ pub fn label(title: &str) -> String {
         .collect();
     label.truncate(label.trim_end().len());
     if label.is_empty() {
-        "thread".to_owned()
+        kind.to_owned()
     } else {
         label
     }
@@ -67,6 +78,19 @@ pub fn label(title: &str) -> String {
 #[must_use]
 pub fn link(title: &str, thread: &str) -> String {
     format!("[{}{HREF}{})", label(title), context_id(thread))
+}
+
+/// A machine as a chip (`environmentContextRecord`): the link, and the record that goes with it.
+#[must_use]
+pub fn machine(environment: &str, name: &str) -> (String, Value) {
+    let id = scoped_id("environment", environment);
+    let label = label_or(name, "environment");
+    let link = format!("[{label}](t3-context://v1/environment/{id})");
+    let record = json!({
+        "version": 1, "kind": "environment", "contextId": id, "label": label,
+        "environmentId": environment,
+    });
+    (link, record)
 }
 
 /// The `context` of a message whose words link to threads that `known` names by their ids.
@@ -116,6 +140,21 @@ mod tests {
             assert_eq!(found.expect("a record")["records"][0], case["record"]);
         }
         assert!(cases.len() > 5, "{}", cases.len());
+    }
+
+    #[test]
+    fn a_machines_chip_is_what_the_web_apps_own_code_writes() {
+        let cases: Vec<Value> = serde_json::from_str(include_str!(
+            "../../tests/upstream/expected/aside-machines.json"
+        ))
+        .expect("the file the script writes");
+        for case in &cases {
+            let said = |name: &str| case[name].as_str().expect(name);
+            let (link, record) = machine(said("environment"), said("name"));
+            assert_eq!(link, said("link"));
+            assert_eq!(record, case["record"]);
+        }
+        assert!(cases.len() > 3, "{}", cases.len());
     }
 
     #[test]

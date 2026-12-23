@@ -6,6 +6,7 @@ mod arguments;
 mod background;
 mod client_input;
 mod credentials;
+mod events;
 mod forge;
 mod gateway;
 mod guides;

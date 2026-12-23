@@ -268,6 +268,8 @@ impl Main {
                     ..Ask::default()
                 });
                 ask.collapsed = false;
+                // What is written about a quote goes into its chip while that is in the field.
+                self.close_comment();
                 let kept = self.draft_words();
                 self.asking = Some(Asking { request, kept });
                 self.load_field();
@@ -292,6 +294,9 @@ impl Main {
 
     /// The question in the field went away: it was answered, here or somewhere else.
     pub(super) fn leave_question(&mut self) {
+        if self.asking.is_some() {
+            self.close_comment();
+        }
         let Some(asking) = self.asking.take() else {
             return;
         };

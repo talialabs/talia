@@ -190,6 +190,9 @@ fn said(value: &Value) -> String {
     text.map_or_else(|| talia_json::stringify(value), str::to_owned)
 }
 
+/// What a refusal says whose request the server only interrupted: it is stopping.
+pub const INTERRUPTED: &str = "The server interrupted the request.";
+
 fn answer(exit: Exit) -> Result<Option<Box<RawValue>>, Refusal> {
     if exit.tag == "Success" {
         return Ok(exit.value);
@@ -207,7 +210,7 @@ fn answer(exit: Exit) -> Result<Option<Box<RawValue>>, Refusal> {
         },
         (None, None) => Refusal {
             tag: String::new(),
-            text: "The server interrupted the request.".to_owned(),
+            text: INTERRUPTED.to_owned(),
         },
     })
 }

@@ -657,6 +657,12 @@ impl Main {
     // The shown instance.
 
     /// Sends the whole entry of an instance, or holds it until a secret on its way is answered.
+    /// Saves a change of an instance that was made elsewhere on its page.
+    pub(super) fn save_provider(&mut self, instance: &str, entry: Entry) {
+        self.settings_trying();
+        self.save_entry(instance, entry, Said::Page);
+    }
+
     fn save_entry(&mut self, instance: &str, entry: Entry, said: Said) {
         let driver = text_of(&entry, "driver").to_owned();
         if self.removing_provider(instance) || entry == self.composing(instance, &driver) {

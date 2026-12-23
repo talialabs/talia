@@ -71,6 +71,8 @@ pub struct New {
     pub checkout: Option<(String, String)>,
     /// The model of the thread that was open when it was begun.
     pub carried: Option<Value>,
+    /// Of the new threads, the later one has the greater number.
+    pub begun: u64,
 }
 
 impl Message {
@@ -325,6 +327,7 @@ impl Shelf {
                 "fromOrigin": new.from_origin,
                 "checkout": new.checkout,
                 "carried": new.carried,
+                "begun": new.begun,
             });
             value.insert("new".into(), new);
         }
@@ -378,7 +381,8 @@ impl Shelf {
                 Upload::UnderWay | Upload::Failed(_) => None,
             };
             if blob.is_some() || id.is_some() {
-                files.push(json!({"name": file.name, "blob": blob, "id": id}));
+                let stored = file.stored;
+                files.push(json!({"name": file.name, "blob": blob, "id": id, "stored": stored}));
             }
         }
         if !files.is_empty() {
@@ -403,6 +407,7 @@ impl Shelf {
                 from_origin: new["fromOrigin"].as_bool(),
                 checkout: serde_json::from_value(new["checkout"].clone()).unwrap_or_default(),
                 carried: some(&new["carried"]),
+                begun: new["begun"].as_u64().unwrap_or_default(),
             })
         });
         let asked = value.get("asked").map(|asked| self.read_message(asked));
@@ -474,6 +479,7 @@ impl Shelf {
                 Some(id) => Upload::Done(id.to_owned()),
                 None => Upload::UnderWay,
             };
+            read.stored = file["stored"].as_i64();
             files.push(read);
         }
         Message {
@@ -573,6 +579,7 @@ mod tests {
 
         let mut file = File::new(0, "tides.txt", b"high at seven".to_vec());
         file.upload = Upload::Done("file-1".into());
+        file.stored = Some(1_700_000_000_000);
         let mut one = draft("one", "about the lamp", vec![picture("a.png", 1)]);
         one.written.files.push(file);
         one.model = Some(json!({"instanceId": "claude", "model": "opus"}));
@@ -598,6 +605,7 @@ mod tests {
                 from_origin: Some(false),
                 checkout: Some(("https://github.com/a/b/pull/7".into(), "lamp".into())),
                 carried: None,
+                begun: 2,
             }),
             asked: Some(one.written.clone()),
             sending: vec![draft("", "on its way", Vec::new()).written],

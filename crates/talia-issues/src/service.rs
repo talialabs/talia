@@ -859,6 +859,9 @@ impl IssueService {
         if !words && labels.is_none() && assignees.is_none() {
             return Err(IssueError::operation("update", "Nothing to change."));
         }
+        if served.api.read_only() {
+            return Err(IssueError::unsupported("update", "edits"));
+        }
         let capabilities = served.api.capabilities();
         if words && !capabilities.edit {
             return Err(IssueError::unsupported(
@@ -897,6 +900,10 @@ impl IssueService {
                 input.scope.as_str(),
             )
             .await?;
+        if served.api.read_only() {
+            let what = "changing an issue's state";
+            return Err(IssueError::unsupported("setState", what));
+        }
         let key = input.key.as_str();
         let done = served.api.set_state(served.at(key), input.state.as_str());
         let done = done.await;

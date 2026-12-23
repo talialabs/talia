@@ -177,6 +177,8 @@ pub enum Kind {
     /// Something this client has no screen for: a card, or a kind it does not know. The agent may
     /// wait for it while the item runs.
     Unshown,
+    /// A page the agent showed with `html_render`.
+    Page(Box<crate::html::Page>),
     Wake(Wake),
     /// The context was compacted, or could not be.
     Compaction {
@@ -409,9 +411,17 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
             turn: item.provider_turn_id.clone(),
             state: agent::State::read(&item.status),
             interrupted: item.status == "interrupted",
+            stop: None,
         }))),
         "dynamic_tool" => {
             let name = item.tool_name.take().or_else(|| item.title.take());
+            let shows = |name: &str| {
+                let thread = item.thread_id.as_deref().unwrap_or_default();
+                crate::html::of(name, &item.output, &item.status, thread)
+            };
+            if let Some(page) = name.as_deref().and_then(shows) {
+                return Some(Kind::Page(Box::new(page)));
+            }
             let viewed = item.viewed_image_path.take();
             let viewed = viewed.as_deref().and_then(pictures::viewed_path);
             // A file that was looked at is shown itself, not the copy in the answer.

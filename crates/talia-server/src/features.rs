@@ -15,6 +15,8 @@ pub fn features(private_network_only: bool) -> Vec<Box<dyn Feature>> {
         Box::new(talia_secrets::SecretsFeature::default()),
         Box::new(talia_fold::Fold),
         Box::new(talia_log::LogFeature),
+        // Stops after the sessions, whose agents it records.
+        Box::new(talia_provider_logs::ProviderLogsFeature),
         Box::new(talia_reads::ReadsFeature),
         Box::new(talia_projects::ProjectsFeature),
         Box::new(talia_import::ImportFeature),
@@ -30,6 +32,8 @@ pub fn features(private_network_only: bool) -> Vec<Box<dyn Feature>> {
         // `PATH` read again for the two methods that rescan.
         Box::new(crate::path_reread::LoginPathFeature),
         Box::new(talia_providers::ProvidersFeature),
+        // What `/mcp` lets clients outside a thread follow.
+        Box::new(talia_milestones::MilestonesFeature),
         // Its credentials end after the sessions that hold them.
         Box::new(talia_mcp::McpFeature::default()),
         Box::new(talia_mcp::McpSignInFeature::default()),

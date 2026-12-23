@@ -14,6 +14,12 @@ const FIRST: Millis = 15_000;
 const AGAIN: Millis = 60 * 60 * 1_000;
 const RETRY: Millis = 2 * 60 * 1_000;
 
+/// The version this program was released as. A build from source has none.
+#[must_use]
+pub fn built_as() -> Option<&'static str> {
+    option_env!("TALIA_RELEASE_VERSION").filter(|this| releases::is_version(this))
+}
+
 pub struct State {
     /// The version this program was released as. A build from source has none and asks nothing.
     pub this: Option<String>,
@@ -32,13 +38,14 @@ pub struct State {
     checking: bool,
     /// The last answer was that there is nothing newer.
     current: bool,
+    /// Why the last look failed.
+    failed: Option<String>,
 }
 
 impl State {
     pub(super) fn new(dismissed: Option<String>) -> Self {
-        let this = option_env!("TALIA_RELEASE_VERSION").filter(|this| releases::is_version(this));
         Self {
-            this: this.map(str::to_owned),
+            this: built_as().map(str::to_owned),
             list: releases::LIST.to_owned(),
             download: releases::DOWNLOAD,
             due: None,
@@ -49,6 +56,7 @@ impl State {
             open: false,
             checking: false,
             current: false,
+            failed: None,
         }
     }
 
@@ -57,6 +65,7 @@ impl State {
         self.newer = Some(newer);
         self.dismissed = None;
         self.current = false;
+        self.failed = None;
     }
 
     pub(super) fn set_waker(&self, waker: Waker) {
@@ -90,6 +99,12 @@ impl State {
         self.current
     }
 
+    /// Why the last look failed, until one answers.
+    #[must_use]
+    pub fn failed(&self) -> Option<&str> {
+        self.failed.as_deref()
+    }
+
     fn ask(&self) {
         let (Some(this), Some(download)) = (&self.this, self.download) else {
             return;
@@ -115,10 +130,12 @@ impl App {
                     state.retried = false;
                     state.current = newer.is_none();
                     state.newer = newer;
+                    state.failed = None;
                 }
                 // What was found before stands.
                 Err(error) => {
                     state.current = false;
+                    state.failed = Some(error.to_string());
                     if !pressed && !std::mem::replace(&mut state.retried, true) {
                         state.due = Some(now + RETRY);
                     }

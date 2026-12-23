@@ -6,7 +6,7 @@ use crate::names;
 
 /// Agents die before the session of the user does (its processes have 200), and
 /// after a job that an agent handed to systemd.
-const OOM_SCORE: u32 = 300;
+pub(crate) const OOM_SCORE: u32 = 300;
 
 /// `$1` is the runtime directory, where systemd-run finds the user's manager.
 /// The switch is not upstream's: a talia that an agent starts, for example in a

@@ -11,7 +11,7 @@ use crate::app::forks::{Chat, SideLine};
 use crate::app::{App, Main, Screen};
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::rows::{self, Shown};
-use crate::{icons, thread};
+use crate::{icons, pane_view, thread};
 
 mod agent;
 mod ask;
@@ -85,7 +85,7 @@ fn entry(look: &Look, line: SideLine) -> El {
         .hover_fill(look.hover)
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
-                main.open_side_chat(&thread);
+                main.open_related(&thread);
             }
         })
         .child(icon(&icons::MESSAGES, 14.0).color(look.muted))
@@ -393,16 +393,33 @@ fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str, label: &str)
                     pictures: main.sent_pictures(),
                     seen: main.seen(),
                     code: &main.code_blocks,
+                    html: &main.html,
+                    dark,
+                    place: crate::app::html::Place::Side,
                     machines: &app.machines.known,
                     links: main,
+                    beside: Some(&of_row),
                 };
                 let now =
                     matches!(line, Row::Working { paused: None, .. }).then_some(app.now / 1_000);
-                let deps = (revision, dark, now, main.code_blocks.version());
-                memo(line.key(), deps, || rows::view(line, &shown))
+                let drawn = (
+                    main.code_blocks.version(),
+                    main.viewer_version(),
+                    main.html.version,
+                    main.pane(),
+                );
+                let deps = (revision, dark, now, drawn);
+                // It is built when it is scrolled to, so the walk over the pane misses it.
+                memo(line.key(), deps, || {
+                    pane_view::own(main.pane(), rows::view(line, &shown))
+                })
             },
         )
-        .virtual_rows_version(revision)
+        .virtual_rows_version(
+            revision
+                .wrapping_mul(1_000_003)
+                .wrapping_add(main.viewer_version()),
+        )
         .virtual_row_estimates(move |app: &App, index| {
             let chat = app.main()?.side_chat(&of_height)?;
             Some(thread::estimate(chat.rows.get(index)?))

@@ -269,13 +269,10 @@ fn task(look: &Look, main: &Main, now: Millis, shown: &Shown) -> El {
                     .items_start()
                     .child(text("$").font(printed::CODE).color(look.muted))
                     .child(
-                        col().grow(1.0).min_w(0.0).child(
-                            text(command)
-                                .font(printed::CODE)
-                                .color(look.text)
-                                .wrap_anywhere()
-                                .selectable(true),
-                        ),
+                        col()
+                            .grow(1.0)
+                            .min_w(0.0)
+                            .child(printed::shell_words(look, command)),
                     )
                     .children(heading.is_none().then(status)),
             )

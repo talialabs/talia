@@ -260,7 +260,12 @@ impl Main {
 
     /// The draft takes the branch and the folder of the checkout.
     fn checked_out(&mut self, draft: &str, prepared: Prepared, term: Term) {
-        if let Some(draft) = self.threads.draft_mut(draft) {
+        // One that was thrown away while the server worked takes it for its way back.
+        let found = match self.threads.draft_mut(draft) {
+            Some(draft) => Some(draft),
+            None => self.discarded_draft_mut(draft),
+        };
+        if let Some(draft) = found {
             draft.mode = Some(if prepared.worktree.is_some() {
                 Mode::Worktree
             } else {
