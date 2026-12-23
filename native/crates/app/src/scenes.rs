@@ -274,6 +274,9 @@ const FIRST: &[(&str, Scene)] = &[
         scheduled_scenes::new_task(app, false)
     }),
     ("scheduled-edit", |app| scheduled_scenes::edit(app, true)),
+    ("scheduled-webhook", |app| {
+        scheduled_scenes::webhook(app, false)
+    }),
     ("settings-general", |app| {
         alerts_scenes::settings(app, false)
     }),
