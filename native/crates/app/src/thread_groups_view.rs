@@ -293,16 +293,13 @@ fn for_all(app: &App, mut menu: Menu, part: Part, group: &Group) -> Menu {
             })
         })
         .collect();
-    let one_server = { threads.windows(2) }.all(|two| two[0].0 == two[1].0);
-    if one_server {
-        let id = group.id.clone();
-        if !times.is_empty() {
-            times.push(MenuEntry::Separator);
-        }
-        times.push(MenuEntry::item(MenuItem::new("Custom…").on_select(
-            move |app: &mut App| app.snooze_group_custom(part, &id),
-        )));
+    let id = group.id.clone();
+    if !times.is_empty() {
+        times.push(MenuEntry::Separator);
     }
+    times.push(MenuEntry::item(MenuItem::new("Custom…").on_select(
+        move |app: &mut App| app.snooze_group_custom(part, &id),
+    )));
     let all = threads.iter().all(|(_, row)| row.can_snooze(app.now));
     let snooze = MenuItem::new("Snooze group")
         .key("group-snooze")

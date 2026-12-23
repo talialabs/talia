@@ -6,7 +6,7 @@ use talia_native::app::App;
 use talia_native::app::settings::Page;
 use talia_native_client::{Action, Event, Refusal};
 
-use crate::threads::{asked, choose, right_click};
+use crate::threads::{asked, choose, right_click, wait_out_a_double_click};
 use crate::window::{actions, main_of, toast, toasted};
 use crate::{enter, scene, scene_with, settle};
 use talia_native::{SIZE, scenes};
@@ -568,4 +568,48 @@ fn a_settled_thread_dragged_among_the_active_comes_back() {
     settle(&mut runtime);
     drag(&mut runtime, "t4/card", "Drop to pin");
     assert_eq!(kinds(&runtime, "t4"), ["thread.pin"]);
+}
+
+#[test]
+fn a_group_snoozed_for_a_time_of_ones_own_says_its_refusals_once() {
+    let (mut runtime, _folder) = apart("thread-groups");
+    // A thread that waits for an approval can not be snoozed: another takes its place.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut shell = (*main.view.shell).clone();
+        let asking = shell.threads.iter_mut().find(|row| row.id == "t3");
+        let group = std::sync::Arc::make_mut(asking.expect("t3")).group.take();
+        let other = shell.threads.iter_mut().find(|row| row.id == "t4");
+        std::sync::Arc::make_mut(other.expect("t4")).group = group;
+        main.view.shell = std::sync::Arc::new(shell);
+    });
+    settle(&mut runtime);
+    heading_menu(&mut runtime);
+    choose(&mut runtime, "Snooze group");
+    choose(&mut runtime, "Custom…");
+    wait_out_a_double_click(&mut runtime);
+    runtime.click("snooze-confirm");
+    settle(&mut runtime);
+    let calls: Vec<u64> = { actions(&runtime).iter() }
+        .filter_map(|action| match action {
+            Action::Call { number, call } if call.payload["type"] == "thread.snooze" => {
+                Some(*number)
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(calls.len(), 2);
+    for (at, number) in calls.into_iter().enumerate() {
+        assert!(main_of(&runtime).notices_said().is_empty(), "{at}");
+        runtime.update(move |app, _| {
+            let main = app.main_mut().expect("the main screen");
+            let answer = refusal();
+            main.heard(Event::Answered { number, answer });
+        });
+        settle(&mut runtime);
+    }
+    let said: Vec<String> = { main_of(&runtime).notices_said().into_iter() }
+        .map(|(_, title, _)| title)
+        .collect();
+    assert_eq!(said, ["Failed to snooze threads"]);
 }
