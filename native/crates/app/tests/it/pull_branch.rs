@@ -397,3 +397,94 @@ fn without_the_right_to_write_nothing_is_offered() {
     assert!(runtime.find("pull-auto").is_none());
     assert!(runtime.find("pull-merge").is_none());
 }
+
+#[test]
+fn what_cannot_be_taken_back_asks_twice() {
+    let mut runtime = timed("pull-branch");
+    reach(&mut runtime, "pull-do:close");
+    assert!(says(&runtime, "Confirm close?"));
+    assert!(sent(&runtime).is_empty());
+    pass(&mut runtime, 500);
+    reach(&mut runtime, "pull-do:close");
+    assert_eq!(sent(&runtime), [reference("close")]);
+    answered(&mut runtime, "pullRequests.runAction", Ok(Value::Null));
+    assert_eq!(newest(&runtime).0, "Pull request closed");
+
+    // A merged one: its branch goes on a second press, under a sentence that names it.
+    let mut merged = behind();
+    merged["state"] = "merged".into();
+    for who in ["capabilities", "viewerPermissions"] {
+        merged[who]["actions"] = json!(["revert", "delete-branch"]);
+    }
+    merged["capabilities"]["deleteBranch"] = true.into();
+    runtime.state.main_mut().expect("main").refresh_pull();
+    read(&mut runtime, merged);
+    reach(&mut runtime, "pull-do:delete-branch");
+    assert!(says(
+        &runtime,
+        "This deletes work/44 from Harbour/Lighthouse."
+    ));
+    pass(&mut runtime, 500);
+    reach(&mut runtime, "pull-do:delete-branch");
+    assert_eq!(sent(&runtime).last(), Some(&reference("delete-branch")));
+}
+
+#[test]
+fn a_revert_is_pressed_once_unless_the_host_refused_it() {
+    let mut merged = behind();
+    merged["state"] = "merged".into();
+    for who in ["capabilities", "viewerPermissions"] {
+        merged[who]["actions"] = json!(["revert"]);
+    }
+    for (answer, sends) in [
+        (refusal("PullRequestOperationError", "Conflicts."), 2),
+        (refusal(NOT_REACHED, "The connection broke."), 1),
+    ] {
+        let lost = sends == 1;
+        let mut runtime = timed("pull-branch");
+        runtime.state.main_mut().expect("main").refresh_pull();
+        read(&mut runtime, merged.clone());
+        twice(&mut runtime, "pull-do:revert");
+        answered(&mut runtime, "pullRequests.runAction", Err(answer));
+        if lost {
+            assert_eq!(newest(&runtime).0, "No answer came; it may have been done");
+        }
+        read(&mut runtime, merged.clone());
+        twice(&mut runtime, "pull-do:revert");
+        assert_eq!(sent(&runtime).len(), sends);
+    }
+}
+
+#[test]
+fn approving_workflows_names_what_runs_and_reopening_is_one_press() {
+    let mut waiting = behind();
+    for who in ["capabilities", "viewerPermissions"] {
+        waiting[who]["actions"] = json!(["approve-workflows", "close", "draft"]);
+    }
+    waiting["workflowApprovalsRequired"] = 2.into();
+    let mut runtime = timed("pull-branch");
+    runtime.state.main_mut().expect("main").refresh_pull();
+    read(&mut runtime, waiting.clone());
+    reach(&mut runtime, "pull-do:approve-workflows");
+    assert!(says(&runtime, "This lets 2 workflow runs of work/44 at"));
+    pass(&mut runtime, 500);
+    reach(&mut runtime, "pull-do:approve-workflows");
+    assert_eq!(sent(&runtime), [reference("approve-workflows")]);
+    answered(&mut runtime, "pullRequests.runAction", Ok(Value::Null));
+    read(&mut runtime, waiting.clone());
+    twice(&mut runtime, "pull-do:approve-workflows");
+    assert_eq!(sent(&runtime).len(), 1);
+
+    reach(&mut runtime, "pull-do:draft");
+    assert_eq!(sent(&runtime).last(), Some(&reference("draft")));
+    answered(&mut runtime, "pullRequests.runAction", Ok(Value::Null));
+
+    let mut closed = behind();
+    closed["state"] = "closed".into();
+    for who in ["capabilities", "viewerPermissions"] {
+        closed[who]["actions"] = json!(["reopen"]);
+    }
+    read(&mut runtime, closed);
+    reach(&mut runtime, "pull-do:reopen");
+    assert_eq!(sent(&runtime).last(), Some(&reference("reopen")));
+}

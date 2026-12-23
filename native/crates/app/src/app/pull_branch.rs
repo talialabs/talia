@@ -1,7 +1,7 @@
 //! The presses on a pull request's page that bring its branch up to its base and that leave the
 //! merging to the host, or take it back.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use serde_json::Value;
@@ -22,12 +22,23 @@ const ASKS_FOR: Millis = 8_000;
 /// A second press sooner than this is the same hand still pressing.
 const TOO_SOON: Millis = 400;
 
+/// What would be done a second time by a second press, long after the first.
+fn once(action: &str) -> bool {
+    matches!(action, "revert" | "approve-workflows")
+}
+
+pub(crate) fn asks_twice(action: &str) -> bool {
+    !matches!(action, "draft" | "reopen")
+}
+
 #[derive(Default)]
 pub struct State {
     /// By page: what runs, and the number of that try.
     running: HashMap<String, (u64, &'static str)>,
     tries: u64,
     armed: Option<Armed>,
+    /// What was sent once and may have been done: by page, action and head.
+    asked: HashSet<(String, &'static str, String)>,
 }
 
 /// A button asks to be pressed again: what the first press named.
@@ -77,7 +88,7 @@ impl Main {
         self.pull_branch_asks("update-branch")
     }
 
-    fn pull_branch_asks(&self, action: &str) -> bool {
+    pub(crate) fn pull_branch_asks(&self, action: &str) -> bool {
         let shown = self.shown_pull().map(|shown| shown.key);
         { self.pull_branch.armed.as_ref() }.is_some_and(|armed| {
             armed.action == action && shown.as_deref() == Some(armed.page.as_str())
@@ -152,7 +163,7 @@ impl Main {
             && !self.pull_branch.running.contains_key(&shown.key)
             && head == drawn.head.as_deref()
             && pull_review::can_perform(detail, action)
-            && (action == "update-branch"
+            && (!matches!(action, "enable-auto-merge" | "disable-auto-merge")
                 || !detail.may_be_stacked()
                 || page.stack == Stack::Alone
                 // A stack is switched off by its number, and not out of the queue.
@@ -227,6 +238,46 @@ impl Main {
         self.confirm_merge(shown, method, true, now);
     }
 
+    /// Whether a revert or an approval of this head was sent already.
+    #[must_use]
+    pub(crate) fn pull_action_sent(&self, drawn: &Drawn, action: &'static str) -> bool {
+        let head = drawn.head.clone().unwrap_or_default();
+        let asked = (drawn.page.clone(), action, head);
+        self.pull_branch.asked.contains(&asked)
+    }
+
+    /// Close, reopen, back to draft, revert, delete the branch, approve its workflows. What
+    /// cannot be taken back by another press here asks twice.
+    pub fn press_pull_action(&mut self, drawn: &Drawn, action: &'static str, now: Millis) {
+        self.note_time(now);
+        let Some(shown) = self.branch_page(drawn, action) else {
+            return;
+        };
+        if self.pull_action_sent(drawn, action) {
+            return;
+        }
+        if asks_twice(action)
+            && !self.pull_branch_confirmed(Armed {
+                page: shown.key.clone(),
+                action,
+                head: drawn.head.clone().unwrap_or_default(),
+                method: String::new(),
+                at: now,
+            })
+        {
+            return;
+        }
+        let payload = pull_branch::payload(shown.payload.clone(), action, None, None, None);
+        let sent = once(action).then(|| {
+            let head = drawn.head.clone().unwrap_or_default();
+            (shown.key.clone(), action, head)
+        });
+        if let Some(sent) = &sent {
+            self.pull_branch.asked.insert(sent.clone());
+        }
+        self.send_pull_branch(shown, action, payload, None);
+    }
+
     pub fn disable_pull_auto_merge(&mut self, drawn: &Drawn) {
         let Some(shown) = self.branch_page(drawn, "disable-auto-merge") else {
             return;
@@ -276,12 +327,19 @@ impl Main {
             match answer {
                 // Merged, queued, on or off: the read that follows says which.
                 Ok(_)
-                    if action != "update-branch" && main.report_auto_merge(&shown.key, action) => {}
+                    if matches!(action, "enable-auto-merge" | "disable-auto-merge")
+                        && main.report_auto_merge(&shown.key, action) => {}
                 Ok(_) => {
                     let words = pull_review::done_words(action, &kind);
                     main.notify(Notice::success(words).text(which));
                 }
                 Err(refusal) => {
+                    // What the host did not take may be asked for again.
+                    if refusal.never_sent() || !pull_review::unsure(&refusal) {
+                        main.pull_branch
+                            .asked
+                            .retain(|(page, done, _)| *page != shown.key || *done != action);
+                    }
                     let words = refusal_words(&refusal);
                     let title = pull_review::failed_words(action, &kind);
                     let notice = if refusal.never_sent() {

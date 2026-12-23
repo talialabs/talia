@@ -890,6 +890,12 @@ against the web's code by `tests/upstream/pull_branch.mjs`),
 - Not built: merging, arming or rebasing a whole stack. A layer offers only
   switching its auto-merge off, by the stack's number, and nothing while queued.
 
+The rest of the web's menu is a row on the page (`pull-branch`): copy link and
+number, draft, close, reopen, revert, delete branch, approve workflows. Close,
+revert, delete and approve take a second press under what they will do; revert
+and approve are sent once per head unless the host refused them. Not built:
+"Copy checkout command".
+
 From a pull request into a thread (`pull-ask`): `client/src/pull_ask.rs`,
 `app/src/app/pull_ask.rs` and `pull_ask_view.rs`.
 
