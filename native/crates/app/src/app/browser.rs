@@ -7,6 +7,7 @@
 use crate::app::notices::Notice;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use rune::{Key, KeyEvent, Pixels, TextEdit};
 use serde_json::Value;
@@ -111,7 +112,6 @@ pub struct State {
     servers: Vec<LocalServer>,
     /// The stream of local servers, while somebody looks at their list.
     servers_stream: Option<u64>,
-    watches: u64,
     /// What the page copied, for the clipboard.
     pub(super) copied: Option<String>,
     pub(super) records: super::browser_record::State,
@@ -477,10 +477,11 @@ impl Main {
         });
     }
 
-    /// A number for an [`Action::Watch`]: one count for all who watch a socket.
+    /// A number for an [`Action::Watch`]: one count for all who watch a socket, of every server.
+    /// A page that runs has its number in its key, and two servers can be on the window.
     pub fn watch_number(&mut self) -> u64 {
-        self.browser.watches += 1;
-        self.browser.watches
+        static WATCHES: AtomicU64 = AtomicU64::new(0);
+        WATCHES.fetch_add(1, Ordering::Relaxed) + 1
     }
 
     /// Opens the socket of the tab that is shown, and closes the one before.
@@ -496,6 +497,9 @@ impl Main {
             return;
         }
         self.record_left();
+        // A page that is left is put back, over its socket while that is still this pane's: a
+        // recorded tab keeps it.
+        self.end_element_pick();
         if let Some(live) = self.page.live.take() {
             let number = live.number;
             if !self.browser.records.keeps(&live.thread, &live.tab, number) {
@@ -788,7 +792,7 @@ impl Main {
                 live.select = None;
                 live.held = 0;
                 self.browser_extras_lost();
-                self.marking_lost();
+                self.marking_lost("The connection to the page was lost.");
             }
             Seen::Size(width, height) => live.size = Some((*width, *height)),
             Seen::Over { code, reason } => {
@@ -796,7 +800,7 @@ impl Main {
                 live.control = None;
                 live.over = Some((*code, reason.clone()));
                 self.browser_extras_lost();
-                self.marking_lost();
+                self.marking_lost("The page is gone.");
             }
             Seen::Said(value) => {
                 self.browser_extras_said(value);
@@ -913,6 +917,11 @@ impl Main {
         };
         // While a box or a line is being marked, the page hears nothing of the pointer.
         if self.mark_pointer(act, at, button) {
+            return;
+        }
+        // Asked to pick and not yet answered, a press belongs to neither: a server that does not
+        // know the mark it would carry would hand it to the page, and press what is there.
+        if act != Act::Move && self.asked_to_pick() && !self.mark_selects() {
             return;
         }
         let picking = self.mark_sent(act);

@@ -431,7 +431,7 @@ impl Main {
         format!("{}:{:02}", seconds / 60, seconds % 60)
     }
 
-    fn end_all_recordings(&mut self) -> Vec<Ended> {
+    pub(super) fn end_all_recordings(&mut self) -> Vec<Ended> {
         let pages: Vec<Page> = self.browser.records.running.iter().cloned().collect();
         for (thread, tab) in pages {
             self.stop_page_recording(&thread, &tab);

@@ -23,7 +23,7 @@ use crate::server::now;
 use crate::terminal::{answer, calls};
 use crate::wake_keys::sources;
 use crate::window::{actions, main_of, stops_of};
-use crate::{scene, settle};
+use crate::{scene, scene_timed, settle};
 
 /// What takes the first of a key in the whole window.
 const WHOLE_WINDOW: [&str; 4] = [
@@ -84,7 +84,7 @@ const EXCEPT: &[(&str, usize, &str)] = &[
     ),
     ("palette_view.rs", 2, "the palette lies over the window"),
     ("plan.rs", 1, "a dialog"),
-    ("sign_in_terminal_view.rs", 2, "a dialog"),
+    ("sign_in_terminal_view.rs", 3, "a dialog"),
     ("add_project.rs", 1, "a dialog"),
     ("app/ssh.rs", 2, "a dialog"),
     ("saved_views_view.rs", 2, "a dialog"),
@@ -137,7 +137,6 @@ const HANGS: [&str; 3] = [".anchored(", ".anchored_fit(", ".anchored_backdrop("]
 /// The files whose lists hang on a key without a pane, how often, and why that is there once.
 const HUNG: &[(&str, usize, &str)] = &[
     ("diff_panel.rs", 2, "the pane is in the key"),
-    ("issues_view.rs", 5, "the pane is in the key, or a page"),
     ("mentions.rs", 1, "the pane is in the key"),
     ("navigate_view.rs", 4, "the pane is in the key"),
     (
@@ -148,8 +147,6 @@ const HUNG: &[(&str, usize, &str)] = &[
     ("plan.rs", 2, "a plan's id is its own"),
     ("find_view.rs", 1, "the list of threads is there once"),
     ("release_view.rs", 1, "the list of threads is there once"),
-    ("pulls_view.rs", 3, "a page in the place of the panes"),
-    ("saved_views_view.rs", 2, "a page in the place of the panes"),
     (
         "voice_device_view.rs",
         2,
@@ -181,6 +178,9 @@ fn write(runtime: &mut Runtime<App>, words: &str) {
 
 fn secondary(runtime: &mut Runtime<App>, path: &str) {
     let (x, y) = runtime.find(path).expect("its place");
+    // A press is for the pane under the pointer.
+    runtime.pointer_move(x, y);
+    settle(runtime);
     runtime.secondary_down(x, y);
     runtime.secondary_up(x, y);
     settle(runtime);
@@ -429,6 +429,49 @@ fn the_lists_of_an_issue_open_in_the_pane_where_they_were_asked_for() {
     }
 }
 
+#[test]
+fn the_lists_of_two_pages_side_by_side_hang_on_their_own_buttons() {
+    let mut runtime = scene("tools");
+    let main = main_mut(&mut runtime);
+    let left = main.pane();
+    main.open_page(Page::Issues);
+    let shown = main.tab_pane().and_then(|pane| pane.active.clone());
+    main.split_tab(&shown.expect("the page's tab"), Direction::Right);
+    let right = main.pane();
+    assert_ne!(left, right);
+    main.focus_pane(left);
+    main.open_page(Page::Pulls);
+    assert_eq!(main.page(), Some(Page::Pulls));
+    settle(&mut runtime);
+    let of = |pane| main_of(&runtime).with_pane(pane, Main::page);
+    assert_eq!(of(right), Some(Some(Page::Issues)));
+    for pane in [right, left] {
+        hangs(&mut runtime, pane, "saved-views", "views-menu");
+    }
+    for button in ["pull-filters", "pull-sort"] {
+        hangs(&mut runtime, left, button, "pull-menu");
+    }
+    for button in ["issue-filters", "issue-sort"] {
+        hangs(&mut runtime, right, button, "issue-menu");
+    }
+    // What a line of the filters opens is beside that line.
+    for (pane, button, line, list) in [
+        (left, "pull-filters", "pulls-labels", "pull-submenu"),
+        (right, "issue-filters", "filter-labels", "issue-submenu"),
+    ] {
+        press(&mut runtime, pane, button);
+        runtime.click(line);
+        settle(&mut runtime);
+        let (_, y) = runtime.find(line).expect("the line");
+        let [_, top, _, high] = only(&runtime, list);
+        assert!(
+            top - 20.0 <= y && y <= top + high,
+            "{list} at {top}, {high} high, and {line} at {y}"
+        );
+        press(&mut runtime, pane, button);
+    }
+}
+
 /// Another link than any that the scenes have.
 const LINK: &str = "https://example.invalid/caret";
 
@@ -625,6 +668,89 @@ fn a_key_is_for_the_pane_with_the_caret_when_another_got_the_keyboard_without_a_
     settle(&mut runtime);
     second_choice(&mut runtime);
     assert_eq!(picked(&runtime, right), [""; 0]);
+}
+
+/// What waits for the caret to come back from a menu wakes nobody while the menu is open, nor once
+/// it is closed. After a while a menu gives its pane the keyboard together with the caret.
+#[test]
+fn nothing_wakes_for_a_caret_that_is_away() {
+    let wakes = |runtime: &mut Runtime<App>, when: &str| {
+        // Past the one look that a press asks for.
+        settle(runtime);
+        runtime.frame(0.1);
+        settle(runtime);
+        let soon = std::time::Duration::from_millis(60);
+        let mut next = runtime.next_wake();
+        // A clock on the page that is about to show its next second is far off after it. What
+        // looks again and again is not.
+        if let Some(due) = next.filter(|next| *next <= soon) {
+            std::thread::sleep(due);
+            runtime.frame(due.as_secs_f64());
+            settle(runtime);
+            next = runtime.next_wake();
+        }
+        assert!(next.is_none_or(|next| next > soon), "{when}: {next:?}");
+    };
+    for seconds in [1.0, 11.0] {
+        // What is to be done at a time of day is asked for by it: the scene's own is long past.
+        let mut runtime = scene_timed("beside-question", talia_native::clock);
+        wakes(&mut runtime, "before anything");
+        with_a_link(&mut runtime);
+        let (left, right) = both(&runtime);
+        press(&mut runtime, left, "message");
+        press_the_link(&mut runtime, Pressed::Link);
+        wakes(&mut runtime, "after a link");
+
+        press(&mut runtime, left, "message");
+        secondary(&mut runtime, LINK);
+        assert!(main_of(&runtime).link_menu().is_some());
+        wakes(&mut runtime, "with a menu");
+        runtime.frame(seconds);
+        wakes(&mut runtime, "with a menu, later");
+        assert_eq!(main_of(&runtime).keyboard_pane(), right);
+        key(&mut runtime, Key::Escape);
+        wakes(&mut runtime, "after the menu");
+        let late = seconds > 10.0;
+        assert_eq!(has_caret(&mut runtime, left), late, "{seconds}");
+        let keyboard = if late { left } else { right };
+        assert_eq!(main_of(&runtime).keyboard_pane(), keyboard, "{seconds}");
+    }
+}
+
+/// Plain words take the caret from the pane beside at once, and a note stays that a menu may give it
+/// back: who then walks into that pane with Tab stays in it.
+#[test]
+fn the_caret_stays_where_tab_took_it_after_words_were_pressed_beside_it() {
+    let mut runtime = scene("beside-streaming");
+    with_a_link(&mut runtime);
+    let (left, right) = both(&runtime);
+    press(&mut runtime, left, "message");
+    // Before the link: "It is in ".
+    let (x, y) = runtime.find(LINK).expect("the link");
+    let elements = runtime.elements();
+    let words = elements
+        .iter()
+        .filter(|one| one.rect[0] < x && one.path.contains("with-a-link"));
+    let start = words.map(|one| one.rect[0]).fold(0.0, f32::max);
+    let at = start + 6.0;
+    runtime.pointer_move(at, y);
+    settle(&mut runtime);
+    runtime.pointer_down(at, y);
+    runtime.pointer_up(at, y);
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).keyboard_pane(), right);
+    assert!(!has_caret(&mut runtime, left));
+    let mut steps = 0;
+    while !has_caret(&mut runtime, left) {
+        steps += 1;
+        assert!(steps < 200, "Tab never comes to the left pane");
+        runtime.key(KeyEvent::from(Key::Tab));
+        runtime.frame(crate::FRAME);
+    }
+    runtime.frame(0.1);
+    settle(&mut runtime);
+    assert!(has_caret(&mut runtime, left));
+    assert_eq!(main_of(&runtime).keyboard_pane(), left);
 }
 
 /// How what has the focus in the left pane goes away.

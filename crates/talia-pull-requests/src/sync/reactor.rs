@@ -447,7 +447,7 @@ impl Syncer {
             lock(&self.memory).failed(group, &failure, pass.now);
             let mut skips = lock(&pass.skips);
             let skip = skips
-                .entry(failure.detail)
+                .entry(failure.why())
                 .or_insert_with(|| (0, group.key.clone()));
             skip.0 += 1;
         }
@@ -519,7 +519,7 @@ impl Syncer {
                         if matches!(failure.reason, Reason::RateLimited(Some(_))) {
                             return Err(failure);
                         }
-                        let error = failure.detail;
+                        let error = failure.why();
                         tracing::warn!(key, error, "pull request stack lookup failed");
                         return Ok(());
                     }

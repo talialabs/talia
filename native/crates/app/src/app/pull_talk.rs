@@ -274,6 +274,16 @@ impl Main {
         }
     }
 
+    /// Whether a review was begun: line comments are held, or a summary was typed.
+    #[must_use]
+    pub(crate) fn pull_review_started(&self) -> bool {
+        let summary = self
+            .talk_key()
+            .and_then(|key| self.pull_talk.summaries.get(&key));
+        summary.is_some_and(|summary| !summary.text.trim().is_empty())
+            || !self.pull_held().is_empty()
+    }
+
     /// Whether the composer holds a review's summary rather than a comment.
     #[must_use]
     pub fn pull_reviewing(&self) -> bool {
@@ -333,7 +343,7 @@ impl Main {
     /// Posts the comment and then closes the pull request, or opens it again. Closing takes a
     /// second press.
     pub fn comment_and(&mut self, page: &str, action: &'static str, now: Millis) {
-        if !self.talk_on(page) || self.pull_reviewing() {
+        if !self.talk_on(page) || self.pull_reviewing() || self.pull_stack_held() {
             return;
         }
         let body = self.pull_draft().text.clone();
@@ -390,6 +400,18 @@ impl Main {
 
     /// The second half of "with comment": the composer stays busy until it is answered.
     fn act_after_comment(&mut self, write: Write, action: &'static str, kind: &str) {
+        // A stack action may have begun while the comment was on its way.
+        if self.pull_stack_holds(&write.shown) {
+            let at = (write.shown.key.clone(), write.slot.clone());
+            self.pull_talk.sending.remove(&at);
+            let failed = pull_review::failed_words(action, kind);
+            let said = format!(
+                "#{}: its stack is being worked on. The comment was posted.",
+                write.shown.number
+            );
+            self.notify(Notice::error(failed).text(said));
+            return self.reread_pull(write.shown);
+        }
         let mut payload = write.shown.payload.clone();
         payload["action"] = action.into();
         let failed = pull_review::failed_words(action, kind);
@@ -824,6 +846,10 @@ impl Main {
         let body = self.pull_draft().text.clone();
         // A plain remark, or a review with its summary.
         let plain = !self.pull_reviewing();
+        // Not a second review beside the approval at the top of the page.
+        if !plain && self.pull_approving(page) {
+            return;
+        }
         // A plain remark takes no line comments with it.
         let held = if plain { &[][..] } else { self.pull_held() };
         let Some(detail) = self.pull_page().and_then(|page| page.detail.as_ref()) else {

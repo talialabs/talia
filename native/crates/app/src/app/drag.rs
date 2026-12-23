@@ -309,9 +309,12 @@ impl App {
     /// The drag ended, wherever it was let go.
     pub(crate) fn end_drag(&mut self) {
         self.dragging.moving = None;
-        if let Some(main) = self.main_mut() {
-            main.give_up_drag();
-        }
+        self.each_on_window(|app| {
+            if let Some(main) = app.main_mut() {
+                main.give_up_drag();
+            }
+            false
+        });
     }
 
     /// A row was let go over the message field of a pane.
