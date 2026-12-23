@@ -48,7 +48,7 @@ pub(crate) struct Own {
 }
 
 /// An authority that another one signed. It is no root: it only completes the
-/// way to one, as one that the server sends does.
+/// way to one, of the file or of the system, as one that the server sends does.
 #[derive(Debug)]
 pub(crate) struct Between {
     pub(crate) certificate: CertificateDer<'static>,
@@ -136,9 +136,18 @@ pub(crate) fn signs(der: &[u8]) -> bool {
 /// `None` for what is not a certificate that can be read at all.
 pub(crate) fn sort(der: &CertificateDer<'static>) -> Option<Sorted> {
     let certificate = parse(der)?;
-    let basic = certificate.basic_constraints().ok()?;
-    let usage = certificate.key_usage().ok()?.map(|usage| usage.value);
-    let purposes = certificate.extended_key_usage().ok()?;
+    let (Ok(basic), Ok(usage), Ok(purposes)) = (
+        certificate.basic_constraints(),
+        certificate.key_usage(),
+        certificate.extended_key_usage(),
+    ) else {
+        return Some(Sorted {
+            shown: certificate.subject().to_string(),
+            refused: Some("what it says it is for cannot be read"),
+            ..Sorted::default()
+        });
+    };
+    let usage = usage.map(|usage| usage.value);
 
     let subject = certificate.subject().as_raw().to_vec();
     let signed_by = certificate.issuer().as_raw().to_vec();

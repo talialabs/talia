@@ -10,7 +10,9 @@
 //! certificates may only do what it says it is for (`sort.rs`): an authority
 //! that signed itself vouches for others, within its dates and limits; a
 //! server's certificate that signed itself stands for that server alone. Either
-//! way a certificate has to be in date and to name the host.
+//! way a certificate has to be in date and to name the host. An authority that
+//! another one signed is no root: it is what a server forgot to send, on the way
+//! to a root of the file or of the system.
 
 mod sort;
 mod verify;
@@ -37,11 +39,13 @@ pub struct Extra {
     issuers: Vec<Issuer>,
     own: Vec<Own>,
     between: Vec<CertificateDer<'static>>,
+    /// Those of `between` that lead to no root of the file, by name.
+    pub unrooted: Vec<String>,
     /// Why not all of the file could be read.
     pub failure: Option<String>,
     /// The certificates that are trusted for nothing, and why.
     pub refused: Vec<String>,
-    /// How many certificates of the file are used.
+    /// How many certificates of the file make others trusted.
     pub loaded: usize,
 }
 
@@ -102,7 +106,7 @@ pub fn read(path: &Path) -> Extra {
     let mut rooted: Vec<Vec<u8>> = Vec::new();
     for certificate in CertificateDer::pem_slice_iter(&bytes) {
         let sorted = match &certificate {
-            Ok(certificate) => sort(certificate).ok_or("a block that is not a certificate"),
+            Ok(certificate) => sort(certificate).ok_or("a block is not a certificate"),
             Err(error) => Err(pem_failure(error)),
         };
         let sorted = match sorted {
@@ -141,10 +145,8 @@ pub fn read(path: &Path) -> Extra {
         }
     }
     for one in between {
-        extra.refuse(
-            &one.shown,
-            "the authority that signed it is not in the file",
-        );
+        extra.unrooted.push(one.shown);
+        extra.between.push(one.certificate);
     }
     extra
 }
@@ -163,7 +165,7 @@ pub fn trusting(system: Vec<CertificateDer<'static>>, extra: Extra) -> ClientCon
     let builder = ClientConfig::builder_with_provider(Arc::clone(&provider))
         .with_safe_default_protocol_versions()
         .expect("ring has the default versions");
-    if extra.is_empty() {
+    if extra.is_empty() && extra.between.is_empty() {
         return builder.with_root_certificates(roots).with_no_client_auth();
     }
     let algorithms = provider.signature_verification_algorithms;
@@ -192,10 +194,25 @@ fn say(path: &Path, extra: &Extra) {
     for refused in &extra.refused {
         tracing::warn!("`{path}`: {refused}");
     }
+    for name in &extra.unrooted {
+        tracing::info!(
+            "`{path}`: the authority that signed `{name}` is not in the file: \
+             it counts only on the way to one that the system trusts"
+        );
+    }
     if extra.loaded > 0 {
         tracing::info!("loaded {} certificates from `{path}`", extra.loaded);
-    } else if extra.failure.is_none() && extra.refused.is_empty() {
+    } else if extra.failure.is_none() && extra.refused.is_empty() && extra.unrooted.is_empty() {
         tracing::warn!("`{path}` holds no certificate");
+    }
+}
+
+/// `SSL_CERT_FILE` can name a file with a key in it too, so what the parser
+/// says is put into the same fixed words.
+fn system_failure(error: &rustls_native_certs::Error) -> String {
+    match &error.kind {
+        rustls_native_certs::ErrorKind::Pem(pem) => pem_failure(pem).to_owned(),
+        _ => error.to_string(),
     }
 }
 
@@ -209,7 +226,8 @@ fn trusted() -> &'static Trusted {
     TRUSTED.get_or_init(|| {
         let system = rustls_native_certs::load_native_certs();
         for error in &system.errors {
-            tracing::warn!(%error, "could not read some of the system's certificates");
+            let error = system_failure(error);
+            tracing::warn!("could not read some of the system's certificates: {error}");
         }
         let path = std::env::var_os(VARIABLE).filter(|path| !path.is_empty());
         let extra = path.map_or_else(Extra::default, |path| {
@@ -246,4 +264,23 @@ pub fn client_config() -> Result<ClientConfig, NoRoots> {
 /// without certificates, where `https://` then finds nothing to trust.
 pub fn client_config_or_none() -> ClientConfig {
     trusted().config.clone()
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use super::*;
+
+    #[test]
+    fn a_broken_key_among_the_systems_certificates_is_not_told_of() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("key.pem");
+        let kind = "PRIVATE KEY";
+        let line = format!("-----BEGIN {kind}-----\\nMIGHAgEAMBMG\\n-----END {kind}-----\n");
+        std::fs::write(&file, line).unwrap();
+        let read = rustls_native_certs::load_certs_from_paths(Some(&file), None);
+        let said: Vec<String> = read.errors.iter().map(system_failure).collect();
+        assert_eq!(said, ["a PEM block has no end"]);
+    }
 }

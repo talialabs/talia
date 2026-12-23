@@ -86,6 +86,27 @@ fn every_client_takes_its_trust_from_talia_tls() {
     );
 }
 
+/// Clients that bring a trust of their own, whatever the source says.
+const OTHER_CLIENTS: &[&str] = &[
+    "attohttpc",
+    "curl",
+    "isahc",
+    "native-tls",
+    "openssl",
+    "reqwest",
+    "ureq",
+];
+
+#[test]
+fn no_client_with_a_trust_of_its_own_is_built_in() {
+    let lock = include_str!("../../../../Cargo.lock");
+    assert!(lock.contains("name = \"rustls\"\n"));
+    for name in OTHER_CLIENTS {
+        let named = lock.contains(&format!("name = \"{name}\"\n"));
+        assert!(!named, "{name} does not ask talia-tls whom to trust");
+    }
+}
+
 #[test]
 fn only_a_test_module_is_left_out() {
     let text = "a\n#[cfg(test)]\nmod tests {\n    RootCertStore\n}\nb\n#[cfg(test)]\nuse x;\nc\n";

@@ -113,4 +113,6 @@ leaf mid under-mid
 leaf mid under-mid-whole
 cat "$fixtures/mid.pem" >>"$fixtures/under-mid-whole.pem"
 cat "$fixtures/root.pem" "$fixtures/mid.pem" >"$fixtures/root-and-mid.pem"
+# An authority whose key usage nothing can read.
+own odd "$issues" "keyUsage=DER:05:00"
 env -i PATH="$PATH" HOME="$tmp" node crates/talia-tls/tests/oracle/node.mjs "$fixtures"

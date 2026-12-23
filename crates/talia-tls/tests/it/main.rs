@@ -89,8 +89,14 @@ async fn a_client_trusts_what_upstreams_node_trusts_with_the_same_file() -> Resu
         servers.push((name.clone(), serve(name).await?));
     }
     let cases = recorded["cases"].as_array().context("no cases")?;
-    assert!(cases.len() > 20);
-    for case in cases {
+    let helped = recorded["helped"].as_array().context("no cases")?;
+    assert!(cases.len() > 20 && helped.len() > 3);
+    for case in cases.iter().chain(helped) {
+        let system = case["system"].as_str();
+        let system = match system {
+            Some(system) => vec![CertificateDer::from_pem_file(fixture(system))?],
+            None => Vec::new(),
+        };
         let file = case["file"].as_str();
         let held = || file.map_or_else(Extra::default, |file| read(&fixture(file)));
         assert_eq!(
@@ -105,7 +111,7 @@ async fn a_client_trusts_what_upstreams_node_trusts_with_the_same_file() -> Resu
                 Some("ERR_TLS_CERT_ALTNAME_INVALID") => "name",
                 _ => "untrusted",
             };
-            let ours = ask(trusting(Vec::new(), held()), *port).await?;
+            let ours = ask(trusting(system.clone(), held()), *port).await?;
             assert_eq!(ours, theirs, "{file:?}, {server}");
         }
     }
@@ -158,11 +164,6 @@ fn a_certificate_that_is_trusted_for_nothing_is_named_with_the_reason() {
     for (file, name, why) in [
         ("client-ca.pem", "client-ca", "it is not for servers"),
         (
-            "mid.pem",
-            "mid",
-            "the authority that signed it is not in the file",
-        ),
-        (
             "under-dull.pem",
             "under-dull",
             "it is a server's certificate that somebody else signed",
@@ -173,9 +174,19 @@ fn a_certificate_that_is_trusted_for_nothing_is_named_with_the_reason() {
         assert_eq!(extra.refused, [said], "{file}");
         assert!(extra.is_empty(), "{file}");
     }
+    // One that cannot be read ends nothing: Node goes on after it.
+    let odd = read(&fixture("odd-then-authority.pem"));
+    let said = "the certificate of `CN=odd` is not trusted: what it says it is for cannot be read";
+    assert_eq!((odd.loaded, odd.failure), (1, None));
+    assert_eq!(odd.refused, [said]);
+    // Its root may be the system's.
+    let mid = read(&fixture("mid.pem"));
+    assert_eq!(mid.unrooted, ["CN=mid"]);
+    assert!(mid.is_empty() && mid.refused.is_empty());
     // Nothing is wrong with an authority's root and the one between.
     let both = read(&fixture("root-and-mid.pem"));
     assert_eq!((both.loaded, both.refused.len()), (2, 0));
+    assert!(both.unrooted.is_empty());
 }
 
 #[test]

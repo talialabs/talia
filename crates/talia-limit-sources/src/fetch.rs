@@ -151,7 +151,8 @@ impl Http {
         if !ask.url.username().is_empty() || ask.url.password().is_some() {
             return Err(Failure::Other);
         }
-        let pool = self.0
+        let pool = self
+            .0
             .get_or_init(|| pool(talia_tls::client_config_or_none()));
         let method = match ask.body {
             Some(_) => Method::POST,

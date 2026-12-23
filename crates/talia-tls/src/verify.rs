@@ -39,6 +39,32 @@ fn named(end_entity: &CertificateDer<'_>, name: &ServerName<'_>) -> Result<(), E
 }
 
 impl Verifier {
+    /// What the system says of it: first of what the server sent alone, so that
+    /// the file changes nothing for a server that needs no help, and then with
+    /// the authorities of the file that a server may have forgotten to send. It
+    /// could have sent them itself, so they lend no trust.
+    fn by_system(
+        &self,
+        end_entity: &CertificateDer<'_>,
+        intermediates: &[CertificateDer<'_>],
+        name: &ServerName<'_>,
+        ocsp_response: &[u8],
+        now: UnixTime,
+    ) -> Result<ServerCertVerified, Error> {
+        let unknown = || Error::from(CertificateError::UnknownIssuer);
+        let system = self.system.as_ref().ok_or_else(unknown)?;
+        let ask = |way: &[CertificateDer<'_>]| {
+            system.verify_server_cert(end_entity, way, name, ocsp_response, now)
+        };
+        let alone = ask(intermediates);
+        if self.extra.between.is_empty() || alone.as_ref().err() != Some(&unknown()) {
+            return alone;
+        }
+        let between = self.extra.between.iter();
+        let way: Vec<_> = intermediates.iter().chain(between).cloned().collect();
+        ask(&way)
+    }
+
     pub(crate) fn new(
         system: Option<Arc<WebPkiServerVerifier>>,
         extra: Extra,
@@ -142,21 +168,10 @@ impl ServerCertVerifier for Verifier {
         ocsp_response: &[u8],
         now: UnixTime,
     ) -> Result<ServerCertVerified, Error> {
-        let by_system = match &self.system {
-            Some(system) => {
-                let verified = system.verify_server_cert(
-                    end_entity,
-                    intermediates,
-                    server_name,
-                    ocsp_response,
-                    now,
-                );
-                match verified {
-                    Ok(verified) => return Ok(verified),
-                    Err(error) => error,
-                }
-            }
-            None => CertificateError::UnknownIssuer.into(),
+        let verified = self.by_system(end_entity, intermediates, server_name, ocsp_response, now);
+        let by_system = match verified {
+            Ok(verified) => return Ok(verified),
+            Err(error) => error,
         };
         let own = self.extra.own.iter();
         let verified = match own.into_iter().find(|own| own.certificate == *end_entity) {

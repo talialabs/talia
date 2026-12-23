@@ -17,14 +17,16 @@ upstream's server (Node) has it.
   authority that signed itself (CA, may sign certificates, for servers)
   vouches for others. A certificate that signed itself and may be a server's is
   trusted where a server shows exactly it, for nothing else. An authority that
-  another signed only completes the way to a root of the file. Any other is
+  another signed only completes the way to a root, of the file or of the
+  system (a server that forgets to send it is then trusted). Any other is
   named in a warning with the reason, and so is a file that holds none.
 - `verify.rs`: the system's roots decide first, by rustls's own verifier. Only
-  what they refuse is held against the file: dates and the root's path length at
+  what they refuse is asked again with the file's authorities that others
+  signed, and then held against the file: dates and the root's path length at
   the time of the connection, the key usage of the server and of every authority
   on the way, and always the host's name. Nothing turns a check off.
 - `talia-source-rules` fails a client that builds roots, a configuration or a
-  check of its own.
+  check of its own, and a dependency that is such a client.
 
 ## Differences: talia refuses more
 
@@ -34,11 +36,17 @@ upstream's server (Node) has it.
 - An authority without a signature of its own (cross-signed only), one of an
   old version that a server shows as its own, one with a critical extension
   outside the usual ones.
+- A root signed with a hash its curve does not go with (P-384 with SHA-512), or
+  with critical policy limits.
 - A root's path length counts self-issued authorities too.
 - A block labelled `X509 CERTIFICATE` is not read.
 
 ## Differences: elsewhere
 
+- Where a server's chain can be completed in several ways, talia takes any that
+  holds; Node picks one by name and does not go back.
+- An authority among the *system's* roots is held to no path length or date of
+  its own (webpki asks a root nothing), with the variable or without.
 - `SSL_CERT_FILE` and `SSL_CERT_DIR` still replace the system's certificates;
   Node ignores them.
 - A service sees the variable only if it is in `<base dir>/service.env`; a

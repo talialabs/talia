@@ -23,6 +23,7 @@ const files = {
   "other-block-then-authority.pem": other + ca,
   "trusted-block.pem": ca.replaceAll("CERTIFICATE", "TRUSTED CERTIFICATE"),
   "among-words.pem": `some words\n${ca}and after\n`,
+  "odd-then-authority.pem": read("odd.pem") + ca,
   "crlf.pem": ca.replaceAll("\n", "\r\n"),
 };
 for (const [name, text] of Object.entries(files)) fs.writeFileSync(`${fixtures}/${name}`, text);
@@ -54,9 +55,11 @@ const ask = (url) => fetch(url).then((r) => r.text()).catch((e) => e.cause?.code
   console.log(JSON.stringify(answers));
 })();
 `;
-const ask = (file) =>
+// With `system`, Node's own roots are OpenSSL's, which are read from there.
+const ask = (file, system = null) =>
   new Promise((done, fail) => {
     const env = { PATH: process.env.PATH, ...(file === null ? {} : { NODE_EXTRA_CA_CERTS: `${fixtures}/${file}` }) };
+    if (system !== null) Object.assign(env, { NODE_OPTIONS: "--use-openssl-ca", SSL_CERT_FILE: `${fixtures}/${system}` });
     execFile(process.execPath, ["-e", child, JSON.stringify(urls)], { env }, (error, out, err) =>
       error ? fail(error) : done({ servers: JSON.parse(out), ignored: err.includes("Ignoring extra certs") }),
     );
@@ -70,5 +73,9 @@ const authorities = [
 for (const file of [null, "missing.pem", ...authorities, ...Object.keys(files)]) {
   cases.push({ file, ...(await ask(file)) });
 }
+// Where the system trusts the root: what a server forgot to send may be in the file.
+const helped = [];
+const system = "root.pem";
+for (const file of [null, "mid.pem", "sub.pem", "ca.pem"]) helped.push({ system, file, ...(await ask(file, system)) });
 for (const server of Object.values(servers)) server.close();
-fs.writeFileSync(`${fixtures}/node.json`, `${JSON.stringify({ node: process.version, cases }, null, 2)}\n`);
+fs.writeFileSync(`${fixtures}/node.json`, `${JSON.stringify({ node: process.version, cases, helped }, null, 2)}\n`);
