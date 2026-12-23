@@ -124,6 +124,8 @@ shown.
   `children.rs`). Of an agent of version 1, what arrives before the call that names it is
   dropped, and such a subagent alone is not background work: the thread shows as idle
   while it goes on, as upstream. Missing:
+  - A child session of version 2 that starts a subagent by a call of its own: the call
+    is shown, no subagent is made of it (`child_frame`).
   - Kiro's subagents go idle at the end of a turn, where upstream leaves them
     running.
   - Talia's ingestion does not unsettle a settled subagent thread whose work is
