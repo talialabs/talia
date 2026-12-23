@@ -8,7 +8,7 @@ Compared with the web's components at the pinned upstream. "Card" is the app's
 | StackGroup | Layers of one stack fold into one row of the list, with a chain of layer dots | missing |
 | StackGroup | The row sums the diff and shows the worst layer's state | missing |
 | StackGroup | Opened, it lists the layers on a rail | missing |
-| StackPopover | "2/3" on a list row opens the stack without leaving the list | missing |
+| StackPopover | "2/3" on a list row opens the stack without leaving the list | built, with the folded rows, in `pulls_stack_view.rs` (`native.md`) |
 | StackPopover | "Loading stack…", "no longer in a stack" inside it | missing |
 | StackHeader | "Stack" and the number of pull requests | same |
 | StackHeader | "#9" before the stack is read | differs: the card appears once read |
@@ -35,6 +35,6 @@ Compared with the web's components at the pinned upstream. "Card" is the app's
 | ThreadPullRequestsPanel | Stack size with its sentence | same |
 | ThreadPullRequestsPanel | "synced 5m ago" in the foot | same |
 
-What is missing is all on the page of all pull requests: the list does not read
-a row's stack membership (`stack` on a list entry), so there is neither the
-folded group nor the "2/3" popover.
+The page of all pull requests folds a stack into one row and has the "2/3" popover
+(`pulls_stack_view.rs`, see `native.md`). Missing there: the sums of each layer on
+hovering the row's summed change (`PullRequestStackGroup.tsx`).
