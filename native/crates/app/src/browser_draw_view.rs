@@ -11,6 +11,7 @@ use crate::app::browser_draw::{Sheet, Tool, WIDTH};
 use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY_MEDIUM};
+use crate::pane_view;
 
 const ROOM: &str = "browser-draw-room";
 
@@ -35,7 +36,7 @@ pub fn button(look: &Look, main: &Main, tab: &str) -> Option<El> {
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
                     main.start_page_drawing(&tab);
-                    tx.focus_when_shown(ROOM, false);
+                    pane_view::focus(main, tx, ROOM);
                 }
             }),
     )
@@ -216,10 +217,10 @@ fn page(sheet: &Sheet, tab: &str) -> El {
             }
         })
         .on_drag(move |app: &mut App, drag: &mut Drag, tx: &mut Tx| {
-            if drag.phase == Phase::Down {
-                tx.focus(ROOM, false);
-            }
             if let Some(main) = app.main_mut() {
+                if drag.phase == Phase::Down {
+                    pane_view::focus_now(main, tx, ROOM, false);
+                }
                 main.draw_at(&down, (drag.x, drag.y), drag.phase);
             }
         })

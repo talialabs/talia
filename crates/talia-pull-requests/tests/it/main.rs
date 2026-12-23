@@ -20,6 +20,7 @@ mod discovery;
 mod fake;
 mod feature;
 mod forgejo;
+mod gitcafe;
 mod github;
 mod gitlab;
 mod gitlab_act;

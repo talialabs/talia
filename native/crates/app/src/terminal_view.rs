@@ -14,7 +14,7 @@ use crate::app::terminal::Pressed;
 use crate::app::terminal::select::Find;
 use crate::app::{App, Main, Screen as Page};
 use crate::look::{Look, SMALL};
-use crate::{composer, icons, links_view};
+use crate::{composer, icons, links_view, pane_view};
 
 /// Between the panel's edge and the letters.
 const PAD_X: f32 = 12.0;
@@ -70,13 +70,13 @@ fn find_key(terminal: &str) -> String {
 
 fn open_find(main: &mut Main, tx: &mut Tx, terminal: &str) {
     main.open_terminal_find(terminal);
-    tx.focus_when_shown(find_key(terminal), false);
+    pane_view::focus(main, tx, &find_key(terminal));
 }
 
 fn close_find(app: &mut App, tx: &mut Tx, terminal: &str) {
     if let Some(main) = app.main_mut() {
         main.close_terminal_find(terminal);
-        tx.focus(key(terminal), false);
+        pane_view::focus_now(main, tx, &key(terminal), false);
     }
 }
 
@@ -216,7 +216,7 @@ fn menu(look: &Look, main: &Main, layers: &mut Vec<El>) {
             .aria_disabled(!on)
             .on_select_tx(move |app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
-                    tx.focus(grid.clone(), false);
+                    pane_view::focus_now(main, tx, &grid, false);
                     run(main, tx, &of);
                     // Only after: "Add to chat" asks the menu what was selected.
                     main.close_terminal_menu();
@@ -227,7 +227,7 @@ fn menu(look: &Look, main: &Main, layers: &mut Vec<El>) {
         .label("Terminal")
         .at(offers.at.x, offers.at.y)
         .open(true)
-        .focus_return(grid.clone())
+        .focus_return(pane_view::way_back(main, &grid))
         .on_close(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.close_terminal_menu();
@@ -254,7 +254,9 @@ fn menu(look: &Look, main: &Main, layers: &mut Vec<El>) {
         .key("terminal-menu-Paste")
         .aria_disabled(!offers.paste)
         .on_select_tx(move |app: &mut App, tx: &mut Tx| {
-            tx.focus(back.clone(), false);
+            if let Some(main) = app.main() {
+                pane_view::focus_now(main, tx, &back, false);
+            }
             paste_from_clipboard(app, tx, of.clone());
             if let Some(main) = app.main_mut() {
                 main.close_terminal_menu();
@@ -411,7 +413,7 @@ pub fn body(app: &App, main: &Main, dark: bool, tab: &str) -> El {
             .children(rule)
             .child(
                 part(app, main, dark, terminal)
-                    .key("shell")
+                    .key(pane_view::way_back(main, &key(terminal)))
                     .min_w(0.0)
                     .h_full(),
             )
@@ -524,7 +526,7 @@ fn part(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
                 match drag.phase {
                     Phase::Down => {
                         // Another thread's can have the same id.
-                        tx.focus_in(main.pane_key(), own.clone(), false);
+                        pane_view::focus_now(main, tx, &own, false);
                         main.terminal_press(&pointer, at, drag.clicks, drag.press_mods.shift);
                     }
                     Phase::Move => {

@@ -681,6 +681,11 @@ pub trait Flavor: Send + Sync {
         false
     }
 
+    /// The words of a message that begins a turn, as the agent wants them
+    /// (`rewriteUserText`). They can turn into a command of its.
+    fn rewrite_text(&self, _text: &str) -> Option<String> {
+        None
+    }
     /// The prompt for a message with files, or `None` for the general one.
     fn prompt_with_files(
         &self,
