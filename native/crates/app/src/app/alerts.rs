@@ -8,6 +8,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use super::chimes::Chimes;
 use rune::{AppHandle, Taskbar, Tx, WakeKey, WindowHandle};
 use rune_notify::{Notification, Permission, PermissionOptions};
 use talia_native_client::alerts::{Alert, Kind, Mode, Preferences, Status, Watch};
@@ -47,13 +48,14 @@ pub enum Order {
         of: Told,
         title: &'static str,
         body: String,
-        sound: bool,
     },
     Remove {
         of: Told,
     },
     /// The number on the Dock icon.
     Badge(u32),
+    /// The app's own sound for this kind of alert.
+    Chime(Kind),
 }
 
 /// What is kept with a server's screen.
@@ -90,6 +92,7 @@ pub struct Device {
     /// The notifications that are out, of all servers, each with until when its thread had been
     /// seen then.
     pending: HashMap<Told, Option<Millis>>,
+    chimes: Chimes,
     pub orders: Vec<Order>,
 }
 
@@ -108,17 +111,13 @@ impl System {
 
     fn carry_out(&self, order: Order) {
         match order {
-            Order::Post {
-                of,
-                title,
-                body,
-                sound,
-            } => {
+            Order::Post { of, title, body } => {
+                // The app's own sound is played beside it, so the system's stays silent.
                 let note = Notification::new(of.id(), title)
                     .body(body)
                     .info(SERVER, of.server)
                     .info(THREAD, of.thread)
-                    .sound(sound);
+                    .sound(false);
                 rune_notify::post(&note);
             }
             Order::Remove { of } => rune_notify::remove(&[&of.id()]),
@@ -126,12 +125,14 @@ impl System {
                 let said = format!("{count} threads to look at");
                 self.window.set_taskbar(Taskbar::new().badge(count, said));
             }
+            // Played from [`Device`], which keeps the players.
+            Order::Chime(_) => {}
         }
     }
 
     /// Asks to be allowed, and keeps the choice if so.
     fn ask(&self, chosen: Preferences) {
-        let options = PermissionOptions::new().sound(chosen.mode == Mode::WithSound);
+        let options = PermissionOptions::new().sound(false);
         let handle = self.handle.clone();
         rune_notify::request_permission_with_options(options, move |permission| {
             handle.update(move |app, _| app.permitted(chosen, permission));
@@ -141,7 +142,7 @@ impl System {
 
 impl Device {
     fn tell(&mut self, server: &str, alert: Alert, preferences: Preferences) {
-        if !preferences.tells(alert.kind) {
+        if !preferences.posts(alert.kind) {
             return;
         }
         let of = Told {
@@ -152,7 +153,6 @@ impl Device {
         self.orders.push(Order::Post {
             of,
             title: alert.title(),
-            sound: preferences.mode == Mode::WithSound,
             body: alert.body,
         });
     }
@@ -275,7 +275,7 @@ impl App {
     /// Takes a choice of the settings page. Turning notifications on asks the system first.
     pub fn choose_alerts(&mut self, chosen: Preferences) {
         self.notices.problem = None;
-        let turned_on = chosen.mode != Mode::Off && chosen.mode != self.alerts().mode;
+        let turned_on = chosen.mode.notifies() && chosen.mode != self.alerts().mode;
         match &self.notices.system {
             Some(system) if turned_on => system.ask(chosen),
             _ => self.keep_alerts(chosen),
@@ -352,6 +352,11 @@ pub fn tick(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
     let mut due: Option<Millis> = None;
     for (server, main) in shown.into_iter().chain(machines.parked_mut()) {
         for alert in main.watch_threads(now) {
+            // Heard wherever the user is, once for all the threads of this look.
+            let chime = Order::Chime(alert.kind);
+            if preferences.sounds(alert.kind) && !notices.orders.contains(&chime) {
+                notices.orders.push(chime);
+            }
             if !here {
                 notices.tell(server, alert, preferences);
             } else if preferences.in_app {
@@ -384,7 +389,7 @@ pub fn tick(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
         }
     }
     // Everything once the user is here; and what is of a server that was removed.
-    let all = here || preferences.mode == Mode::Off;
+    let all = here || !preferences.mode.notifies();
     notices.close(|of, _| all || !servers.contains(&of.server));
     let count = u32::try_from(notices.pending.len()).unwrap_or(u32::MAX);
     if count != notices.badge {
@@ -394,7 +399,10 @@ pub fn tick(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
     // Without a system they stay where a test can read them.
     if let Some(system) = notices.system.clone() {
         for order in std::mem::take(&mut notices.orders) {
-            system.carry_out(order);
+            match order {
+                Order::Chime(kind) => notices.chimes.play(kind),
+                order => system.carry_out(order),
+            }
         }
     }
     asked.is_some() || went

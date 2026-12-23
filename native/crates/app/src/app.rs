@@ -15,6 +15,7 @@ pub mod browser;
 pub mod browser_extras;
 mod calls;
 pub mod changes;
+mod chimes;
 pub mod code_blocks;
 pub mod commits;
 pub mod companions;

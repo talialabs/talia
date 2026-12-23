@@ -20,7 +20,7 @@ use talia_native_client::threads::actions::RowAction;
 use talia_native_client::time::Millis;
 use talia_native_client::wire::Thread;
 
-use crate::window::actions;
+use crate::window::{actions, toast, toasted};
 use crate::{FRAME, settle};
 
 thread_local! {
@@ -440,4 +440,55 @@ fn undoing_the_archiving_of_the_open_thread_opens_it_again() {
     taken(&mut runtime);
     let open = runtime.state.main().expect("a window").thread_id();
     assert_eq!(open, Some("t1"));
+}
+
+/// The calls of a method that were asked for.
+fn calls(runtime: &Runtime<App>, method: &str) -> usize {
+    { actions(runtime).iter() }
+        .filter(|action| matches!(action, Action::Call { call, .. } if call.method == method))
+        .count()
+}
+
+#[test]
+fn a_clone_is_told_over_the_window_and_answered_there() {
+    let mut runtime = window();
+    let main = runtime.state.main().expect("a window");
+    let project = main.thread_row().expect("open").project_id.clone();
+    let hear = |runtime: &mut Runtime<App>, phase: &str, why: Option<&str>| {
+        let list = json!([{"projectId": project, "destinationPath": "/home/keeper/code/lighthouse",
+            "repository": {"nameWithOwner": "keeper/lighthouse"}, "phase": phase,
+            "stage": "receiving", "percent": 42, "detail": null, "error": why, "startedAt": 1}]);
+        let main = runtime.state.main_mut().expect("a window");
+        main.cloned(&[list]);
+        pass(runtime, 0);
+    };
+    let press = |runtime: &mut Runtime<App>, button: &str| {
+        runtime.click(&format!("actions/{button}"));
+        pass(runtime, 0);
+    };
+
+    hear(&mut runtime, "running", None);
+    let said = toasted(&runtime).expect("a message").0;
+    assert_eq!(said, "Cloning keeper/lighthouse");
+    press(&mut runtime, "action");
+    assert_eq!(calls(&runtime, "projectClone.cancel"), 1);
+
+    hear(&mut runtime, "failed", Some("no network"));
+    let failed = toast("Failed to clone keeper/lighthouse", "no network");
+    assert_eq!(toasted(&runtime), failed);
+    press(&mut runtime, "action");
+    assert_eq!(calls(&runtime, "projectClone.retry"), 1);
+    press(&mut runtime, "other");
+    assert!(runtime.find("project-question").is_some());
+    runtime.key(KeyEvent::from(Key::Escape));
+    pass(&mut runtime, 0);
+
+    hear(&mut runtime, "done", None);
+    let done = toast("Cloned keeper/lighthouse", "/home/keeper/code/lighthouse");
+    assert_eq!(toasted(&runtime), done);
+    press(&mut runtime, "action");
+    let main = runtime.state.main().expect("a window");
+    let draft = main.new_draft().expect("a new thread");
+    assert_eq!(draft.row.project_id, project);
+    assert!(labels(&runtime).is_empty());
 }
