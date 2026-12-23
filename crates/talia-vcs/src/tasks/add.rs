@@ -189,10 +189,8 @@ impl Services {
                 start_from_origin,
             )
             .await;
+        let ours = started_at.as_deref().map(|at| (branch.as_str(), at));
         if let Err(error) = made {
-            let ours = self
-                .branch_to_take_back(&repository, &branch, started_at.as_deref())
-                .await;
             self.discard_checkout(&folder, &repository, &worktree, ours)
                 .await;
             relink();
@@ -208,28 +206,12 @@ impl Services {
             name,
         });
         if let Err(error) = store::put(&self.store, &updated, self.env.now().to_string()).await {
-            let ours = self
-                .branch_to_take_back(&repository, &branch, started_at.as_deref())
-                .await;
             self.discard_checkout(&folder, &repository, &worktree, ours)
                 .await;
             relink();
             return Err(error);
         }
         Ok(updated)
-    }
-
-    /// `branch`, when the attempt that failed started it at `started_at` and it
-    /// is still there. One it cannot be sure of stays.
-    async fn branch_to_take_back<'a>(
-        &self,
-        repository: &str,
-        branch: &'a str,
-        started_at: Option<&str>,
-    ) -> Option<&'a str> {
-        let at = started_at?;
-        let untouched = create::still_at(&self.workflow.git, repository, branch, at);
-        untouched.await.then_some(branch)
     }
 
     /// The thread's branch, checked out when it is there and else started as

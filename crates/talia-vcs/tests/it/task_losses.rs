@@ -933,27 +933,92 @@ async fn a_repository_that_cannot_be_added_leaves_only_a_branch_with_work() -> R
 async fn a_folder_another_repository_fails_leaves_no_empty_branch_behind() -> Result<()> {
     let server = Server::new(json!({})).await?;
     server.sh("mkdir shop")?;
-    // Found inside the project, so each would be left out; `lib` was added.
+    // Found inside the project, so each would be left out; the two of `lib`
+    // were added. The one inside is checked out after all the others.
+    repository(&server, "shop/web")?;
+    repository(&server, "lib")?;
+    repository(&server, "lib/inner")?;
+    let added = json!([
+        { "path": format!("{}/lib", server.root), "name": "lib" },
+        { "path": format!("{}/lib/inner", server.root), "name": "inner" },
+    ]);
+    server.project(PROJECT, "shop", &added).await?;
+    failing_checkout(&server, "shop/web", "true")?;
+    failing_checkout(&server, "lib/inner", "true")?;
+
+    let made = launch(&server, wanted("task"))?.create().await;
+
+    assert!(made.is_err());
+    for repository in ["shop/web", "lib", "lib/inner"] {
+        assert_eq!(branches(&server, repository)?, "", "{repository}");
+    }
+    Ok(())
+}
+
+/// The hook that commits on the new branch and then ends as `code` says.
+fn committing_checkout(server: &Server, repository: &str, code: u8) -> Result<()> {
+    let commit = format!("git commit -q --allow-empty -m only-here\\nexit {code}");
+    failing_checkout(server, repository, &commit)
+}
+
+#[tokio::test]
+async fn a_folder_that_is_given_up_keeps_what_a_hook_has_committed() -> Result<()> {
+    let server = Server::new(json!({})).await?;
+    repository(&server, "shop")?;
     repository(&server, "shop/web")?;
     repository(&server, "shop/own")?;
     repository(&server, "lib")?;
     let lib = json!([{ "path": format!("{}/lib", server.root), "name": "lib" }]);
     server.project(PROJECT, "shop", &lib).await?;
-    failing_checkout(&server, "shop/web", "true")?;
-    failing_checkout(
-        &server,
-        "shop/own",
-        "git commit -q --allow-empty -m only-here",
-    )?;
-    failing_checkout(&server, "lib", "true")?;
+    // The project folder's and `web`'s checkouts work, `own` is found and
+    // fails, `lib` was added and fails the folder.
+    committing_checkout(&server, "shop", 0)?;
+    committing_checkout(&server, "shop/web", 0)?;
+    committing_checkout(&server, "shop/own", 1)?;
+    committing_checkout(&server, "lib", 1)?;
 
     let made = launch(&server, wanted("task"))?.create().await;
 
     assert!(made.is_err());
-    assert_eq!(branches(&server, "lib")?, "");
-    assert_eq!(branches(&server, "shop/web")?, "");
-    let last = server.output("git -C shop/own log -1 --format=%s task")?;
-    assert_eq!(last.trim(), "only-here");
+    for repository in ["shop", "shop/web", "shop/own", "lib"] {
+        let subject = format!("git -C {repository} log -1 --format=%s task");
+        assert_eq!(server.output(&subject)?, "only-here\n", "{repository}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_error_before_git_makes_the_branch_leaves_the_one_made_meanwhile() -> Result<()> {
+    let server = Server::new(json!({})).await?;
+    server.sh("mkdir shop")?;
+    repository(&server, "lib")?;
+    // The checkout fails on its pattern file, before git is asked for a
+    // branch; the fetch of the start gives somebody the time to take the name.
+    server.sh(
+        "echo '{\"worktreeSparsePatternsPath\":\"missing\"}' > lib/t3.json && \
+         git -C lib add t3.json && git -C lib commit -q -m sparse && \
+         git init -q --bare lib.git && git -C lib remote add origin \"$PWD/lib.git\" && \
+         git -C lib push -q -u origin HEAD",
+    )?;
+    server.sh(&format!(
+        "printf '#!/bin/sh\\ncd {root}/lib\\n\
+         git branch task $(git commit-tree -p HEAD -m theirs \"HEAD^{{tree}}\")\\n\
+         exec git-upload-pack \"$@\"\\n' > meanwhile; chmod +x meanwhile; \
+         git -C lib config remote.origin.uploadpack '{root}/meanwhile'",
+        root = server.root
+    ))?;
+    let lib = json!([{ "path": format!("{}/lib", server.root), "name": "lib" }]);
+    server.project(PROJECT, "shop", &lib).await?;
+    let asked = WantedWorktree {
+        start_from_origin: true,
+        ..wanted("task")
+    };
+
+    let made = launch(&server, asked)?.create().await;
+
+    let refused = made.err().context("the folder was made")?.to_string();
+    let last = server.output("git -C lib log -1 --format=%s task")?;
+    assert_eq!(last, "theirs\n", "{refused}");
     Ok(())
 }
 
