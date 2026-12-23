@@ -35,9 +35,8 @@ fn a_finished_turn_is_one_line_that_opens_and_a_failed_one_starts_open() {
         let shown = format!("{:?}", runtime.elements());
         assert!(shown.contains(words), "no {words}");
     }
-    let paths: Vec<String> = { runtime.elements().iter() }
-        .map(|one| one.path.to_string())
-        .collect();
+    let elements = runtime.elements();
+    let paths: Vec<String> = elements.iter().map(|one| one.path.to_string()).collect();
     let fold = { paths.iter() }
         .find(|path| path.contains("turn-fold:r1") && path.ends_with("/fold"))
         .unwrap_or_else(|| panic!("no line of the first turn in {paths:#?}"))
@@ -52,6 +51,32 @@ fn a_finished_turn_is_one_line_that_opens_and_a_failed_one_starts_open() {
         "{opened:?}"
     );
     runtime.click(&fold);
+    settle(&mut runtime);
+    assert_eq!(rows(&runtime), shut);
+}
+
+#[test]
+fn a_running_turns_work_stands_under_its_line_which_opens_it() {
+    let home = tempfile::tempdir().expect("a folder");
+    let mut runtime = turns(home.path());
+    let shut = rows(&runtime);
+    let at = |rows: &[String], key: &str| rows.iter().position(|row| row == key);
+    // Only the end of the work shows, under the line, and none of it is grouped.
+    assert!(at(&shut, "working") < at(&shut, "dates"), "{shut:?}");
+    assert!(
+        at(&shut, "dates").is_some() && at(&shut, "tides").is_none(),
+        "{shut:?}"
+    );
+    let elements = runtime.elements();
+    let line = { elements.iter() }
+        .map(|one| one.path.to_string())
+        .find(|path| path.ends_with("/history"))
+        .expect("the running turn's line");
+    runtime.click(&line);
+    settle(&mut runtime);
+    let open = rows(&runtime);
+    assert!(at(&open, "working") < at(&open, "tides"), "{open:?}");
+    runtime.click(&line);
     settle(&mut runtime);
     assert_eq!(rows(&runtime), shut);
 }

@@ -104,6 +104,43 @@ fn turns(app: &mut App, dark: bool) {
         ),
         at(user("ask-4", "r4", "Try the tide table again."), 80, 80),
         at(
+            step("tides", "r4", ToolKind::Search, "Searched", "tide"),
+            78,
+            76,
+        ),
+        at(
+            step("read", "r4", ToolKind::Other, "Read", "tides/table.md"),
+            76,
+            75,
+        ),
+        at(
+            step(
+                "months",
+                "r4",
+                ToolKind::Command,
+                "Ran command",
+                "make months",
+            ),
+            75,
+            74,
+        ),
+        at(
+            step(
+                "weeks",
+                "r4",
+                ToolKind::Command,
+                "Ran command",
+                "make weeks",
+            ),
+            74,
+            73,
+        ),
+        at(
+            step("days", "r4", ToolKind::Command, "Ran command", "make days"),
+            73,
+            72,
+        ),
+        at(
             step(
                 "again",
                 "r4",
