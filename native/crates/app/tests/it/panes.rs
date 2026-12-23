@@ -30,8 +30,7 @@ fn both(runtime: &Runtime<App>) -> (PaneId, PaneId) {
     (pane("t1"), pane("t3"))
 }
 
-/// Presses what has this path in a pane, as the screen reader does: nothing else gets the
-/// keyboard first.
+/// Presses what has this path in a pane, which gets the keyboard with it.
 fn press(runtime: &mut Runtime<App>, pane: PaneId, path: &str) {
     let path = path_in(runtime, pane, path).unwrap_or_else(|| panic!("there is no {path}"));
     runtime.click(&path);
@@ -276,10 +275,8 @@ fn what_waits_for_a_second_press_ends_with_the_keyboard() {
     let (left, right) = both(&runtime);
     main_mut(&mut runtime).toggle_git_menu();
     assert!(main_of(&runtime).commits.menu);
-    // A press on the right does its work and takes nothing away on the left.
-    press(&mut runtime, right, "stop");
-    assert!(main_of(&runtime).commits.menu);
-    main_mut(&mut runtime).focus_pane(right);
+    press(&mut runtime, right, "message");
+    assert_eq!(main_of(&runtime).pane(), right);
     assert!(!main_of(&runtime).commits.menu);
     main_mut(&mut runtime).focus_pane(left);
     assert!(!main_of(&runtime).commits.menu);
@@ -460,7 +457,6 @@ fn a_thread_goes_back_in_its_pane_and_leaves_the_keyboard_where_it_is() {
     let mut runtime = scene("beside-streaming");
     let (left, right) = with_turns(&mut runtime);
     press(&mut runtime, right, "again/sent/buttons/edit-from-here");
-    assert_eq!(main_of(&runtime).pane(), left);
     runtime.click("rewind-keep");
     settle(&mut runtime);
     let Some(Action::Call { number, call }) = actions(&runtime).last().cloned() else {
@@ -468,6 +464,8 @@ fn a_thread_goes_back_in_its_pane_and_leaves_the_keyboard_where_it_is() {
     };
     assert_eq!(call.payload["type"], "checkpoint.rollback");
     assert_eq!(call.payload["threadId"], "t3");
+    // The user goes on in the other thread meanwhile.
+    press(&mut runtime, left, "message");
     let answer = Ok(json!({"sequence": 1}));
     main_mut(&mut runtime).heard(Event::Answered { number, answer });
     let mut thread = (*main_of(&runtime).view.beside["t3"].thread).clone();

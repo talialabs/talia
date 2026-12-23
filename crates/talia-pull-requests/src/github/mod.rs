@@ -336,6 +336,26 @@ pub(crate) async fn keeping<F: Future>(host: &str, credential: Credential, work:
     KEPT.scope((normalize_host(host), credential), work).await
 }
 
+/// `work` kept to the caller's credential, for a task that outlives the call.
+pub(crate) fn carrying<F>(work: F) -> impl Future<Output = F::Output> + Send
+where
+    F: Future + Send + 'static,
+    F::Output: Send,
+{
+    let kept = KEPT.try_with(Clone::clone).ok();
+    async move {
+        match kept {
+            Some(kept) => KEPT.scope(kept, work).await,
+            None => work.await,
+        }
+    }
+}
+
+/// Whether the work this is called in is kept to a credential.
+pub(crate) fn is_kept() -> bool {
+    KEPT.try_with(|_| ()).is_ok()
+}
+
 /// `work` in a task of its own, which goes on when the caller's future is
 /// dropped. It is kept to the caller's credential as the caller was.
 pub(crate) fn detached<F>(work: F) -> tokio::task::JoinHandle<F::Output>
@@ -518,7 +538,7 @@ impl GitHub {
         let sent = self.send(context, resource, request, url.clone()).await?;
         // A credential that work is kept to is never handed on to another.
         if context.pinned.is_some()
-            || KEPT.try_with(|_| ()).is_ok()
+            || is_kept()
             || sent.credential.source != Source::App
             || !refused_to_app(&sent.response)
         {

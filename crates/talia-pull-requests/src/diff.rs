@@ -3,11 +3,13 @@
 //! commit's, or one file GitHub withheld from the pages.
 
 use std::fmt::Write as _;
+use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{Map, Value, json};
 
-use crate::github::{Context, GitHubError, RestRequest, RestResponse};
+use crate::answers::About;
+use crate::github::{Context, GitHubError, RestRequest, RestResponse, carrying};
 use crate::list::{Listing, Repository};
 use crate::summary::ReadFailure;
 
@@ -19,9 +21,18 @@ const TIMEOUT: Duration = Duration::from_secs(60);
 const PAGE_SIZE: usize = 30;
 const TTL_MS: i64 = 60_000;
 const COMMIT_TTL_MS: i64 = 10 * 60_000;
+/// How old a patch may be to be given at once (`DIFF_STALE_WINDOW`).
+const STALE_MS: i64 = 10 * 60_000;
 /// A patch longer than this is read again rather than kept.
 const KEPT_BYTES: usize = 512 * 1024;
 const ENTRY: &str = "diff --git ";
+
+struct Named {
+    key: String,
+    about: About,
+    repository: Repository,
+    ttl: i64,
+}
 
 enum Failed {
     GitHub(GitHubError),
@@ -46,53 +57,110 @@ fn told(detail: &str) -> Value {
 }
 
 impl Listing {
-    /// Upstream's `pullRequests.diff`, or its error.
-    pub async fn diff(&self, input: &Value) -> Result<Value, Value> {
-        if let Some((glab, repository)) = self.on_gitlab(input).await {
-            return self.gitlab_diff(glab, &repository, input).await;
+    /// Upstream's `pullRequests.diff`, or its error. A patch read in the last
+    /// ten minutes is given at once, and one past its time is read again behind
+    /// it (`staleDiff`).
+    pub async fn diff(self: &Arc<Self>, input: &Value) -> Result<Value, Value> {
+        let input = self.with_listed_commit(input).await?;
+        let found = self.diff_named(&input).await?;
+        if let Some(held) = self.held(&found.key, found.ttl, found.ttl) {
+            return Ok(held);
         }
-        if let Some((gt, repository)) = self.on_forgejo(input).await {
-            return self.forgejo_diff(gt, &repository, input).await;
+        if let Some(old) = self.held(&found.key, STALE_MS, STALE_MS) {
+            let this = Arc::clone(self);
+            let read = async move {
+                if let Err(error) = this.diff_read(&input, &found).await {
+                    tracing::warn!(%error, "a diff could not be read again behind the earlier one");
+                }
+            };
+            self.behind.spawn(carrying(read));
+            return Ok(old);
         }
+        self.diff_read(&input, &found).await
+    }
+
+    /// `input` with its commit named in full, where the forge needs that to be
+    /// one the pull request lists.
+    async fn with_listed_commit(&self, input: &Value) -> Result<Value, Value> {
         let mut input = input.clone();
-        if let Some(wanted) = input["commit"].as_str() {
+        if let Some(wanted) = input["commit"].as_str()
+            && self.on_gitlab(&input).await.is_none()
+            && self.on_forgejo(&input).await.is_none()
+        {
             let wanted = wanted.to_lowercase();
             input["commit"] = json!(self.listed_commit(&input, "diff", &wanted).await?);
         }
-        let key = format!("diff {input}");
+        Ok(input)
+    }
+
+    /// What a diff is held under, and whose it is.
+    async fn diff_named(&self, input: &Value) -> Result<Named, Value> {
+        let repository = if let Some((_, repository)) = self.on_gitlab(input).await {
+            repository
+        } else if let Some((_, repository)) = self.on_forgejo(input).await {
+            repository
+        } else {
+            self.addressed(input).await?
+        };
+        let number = input["number"].as_u64().unwrap_or_default();
         let ttl = if input["commit"].is_string() {
             COMMIT_TTL_MS
         } else {
             TTL_MS
         };
-        if let Some(held) = self.held(&key, ttl, ttl) {
+        Ok(Named {
+            key: format!("diff {} {input}", repository.login),
+            about: About::of(&repository, number),
+            repository,
+            ttl,
+        })
+    }
+
+    /// The diff as held while it is good, else from the host, one read for all
+    /// who ask at once.
+    async fn diff_read(&self, input: &Value, named: &Named) -> Result<Value, Value> {
+        let flight = self.flight(named.key.clone());
+        let _flight = flight.lock().await;
+        if let Some(held) = self.held(&named.key, named.ttl, named.ttl) {
             return Ok(held);
         }
-        let repository = self.addressed(&input).await?;
-        let found = self.patch(&repository, &input).await;
-        let found = found.map_err(|failed| match failed {
-            Failed::Told(detail) => told(detail),
-            Failed::GitHub(error) => {
-                let mut wire = ReadFailure::from(error).wire();
-                if wire["_tag"] == "PullRequestOperationError" {
-                    wire["operation"] = json!("diff");
+        let mark = self.mark(&named.about);
+        let found = if let Some((glab, repository)) = self.on_gitlab(input).await {
+            self.gitlab_diff(glab, &repository, input).await?
+        } else if let Some((gt, repository)) = self.on_forgejo(input).await {
+            self.forgejo_diff(gt, &repository, input).await?
+        } else {
+            let found = self.patch(&named.repository, input).await;
+            found.map_err(|failed| match failed {
+                Failed::Told(detail) => told(detail),
+                Failed::GitHub(error) => {
+                    let mut wire = ReadFailure::from(error).wire();
+                    if wire["_tag"] == "PullRequestOperationError" {
+                        wire["operation"] = json!("diff");
+                    }
+                    wire
                 }
-                wire
-            }
-        })?;
+            })?
+        };
+        if self.mark(&named.about) != mark {
+            return Ok(found);
+        }
+        let about = named.about.clone();
         if found["patch"].as_str().map_or(0, str::len) <= KEPT_BYTES {
-            self.hold(key, found.clone());
+            self.hold_about(named.key.clone(), about.clone(), found.clone());
         }
         // Which files it names is kept also where the patch is not; one
         // withheld file is not the page's file list.
         if input["path"].is_null() {
-            self.hold(paths_key(&input), changed_paths(&found));
+            let key = paths_key(input, &named.repository.login);
+            self.hold_about(key, about, changed_paths(&found));
         }
         Ok(found)
     }
 
     /// Whether the diff the pull request shows has this pair of paths
-    /// (`changesFile`): the credential must not read any other file.
+    /// (`changesFile`): the credential must not read any other file. Never by
+    /// an earlier diff past its time.
     pub(crate) async fn changes_file(&self, input: &Value) -> Result<bool, Value> {
         let wanted = json!([input["oldPath"], input["newPath"]]);
         let mut page = Map::new();
@@ -101,11 +169,13 @@ impl Listing {
                 page.insert(field.to_owned(), value.clone());
             }
         }
-        let mut page = Value::Object(page);
+        let mut page = self.with_listed_commit(&Value::Object(page)).await?;
         loop {
-            let slice = match self.held(&paths_key(&page), TTL_MS, TTL_MS) {
+            let named = self.diff_named(&page).await?;
+            let paths = paths_key(&page, &named.repository.login);
+            let slice = match self.held(&paths, TTL_MS, TTL_MS) {
                 Some(slice) => slice,
-                None => changed_paths(&self.diff(&page).await?),
+                None => changed_paths(&self.diff_read(&page, &named).await?),
             };
             let files = slice["files"].as_array();
             if files.is_some_and(|files| files.contains(&wanted)) {
@@ -451,9 +521,9 @@ fn header_paths(rest: &str) -> [Option<String>; 2] {
 }
 
 /// Where the paths of one page of a diff are kept.
-fn paths_key(input: &Value) -> String {
+fn paths_key(input: &Value, login: &str) -> String {
     format!(
-        "paths {} {} {} {} {} {}",
+        "paths {login} {} {} {} {} {} {}",
         input["projectId"],
         input["host"],
         input["repository"]
