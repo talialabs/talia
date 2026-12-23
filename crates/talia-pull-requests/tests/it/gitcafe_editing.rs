@@ -97,3 +97,42 @@ async fn a_gitcafe_repository_offers_its_labels_and_authors_as_upstream_does() -
 async fn each_edit_on_gitcafe_is_upstreams() -> anyhow::Result<()> {
     check_those(|method| method != "filterOptions").await
 }
+
+/// Upstream's answers to the pages of the recorded host, where what a viewer
+/// may do is compared.
+fn pages() -> anyhow::Result<Value> {
+    let text = include_str!("../upstream/expected/gitcafe.json");
+    Ok(serde_json::from_str(text)?)
+}
+
+#[tokio::test]
+async fn each_gitcafe_viewer_is_offered_the_edits_upstream_offers() -> anyhow::Result<()> {
+    let (recorded, pages) = (recorded()?, pages()?);
+    let cases = pages["pages"].as_array().unwrap();
+    let detail = cases.iter().find(|case| case["name"] == "one pull request");
+    let detail = detail.unwrap();
+    for viewer in recorded["viewers"].as_array().unwrap() {
+        let name = viewer["name"].as_str().unwrap();
+        let fake = Fake::start().await?;
+        let stand = Stand::new(cases);
+        stand.answers("/repos/acme/web/pulls/4", 200, |mut pull| {
+            for (field, value) in viewer["over"].as_object().into_iter().flatten() {
+                pull[field] = value.clone();
+            }
+            pull
+        });
+        let listing = listing(&fake, &stand)?;
+
+        let said = listing.detail(&detail["input"]).await;
+
+        let said = said.map_err(|error| anyhow::anyhow!("{name}: {error}"))?;
+        for (may, theirs) in viewer["permissions"].as_object().unwrap() {
+            assert_eq!(said["viewerPermissions"][may], *theirs, "{name}: {may}");
+        }
+        let theirs = &detail["answer"]["ok"]["capabilities"];
+        for part in ["reactions", "mentions", "labels", "reviewers", "edit"] {
+            assert_eq!(said["capabilities"][part], theirs[part], "{name}: {part}");
+        }
+    }
+    Ok(())
+}

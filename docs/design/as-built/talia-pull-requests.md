@@ -525,14 +525,18 @@ pull requests' refresh and the agents' read tools, and comment, reply to a threa
 Expectations: `tests/upstream/gitcafe.mjs`, checked by `tests/it/gitcafe.rs` against a stand-in for
 the network. No real host was asked.
 
-- Capabilities name only what is built: no actions, merge methods, verdicts, inline comments,
-  reviewers, labels, reactions or edits yet, where upstream's provider has them.
+- Capabilities name only what is built: no line comments in a review, as upstream has none.
+- Edits (`gitcafe_edit.rs`: title, body, a comment), labels, reviewers and reactions
+  (`gitcafe_people.rs`) and the menus of labels, authors and reviewers (those two and
+  `gitcafe_options.rs`, which `filterOptions` asks beside GitHub) are compared with upstream in
+  `tests/upstream/gitcafe_editing.mjs`. Unlike upstream: reviewers or labels cut short after ten
+  pages are not written back, which would take off the ones not read, and a reaction not found in a
+  list cut short is not said to be taken back.
 - Upstream reads no checks alone for this host: `pullRequests.checks` answers null and the watch does
   not poll running checks.
 - No viewed ticks (upstream's provider has none). A linked pull request's stack is not synced.
 - Missing: publishing (`createRepository`) and discovery's account name, a branch's own pull
-  request, one opened as a thread ("Check out" says so), acting (merge, review, close and the rest),
-  `ci_logs` and `ci_rerun`, and the label and author menus, though the filters work.
+  request, one opened as a thread ("Check out" says so), `ci_logs` and `ci_rerun`.
 - A host that answers "too many requests" is not left alone afterwards, as upstream leaves it.
 
 ## TanStack Source: pull request pages, acting and publishing

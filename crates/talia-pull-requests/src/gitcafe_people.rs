@@ -6,12 +6,31 @@ use serde_json::{Value, json};
 use crate::act::Refused;
 use crate::gitcafe::unreadable;
 use crate::gitcafe_json as said;
+use crate::gitcafe_page::unavailable;
 use crate::gitcafe_write::{Written, list, slug};
 
 const REVIEWER_REFUSAL: &str = "You need write access on this repository to ask for a review.";
 const LABEL_REFUSAL: &str = "You need triage access on this repository to change its labels.";
 
 impl Written<'_> {
+    /// The pull request, where a refusal of the read is not one of what was
+    /// asked for: `failed` words a 403 as a lack of the reviewer scopes.
+    async fn plain_pull(&self) -> Result<Value, Refused> {
+        let (host, name) = (&self.repository.host, &self.repository.name);
+        let pull = self.api.pull(host, name, self.number).await;
+        pull.map_err(|error| Refused(unavailable(&error, self.operation)))
+    }
+
+    /// Upstream's service looks at what this person may do before the provider
+    /// is asked, for the menus too.
+    async fn permitted(&self, may: &str, refusal: &str) -> Result<(), Refused> {
+        let pull = self.plain_pull().await?;
+        if said::viewer_permissions(&pull)[may] == true {
+            return Ok(());
+        }
+        self.refuse(refusal)
+    }
+
     pub(crate) async fn react(&self, input: &Value) -> Result<(), Refused> {
         let content = input["content"].as_str().unwrap_or_default();
         let Some(emoji) = said::reaction_emoji(content) else {
@@ -96,7 +115,7 @@ impl Written<'_> {
     }
 
     pub(crate) async fn label(&self, input: &Value) -> Result<(), Refused> {
-        self.read("labels", LABEL_REFUSAL).await?;
+        self.permitted("labels", LABEL_REFUSAL).await?;
         let (labels, _) = self.pages(&format!("{}/labels", self.base()?)).await?;
         let asked = list(&input["labels"]);
         let selected: Vec<String> = labels
@@ -112,7 +131,7 @@ impl Written<'_> {
     }
 
     pub(crate) async fn ask_review(&self, input: &Value) -> Result<(), Refused> {
-        self.read("requestReviewers", REVIEWER_REFUSAL).await?;
+        self.permitted("requestReviewers", REVIEWER_REFUSAL).await?;
         let ids: Vec<String> = list(&input["reviewers"])
             .iter()
             .filter_map(|reviewer| reviewer["id"].as_str().map(str::to_owned))
@@ -122,6 +141,7 @@ impl Written<'_> {
     }
 
     pub(crate) async fn label_candidates(&self) -> Result<Value, Refused> {
+        self.permitted("labels", LABEL_REFUSAL).await?;
         let labels = format!("{}/labels", self.base()?);
         let applied = format!("{}/labels", self.path);
         let (labels, applied) = futures_util::join!(self.pages(&labels), self.pages(&applied));
@@ -143,8 +163,12 @@ impl Written<'_> {
     pub(crate) async fn reviewer_candidates(&self) -> Result<Value, Refused> {
         let candidates = format!("{}/reviewer-candidates", self.path);
         let reviewers = format!("{}/reviewers", self.path);
-        let (pull, candidates, reviewers) =
-            futures_util::join!(self.pull(), self.pages(&candidates), self.pages(&reviewers));
+        self.permitted("requestReviewers", REVIEWER_REFUSAL).await?;
+        let (pull, candidates, reviewers) = futures_util::join!(
+            self.plain_pull(),
+            self.pages(&candidates),
+            self.pages(&reviewers)
+        );
         let pull = pull?;
         let ((candidates, more), (reviewers, _)) = (candidates?, reviewers?);
         let author = pull["author"]["actorId"].as_str();
