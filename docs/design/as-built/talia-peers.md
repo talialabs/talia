@@ -15,7 +15,11 @@ machines that hand work both ways have two links.
   `/connect-agent`), `POST /oauth/mcp/register`, `approval`, `decision`, `token`,
   `revoke` and `POST /api/peer-link/client-pairing`. A person approves with a code from the
   settings or, signed in in that browser, with one click. An agent's token gets into `/mcp`
-  alone and ends after thirty days; a link's is renewed by use. The key of client ids is
+  alone and ends after thirty days; a link's is renewed by use. Over the public tunnel
+  two things are stricter than upstream (`Accept::asked`, `asked_on_a_page`): a request
+  that is not in order gets a page or an error, never a redirect to the client's own
+  address, which nobody vouched for; and another environment's link cannot be approved
+  on the page, only with a code, as `links/sign_in.rs` does. The key of client ids is
   `secrets/mcp-oauth-signing-key.bin`, as upstream's.
 - **Reading a thread there**: the link asks `GET /api/links/thread/stream`, `history`
   and `item` of the other side; `peerLinks.subscribeThread`, `threadHistoryPage` and

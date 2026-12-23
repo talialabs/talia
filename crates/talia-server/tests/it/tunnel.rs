@@ -81,19 +81,23 @@ impl Tunnel {
              Content-Length: {}\r\n\r\n{body}",
             body.len()
         );
-        let mut socket = TcpStream::connect(&self.to).await.unwrap();
-        socket.write_all(request.as_bytes()).await.unwrap();
-        let mut answer = Vec::new();
-        let read = socket.read_to_end(&mut answer);
-        let read = tokio::time::timeout(PATIENCE, read).await;
-        read.expect("an answer in time").unwrap();
-        let answer = String::from_utf8_lossy(&answer).into_owned();
-        let (head, body) = answer.split_once("\r\n\r\n").expect("an answer");
-        Answer {
-            status: head.split(' ').nth(1).unwrap().parse().unwrap(),
-            head: head.to_owned(),
-            body: body.to_owned(),
-        }
+        exchange(&self.to, &request).await
+    }
+}
+
+async fn exchange(to: &str, request: &str) -> Answer {
+    let mut socket = TcpStream::connect(to).await.unwrap();
+    socket.write_all(request.as_bytes()).await.unwrap();
+    let mut answer = Vec::new();
+    let read = socket.read_to_end(&mut answer);
+    let read = tokio::time::timeout(PATIENCE, read).await;
+    read.expect("an answer in time").unwrap();
+    let answer = String::from_utf8_lossy(&answer).into_owned();
+    let (head, body) = answer.split_once("\r\n\r\n").expect("an answer");
+    Answer {
+        status: head.split(' ').nth(1).unwrap().parse().unwrap(),
+        head: head.to_owned(),
+        body: body.to_owned(),
     }
 }
 
@@ -693,9 +697,7 @@ async fn a_killed_talia_leaves_no_second_tunnel_behind() {
 /// person in between who has a pairing code and no session.
 #[tokio::test]
 async fn an_agent_outside_gets_in_with_a_code_and_not_without() {
-    // Of RFC 7636.
-    let verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
-    let challenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
+    let (verifier, challenge) = (VERIFIER, CHALLENGE);
     let back = "https://assistant.example/callback";
     let bench = Bench::new().await;
     bench.set_up().await;
@@ -811,5 +813,199 @@ async fn an_agent_outside_gets_in_with_a_code_and_not_without() {
     assert!(shell.status == 401 || shell.status == 403, "{}", shell.head);
     // And the code was good once.
     assert!(decide(by_code(code)).await.status >= 400);
+    server.stop().await;
+}
+
+/// Of RFC 7636.
+const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+const CHALLENGE: &str = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
+const BACK: &str = "https://client.example/callback";
+const JSON: (&str, &str) = ("Content-Type", "application/json");
+
+/// Somebody who registered themselves, and what they ask for.
+struct Client {
+    request: Value,
+}
+
+impl Client {
+    async fn register(tunnel: &Tunnel, software: Option<&str>) -> Self {
+        let mut client = json!({ "client_name": "Assistant", "redirect_uris": [BACK] });
+        if let Some(software) = software {
+            client["software_id"] = json!(software);
+        }
+        let line = "POST /oauth/mcp/register";
+        let registered = tunnel.ask(line, &[JSON], &client.to_string()).await;
+        assert_eq!(registered.status, 201, "{}", registered.body);
+        let registered: Value = serde_json::from_str(&registered.body).unwrap();
+        let request = json!({
+            "response_type": "code", "client_id": registered["client_id"], "redirect_uri": BACK,
+            "code_challenge": CHALLENGE, "code_challenge_method": "S256", "state": "s",
+        });
+        Self { request }
+    }
+
+    /// What a browser opens that follows the client's link.
+    fn address(&self) -> String {
+        let fields = self.request.as_object().unwrap().iter();
+        let fields: Vec<_> = fields
+            .map(|(name, value)| format!("{name}={}", value.as_str().unwrap()))
+            .collect();
+        format!("/oauth/mcp/authorize?{}", fields.join("&"))
+    }
+
+    fn decision(&self, decision: &Value) -> String {
+        json!({ "authorization": self.request, "decision": decision }).to_string()
+    }
+}
+
+fn has_location(answer: &Answer) -> bool {
+    answer.head.to_ascii_lowercase().contains("\r\nlocation:")
+}
+
+/// Anybody can register, so an address of this server must not lead on to
+/// theirs before a person has approved or refused.
+#[tokio::test]
+async fn a_strangers_sign_in_link_sends_nobody_on_from_the_internet() {
+    let bench = Bench::new().await;
+    bench.set_up().await;
+    let (mut server, tunnel) = bench.start().await;
+    let good = Client::register(&tunnel, None).await;
+    for (field, wrong) in [
+        ("response_type", "x"),
+        ("code_challenge_method", "plain"),
+        ("resource", "https://elsewhere.example/mcp"),
+    ] {
+        let mut client = Client {
+            request: good.request.clone(),
+        };
+        client.request[field] = json!(wrong);
+        let line = format!("GET {}", client.address());
+        let page = tunnel.ask(&line, &[], "").await;
+        assert_eq!(page.status, 400, "{field}: {}", page.head);
+        assert!(!has_location(&page), "{field}: {}", page.head);
+        let approval = client.request.to_string();
+        let deny = client.decision(&json!({ "_tag": "deny" }));
+        for (route, body) in [("approval", approval), ("decision", deny)] {
+            let line = format!("POST /oauth/mcp/{route}");
+            let answer = tunnel.ask(&line, &[JSON], &body).await;
+            assert_eq!(answer.status, 400, "{field}, {route}: {}", answer.body);
+            assert!(!answer.body.contains("client.example"), "{}", answer.body);
+        }
+        // On this machine it is as upstream has it: the client is told.
+        let line = format!("GET {}", client.address());
+        let here = locally(&tunnel, &line, &[], "").await;
+        assert_eq!(here.status, 302, "{field}: {}", here.head);
+        let to = format!("\r\nlocation: {BACK}?error=");
+        assert!(
+            here.head.to_ascii_lowercase().contains(&to),
+            "{}",
+            here.head
+        );
+    }
+    server.stop().await;
+}
+
+/// A request that did not come through the tunnel.
+async fn locally(tunnel: &Tunnel, line: &str, headers: &[(&str, &str)], body: &str) -> Answer {
+    let mut request = format!(
+        "{line} HTTP/1.1\r\nConnection: close\r\nHost: {}\r\n",
+        tunnel.to
+    );
+    for (name, value) in headers {
+        request += &format!("{name}: {value}\r\n");
+    }
+    request += &format!("Content-Length: {}\r\n\r\n{body}", body.len());
+    exchange(&tunnel.to, &request).await
+}
+
+/// Another environment links with a code and no page. A page that said so little
+/// must not be what gives a stranger such a link.
+#[tokio::test]
+async fn a_link_from_the_internet_takes_a_code_and_no_page() {
+    let bench = Bench::new().await;
+    bench.set_up().await;
+    let (mut server, tunnel) = bench.start().await;
+    let public_link = public_link(&mut server).await;
+    let (_, code) = public_link.split_once("#token=").unwrap();
+    let origin = format!("https://{HOST}");
+    let credential = json!({ "credential": code }).to_string();
+    let from = [JSON, ("Origin", origin.as_str())];
+    let paired = tunnel
+        .ask("POST /api/auth/browser-session", &from, &credential)
+        .await;
+    let cookie = paired.head.lines().find_map(|line| {
+        let (name, value) = line.split_once(": ")?;
+        name.eq_ignore_ascii_case("set-cookie").then_some(value)
+    });
+    let cookie = cookie.expect("a cookie").split(';').next().unwrap();
+    let owner = [JSON, ("Origin", origin.as_str()), ("Cookie", cookie)];
+
+    let parse = |answer: &Answer| serde_json::from_str::<Value>(&answer.body).unwrap();
+    let approval = "POST /oauth/mcp/approval";
+    // What the owner may do for an agent, they may not do for a link.
+    let agent = Client::register(&tunnel, None).await;
+    let asked = tunnel
+        .ask(approval, &owner, &agent.request.to_string())
+        .await;
+    assert!(parse(&asked)["csrfToken"].is_string(), "{}", asked.body);
+    let link = Client::register(&tunnel, Some("t3code-peer-link")).await;
+    let page = tunnel
+        .ask(&format!("GET {}", link.address()), &[], "")
+        .await;
+    assert_eq!((page.status, has_location(&page)), (400, false));
+    let asked = tunnel
+        .ask(approval, &owner, &link.request.to_string())
+        .await;
+    assert_eq!(asked.status, 400, "{}", asked.body);
+    // On this machine the page gives its token, which counts for the same
+    // session and request, and still approves nothing out there.
+    let here = [JSON, ("Cookie", cookie)];
+    let asked = locally(&tunnel, approval, &here, &link.request.to_string()).await;
+    let csrf = parse(&asked)["csrfToken"].clone();
+    assert!(csrf.is_string(), "{}", asked.body);
+    let one_click = json!({ "_tag": "browser-session", "access": "read-only", "csrfToken": csrf });
+    let decision = "POST /oauth/mcp/decision";
+    let decided = tunnel
+        .ask(decision, &owner, &link.decision(&one_click))
+        .await;
+    assert_eq!(decided.status, 400, "{}", decided.body);
+    assert!(
+        decided.body.contains("another environment"),
+        "{}",
+        decided.body
+    );
+    let decided = locally(&tunnel, decision, &here, &link.decision(&one_click)).await;
+    assert!(decided.body.contains("?code="), "{}", decided.body);
+
+    // As an environment really links: with a code of the owner's.
+    let line = "POST /api/auth/pairing-token";
+    let made = tunnel.ask(line, &owner, r#"{"label":"Laptop"}"#).await;
+    assert_eq!(made.status, 200, "{}", made.body);
+    let made = parse(&made);
+    let by_code =
+        json!({ "_tag": "pairing-code", "access": "read-only", "code": made["credential"] });
+    let decided = tunnel
+        .ask(decision, &[JSON], &link.decision(&by_code))
+        .await;
+    assert_eq!(decided.status, 200, "{}", decided.body);
+    let decided = parse(&decided);
+    let decided = decided["redirectTo"].as_str().unwrap();
+    let grant = decided.split_once("?code=").unwrap().1;
+    let grant = grant.split('&').next().unwrap();
+    let client = link.request["client_id"].as_str().unwrap();
+    let form = [("Content-Type", "application/x-www-form-urlencoded")];
+    let body = format!(
+        "grant_type=authorization_code&code={grant}&redirect_uri={BACK}&client_id={client}\
+         &code_verifier={VERIFIER}"
+    );
+    let token = tunnel.ask("POST /oauth/mcp/token", &form, &body).await;
+    assert_eq!(token.status, 200, "{}", token.body);
+    let bearer = format!("Bearer {}", parse(&token)["access_token"].as_str().unwrap());
+    // A link's token is known at the routes of links, an agent's is not.
+    let thread = "GET /api/links/thread/history?threadId=thread:none";
+    let known = tunnel.ask(thread, &[("Authorization", &bearer)], "").await;
+    let unknown = tunnel.ask(thread, &[], "").await;
+    assert_eq!(unknown.status, 401, "{}", unknown.head);
+    assert!(known.status != 401 && known.status != 403, "{}", known.head);
     server.stop().await;
 }
