@@ -3193,6 +3193,21 @@ async function voiceSettings(walk) {
   assert.equal(await page.getByText("can’t transcribe audio").count(), 0);
   await settle();
   await shoot("voice-settings");
+  // Reading aloud with a model there: the same machine runs one, so its models
+  // are offered, with the one that times words.
+  await page.getByRole("combobox", { name: "Read-aloud provider", exact: true }).click();
+  // A model on an environment is named by the environment; this is the only one.
+  await page.getByRole("group", { name: "On an environment" }).getByRole("option").click();
+  const voices = page.getByRole("region", { name: "Read-aloud models", exact: true });
+  await voices.getByRole("button", { name: "Download" }).first().waitFor();
+  await page.getByText("Word timing", { exact: true }).waitFor();
+  assert.equal(await page.getByText("cannot run here").count(), 0);
+  await settle();
+  await voices.scrollIntoViewIfNeeded();
+  await shoot("voice-settings-read-aloud");
+  // Off again, so later steps see replies as before.
+  await page.getByRole("combobox", { name: "Read-aloud provider", exact: true }).click();
+  await page.getByRole("option", { name: "Off", exact: true }).click();
 }
 
 const SETTINGS = [

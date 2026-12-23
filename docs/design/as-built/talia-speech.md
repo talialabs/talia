@@ -5,7 +5,14 @@ Dictation and reading aloud (`apps/server/src/speech`): the `voice` HTTP routes 
 ## What exists
 
 - The state of dictation, the model catalog (`catalog.json`, upstream's file) and the local reading
-  models, answered as upstream answers them where nothing is installed.
+  models, answered as upstream answers them.
+- Reading aloud with a downloaded model (`reading.rs`, `local.rs`): upstream's own synthesis worker,
+  its audio.cpp binding and its sentence and word-time functions run under Node (`host/build.mjs`
+  copies them from the pin). Sentences become one stream, words are timed by the aligner when it is
+  installed, one text at a time per process, a gone reader cancels, and a process is let go after ten
+  idle minutes or when its model is removed. The library is loaded by its path in the pinned folder
+  and `koffi` from the packages unpacked beside it; nothing is searched elsewhere. PCM is encoded
+  here. The speaking and the aligning models are two processes.
 - The settings routes (acceleration, unload timeout, select, remove) and the cloud keys, which are
   written through `talia_kernel::SettingsWriter` into the secret files.
 - `/ws/voice` (`live.rs`, `socket.rs`): live dictation on the same worker.
@@ -36,17 +43,17 @@ Dictation and reading aloud (`apps/server/src/speech`): the `voice` HTTP routes 
   the key's label keep upstream's "T3 Code".
 - `tests/upstream/record.sh` records what upstream's server answers (with no network and a fake
   provider) into `expected.json`; `tests/it/replay.rs` sends the same requests here.
+  `tests/upstream/record-reading.mjs` runs upstream's local reading over a made-up audio.cpp
+  (`tests/it/audio_binding.js` stands for `koffi`) into `reading.json`; `tests/it/reading.rs`
+  compares the texts, options, voices, words, levels and refusals.
 
 ## What is missing
 
-- Reading aloud with a local model. Until something reads with them, the local models are listed
-  without an `install` (the page offers none), and their download and link answer
-  `speech_unavailable` (`Speech::unwritten`).
+- Nothing local was ever tried with a real model: neither the real audio.cpp library nor, on
+  macOS or arm64, anything at all. The tests stand a made-up library behind upstream's binding.
 - Graphics devices are not listed, so none can be chosen; `auto` may still use one.
 - M4A is not decoded, so a model on this machine refuses it (`invalid_audio`).
 - English filler words are removed by the word list; upstream has a tagger model as well.
-- Word times for xAI and OpenRouter: upstream finds them with a local speech model. Those
-  readings carry the loudness (PCM) and no words, as upstream's do without that model.
 - Words for formulas: `synthesis/math` answers `null` for each (KaTeX and Speech Rule Engine are
   JavaScript). The web app says formulas itself; only clients that cannot would ask.
 
@@ -67,15 +74,19 @@ Sizes are bytes.
 | Models, Silero, aligner | huggingface.co | upstream's revision | upstream's SHA-256 | each model's own; the aligner is CC BY-NC 4.0 | per model | | | |
 
 The engine of dictation is 23.9 MB (linux x64), 19.5 MB (linux arm64), 3.7 MB (macOS arm64) or
-2.8 MB (macOS x64), fetched with the first model and counted in its progress. Node.js 22 or newer
+2.8 MB (macOS x64), and the engine of reading aloud 50.0 MB, 43.4 MB, 17.6 MB or 18.8 MB; each is
+fetched with the first model that needs it and counted in its progress. Upstream ships `koffi` with
+its server, so its download sizes for reading are smaller by the two `koffi` rows. Node.js 22 or newer
 is not downloaded: the person installs it or names it with `TALIA_NODE`. An engine's folder has a
 digest of its pins in its name, so a new pin is a new folder, and it counts only once all of it
 is on disk.
 
 Left as they are:
 
-- The linux builds need glibc 2.28 or newer, which talia does not check.
-- A linked file that was checked is known again by its size, times and inode, not hashed each time.
+- The linux builds need glibc 2.28 or newer. Reading checks it as upstream does (the version Node
+  reports) and says so; dictation does not check.
+- A linked file that was checked is known again by its size, times (change time too) and inode, not
+  hashed each time.
 
 ## What surprised
 
@@ -86,5 +97,6 @@ Left as they are:
 - Upstream lets only those who may operate read anything of speech, and names the older scope as
   `requiredScope` beside the fine one.
 - The encoder is not upstream's LAME: its delay is 1057 samples against 1105, so encoded audio
-  differs in bytes and by milliseconds in length. Passed-through MP3 is the same byte for byte.
+  differs in bytes and by milliseconds in length (word times of local reading are 48 samples
+  earlier than upstream's). Passed-through MP3 is the same byte for byte.
 - `voiceM4a` is `passthrough` here: there is no decoder, so M4A only goes on to providers.

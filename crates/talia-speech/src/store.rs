@@ -189,13 +189,16 @@ impl Store {
     fn identity(model: &ModelFile, info: &std::fs::Metadata) -> String {
         let modified = info.modified().ok();
         let modified = modified.and_then(|time| time.duration_since(UNIX_EPOCH).ok());
+        // The time of the last change too, which cannot be set back.
         format!(
-            "{}:{}:{}:{}:{}",
+            "{}:{}:{}:{}:{}:{}.{}",
             model.version(info.len()).unwrap_or_default(),
             info.len(),
             modified.map_or(0, |time| time.as_millis()),
             info.dev(),
-            info.ino()
+            info.ino(),
+            info.ctime(),
+            info.ctime_nsec()
         )
     }
 
