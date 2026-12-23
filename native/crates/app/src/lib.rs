@@ -168,7 +168,7 @@ mod tools_view;
 pub mod trackers_scenes;
 pub mod trackers_view;
 pub mod turns_scenes;
-mod updates_scenes;
+pub mod updates_scenes;
 mod updates_view;
 mod upkeep_scenes;
 mod upkeep_view;
@@ -476,6 +476,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     delete_dialog::view(app, main, dark, &mut questions);
     actions::question(app, main, dark, &mut questions);
     snooze_dialog::view(app, main, dark, &mut questions);
+    updates_view::dialog(app, main, dark, &mut questions);
     starts_view::dialog(app, main, dark, &mut questions);
     questions.extend(file_tools_view::quit_dialog(app, dark));
     row()

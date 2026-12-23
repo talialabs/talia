@@ -46,7 +46,6 @@ const NOT_BUILT: &[Page] = &[
     Page::Secrets,
     Page::Maintenance,
     Page::Diagnostics,
-    Page::About,
 ];
 
 impl Page {
@@ -348,6 +347,7 @@ impl Main {
             self.watch_voice();
             self.sync_providers();
             self.sync_browser();
+            self.sync_updates();
             self.usage_settings_arrived();
             self.sync_tools();
             if event["type"] == "snapshot" {

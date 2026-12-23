@@ -660,6 +660,7 @@ fn providers(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     let title = row()
         .items_center()
         .child(heading(look, "Providers").grow(1.0))
+        .children(updates_view::update_all(look, main))
         .children(
             main.server_config()
                 .loaded()
@@ -677,6 +678,7 @@ fn providers(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
                     .gap(12.0)
                     .children(sign_in_view::account(look, main, &picked.instance))
                     .child(detail(look, main, picked))
+                    .children(updates_view::provider(look, main, &picked.instance))
                     .children(providers_view::sections(look, main, layer, picked)),
             )
         }))
