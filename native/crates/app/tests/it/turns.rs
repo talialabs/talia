@@ -778,6 +778,32 @@ fn a_queued_message_is_dragged_to_another_place_and_escape_puts_it_back() {
     assert_eq!(payload["beforeRunId"], "r5");
 }
 
+/// The queue of a thread that was stopped waits for "Resume" and is put in order as any other.
+#[test]
+fn a_message_of_a_held_queue_is_dragged_to_another_place() {
+    let mut runtime = scene("resume-held");
+    let grips: Vec<_> = { runtime.elements().into_iter() }
+        .filter(|element| element.path.contains("/queue-rows/"))
+        .filter(|element| element.key.as_deref() == Some("grip"))
+        .map(|grip| (grip.rect[0] + 6.0, grip.rect[1] + 13.0))
+        .collect();
+    let [(x, y), _] = grips[..] else {
+        panic!("two wait: {grips:?}");
+    };
+    runtime.pointer_down(x, y);
+    runtime.frame(FRAME);
+    runtime.pointer_move(x, y + 28.0);
+    settle(&mut runtime);
+    let to = main_of(&runtime).dragged_queued().map(|(_, to)| to);
+    assert_eq!(to, Some(1));
+    runtime.pointer_up(x, y + 28.0);
+    settle(&mut runtime);
+    let (kind, payload) = commands(&runtime).pop().expect("a command");
+    assert_eq!(kind, "queued-run.reorder");
+    assert_eq!(payload["runId"], "r2");
+    assert!(payload["beforeRunId"].is_null());
+}
+
 #[test]
 fn a_branch_of_another_folder_is_neither_said_nor_recorded() {
     let recorded = |runtime: &Runtime<App>| {
