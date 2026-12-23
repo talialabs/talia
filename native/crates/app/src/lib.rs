@@ -6,11 +6,12 @@
 //! - [`look`] has the colours and the type; [`keys`] what a key does outside a control.
 //! - [`scenes`] fills the state with made-up data, for pictures.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use rune::{App as Host, AppSpec, Cx, El, Titlebar, Tx, row};
 use talia_native_client::Store;
+use talia_native_client::first_run::{self, Local};
 use talia_native_client::time::Millis;
 
 mod access_scenes;
@@ -165,13 +166,31 @@ const FAMILIES: (&str, &str) = if cfg!(target_os = "macos") {
 pub fn host() -> Host<App> {
     let home = home();
     let downloads = Some(home.join("Downloads"));
-    host_in(Store::in_home(&home), clock, downloads, true)
+    let here = local_server(&home);
+    host_in(Store::in_home(&home), clock, downloads, true, here)
+}
+
+/// The server on this computer, when there is a program of one.
+fn local_server(home: &Path) -> Option<Local> {
+    let app = std::env::current_exe().ok();
+    let program = first_run::program(app.as_deref(), home)?;
+    Some(Local {
+        program: Some(program),
+        base_dir: home.join(".talia"),
+        home: home.to_owned(),
+        config_home: std::env::var_os("XDG_CONFIG_HOME")
+            .filter(|folder| !folder.is_empty())
+            .map(PathBuf::from),
+        env: None,
+        first_port: None,
+        first_delay: first_run::FIRST_DELAY,
+    })
 }
 
 /// The app with another home and another clock.
 #[must_use]
 pub fn host_with(store: Store, clock: fn() -> Millis) -> Host<App> {
-    host_in(store, clock, None, false)
+    host_in(store, clock, None, false, None)
 }
 
 /// `downloads`: where a file that is downloaded goes. `notify`: the system is told of threads.
@@ -180,6 +199,7 @@ fn host_in(
     clock: fn() -> Millis,
     downloads: Option<PathBuf>,
     notify: bool,
+    here: Option<Local>,
 ) -> Host<App> {
     let spec = AppSpec {
         min_size: Some((640.0, 420.0)),
@@ -193,10 +213,14 @@ fn host_in(
     let host = Host::new_with(spec, move || {
         let mut app = App::new(store, clock);
         app.downloads = downloads;
+        app.here.config = here;
         app
     })
     .on_key_capture(keyboard_view::capture)
-    .on_quit(|app: &mut App, _| app.keep_before_quit())
+    .on_quit(|app: &mut App, _| {
+        app.keep_before_quit();
+        app.stop_here();
+    })
     .titlebar(Titlebar::new(44.0));
     // Only a Mac has a menu bar of its own here.
     let host = if cfg!(target_os = "macos") {

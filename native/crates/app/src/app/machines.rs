@@ -94,6 +94,16 @@ impl App {
             self.enter(session);
             return;
         };
+        // The server moved while it was put aside: a new connection, with what was written there.
+        if (main.address.as_ref()).is_some_and(|(origin, _)| *origin != session.origin) {
+            self.enter(session);
+            if let Some(new) = self.main_mut() {
+                new.take_over(*main);
+                new.hold_launches();
+            }
+            self.tell_trouble();
+            return;
+        }
         // One that waits to try again does so now.
         main.act(Action::RetryNow);
         if main.thread_id().is_none()
@@ -108,6 +118,7 @@ impl App {
         tx.settle();
         tx.scroll_to_bottom_instant(SCROLL);
         crate::composer::focus(tx);
+        self.tell_trouble();
     }
 
     pub fn switch_machine(&mut self, environment_id: &str, tx: &mut Tx) {
@@ -154,6 +165,7 @@ impl App {
         let old = self.machines.take(&id);
         self.enter(session);
         self.read_machines();
+        self.tell_trouble();
         let Some(main) = self.main_mut() else {
             self.machines.parked.extend(old.map(|old| (id, old)));
             return;
@@ -225,6 +237,7 @@ impl App {
             self.leave_pairing(tx);
         }
         self.read_machines();
+        self.start_here();
     }
 
     fn say(&mut self, notice: String) {

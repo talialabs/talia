@@ -356,3 +356,16 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
 ## What is missing
 
 See "Against the web app" in [`../native.md`](../native.md).
+
+## The server on this computer
+
+`client/src/first_run/`: the app uses the talia server of `~/.talia` that runs, or starts one
+(`talia serve --service`, which prints no pairing link), signs in with a link from `talia pair`
+(read from a pipe, over loopback) and starts it again when it ends (0.5 s doubled, five times,
+then "Try again"). It is looked after while no server is saved or one of the saved ones is this
+computer's (`local-server.json`). The program is `talia` beside the app's, else
+`~/.local/share/talia-app/talia`; without one nothing changes. Only a server the app started is
+stopped, also one left by an app that was killed. An installed service of that folder is waited
+for, never doubled. What the started server prints is in `local-server.log` (0600).
+
+Missing: the Mac bundle does not carry `talia` yet; the welcome (agents, projects, import).

@@ -124,6 +124,8 @@ pub struct App {
     pub machines: machines::State,
     /// What this device does about notifications.
     pub notices: alerts::Device,
+    /// The server on this computer.
+    pub here: first_run::Here,
 }
 
 pub enum Screen {
@@ -380,6 +382,7 @@ impl App {
             waker: None,
             machines: machines::State::default(),
             notices: alerts::Device::default(),
+            here: first_run::Here::default(),
         }
     }
 
@@ -430,6 +433,7 @@ impl App {
             self.enter(session);
         }
         self.read_machines();
+        self.start_here();
     }
 
     fn enter(&mut self, session: Session) {
@@ -556,6 +560,7 @@ pub fn setup(app: &mut App, waker: Waker) {
 pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     let mut changed = app.take_pairing();
     changed |= app.hear_parked();
+    changed |= app.hear_here();
     let heard = app.time();
     if let Some(main) = app.main_mut() {
         main.note_time(heard);

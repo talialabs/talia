@@ -8,6 +8,7 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::offline::{countdown, headline};
 use talia_native_client::time::Millis;
 
+use super::first_run::Trouble;
 use super::{App, Main, Screen, Server};
 
 /// How long the app that closes waits for the copy to be written.
@@ -31,6 +32,8 @@ pub struct State {
     now: Millis,
     /// The thread that was opened from the list of the copy, and not by the user.
     picked: Option<String>,
+    /// Why the server on this computer does not run, when that is this one.
+    pub(crate) trouble: Option<Trouble>,
 }
 
 /// What the banner says.
@@ -46,6 +49,7 @@ pub struct Banner {
     pub pair: bool,
     /// Nothing has failed yet, so there is nothing to hurry.
     pub first: bool,
+    pub trouble: Option<Trouble>,
 }
 
 impl App {
@@ -181,7 +185,9 @@ impl Main {
             reason,
             blocked,
             pair,
-            first,
+            // There is something to do about a server that was given up.
+            first: first && offline.trouble.is_none(),
+            trouble: offline.trouble.clone(),
         })
     }
 }

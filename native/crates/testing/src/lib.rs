@@ -135,6 +135,12 @@ fn headless_shell() -> Option<(&'static str, PathBuf)> {
     Some((platform, binary))
 }
 
+/// The server's program, for what starts it itself.
+#[must_use]
+pub fn server_program() -> PathBuf {
+    program("talia")
+}
+
 /// `TALIA_SERVER_PROGRAMS` names another folder than the debug build of this checkout.
 fn program(name: &str) -> PathBuf {
     let folder = std::env::var_os("TALIA_SERVER_PROGRAMS").map_or_else(
