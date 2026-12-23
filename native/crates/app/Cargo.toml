@@ -21,6 +21,9 @@ default = ["tooling"]
 # Scenes, pictures and scripts without a window (`--snap`, `--list-scenes`, `--script`). A release
 # build leaves them out with `--no-default-features`.
 tooling = ["rune/devtools", "rune/tooling"]
+# Every request of a scripted server and every made-up answer against upstream's contracts. The
+# tests turn it on; no build for a person has it.
+contract-check = ["dep:talia-native-contract"]
 
 [dependencies]
 serde_json.workspace = true
@@ -34,12 +37,14 @@ rune-kit.workspace = true
 rune-notify.workspace = true
 rune-text-fonts.workspace = true
 talia-native-client = { path = "../client" }
+talia-native-contract = { path = "../contract", optional = true }
 
 [target.'cfg(unix)'.dependencies]
 rustix.workspace = true
 
 [dev-dependencies]
 rqrr.workspace = true
+talia-native = { path = ".", features = ["contract-check"] }
 tempfile.workspace = true
 talia-native-client = { path = "../client", features = ["testing"] }
 talia-native-testing = { path = "../testing" }

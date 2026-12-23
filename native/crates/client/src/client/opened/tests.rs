@@ -10,7 +10,7 @@ use tokio::time::Instant;
 use tokio_tungstenite::tungstenite::Message as Frame;
 
 use super::super::*;
-use crate::client::calls::tests::{Server, link, worker};
+use crate::client::calls::tests::{Server, held, link, worker};
 
 /// The next request for this method: its id and what it asks.
 async fn asked(server: &mut Server, method: &str) -> (String, Value) {
@@ -18,6 +18,7 @@ async fn asked(server: &mut Server, method: &str) -> (String, Value) {
         let said: Value = serde_json::from_str(&frame.into_text().unwrap()).unwrap();
         if said["_tag"] == "Request" && said["tag"] == method {
             let id = said["id"].as_str().unwrap().to_owned();
+            held(method, &said["payload"]);
             return (id, said["payload"].clone());
         }
     }

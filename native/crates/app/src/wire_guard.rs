@@ -17,7 +17,7 @@ const KNOWN_WRONG: [&str; 2] = ["pullRequests.diff", "vcs.cancelWorktreeSetup"];
 /// A request the scripted server was sent. `name` is a method of the RPC, `payload` what goes
 /// with it.
 fn request(name: &str, payload: &Value) {
-    let _ = payload;
+    crate::wire_contract::request(name, payload);
     assert!(
         has(name),
         "the app asks for `{name}`, which the server does not have"
@@ -27,8 +27,8 @@ fn request(name: &str, payload: &Value) {
 /// An answer a test or a scene made up for the request `name` with `payload`. A stream says this
 /// once for each value, and for the refusal it ends with.
 fn answer(name: &str, payload: &Value, answer: Result<&Value, &Refusal>) {
-    // T150 (lead-app) checks payloads and answers against the schemas from here and `request`.
-    let _ = (name, payload, answer);
+    let _ = payload;
+    crate::wire_contract::answer(name, answer);
 }
 
 fn has(name: &str) -> bool {

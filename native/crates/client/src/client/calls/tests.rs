@@ -87,6 +87,13 @@ pub(in crate::client) async fn link() -> (Link, Server) {
     (link, server)
 }
 
+/// A request a stand-in server got, against upstream's contracts.
+pub(in crate::client) fn held(method: &str, payload: &Value) {
+    if let Err(fault) = talia_native_contract::check(method, payload) {
+        panic!("against upstream's contracts: {fault}");
+    }
+}
+
 /// The requests that have arrived, but for the thread list that every connection asks for.
 async fn arrived(server: &mut Server) -> Vec<(String, Value)> {
     // The writer has its turn first.
@@ -96,6 +103,7 @@ async fn arrived(server: &mut Server) -> Vec<(String, Value)> {
         let text = frame.into_text().unwrap();
         let mut request: Value = serde_json::from_str(&text).unwrap();
         let method = request["tag"].as_str().unwrap().to_owned();
+        held(&method, &request["payload"]);
         if method != "orchestration.subscribeShell" {
             all.push((method, request["payload"].take()));
         }
@@ -112,7 +120,13 @@ fn presses() -> Vec<Action> {
             1,
             Call::command(json!({"type": "thread.delete", "threadId": "thread"})),
         ),
-        call(2, Call::change("projects.mutate", json!({}))),
+        call(
+            2,
+            Call::change(
+                "projects.mutate",
+                json!({"type": "project.delete", "commandId": "command", "projectId": "project"}),
+            ),
+        ),
         Action::Stop { thread: thread() },
         Action::Decide {
             thread: thread(),
@@ -338,5 +352,106 @@ async fn only_a_message_that_was_on_its_way_may_have_arrived() {
         drop(actions);
         assert!(worker.pause(None).await.is_err());
         assert!(!may_have_arrived(&mut said));
+    }
+}
+
+/// The requests the worker itself makes for an [`Action`], each through the code that makes its
+/// payload: [`arrived`] holds them against upstream's contracts.
+#[tokio::test(start_paused = true)]
+async fn what_the_actions_send_is_in_the_contracts() {
+    let (mut worker, _actions, _said) = worker();
+    let (mut link, mut server) = link().await;
+    let thread = || "thread".to_owned();
+    let request = || "request".to_owned();
+    let mut actions = vec![
+        Action::Branches {
+            cwd: "/repo".to_owned(),
+        },
+        Action::Switch {
+            thread: thread(),
+            cwd: "/repo".to_owned(),
+            branch: "other".to_owned(),
+        },
+        Action::Queued {
+            thread: thread(),
+            run: "run".to_owned(),
+            into: None,
+        },
+        Action::Queued {
+            thread: thread(),
+            run: "run".to_owned(),
+            into: Some("into".to_owned()),
+        },
+        Action::Stop { thread: thread() },
+        Action::Run(crate::client::Script {
+            thread: thread(),
+            name: "Test".to_owned(),
+            command: "make test".to_owned(),
+            cwd: "/repo/tree".to_owned(),
+            root: "/repo".to_owned(),
+            worktree: true,
+            stop_on_settle: true,
+            tag: 1,
+        }),
+        Action::CloseRun,
+        Action::Answer {
+            thread: thread(),
+            request: request(),
+            answers: [("question".to_owned(), json!("yes"))]
+                .into_iter()
+                .collect(),
+        },
+        Action::Dismiss {
+            thread: thread(),
+            request: request(),
+        },
+    ];
+    for decision in [
+        Decision::Accept,
+        Decision::AcceptForSession,
+        Decision::AcceptAlways,
+        Decision::Decline,
+        Decision::Cancel,
+    ] {
+        for feedback in [None, Some("Not so.".to_owned())] {
+            actions.push(Action::Decide {
+                thread: thread(),
+                request: request(),
+                decision,
+                feedback,
+            });
+        }
+    }
+    for action in actions {
+        let said = format!("{action:?}");
+        assert!(worker.act(&mut link, action).await.is_ok(), "{said}");
+        assert!(!arrived(&mut server).await.is_empty(), "{said}");
+    }
+
+    // A message with everything that goes before it, each step a request of its own.
+    let picture = crate::send::Picture::new("shot.png", vec![0x89, b'P', b'N', b'G']).unwrap();
+    let message = Outgoing {
+        text: "Look".to_owned(),
+        queue: false,
+        pictures: vec![picture],
+        files: Vec::new(),
+        model: Some(json!({"instanceId": "claudeAgent", "model": "claude-opus-5-5"})),
+        access: Some("full-access"),
+        leave_plan: true,
+        context: None,
+        compact_first: true,
+    };
+    let mut sending = crate::send::Sending::new(thread(), message, "message".to_owned(), true);
+    let stored = json!({"attachments": [{
+        "type": "image", "id": "picture", "name": "shot.png", "mimeType": "image/png",
+        "sizeBytes": 4,
+    }]});
+    for step in 0.. {
+        assert!(step < 8, "a message that never ends");
+        let (method, payload) = sending.next("command");
+        held(method, &payload);
+        if !sending.goes_on(Some(stored.clone())) {
+            break;
+        }
     }
 }

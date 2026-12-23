@@ -3179,7 +3179,9 @@ dependencies = [
  "rustix",
  "serde_json",
  "talia-json",
+ "talia-native",
  "talia-native-client",
+ "talia-native-contract",
  "talia-native-testing",
  "tempfile",
  "tokio",
@@ -3220,6 +3222,7 @@ dependencies = [
  "talia-contracts-rpc",
  "talia-json",
  "talia-native-client",
+ "talia-native-contract",
  "talia-native-testing",
  "talia-prims",
  "tar",
@@ -3229,6 +3232,14 @@ dependencies = [
  "tokio-rustls",
  "tokio-tungstenite",
  "url",
+]
+
+[[package]]
+name = "talia-native-contract"
+version = "0.0.0"
+dependencies = [
+ "regress",
+ "serde_json",
 ]
 
 [[package]]

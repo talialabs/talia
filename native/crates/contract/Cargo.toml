@@ -1,0 +1,18 @@
+[package]
+name = "talia-native-contract"
+version = "0.0.0"
+description = "Holds what a test sends and answers against upstream's contracts. No part of the app that ships."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+# The patterns of the schema are JavaScript's.
+regress.workspace = true
+serde_json.workspace = true

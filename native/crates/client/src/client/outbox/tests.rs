@@ -13,7 +13,7 @@ use tokio_tungstenite::tungstenite::Message as Frame;
 use tokio_tungstenite::tungstenite::protocol::Role;
 
 use super::super::*;
-use crate::client::calls::tests::{Server, worker};
+use crate::client::calls::tests::{Server, held, worker};
 use crate::send::{Outgoing, Picture};
 use crate::transport;
 
@@ -54,6 +54,7 @@ async fn asked(server: &mut Server) -> (String, String, Value) {
         if said["_tag"] == "Request" && said["tag"] != "orchestration.subscribeShell" {
             let id = said["id"].as_str().unwrap().to_owned();
             let method = said["tag"].as_str().unwrap().to_owned();
+            held(&method, &said["payload"]);
             return (id, method, said["payload"].take());
         }
     }
@@ -113,7 +114,11 @@ async fn a_picture_on_a_slow_link_stops_neither_reading_nor_stop_and_is_given_it
         );
         let (_, _, stop) = asked(&mut server).await;
         assert_eq!(stop["type"], "thread.stop");
-        let stored = json!({"_tag": "Success", "value": {"attachments": [{"id": "a"}]}});
+        let picture = json!({
+            "type": "image", "id": "a", "name": "large.png", "mimeType": "image/png",
+            "sizeBytes": 600_000,
+        });
+        let stored = json!({"_tag": "Success", "value": {"attachments": [picture]}});
         say(
             &mut server,
             json!({"_tag": "Exit", "requestId": upload, "exit": stored}),

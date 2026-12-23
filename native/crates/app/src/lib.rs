@@ -303,6 +303,8 @@ mod ways_view;
 mod window_frame_scenes;
 mod window_frame_view;
 #[cfg(debug_assertions)]
+mod wire_contract;
+#[cfg(debug_assertions)]
 mod wire_guard;
 pub mod workflows_scenes;
 mod workflows_view;
