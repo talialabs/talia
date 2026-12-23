@@ -255,8 +255,7 @@ impl Start {
         }
 
         // A command carries none, but the agent's history can take it before.
-        let injects = { self.session.get() }.is_some_and(|it| it.features().inject_history);
-        let is_carried = injects || !prompt.slash_command;
+        let is_carried = self.injects_history() || !prompt.slash_command;
         let budget = if handoffs.is_empty() || !is_carried {
             0
         } else {

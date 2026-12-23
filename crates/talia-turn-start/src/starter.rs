@@ -476,6 +476,12 @@ impl Start {
         self.known_usage(loaded).usage
     }
 
+    /// Whether the open session puts messages into its agent's own history.
+    pub fn injects_history(&self) -> bool {
+        let session = self.session.get();
+        session.is_some_and(|session| session.features().inject_history)
+    }
+
     /// How full `loaded` is, with what its session knows of the chosen model.
     pub fn known_usage(&self, loaded: &ProviderThread) -> records::KnownUsage {
         let session = self.session.get().map(AsRef::as_ref);
