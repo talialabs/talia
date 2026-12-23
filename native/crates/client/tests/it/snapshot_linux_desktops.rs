@@ -151,6 +151,7 @@ struct StandIn {
     stop: Arc<Wakeup>,
     thread: Option<std::thread::JoinHandle<()>>,
     bus: Connection,
+    names: Vec<String>,
 }
 
 impl StandIn {
@@ -183,6 +184,7 @@ impl StandIn {
             stop,
             thread: Some(thread),
             bus,
+            names: names.iter().map(|&name| name.to_owned()).collect(),
         }
     }
 }
@@ -192,6 +194,10 @@ impl Drop for StandIn {
         self.stop.wake();
         if let Some(thread) = self.thread.take() {
             thread.join().ok();
+        }
+        // The bus may see the connection go only after the next stand-in has asked for the names.
+        for name in &self.names {
+            self.bus.release_name(name, CALL).ok();
         }
     }
 }
