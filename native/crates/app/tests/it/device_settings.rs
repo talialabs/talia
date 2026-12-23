@@ -5,6 +5,7 @@ use rune::{Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::settings::Page;
+use talia_native_client::connection::State;
 use talia_native_client::{Action, Call, Event, Refusal};
 
 use crate::window::{actions, main_of};
@@ -227,7 +228,14 @@ fn a_host_is_checked_as_written_saved_and_removed() {
     assert!(runtime.find("device-save").is_none());
     assert!(said(&runtime).contains("me@cellar.test2"));
 
+    // Removing asks first, and can be taken back.
+    let writes = sent(&runtime, "server.updateSettings").len();
     click(&mut runtime, "device-remove-attic");
+    assert!(said(&runtime).contains("Remove Attic Mac?"));
+    click(&mut runtime, "device-remove-no");
+    assert_eq!(sent(&runtime, "server.updateSettings").len(), writes);
+    click(&mut runtime, "device-remove-attic");
+    click(&mut runtime, "device-remove-yes");
     let (_, payload) = sent(&runtime, "server.updateSettings")
         .pop()
         .expect("removed");
@@ -240,6 +248,7 @@ fn a_host_is_checked_as_written_saved_and_removed() {
 fn an_outcome_is_still_said_after_the_server_was_put_aside() {
     let mut runtime = scene("settings-devices");
     click(&mut runtime, "device-remove-attic");
+    click(&mut runtime, "device-remove-yes");
     let number = sent(&runtime, "server.updateSettings")
         .pop()
         .expect("sent")
@@ -251,7 +260,7 @@ fn an_outcome_is_still_said_after_the_server_was_put_aside() {
     aside.heard(Event::Answered { number, answer });
     let said = aside.notices_said();
     let (_, title, words) = said.first().expect("a message");
-    assert_eq!(title, "Attic Mac was not removed");
+    assert_eq!(title, "Attic Mac: no answer");
     assert_eq!(
         words.as_deref(),
         Some("No answer came; it may have been done.")
@@ -278,4 +287,64 @@ fn leaving_the_page_keeps_the_outcome_of_a_check() {
             "Permission denied.".into()
         )
     );
+}
+
+#[test]
+fn a_switch_is_worded_by_what_the_server_holds_afterwards() {
+    let mut runtime = scene("settings-devices");
+    let held = |runtime: &mut Runtime<App>, on: bool| {
+        let main = runtime.state.main_mut().expect("the main screen");
+        let mut config = main.server_config().value().clone();
+        config["settings"]["enableDeviceSupport"] = on.into();
+        main.set_config(&config);
+        settle(runtime);
+    };
+    held(&mut runtime, false);
+    click(&mut runtime, "device-hub-switch");
+    let (_, payload) = sent(&runtime, "device.configure").pop().expect("sent");
+    assert_eq!(
+        payload,
+        json!({"enabled": true, "onboardingCompleted": true})
+    );
+    // Saved, and then the tools could not be prepared.
+    held(&mut runtime, true);
+    answer(&mut runtime, "device.configure", refused("No space left."));
+    assert_eq!(
+        newest(&runtime),
+        (
+            "Device hub is on, but an error followed".into(),
+            "No space left.".into()
+        )
+    );
+    click(&mut runtime, "device-hub-switch");
+    answer(&mut runtime, "device.configure", lost());
+    assert_eq!(
+        newest(&runtime),
+        (
+            "Device hub: no answer".into(),
+            "No answer came; it may have been done.".into()
+        )
+    );
+}
+
+#[test]
+fn after_a_reconnection_the_session_is_asked_again_and_the_page_says_so() {
+    let mut runtime = scene("settings-devices");
+    let show = |runtime: &mut Runtime<App>, connection: State| {
+        let main = runtime.state.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        view.connection = connection;
+        main.show_at_once(view);
+        settle(runtime);
+    };
+    let connected = main_of(&runtime).view.connection.clone();
+    let waiting = State::Waiting {
+        failures: 1,
+        reason: "gone".to_owned(),
+    };
+    show(&mut runtime, waiting);
+    show(&mut runtime, connected);
+    assert!(said(&runtime).contains("Checking what this connection may change on harbour."));
+    click(&mut runtime, "device-hub-switch");
+    assert!(sent(&runtime, "device.configure").is_empty());
 }

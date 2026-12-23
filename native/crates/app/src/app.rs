@@ -1523,6 +1523,7 @@ impl Main {
             self.forget_runs();
         } else if !was {
             self.trackers_reconnected();
+            self.device_settings_reconnected();
             self.handoff.connections += 1;
         }
         self.forget_started();
@@ -1568,6 +1569,7 @@ impl Main {
         self.sync_details_card();
         self.follow_repositories();
         self.sync_devices();
+        self.sync_device_settings();
         self.each_pane(Self::follow_links);
         self.follow_action_form();
         self.settle_moves();

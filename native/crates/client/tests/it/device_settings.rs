@@ -1,0 +1,59 @@
+//! A device host saved on the real server, with the id the app really makes. The `ssh` the server
+//! finds is a script that notes how it was called and does nothing.
+
+use serde_json::{Value, json};
+use talia_native_client::device_settings::{self as hosts, SshHost};
+use talia_native_client::{Action, Client, Event};
+use talia_native_testing::{Home, Server, server_path};
+
+use crate::{ONE_AT_A_TIME, event};
+
+fn answer(event: Event) -> Result<Value, talia_native_client::Refusal> {
+    match event {
+        Event::Answered { answer, .. } => answer,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn a_new_host_is_saved_and_read_back_and_nothing_connects_to_it() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let _turn = ONE_AT_A_TIME.lock().await;
+    let home = Home::new();
+    let scripted = home.path().join("scripted");
+    let asked = home.path().join("ssh-asked");
+    std::fs::create_dir_all(&scripted).expect("a folder");
+    let script = format!(
+        "#!/bin/sh\necho \"$*\" >> '{}'\nexit 255\n",
+        asked.display()
+    );
+    std::fs::write(scripted.join("ssh"), script).expect("a script");
+    let may_run = std::fs::Permissions::from_mode(0o755);
+    std::fs::set_permissions(scripted.join("ssh"), may_run).expect("to run");
+    let mut path = scripted.into_os_string();
+    path.push(":");
+    path.push(server_path(&home));
+    let path = path.into_string().expect("text");
+
+    let server = Server::start_with(&home, 0, &[("PATH", &path)]).await;
+    let session = server.pair().await;
+    let mut client = Client::start(session, || {}).expect("a thread");
+
+    let id = hosts::host_id(&talia_native_client::new_id("host")).to_owned();
+    let host = hosts::written(&id, "Cellar", "me@cellar.invalid", "", "").expect("a host");
+    let list = hosts::changed(&[], &host, false, None).expect("a list");
+    client.act(Action::Call {
+        number: 1,
+        call: hosts::save(list),
+    });
+    let saved = answer(event(&mut client).await).expect("the server takes it");
+    let held: Vec<SshHost> = (hosts::listed(&saved).iter())
+        .filter_map(SshHost::read)
+        .collect();
+    assert_eq!(held, [host], "{}", json!(saved["deviceHosts"]));
+
+    // At most `ssh -G`, which prints the configuration and connects nowhere.
+    let asked = std::fs::read_to_string(asked).unwrap_or_default();
+    assert!(asked.lines().all(|line| line.starts_with("-G ")), "{asked}");
+}

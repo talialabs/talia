@@ -4,6 +4,7 @@
 use rune::{El, TextEdit, Tx, col, row, text};
 use rune_kit::{ButtonVariant, TextInput};
 use serde_json::Value;
+use talia_native_client::connection::State as Connection;
 use talia_native_client::device_settings::{
     self as hosts, SshHost, Standing, Tested, Tone, outdated, shown_version,
 };
@@ -90,11 +91,15 @@ fn refusing(main: &Main) -> Option<String> {
         hosts::HOSTS,
     ];
     let locked = locks.iter().find_map(|key| main.device_lock(key));
-    let session = (!main.changes_devices() && main.device_settings_answered()).then(|| {
-        format!(
-            "This connection cannot change settings on {}.",
-            environment(main)
-        )
+    let session = (!main.changes_devices()).then(|| {
+        let server = environment(main);
+        if main.device_settings_answered() {
+            format!("This connection cannot change settings on {server}.")
+        } else if matches!(main.view.connection, Connection::Connected { .. }) {
+            format!("Checking what this connection may change on {server}.")
+        } else {
+            format!("Waiting for {server}. Nothing can be changed until it answers.")
+        }
     });
     session.or(locked)
 }
@@ -141,7 +146,7 @@ fn switched(look: &Look, main: &Main, tool: Tool) -> El {
     } else {
         control = control.on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
-                main.switch_devices(tool);
+                main.switch_devices(tool, !on);
             }
         });
     }
@@ -294,7 +299,7 @@ fn setting_up(look: &Look, main: &Main, service: &Service) -> Option<El> {
             "device-setup-retry",
             if waiting { "Retrying…" } else { "Retry" },
             ButtonVariant::Neutral,
-            waiting,
+            waiting || !main.changes_devices(),
             move |main| main.retry_device_host(LOCAL_HOST, &label_),
         )
     });
@@ -446,13 +451,14 @@ fn local_row(look: &Look, main: &Main) -> El {
     let refresh = standing
         .as_ref()
         .is_some_and(|standing| standing.tone == Tone::Error);
+    let looking = main.device_settings.looking;
     let refresh = refresh.then(|| {
         button(
             look,
             "device-refresh",
-            "Refresh",
+            if looking { "Looking…" } else { "Refresh" },
             ButtonVariant::Neutral,
-            false,
+            looking,
             Main::look_for_devices,
         )
     });
@@ -489,7 +495,7 @@ fn ssh_row(look: &Look, main: &Main, host: &SshHost) -> El {
             &format!("device-retry-{}", host.id),
             if retrying { "Retrying…" } else { "Retry" },
             ButtonVariant::Neutral,
-            retrying,
+            retrying || !main.changes_devices(),
             move |main| main.retry_device_host(&id, &label),
         )
     });
@@ -527,7 +533,7 @@ fn ssh_row(look: &Look, main: &Main, host: &SshHost) -> El {
         "Remove",
         ButtonVariant::Neutral,
         off,
-        move |main| main.remove_device_host(&id),
+        move |main| main.ask_remove_device_host(&id),
     );
     let mut controls: Vec<El> = retry.into_iter().collect();
     controls.push(managed(edit, lock.as_deref()));
@@ -745,6 +751,54 @@ fn editor_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
     ))
 }
 
+fn remove_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
+    let host = main.removing_device_host()?;
+    let title = format!("Remove {}?", host.label);
+    let content = col()
+        .gap(12.0)
+        .child(
+            text(title.clone())
+                .role("heading")
+                .font(TITLE)
+                .color(look.title)
+                .wrap(),
+        )
+        .child(words(look, host.target.clone()))
+        .child(
+            row()
+                .key("buttons")
+                .gap(8.0)
+                .justify_end()
+                .child(button(
+                    look,
+                    "device-remove-no",
+                    "Cancel",
+                    ButtonVariant::Neutral,
+                    false,
+                    Main::keep_device_host,
+                ))
+                .child(button(
+                    look,
+                    "device-remove-yes",
+                    "Remove",
+                    ButtonVariant::Contrast,
+                    !editable(main),
+                    Main::remove_device_host,
+                )),
+        );
+    Some(over_window(
+        look,
+        &title,
+        400.0_f32.min(window.0 - 32.0),
+        Main::keep_device_host,
+        content,
+    ))
+}
+
 pub(crate) fn dialogs(look: &Look, main: &Main, window: (f32, f32)) -> Vec<El> {
-    editor_dialog(look, main, window).into_iter().collect()
+    let editor = editor_dialog(look, main, window);
+    editor
+        .into_iter()
+        .chain(remove_dialog(look, main, window))
+        .collect()
 }
