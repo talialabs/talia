@@ -443,6 +443,7 @@ fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str, label: &str)
                     main.revision,
                     main.pane(),
                     around.clone(),
+                    main.sent_players_drawn(),
                 );
                 let deps = (
                     revision,

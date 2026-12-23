@@ -37,6 +37,7 @@ mod raw_audio;
 mod recording_chip;
 mod words;
 
+pub(crate) use recording_chip::Drawn;
 pub use recording_chip::{Chip, Voice};
 
 use comment::{Note, Then};

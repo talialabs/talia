@@ -46,7 +46,13 @@ pub(super) struct Chips {
     peaks: RefCell<HashMap<u64, Rc<Vec<f32>>>>,
     /// The sent recordings' sounds by attachment id.
     sounds: HashMap<String, Sound>,
+    /// Counts the changes to `sounds`.
+    changed: u64,
 }
+
+/// What the players of sent recordings draw beside their messages: the changes to their sounds,
+/// and the one that is heard with its place, whether it plays and whether it failed.
+pub(crate) type Drawn = (u64, Option<(String, u32, bool, bool)>);
 
 /// The recording that was last played or moved in.
 struct Listening {
@@ -127,6 +133,20 @@ impl Main {
         }
     }
 
+    /// A row is kept until what it draws changes, so the rows take this with what they keep.
+    #[must_use]
+    pub(crate) fn sent_players_drawn(&self) -> Drawn {
+        let chips = &self.dictation.chips;
+        let heard = chips.listening.as_ref().and_then(|one| match &one.of {
+            Voice::Sent(id) => {
+                let position = one.position.to_bits();
+                Some((id.clone(), position, one.playing, one.failed))
+            }
+            Voice::Attached(_) => None,
+        });
+        (chips.changed, heard)
+    }
+
     /// A sent recording's chip is shown: its sound is fetched for the waveform, once.
     pub fn want_sound(&mut self, id: &str) {
         if !self.dictation.chips.sounds.contains_key(id) {
@@ -137,6 +157,7 @@ impl Main {
     fn ask_sound(&mut self, id: String, press: Option<(String, f32)>) {
         let sounds = &mut self.dictation.chips.sounds;
         sounds.insert(id.clone(), Sound::Asked(press));
+        self.dictation.chips.changed += 1;
         self.call(attached::ask(&id), move |main, answer| {
             let path = match answer {
                 Ok(value) => attached::address(&value).map(str::to_owned),
@@ -162,6 +183,7 @@ impl Main {
             bytes,
         };
         let was = self.dictation.chips.sounds.insert(id.clone(), here);
+        self.dictation.chips.changed += 1;
         if let Some(Sound::Asked(Some((thread, total)))) = was
             && self.shows_recording_of(&thread)
         {
@@ -172,6 +194,7 @@ impl Main {
     /// What was not reached is asked for again when the chip is shown anew, unless a press waits:
     /// that one is told, and the next press tries again.
     fn sound_lost(&mut self, id: String, refusal: Option<&Refusal>) {
+        self.dictation.chips.changed += 1;
         let sounds = &mut self.dictation.chips.sounds;
         let pressed = matches!(sounds.get(&id), Some(Sound::Asked(Some(_))));
         if !pressed && refusal.is_some_and(|refusal| refusal.tag == NOT_REACHED) {
@@ -183,9 +206,12 @@ impl Main {
 
     /// No press waits for a sound any more.
     fn forget_presses(&mut self) {
-        for sound in self.dictation.chips.sounds.values_mut() {
-            if let Sound::Asked(press) = sound {
-                *press = None;
+        let chips = &mut self.dictation.chips;
+        for sound in chips.sounds.values_mut() {
+            if let Sound::Asked(press) = sound
+                && press.take().is_some()
+            {
+                chips.changed += 1;
             }
         }
     }
@@ -233,9 +259,12 @@ impl Main {
             *listening = None;
         }
         let press = (!waited).then(|| (thread.to_owned(), total));
-        match self.dictation.chips.sounds.get_mut(id) {
-            Some(Sound::Asked(kept)) => *kept = press,
-            _ => self.ask_sound(id.clone(), press),
+        let chips = &mut self.dictation.chips;
+        if let Some(Sound::Asked(kept)) = chips.sounds.get_mut(id) {
+            *kept = press;
+            chips.changed += 1;
+        } else {
+            self.ask_sound(id.clone(), press);
         }
         None
     }
