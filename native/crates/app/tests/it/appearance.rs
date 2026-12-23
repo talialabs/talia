@@ -5,6 +5,7 @@ use serde_json::json;
 use talia_native::app::App;
 use talia_native_client::appearance::{CONTRAST, Face, Width, chat_width, contrast, size};
 use talia_native_client::settings::{Appearance, UPDATE, text_generation_default};
+use talia_native_client::themes::open_vsx::Extension;
 use talia_native_client::themes::{self, Mode, color};
 
 use crate::threads::wait_out_a_double_click;
@@ -441,4 +442,91 @@ fn restoring_the_defaults_names_what_was_changed_asks_and_puts_it_back() {
         sent,
         [json!({"patch": {"enableProviderUpdateChecks": true}})]
     );
+}
+
+#[test]
+fn a_circle_of_a_theme_chooses_it_for_one_appearance() {
+    let mut runtime = scene("appearance");
+    click(&mut runtime, "theme-half-grove-dark");
+    assert_eq!(worn(&runtime, Mode::Dark), "grove");
+    assert_eq!(worn(&runtime, Mode::Light), "");
+    click(&mut runtime, "theme-half-ocean-light");
+    assert_eq!(worn(&runtime, Mode::Dark), "grove");
+    assert_eq!(worn(&runtime, Mode::Light), "ocean");
+    click(&mut runtime, "theme-half-t3-code-dark");
+    assert_eq!(worn(&runtime, Mode::Dark), "");
+    assert_eq!(worn(&runtime, Mode::Light), "ocean");
+}
+
+#[test]
+fn the_own_looks_card_turns_to_the_classic_colours_and_back() {
+    let mut runtime = scene("appearance");
+    // Not a card of its own.
+    assert!(runtime.find("theme-card-t3-code-classic").is_none());
+    click(&mut runtime, "theme-classic");
+    assert_eq!(worn(&runtime, Mode::Light), "t3-code-classic");
+    assert_eq!(worn(&runtime, Mode::Dark), "t3-code-classic");
+    click(&mut runtime, "theme-classic");
+    assert_eq!(worn(&runtime, Mode::Light), "");
+    assert_eq!(worn(&runtime, Mode::Dark), "");
+
+    // Another theme's appearance stays as it is.
+    click(&mut runtime, "theme-half-grove-light");
+    click(&mut runtime, "theme-classic");
+    assert_eq!(worn(&runtime, Mode::Light), "grove");
+    assert_eq!(worn(&runtime, Mode::Dark), "t3-code-classic");
+
+    // With neither worn, it only shows the other colours.
+    click(&mut runtime, "theme-card-ocean");
+    click(&mut runtime, "theme-classic");
+    assert_eq!(worn(&runtime, Mode::Light), "ocean");
+    assert_eq!(worn(&runtime, Mode::Dark), "ocean");
+}
+
+#[test]
+fn a_pasted_theme_shows_its_colours_before_it_is_added() {
+    let mut runtime = scene("appearance");
+    click(&mut runtime, "theme-bring");
+    write(&mut runtime, "theme-pasted", "not a theme");
+    assert!(runtime.find("theme-staged").is_none());
+    let file = r##"{"version":1,"name":"Sea","appearance":"dark","colors":{"canvas":"#001020"}}"##;
+    write(&mut runtime, "theme-pasted", file);
+    assert!(runtime.find("theme-staged").is_some());
+    assert!(themes::installed(main_of(&runtime).device()).is_empty());
+}
+
+#[test]
+fn themes_are_searched_for_from_the_dialog_that_adds_one() {
+    let mut runtime = scene("appearance");
+    click(&mut runtime, "theme-bring");
+    click(&mut runtime, "theme-search-open");
+    assert!(runtime.find("theme-query").is_some());
+    assert!(runtime.find("theme-popular-Nord").is_some());
+    assert!(runtime.find("theme-pasted").is_none());
+    assert!(runtime.find("theme-sorts").is_none());
+    click(&mut runtime, "theme-search-back");
+    assert!(runtime.find("theme-pasted").is_some());
+}
+
+#[test]
+fn an_installed_extension_is_replaced_only_after_a_question() {
+    let home = tempfile::tempdir().expect("a folder");
+    let folder = home.path().to_path_buf();
+    let mut runtime = scene_with(folder, "appearance", SIZE, || scenes::NOW);
+    let held = r##"{"version":1,"name":"Harbour","appearance":"dark","colors":{"canvas":"#001020"},
+        "collection":{"id":"open-vsx:keeper.harbour-night","label":"Harbour Night"}}"##;
+    click(&mut runtime, "theme-bring");
+    write(&mut runtime, "theme-pasted", held);
+    click(&mut runtime, "theme-add");
+    click(&mut runtime, "theme-bring");
+    let found = vec![Extension::made_up("keeper", "Harbour Night", "", 12.0)];
+    runtime.state.open_theme_search();
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.show_theme_results("harbour", found);
+    settle(&mut runtime);
+    click(&mut runtime, "theme-install-keeper.harbour-night");
+    assert!(runtime.find("theme-update-question").is_some());
+    click(&mut runtime, "theme-update-no");
+    assert!(runtime.find("theme-update-question").is_none());
+    assert_eq!(themes::installed(main_of(&runtime).device()).len(), 1);
 }

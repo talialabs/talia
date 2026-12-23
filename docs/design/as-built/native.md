@@ -52,10 +52,12 @@ What `native/` does with a thread. The layout of the workspace is in
 - A file header of one's own gets no background from rune-kit's `DiffView`,
   so the lines show through the one that stays at the top. The diff panel and
   the Code tab put theirs on `diff_panel::on_ground`.
+- In a scroll area a child that only grows is as tall as its content: to put
+  something in the middle of one, give the child `h_full` too.
 - A queued message is not a turn item: the list comes from the runs that wait
   and their messages.
-- Rune reads only text from the clipboard, so a pasted picture is read with
-  `arboard`. On a Mac, Command-V may go to the Edit menu before the field sees
+- The key that pastes a picture reads it with `arboard`, before the field reads
+  the clipboard (its text, HTML and picture). On a Mac, Command-V may go to the Edit menu before the field sees
   it: nobody has tried.
 - A covered window of Rune's burns a core once a late fallback font (emoji,
   CJK) has arrived: it keeps asking for a redraw that a covered window never
@@ -147,6 +149,23 @@ not search the folder for a bare name that is not there; a folder stays plain co
 pane opens none. Rune keeps no parsed document for words with such a link, so it is only asked for
 where there is one. What surprised: a bare `notes.md` is no link in the web app either, only
 `notes.md:12` or a name with its folder.
+
+## A sent message's words
+
+Drawn as Markdown, by the web app's rules for a user (`USER_MESSAGE_MARKDOWN`).
+Rune has a switch for a new line that stays and for tags that stay letters; the
+rest `client/src/sent.rs` writes into the Markdown: a single `~` stays, spaces
+before a line stay, a chip that takes a press is a `t3-context://` link drawn as
+a pill and one that takes none is code. Copy, edit and going back take the words
+as sent. Unlike the web app: a list whose numbers do not go up by one shows as
+typed lines (Rune cannot set an item's number); spaces before a line inside a
+list or a quote are dropped; the chip of a pasted key takes no press.
+
+A file link named by its file, and `$name` of a skill the thread's provider has,
+are chips (`client/src/sent/mentions.rs`); the words stay as typed otherwise. A
+file chip wears the file's sign and opens it; a skill chip shows what the skill is
+for. A message with a `$` asks for the folder's skills. Two files of one name in a
+message are told apart by their folders (`file_link::parent_suffixes`).
 
 ## The terminal
 
@@ -366,11 +385,14 @@ task).
   duckdb), as an argument, a heredoc or `<<<`, also in double quotes with `\`,
   and a file written through `cat` or `tee`, by its ending
   (`client/src/inline_scripts.rs`, compared with the web app's own code,
-  `client/tests/upstream/inline-scripts.mjs`). The web app parses the shell; this
-  reads words, quotes, redirections and heredocs only, so a command with `$(…)`
-  or backticks outside single quotes and heredocs keeps the shell's colours
-  throughout. It does not notice a syntax error, at which the web app colours no
-  script. AsciiDoc, Imba, Marko and reStructuredText files written by a command
+  `client/tests/upstream/inline-scripts.mjs`). The commands inside `$(…)`, `<(…)`,
+  `>(…)`, backticks, `$((…))`, `${…}` and unquoted heredocs have their scripts
+  too. The web app parses the shell; this reads words, quotes, substitutions,
+  redirections and heredocs. It does not notice most syntax errors, at which the
+  web app colours no script; an unfinished quote, substitution or heredoc it does.
+  `$(echo case)` it reads, where the web app's parser fails and colours nothing.
+  A command over 256 KiB keeps the shell's colours, and so does one nested over
+  256 substitutions deep (the web app has no limit of length). AsciiDoc, Imba, Marko and reStructuredText files written by a command
   have no colours here. A PowerShell command (told only by how it starts) has no scripts
   looked for, as in the web app. The row that tells of an ended subagent has
   "Open subagent" (`events_view::woken`).
@@ -535,7 +557,10 @@ task).
   upstream, with talia's own name in them; `row_samples_view.rs`), with
   "Multiple environments" and "Randomize". A draft's card is the same card with
   what a draft has (project, server, title), its Draft mark where the time would
-  be (`draftCardLines`). Missing: the samples' width cannot be dragged.
+  be (`draftCardLines`). The samples' right edge is dragged (208 to 352 points,
+  from the list's width; arrow keys step 16, pressed twice it goes back; not
+  kept), and the card being arranged follows. Unlike the web app, Escape during
+  the drag gives the earlier width back, as with the app's other edges.
 - Drafts (`app/src/app/threads/drafts.rs`, `drafts_view.rs`; the upstream file is
   `sidebar/SidebarDraftBlock.tsx`): a row for each new thread that something is
   written in, above the threads and not while searching; the latest begun first,
@@ -548,6 +573,9 @@ task).
   loses it, as a reload of the web app does. Undo refuses where something new
   was written since, and offers it again. No second store: `begun` (the order)
   is the one new field of `client/src/unsent.rs`.
+  A kept one comes back before there is a connection: what it asks the server
+  (the folder's branches and repositories) waits for one, and is asked then
+  (`Main::follow_drafts`), as the web app's queries wait.
   As in the web app, discarding a thread's draft again drops its older offer,
   also one that was refused for new content: making room loses what it held.
   As there, another server does not show the offer, which runs out meanwhile.
@@ -558,6 +586,12 @@ task).
   or an answer: for the others the parent's row says it. A deletion
   takes side chats and subagents along (`orchestration.getThreadFamily`, which
   does not name archived ones), and the question says so.
+- The server's list leaves a subagent at rest out (`omitIdleSubagents`). The
+  family of each open thread is read once for each list the server sends
+  (`app/families.rs`), and its rows are held beside the list's. Until such a read
+  is back, a subagent the list does not have is not said to be gone. A family
+  is every thread of one root, so it serves the tabs beside and under an open
+  thread too. A read that failed is not tried again before the next list.
 - A worktree is removed only after its own question, and only if
   `orchestration.getWorktreeThreadIds` names nobody who stays, asked again
   after the thread is gone, and without force. No button of a question answers
@@ -676,8 +710,9 @@ The rest of the details card (audit row 65; `app/details_card.rs`, `details_card
   ones first, then what it changed inside the folder; never a pin or a repository outside it. "Other
   repositories..." asks `workspace.addTaskFolderRepository` once, with no question first, as the web app; the row says
   "Adding a worktree of ..." and a refusal is shown in the server's words. It needs `source-control:write`. The app
-  removes no worktree. The branch row still shows where the task folder's project folder is no repository (the web
-  app hides it).
+  removes no worktree. Where the task folder's project folder is no repository the card has no branch row, and it
+  never offers "Initialize Git" there, on a project of several repositories or on a thread without a project
+  (`Main::offers_git_init`, which the action asks too).
 - The settings page has
   no row for the card's parts, the web app's has one. In the palette, a typed port is offered for the shown server only.
 
@@ -858,6 +893,18 @@ checked against upstream's answers from `tests/upstream/review.mjs`),
   on a comment's chip in the field opens the same card. As the web app, it does
   not go to the line in the diff.
 
+### How their answers are read
+
+- `client/src/lenient.rs`: the server may write `null` for a member it may also leave out, and a later server may add a
+  row this app cannot read. `null` reads as left out, and such a row is left out alone. Strict on purpose: a pull
+  request's `checks` and changed files, where a silent gap would mislead.
+- `client/src/contract_tests.rs` makes each answer from the contract's schema: everything, the least, and at each place
+  that allows it a `null` or an unknown word. A new answer of git, pull requests or issues gets one line there.
+- 97 of the contract's error classes carry no `message` on the wire: upstream's classes make it of their fields.
+  `client/src/refusals.rs` has those sentences, and `Refusal::text` is made of them where the answer comes in
+  (`rpc.rs said`). Only what `refusals::read` names stays JSON there, because the app reads its fields: show it with
+  `commits::refusal_words` or the words of its page. `tests/upstream/refusals.mjs` records what upstream says.
+
 ## The pull requests page and its page of one (rows 62, 63)
 
 What was there before this area (`pull-review`): the list with search, filters and
@@ -941,8 +988,11 @@ From a pull request into a thread (`pull-ask`): `client/src/pull_ask.rs`,
 - "Add to chat" under a remark of the conversation, a review of the Timeline and
   a conversation of the Code tab, while a thread is beside: the pull request's
   chip once, then the remark's. A forge's words are used ("MR").
-- Not built: the web's "Add to agent" of lines chosen in the diff; in a GitHub
-  review's chip, its link and the line comments it posted.
+- A GitHub review's chip takes its link and the line comments it posted, and
+  says when more may exist. A remark goes without its HTML comments; those in
+  indented code blocks are taken for comments too, and a long review is cut
+  between letters, not graphemes.
+- Not built: the web's "Add to agent" of lines chosen in the diff.
 
 The Code and Timeline tabs (`pull-code`): `client/src/pull_code*`,
 `client/src/pull_timeline.rs` (order of files, test files, folds, rows of the
@@ -1087,6 +1137,16 @@ is compared with its code (`tests/upstream/writing.mjs`). The app's side is
 - Different: the web app keeps a numbered list pasted into a bullet list (and the
   other way round) as a list nested in it; here the text is what was pasted. A
   queued message that is edited takes no file, so a long paste stays text there.
+- A paste keeps the addresses of the links in the clipboard's HTML,
+  `[words](url)`, when the HTML and the plain text say the same words
+  (`client/src/pasted_links.rs`, compared with the web app's code by
+  `tests/upstream/pasted_links.mjs`). Only `http`, `https` and `mailto`; not in
+  code, not as the answer to a question, not with Ctrl or ⌘ with Shift and V. A
+  picture goes with the words, or instead of them, as the HTML says. Different:
+  our own HTML reader knows the common character references only, and a page it
+  cannot read to the end keeps its plain text; which `$` of a link's words gets a
+  backslash follows the table copy's simpler rule. Not done: files on the
+  clipboard are not attached. Nobody has pasted from a real browser.
 - Return (with Shift where Return sends) goes on with a list, a checkbox or a
   quote, and an empty item leaves it. In a fenced code block Return is a line of
   code, ⌘ or Ctrl with Return sends, and two empty lines at the end leave it.
@@ -1256,6 +1316,17 @@ A session without `access:write` gets a line.
 Not built: picking a machine that is already known, a code minted on a connected machine, and "use
 the existing link". The address and the code are typed by hand.
 
+## The row of tabs
+
+`app/src/strip_view.rs` and `app/strip.rs`, as the web app's `PaneTabs.tsx`. The row of each pane
+scrolls with the wheel and the trackpad; the "+" stands after it, always in sight.
+
+- The shown tab comes into sight when it changes, and when it or the row gets another width.
+  A row that was scrolled away by hand stays there until then.
+- A button lies over an end that hides something. It hands wheel and drag on to the row
+  (`wheel_scrolls`): without that, a tab held over it did not move the row.
+- Scroll requests name a tab, not the row: `tabs` is a key that every pane has.
+
 ## Pages, and usage
 
 `app/src/app/pages.rs` and `pages_view.rs`. Usage and the settings lie over the window.
@@ -1322,11 +1393,11 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   say "Unavailable", as the web app's do.
 - The price fields offer the model names seen in the sessions of the chosen
   machines, behind a button beside the field (the web uses `datalist`s).
-- Not built yet (web files under `apps/web/src/components/usage/` unless said):
-  - Redeeming a reset credit (they are only counted; it spends a credit, so ask
-    first and send once): `UsageLimits.tsx` (`useResetCredit`, `OUTCOME_TEXT`),
-    `UsageLimitsPooled.tsx`, and `consumeResetCredit` in
-    `packages/client-runtime/src/state/server.ts`.
+- A banked reset credit is redeemed after a question, once (`app/usage_credit.rs`).
+  After an unsure answer the login (driver and address; without one the machine,
+  instance and key) waits on every machine. The list is kept on disk
+  (`credit-locks.json`) and opens only on a person's refresh that reads that
+  login, anywhere, a minute after the redemption ended.
 
 ## Provider instances
 
@@ -1338,8 +1409,11 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   a turn on it.
 - A typed secret is in its secure field, then in one `Call` marked `private()`
   (not printed). The app keeps the redacted entry until the answer, and shows
-  its own words when a refusal repeats a secret. A secret is saved by Return or
-  "Save", never by leaving its field as the web app does.
+  its own words when a refusal repeats a secret. A secret is saved by Return,
+  "Save" and by every way out of its field, as the web app saves it on blur. A
+  quit asks first when a typed one cannot be sent, and waits (500 ms at most)
+  until what was sent has been written to the connection; a refusal that comes
+  after the quit is not seen.
 - While a change with a typed secret is unanswered, the next change of that
   instance waits, is made on the entry the server then has
   (`providers::rebase`), and is dropped, saying so, if the connection broke or
@@ -1538,8 +1612,9 @@ web app does. The dictation shortcut's mode (Auto, Hold, Toggle) is chosen there
 characters of the draft around the cursor, the dictionaries, the instructions (built in, or one's
 own) and the correction cue to the server's `post-process` route; "Skip cleanup" adds the words as
 heard. The draft is the one of when the recording began, as are the consent, instructions and
-cue. A dictated comment on a quote is cleaned the same way. No control for the cleanup model (a server
-setting).
+cue. A dictated comment on a quote is cleaned the same way. "Use a separate cleanup model" and
+its model and effort are a setting of the server, shown locked to a connection that may not change
+settings.
 Missing: raw audio, the model test and the engine rows.
 
 Under it stands the "Shared dictionary" (the server's `speechProjectCustomWords`), and with a
@@ -1753,6 +1828,12 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `changes`, `termina
   with `.focus_return(pane_view::way_back(main, key))`, the key of a box round the field or the
   grid with the pane in it. `tests/it/focus.rs` refuses the forms without a pane; layers and
   pages of the window are in its list, each with the reason.
+- The keys of the window (send, stash, close, the digits of a question) are for the front pane,
+  the letters for whatever has the caret, and the two go together: a press in a pane takes the
+  caret out of another (`pane_view::settle_caret`; Rune leaves it there when a link is pressed or
+  the right button), and before a key the pane with the caret becomes the front one
+  (`follow_caret`). `tx.blur()` in `on_any_press` is wrong: it is done after the press has given
+  a field the focus. A test of a right click moves the pointer there first.
 - A list hangs on the first of its key too: `.anchored("issue-actions", …)` in the right pane
   opened over the left one, or was cut away. Wrap the button in `pane_view::opens(main, key,
   button)` and hang the list on `pane_view::way_back(main, key)`; a `Menu` gets its name the
@@ -2584,8 +2665,8 @@ app (`--release-version`, `--finish-update`). Scenes `release-fetched`, `release
 
 Missing or not tried:
 
-- **No Mac build updates itself yet**: `TEAM` in `client/src/store.rs` is empty, so every Mac copy keeps the notice. The
-  Mac's way was never run with a signed app; its decisions are tested with stand-ins for `codesign`, `spctl` and `plutil`.
+- **No Mac build has updated itself yet**: `TEAM` in `client/src/store.rs` names the team since Dec 23, but no signed app was
+  made so far. The Mac's way was never run with one; its decisions are tested with stand-ins for `codesign`, `spctl` and `plutil`.
 - Upstream's managed policy for updates (`DesktopUpdatePolicy.ts`): talia's server has none.
 - On a Mac whose displays sleep the first frame may not count as shown. A good version would then be ended after 60 s and
   the one before come back. To be tried on a Mac before `TEAM` is set.
@@ -2627,7 +2708,7 @@ Each is dimmed until the server has said the session may change it (`providers:m
 
 A setting is offered only when what it sets exists here. Missing, with whose row it is:
 
-- General: project order, navigation entries (52). Join requests (T3 Connect).
+- General: navigation entries (52). Join requests (T3 Connect).
   The language (the app is English). Time format, "show usage consumed", confirmations of
   archiving and unpinning: no row, not built.
 - Chat: rich text (51), image resizing, side chats' place (64), opening at your last message,
@@ -2812,10 +2893,60 @@ the web app does it).
 - `rune::Color` is linear light. Numbers in sRGB (a theme's) go in through
   `Color::srgba_u8`, and what the web app mixes in sRGB is encoded first.
 
-Missing against the web app: `lab()`, `lch()` and `color()` in a file; a theme's
-style sheet and code colours; the themes a server publishes (`t3 theme set`);
-editing a theme's name into another installed one does not merge them; black
-chrome; the search of Open VSX and VS Code theme files.
+VS Code theme files (`themes/vscode.rs`, `vscodeThemeImport.ts`) are taken by
+"Add theme" too; `include` is not followed for a file picked by hand, as the web
+app does not.
+
+"Search community themes" (`themes/open_vsx/`) asks open-vsx.org from the device,
+as the web app asks from the page: up to eight openly licensed extensions, the
+package checked against its SHA-256 and the ZIP limits, read in memory only.
+`include` and `.tmTheme` files of a package are read. An installed package is
+replaced as a whole, after a question. A download cannot be stopped; closing the
+dialog drops its result. `tests/upstream/open_vsx.mjs` records the web app's own
+answers. No test asks the real registry.
+
+#### How a theme looks before it is chosen
+
+- The tiles of "Appearance mode" are the web app's pictures of a window
+  (`ThemeWireframe.tsx`), in its own colours whatever theme is worn.
+- A card of the list shows one circle per appearance (`themePreview.ts`'s
+  spots; `client/src/theme_preview.rs`, checked against
+  `tests/upstream/theme_preview.mjs`). A circle is a button that chooses the
+  theme for that appearance alone. The own look's card turns to "T3 Code
+  Classic" and back (`setThemeVariant`), which is no card of its own any more.
+- The palette's list of themes has the small circles; "Add theme" shows the
+  swatches of the field's theme. All of it stands still.
+- Left out: the 3 point blur of a circle (the spots are soft as they are), and
+  the fan of variants of a collection's card: themes of one package are cards
+  of their own here.
+
+Previews of settings (`SurfaceStylePreview`, `PanelAnimationsPreview`): the app
+has no surface style and animates no panel, so neither setting is shown, and no
+"HTML preview width": a page is drawn in the column.
+
+Missing against the web app: the icons of search results (a palette sign
+instead); `color()` of culori's own `--hsv`, `--lab-d65` and `--lch-d65`; a
+theme's style sheet; editing a theme's name into another installed one does not
+merge them; code colours and black chrome (built beside this).
+
+### The themes of a server
+
+As in the web app, one server speaks for the themes: the one on this computer
+(the one the app looks after, else another saved at a loopback address),
+whichever server is shown. A server elsewhere is not asked for its themes.
+
+- What it publishes is kept in the device's settings (`environmentThemes`), so
+  the chosen theme is still worn while it is not there. A theme that does not
+  read is left out; all together stay within 2 MiB. One installed under the same
+  id stands for the server's.
+- Its default theme and mode are applied once for each time they were set
+  (`defaultThemeApplied`, `defaultAppearanceApplied`, by server). A default that
+  names a theme that is not there yet waits for it.
+- `client/src/themes/published.rs`, `app/src/app/appearance/server_themes.rs`;
+  what the web app's code makes of both is recorded by
+  `tests/upstream/environment_themes.mjs`. The image published beside a theme
+  is not fetched: the web app shows it only where the theme's style sheet asks,
+  and that sheet is not applied here.
 
 ## Compacting idle threads
 
@@ -2969,7 +3100,7 @@ Absent, each a row of its own (files under `apps/web/src`):
 - New project (`hooks/useNewProject.ts`), new thread on the branch, move to project, turn into
   project, thread groups, auto-settle per thread, pop out (`threadActionMenu.logic.ts`) as palette entries.
 - Share with a guest, use in another app (`components/mcp`), port forward
-  (`CommandPalettePortForwardItems.tsx`), triage, custom frontend, boring sidebar, design system.
+  (`CommandPalettePortForwardItems.tsx`), triage, custom frontend, design system.
 - Change theme, app icon, theme editor (`CommandPaletteThemeItems.tsx`).
 - Fill the window, the sheet of shortcuts, rows of workspaces (`layout/`; the last behind Labs).
 
@@ -3088,6 +3219,10 @@ account rules per host, owner and repository, and the tracker scopes a project r
 (`client/src/trackers_rules.rs`, held against the web app's code, `app/trackers/rules.rs`,
 `trackers_view/rules.rs`).
 
+An account's login is neither drawn nor said until it is asked for: a "Signed in as" line
+or a GitHub account line is a button that shows its own, and the account rules have one eye
+for all of theirs, as in the web app. Leaving the page hides them again.
+
 What is left, with the web files (`apps/web/src/components/settings/`, commit `6deba9acf3`):
 
 - Signing in with the GitHub app is not in this version, and the page has no button for it:
@@ -3146,6 +3281,37 @@ Labs has "Background compaction", which the server obeys. Missing: the Labs warn
 is not drawn over the blurred rows, and a group keeps its old place until the
 server answers. Against a real server, a test covers a group's icon and one drag to
 pin; no other group command has been tried there.
+
+## The list by project folders
+
+`client/src/folders.rs`, `app/src/app/folders.rs`, `folders_view.rs`,
+`folders_scenes.rs`; tests `tests/it/folders.rs`. What is listed, in which order
+and what a folder says are recorded from the web app's own code
+(`client/tests/upstream/folders.mjs`).
+
+- Settings, Labs: "Boring sidebar (group by project)" and two-line rows, and the
+  palette's "Turn on/off boring sidebar". Kept on the device.
+- Pinned threads stand above the folders, pinned projects first and archived
+  ones last; snoozed and settled stay on their shelves below. There is no
+  Working shelf. A folder shows six and "Show more"; the open thread stays
+  listed in a closed one, and a closed one has a dot for what waits in it.
+- A folder folds by a press, or by Right and Left, and has a menu (New thread,
+  Copy path, Pin, Project settings) and a button for a new thread. A thread let
+  go on another folder is asked to be moved there. In this list nothing else is
+  moved by hand: a row goes to a message field or onto a folder.
+- A folder's row shows what the row layout does not hide; with two lines, the
+  card's other lines stand under the title as one.
+- "Project order" (General): last message, created, or manual. It orders the
+  folders, the palette's and the pickers' projects, and the project filters.
+  With manual, a folder is dragged within the pinned, the other or the archived
+  ones; a save that fails puts it back. As upstream, there is no way to do this
+  by keyboard.
+- Kept in `project-folders.json`: what is folded, and the order made by hand.
+- Checkouts join into one folder by the device's grouping rule
+  (`sidebarProjectGroupingMode` and a checkout's own).
+- A long list: one tree of 1500 threads takes 8 ms in a debug build, and it is
+  made for each picture.
+- Not built: the web app's drag animation.
 
 ## Where the session's token goes
 
@@ -3239,12 +3405,50 @@ on another system there is no row. The server drops `source` when it saves the f
 - One capture at a time. A picture file that a run left by ending mid-capture is swept at the
   next start.
 - A Mac without Screen Recording is asked for it and its settings are opened.
+- Settings has a SnapShots page (`snapshot_settings_view.rs`): the switch and its set-up, the global
+  shortcut with its recorder, the capture's sound and the flash over the window. Where there is no
+  way of taking a picture (anywhere but a Mac) the list of pages has no row for it.
+- Upstream's default shortcut is both Shift keys, which this app's host cannot hear: ours is
+  Control+Shift+2.
 
 Missing: app text and the app's icon, "Copy snapshot", Linux, bringing a picture back with its
 `source` when a sent message is rewound.
 
 Not verified: nothing here has taken a picture of a real screen, and the lookup script has not run
-against a real window list. A person has to try both, and the permission, on a Mac.
+against a real window list. No real global shortcut was registered, no sound heard and no flash
+seen. A person has to try all of it on a Mac.
+
+The global shortcut: a recorded chord is kept once the system has given it, and a refused one
+leaves the one before; it is not taken without Screen Recording; a chord most apps, the terminal
+or talia itself use is refused in the recorder; a press into the open recorder does nothing.
+
+What a person must try on a real Mac, in this order:
+
+1. Settings, SnapShots, switch on: "Allow" asks for Screen Recording; after a restart the set-up goes on.
+2. The default Control+Shift+2 is taken ("Shortcut saved"), also with talia closed to the menu bar.
+3. Press it over another app's window: that window, not talia's, is attached to the open draft.
+4. Sound: Whoosh and Click are heard, None is silent.
+5. Flash: whether it shows at all (`NSScreenSaverWindowLevel` in JXA), over the right window.
+6. Record a chord another app holds: the page says so and the old one still works, also after a restart.
+7. With the recorder open, press the current chord: no picture. Esc, then press it: a picture.
+8. ⌘C, F5 and ⌘K are refused in the recorder.
+9. Switch off, or quit talia: the chord reaches other apps again.
+10. On the pairing screen, and with Settings open, the press says where it went or why not.
+
+## Picking an element on a page
+
+A button in the page's bar starts picking. The server runs talia's own script
+(`talia-preview/data/pick_element.js`) in an isolated world of the page: it
+outlines the element under the pointer and takes the press. The record comes
+back over the viewer's socket and goes into the message as a chip with a
+picture (`client/src/browser_draw/picked.rs`). Escape ends picking. The record
+is text of an untrusted page: it is cut to upstream's limits, file-opening
+tokens are cut out of its addresses, and the app only quotes it.
+
+Missing: component names and source lines (upstream's react-grab), styles,
+marks, several elements, keys. Selector and styles are computed more simply
+than upstream's, and the record was not compared with upstream's code under
+Node.
 
 ## The review guide of a pull request
 
@@ -3265,3 +3469,33 @@ Missing, against the web:
 - Commenting on an excerpt's lines and asking about them.
 - "Also in this stop" opens a file on the Code tab; the web app folds it out in place.
 - At most 200 lines of one excerpt are drawn.
+
+## A sign-in that asks in a terminal
+
+`ProviderAuthTerminal.tsx` and the queue of `ProviderAuthenticationSection.tsx`, in the sign-in's dialog
+(`app/sign_in/terminal.rs`, `sign_in_terminal_view.rs`); screen, keys and mouse are the other terminals'
+(`app/terminal.rs`: `meant`, `Hand`). Input goes one at a time, in parts of 4,096; `outputOffset` counts
+UTF-16 units. Unlike the web app: a waiting size still goes after a refused input, and the terminal's two
+sentences go when the attempt ends, so that they do not hide the attempt's own. No talia server offered
+such a sign-in when this was written: tried with the scripted server only.
+
+## What is asked before the server is reached
+
+After a start the list and the opened threads come from the copy on this computer, and every request
+made then fails at once. So a new thread's folder (its branches, and the folders of a project of
+several) is asked only while connected, and again when the connection is a new one or the project has
+changed (`Main::follow_drafts`). The Diff tab, linked issues and relatives' titles that failed are
+read again on the next connection. Sent before the folder of a project of several was read, the new
+worktrees name no base and the server decides, as in the web app (`planComposerTurn`,
+`worktreeLaunchWithoutBaseRef`).
+
+## Workflow runs on an issue and a pull request, a widget's line, old threads brought over
+
+- `client/src/workflows/about.rs`, `app/workflows/about.rs`: `WorkflowRunsAbout.tsx`. The runs of the server whose
+  page is open; a press opens the run on the workflows page. Without runs nothing is drawn, not even the room.
+- `Kind::HomeWidget`: the line for a home screen widget an agent saved (`HomeWidgetTimelineRow`). Placing one is
+  upstream's phone app only.
+- `app/restoring.rs`: `LegacyThreadMigrationToast`, from `legacyThreadMigration` of the lifecycle stream. The web app
+  says it of its primary server; here each server's notice is on that server's screen.
+
+Tried with the scripted server only.

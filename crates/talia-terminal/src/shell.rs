@@ -206,10 +206,7 @@ pub(crate) fn expand_home(name: &str, value: &str, home: &Path) -> OsString {
 
 fn blocked(name: &str) -> bool {
     let name = name.to_uppercase();
-    name.starts_with("T3CODE_")
-        || name.starts_with("VITE_")
-        || BLOCKED.contains(&name.as_str())
-        || name == talia_agent_scope::SWITCH
+    name.starts_with("T3CODE_") || name.starts_with("VITE_") || BLOCKED.contains(&name.as_str())
 }
 
 #[must_use]
@@ -217,9 +214,12 @@ pub fn environment(input: EnvironmentInput<'_>) -> Environment {
     let mut env: Environment = input
         .base
         .iter()
-        .filter(|(name, _)| {
+        .filter(|(name, value)| {
             let name = name.to_string_lossy();
-            !blocked(&name) && !input.unset.contains(name.as_ref())
+            // What turns scopes off holds for a talia started in a terminal too.
+            let is_kept_back =
+                name == talia_agent_scope::SWITCH && !talia_agent_scope::is_passed_on(value);
+            !is_kept_back && !blocked(&name) && !input.unset.contains(name.as_ref())
         })
         .map(|(name, value)| (name.clone(), value.clone()))
         .collect();

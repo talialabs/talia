@@ -6,6 +6,7 @@
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
+use crate::refusals;
 use crate::rpc::Refusal;
 
 pub mod editors;
@@ -340,55 +341,7 @@ impl Run {
 /// (`toBranchActionErrorMessage`): git's own detail where there is one.
 #[must_use]
 pub fn refusal_words(refusal: &Refusal) -> String {
-    // An error without a `message` arrives as the JSON of its fields.
-    let Ok(error) = serde_json::from_str::<Value>(&refusal.text) else {
-        return refusal.text.clone();
-    };
-    let field = |name: &str| error[name].as_str().unwrap_or_default();
-    let detail = field("detail");
-    match refusal.tag.as_str() {
-        "GitCommandError" => match error["reason"].as_str() {
-            Some(reason) => format!("{detail} ({reason})"),
-            None => detail.to_owned(),
-        },
-        "GitManagerError" => format!("Git manager failed in {}: {detail}", field("operation")),
-        "TextGenerationError" => {
-            format!("Text generation failed in {}: {detail}", field("operation"))
-        }
-        "PullRequestUnavailableError" => unavailable_words(&error),
-        _ if !detail.is_empty() => detail.to_owned(),
-        _ => refusal.text.clone(),
-    }
-}
-
-/// The words of a `PullRequestUnavailableError`, which the wire has no words of.
-fn unavailable_words(error: &Value) -> String {
-    let field = |name: &str| error[name].as_str().filter(|word| !word.is_empty());
-    let requirement = field("requirement");
-    match field("reason").unwrap_or_default() {
-        "cli-missing" => requirement
-            .unwrap_or("The tool this host is read through is not installed or set up.")
-            .to_owned(),
-        "cli-unauthenticated" => requirement
-            .unwrap_or("This host has no working credentials.")
-            .to_owned(),
-        "provider-unsupported" => {
-            "Change requests cannot be browsed for this project's host yet.".to_owned()
-        }
-        "repository-without-project" => match field("host") {
-            Some(host) => format!(
-                "No project here is on {host}. Add any {host} project to read its change requests."
-            ),
-            None => format!(
-                "{} is not a project here. Add it as a project to read its change requests.",
-                field("repository").unwrap_or("This repository")
-            ),
-        },
-        // A reason of a newer server.
-        _ => requirement
-            .unwrap_or("This pull request cannot be read now.")
-            .to_owned(),
-    }
+    refusals::said(refusal)
 }
 
 #[cfg(test)]

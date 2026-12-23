@@ -3,13 +3,15 @@
 use std::sync::Arc;
 
 use serde_json::{Value, json};
+use talia_native_client::store::Machine;
 use talia_native_client::thread::Kind;
+use talia_native_client::workflows::about;
 use talia_native_client::workflows::tool::Workflow;
 
 use crate::app::pages::Page;
 use crate::app::workflows::Scope;
 use crate::app::{App, Main};
-use crate::settings_scenes;
+use crate::{issues_scenes, pulls_scenes, settings_scenes};
 
 /// A time of the scenes' day, `hh:mm:ss` before their noon.
 fn at(time: &str) -> String {
@@ -351,4 +353,62 @@ pub fn opening(app: &mut App, dark: bool) {
     let mut workflow = thread_workflow();
     workflow["childThreadId"] = id.into();
     main.set_opening_workflow(&workflow);
+}
+
+/// What `workflows.about` answers in the scenes: one run asks, one is over.
+#[must_use]
+pub fn about_runs() -> Value {
+    let all = list();
+    json!({"runs": [all["runs"][0], all["runs"][1], all["runs"][2]],
+        "questions": all["questions"]})
+}
+
+/// The shown server is one of the known ones, and has workflows.
+fn switched_on(app: &mut App) {
+    app.machines.known = vec![Machine {
+        environment_id: "env-desk".to_owned(),
+        label: "Desk".to_owned(),
+        origin: "https://env-desk.example.test".to_owned(),
+        current: true,
+    }];
+    app.machines.current = Some("env-desk".to_owned());
+    if let Some(main) = app.main_mut() {
+        main.set_config(&config());
+    }
+}
+
+/// An issue's page with the runs about it.
+pub fn issue_runs(app: &mut App, dark: bool) {
+    issues_scenes::open(app, dark);
+    switched_on(app);
+    let Some(main) = app.main_mut() else { return };
+    let detail = issues_scenes::detail();
+    let text = |key: &str| detail[key].as_str().unwrap_or_default();
+    let Some(id) = main.issues.selected() else {
+        return;
+    };
+    let reference = main.issues.opened(id).map(|one| one.reference.clone());
+    let Some(reference) = reference else { return };
+    let item = about::issue(&reference, text("url"), text("host"));
+    main.set_runs_about(&item, &about_runs());
+}
+
+/// A pull request's page with the runs about it.
+pub fn pull_runs(app: &mut App, dark: bool) {
+    pulls_scenes::chosen(app, dark);
+    switched_on(app);
+    let Some(main) = app.main_mut() else { return };
+    let Some(shown) = main.shown_pull() else {
+        return;
+    };
+    let url = (main.pull_page())
+        .and_then(|page| page.detail.as_ref())
+        .map(|detail| detail.url.clone());
+    let text = |key: &str| shown.payload[key].as_str();
+    let (Some(url), Some(project), Some(repository)) = (url, text("projectId"), text("repository"))
+    else {
+        return;
+    };
+    let item = about::pull(project, text("host"), repository, shown.number, &url);
+    main.set_runs_about(&item, &about_runs());
 }

@@ -206,6 +206,44 @@ fn place(look: &Look, layout: &Layout, shown: Shown, end: End, mut it: Pieces<'_
     (lines, height)
 }
 
+/// A row of two lines in a project folder (`folder-multiline`): what stands beside the title, as
+/// the card's title line has it, and under it the card's other lines as one. The folder names the
+/// project, and the time has the row's corner.
+pub(crate) fn folder_lines(
+    look: &Look,
+    layout: &Layout,
+    marks: &Marks,
+    mut it: Pieces<'_>,
+) -> (Vec<El>, Vec<El>) {
+    let shown = lines(layout, it.thread, it.environment, marks);
+    let title = match layout.title_line() {
+        Line::Top => 0,
+        Line::Bottom => 2,
+        Line::Middle | Line::Hidden => 1,
+    };
+    let (mut beside, mut under) = (Vec::new(), Vec::new());
+    for (at, tokens) in shown.into_iter().enumerate() {
+        let line = if at == title { &mut beside } else { &mut under };
+        line.extend(tokens.unwrap_or_default().into_iter().filter(|token| {
+            !matches!(
+                token.item,
+                Item::ProjectIcon | Item::ProjectName | Item::Title | Item::Time
+            )
+        }));
+    }
+    // A spacer with nothing before it would take the line off the title's column.
+    let lead = under.iter().take_while(|one| one.item == Item::Spacer);
+    let lead = lead.count();
+    under.drain(..lead);
+    let mut draw = |tokens: Vec<Token>| {
+        let drawn = tokens.into_iter();
+        drawn
+            .filter_map(|token| item(look, layout, token, &mut it))
+            .collect()
+    };
+    (draw(beside), draw(under))
+}
+
 /// One item where the layout has it; None where the thread has nothing for it.
 fn item(look: &Look, layout: &Layout, token: Token, it: &mut Pieces<'_>) -> Option<El> {
     let small = |words: &str| {

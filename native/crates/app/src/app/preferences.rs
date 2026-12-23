@@ -86,6 +86,7 @@ pub fn page_of(web: &str) -> Option<Page> {
         "chat" => Page::Chat,
         "diffs" => Page::Diffs,
         "keybindings" => Page::Keybindings,
+        "snap-shot" => Page::SnapShots,
         "voice" => Page::Voice,
         "providers" => Page::Providers,
         "tools" => Page::Tools,
@@ -418,6 +419,7 @@ impl Main {
         self.commit_browser_fields();
         self.commit_snooze_rows();
         self.commit_health_interval();
+        self.commit_typed_secrets();
     }
 
     /// Sends what was typed; what cannot be a value goes back.

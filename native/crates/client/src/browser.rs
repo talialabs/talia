@@ -408,6 +408,11 @@ pub enum Said {
     SelectClosed,
     /// The page asks for files, which this app cannot give it yet.
     Files(bool),
+    /// The server has begun picking, as asked.
+    Picking,
+    /// An element was picked, as the page tells of it; none where picking cannot go on. talia's
+    /// own, not upstream's.
+    Picked(Option<Value>),
     /// The server's browser cannot start, and why.
     Unavailable(String),
 }
@@ -458,6 +463,8 @@ pub fn said(message: &Value) -> Option<Said> {
                 number("height")?,
             ],
         }),
+        "picking" => Said::Picking,
+        "picked" => Said::Picked(Some(message["element"].clone()).filter(Value::is_object)),
         "selectMenuClosed" => Said::SelectClosed,
         "fileChooser" => Said::Files(true),
         "fileChooserClosed" => Said::Files(false),
@@ -552,6 +559,8 @@ pub enum Input {
     Stop,
     TakeControl,
     ReleaseControl,
+    /// Starts or ends picking an element of the page.
+    Pick(bool),
     /// The answer to a [`Dialog`].
     Dialog {
         accept: bool,
@@ -619,6 +628,7 @@ impl Input {
             Self::Stop => json!({"type": "stopLoading"}),
             Self::TakeControl => json!({"type": "takeControl"}),
             Self::ReleaseControl => json!({"type": "releaseControl"}),
+            Self::Pick(on) => json!({"type": "pick", "on": on}),
             Self::Dialog { accept, text } => {
                 let mut value = json!({"type": "dialog", "accept": accept});
                 if let Some(text) = text {

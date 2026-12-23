@@ -7,6 +7,8 @@ use serde::Deserialize;
 use serde_json::Value;
 use url::Url;
 
+use crate::lenient;
+
 /// `LINK_EXCERPT_LENGTH`, in the units JavaScript counts.
 const EXCERPT: usize = 280;
 
@@ -193,6 +195,7 @@ struct Said {
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct Talked {
+    #[serde(deserialize_with = "lenient::rows")]
     comments: Vec<Said>,
 }
 
@@ -202,14 +205,18 @@ struct Made {
     oid: String,
     message_headline: String,
     committed_date: String,
+    #[serde(deserialize_with = "lenient::rows")]
     authors: Vec<Actor>,
 }
 
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 struct Activity {
+    #[serde(deserialize_with = "lenient::rows")]
     comments: Vec<Said>,
+    #[serde(deserialize_with = "lenient::rows")]
     review_threads: Vec<Talked>,
+    #[serde(deserialize_with = "lenient::rows")]
     commits: Vec<Made>,
 }
 

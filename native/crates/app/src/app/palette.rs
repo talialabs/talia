@@ -29,6 +29,7 @@ use super::preferences::page_of;
 use super::settings::Page as Settings;
 use super::threads::menu::Copied;
 use super::*;
+use crate::labs_view;
 use crate::surfaces::beside;
 
 /// The wake of the palette's wait before it searches messages.
@@ -110,6 +111,8 @@ pub enum Command {
     /// A theme's id; "" is the app's own look.
     Theme(String),
     ThemeEditor,
+    /// The list by project folders, on or off.
+    Folders(bool),
     WithoutProject,
     GoToFile,
     SearchFiles,
@@ -502,7 +505,7 @@ impl Main {
         let open = self.thread_row().map(|row| row.project_id.as_str());
         let project = open
             .and_then(|id| projects.iter().find(|project| project.id == id))
-            .or_else(|| self.pickable_projects().first().copied())?;
+            .or_else(|| self.first_project())?;
         Some((project.id.clone(), project.title.clone()))
     }
 
@@ -835,6 +838,22 @@ impl Main {
             action(Command::ThemeEditor, "Toggle theme editor", &editor_terms)
                 .keys("themeEditor.toggle"),
         );
+        // Only on a device that has read what Labs is (`boringSidebarEnabled !== null`).
+        if self.device().on(labs_view::ACCEPTED) {
+            let on = folders::on(self);
+            let title = if on {
+                "Turn off boring sidebar"
+            } else {
+                "Turn on boring sidebar"
+            };
+            let terms = [
+                "toggle boring sidebar",
+                "group by project",
+                "project folders",
+                "Boring sidebar (group by project)",
+            ];
+            offers.push(action(Command::Folders(!on), title, &terms));
+        }
         offers.push(action(Command::Pulls, "Open pull requests", &pulls_terms()));
         offers.push(action(
             Command::Issues,
@@ -1427,8 +1446,12 @@ impl Main {
                 None => offer,
             }
         };
-        let mut offers = vec![offer("", "T3 Code", None)];
-        for theme in themes::built_in().iter().chain(&installed) {
+        let mut offers = vec![offer("", "talia", None)];
+        let published = themes::published(device);
+        for theme in (themes::built_in().iter())
+            .chain(&installed)
+            .chain(&published)
+        {
             let only = match (theme.colors(Mode::Light), theme.colors(Mode::Dark)) {
                 (Some(_), None) => Some("For light mode"),
                 (None, Some(_)) => Some("For dark mode"),
@@ -1447,8 +1470,7 @@ fn setting_offers(pages: &[Offer]) -> Vec<Offer> {
     built
         .filter_map(|id| preferences::item(id))
         .filter(|item| page_of(&item.page).is_some())
-        .filter(|item| !item.mac || cfg!(target_os = "macos"))
-        .filter(|item| !item.windows || cfg!(windows))
+        .filter(|item| preferences::fits(item))
         .filter(|item| !pages.iter().any(|page| page.entry.title == item.title))
         .map(|item| {
             let page = preferences::page_name(&item.page);
@@ -1501,7 +1523,8 @@ impl App {
             over.as_ref(),
             self.appearance(),
             now,
-            self.snapshots.is_some(),
+            self.snapshots.is_some()
+                && self.snapshot_device().on(super::snapshot_settings::ENABLED),
         )
     }
 }

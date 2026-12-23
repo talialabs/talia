@@ -6,6 +6,8 @@
 
 use serde_json::{Value, json};
 
+pub mod picked;
+
 use crate::review::one_line;
 use crate::send::Picture;
 
@@ -38,6 +40,8 @@ pub struct Annotation {
     pub comment: String,
     pub regions: usize,
     pub strokes: usize,
+    /// The picked element, as [`picked::element`] made it.
+    pub element: Option<Value>,
 }
 
 /// `previewAnnotationContextId`.
@@ -86,6 +90,10 @@ fn summary(annotation: &Annotation) -> String {
         (count > 0).then(|| format!("{count} {noun}{}", if count == 1 { "" } else { "s" }))
     };
     let parts = [
+        count(
+            usize::from(annotation.element.is_some()),
+            "selected element",
+        ),
         count(annotation.regions, "marked region"),
         count(annotation.strokes, "drawing"),
     ];
@@ -141,6 +149,10 @@ pub fn record(annotation: &Annotation) -> Value {
         "styleChanges": [],
         "styleChangeDetails": [],
     });
+    if let Some(element) = &annotation.element {
+        record["elements"] = json!([element]);
+        record["elementIds"] = json!([format!("element_{}", annotation.id)]);
+    }
     if annotation.regions > 0 {
         record["regionCount"] = annotation.regions.into();
     }
