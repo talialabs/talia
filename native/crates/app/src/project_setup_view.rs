@@ -673,7 +673,7 @@ fn defaults(look: &Look, main: &Main, layer: &mut Vec<El>, project: &str) -> El 
         ),
     ];
     rows.extend(account::account(look, main, layer, project));
-    // Keyed: the account row above comes and goes.
+    // Each keyed, the first by `around`: the account row above comes and goes.
     rows.extend([
         around(
             look,
@@ -695,8 +695,7 @@ fn defaults(look: &Look, main: &Main, layer: &mut Vec<El>, project: &str) -> El 
                     values.auto_pull,
                 )],
             ),
-        )
-        .key("default-auto-pull"),
+        ),
         setting(
             look,
             "Agent browser access",
