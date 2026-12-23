@@ -89,8 +89,8 @@ fn head(look: &Look, main: &Main, lines: &[Line]) -> El {
 /// The letter a file's change is shown with.
 fn letter(look: &Look, change: Option<&str>) -> (&'static str, rune::Color) {
     match change {
-        Some("new") => ("A", look.done),
-        Some("deleted") => ("D", look.failed),
+        Some("new") => ("A", look.added),
+        Some("deleted") => ("D", look.removed),
         Some("rename-pure" | "rename-changed") => ("R", look.working),
         _ => ("M", look.working),
     }

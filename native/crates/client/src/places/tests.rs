@@ -117,6 +117,7 @@ fn offer<'a>(abilities: &'a Abilities, found: &'a [Found], at_start: bool) -> Of
         provider: "Claude",
         at_start,
         compact: false,
+        skills_in_slash: true,
         hide_clear: true,
         projects: &[],
         found,
