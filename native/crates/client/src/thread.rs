@@ -881,6 +881,12 @@ impl ThreadFold {
         &self.id
     }
 
+    /// The thread's own name, once its snapshot is here.
+    #[must_use]
+    pub fn title(&self) -> &str {
+        &self.record.title
+    }
+
     #[must_use]
     pub fn sequence(&self) -> Option<i64> {
         self.sequence
