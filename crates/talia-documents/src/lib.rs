@@ -2,13 +2,15 @@
 //! `rtf`, `epub` and `ipynb`, as upstream's `documentTextWorker.ts` reads
 //! them.
 //!
-//! The files come from strangers. Nothing is written while one is read,
-//! nothing is fetched and no name in an archive is used as a path. Sizes,
-//! entry counts, expansion, nesting, output and time are bounded as upstream
-//! bounds them; see [`DocumentText`] and the limits below.
+//! The files come from strangers, so [`DocumentText`] has each read in a
+//! process of its own with limited memory ([`child`]). Nothing is written while
+//! one is read, nothing is fetched and no name in an archive is used as a path.
+//! Sizes, entry counts, expansion, nesting, output and time are bounded as
+//! upstream bounds them; see the limits below.
 
 #[cfg(test)]
 mod bounds;
+pub mod child;
 mod docx;
 mod entities;
 mod epub;
@@ -34,7 +36,7 @@ mod xml;
 mod zip;
 
 pub use paths::{extracted, extracted_text_path, is_document, storage_paths};
-pub use service::DocumentText;
+pub use service::{DocumentText, Reader};
 pub use stop::Cancel;
 
 use stop::Stop;
@@ -75,6 +77,20 @@ impl Format {
             "ipynb" => Self::Ipynb,
             _ => return None,
         })
+    }
+
+    pub(crate) fn extension(self) -> &'static str {
+        match self {
+            Self::Docx => "docx",
+            Self::Xlsx => "xlsx",
+            Self::Pptx => "pptx",
+            Self::Odt => "odt",
+            Self::Ods => "ods",
+            Self::Odp => "odp",
+            Self::Rtf => "rtf",
+            Self::Epub => "epub",
+            Self::Ipynb => "ipynb",
+        }
     }
 }
 
@@ -117,8 +133,8 @@ fn read(data: &[u8], format: Format, cancel: &Cancel, out: &mut output::Writer) 
 /// The text of a document. A limit reached on the way ends the text with a
 /// notice and is not an error.
 ///
-/// Blocking, and bounded only by the sizes above until `cancel` is set:
-/// [`DocumentText`] runs it with a time limit.
+/// Blocking, and bounded only by the sizes above until `cancel` is set: a file
+/// from a stranger goes to [`DocumentText`], never here.
 ///
 /// # Errors
 ///

@@ -343,3 +343,27 @@ async fn a_turn_stays_open_until_its_stop_is_confirmed() {
         assert_eq!(ends(&mut play).await, ["interrupted"], "{ending}");
     }
 }
+
+/// `recordCodexSteers`: a subagent's turn has the input of its parent's.
+#[tokio::test]
+async fn only_the_prompt_itself_says_that_carried_steers_were_read() {
+    let mut play = Play::new().await;
+    let mut turn = play.input("go");
+    turn.message.carried_steers = vec![from(json!("unread"))];
+    let runtime = Arc::clone(&play.runtime);
+    let started = tokio::spawn(async move { runtime.start_turn(turn).await });
+    let sent = play.begins(ROOT.1).await;
+    assert_eq!(sent["clientUserMessageId"], "message go");
+    soon(started).await.unwrap().unwrap();
+    play.spawns(ROOT.1, CHILD.0).await;
+    let prompt = json!({
+        "type": "userMessage", "id": "prompt", "clientId": "message go",
+        "content": [{ "type": "text", "text": "go" }],
+    });
+    play.item(CHILD.0, CHILD.1, prompt.clone()).await;
+    assert!(play.steers().await.is_empty());
+    play.begins_item(ROOT.0, ROOT.1, prompt.clone()).await;
+    play.item(ROOT.0, ROOT.1, prompt).await;
+    let read = ("unread".to_owned(), "completed".to_owned());
+    assert_eq!(play.steers().await, [read]);
+}

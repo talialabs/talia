@@ -285,6 +285,71 @@ async fn each_step_answers_as_upstream_and_keys_stay_in_their_files() -> Result<
     Ok(())
 }
 
+/// What `talia import` leaves: the added account and the bindings, no keys.
+#[tokio::test]
+async fn an_account_without_its_key_is_signed_in_again_as_itself() -> Result<()> {
+    const ID: &str = "5cf7ba02-d425-40cd-b854-5652d441d1f4";
+    let recorded = recorded();
+    let http = Arc::new(Recorded {
+        exchanges: recorded["exchanges"].as_array().unwrap().clone(),
+        unknown: Mutex::default(),
+    });
+    let world = World::new(
+        http,
+        &["p1", "p3"],
+        Arc::new(ManualClock::at(0)),
+        Arc::new(Drawn(vec![ID.to_owned()])),
+    )
+    .await?;
+    let first = json!({ "tracker": "linear", "token": recorded["keys"]["linear"] });
+    let mut added = json!({ "tracker": "linear", "token": recorded["keys"]["linear2"] });
+    added["addAccount"] = json!(true);
+    for (method, input) in [
+        ("trackers.connect", first.clone()),
+        ("trackers.connect", added),
+        (
+            "trackers.bindProject",
+            json!({ "projectId": "p1", "binding": { "tracker": "linear", "scope": "ENG" } }),
+        ),
+        (
+            "trackers.bindProject",
+            json!({ "projectId": "p3",
+                    "binding": { "tracker": "linear", "accountId": ID, "scope": "ENG" } }),
+        ),
+    ] {
+        let answer = world.answer(method, input).await;
+        assert!(answer.get("ok").is_some(), "{method}: {answer}");
+    }
+    let signed_in = world.answer("trackers.list", json!({})).await;
+    for name in files(&world.secrets()) {
+        std::fs::remove_file(world.secrets().join(name.0))?;
+    }
+
+    let list = world.answer("trackers.list", json!({})).await;
+    for account in [&list["ok"]["trackers"][0], &list["ok"]["accounts"][0]] {
+        assert_eq!(account["connected"], false);
+        assert_eq!(account["detail"], Value::Null);
+    }
+    assert_eq!(list["ok"]["accounts"][0]["accountId"], ID);
+    for bindings in ["bindings", "accountBindings"] {
+        assert_eq!(
+            list["ok"][bindings], signed_in["ok"][bindings],
+            "{bindings}"
+        );
+    }
+
+    // As the web app signs in: by the account the row shows.
+    let again =
+        json!({ "tracker": "linear", "accountId": ID, "token": recorded["keys"]["linear2"] });
+    for input in [first, again] {
+        let answer = world.answer("trackers.connect", input).await;
+        assert_eq!(answer["ok"]["connected"], true, "{answer}");
+    }
+    let list = world.answer("trackers.list", json!({})).await;
+    assert_eq!(written(list), written(signed_in));
+    Ok(())
+}
+
 /// A tracker that repeats what it was sent in its refusals.
 struct Echoing {
     /// Waited for before answering, when set.

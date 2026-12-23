@@ -30,6 +30,7 @@ use crate::app::settings::Page;
 use crate::app::usage::{Breakdown, Metric};
 use crate::app::{App, Main, Pairing, Screen, Server};
 use crate::background_scenes;
+use crate::browser_extras_scenes;
 use crate::browser_scenes;
 use crate::code_blocks_scenes;
 use crate::devices_scenes;
@@ -55,9 +56,11 @@ use crate::subagent_scenes;
 use crate::terminal_scenes;
 use crate::thread_pulls_scenes;
 use crate::threads_scenes;
+use crate::trackers_scenes;
 use crate::turns_scenes;
 use crate::usage_scenes;
 use crate::waits_scenes;
+use crate::ways_scenes;
 use crate::workflows_scenes;
 
 /// 2026-12-21 12:00 UTC.
@@ -307,6 +310,10 @@ const FIRST: &[(&str, Scene)] = &[
         handoff_scenes::moved(app, true, "failed")
     }),
     ("linked-machines", |app| handoff_scenes::linked(app, false)),
+    ("link-machine", |app| handoff_scenes::linking(app, false)),
+    ("forget-machine-dark", |app| {
+        handoff_scenes::forgetting(app, true)
+    }),
     ("linked-machines-dark", |app| {
         handoff_scenes::linked(app, true)
     }),
@@ -326,6 +333,16 @@ const FIRST: &[(&str, Scene)] = &[
     ("link-pull", |app| thread_pulls_scenes::dialog(app, false)),
     ("link-pull-dark", |app| {
         thread_pulls_scenes::dialog(app, true)
+    }),
+    ("source-control", |app| trackers_scenes::page(app, false)),
+    ("source-control-dark", |app| {
+        trackers_scenes::page(app, true)
+    }),
+    ("source-control-token", |app| {
+        trackers_scenes::host(app, false)
+    }),
+    ("source-control-remove", |app| {
+        trackers_scenes::removal(app, false)
     }),
     ("limits-low", |app| settings_scenes::limits(app, false, 86)),
     ("limits-low-dark", |app| {
@@ -414,6 +431,36 @@ const FIRST: &[(&str, Scene)] = &[
     ("browser", |app| browser_scenes::page(app, false)),
     ("browser-dark", |app| browser_scenes::page(app, true)),
     ("browser-empty", |app| browser_scenes::empty(app, false)),
+    ("browser-files", |app| {
+        browser_extras_scenes::files(app, false)
+    }),
+    ("browser-files-dark", |app| {
+        browser_extras_scenes::files(app, true)
+    }),
+    ("browser-sign-in", |app| {
+        browser_extras_scenes::sign_in(app, false)
+    }),
+    ("browser-sign-in-dark", |app| {
+        browser_extras_scenes::sign_in(app, true)
+    }),
+    ("browser-devices", |app| {
+        browser_extras_scenes::devices(app, false)
+    }),
+    ("browser-devices-dark", |app| {
+        browser_extras_scenes::devices(app, true)
+    }),
+    ("browser-more", |app| {
+        browser_extras_scenes::more(app, false)
+    }),
+    ("browser-more-dark", |app| {
+        browser_extras_scenes::more(app, true)
+    }),
+    ("browser-file", |app| {
+        browser_extras_scenes::file(app, false)
+    }),
+    ("browser-file-dark", |app| {
+        browser_extras_scenes::file(app, true)
+    }),
     ("devices", |app| devices_scenes::list(app, false)),
     ("devices-dark", |app| devices_scenes::list(app, true)),
     ("devices-setup", |app| devices_scenes::setup(app, false)),
@@ -464,6 +511,14 @@ const FIRST: &[(&str, Scene)] = &[
             app,
             &["fold:first-words", "group:thought", "run-tests", "edit"],
         );
+    }),
+    ("ways-stash", |app| ways_scenes::stash(app, false)),
+    ("ways-stash-dark", |app| ways_scenes::stash(app, true)),
+    ("ways-held", |app| ways_scenes::held(app, false)),
+    ("ways-held-dark", |app| ways_scenes::held(app, true)),
+    ("ways-suggest", |app| ways_scenes::suggestion(app, false)),
+    ("ways-suggest-dark", |app| {
+        ways_scenes::suggestion(app, true)
     }),
     ("palette", |app| palette_scenes::open(app, false, "")),
     ("palette-dark", |app| palette_scenes::open(app, true, "")),
@@ -616,6 +671,8 @@ fn live(app: &mut App) {
         return;
     };
     app.stop_time(now);
+    // A picture starts no server.
+    app.here.config = None;
     app.resume();
     if let (Some(main), Some(thread)) = (app.main_mut(), set("TALIA_LOOKS_THREAD")) {
         main.open_thread(&thread);

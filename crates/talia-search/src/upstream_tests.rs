@@ -12,7 +12,7 @@ use crate::palette::fold::fold_search_query;
 use crate::palette::message::{MessageMatcher, search_tokens};
 use crate::palette::thread::{
     Issue, MessageRank, Opens, Pick, PullRequest, Subject, ThreadMatch, ThreadQuery, picked_query,
-    rank, rank_messages, score,
+    rank, rank_messages, score, thread_fields,
 };
 use crate::snippet::{snippet, without_webhook_token};
 
@@ -226,7 +226,7 @@ fn threads_score_and_rank_as_upstream() {
         let prepared = ThreadQuery::new(&fold_search_query(query));
         for ((typos, picks), expected) in options.into_iter().zip(list(&case["matches"])) {
             for (item, expected) in subjects.iter().zip(list(expected)) {
-                let found = score(&prepared, item, now(), typos, picks);
+                let found = score(&prepared, item, &thread_fields(item), now(), typos, picks);
                 if let Some(how) = difference(found.as_ref(), expected) {
                     different.push(format!(
                         "{query:?} typos={typos} picks={picks} {:?}: {how}",
@@ -236,7 +236,7 @@ fn threads_score_and_rank_as_upstream() {
             }
         }
         let ranked: Vec<&str> = rank(&subjects, |item, typos| {
-            score(&prepared, item, now(), typos, true)
+            score(&prepared, item, &thread_fields(item), now(), typos, true)
         })
         .into_iter()
         .filter_map(|(at, _)| subjects[at].id.as_deref())

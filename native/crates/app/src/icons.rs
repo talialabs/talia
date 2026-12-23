@@ -68,6 +68,10 @@ icons! {
     TERMINAL r#"<rect x="2" y="3" width="12" height="10" rx="1.75"/><path d="M4.75 6.25L6.75 8l-2 1.75M8.5 10h2.5"/>"#
     PENCIL r#"<path d="M10.75 2.75l2.5 2.5-7.5 7.5-3.25.75.75-3.25zM9.25 4.25l2.5 2.5"/>"#
     SEARCH r#"<circle cx="7" cy="7" r="4.25"/><path d="M10.25 10.25L13.5 13.5"/>"#
+    LINK_OPEN r#"<path d="M6 5H5a3 3 0 0 0 0 6h1M10 5h1a3 3 0 0 1 0 6h-1"/>"#
+    ROTATE r#"<path d="M7.75 2.75 13.25 8.25 8.25 13.25 2.75 7.75zM11 2.5a5 5 0 0 1 2.5 2.5M5 13.5A5 5 0 0 1 2.5 11"/>"#
+    POINTER r#"<path d="M2.5 2.5l4.25 11 1.6-4.65 4.65-1.6z"/>"#
+    POINTER_FILL r#"<path fill="currentColor" stroke="none" d="M2.5 2.5l4.25 11 1.6-4.65 4.65-1.6z"/>"#
     PHONE r#"<rect x="4.25" y="1.75" width="7.5" height="12.5" rx="1.5"/><path d="M7.25 11.9h1.5"/>"#
     HOUSE r#"<path d="M2.75 7.25L8 2.75l5.25 4.5v5.5a.5.5 0 0 1-.5.5h-3v-3.5h-3.5v3.5h-3a.5.5 0 0 1-.5-.5z"/>"#
     SQUARE r#"<rect x="3.25" y="3.25" width="9.5" height="9.5" rx="1.5"/>"#
