@@ -426,18 +426,25 @@ impl Main {
         if filter == self.issues.filter {
             return;
         }
-        self.issues.filter = filter;
-        self.issues.views.follow(&self.issues.filter);
         if let Some(store) = &self.issues.store {
             // As the web app: a filter that cannot be remembered is only not there next time.
-            let _ = store.keep_issue_filter(&self.issues.filter);
+            let _ = store.keep_issue_filter(&filter);
         }
+        self.narrow_issues(filter, true);
+    }
+
+    /// The list is another one from here on; `read`: the page is there to show it.
+    pub(super) fn narrow_issues(&mut self, filter: Filter, read: bool) {
+        self.issues.filter = filter;
+        self.issues.views.follow(&self.issues.filter);
         // What the filters offer comes from the listing, so it stays up until the next one.
         if self.issues.sub.is_none() {
             self.issues.listing = None;
         }
         self.issues.error = None;
-        self.load_issues(false);
+        if read {
+            self.load_issues(false);
+        }
     }
 
     pub fn set_issue_status(&mut self, status: Status) {

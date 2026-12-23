@@ -98,17 +98,35 @@ impl Main {
 
     /// Keeps a choice of this device, by its key in the web app's client settings.
     pub fn keep_preference(&mut self, key: &str, value: Value) {
-        // Another server's screen may have kept a choice since this one read the file.
-        if let Some(store) = &self.preferences.store {
-            self.preferences.device = store.device();
-        }
-        self.preferences.device.set(key, value);
-        if let Some(store) = &self.preferences.store
-            && let Err(error) = store.keep_device(&self.preferences.device)
-        {
-            self.settings_failed(format!("Setting not saved: {error}"));
+        self.change_preference(key, |_| value);
+    }
+
+    /// The same, made from what is kept under the key now.
+    pub fn change_preference(&mut self, key: &str, change: impl FnOnce(Value) -> Value) {
+        let value = change(self.preferences.device.value(key));
+        match &self.preferences.store {
+            None => self.preferences.device.set(key, value),
+            Some(store) => match store.change_device(key, |_| value.clone()) {
+                Ok(device) => self.preferences.device = device,
+                Err(error) => {
+                    self.preferences.device.set(key, value);
+                    self.settings_failed(format!("Setting not saved: {error}"));
+                }
+            },
         }
         self.apply_preferences();
+    }
+
+    pub(super) fn choices_store(&self) -> Option<Store> {
+        self.preferences.store.clone()
+    }
+
+    pub(super) fn take_up_preferences(&mut self, store: &Store) {
+        let device = store.device();
+        if device != self.preferences.device {
+            self.preferences.device = device;
+            self.apply_preferences();
+        }
     }
 
     /// Gives the parts of the app what they keep of the choices.

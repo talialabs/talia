@@ -250,9 +250,13 @@ impl App {
     }
 
     fn keep_alerts(&mut self, chosen: Preferences) {
-        self.notices.preferences = Some(chosen);
-        if let Err(error) = self.store.keep_alerts(chosen) {
-            self.notices.problem = Some(format!("Notification settings not saved: {error}"));
+        let before = self.alerts();
+        match self.store.change_alerts(before, chosen) {
+            Ok(kept) => self.notices.preferences = Some(kept),
+            Err(error) => {
+                self.notices.preferences = Some(chosen);
+                self.notices.problem = Some(format!("Notification settings not saved: {error}"));
+            }
         }
     }
 }

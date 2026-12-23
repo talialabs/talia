@@ -289,7 +289,8 @@ fn the_devices_choice_is_kept_and_off_until_made() {
         mode: Mode::WithSound,
         only_when_needed: true,
     };
-    store.keep_alerts(chosen).expect("kept");
+    let before = store.alerts();
+    store.change_alerts(before, chosen).expect("kept");
     assert_eq!(store.alerts(), chosen);
     assert!(chosen.tells(Kind::Input));
     assert!(!chosen.tells(Kind::Completion));

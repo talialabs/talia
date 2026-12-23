@@ -30,6 +30,7 @@ pub mod connection;
 pub mod details;
 pub mod details_card;
 pub mod devices;
+mod device;
 pub mod dictation;
 pub mod events;
 pub mod file_icons;

@@ -413,13 +413,21 @@ impl Store {
         Device(kept.unwrap_or_default())
     }
 
+    /// Changes one key of what was chosen, as the file has it now, and gives back all of it.
+    ///
     /// # Errors
     /// When the file cannot be written.
-    pub fn keep_device(&self, device: &Device) -> io::Result<()> {
-        std::fs::create_dir_all(self.folder())?;
-        let new = self.folder().join("preferences.json.new");
-        std::fs::write(&new, Value::Object(device.0.clone()).to_string())?;
-        std::fs::rename(new, self.folder().join(DEVICE))
+    pub fn change_device(
+        &self,
+        key: &str,
+        change: impl FnOnce(Value) -> Value,
+    ) -> io::Result<Device> {
+        let _lock = self.hold_choices()?;
+        let mut device = self.device();
+        device.set(key, change(device.value(key)));
+        let text = Value::Object(device.0.clone()).to_string();
+        self.put_choice(DEVICE, text.as_bytes())?;
+        Ok(device)
     }
 }
 
@@ -564,16 +572,17 @@ mod tests {
     }
 
     #[test]
-    fn a_device_keeps_only_what_was_changed() {
+    fn a_device_keeps_only_what_was_changed_and_no_write_drops_another() {
         let home = tempfile::tempdir().unwrap();
-        let store = Store::in_home(home.path());
-        let mut device = store.device();
-        assert!(device.on("diffIgnoreWhitespace"));
-        device.set("diffIgnoreWhitespace", json!(false));
-        store.keep_device(&device).unwrap();
-        assert!(!store.device().on("diffIgnoreWhitespace"));
-        device.set("diffIgnoreWhitespace", json!(true));
-        assert_eq!(device, Device::default());
+        let (one, two) = (Store::in_home(home.path()), Store::in_home(home.path()));
+        assert!(one.device().on("diffIgnoreWhitespace"));
+        one.change_device("diffIgnoreWhitespace", |_| json!(false)).unwrap();
+        two.change_device("diffLayout", |_| json!("split")).unwrap();
+        assert!(!two.device().on("diffIgnoreWhitespace"));
+        assert_eq!(one.device().value("diffLayout"), "split");
+        one.change_device("diffIgnoreWhitespace", |_| json!(true)).unwrap();
+        let left = one.change_device("diffLayout", |_| json!("stacked")).unwrap();
+        assert_eq!(left, Device::default());
     }
 
     fn device(pairs: &[(&str, &str)]) -> Device {

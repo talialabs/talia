@@ -1,0 +1,78 @@
+//! What a person chose on this device holds on every server, as the web app has one store of it
+//! for every environment. The disk is that one copy; each server's screen holds what it last read
+//! there, and reads again when something was written and when it is shown.
+
+use rune::TextEdit;
+
+use super::issues::IssueViews;
+use super::pages::Page;
+use super::pulls::PullViews;
+use super::saved_views::ViewsPage;
+use super::{App, Main};
+
+impl App {
+    /// Every screen takes up what was chosen since this was last asked. True when there was
+    /// something.
+    pub(super) fn share_choices(&mut self) -> bool {
+        let kept = self.store.choices_kept();
+        if std::mem::replace(&mut self.choices_seen, kept) == kept {
+            return false;
+        }
+        if let Some(main) = self.main_mut() {
+            main.take_up_choices();
+        }
+        for main in self.machines.every_parked() {
+            main.take_up_choices();
+        }
+        true
+    }
+}
+
+impl Main {
+    /// Reads anew all of this device that this screen holds.
+    pub(super) fn take_up_choices(&mut self) {
+        let Some(store) = self.choices_store() else {
+            return;
+        };
+        self.take_up_preferences(&store);
+        let wraps = store.word_wrap();
+        if self.code_blocks.wraps_by_default() != wraps {
+            self.apply_word_wrap(wraps);
+        }
+        self.take_up_file_views(&store);
+        self.issues.views.take_up(&store, IssueViews::FILE, &self.issues.filter);
+        self.pulls.views.take_up(&store, PullViews::FILE, &self.pulls.filter);
+        self.take_up_issue_filter(store.issue_filter());
+        self.take_up_pull_filter(store.pull_filter());
+    }
+
+    /// The last filter of the list of issues.
+    fn take_up_issue_filter(&mut self, filter: talia_native_client::issues::Filter) {
+        if filter == self.issues.filter().clone().bounded() {
+            return;
+        }
+        // Words that are typed and not sent yet stay in the field.
+        if filter.query != self.issues.filter().query {
+            self.issues.search = TextEdit::new(&filter.query);
+        }
+        let open = self.pages.open == Some(Page::Issues);
+        self.narrow_issues(filter, open);
+    }
+
+    /// The last filter of the list of pull requests.
+    fn take_up_pull_filter(&mut self, mut filter: talia_native_client::pull_list::Filter) {
+        // A project of another server would leave this one's list empty.
+        let projects = &self.view.shell.projects;
+        if self.view.shell.loaded
+            && { filter.project_id.as_ref() }
+                .is_some_and(|id| !projects.iter().any(|project| project.id == *id))
+        {
+            filter.project_id = None;
+        }
+        if filter == self.pulls.filter().normalized() {
+            return;
+        }
+        let open = self.pages.open == Some(Page::Pulls);
+        self.narrow_pulls(filter, open);
+    }
+}

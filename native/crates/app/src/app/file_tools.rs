@@ -432,6 +432,10 @@ impl Main {
         self.file_tools.store = Some(store);
     }
 
+    pub(super) fn take_up_file_views(&mut self, store: &Store) {
+        self.file_tools.views = store.file_views();
+    }
+
     /// Whether a Markdown file is shown rendered. One opened at a line shows its source until the
     /// rendered form is asked for.
     #[must_use]
