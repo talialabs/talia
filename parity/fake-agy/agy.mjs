@@ -30,6 +30,8 @@
 // restart finds it done and has it report.
 //
 // A session is a file in the profile, so that it can be resumed after a restart.
+// With `.parity-agy-conversations` in the home it is a database in the folder where
+// real `agy` has it, open as long as the agent runs, as `talia import` finds it.
 //
 // `agy acp --login` prints Google's link and reads the code: `4/good` signs in,
 // any other fails. It is signed in until somebody signs out, unless
@@ -39,6 +41,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 
 const VERSION = process.env.FAKE_AGY_VERSION ?? "1.6.1";
@@ -112,6 +115,29 @@ if (args.includes("--login")) {
 const sessions = join(flag("--gemini-dir"), flag("--app-data-dir"), "parity-sessions");
 mkdirSync(sessions, { recursive: true });
 const file = (id) => join(sessions, `${id}.json`);
+
+const databases = new Map();
+/** The database of a session; none where there is none and it is not to be made. */
+function database(id, create = false) {
+  const folder = join(flag("--gemini-dir"), flag("--app-data-dir"), "conversations");
+  const path = join(folder, `${id}.db`);
+  if (!databases.has(id) && (create || existsSync(path))) {
+    mkdirSync(folder, { recursive: true });
+    const opened = new DatabaseSync(path);
+    opened.exec("PRAGMA journal_mode = WAL; CREATE TABLE IF NOT EXISTS parity (known TEXT)");
+    databases.set(id, opened);
+  }
+  return databases.get(id);
+}
+const inDatabases = existsSync(join(process.env.HOME, ".parity-agy-conversations"));
+const isKept = (id) => (inDatabases ? database(id) !== undefined : existsSync(file(id)));
+const recall = (id) => JSON.parse(inDatabases ? database(id).prepare("SELECT known FROM parity").get().known : readFileSync(file(id), "utf8"));
+function keep(id, known) {
+  if (!inDatabases) return writeFileSync(file(id), JSON.stringify(known));
+  const kept = database(id, true);
+  kept.exec("DELETE FROM parity");
+  kept.prepare("INSERT INTO parity VALUES (?)").run(JSON.stringify(known));
+}
 
 // The records of `agy` about a conversation, as release 1.5 writes them.
 const brain = join(flag("--gemini-dir"), flag("--app-data-dir"), "brain");
@@ -379,7 +405,7 @@ async function turn(text) {
     await delay(200);
     return ended();
   } else if (has("RECALL")) {
-    say(`This is prompt ${JSON.parse(readFileSync(file(session), "utf8")).prompts}.`);
+    say(`This is prompt ${recall(session).prompts}.`);
   } else {
     update({ sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "I think. " } });
     // Items of the same millisecond would be sorted by their id.
@@ -425,13 +451,13 @@ const methods = {
       ? ["9000", "probes"]
       : cwd?.includes("t3-antigravity-text-") ? ["a000", "texts"] : ["8000", "sessions"];
     session = `00000000-0000-4000-${group}-${String(next(what)).padStart(12, "0")}`;
-    writeFileSync(file(session), JSON.stringify({ prompts: 0 }));
+    keep(session, { prompts: 0 });
     return { sessionId: session, ...setup() };
   },
   "session/resume": async ({ sessionId }) => {
     // Held back while a scenario asks, so that it can watch what follows.
     while (existsSync(`${logFile}.hold-resume`)) await delay(10);
-    if (!existsSync(file(sessionId))) throw { code: -32602, message: `Session not found: ${sessionId}` };
+    if (!isKept(sessionId)) throw { code: -32602, message: `Session not found: ${sessionId}` };
     session = sessionId;
     return setup();
   },
@@ -447,8 +473,7 @@ const methods = {
   },
   "session/prompt": async ({ prompt }) => {
     const text = prompt.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("\n");
-    const known = JSON.parse(readFileSync(file(session), "utf8"));
-    writeFileSync(file(session), JSON.stringify({ prompts: known.prompts + 1 }));
+    keep(session, { prompts: recall(session).prompts + 1 });
     // A prompt sent into a running one is read there, and ends with it.
     const before = [...running].at(-1);
     let answer;
