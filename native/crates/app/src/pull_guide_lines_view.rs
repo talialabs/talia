@@ -449,9 +449,14 @@ fn field(look: &Look, main: &Main, at: &At, draft: &Draft) -> El {
             }
             .unwrap_or(&mut app.nowhere)
         });
-    // With the list after "@", "#" and "!", as the other fields of the page.
-    let help = Field::Guide(draft.id);
-    let area = comment_help_view::field(look, main, help, &field_key(at), area);
+    // With the list after "@", "#" and "!" where a comment is written, as in the web app; not
+    // where the words are only for an agent.
+    let area = if comments {
+        let help = Field::Guide(draft.id);
+        comment_help_view::field(look, main, help, &field_key(at), area)
+    } else {
+        area.build(&look.kit).key(field_key(at))
+    };
     let ask = if comments {
         ButtonVariant::Neutral
     } else {
