@@ -423,6 +423,9 @@ impl State {
     /// one (`quarantineStoppedRun`). Said before the agent is told, as its
     /// last words can come before its answer to that.
     pub(super) fn quarantine(&mut self, out: &mut Vec<AdapterEvent>, now: Timestamp) {
+        if let Some(turn) = &mut self.turn {
+            turn.subagents_end = true;
+        }
         self.forget_background(out, now);
         self.background.stopped = true;
         self.background.route = None;

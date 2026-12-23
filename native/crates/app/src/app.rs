@@ -24,6 +24,7 @@ pub mod browser_mark;
 pub mod browser_record;
 pub mod browser_settings;
 pub mod browser_settings_profiles;
+pub mod browser_style;
 mod calls;
 pub mod carry;
 pub mod changes;
@@ -105,10 +106,12 @@ pub mod providers;
 pub mod publish;
 pub mod pull_ask;
 pub mod pull_branch;
+pub mod pull_checks;
 pub mod pull_code;
 pub mod pull_edit;
 pub mod pull_guide;
 pub mod pull_guide_lines;
+pub mod pull_head;
 pub mod pull_lines;
 pub mod pull_media;
 pub mod pull_review;
@@ -123,6 +126,7 @@ pub mod quotes;
 pub mod read_aloud;
 pub mod recent;
 pub mod releases;
+pub mod rename;
 mod rest;
 pub mod restore;
 pub mod restoring;
@@ -245,6 +249,8 @@ pub struct App {
     pub looks: [Look; 2],
     /// The dark look while "Black chrome" has its place in [`Self::looks`].
     black: bool,
+    /// How often the looks were made anew.
+    restyles: u64,
     /// How glyphs are to be drawn, until the next poll tells the window: only a Mac has the choice.
     smoothing: Option<FontSmoothing>,
     /// The theme that is being made or changed; the app wears it meanwhile.
@@ -299,6 +305,7 @@ pub struct App {
     waker: Option<Waker>,
     /// The paired servers. Here and not in [`Main`]: it stays when another one is shown.
     pub machines: machines::State,
+    renaming: Option<rename::Renaming>,
     /// The servers side by side on the window.
     pub(crate) window: beside::Window,
     profile_deletions: Vec<browser_settings_profiles::Deletion>,
@@ -472,6 +479,8 @@ pub struct Main {
     pub pull_review: pull_review::State,
     pub pull_talk: pull_talk::State,
     pub pull_branch: pull_branch::State,
+    pub pull_head: pull_head::State,
+    pub pull_checks: pull_checks::State,
     pub pull_stack: pull_stack::State,
     pub pull_guide: pull_guide::State,
     pub pull_edit: pull_edit::State,
@@ -486,8 +495,8 @@ pub struct Main {
     pub handoff_link: handoff_link::State,
     pub(crate) thread_drop: thread_drop::State,
     pub browser: browser::State,
-    pub browser_draw: browser_draw::State,
     pub browser_mark: browser_mark::State,
+    pub browser_style: browser_style::State,
     pub browser_extras: browser_extras::Kept,
     /// Each thread's floating browser.
     pub floats: HashMap<String, browser_float::Float>,
@@ -699,6 +708,7 @@ impl App {
             speaker: None,
             looks: Look::both(&store.device()).map(|look| look.with_icons(&icons)),
             black: false,
+            restyles: 0,
             smoothing: None,
             icons,
             theme_editor: None,
@@ -726,6 +736,7 @@ impl App {
             keeper: None,
             waker: None,
             machines: machines::State::default(),
+            renaming: None,
             window: beside::Window::default(),
             profile_deletions: Vec::new(),
             notices: alerts::Device::default(),
@@ -767,6 +778,10 @@ impl App {
         if self.black {
             looks[1] = Look::chrome(device).with_icons(&self.icons);
         }
+        self.restyles += 1;
+        for look in &mut looks {
+            look.stamp = self.restyles;
+        }
         self.looks = looks;
         self.smoothing = smoothing(device);
     }
@@ -789,6 +804,12 @@ impl App {
     }
 
     #[must_use]
+    /// A switch of this device, also while no server is connected.
+    pub(crate) fn device_on(&self, key: &str) -> bool {
+        self.main()
+            .map_or_else(|| self.store.device().on(key), |main| main.device().on(key))
+    }
+
     pub fn main(&self) -> Option<&Main> {
         let drawn = { self.window.drawing() }.and_then(|at| self.machines.at(at));
         drawn.map_or_else(|| self.front_main(), |(_, main)| Some(main))
@@ -933,6 +954,7 @@ impl App {
         main.set_file_waker(self.waker.clone());
         main.set_pdf_waker(self.waker.clone());
         main.set_picture_waker(self.waker.clone());
+        main.set_pull_media_waker(self.waker.clone());
         main.load_preferences(self.store.clone());
         main.apply_word_wrap(self.store.word_wrap());
         main.load_issue_views(self.store.clone());
@@ -1263,6 +1285,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         asked
     });
     changed |= app.take_pairing();
+    changed |= app.tend_linked(tx);
     let (again, told) = app.releases_tick(app.time());
     changed |= told;
     changed |= app.updater_tick(tx);
@@ -1282,6 +1305,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.tend_server_themes();
     changed |= app.relay_handoff_links();
     changed |= app.relay_adoptions();
+    changed |= app.relay_sought(tx);
     changed |= app.settle_profile_deletions();
     changed |= app.relay_thread_files();
     changed |= app.tend_welcome();
@@ -1297,7 +1321,10 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.usage_tick(now);
     changed |= app.ssh_tick(tx);
     let now = (app.clock)();
-    changed |= app.each_on_window(|app| app.follow_pull_timeline(now));
+    changed |= app.each_on_window(|app| {
+        app.follow_pull_media();
+        app.follow_pull_timeline(now)
+    });
     changed |= app.machines.wake_parked(now);
     app.follow_agent_rows();
     if let Some(due) = app.glance_tick(now) {
@@ -1568,6 +1595,8 @@ impl Main {
             pull_review: pull_review::State::default(),
             pull_talk: pull_talk::State::default(),
             pull_branch: pull_branch::State::default(),
+            pull_head: pull_head::State::default(),
+            pull_checks: pull_checks::State::default(),
             pull_stack: pull_stack::State::default(),
             pull_guide: pull_guide::State::default(),
             pull_edit: pull_edit::State::default(),
@@ -1581,8 +1610,8 @@ impl Main {
             handoff_link: handoff_link::State::default(),
             thread_drop: thread_drop::State::default(),
             browser: browser::State::default(),
-            browser_draw: browser_draw::State::default(),
             browser_mark: browser_mark::State::default(),
+            browser_style: browser_style::State::default(),
             browser_extras: browser_extras::Kept::default(),
             floats: HashMap::new(),
             devices: devices::State::default(),

@@ -6,7 +6,10 @@
 
 use serde_json::{Value, json};
 
+pub mod card;
 pub mod picked;
+pub mod place;
+pub mod styles;
 
 use crate::review::one_line;
 use crate::send::Picture;
@@ -18,8 +21,10 @@ const COMMENT_MAX: usize = 8_000;
 const PAGE_MAX: usize = 2_048;
 const RECORDS_MAX: usize = 100;
 const ELEMENTS_MAX: usize = 50;
-const CHANGES_MAX: usize = 200;
+pub const CHANGES_MAX: usize = 200;
 const SHORT_MAX: usize = 2_048;
+/// How much of an earlier font's name a change's line says: what it became must fit behind it.
+const FONT_NAME_MAX: usize = 200;
 const VALUE_MAX: usize = 8_000;
 const TRUNCATED: &str = "\n… truncated …";
 /// The web app's colour of a drawing, where its theme names none.
@@ -143,7 +148,13 @@ pub fn record(annotation: &Annotation) -> Value {
     let changes: Vec<&picked::StyleChange> = annotation.changes.iter().take(CHANGES_MAX).collect();
     let said = |change: &&picked::StyleChange| {
         let before = Some(change.previous.as_str()).filter(|one| !one.is_empty());
-        let before = before.unwrap_or("(unset)");
+        // A font's name is the page's own words: quoted, they stay a value.
+        let before = match before {
+            Some(words) if change.property == "font-family" => {
+                Value::from(truncated(&picked::one_row(words), FONT_NAME_MAX)).to_string()
+            }
+            words => words.unwrap_or("(unset)").to_owned(),
+        };
         let line = format!("{}: {before} → {}", change.property, change.value);
         truncated(&line, SHORT_MAX)
     };

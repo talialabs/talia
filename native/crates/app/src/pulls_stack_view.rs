@@ -371,6 +371,7 @@ pub(crate) fn stack(
     key: &str,
     layers: &[&Entry],
     now: i64,
+    wide: f32,
     rows: impl FnOnce() -> Vec<El>,
 ) -> Option<El> {
     let bottom = *layers.first()?;
@@ -425,6 +426,8 @@ pub(crate) fn stack(
                 .child(chevron(look)),
             marks: size(look, main, layers, Some(key)).into_iter().collect(),
             labels,
+            key: key.to_owned(),
+            wide,
             state,
             time: ago(updated.unwrap_or_default(), now),
         },

@@ -1,7 +1,9 @@
 //! The page of all pull requests (`PullRequestsPage`): search, sort, filters, saved views and the
 //! list under its headings.
 
-use rune::{Color, El, Icon, Key, KeyEvent, Side, TextEdit, Tx, col, el, icon, row, text};
+use rune::{
+    Color, El, Icon, Key, KeyEvent, PointerPress, Side, TextEdit, Tx, col, el, icon, row, text,
+};
 use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
 use talia_native_client::issues::ago;
 use talia_native_client::pull_list::{Entry, Group, Involvement, Label, ListState, Sort};
@@ -12,8 +14,8 @@ use crate::app::pages::Page;
 use crate::app::pulls::{Dropdown, PullViews, Sub, WAKE};
 use crate::app::{App, Main, Screen};
 use crate::icons;
-use crate::issues_view::{button, chevron, dot, entry, page_notice, scrolls, tool};
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::issues_view::{button, chevron, entry, page_notice, scrolls, tool};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::opened::opened_in_pane;
 use crate::pages_view::{self, Beside};
 use crate::pane_view;
@@ -24,6 +26,8 @@ use crate::small_menu_view::pull_number;
 /// The key of the search field.
 pub const SEARCH: &str = "pull-search";
 const LIST: f32 = 1000.0;
+/// How tall a row is: a drag from one row's "Close" counts the rows it passes by this.
+pub(crate) const ROW: f32 = 56.0;
 /// Under this width of the list the search has a line of its own, and beside the buttons it is
 /// never narrower than the second (`@lg/pr-list` and `min-w-56` of the web app).
 const ONE_LINE: f32 = 512.0;
@@ -72,7 +76,7 @@ pub fn view(app: &App, main: &Main, dark: bool, wide: f32) -> El {
                 .max_w(LIST)
                 .px(20.0)
                 .pb(24.0)
-                .children(listed(look, main, app.now)),
+                .children(listed(look, main, app.now, wide)),
         )]);
     let beside = main.pulls.chosen().map(|one| Beside {
         key: "pulls-beside",
@@ -100,6 +104,7 @@ pub fn view(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         list,
         beside,
     );
+    page = page.children(crate::pull_list_rest_view::row_menu(look, main));
     match main.pulls.menu() {
         Some(Dropdown::Host) => page = page.children(crate::pull_review_view::hosts(look, main)),
         Some(Dropdown::Sort) => page = page.children(sorts(look, main)),
@@ -150,7 +155,7 @@ fn controls(look: &Look, main: &Main, column: f32) -> El {
                 tx.wake_at_unix_key(WAKE, due);
             }
         })
-        .on_submit(|app: &mut App, _: &mut Tx| act(app, Main::send_pull_search))
+        .on_submit(|app: &mut App, _: &mut Tx| act(app, Main::submit_pull_search))
         .build(&look.kit)
         .key(SEARCH)
         .fill(look.raised)
@@ -630,20 +635,7 @@ fn sublist(look: &Look, main: &Main, sub: Sub) -> Vec<El> {
 }
 
 fn notice(look: &Look, title: &str, words: Option<&str>, action: Option<El>) -> El {
-    col()
-        .key("pull-notice")
-        .py(48.0)
-        .gap(8.0)
-        .items_center()
-        .child(text(title.to_owned()).font(TITLE).color(look.text))
-        .children(words.map(|words| {
-            text(words.to_owned())
-                .font(SMALL)
-                .color(look.muted)
-                .wrap()
-                .max_w(460.0)
-        }))
-        .children(action)
+    crate::pulls_empty_view::notice(look, title, words, action.into_iter().collect())
 }
 
 fn secondary(look: &Look, key: &str, words: &str, press: fn(&mut Main)) -> El {
@@ -655,34 +647,28 @@ fn secondary(look: &Look, key: &str, words: &str, press: fn(&mut Main)) -> El {
         .key(key.to_owned())
 }
 
-fn listed(look: &Look, main: &Main, now: i64) -> Vec<El> {
+fn listed(look: &Look, main: &Main, now: i64, wide: f32) -> Vec<El> {
     let state = &main.pulls;
     let groups = state.groups();
+    // How wide the list's rows are, with what may stand beside the list.
+    let beside = main.pulls.chosen().map(|_| pages_view::beside_width(wide));
+    let across = (wide - beside.unwrap_or_default()).min(LIST) - 40.0;
     let mut rows = Vec::new();
-    if let Some(error) = state.error() {
-        let retry = secondary(look, "pulls-retry", "Retry", Main::refresh_pulls);
-        if state.listing().is_none() {
-            return vec![notice(
-                look,
-                "Could not load pull requests",
-                Some(error),
-                Some(retry),
-            )];
-        }
-        rows.push(
-            text(error.to_owned())
-                .key("pull-error")
-                .role("alert")
-                .font(SMALL)
-                .color(look.failed)
-                .wrap(),
-        );
-        rows.push(retry);
+    if let Some(error) = state.error()
+        && groups.is_empty()
+    {
+        return vec![crate::pull_list_rest_view::failed(look, main, error)];
     }
     let Some(listing) = state.listing() else {
-        return vec![notice(look, "Loading pull requests…", None, None)];
+        return vec![crate::pull_list_rest_view::loading(look)];
     };
-    for provider in listing.providers.iter().filter(|one| !one.configured) {
+    // Signed out everywhere, or nothing could be read: the notice says it all.
+    let replaced = groups.is_empty() && crate::pulls_empty_view::says_the_hosts(main);
+    for provider in listing
+        .providers
+        .iter()
+        .filter(|one| !one.configured && !replaced)
+    {
         let words = provider.detail.as_deref();
         let words = words.unwrap_or("This host could not be read.");
         rows.push(
@@ -694,7 +680,7 @@ fn listed(look: &Look, main: &Main, now: i64) -> Vec<El> {
                 .py(4.0),
         );
     }
-    for failure in &listing.errors {
+    for failure in listing.errors.iter().filter(|_| !replaced) {
         rows.push(
             text(format!("{}: {}", failure.project_title, failure.message))
                 .key(format!("pull-failure:{}", failure.project_id))
@@ -707,27 +693,15 @@ fn listed(look: &Look, main: &Main, now: i64) -> Vec<El> {
     if groups.is_empty() {
         if state.loading() {
             rows.push(notice(look, "Loading pull requests…", None, None));
-        } else if state.filter().state == ListState::Open && !narrowed(main) {
-            rows.push(notice(
-                look,
-                "No open pull requests",
-                Some("Open pull requests from every project in this workspace appear here."),
-                None,
-            ));
         } else {
-            rows.push(notice(
-                look,
-                "No pull requests match",
-                Some("Widen the filters to see more."),
-                None,
-            ));
+            rows.extend(crate::pulls_empty_view::empty(look, main));
         }
     }
     for group in &groups {
         rows.extend(head(look, group));
         for item in pull_list_stack::folded(&group.entries) {
             match item {
-                Item::Row(one) => rows.push(whole(look, main, one, now, None)),
+                Item::Row(one) => rows.push(whole(look, main, one, now, None, wide, across)),
                 Item::Stack { key, layers } => {
                     let last = layers.len() - 1;
                     rows.extend(pulls_stack_view::stack(
@@ -736,11 +710,12 @@ fn listed(look: &Look, main: &Main, now: i64) -> Vec<El> {
                         &key,
                         &layers,
                         now,
+                        wide,
                         || {
                             { layers.iter().enumerate() }
                                 .map(|(index, one)| {
                                     let rail = pulls_stack_view::rail(look, one, index == last);
-                                    whole(look, main, one, now, Some(rail))
+                                    whole(look, main, one, now, Some(rail), wide, across)
                                 })
                                 .collect()
                         },
@@ -762,18 +737,13 @@ fn listed(look: &Look, main: &Main, now: i64) -> Vec<El> {
                     Main::more_pulls,
                 )),
         );
+    } else if state.at_the_most() && !groups.is_empty() {
+        rows.push(crate::pull_list_rest_view::narrow_the_search(look));
+    }
+    if let Some(error) = state.error() {
+        rows.push(crate::pull_list_rest_view::stale(look, main, error));
     }
     rows
-}
-
-/// Whether anything but the state narrows the list.
-fn narrowed(main: &Main) -> bool {
-    let filter = main.pulls.filter();
-    filter.involvement != Involvement::All
-        || filter.project_id.is_some()
-        || filter.host.is_some()
-        || !main.pulls.shown_filters().is_empty()
-        || !main.pulls.search.text.trim().is_empty()
 }
 
 fn head(look: &Look, group: &Group) -> Option<El> {
@@ -833,6 +803,10 @@ pub(crate) struct Lines<'a> {
     /// At the end of the first line.
     pub marks: Vec<El>,
     pub labels: Vec<&'a Label>,
+    /// Which row it is.
+    pub key: String,
+    /// How wide the page is.
+    pub wide: f32,
     /// Where it stands, before the time.
     pub state: Option<El>,
     pub time: String,
@@ -849,13 +823,7 @@ pub(crate) fn lines(look: &Look, said: Lines<'_>) -> El {
     } else {
         whole(author.to_owned())
     };
-    let labels = { said.labels.into_iter() }.take(3).map(|label| {
-        row()
-            .gap(4.0)
-            .items_center()
-            .child(dot(look, label.color.as_deref()))
-            .child(small(label.name.clone()))
-    });
+    let labels = crate::pull_list_rest_view::labels(look, &said.key, &said.labels, said.wide);
     let first = row()
         .gap(8.0)
         .items_center()
@@ -887,11 +855,24 @@ pub(crate) fn lines(look: &Look, said: Lines<'_>) -> El {
         .child(second)
 }
 
-/// A row with its quick actions, marked while its page is beside the list. `rail`: it is a layer
+/// A row with its menu and its quick actions, marked while its page is beside the list, in a
+/// page `wide` points across, whose rows are `across`. `rail`: it is a layer
 /// of an unfolded stack.
-fn whole(look: &Look, main: &Main, one: &Entry, now: i64, rail: Option<El>) -> El {
-    let quick = crate::pull_review_view::quick(look, main, one);
-    let line = line(look, main, one, now, rail).children(quick);
+fn whole(
+    look: &Look,
+    main: &Main,
+    one: &Entry,
+    now: i64,
+    rail: Option<El>,
+    wide: f32,
+    across: f32,
+) -> El {
+    let entry = one.clone();
+    let line = line(look, main, one, now, rail, wide)
+        .children(crate::pull_review_view::quick(look, main, one, across))
+        .on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
+            act(app, |main| main.open_pull_row_menu(&entry, at));
+        });
     if main.pulls.chosen().is_some_and(|chosen| chosen.is(one)) {
         line.a11y_selected(true).fill(look.hover)
     } else {
@@ -899,7 +880,7 @@ fn whole(look: &Look, main: &Main, one: &Entry, now: i64, rail: Option<El>) -> E
     }
 }
 
-fn line(look: &Look, main: &Main, one: &Entry, now: i64, rail: Option<El>) -> El {
+fn line(look: &Look, main: &Main, one: &Entry, now: i64, rail: Option<El>, wide: f32) -> El {
     let (glyph, color, words) = sign(look, one);
     let pressed = one.clone();
     let mut marks = Vec::new();
@@ -914,6 +895,8 @@ fn line(look: &Look, main: &Main, one: &Entry, now: i64, rail: Option<El>) -> El
             number: number(look, one),
             marks,
             labels: one.labels.iter().collect(),
+            key: one.key(),
+            wide,
             state: pulls_stack_view::standing(look, main, one, "", ""),
             time: ago(&one.updated_at, now),
         },
@@ -939,6 +922,7 @@ fn line(look: &Look, main: &Main, one: &Entry, now: i64, rail: Option<El>) -> El
             "Pull request #{}: {}, {words}",
             one.number, one.title
         ))
+        .h(ROW)
         .px(10.0)
         .py(8.0)
         .gap(10.0)

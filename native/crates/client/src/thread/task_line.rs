@@ -3,8 +3,8 @@
 
 use std::sync::Arc;
 
+use super::latest::{at_work, kept_limited, listed, newest};
 use crate::details_card::tasks::{Progress, Step};
-use crate::time::millis;
 use crate::wire::Run;
 
 /// What the line shows.
@@ -49,65 +49,11 @@ pub fn of<'a>(
     })
 }
 
-fn at_work(run: &Run) -> bool {
-    matches!(
-        run.status.as_str(),
-        "preparing" | "starting" | "running" | "waiting"
-    )
-}
-
 /// The run the line is about (`deriveThreadActivityRun`): the newest one at work, else the one the
 /// thread presents as its latest.
 fn shown(runs: &[Run], limited: impl Fn(&Run) -> bool) -> Option<&Run> {
-    newest(runs.iter().filter(|run| at_work(run))).or_else(|| {
-        // A limited run stays the latest when those after it never started.
-        let executed = latest_executed(runs).filter(|run| {
-            run.status == "failed"
-                && limited(run)
-                && runs.iter().any(|other| other.ordinal > run.ordinal)
-        });
-        executed.or_else(|| {
-            newest(runs.iter().filter(|run| {
-                !(run.status == "queued" && run.queue_held == Some(true)) && !outlived(run, runs)
-            }))
-        })
-    })
-}
-
-fn newest<'a>(runs: impl Iterator<Item = &'a Run>) -> Option<&'a Run> {
-    runs.fold(None, |newest, run| match newest {
-        Some(newest) if newest.ordinal >= run.ordinal => Some(newest),
-        _ => Some(run),
-    })
-}
-
-/// `latestExecutedRun`: held queues can run out of the order of their ordinals.
-fn latest_executed(runs: &[Run]) -> Option<&Run> {
-    let end = |run: &Run| {
-        let at = run.completed_at.as_deref().and_then(millis);
-        (at.unwrap_or(i64::MAX), run.ordinal)
-    };
-    let ran = runs.iter().filter(|run| {
-        run.status != "queued" && !(run.status == "cancelled" && run.started_at.is_none())
-    });
-    ran.max_by_key(|run| end(run))
-}
-
-/// Steering a queued message cancels its run before it starts and gives the message to the earlier
-/// run, which outlives the cancellation and then presents as the latest.
-fn outlived(run: &Run, runs: &[Run]) -> bool {
-    let cancelled = run.completed_at.as_deref().and_then(millis);
-    let Some(cancelled) = cancelled else {
-        return false;
-    };
-    run.status == "cancelled"
-        && run.started_at.is_none()
-        && runs.iter().any(|earlier| {
-            earlier.ordinal < run.ordinal
-                && earlier.status != "queued"
-                && (earlier.completed_at.as_deref().and_then(millis))
-                    .is_none_or(|done| done >= cancelled)
-        })
+    newest(runs.iter().filter(|run| at_work(run)))
+        .or_else(|| kept_limited(runs, limited).or_else(|| listed(runs)))
 }
 
 #[cfg(test)]

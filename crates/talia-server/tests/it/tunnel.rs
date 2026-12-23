@@ -466,6 +466,7 @@ async fn nobody_gets_in_from_the_internet_without_a_code() {
             "",
         ),
         ("POST /api/hooks/one/wrong", "{}"),
+        ("POST /api/hooks/one/wrong/", "{}"),
         ("POST /api/observability/v1/traces", "{}"),
         ("POST /api/attachments/upload/wrong", "a"),
         ("GET /api/assets/wrong/a.png", ""),
