@@ -105,6 +105,9 @@ pub struct VoiceDevice {
     pub remove_fillers: bool,
     #[serde(rename = "voiceShortcutMode", default)]
     pub shortcut: Shortcut,
+    /// The person's word that transcripts and the draft near them may go to the cleanup model.
+    #[serde(default)]
+    pub cleanup: bool,
 }
 
 fn on() -> bool {
@@ -155,6 +158,7 @@ impl Default for VoiceDevice {
             silence_filtering: true,
             remove_fillers: true,
             shortcut: Shortcut::Auto,
+            cleanup: false,
         }
     }
 }

@@ -10,6 +10,7 @@ use rune::TextEdit;
 use rune::{Mods, Tx, Waker};
 use serde_json::Value;
 use talia_native_client::client::Client;
+use talia_native_client::dictation::cleanup::cleanup_body;
 use talia_native_client::dictation::vocabulary::{Word, vocabulary};
 use talia_native_client::dictation::{
     Ask, Capabilities, Capture, Chosen, ChosenMicrophone, Draft, Heard, ModelChange, Models, Offer,
@@ -158,6 +159,10 @@ struct Run {
     left: bool,
     /// The words are for the comment on a quote, not for the message field.
     note: Option<Note>,
+    /// The dictionary to clean the words with; none when they are not to be cleaned.
+    clean: Option<Vec<Value>>,
+    /// The words as they were heard, while they are being cleaned.
+    raw: Option<String>,
 }
 
 impl Run {
@@ -169,6 +174,7 @@ impl Run {
                 .as_ref()
                 .map(|(committed, tentative)| (committed.as_str(), tentative.as_str())),
             levels: self.levels,
+            cleaning: self.raw.is_some(),
         }
     }
 }
@@ -205,6 +211,8 @@ pub struct Dictating<'a> {
     /// The words so far, the sure ones and the rest.
     pub partial: Option<(&'a str, &'a str)>,
     pub levels: [f32; 3],
+    /// The words are heard and being cleaned.
+    pub cleaning: bool,
 }
 
 impl State {
@@ -671,6 +679,8 @@ impl Main {
             send: None,
             left: false,
             note,
+            clean: None,
+            raw: None,
         });
         self.open_microphone();
     }
@@ -723,6 +733,7 @@ impl Main {
             recording,
         });
         let (number, way) = (run.number, run.way);
+        let cleans = self.dictation.device.cleanup && run.note.is_none();
         let config = self.settings.config().value();
         let row = self.thread_row();
         let project = row.map_or("", |row| row.project_id.as_str());
@@ -731,12 +742,15 @@ impl Main {
         let device = &self.dictation.device;
         let title = row.map_or("", |row| row.project.as_str());
         let (words, hints) = vocabulary(&shared, &device.words, &[title]);
-        let words = words
+        let words_sent: Vec<Value> = words
             .iter()
             .filter_map(|word| serde_json::to_value(word).ok())
             .collect();
         let pcm16 = Capabilities::read(config).pcm16;
         let language = device.language.clone();
+        if cleans && let Some(run) = &mut self.dictation.run {
+            run.clean = Some(words_sent.clone());
+        }
         let (translate, remove_fillers) = (device.translate, device.remove_fillers);
         let silence_filtering = device.silence_filtering;
         self.act(Action::Voice(Ask::Start {
@@ -744,7 +758,7 @@ impl Main {
             way,
             options: Options {
                 language,
-                words,
+                words: words_sent,
                 hints,
                 translate,
                 remove_fillers,
@@ -974,10 +988,20 @@ impl Main {
         let Some(at) = behind.iter().position(|one| one.run.number == number) else {
             return false;
         };
-        if !matches!(heard, Heard::Transcript(_) | Heard::Failed(_)) {
+        if !matches!(
+            heard,
+            Heard::Transcript(_) | Heard::Cleaned(_) | Heard::Failed(_)
+        ) {
             return true;
         }
-        let Behind { run, client } = self.dictation.behind.remove(at);
+        let Behind { mut run, client } = self.dictation.behind.remove(at);
+        // One that was being cleaned when its connection was replaced.
+        let heard = match (heard, run.raw.take()) {
+            (Heard::Cleaned(cleaned), Some(raw)) => {
+                &Heard::Transcript(cleaned.clone().unwrap_or(raw))
+            }
+            _ => heard,
+        };
         if let Some(client) = client {
             client.act(Action::Close);
             self.closing = Some(client);
@@ -1062,7 +1086,8 @@ impl Main {
                 committed,
                 tentative,
             } => run.partial = Some((committed, tentative)),
-            Heard::Transcript(transcript) => self.dictated(&transcript),
+            Heard::Transcript(transcript) => self.transcribed(transcript),
+            Heard::Cleaned(cleaned) => self.cleaned(cleaned),
             Heard::Failed(failure) => {
                 run.open = None;
                 run.send = None;
@@ -1080,6 +1105,54 @@ impl Main {
                     }
                 }
             }
+        }
+    }
+
+    /// The words are heard: to be cleaned first where the person said so and the draft they were
+    /// said for is still the one looked at.
+    fn transcribed(&mut self, transcript: String) {
+        let here = self.thread_id().map(str::to_owned);
+        let (start, end) = self.draft.range();
+        let text = self.draft.text.to_string();
+        let allowed = self.dictation.device.cleanup;
+        if let Some(run) = &mut self.dictation.run
+            && allowed
+            && Some(&run.thread) == here.as_ref()
+            && !transcript.trim().is_empty()
+            && let Some(words) = run.clean.take()
+        {
+            let body = cleanup_body(&transcript, &text, (start, end), &words);
+            let number = run.number;
+            run.open = None;
+            run.phase = Phase::Transcribing;
+            run.raw = Some(transcript);
+            self.act(Action::Voice(Ask::Clean { number, body }));
+            return;
+        }
+        self.dictated(&transcript);
+    }
+
+    fn cleaned(&mut self, cleaned: Result<String, String>) {
+        let run = self.dictation.run.as_mut();
+        let Some(raw) = run.and_then(|run| run.raw.take()) else {
+            return;
+        };
+        match cleaned {
+            Ok(text) => self.dictated(&text),
+            Err(detail) => {
+                let added = "The original transcript was added.";
+                let said = format!("Transcript cleanup failed. {detail} {added}");
+                self.notify(Notice::error(said.replace("  ", " ")));
+                self.dictated(&raw);
+            }
+        }
+    }
+
+    /// "Skip cleanup": the words go in as they were heard.
+    pub fn skip_cleanup(&mut self) {
+        let run = self.dictation.run.as_mut();
+        if let Some(raw) = run.and_then(|run| run.raw.take()) {
+            self.dictated(&raw);
         }
     }
 
@@ -1291,6 +1364,8 @@ mod tests {
             send: None,
             left: false,
             note: None,
+            clean: None,
+            raw: None,
         });
         let mut new = Main::new(Server::Scripted(Vec::new()));
         new.take_over(old);

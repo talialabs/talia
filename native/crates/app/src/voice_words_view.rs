@@ -187,6 +187,20 @@ fn recognition(look: &Look, main: &Main) -> Option<El> {
     Some(card(look, rows).key("voice-recognition"))
 }
 
+/// "Clean up transcripts": the person's word for it.
+fn cleanup(look: &Look, main: &Main) -> El {
+    let row = toggle(
+        look,
+        "voice-cleanup",
+        "Clean up transcripts",
+        "Off by default. Sends the transcript and nearby draft text, never audio, to the cleanup \
+         model.",
+        main.voice_device().cleanup,
+        |app| app.choose_voice_device(|device| device.cleanup = !device.cleanup),
+    );
+    card(look, vec![row]).key("voice-cleanup-card")
+}
+
 /// What the dictation shortcut does (`voiceShortcutMode`).
 fn shortcut(look: &Look, main: &Main) -> El {
     let now = main.voice_device().shortcut;
@@ -205,7 +219,7 @@ fn shortcut(look: &Look, main: &Main) -> El {
     let buttons = modes.map(|(mode, key, name)| {
         Button::new(name.to_owned())
             .variant(if mode == now {
-                ButtonVariant::Secondary
+                ButtonVariant::Neutral
             } else {
                 ButtonVariant::Ghost
             })
@@ -228,5 +242,6 @@ pub fn section(look: &Look, main: &Main) -> Option<El> {
             .child(shortcut(look, main))
             .child(dictionary(look, main))
             .children(recognition(look, main))
+            .child(cleanup(look, main))
     })
 }

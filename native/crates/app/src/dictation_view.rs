@@ -21,7 +21,9 @@ pub fn button(look: &Look, main: &Main, usable: bool) -> Option<El> {
     }
     main.thread_id()?;
     let phase = shown.as_ref().map(|shown| shown.phase);
+    let cleaning = shown.as_ref().is_some_and(|shown| shown.cleaning);
     let (name, said, on) = match phase {
+        Some(Phase::Transcribing) if cleaning => ("Skip cleanup", "Cleaning up…", true),
         Some(Phase::Preparing) => ("Cancel voice input", "Waiting for microphone access", true),
         Some(Phase::Recording) => ("Finish voice input", "Recording", true),
         Some(Phase::Transcribing) => ("Transcribing", "Transcribing…", false),
@@ -63,9 +65,13 @@ pub fn button(look: &Look, main: &Main, usable: bool) -> Option<El> {
         button.hover_fill(look.hover)
     };
     let button = if on {
-        button.on_press(|app: &mut App, tx: &mut Tx| {
+        button.on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
-                main.press_dictation();
+                if cleaning {
+                    main.skip_cleanup();
+                } else {
+                    main.press_dictation();
+                }
                 composer::focus(main, tx);
             }
         })

@@ -1499,3 +1499,46 @@ fn the_shortcut_does_what_its_mode_says() {
     );
     let _ = std::fs::remove_dir_all(folder);
 }
+
+#[test]
+fn words_are_cleaned_only_on_the_persons_word() {
+    let folder = std::env::temp_dir().join(format!("talia-voice-clean-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    let (mut runtime, _mic) = ready_in(Store::new(folder.clone()));
+    let cleans = |runtime: &Runtime<App>| {
+        asked(main_of(runtime))
+            .iter()
+            .filter_map(|ask| match ask {
+                Ask::Clean { number, body } => Some((*number, body.clone())),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+
+    click(&mut runtime, "dictate");
+    click(&mut runtime, "dictate");
+    written(&mut runtime, "as it is");
+    assert!(cleans(&runtime).is_empty(), "off until the person says so");
+
+    runtime.update(|app, _| app.choose_voice_device(|device| device.cleanup = true));
+    settle(&mut runtime);
+    click(&mut runtime, "dictate");
+    click(&mut runtime, "dictate");
+    written(&mut runtime, "um so");
+    let asked_for = cleans(&runtime);
+    assert_eq!(asked_for.len(), 1);
+    assert_eq!(asked_for[0].1["transcript"], "um so");
+    assert_eq!(asked_for[0].1["draft"]["text"], "as it is");
+    assert_eq!(label(&runtime, "dictate").as_deref(), Some("Skip cleanup"));
+    heard(&mut runtime, Heard::Cleaned(Ok("So.".to_owned())));
+    let draft = main_of(&runtime).draft.text.to_string();
+    assert!(draft.ends_with("So."), "{draft}");
+
+    click(&mut runtime, "dictate");
+    click(&mut runtime, "dictate");
+    written(&mut runtime, "kept raw");
+    click(&mut runtime, "dictate");
+    let draft = main_of(&runtime).draft.text.to_string();
+    assert!(draft.ends_with("kept raw"), "{draft}");
+    let _ = std::fs::remove_dir_all(folder);
+}
