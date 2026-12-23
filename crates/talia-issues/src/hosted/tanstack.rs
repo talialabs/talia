@@ -12,10 +12,10 @@ use serde_json::{Map, Number, Value, json};
 use talia_contracts_rpc::{IssueCommentAudience, IssueInvolvement, IssueReactionContent};
 use talia_prims::DateTimeUtc;
 use talia_prims::js::{encode_uri_component, trim};
+use talia_pull_requests::Api;
 use url::form_urlencoded;
 
 use super::Forge;
-use super::api::Api;
 use super::listing::{Listing, Place, Read, Row};
 use crate::tracker::{
     At, Capabilities, Changes, IssueDetail, IssueTracker, ListQuery, NewIssue, Page, Reason, Scope,
@@ -317,9 +317,8 @@ impl TanStack {
         body: Option<Value>,
     ) -> Result<String, TrackerError> {
         let forge = Forge::TanStackSource;
-        self.0
-            .request(forge, host, method, path, body.as_ref())
-            .await
+        let body = body.as_ref();
+        Ok(self.0.request(forge, host, method, path, body).await?)
     }
 
     async fn read<T: DeserializeOwned>(
