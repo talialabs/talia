@@ -789,9 +789,9 @@ fn models(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
                         true
                     })
                     .build(&look.kit)
-                    .key("generator-models-filter")
-                    .autofocus();
-                body.push(search);
+                    .key("generator-models-filter");
+                // The list comes after the view opened, so this is not the view's first focus.
+                body.push(crate::opened::opened(search, "generator-models-filter"));
             }
             let shown = rules::search(all, &viewing.filter.text);
             if shown.is_empty() {

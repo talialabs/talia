@@ -1,5 +1,6 @@
 //! A refusal of the other machine that cannot be written down here.
 
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -11,7 +12,8 @@ use talia_kernel::testing::{FakeSink, env, id};
 use talia_kernel::{
     AgentCaller, AgentToolFailure, Cause, DispatchError, DispatchOptions, Dispatched, Dispatcher,
     EventSink, LinkedCall, LinkedEnvironment, LinkedEnvironments, PendingUploads, ProjectFolders,
-    ReadError, Reads, RecordFilter, ScratchFolders, ThreadGuard, ThreadShells, cause,
+    ReadError, Reads, RecordFilter, ScratchFolders, ThreadGuard, ThreadShells, WorktreeRestore,
+    cause,
 };
 use talia_model::{
     Command, InternalCommand, ProjectId, RecordField, Thread, ThreadId, ThreadRecords, ThreadShell,
@@ -20,6 +22,7 @@ use talia_model::{
 use talia_store::{StateDir, Store};
 use tokio_util::sync::CancellationToken;
 
+use crate::git::PackRequest;
 use crate::service::{Moves, Services, locked};
 
 /// The one thread here, the machine it moves to, and the rest of this server.
@@ -239,33 +242,33 @@ fn thread(worktree: &str) -> Thread {
     serde_json::from_value(thread).unwrap()
 }
 
-#[tokio::test]
-async fn a_failure_that_cannot_be_written_is_written_by_the_sweep() {
-    let home = tempfile::tempdir().unwrap();
-    let root = home.path().join("scratch");
-    let folder = root.join("thread");
-    std::fs::create_dir_all(&folder).unwrap();
-    std::fs::write(folder.join("note"), "note").unwrap();
-    let here = Arc::new(Here {
-        thread: Mutex::new(thread(folder.to_str().unwrap())),
+/// The machine with its one thread, in `folder`.
+fn here(folder: &str) -> Here {
+    let root = Path::new(folder).parent().unwrap();
+    Here {
+        thread: Mutex::new(thread(folder)),
         root: root.to_str().unwrap().to_owned(),
-        full: AtomicBool::new(true),
+        full: AtomicBool::new(false),
         accepts: AtomicBool::new(false),
         asked: Mutex::default(),
-    });
-    let state = home.path().join("state");
+    }
+}
+
+/// The rest of this server, which is `here` wherever it can be.
+async fn services(home: &Path, here: &Arc<Here>) -> Services {
+    let state = home.join("state");
     let store = Store::open(talia_store::Options::new(StateDir::new(&state)));
     let options = ServerOptions {
         host: None,
         port: 0,
-        base_dir: home.path().to_owned(),
+        base_dir: home.to_owned(),
         state_dir: state,
-        cwd: home.path().to_owned(),
+        cwd: home.to_owned(),
         static_dir: None,
         no_browser: true,
         auto_bootstrap_project_from_cwd: false,
     };
-    let moves = Moves::new(Services {
+    Services {
         options: Need::ready(Arc::new(options)),
         env: Need::ready(Arc::new(env())),
         store: Need::ready(Arc::new(store.await.unwrap())),
@@ -279,7 +282,22 @@ async fn a_failure_that_cannot_be_written_is_written_by_the_sweep() {
         scratch: Want::ready(here.clone()),
         settings: Want::absent(),
         linked: Want::ready(here.clone()),
+        restores: Want::absent(),
+    }
+}
+
+#[tokio::test]
+async fn a_failure_that_cannot_be_written_is_written_by_the_sweep() {
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path().join("scratch");
+    let folder = root.join("thread");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("note"), "note").unwrap();
+    let here = Arc::new(Here {
+        full: AtomicBool::new(true),
+        ..here(folder.to_str().unwrap())
     });
+    let moves = Moves::new(services(home.path(), &here).await);
     let id: ThreadId = id("thread");
 
     here.depart("first");
@@ -311,4 +329,71 @@ async fn a_failure_that_cannot_be_written_is_written_by_the_sweep() {
     here.depart("second");
     moves.depart(&id).await.unwrap();
     assert_eq!(here.handoff()["state"], "departed");
+}
+
+/// Restores that are still making every worktree asked about.
+struct Making;
+
+const STILL: &str = "This worktree is still being made. Try again when it is done.";
+
+#[async_trait]
+impl WorktreeRestore for Making {
+    async fn removed(&self, _: &Thread) -> Option<String> {
+        None
+    }
+
+    async fn restore(&self, _: &Thread) -> Result<(), Cause> {
+        Ok(())
+    }
+
+    async fn unfinished(&self, _: &Path) -> Option<String> {
+        Some(STILL.to_owned())
+    }
+
+    async fn set_up(&self, _: &Thread) -> Result<bool, Cause> {
+        Ok(false)
+    }
+
+    async fn scan_directory(&self, cwd: &str) -> String {
+        cwd.to_owned()
+    }
+}
+
+/// A thread moved while its worktree is made again here is told what the
+/// restores say, which wait for that and name no command meanwhile.
+#[tokio::test]
+async fn a_worktree_the_restores_are_making_is_not_packed() {
+    let home = tempfile::tempdir().unwrap();
+    let folder = home.path().join("worktree");
+    for args in [
+        &["init", "--quiet"][..],
+        &["commit", "--quiet", "--allow-empty", "-m", "one"],
+    ] {
+        std::fs::create_dir_all(&folder).unwrap();
+        let done = std::process::Command::new("git")
+            .args(args)
+            .current_dir(&folder)
+            .env("HOME", home.path())
+            .env("GIT_AUTHOR_NAME", "Test")
+            .env("GIT_AUTHOR_EMAIL", "test@localhost")
+            .env("GIT_COMMITTER_NAME", "Test")
+            .env("GIT_COMMITTER_EMAIL", "test@localhost")
+            .status()
+            .unwrap();
+        assert!(done.success());
+    }
+    let cwd = folder.to_str().unwrap();
+    let here = Arc::new(here(cwd));
+    let mut services = services(home.path(), &here).await;
+    services.restores = Want::ready(Arc::new(Making));
+    let moved = thread(cwd);
+    let request = PackRequest {
+        thread: &moved,
+        cwd,
+        handoff_id: "first",
+        confirming: true,
+        extras: Vec::new(),
+    };
+    let refused = Moves::new(services).pack(request).await;
+    assert_eq!(refused.err().expect("it is not refused").message, STILL);
 }

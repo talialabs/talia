@@ -127,6 +127,7 @@ pub mod read_aloud;
 pub mod recent;
 pub mod releases;
 pub mod rename;
+mod rest;
 pub mod restore;
 pub mod restoring;
 pub mod resume;
@@ -149,6 +150,7 @@ pub mod sign_in;
 pub mod small_menu;
 pub mod snapshot;
 pub(crate) mod snapshot_keys;
+pub mod snapshot_linux;
 pub mod snapshot_settings;
 pub mod snooze_options;
 pub mod spread;
@@ -1175,12 +1177,12 @@ impl App {
                     let file = main.definition_file().map_or("", |open| open.name.as_str());
                     file.to_owned()
                 });
-                let secret = main.unsendable_secret();
-                let secret = secret.map(|name| format!("the typed secret of {name}"));
+                let secrets = main.unsendable_secrets().into_iter();
+                let secrets = secrets.map(|name| format!("the typed secret of {name}"));
                 let server = (self.machines.known.iter())
                     .find(|one| one.environment_id == id)
                     .map_or("this server", |one| one.label.as_str());
-                (file.into_iter().chain(secret)).map(move |what| format!("{what} on {server}"))
+                (file.into_iter().chain(secrets)).map(move |what| format!("{what} on {server}"))
             })
             .collect();
         let unsaved = !drafts.is_empty();
@@ -1447,6 +1449,7 @@ impl Main {
             wakes.at(VISIT, main.visit(now));
         });
         self.every_pane(|main| {
+            main.forget_failed_visit();
             main.send_due_size(now);
             // A file's page follows what was written, read or closed since.
             main.sync_file_page();
@@ -1472,6 +1475,11 @@ impl Main {
         let (turned, due) = self.link_card_tick(now);
         changed |= turned;
         wakes.at(links::WAKE, due);
+        self.every_pane(|main| {
+            let (turned, due) = main.pull_size_tick(now);
+            changed |= turned;
+            wakes.at(pull_stacks::WAKE, due);
+        });
         let (turned, due) = self.checkout_tick(now);
         changed |= turned;
         wakes.at(starts::pull::WAKE, due);

@@ -297,16 +297,34 @@ pub fn view(app: &App, main: &Main, dark: bool, wide: f32) -> El {
                 .pb(24.0)
                 .children(listed(look, main, app.now)),
         )]);
-    let beside = main.issues.selected().and_then(|id| {
-        let opened = main.issues.opened(id)?;
-        let detail = opened.detail.as_ref().map(|detail| &detail.entry);
-        let entry = detail.or(opened.seed.as_ref());
-        Some(Beside {
-            key: "issues-beside",
-            title: entry.map_or_else(String::new, |entry| entry.display_key.clone()),
-            close: ("issue-close", "Back to issues", "Close issue"),
-            on_close: Main::close_issue,
-            shown: issue(app, main, dark, id, false),
+    let pull = main.panel_pull().map(|one| Beside {
+        key: "issues-beside",
+        title: format!("#{}", one.number),
+        close: ("issue-close", "Back to issues", "Close pull request"),
+        on_close: |main| main.hide_panel(Page::Issues),
+        shown: col()
+            .key(format!("pulls-page:{}", one.key()))
+            .grow(1.0)
+            .min_h(0.0)
+            .child(crate::pull_code_view::page(
+                app,
+                main,
+                dark,
+                pages_view::beside_width(wide),
+            )),
+    });
+    let beside = pull.or_else(|| {
+        main.issues.selected().and_then(|id| {
+            let opened = main.issues.opened(id)?;
+            let detail = opened.detail.as_ref().map(|detail| &detail.entry);
+            let entry = detail.or(opened.seed.as_ref());
+            Some(Beside {
+                key: "issues-beside",
+                title: entry.map_or_else(String::new, |entry| entry.display_key.clone()),
+                close: ("issue-close", "Back to issues", "Close issue"),
+                on_close: Main::close_issue,
+                shown: issue(app, main, dark, id, false),
+            })
         })
     });
     let mut page = pages_view::with_beside(
@@ -1484,7 +1502,7 @@ fn header(
                 .child(crumbs.grow(1.0))
                 .children(badge)
                 .children(threads)
-                .child(link)
+                .children(link)
                 .child(dropper(main, "issue-actions", more, Dropdown::Actions)),
         )
         .child(heading(look, id, opened, detail, &entry.title))
@@ -2034,7 +2052,7 @@ fn pulls(look: &Look, main: &Main, opened: &Opened, detail: &Detail) -> Option<E
             .items_center()
             .hover_fill(look.hover)
             .on_press(move |app: &mut App, tx: &mut Tx| match &here {
-                Some(pull) => act(app, |main| main.show_pull_page(pull.clone())),
+                Some(pull) => act(app, |main| main.show_pull_of_page(pull.clone())),
                 None if tx.open_url(&url).is_ok() => {}
                 None => act(app, |main| {
                     main.notify(Notice::error("Unable to open link").text(url.clone()));
