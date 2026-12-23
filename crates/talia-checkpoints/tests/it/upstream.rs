@@ -137,7 +137,8 @@ async fn replay(name: &str) {
                 serde_json::from_value(answer["checkpoints"].clone()).unwrap();
             let error = if step.get("restore").is_some() {
                 let done = checkpoints.restore(UNDO, &scope, &chosen[0], &[]).await;
-                checkpoints.forget_restore(UNDO, &scope).await;
+                // In the last cases the folder is no repository.
+                let _ = checkpoints.forget_restore(UNDO, &scope, &cwd).await;
                 done.err().map(|error| messages(&error))
             } else {
                 let done = checkpoints.delete_stale_refs(&scope, &chosen).await;

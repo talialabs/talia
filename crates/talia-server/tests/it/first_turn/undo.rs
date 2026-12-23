@@ -109,3 +109,72 @@ async fn an_undo_does_not_take_what_another_thread_writes_meanwhile() {
     drop(path);
     server.stop().await;
 }
+
+fn undo_to(checkpoint: &Value, name: &str) -> Value {
+    json!({
+        "type": "checkpoint.rollback", "commandId": format!("command-{name}"),
+        "threadId": THREAD, "scopeId": checkpoint["scopeId"], "checkpointId": checkpoint["id"],
+        "restoreFiles": true,
+    })
+}
+
+/// First the whole folder is gone, then a removal left files but no checkout.
+#[tokio::test]
+async fn an_undo_makes_the_worktree_of_its_thread_again() {
+    let home = Home::new();
+    use_fake_claude(&home);
+    make_repository(&home);
+    std::fs::write(home.project().join(".git/info/exclude"), ".env\n").expect("a file");
+    let server = Server::start(&home).await;
+    let mut path = steps(&home, &server).await;
+    path.create_project().await;
+    let new = json!({"type": "worktree", "baseRef": "main"});
+    let mut runs = vec![path.launch_in("first", "write first.txt", new).await];
+    let mut watch = Watch::open(&home, &mut path.client).await;
+    let mut checkpoints = Vec::new();
+    for next in ["second", "third", ""] {
+        let run = runs.last().expect("a run");
+        let end = watch.ended(&mut path.client, run).await;
+        assert_eq!(end, "completed", "{}", path.trouble());
+        checkpoints.push(watch.captured(&mut path.client, run).await);
+        if !next.is_empty() {
+            runs.push(path.send(next, &format!("write {next}.txt")).await);
+        }
+    }
+    let made = git(&home.project(), &["worktree", "list", "--porcelain"]);
+    let mut folders = made.lines().filter_map(|it| it.strip_prefix("worktree "));
+    let tree = std::path::PathBuf::from(folders.next_back().expect("a worktree"));
+    assert!(tree.join("third.txt").is_file(), "{made}");
+
+    let undone = |count: usize| {
+        move |stored: &Stored| {
+            let effects = stored.effects.iter();
+            let done = effects.filter(|(kind, status, _)| {
+                kind == "provider-thread.rollback" && status == "succeeded"
+            });
+            done.count() == count
+        }
+    };
+    std::fs::remove_dir_all(&tree).expect("the worktree");
+    path.dispatch(undo_to(&checkpoints[1], "undo-gone")).await;
+    stored_until(&mut path, &mut watch, "end of the undo", undone(1)).await;
+    assert!(tree.join(".git").is_file(), "{}", path.trouble());
+    assert!(tree.join("first.txt").exists() && tree.join("second.txt").exists());
+    assert!(!tree.join("third.txt").exists());
+
+    std::fs::remove_file(tree.join(".git")).expect("the checkout");
+    std::fs::write(tree.join(".env"), "mine").expect("a file");
+    std::fs::write(tree.join("late.txt"), "late").expect("a file");
+    path.dispatch(undo_to(&checkpoints[0], "undo-leftover"))
+        .await;
+    stored_until(&mut path, &mut watch, "end of the undo", undone(2)).await;
+    assert!(tree.join(".git").is_file(), "{}", path.trouble());
+    assert!(tree.join("first.txt").exists());
+    assert!(!tree.join("second.txt").exists() && !tree.join("late.txt").exists());
+    let env = std::fs::read_to_string(tree.join(".env"));
+    assert_eq!(env.expect("the ignored file"), "mine");
+    let beside = std::fs::read_dir(tree.parent().expect("a folder")).expect("a folder");
+    assert_eq!(beside.count(), 1, "something is still set aside");
+    drop(path);
+    server.stop().await;
+}
