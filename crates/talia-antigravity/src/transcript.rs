@@ -38,7 +38,7 @@ const INVOKE_SUBAGENT_STEP_TYPE: i64 = 127;
 const MAX_INVOKE_ROWS: u64 = 200;
 const MAX_SCAN_BYTES: u64 = 8 * 1024 * 1024;
 const MAX_CHILDREN: usize = 16;
-const BATCH_TRANSCRIPT_BYTES: u64 = 512 * 1024;
+pub(crate) const BATCH_TRANSCRIPT_BYTES: u64 = 512 * 1024;
 const STEP_TEXT_CAP: usize = 4_000;
 const REASONING_TEXT_CAP: usize = 16_000;
 const ASSISTANT_TEXT_CAP: usize = 32_000;
@@ -77,17 +77,17 @@ regex!(TRUNCATION_MARKER, r"<truncated [0-9]+ bytes>");
 regex!(PLANNER_STEP, r"^(.+):([0-9]+)$");
 regex!(SWARM_ROLE, r"^Swarm Worker \((.+)\)$");
 
-struct Child {
-    conversation: String,
+pub(crate) struct Child {
+    pub(crate) conversation: String,
     /// Where `agy` says the transcript is, where it says so.
     log: Option<String>,
 }
 
 /// A call that started subagents, as the parent's own record has it.
-struct Invoke {
+pub(crate) struct Invoke {
     call: Option<String>,
-    launches: Vec<Launch>,
-    children: Vec<Child>,
+    pub(crate) launches: Vec<Launch>,
+    pub(crate) children: Vec<Child>,
 }
 
 /// What the children of a subagent call have said. Nothing where the records
@@ -168,7 +168,7 @@ impl Records {
 
     /// The end of a child's transcript, and whether there is more before it
     /// (`readChildTranscriptRaw`).
-    fn tail_of(&self, child: &Child, cap: u64) -> Option<(String, bool)> {
+    pub(crate) fn tail_of(&self, child: &Child, cap: u64) -> Option<(String, bool)> {
         let path = self.transcript(&child.conversation)?;
         if let Some(log) = &child.log {
             let url = url::Url::parse(log).ok()?;
@@ -199,7 +199,7 @@ impl Records {
         Some((contents, tail_start > 0))
     }
 
-    fn invoke(&self, query: &TranscriptQuery) -> Option<Invoke> {
+    pub(crate) fn invoke(&self, query: &TranscriptQuery) -> Option<Invoke> {
         if let Some(invoke) = self.detached_invoke(&query.session, &query.task) {
             return Some(invoke);
         }
@@ -560,7 +560,7 @@ pub fn transcript_entries(
     Records::open(profile).map_or_else(Vec::new, |records| records.entries(contents, options))
 }
 
-fn cap(value: &str, limit: usize) -> String {
+pub(crate) fn cap(value: &str, limit: usize) -> String {
     if utf16_len(value) <= limit {
         return value.to_owned();
     }
@@ -711,7 +711,7 @@ fn is_running(status: Option<&str>) -> bool {
 
 /// Whether a step whose content was cut in the middle is the envelope around
 /// the launch prompt: the text on both sides of the cut must be of the prompt.
-fn is_cut_envelope(step: &Step, prompt: &str) -> bool {
+pub(crate) fn is_cut_envelope(step: &Step, prompt: &str) -> bool {
     let Some(content) = step.content.as_deref() else {
         return false;
     };
@@ -816,7 +816,7 @@ fn as_sent<'a>(record: Option<&'a Object>, keys: &[&str]) -> Option<&'a str> {
 }
 
 /// The runtime records each argument of a call as JSON text.
-fn arguments(sent: Option<&Value>) -> Value {
+pub(crate) fn arguments(sent: Option<&Value>) -> Value {
     match sent {
         Some(Value::Object(record)) => Value::Object(
             record
