@@ -49,7 +49,7 @@ impl Main {
                 )
             }),
             pulls: named,
-            beside: self.open_beside(&has),
+            beside: self.panels_beside(&has),
             reading: self.shows_beside(|surface| {
                 matches!(
                     surface,
@@ -96,12 +96,12 @@ impl Main {
         };
         self.reveal_tab_of(&id, &surface);
         self.look_at_surface(&id, &surface);
-        let beside = self.open_beside(&self.surfaces_of(&id));
+        let beside = self.panels_beside(&self.surfaces_of(&id));
         Offers::opened(&mut self.panels_watch, beside);
     }
 
     /// What is open beside the pane's thread, and which of it is on the screen.
-    fn open_beside(&self, has: &[Surface]) -> String {
+    fn panels_beside(&self, has: &[Surface]) -> String {
         let mut all: Vec<_> = has
             .iter()
             .map(|surface| {
