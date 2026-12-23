@@ -5,6 +5,7 @@
 
 pub mod comments;
 pub mod context;
+pub mod link;
 pub mod order;
 
 use std::collections::{HashMap, HashSet};
