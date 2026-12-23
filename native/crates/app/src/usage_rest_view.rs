@@ -1,7 +1,7 @@
 //! The dialog "Custom model prices" (`UsagePriceOverrides.tsx`).
 
 use rune::{El, ScrollSpec, Tx, col, el, icon, row, text};
-use rune_kit::{ButtonVariant, TextInput};
+use rune_kit::{ButtonVariant, Menu, MenuItem, TextInput};
 use talia_native_client::usage::prices::{self, FIELDS, Target};
 
 use crate::app::usage_rest::{Editor, Part, Row, Said, Table};
@@ -15,7 +15,11 @@ const ALIAS: f32 = 160.0;
 const RATE: f32 = 100.0;
 const ACT: f32 = 28.0;
 
-pub fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
+pub fn dialog(app: &App, look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
+    let names = Names {
+        all: app.usage_model_names(),
+    };
+    let mut layer = Vec::new();
     let editor = main.prices_editor()?;
     let table = main.price_table()?;
     let content = col()
@@ -50,7 +54,7 @@ pub fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
                 .child(el().grow(1.0))
                 .child(text("USD / million tokens").font(TINY).color(look.muted)),
         )
-        .child(grid(look, editor, &table, window))
+        .child(grid(look, editor, &table, &names, window, &mut layer))
         .child(
             text("Blank cache rates use the input price. Enter 0 for free tokens. A mapped model’s usage counts as the model it maps to.")
                 .font(TINY)
@@ -58,7 +62,8 @@ pub fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
                 .wrap(),
         )
         .children(said(look, main, editor))
-        .child(footer(look, main, editor, &table));
+        .child(footer(look, main, editor, &table))
+        .children(layer);
     let width = 920.0_f32.min(window.0 - 32.0);
     Some(over_window(
         look,
@@ -67,6 +72,107 @@ pub fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
         Main::close_prices,
         content,
     ))
+}
+
+/// The model names the fields offer (the `datalist`s of `UsagePriceOverrides.tsx`).
+struct Names {
+    /// Every model the chosen machines know.
+    all: Vec<String>,
+}
+
+/// At most so many are listed; typing narrows them.
+const LISTED: usize = 12;
+
+impl Names {
+    /// The names for one field, narrowed by what it holds: a new row's model is one without a
+    /// row, and a model is mapped to one that is not mapped itself.
+    fn of(&self, targets: &[Target], part: Part, typed: &str) -> Vec<&str> {
+        let custom = |model: &str| targets.iter().any(|one| one.models().contains(model));
+        let aliased = |model: &str| {
+            !targets.is_empty() && { targets.iter() }
+                .all(|one| { one.aliases.as_ref() }.is_some_and(|all| all.get(model).is_some()))
+        };
+        let typed = typed.trim().to_lowercase();
+        { self.all.iter() }
+            .map(String::as_str)
+            .filter(|&name| match part {
+                Part::Model => !custom(name),
+                _ => !aliased(name),
+            })
+            .filter(|name| {
+                let name = name.to_lowercase();
+                name != typed && name.contains(&typed)
+            })
+            .take(LISTED)
+            .collect()
+    }
+}
+
+/// A field with the list of names beside it, when there are any.
+fn offering(
+    look: &Look,
+    editor: &Editor,
+    one: &Row,
+    part: Part,
+    names: Vec<&str>,
+    field: El,
+    layer: &mut Vec<El>,
+) -> El {
+    if names.is_empty() {
+        return row().child(field.grow(1.0).min_w(0.0));
+    }
+    let id = one.id.clone();
+    let key = format!("price-{id}-{part:?}-names");
+    let words = if part == Part::Model {
+        "Model names"
+    } else {
+        "Models to map to"
+    };
+    let trigger = el()
+        .key(format!("{key}-trigger"))
+        .size(20.0, ACT)
+        .radius(6.0)
+        .center()
+        .role("button")
+        .focusable(true)
+        .label(words)
+        .help(words)
+        .hover_fill(look.hover)
+        .child(icon(&icons::CHEVRON_DOWN, 12.0).color(look.faint));
+    let open = editor.suggesting(&id, part);
+    let mut menu = Menu::new(key.clone())
+        .label(words)
+        .trigger(trigger)
+        .open(open);
+    for name in names {
+        let (id, taken) = (id.clone(), name.to_owned());
+        menu = menu.item(MenuItem::new(name).key(format!("{key}-{name}")).on_select(
+            move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.take_price_name(&id, part, &taken);
+                }
+            },
+        ));
+    }
+    let toggled = id.clone();
+    let trigger = menu
+        .on_toggle(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                let open = { main.prices_editor() }
+                    .is_some_and(|editor| editor.suggesting(&toggled, part));
+                main.suggest_price_names((!open).then_some((toggled.as_str(), part)));
+            }
+        })
+        .on_close(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.suggest_price_names(None);
+            }
+        })
+        .build(&look.kit, layer);
+    row()
+        .items_center()
+        .child(field.grow(1.0).min_w(0.0))
+        .child(trigger)
 }
 
 fn said(look: &Look, main: &Main, editor: &Editor) -> Option<El> {
@@ -131,7 +237,14 @@ fn heading(look: &Look, words: &str, width: f32) -> El {
         .child(text(words).font(TINY).color(look.muted))
 }
 
-fn grid(look: &Look, editor: &Editor, table: &Table, window: (f32, f32)) -> El {
+fn grid(
+    look: &Look,
+    editor: &Editor,
+    table: &Table,
+    names: &Names,
+    window: (f32, f32),
+    layer: &mut Vec<El>,
+) -> El {
     let saving = editor.saving();
     let add = el()
         .key("prices-add")
@@ -170,10 +283,11 @@ fn grid(look: &Look, editor: &Editor, table: &Table, window: (f32, f32)) -> El {
             .center()
             .child(text(words).font(SMALL).color(look.muted))
     });
-    let rows = editor
+    let rows: Vec<El> = editor
         .rows()
         .iter()
-        .map(|one| line(look, one, table, saving));
+        .map(|one| line(look, editor, one, table, names, layer))
+        .collect();
     col()
         .key("prices-table")
         .role("table")
@@ -221,19 +335,33 @@ fn field(
         .key(format!("price-{}-{part:?}", one.id))
 }
 
-fn line(look: &Look, one: &Row, table: &Table, saving: bool) -> El {
+fn line(
+    look: &Look,
+    editor: &Editor,
+    one: &Row,
+    table: &Table,
+    names: &Names,
+    layer: &mut Vec<El>,
+) -> El {
+    let saving = editor.saving();
     let model = one.model();
     let named = if model.is_empty() { "new model" } else { model };
     let targets: &[Target] = &table.targets;
     let model_cell = if one.is_new {
-        field(
+        let input = field(
             look,
             one,
             Part::Model,
             "New model ID".to_owned(),
             "Model ID",
             saving,
-        )
+        );
+        let offered = if saving {
+            Vec::new()
+        } else {
+            names.of(targets, Part::Model, &one.field(Part::Model).text)
+        };
+        offering(look, editor, one, Part::Model, offered, input, layer)
     } else {
         text(model)
             .font(SMALL)
@@ -268,6 +396,12 @@ fn line(look: &Look, one: &Row, table: &Table, saving: bool) -> El {
             placeholder,
             saving || unmapped,
         );
+        let offered = if saving || unmapped {
+            Vec::new()
+        } else {
+            names.of(targets, Part::Alias, &one.field(Part::Alias).text)
+        };
+        let alias = offering(look, editor, one, Part::Alias, offered, alias, layer);
         let cells = cells.child(el().w(ALIAS).child(alias));
         let mapped = one.field(Part::Alias).text.trim();
         if mapped.is_empty() {

@@ -4,6 +4,7 @@
 use crate::app::notices::Notice;
 use rune::tok::TextStyle;
 use rune::{Color, El, Icon, Tx, col, el, hex, icon, row, text};
+use talia_native_client::connection::State as Connection;
 use talia_native_client::limits::{self, Pace};
 use talia_native_client::time::Millis;
 use talia_native_client::usage::{self, Provider, pools};
@@ -454,26 +455,63 @@ fn empty(look: &Look, noticed: bool) -> El {
         )
 }
 
-/// The tab's parts, from the top.
-pub fn body(look: &Look, main: &Main, wide: bool) -> Vec<El> {
+/// The tab's parts, from the top, over the chosen machines. None while none has said anything.
+pub fn body(app: &App, look: &Look, main: &Main, wide: bool) -> Option<Vec<El>> {
     let now = main.usage.limits_now();
     let hidden: Vec<&str> = main.usage.hidden().iter().map(|one| one.driver()).collect();
-    let place = pools::Place {
-        id: &main.quotes.environment,
-        label: &main.environment,
-        config: main.server_config().value(),
-    };
-    let view = pools::read(&[place], &hidden, now);
+    let machines = app.usage_machines();
+    let several = machines.len() > 1;
+    let mut places = Vec::new();
+    let mut missing = Vec::new();
+    for one in machines.iter().filter(|one| one.chosen) {
+        let screen = one.main.filter(|main| main.server_config().loaded());
+        let connected =
+            screen.is_some_and(|main| matches!(main.view.connection, Connection::Connected { .. }));
+        if let Some(screen) = screen {
+            places.push(pools::Place {
+                id: &one.id,
+                label: &one.label,
+                config: screen.server_config().value(),
+            });
+        }
+        // Of one machine the window itself says that it is not connected.
+        if several && !connected {
+            missing.push(if screen.is_some() {
+                format!(
+                    "{}: Not connected; its limits are those it last said.",
+                    one.label
+                )
+            } else {
+                format!("{}: Not connected; its limits are not shown.", one.label)
+            });
+        }
+    }
+    let left_out = missing.into_iter().enumerate().map(|(at, words)| {
+        text(words)
+            .key(format!("usage-left-out-{at}"))
+            .role("status")
+            .font(SMALL)
+            .color(look.muted)
+            .wrap()
+    });
+    if places.is_empty() {
+        let left_out: Vec<El> = left_out.collect();
+        return (!left_out.is_empty()).then_some(left_out);
+    }
+    let view = pools::read(&places, &hidden, now);
     let noticed = notices(look, &view.notices);
+    let mut parts: Vec<El> = left_out.collect();
     if !view.has_limits() {
         let none = view.notices.is_empty();
-        return noticed.into_iter().chain([empty(look, !none)]).collect();
+        parts.extend(noticed);
+        parts.push(empty(look, !none));
+        return Some(parts);
     }
-    let mut parts: Vec<El> = view
-        .pools
-        .iter()
-        .map(|pool| pool_section(look, &view, pool, now, wide))
-        .collect();
+    parts.extend(
+        view.pools
+            .iter()
+            .map(|pool| pool_section(look, &view, pool, now, wide)),
+    );
     let quotas = view.quotas.iter().enumerate();
     parts.extend(quotas.map(|(at, source)| quota_card(look, at, source)));
     let placed = |link: &pools::Link| view.pools.iter().any(|pool| pool.driver == link.driver);
@@ -483,5 +521,5 @@ pub fn body(look: &Look, main: &Main, wide: bool) -> Vec<El> {
             .map(|link| link_card(look, link)),
     );
     parts.extend(noticed);
-    parts
+    Some(parts)
 }

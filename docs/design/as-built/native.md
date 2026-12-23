@@ -1063,24 +1063,18 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   `usage_rest_view.rs`): what a field takes, what the table says and what a
   save sends are in `client/src/usage/prices.rs`, held against the web's code
   by `tests/upstream/usage-prices.mjs`. One write at a time; after a broken
-  connection the edits stay and nothing is sent again by itself. The models
-  seen in the sessions are not offered in the fields, as the web's lists do.
+  connection the edits stay and nothing is sent again by itself.
 - Period, metric and left-out providers are kept in this device's preferences
   (`client/src/usage/kept.rs`).
-- Under way (row 35, `feat/native2-usage-last`): `usage::merge` and `pools::read` take several
-  machines, recorded from the web's code; not yet compiled, and the page still shows one. Next: the
-  header's choice of machines (`app/src/app/usage_many.rs`), name suggestions in the price dialog,
-  one price for several machines, the reset credit.
+- Several machines (`app/src/app/usage_many.rs`, `usage_many_view.rs`): the
+  header chooses which machines the page counts; each machine's own screen reads
+  its usage and the page adds them up (`usage::merge`, `pools::read`, recorded
+  from the web's code). A machine that did not answer is named above the sums and
+  never counted as zero; while a newly chosen period is read, the old sums stay,
+  marked stale. The web's pinning of machines in that menu is not built.
+- The price fields offer the model names seen in the sessions of the chosen
+  machines, behind a button beside the field (the web uses `datalist`s).
 - Not built yet (web files under `apps/web/src/components/usage/` unless said):
-  - Model names offered in the price fields: the `datalist`s of
-    `UsagePriceOverrides.tsx`.
-  - Several machines side by side, chosen from the header: `UsagePage.tsx`
-    (`UsageEnvironmentFilter`), `apps/web/src/state/usage.ts`,
-    `packages/client-runtime/src/state/usageSelection.ts`,
-    `packages/shared/src/usageMerge.ts` (`claimSources`, `ownedContribution`;
-    `owners` in `client/src/usage.rs` holds only part of them, and nothing of
-    the newer partial scans). Other machines' screens are parked in
-    `app/src/app/machines.rs`; limits pool them too (`UsageLimitsPooled.tsx`).
   - One price for several machines, with a result and a retry for each:
     `UsagePriceOverrides.tsx`, `usagePriceTargets.ts`. `prices.rs` already
     decides over several targets; `app/src/app/usage_rest.rs` gives it one.

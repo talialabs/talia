@@ -3,9 +3,10 @@
 
 use rune::{Color, El, ScrollSpec, col, el, icon, row, text};
 use rune_kit::ButtonVariant;
-use talia_native_client::usage::{self, Model, Segment};
+use talia_native_client::usage::{self, Model, Segment, Usage};
 
-use crate::app::usage::{ChartOf, Metric, Picked, Shown};
+use crate::app::usage::{ChartOf, Metric};
+use crate::app::usage_many::Totals;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL_MEDIUM, TINY, TITLE};
@@ -14,7 +15,7 @@ use crate::usage_chart::chart;
 use crate::usage_view::{mark, share_bar};
 
 /// Over the page, while a model is picked that the shown figures still have.
-pub fn dialog(look: &Look, main: &Main, shown: &Shown) -> Option<El> {
+pub fn dialog(app: &App, look: &Look, main: &Main, shown: &Totals) -> Option<El> {
     let picked = main.usage.picked()?;
     let model = shown
         .usage
@@ -52,7 +53,13 @@ pub fn dialog(look: &Look, main: &Main, shown: &Shown) -> Option<El> {
                     .on_press(close),
             ),
         )
-        .child(body(look, main, shown, picked, model));
+        .child(body(
+            look,
+            main,
+            shown,
+            &app.usage_of_model(picked.provider, &picked.name),
+            model,
+        ));
     Some(
         col()
             .key("usage-model-backdrop")
@@ -99,8 +106,7 @@ fn head(look: &Look, model: &Model) -> El {
         )
 }
 
-fn body(look: &Look, main: &Main, shown: &Shown, picked: &Picked, model: &Model) -> El {
-    let data = &picked.usage;
+fn body(look: &Look, main: &Main, shown: &Totals, data: &Usage, model: &Model) -> El {
     let unknown = model.cost_unknown();
     let stat = |label: &str, value: String| {
         col()
