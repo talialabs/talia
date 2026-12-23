@@ -627,19 +627,28 @@ impl Main {
     /// What the app posted.
     pub(super) fn app_said(&mut self, number: u64, data: &Value) {
         if let Some(text) = data["talia/clipboard"].as_str() {
-            self.app_copies(number, text);
+            // `execCommand` needs no declaration in the web, so none here.
+            let command = data["talia/command"] == true;
+            let copied = self.app_copies(number, text, command);
+            if let Some(id) = data["talia/id"].as_u64() {
+                let answer = json!({ "talia/copied": id, "ok": copied });
+                self.tell_app(number, &json!({ "type": "app", "data": answer }));
+            }
             return;
         }
         self.app_host(number, |host, context| host.receive(data, &context));
     }
 
-    /// Text the app writes to the person's clipboard: only if its server declared that, and just
-    /// after a press in it. The app can say this itself, so nothing else is taken for granted.
-    fn app_copies(&mut self, number: u64, text: &str) {
-        let copies = self.app_run(number).is_some_and(|run| run.app.app.copies);
-        if copies && text.len() <= MOST_COPIED && self.html.live.pressed(number) {
+    /// Text the app writes to the person's clipboard, just after a press in it: by the clipboard
+    /// interface only if its server declared that, by the old copy command for any app. The app
+    /// can say either itself, so only the press holds here. Whether it was taken.
+    fn app_copies(&mut self, number: u64, text: &str, command: bool) -> bool {
+        let may = command || self.app_run(number).is_some_and(|run| run.app.app.copies);
+        let copies = may && text.len() <= MOST_COPIED && self.html.live.pressed(number);
+        if copies {
             self.html.live.copy(text.to_owned());
         }
+        copies
     }
 
     fn perform(&mut self, number: u64, out: Vec<Out>) {

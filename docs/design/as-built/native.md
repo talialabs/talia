@@ -2294,7 +2294,11 @@ window has a margin. An app with something unanswered is not closed to make room
 
 An app whose server declared `clipboardWrite` may put text on the viewer's clipboard, only just
 after a press in it (the server's page lets it only from a click, the window takes it only after a
-press the person made there).
+press the person made there, a mouse release, Return or Space, one write for one press). The app's
+promise waits for the window's answer. `document.execCommand("copy")` after a press is taken the
+same way from any app, as the web does without a declaration. Both take 200,000 bytes of UTF-8.
+`execCommand` cannot wait: a copy made before the release (on `mousedown`) reports success and is
+dropped.
 
 Missing, against the web: no camera, microphone or place whatever the server declared (the app runs
 on the server, so they would be the server's devices); no reading of the clipboard; an app stops

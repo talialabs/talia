@@ -91,6 +91,17 @@ pub fn side(app: &mut App) {
 
 /// A conversation with an app in it, not yet run.
 pub fn app(app: &mut App, dark: bool) {
+    conversation(app, dark, shown());
+}
+
+/// The same, of an app whose server declared that it writes the clipboard.
+pub fn copier(app: &mut App) {
+    let mut shown = shown();
+    shown.app.copies = true;
+    conversation(app, false, shown);
+}
+
+fn conversation(app: &mut App, dark: bool, shown: Shown) {
     let items = vec![
         scenes::user("ask", "r1", "When is high water?"),
         scenes::answer("lead", "r1", "The tide table app has it:"),
@@ -98,7 +109,7 @@ pub fn app(app: &mut App, dark: bool) {
             "mcp-app:call",
             "r1",
             Status::Done,
-            Kind::App(Box::new(shown())),
+            Kind::App(Box::new(shown)),
         ),
         scenes::answer("after", "r1", "High water is at noon."),
     ];

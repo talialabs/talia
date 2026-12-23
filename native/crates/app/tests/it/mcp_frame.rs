@@ -108,7 +108,7 @@ fn run(runtime: &mut Runtime<App>, asked: &mut Asked) -> u64 {
         path.contains("/api/talia/page-live?thread=scene&page=scene-"),
         "{path}"
     );
-    assert!(path.ends_with("&app=1"), "{path}");
+    assert!(path.contains("&app=1"), "{path}");
     let seen = Seen::Open;
     heard(runtime, Event::Seen { number, seen });
     let seen = Seen::Size(72, 26);
@@ -824,13 +824,62 @@ fn one_press_fills_the_window_once_and_the_full_app_gets_its_own_keys() {
     assert!(told("z") && told("k"), "the app's keys are its own");
 }
 
+/// Writes the clipboard: what was taken, and what the app was told.
+fn writes(
+    runtime: &mut Runtime<App>,
+    asked: &mut Asked,
+    number: u64,
+    command: bool,
+) -> (Option<String>, bool) {
+    let mut data = json!({ "talia/clipboard": "words", "talia/id": 7 });
+    if command {
+        data["talia/command"] = json!(true);
+    }
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.page_time(clock());
+    posts(runtime, number, data);
+    let posted = asked.posted(runtime);
+    let answer = posted.iter().find(|one| one["talia/copied"] == 7);
+    let ok = answer.expect("an answer")["ok"] == true;
+    // What the window would take has been handed to it by now, or waits.
+    let main = runtime.state.main_mut().expect("the main screen");
+    (main.take_page_copy(), ok)
+}
+
 #[test]
-fn an_app_that_did_not_declare_it_writes_no_clipboard() {
+fn an_app_that_did_not_declare_it_writes_only_with_the_copy_command() {
     let mut runtime = scene_timed("mcp-app", clock);
     let mut asked = Asked::default();
     let number = run(&mut runtime, &mut asked);
-    press(&mut runtime, &format!("live-page-{number}"));
-    posts(&mut runtime, number, json!({ "talia/clipboard": "words" }));
-    let main = runtime.state.main_mut().expect("the main screen");
-    assert_eq!(main.take_page_copy(), None);
+    let app = format!("live-page-{number}");
+    press(&mut runtime, &app);
+    let refused = writes(&mut runtime, &mut asked, number, false);
+    assert_eq!(refused, (None, false));
+    press(&mut runtime, &app);
+    let taken = writes(&mut runtime, &mut asked, number, true);
+    assert_eq!(taken, (Some("words".to_owned()), true));
+}
+
+#[test]
+fn an_app_that_declared_it_writes_once_for_a_press() {
+    let mut runtime = scene_timed("mcp-app-copier", clock);
+    let mut asked = Asked::default();
+    let number = run(&mut runtime, &mut asked);
+    let app = format!("live-page-{number}");
+    let refused = (None, false);
+    let taken = (Some("words".to_owned()), true);
+    assert_eq!(writes(&mut runtime, &mut asked, number, false), refused);
+
+    press(&mut runtime, &app);
+    assert_eq!(writes(&mut runtime, &mut asked, number, false), taken);
+    assert_eq!(writes(&mut runtime, &mut asked, number, false), refused);
+
+    // Space presses a focused button.
+    runtime.key(KeyEvent::from(Key::Text(" ".into())));
+    settle(&mut runtime);
+    assert_eq!(writes(&mut runtime, &mut asked, number, false), taken);
+
+    press(&mut runtime, &app);
+    LATER.set(LATER.get() + 6_000);
+    assert_eq!(writes(&mut runtime, &mut asked, number, false), refused);
 }

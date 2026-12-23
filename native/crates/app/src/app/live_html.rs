@@ -490,8 +490,9 @@ impl Main {
             .retain(|(name, at, _)| *name != key || *at != code);
         if down {
             live.keys.push((key, code, key_code));
-            // Return on a focused link presses it.
-            if matches!(event.key, rune::Key::Enter) {
+            // Return on a focused link presses it, Return or Space a focused button.
+            if matches!(event.key, rune::Key::Enter) || live.keys.last().is_some_and(|k| k.2 == 32)
+            {
                 live.armed = Some(now);
             }
         }

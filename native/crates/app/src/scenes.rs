@@ -376,6 +376,7 @@ const FIRST: &[(&str, Scene)] = &[
     ("html-page-dark", |app| html_scenes::page(app, true)),
     ("html-page-large", |app| html_scenes::large(app, true)),
     ("mcp-app", |app| mcp_frame_scenes::app(app, false)),
+    ("mcp-app-copier", mcp_frame_scenes::copier),
     ("mcp-app-dark", |app| mcp_frame_scenes::app(app, true)),
     ("mcp-app-asks", mcp_frame_scenes::asks),
     ("mcp-app-full", mcp_frame_scenes::full),

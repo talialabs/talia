@@ -396,6 +396,41 @@ document.addEventListener("click", () => write("clicked"));
 write("unasked");
 </script>"#;
 
+/// Copies with the old command on a click, and says what it answered.
+const OLD_COPIER: &str = r#"<!doctype html><meta charset="utf-8"><body style="height:100vh">
+<textarea>old words</textarea><script>
+document.addEventListener("click", () => {
+  document.querySelector("textarea").select();
+  window.parent.postMessage({ answered: document.execCommand("copy") });
+});
+window.parent.postMessage({ ready: true });
+</script>"#;
+
+#[tokio::test]
+async fn an_apps_copy_command_goes_to_the_viewer() -> anyhow::Result<()> {
+    let Some(browser) = installed_browser() else {
+        return Ok(());
+    };
+    let server = Server::start(Some(&browser)).await?;
+    keep(&server, OLD_COPIER)?;
+    let address = format!(
+        "ws://{}/api/talia/page-live?thread=t&page={ID}&width=400&height=300&scale=1&appearance=dark&app=1&wsTicket=reader",
+        server.address
+    );
+    let mut socket = tokio_tungstenite::connect_async(address).await?.0;
+    said(&mut socket, "app").await?;
+    click(&mut socket, 200, 200).await?;
+    let copied = said(&mut socket, "app").await?;
+    assert_eq!(
+        copied["data"],
+        json!({ "talia/clipboard": "old words", "talia/command": true })
+    );
+    let answered = said(&mut socket, "app").await?;
+    assert_eq!(answered["data"], json!({ "answered": true }));
+    socket.close(None).await?;
+    server.stop().await
+}
+
 #[tokio::test]
 async fn an_app_writes_the_viewers_clipboard_only_when_declared_and_clicked() -> anyhow::Result<()>
 {
@@ -423,7 +458,14 @@ async fn an_app_writes_the_viewers_clipboard_only_when_declared_and_clicked() ->
                 json!({ "how": "clicked", "came": "NotAllowedError" })
             );
         } else {
-            assert_eq!(first, json!({ "talia/clipboard": "clicked words" }));
+            assert_eq!(
+                first,
+                json!({ "talia/clipboard": "clicked words", "talia/id": 1 })
+            );
+            // The app waits for the viewer's answer.
+            let data = json!({ "talia/copied": 1, "ok": true });
+            let answer = json!({ "type": "app", "data": data });
+            socket.send(Message::text(answer.to_string())).await?;
             let came = said(&mut socket, "app").await?;
             assert_eq!(came["data"], json!({ "how": "clicked", "came": "written" }));
         }
