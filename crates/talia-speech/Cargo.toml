@@ -16,7 +16,6 @@ base64.workspace = true
 futures-util.workspace = true
 http-body-util.workspace = true
 hyper.workspace = true
-hyper-rustls.workspace = true
 rusty_mp3.workspace = true
 hyper-util = { workspace = true, features = ["client-legacy", "http1"] }
 icu_normalizer.workspace = true
@@ -29,6 +28,7 @@ talia-auth = { path = "../talia-auth" }
 talia-contracts = { path = "../talia-contracts" }
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
+talia-net = { path = "../talia-net" }
 talia-prims = { path = "../talia-prims" }
 talia-tls = { path = "../talia-tls" }
 tempfile.workspace = true

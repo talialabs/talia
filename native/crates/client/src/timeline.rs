@@ -591,6 +591,7 @@ mod tests {
             loaded: true,
             problem: None,
             queued: std::sync::Arc::default(),
+            rewind: Default::default(),
         }
     }
 

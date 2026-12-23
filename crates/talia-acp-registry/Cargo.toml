@@ -16,8 +16,6 @@ path = "tests/it/main.rs"
 async-trait.workspace = true
 http-body-util.workspace = true
 hyper = { workspace = true }
-hyper-rustls.workspace = true
-hyper-util = { workspace = true, features = ["client-legacy", "http1"] }
 indexmap.workspace = true
 regex.workspace = true
 rusqlite.workspace = true
@@ -36,6 +34,7 @@ talia-git = { path = "../talia-git" }
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
 talia-model = { path = "../talia-model" }
+talia-net = { path = "../talia-net" }
 talia-prims = { path = "../talia-prims" }
 talia-provider = { path = "../talia-provider" }
 talia-store = { path = "../talia-store" }
