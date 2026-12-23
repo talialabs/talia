@@ -124,6 +124,9 @@ fn a_failed_run_says_why_and_may_be_tried_again() {
     pass(&mut runtime, 5_000);
     answered(&mut runtime, READ, Ok(failed()));
     assert!(says(&runtime, "Could not write a review guide"));
+    // Why stands folded.
+    assert!(!says(&runtime, "The model did not answer."));
+    reach(&mut runtime, "pull-guide-why-head");
     assert!(says(&runtime, "The model did not answer."));
     assert!(says(&runtime, "Try again"));
     reach(&mut runtime, "pull-guide-write");
@@ -180,7 +183,9 @@ fn the_stops_quote_the_code_and_are_walked_to_the_review() {
     assert!(says(&runtime, "added line 2:   private on = this.read();"));
     assert!(says(&runtime, "showing 4 of 7 diff lines"));
     assert!(runtime.find("pull-excerpt-code:0").is_some());
-    assert!(says(&runtime, "A · src/lamp.ts:4 — Every change writes"));
+    assert!(says(&runtime, "Notes on this stop"));
+    assert!(says(&runtime, "1 note"));
+    assert!(says(&runtime, "lamp.ts:4"));
     assert!(says(&runtime, "What if the write fails?"));
     reach(&mut runtime, "pull-stop-on");
     assert!(says(&runtime, "Stop 2 of 2"));
@@ -390,4 +395,26 @@ fn the_tabs_beside_the_new_thread_turn_once_the_notice_is_gone() {
     press(&mut runtime, "notice-1/close");
     press(&mut runtime, "pull-tab-code");
     assert_eq!(main_of(&runtime).pull_tab(), Tab::Code);
+}
+
+#[test]
+fn a_stop_is_read_from_its_top_and_a_diff_that_failed_is_said_once() {
+    let mut runtime = timed("pull-guide");
+    reach(&mut runtime, "pull-stop-on");
+    let (_, high) = runtime.find("pull-stop-title").expect("the title");
+    assert!(high < 500.0, "not at its top: {high}");
+    let mut runtime = timed("pull-guide-none");
+    reach(&mut runtime, "pull-tab-summary");
+    reach(&mut runtime, "pull-tab-guide");
+    answered(&mut runtime, READ, Ok(pull_guide_scenes::answer()));
+    let main = runtime.state.main_mut().expect("main");
+    issues_scenes::answer(main, "pullRequests.invalidate", Ok(Value::Null));
+    let no = refusal("PullRequestOperationError", "The host did not answer.");
+    issues_scenes::answer(main, talia_native_client::pull_code::DIFF, Err(no));
+    settle(&mut runtime);
+    let once = runtime.elements().into_iter().filter(|one| {
+        let name = one.accessible_name.as_deref().unwrap_or_default();
+        name.contains("excerpts are missing: ")
+    });
+    assert_eq!(once.count(), 1);
 }

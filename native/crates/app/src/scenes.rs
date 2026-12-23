@@ -36,6 +36,7 @@ use crate::background_scenes;
 use crate::browser_draw_scenes;
 use crate::browser_extras_scenes;
 use crate::browser_float_scenes;
+use crate::browser_mark_scenes;
 use crate::browser_record_scenes;
 use crate::browser_scenes;
 use crate::code_blocks_scenes;
@@ -76,6 +77,7 @@ use crate::subagent_scenes;
 use crate::terminal_scenes;
 use crate::thread_pulls_scenes;
 use crate::threads_scenes;
+use crate::tool_call_scenes;
 use crate::trackers_scenes;
 use crate::turns_scenes;
 use crate::usage_many_scenes;
@@ -141,6 +143,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::comment_help_scenes::ALL,
     crate::pull_branch_scenes::ALL,
     crate::pull_guide_scenes::ALL,
+    crate::pull_media_scenes::ALL,
     crate::navigate_scenes::ALL,
 ];
 
@@ -280,6 +283,16 @@ const FIRST: &[(&str, Scene)] = &[
     ("scheduled-edit", |app| scheduled_scenes::edit(app, true)),
     ("scheduled-webhook", |app| {
         scheduled_scenes::webhook(app, false)
+    }),
+    ("scheduled-read-only", |app| {
+        let allowed = ["orchestration:read"];
+        scheduled_scenes::page_for(app, false, &scheduled_scenes::list(), &allowed)
+    }),
+    ("scheduled-deliveries", |app| {
+        scheduled_scenes::deliveries(app, false, false)
+    }),
+    ("scheduled-delivery", |app| {
+        scheduled_scenes::deliveries(app, true, true)
     }),
     ("settings-general", |app| {
         alerts_scenes::settings(app, false)
@@ -678,6 +691,12 @@ const FIRST: &[(&str, Scene)] = &[
     ("browser-draw-dark", |app| {
         browser_draw_scenes::drawing(app, true)
     }),
+    ("browser-mark", |app| {
+        browser_mark_scenes::marking(app, false)
+    }),
+    ("browser-mark-dark", |app| {
+        browser_mark_scenes::marking(app, true)
+    }),
     ("browser-float", |app| {
         browser_float_scenes::floating(app, false)
     }),
@@ -783,6 +802,8 @@ const FIRST: &[(&str, Scene)] = &[
     ("subagents", |app| subagent_scenes::rows(app, false)),
     ("subagents-dark", |app| subagent_scenes::rows(app, true)),
     ("subagent-panel", |app| subagent_scenes::panel(app, false)),
+    ("subagent-card", |app| subagent_scenes::card(app, false)),
+    ("subagent-card-dark", |app| subagent_scenes::card(app, true)),
     ("subagent-panel-dark", |app| {
         subagent_scenes::panel(app, true)
     }),
@@ -824,6 +845,8 @@ const FIRST: &[(&str, Scene)] = &[
         subagent_scenes::beside(app, true)
     }),
     ("subagent-thread", |app| subagent_scenes::child(app, false)),
+    ("tool-calls", |app| tool_call_scenes::calls(app, false)),
+    ("tool-calls-dark", |app| tool_call_scenes::calls(app, true)),
     ("tools", |app| {
         let mut items = work("r1");
         items.push(answer(
@@ -1298,6 +1321,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
                 status: *status,
                 started: Some(NOW - 83_000),
                 completed: (*status != RunStatus::Running).then_some(NOW - 2_000),
+                stop_asked: false,
                 retry_preparation: false,
             })
             .collect(),
@@ -1312,6 +1336,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
         stop: None,
         tasks: None,
         resume: Default::default(),
+        stamps: Default::default(),
     }
 }
 
@@ -1363,6 +1388,8 @@ pub(crate) fn tool(kind: ToolKind, title: &str, subject: &str) -> Tool {
         pictures: 0,
         viewed: None,
         changes: Vec::new(),
+        own: None,
+        other: None,
     }
 }
 

@@ -531,6 +531,11 @@ pub async fn site() -> anyhow::Result<String> {
         <input style='position:fixed;left:0;top:120px;width:200px;height:40px' \
           oninput=\"document.title='typed '+this.value\">";
     const SECOND: &str = "<!doctype html><title>second</title><p>second page</p>";
+    // Two buttons to select and restyle.
+    const PICK: &str = "<!doctype html><title>pick</title>\
+        <button style='position:fixed;left:0;top:0;width:200px;height:100px'>one</button>\
+        <button style='position:fixed;left:0;top:120px;width:200px;height:40px;color:blue'>\
+          two</button>";
     const OPENER: &str = "<!doctype html><title>opener</title>\
         <button style='position:fixed;left:0;top:0;width:200px;height:100px' \
           onclick=\"window.open('/second')\">pop</button>\
@@ -542,13 +547,36 @@ pub async fn site() -> anyhow::Result<String> {
           href='/second' target='_blank' rel='noreferrer'>link</a>";
     const CLOSER: &str = "<!doctype html><title>closer</title>\
         <script>setTimeout(() => window.close(), 500)</script>";
-    // A button with the fibers React would have hung on it: it belongs to `GoButton`.
-    const REACT: &str = "<!doctype html><title>react</title>\
-        <button style='position:fixed;left:0;top:0;width:200px;height:100px'>Go</button>\
-        <script>const button = document.querySelector('button');\
-        const owner = { tag: 0, type: function GoButton() {}, return: null, child: null };\
-        owner.child = { tag: 5, type: 'button', return: owner, stateNode: button };\
-        button.__reactFiber$made = owner.child;</script>";
+    // What React 19's development build leaves on a page: its renderer told to the hook, the
+    // fibers on the button, and a component whose hook throws where no render is under way,
+    // which is how react-grab finds the line it stands on (line 6 here).
+    const REACT: &str = r#"<!doctype html><title>react</title>
+<button style='position:fixed;left:0;top:0;width:200px;height:100px'>Go</button>
+<script>window.__REACT_DEVTOOLS_GLOBAL_HOOK__?.inject({ bundleType: 1, version: '19.0.0',
+  rendererPackageName: 'react-dom', currentDispatcherRef: { H: null } });
+const button = document.querySelector('button');
+function GoButton() { return window.noDispatcher.useState('Go'); }
+const owner = { tag: 0, type: GoButton, return: null, child: null };
+owner.child = { tag: 5, type: 'button', return: owner, stateNode: button, _debugOwner: owner };
+button.__reactFiber$made = owner.child;</script>"#;
+    // Says in its title where it heard the pointer: before the pick script, at the capture.
+    const DEAF: &str = r#"<!doctype html><title>deaf</title>
+<script>for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'])
+  addEventListener(type, (event) => { document.title = 'heard ' + event.clientX + ' ' + document.title }, true);</script>
+<button style='position:fixed;left:0;top:0;width:200px;height:100px'>top</button>
+<iframe style='position:fixed;left:0;top:120px;width:200px;height:100px;border:0'
+  srcdoc="<body style='margin:0;height:100px' onpointerdown=&quot;parent.document.title='heard '+event.clientX+' '+parent.document.title&quot;>in"></iframe>"#;
+    // Its first button raises a dialog a moment later, its second goes to another page.
+    const LATER: &str = "<!doctype html><title>later</title>\
+        <button style='position:fixed;left:0;top:0;width:200px;height:100px' \
+          onclick=\"setTimeout(() => alert('wait'), 3000)\">alert</button>\
+        <button style='position:fixed;left:0;top:120px;width:200px;height:40px' \
+          onclick=\"setTimeout(() => location = '/second', 3000)\">go</button>";
+    // Half a character in its button's text.
+    const LONE: &str = "<!doctype html><title>lone</title>\
+        <button style='position:fixed;left:0;top:0;width:200px;height:100px'>x</button>\
+        <script>document.querySelector('button').textContent = \
+          'a' + String.fromCharCode(0xd800) + 'b'</script>";
     const SELECT: &str = "<!doctype html><title>select</title>\
         <select style='position:fixed;left:0;top:0;width:200px;height:40px' \
           onchange=\"document.title='chose '+this.value\">\
@@ -587,7 +615,11 @@ pub async fn site() -> anyhow::Result<String> {
         .route("/closer", get(|| async { Html(CLOSER) }))
         .route("/", get(|| async { Html(FIRST) }))
         .route("/second", get(|| async { Html(SECOND) }))
-        .route("/react", get(|| async { Html(REACT) }));
+        .route("/react", get(|| async { Html(REACT) }))
+        .route("/deaf", get(|| async { Html(DEAF) }))
+        .route("/later", get(|| async { Html(LATER) }))
+        .route("/lone", get(|| async { Html(LONE) }))
+        .route("/pick", get(|| async { Html(PICK) }));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
     let address = listener.local_addr()?;
     tokio::spawn(async move {
