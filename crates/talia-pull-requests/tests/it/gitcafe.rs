@@ -21,35 +21,35 @@ use crate::bitbucket::comparable;
 use crate::fake::Fake;
 use crate::list::Projects;
 
-const TOKEN: &str = "test-token";
+pub(crate) const TOKEN: &str = "test-token";
 
 /// The hosts, the CLI and Settings: every request is answered with what
 /// upstream was answered for it.
-struct Stand {
+pub(crate) struct Stand {
     replies: Mutex<HashMap<String, Value>>,
     asked: Mutex<Vec<Asked>>,
     token: bool,
 }
 
-struct Asked {
-    method: String,
-    url: String,
-    authorization: String,
-    body: Option<Value>,
+pub(crate) struct Asked {
+    pub(crate) method: String,
+    pub(crate) url: String,
+    pub(crate) authorization: String,
+    pub(crate) body: Option<Value>,
 }
 
 /// A request as one line. The order of the fields of a body does not matter.
-fn line(method: &str, url: &str, body: Option<&Value>) -> String {
+pub(crate) fn line(method: &str, url: &str, body: Option<&Value>) -> String {
     format!("{method} {url} {}", body.unwrap_or(&Value::Null))
 }
 
-fn sent(asked: &Value) -> Option<Value> {
+pub(crate) fn sent(asked: &Value) -> Option<Value> {
     let text = asked["sent"].as_str()?;
     Some(serde_json::from_str(text).unwrap())
 }
 
 impl Stand {
-    fn new(cases: &[Value]) -> Arc<Self> {
+    pub(crate) fn new(cases: &[Value]) -> Arc<Self> {
         let mut replies = HashMap::new();
         for asked in cases.iter().flat_map(|case| case["asked"].as_array()) {
             for one in asked {
@@ -68,7 +68,7 @@ impl Stand {
 
     /// Makes the host answer `GET /api{path}` with `status` and what `change`
     /// makes of the body it had.
-    fn answers(&self, path: &str, status: u16, change: impl Fn(Value) -> Value) {
+    pub(crate) fn answers(&self, path: &str, status: u16, change: impl Fn(Value) -> Value) {
         let key = line("GET", &format!("https://git.cafe/api{path}"), None);
         let mut replies = self.replies.lock().unwrap();
         let reply = replies.get_mut(&key).unwrap();
@@ -82,7 +82,7 @@ impl Stand {
         self.take().iter().any(|one| one.method != "GET")
     }
 
-    fn take(&self) -> Vec<Asked> {
+    pub(crate) fn take(&self) -> Vec<Asked> {
         std::mem::take(&mut *self.asked.lock().unwrap())
     }
 }
@@ -147,7 +147,7 @@ fn api(stand: &Arc<Stand>) -> Arc<Api> {
     })
 }
 
-fn listing(fake: &Fake, stand: &Arc<Stand>) -> anyhow::Result<Arc<Listing>> {
+pub(crate) fn listing(fake: &Fake, stand: &Arc<Stand>) -> anyhow::Result<Arc<Listing>> {
     let project = serde_json::from_value(json!({
         "id": "app",
         "title": "app",

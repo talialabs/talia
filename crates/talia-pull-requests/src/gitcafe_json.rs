@@ -19,7 +19,7 @@ fn text(value: &Value) -> &str {
 }
 
 /// An avatar's address; `GitCafe` names its own by path.
-fn avatar(url: &Value, host: &str) -> Option<String> {
+pub(crate) fn avatar(url: &Value, host: &str) -> Option<String> {
     let base = Url::parse(&format!("https://{host}")).ok()?;
     Some(base.join(url.as_str()?).ok()?.to_string())
 }
