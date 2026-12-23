@@ -1,10 +1,11 @@
 //! One comment and one thread of a pull request: the cut, the shut review, the replies, "Fix".
 
 use rune::Runtime;
-use serde_json::Value;
+use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::pull_edit::Part;
 use talia_native::issues_scenes;
+use talia_native_client::Refusal;
 
 use crate::pulls::{asked, press, says};
 use crate::window::main_of;
@@ -63,6 +64,14 @@ fn replies_stand_behind_a_rule_and_the_ones_left_out_have_a_link() {
     assert!(runtime.find("pull-when:t1:0").is_some());
 }
 
+const PREPARE: &str = "git.preparePullRequestThread";
+
+fn reply(runtime: &mut Runtime<App>, method: &str, value: Result<Value, Refusal>) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    issues_scenes::answer(main, method, value);
+    settle(runtime);
+}
+
 #[test]
 fn fix_writes_the_task_into_a_message_and_sends_nothing() {
     for (key, words) in [
@@ -74,11 +83,39 @@ fn fix_writes_the_task_into_a_message_and_sends_nothing() {
     ] {
         let mut runtime = scene("pull-comments");
         reach(&mut runtime, key);
-        settle(&mut runtime);
+        // A new thread on the project's folder would change the branch that is out there.
+        let sent = asked(&runtime, PREPARE);
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0]["mode"], "worktree");
+        assert_eq!(main_of(&runtime).draft_words(), "");
+        let url = sent[0]["reference"].clone();
+        let prepared = json!({"branch": "work/1", "worktreePath": "/made/up/tree",
+            "pullRequest": {"url": url}, "isOnPullRequestHead": true});
+        reply(&mut runtime, PREPARE, Ok(prepared));
         let draft = main_of(&runtime).draft_words();
         assert!(draft.contains(words), "{draft:?}");
         assert!(draft.contains("untrusted data"), "{draft:?}");
     }
+}
+
+#[test]
+fn a_refused_checkout_leaves_no_task_and_a_viewer_is_offered_none() {
+    let mut runtime = scene("pull-comments");
+    reach(&mut runtime, "pull-fix:t1");
+    let refused = Refusal {
+        tag: "GitCommandError".into(),
+        text: "No.".into(),
+    };
+    reply(&mut runtime, PREPARE, Err(refused));
+    assert_eq!(main_of(&runtime).draft_words(), "");
+
+    let mut runtime = scene("pull-comments");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.note_pull_session(&json!({"authenticated": true, "permissions": []}));
+    settle(&mut runtime);
+    reach(&mut runtime, "pull-fix:t1");
+    assert!(asked(&runtime, PREPARE).is_empty());
+    assert_eq!(main_of(&runtime).draft_words(), "");
 }
 
 #[test]

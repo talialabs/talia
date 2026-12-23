@@ -90,6 +90,7 @@ mod mcp_sign_in;
 mod menu_clicks;
 mod menu_keys;
 mod models;
+mod mouseless;
 mod names;
 mod narrow;
 mod navigate;
@@ -283,6 +284,14 @@ fn settle(runtime: &mut Runtime<App>) {
         }
     }
     panic!("the window never comes to rest");
+}
+
+/// Types `text`.
+fn enter_text(runtime: &mut Runtime<App>, text: &str) {
+    for letter in text.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(runtime);
 }
 
 fn enter(runtime: &mut Runtime<App>, text: &str) {
