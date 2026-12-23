@@ -6,6 +6,7 @@ use std::ops::Range;
 use serde::Deserialize;
 use serde_json::Value;
 
+use crate::pictures;
 use crate::term::{Screen, normalize};
 use crate::wire::TurnItem;
 
@@ -171,6 +172,8 @@ pub struct Detail {
     pub output: Styled,
     /// What a tool was called with, as `name value` lines.
     pub args: Vec<(String, String)>,
+    /// How many pictures a tool's answer holds.
+    pub pictures: usize,
 }
 
 impl Detail {
@@ -209,7 +212,16 @@ impl Detail {
             }
             _ => {
                 detail.args = arguments(&item.input);
-                detail.output = Styled::plain(readable(&item.output));
+                // A file that was looked at is shown itself.
+                if item.viewed_image_path.as_deref().and_then(pictures::viewed_path).is_none() {
+                    detail.pictures = pictures::output_images(&item.output);
+                }
+                let rest = pictures::without_images(&item.output);
+                detail.output = Styled::plain(readable(if detail.pictures > 0 {
+                    &rest
+                } else {
+                    &item.output
+                }));
             }
         }
         detail
@@ -302,6 +314,7 @@ impl Tail {
             truncated: self.truncated || cut,
             output: Styled::read(&text),
             args: Vec::new(),
+            pictures: 0,
         }
     }
 }

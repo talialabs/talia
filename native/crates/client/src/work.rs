@@ -298,6 +298,8 @@ mod tests {
             omitted: false,
             description: String::new(),
             declined: false,
+            pictures: 0,
+            viewed: None,
         };
         Arc::new(Item {
             id: subject.into(),

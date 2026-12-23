@@ -14,6 +14,7 @@ use crate::changes::{self, Checkpoint};
 use crate::forks;
 use crate::forks::lineage;
 use crate::output::arguments;
+use crate::pictures;
 use crate::requests::{Approval, Asked, Decision, File, Reply, Waiting, given};
 use crate::time::{Millis, optional};
 use crate::turns::banners::{self, Interrupt, RunStop};
@@ -180,6 +181,10 @@ pub struct Tool {
     pub description: String,
     /// The user refused the call.
     pub declined: bool,
+    /// How many pictures its answer holds, as far as the answer is here.
+    pub pictures: usize,
+    /// The picture file it looked at.
+    pub viewed: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -278,6 +283,8 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
             omitted,
             description: description.clone(),
             declined,
+            pictures: 0,
+            viewed: None,
         }))
     };
     match item.kind.as_str() {
@@ -353,11 +360,24 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
         }))),
         "dynamic_tool" => {
             let name = item.tool_name.take().or_else(|| item.title.take());
+            let viewed = item.viewed_image_path.take();
+            let viewed = viewed.as_deref().and_then(pictures::viewed_path);
+            // A file that was looked at is shown itself, not the copy in the answer.
+            let pictures = match viewed {
+                Some(_) => 0,
+                None => pictures::output_images(&item.output),
+            };
             Some(Kind::Tool(Tool {
+                pictures,
+                viewed: viewed.map(str::to_owned),
                 kind: ToolKind::Other,
                 title: name.unwrap_or_else(|| "Tool".to_owned()),
                 subject: subject_of(&item.input),
-                output: as_text(item.output.take()),
+                output: as_text(if pictures > 0 {
+                    pictures::without_images(&item.output)
+                } else {
+                    item.output.take()
+                }),
                 lines: None,
                 exit_code: None,
                 args: arguments(&item.input),
