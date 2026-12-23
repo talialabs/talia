@@ -227,12 +227,16 @@ impl GitDriver {
     pub async fn create_ref(&self, input: &VcsCreateRefInput) -> Result<VcsCreateRefResult> {
         let cwd = Path::new(input.cwd.as_str());
         let name = input.ref_name.as_str();
+        let note = self.note_of_start(cwd, "HEAD").await?;
         let exec = Exec::new("GitVcsDriver.createRef", cwd, ["branch", "--", name])
             .timeout(Duration::from_secs(10))
             .fallback("git branch create failed")
             // `branch.autoSetupMerge=always` records an upstream.
             .writes_shared_config();
         let mut created = self.run_git(exec).await.map(|_| ());
+        if let (Ok(()), Some(note)) = (&created, note) {
+            created = self.keep_note(cwd, name, &note).await;
+        }
         if created.is_ok() && input.switch_ref.flatten() == Some(true) {
             created = self.switch(cwd, name).await.map(|_| ());
         }

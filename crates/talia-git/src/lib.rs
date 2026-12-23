@@ -30,6 +30,7 @@ mod worktrees;
 pub use actions::{
     ChangeRequestBase, CommitContext, CommitOptions, Committed, GitProgress, ProgressSink,
     Published, PushHooks, PushTarget, Pushed, PushedStatus, RangeContext, Refusal, Stage,
+    is_private_name,
 };
 pub use as_stored::{AsStored, AsStoredList, all_but};
 pub use change_requests::{Refresh, Refreshed};

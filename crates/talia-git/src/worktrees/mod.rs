@@ -340,6 +340,7 @@ impl GitDriver {
         } else {
             self.qualify_branch(cwd, start).await?
         };
+        let note = self.note_of_start(cwd, &start).await?;
         let exec = Exec::new(
             operations.create,
             cwd,
@@ -348,6 +349,9 @@ impl GitDriver {
         .stable()
         .fallback(operations.fallback);
         self.run_git(exec).await?;
+        if let Some(note) = note {
+            self.keep_note(cwd, branch, &note).await?;
+        }
         Ok(())
     }
 

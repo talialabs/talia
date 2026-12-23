@@ -4,6 +4,7 @@ mod creation;
 mod dropped;
 mod panel_ops;
 mod prepared;
+mod private_note;
 mod private_push;
 mod push_hooks;
 mod runner;

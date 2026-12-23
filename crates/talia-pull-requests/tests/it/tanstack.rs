@@ -731,3 +731,71 @@ async fn a_merge_on_tanstack_is_published() -> anyhow::Result<()> {
     assert_eq!(merge.merged_at, "2026-01-09T12:00:00.000Z");
     Ok(())
 }
+
+/// The private repository may be a remote of this checkout only, so the branch
+/// says itself that it is private.
+#[tokio::test]
+async fn the_branch_of_a_private_pull_request_is_noted() -> anyhow::Result<()> {
+    let recorded = recorded()?;
+    let detail = case(&recorded, "pages", "a private one")?;
+    let fake = Fake::start().await?;
+    let root = fake.dir.path().to_string_lossy().into_owned();
+    let env: HashMap<String, String> = [
+        ("PATH", "/usr/bin:/bin"),
+        ("HOME", root.as_str()),
+        ("GIT_CONFIG_GLOBAL", "/dev/null"),
+        // Both repositories are folders here; the network is never asked.
+        ("GIT_ALLOW_PROTOCOL", "file"),
+        ("GIT_AUTHOR_NAME", "t"),
+        ("GIT_AUTHOR_EMAIL", "t@t"),
+        ("GIT_COMMITTER_NAME", "t"),
+        ("GIT_COMMITTER_EMAIL", "t@t"),
+    ]
+    .into_iter()
+    .map(|(name, value)| (name.to_owned(), value.to_owned()))
+    .collect();
+    let sh = |script: &str| -> anyhow::Result<String> {
+        let done = std::process::Command::new("sh")
+            .args(["-ec", script])
+            .current_dir(&root)
+            .env_clear()
+            .envs(&env)
+            .output()?;
+        assert!(done.status.success(), "{done:?}");
+        Ok(String::from_utf8(done.stdout)?.trim().to_owned())
+    };
+    sh(
+        r"git init -q --bare public.git && git init -q --bare private.git
+git init -q -b main app && cd app
+git config url.../public.git.insteadOf https://source.tanstack.com/@acme/app.git
+git config url.../private.git.insteadOf https://source.tanstack.com/@acme/app.private.git
+git remote add origin https://source.tanstack.com/@acme/app.git
+git commit -q --allow-empty -m Start && git push -qu origin main
+git switch -qc feature/8 && git commit -q --allow-empty -m Private
+git push -q https://source.tanstack.com/@acme/app.private.git feature/8
+git switch -q main && git branch -qD feature/8",
+    )?;
+
+    let logins = Logins::new(
+        Arc::new(Environment(true)),
+        Arc::new(Saved(false)),
+        Arc::new(SystemClock::new()),
+        "/work".to_owned(),
+    );
+    let settings = env.iter().map(|(name, value)| (name.into(), value.into()));
+    let uuids = Uuids::new(Arc::new(SystemRandom), Arc::new(SystemClock::new()));
+    let git = GitDriver::new(GitSettings::new(settings.collect()), Arc::new(uuids));
+    let lookup = BranchLookup::new(git, fake.github(), env.clone()).with_hosted(Arc::new(Api {
+        http: replay(std::slice::from_ref(detail)),
+        logins,
+    }));
+    let cwd = format!("{root}/app");
+    let reference = format!("https://{HOST}/@acme/app/pull/8");
+    let done = lookup.check_out(&cwd, &reference).await;
+    done.map_err(|error| anyhow::anyhow!("{error:?}"))?;
+    let head = sh("git -C app branch --show-current")?;
+    assert_eq!(head, "feature/8");
+    let note = sh("git -C app config --get branch.feature/8.talia-private || true")?;
+    assert_eq!(note, "acme/app.private");
+    Ok(())
+}

@@ -464,6 +464,14 @@ impl BranchLookup {
                 .map_err(failed_git)?;
             branch
         };
+        // Its private repository may have no remote where the branch goes to.
+        let private = found.head_repository.map(|head| head.to_ascii_lowercase());
+        if let Some(private) = private.filter(|head| head.ends_with(".private")) {
+            self.git
+                .write_private_note(folder, &branch, &private)
+                .await
+                .map_err(failed_git)?;
+        }
         let (Ok(folder_name), Ok(ref_name)) = (NonBlankString::new(cwd), GitRefName::new(&*branch))
         else {
             return Err(failed(NOT_CHECKED_OUT));

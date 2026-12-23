@@ -123,6 +123,12 @@ What an approval does not hold, all as upstream:
   wins; `talia-git-actions` (`keep_private`) sets it to the private remote, for git's own push
   too. A repository without a private remote is not looked at beyond its list of remotes. Not
   known: a commit whose private branch, with its log, or whose remote was removed.
+- The note `branch.<name>.talia-private = owner/name.private` (`actions/note.rs`) keeps a branch
+  private where no remote says so. A branch talia makes from a local branch with it gets it too
+  (new worktree, `create_branch`, `create_ref`, the git menu's branch for a commit, a recreated
+  worktree; `git branch -m` moves it), and one that cannot be given it is not kept. A TanStack
+  Source checkout of a `.private` head writes it. A branch made from a remote's ref or a commit
+  gets none. Reading it is one `git config` per new branch (about 5 ms on the loaded build machine).
 - Status differs from upstream where it only costs speed or disk: repository paths
   and the base branch are not cached. A failed branch listing is retried at once, where
   upstream repeats the error for 30 seconds.

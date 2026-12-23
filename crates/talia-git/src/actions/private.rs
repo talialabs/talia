@@ -50,14 +50,14 @@ pub(super) fn private_repository(url: &str) -> Option<String> {
 
 /// A remote as git resolves it.
 #[derive(Default)]
-struct Remote {
+pub(super) struct Remote {
     fetch: Vec<String>,
     push: Vec<String>,
 }
 
 impl Remote {
     /// The private repository that is read or written under this name.
-    fn private(&self) -> Option<String> {
+    pub(super) fn private(&self) -> Option<String> {
         let mut urls = self.fetch.iter().chain(&self.push);
         urls.find_map(|url| private_repository(url))
     }
@@ -73,7 +73,7 @@ impl Remote {
 }
 
 /// Reads `git remote -v`.
-fn remotes(listing: &str) -> BTreeMap<&str, Remote> {
+pub(super) fn remotes(listing: &str) -> BTreeMap<&str, Remote> {
     let mut remotes: BTreeMap<&str, Remote> = BTreeMap::new();
     for (name, rest) in listing.lines().filter_map(|line| line.split_once('\t')) {
         let remote = remotes.entry(name).or_default();
