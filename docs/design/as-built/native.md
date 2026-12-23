@@ -1907,6 +1907,25 @@ runs its code), `app/src/pdf/` (the process that reads it), `app/src/app/pdf.rs`
   read is left out of a search, where the web app says it could not search.
 - Surprise: `hayro` draws only a whole page, so a large zoom is a large picture.
 
+## Settings of Chat and General on this device
+
+Image resizing, opening at the last message, tool calls in the chat, time format, usage shown as
+consumed and the question before archiving are rows of `preferences::TABLE`.
+`app/preferences.rs::apply_preferences` hands them out and folds every pane again;
+`tests/it/settings_chat.rs`.
+
+- The clock format and "used or left" are per UI thread (`client/time.rs::use_format`,
+  `client/limits.rs::use_consumed`), so whatever formats a time or a share follows.
+- "System default" reads, on macOS, the two `defaults` switches and then `AppleLocale` (an app
+  started from the Finder has no `LANG`); elsewhere `LC_ALL`/`LC_TIME`/`LANG`.
+- A picture that has to be written smaller is made on a thread of its own
+  (`app/settings_chat.rs::take_picture`): a send waits for it as for a file that is being
+  uploaded, and it lands in the thread it was given to. A window without a waker (scenes,
+  tests) does the work at once.
+- "Zen" tool calls show one line under "Working" taken from the answer; it approximates the web
+  app's live thought line.
+- The notice of a low limit stays in "left", as in the web app.
+
 ## Letting other devices in
 
 Settings → Sharing & access: `client/src/access.rs` (the plain `/api/auth/…`
