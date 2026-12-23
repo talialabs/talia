@@ -3,11 +3,14 @@
 //! go on with it only afterwards.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use serde_json::json;
 use talia_model::ProviderThread;
 use talia_prims::clock::timeout;
 use tokio_util::sync::CancellationToken;
+
+const ONE_SECOND: Duration = Duration::from_secs(1);
 
 use super::{Failed, Shared, State, TEN_SECONDS, required_native_id};
 
@@ -17,6 +20,13 @@ impl Failed {
         regex!(CLOSING, r"(?i)(?-u:\b)thread \S+ is closing(?-u:\b)");
         self.refusal()
             .is_some_and(|error| CLOSING.is_match(&error.message))
+    }
+
+    /// Codex has nothing of the thread that it could archive.
+    fn has_no_rollout(&self) -> bool {
+        regex!(MISSING, r"(?i)(?-u:\b)no rollout found(?-u:\b)");
+        self.refusal()
+            .is_some_and(|error| MISSING.is_match(&error.message))
     }
 }
 
@@ -31,6 +41,13 @@ impl State {
 }
 
 impl Shared {
+    /// Another writer can take the thread, and its goal with it.
+    fn leave(&self, native: &str) {
+        let mut state = self.lock();
+        state.allowed.remove(native);
+        state.events.goal_load_over(native);
+    }
+
     /// `unloadThread`, without an archive.
     pub(super) async fn unload(
         self: &Arc<Self>,
@@ -38,12 +55,7 @@ impl Shared {
         await_closed: bool,
     ) -> Result<(), Failed> {
         let native = required_native_id(thread)?;
-        {
-            let mut state = self.lock();
-            state.allowed.remove(native);
-            // Another writer can take the thread, and its goal with it.
-            state.events.goal_load_over(native);
-        }
+        self.leave(native);
         let closing = self.unsubscribe(native).await?;
         if await_closed {
             tokio::select! {
@@ -52,12 +64,63 @@ impl Shared {
                 () = self.ended.cancelled() => {}
             }
         }
+        self.end_what_ran(thread, native).await;
+        Ok(())
+    }
+
+    /// `unloadThread` with an archive, which unloads the thread at once and
+    /// without `thread/closed`. The next turn takes it out again.
+    pub(super) async fn archive(self: &Arc<Self>, thread: &ProviderThread) -> Result<(), Failed> {
+        let native = required_native_id(thread)?;
+        self.leave(native);
+        let (is_archived, is_loaded) = {
+            let state = self.lock();
+            let is_loaded = state.loads.contains_key(native);
+            (state.archived.contains(native), is_loaded)
+        };
+        if !is_archived && (is_loaded || !self.is_in_archive(native).await) {
+            let params = json!({ "threadId": native });
+            let archived = self.client.request("thread/archive", Some(params)).await;
+            if let Err(error) = archived {
+                let error = Failed::from(error);
+                // Asking again would not find it either.
+                if error.has_no_rollout() {
+                    self.lock().archived.insert(native.to_owned());
+                }
+                return Err(error);
+            }
+        }
+        {
+            let mut state = self.lock();
+            state.archived.insert(native.to_owned());
+            state.loads.remove(native);
+        }
+        self.end_what_ran(thread, native).await;
+        Ok(())
+    }
+
+    /// `wasArchivedByCodex`: by an earlier session, or by the user in another
+    /// client. Codex would answer an archive with "no rollout found".
+    async fn is_in_archive(&self, native: &str) -> bool {
+        let params = json!({
+            "archived": true, "includedThreadIds": [native], "modelProviders": [],
+            "useStateDbOnly": true, "limit": 1,
+        });
+        let listed = self.client.request("thread/list", Some(params));
+        let clock = &self.adapter.host.env.clock;
+        let Some(Ok(listed)) = timeout(&**clock, ONE_SECOND, listed).await else {
+            return false;
+        };
+        let mut threads = listed["data"].as_array().into_iter().flatten();
+        threads.any(|thread| thread["id"] == native)
+    }
+
+    /// Codex reports no end of a turn in a thread that is gone.
+    async fn end_what_ran(self: &Arc<Self>, thread: &ProviderThread, native: &str) {
         self.lock().events.abandon_starting(native);
         self.while_open(|state| !state.events.is_abandoned(native))
             .await;
-        // Codex reports no end of a turn in a thread that is gone.
         self.update(|state, now| state.events.unloaded(&thread.id, native, now));
-        Ok(())
     }
 
     /// `unsubscribeNativeThread`. The answer is cancelled once Codex has
