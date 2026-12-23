@@ -780,6 +780,10 @@ fn providers(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
                         .children(held(
                             providers_view::sections(look, main, layer, picked),
                             locked,
+                        ))
+                        // Not held: favourites, order and what the picker shows are settings.
+                        .children(crate::provider_models_view::section(
+                            look, main, layer, picked,
                         )),
                 )
         }))

@@ -1301,3 +1301,137 @@ fn a_hub_is_added_with_a_key_that_is_masked_and_sent_once_and_removed_after_a_qu
     assert!(runtime.find(&remove).is_none());
     assert!(runtime.find("add-usage-hub").is_none());
 }
+
+/// The server's answer on this session's right arrives, over whatever is open.
+fn told(runtime: &mut Runtime<App>, may: bool) {
+    runtime.update(|app, _| {
+        app.main_mut()
+            .expect("the main screen")
+            .may_manage(Some(may));
+    });
+    settle(runtime);
+}
+
+#[test]
+fn what_is_open_when_the_right_is_denied_goes_and_sends_nothing() {
+    let mut runtime = tall("settings-providers");
+    press(&mut runtime, "add-usage-hub");
+    type_in(&mut runtime, "usage-url", "https://hub.example.net:8318");
+    type_in(&mut runtime, "usage-key", TYPED);
+    let count = actions(&runtime).len();
+    told(&mut runtime, false);
+    assert!(runtime.find("usage-source-dialog").is_none());
+    assert_eq!(actions(&runtime).len(), count);
+    told(&mut runtime, true);
+    assert!(
+        runtime.find("usage-source-dialog").is_none(),
+        "it does not come back"
+    );
+
+    press(&mut runtime, "add-usage-hub");
+    type_in(&mut runtime, "usage-url", "https://hub.example.net:8318");
+    type_in(&mut runtime, "usage-key", TYPED);
+    press(&mut runtime, "usage-source-add");
+    let (number, payload) = asked(&runtime);
+    let mut saved = main_of(&runtime).server_config().settings().clone();
+    saved["usageLimitSources"] = payload["patch"]["usageLimitSources"].clone();
+    answer(&mut runtime, number, Ok(saved));
+    press(
+        &mut runtime,
+        "usage-source-remove-cliproxy-hub.example.net-8318",
+    );
+    assert!(runtime.find("usage-remove").is_some());
+    let count = actions(&runtime).len();
+    told(&mut runtime, false);
+    assert!(runtime.find("usage-remove").is_none());
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.remove_usage_source(10.0, 0.4);
+    });
+    assert_eq!(actions(&runtime).len(), count);
+
+    told(&mut runtime, true);
+    press(&mut runtime, "add-provider");
+    assert!(main_of(&runtime).adding_provider().is_some());
+    told(&mut runtime, false);
+    assert!(main_of(&runtime).adding_provider().is_none());
+    runtime.update(|app, _| {
+        app.main_mut().expect("the main screen").add_provider(false);
+    });
+    assert_eq!(actions(&runtime).len(), count);
+}
+
+#[test]
+fn without_the_right_the_text_generators_are_locked_and_a_yes_unlocks_them() {
+    let mut runtime = sized("generators", WHOLE);
+    press(&mut runtime, "generators-add");
+    told(&mut runtime, false);
+    assert!(runtime.find("generator-services").is_none());
+    assert!(runtime.find("generators-add").is_none());
+    let count = actions(&runtime).len();
+    let switch = |runtime: &Runtime<App>| {
+        let mut all = runtime.elements().into_iter();
+        let one = all.find(|one| one.key.as_deref() == Some("generator-enable-openai"));
+        one.map(|one| one.disabled)
+    };
+    assert_eq!(switch(&runtime), Some(true), "shown and off");
+    runtime.click("generator-enable-openai");
+    settle(&mut runtime);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.switch_generator("openai", false);
+        main.ask_remove_generator("openai");
+        main.remove_generator(10.0, 0.4);
+        main.open_generator_form(None);
+    });
+    settle(&mut runtime);
+    assert_eq!(actions(&runtime).len(), count);
+    assert!(runtime.find("generator-remove-confirm").is_none());
+    assert!(runtime.find("generator-services").is_none());
+
+    told(&mut runtime, true);
+    assert!(runtime.find("generators-add").is_some());
+    assert_eq!(switch(&runtime), Some(false));
+}
+
+#[test]
+fn favourites_need_only_the_right_to_write_settings() {
+    let mut runtime = sized("settings-providers", WHOLE);
+    let stars = |runtime: &Runtime<App>| {
+        let all = runtime.elements().into_iter();
+        let stars = all.filter(|one| {
+            let key = one.key.as_deref();
+            key.is_some_and(|key| key.starts_with("model-star-"))
+        });
+        stars
+            .map(|one| (one.key.expect("a key"), one.disabled))
+            .collect::<Vec<_>>()
+    };
+    assert!(!stars(&runtime).is_empty());
+    runtime.update(|app, _| {
+        app.main_mut()
+            .expect("the main screen")
+            .may_write(Some(true));
+    });
+    told(&mut runtime, false);
+    assert!(stars(&runtime).iter().all(|(_, off)| !off), "not locked");
+    assert!(
+        runtime.find("models-add").is_none(),
+        "a model of one's own is"
+    );
+    let (star, _) = stars(&runtime).remove(0);
+    let count = actions(&runtime).len();
+    press(&mut runtime, &star);
+    assert!(actions(&runtime).len() > count);
+
+    runtime.update(|app, _| {
+        app.main_mut()
+            .expect("the main screen")
+            .may_write(Some(false));
+    });
+    settle(&mut runtime);
+    assert!(stars(&runtime).iter().all(|(_, off)| *off));
+    told(&mut runtime, true);
+    assert!(stars(&runtime).iter().all(|(_, off)| !off));
+    assert!(runtime.find("models-add").is_some());
+}

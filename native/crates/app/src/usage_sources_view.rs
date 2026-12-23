@@ -364,6 +364,9 @@ fn question(look: &Look, main: &Main) -> Option<El> {
 
 /// Over the settings.
 pub(crate) fn dialogs(look: &Look, main: &Main) -> Vec<El> {
+    if main.providers_read_only() {
+        return Vec::new();
+    }
     add_dialog(look, main)
         .into_iter()
         .chain(question(look, main))

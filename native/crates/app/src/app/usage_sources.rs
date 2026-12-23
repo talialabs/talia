@@ -203,6 +203,9 @@ impl Main {
     }
 
     pub fn remove_usage_source(&mut self, clock: f64, double_click: f64) {
+        if self.providers_read_only() {
+            return;
+        }
         let shown = self
             .usage_sources
             .removing

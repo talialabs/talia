@@ -675,6 +675,7 @@ impl Main {
         self.settings_page().is_some()
             && (self.task_editor().is_some()
                 || self.adding_provider().is_some()
+                || self.adding_usage_source().is_some()
                 || self.mcp_editor().is_some()
                 || self.sign_in_dialog().is_some())
     }
