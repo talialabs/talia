@@ -88,6 +88,31 @@ const queuedInChild = (n, extra) => ({
 /** The child delegates in its turn. */
 const nestedRun = run(child("a"), 1);
 const nested = delegate("n", { parentThreadId: child("a"), parentRunId: nestedRun, parentNodeId: root(nestedRun) });
+/** The child gives a task to a linked environment. */
+const nestedThere = {
+  dispatch: {
+    type: "delegated_task.remote.request",
+    commandId: "command:remote:n",
+    parentThreadId: child("a"),
+    parentRunId: nestedRun,
+    parentNodeId: root(nestedRun),
+    task: "Do n",
+    driver: "remote",
+    modelSelection: model,
+    remoteChild: { environmentId: "environment-there", threadId: "thread:there:n", label: "Laptop", title: "There n", runId: "run:there:n" },
+    completionWake: "settled_only",
+  },
+};
+const nestedThereDone = {
+  dispatch: {
+    type: "delegated_task.remote.complete",
+    commandId: "command:remote-complete:n",
+    parentThreadId: child("a"),
+    taskId: "node:delegated-task:command%3Aremote%3An",
+    status: "completed",
+    result: "Did n",
+  },
+};
 const worker = (name, state) => ({
   emit: ["nativeChild", child(name), { child: "thread:native-child", status: state, nativeTaskId: "native:1" }],
 });
@@ -188,6 +213,8 @@ export default cases([
   { name: "tool-cancel-worker", ...cancel([...running, ...delegate("a"), worker("a", "running"), says("a"), ...ends("a")]) },
   { name: "tool-cancel-nested", ...cancel([...running, ...delegate("a"), ...nested]) },
   { name: "tool-cancel-nested-waiting", ...cancel([...running, ...delegate("a"), ...nested, says("a"), ...ends("a")]) },
+  { name: "tool-cancel-nested-there", ...cancel([...running, ...delegate("a"), nestedThere]) },
+  { name: "tool-cancel-nested-there-done", ...cancel([...running, ...delegate("a"), nestedThere, nestedThereDone]) },
   { name: "tool-cancel-above", ...cancel([...running, ...delegate("a"), parentRow({ runtimeMode: "auto" })]) },
   { name: "tool-cancel-unknown", ...cancel(running) },
 ]);

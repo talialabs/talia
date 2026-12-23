@@ -34,7 +34,7 @@ pub fn button(look: &Look, main: &Main, tab: &str) -> Option<El> {
             .child(icon(&icons::PENCIL, 14.0).color(look.muted))
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
-                    main.start_drawing(&tab);
+                    main.start_page_drawing(&tab);
                     tx.focus_when_shown(ROOM, false);
                 }
             }),
@@ -43,7 +43,7 @@ pub fn button(look: &Look, main: &Main, tab: &str) -> Option<El> {
 
 /// The whole tab while a drawing is being made on it.
 pub fn view(look: &Look, main: &Main, tab: &str) -> Option<El> {
-    let sheet = main.drawing(tab)?;
+    let sheet = main.page_drawing(tab)?;
     Some(
         col()
             .key("browser-drawing")
@@ -96,7 +96,7 @@ fn tool(look: &Look, sheet: &Sheet, tab: &str, words: &'static str, this: Tool) 
                 .color(if on { look.text } else { look.muted }),
         )
         .on_press(move |app: &mut App| {
-            if let Some(sheet) = app.main_mut().and_then(|main| main.drawing_mut(&tab)) {
+            if let Some(sheet) = app.main_mut().and_then(|main| main.page_drawing_mut(&tab)) {
                 sheet.tool = this;
             }
         })
@@ -166,7 +166,7 @@ fn page(sheet: &Sheet, tab: &str) -> El {
         .cursor(rune::Cursor::Crosshair)
         .pointer_buttons([PointerButton::Primary])
         .on_layout_tx(move |app: &mut App, rect: [f32; 4], _: &mut Tx| {
-            if let Some(sheet) = app.main_mut().and_then(|main| main.drawing_mut(&laid)) {
+            if let Some(sheet) = app.main_mut().and_then(|main| main.page_drawing_mut(&laid)) {
                 sheet.room = (rect[2], rect[3]);
             }
         })
@@ -186,7 +186,10 @@ fn page(sheet: &Sheet, tab: &str) -> El {
             if event.key != Key::Escape {
                 return false;
             }
-            if main.drawing(&keys).is_some_and(|sheet| !sheet.filled()) {
+            if main
+                .page_drawing(&keys)
+                .is_some_and(|sheet| !sheet.filled())
+            {
                 main.discard_drawing(&keys);
             }
             true
