@@ -102,6 +102,8 @@ pub enum Command {
     NewThread(String),
     ChooseProject,
     AddProject,
+    /// A picture of another window for the message ([`super::snapshot`]).
+    TakeSnapShot,
     ChooseAppearance,
     Appearance(Appearance),
     ChooseTheme,
@@ -703,7 +705,7 @@ impl Main {
     }
 
     /// The commands of the first page.
-    fn action_offers(&self, over: Option<&Over>, now: Millis) -> Vec<Offer> {
+    fn action_offers(&self, over: Option<&Over>, now: Millis, snaps: bool) -> Vec<Offer> {
         let mut offers = Vec::new();
         let mut here = self.project_here();
         if let (Some(over), Some((id, title))) = (over, &mut here) {
@@ -796,6 +798,16 @@ impl Main {
             offers.push(action(Command::ChooseLayout, "Layout\u{2026}", &terms).more());
         }
         offers.push(add_project());
+        if snaps {
+            let terms = [
+                "take snapshot",
+                "snapshot",
+                "screenshot",
+                "capture",
+                "window",
+            ];
+            offers.push(action(Command::TakeSnapShot, "Take snapshot", &terms));
+        }
         offers.push(
             action(
                 Command::ChooseAppearance,
@@ -1176,8 +1188,9 @@ impl Main {
         typed: &str,
         appearance: Appearance,
         now: Millis,
+        snaps: bool,
     ) -> Listed {
-        let actions = self.action_offers(over, palette.opened);
+        let actions = self.action_offers(over, palette.opened, snaps);
         let mut nested = Vec::new();
         for (page, name, offers) in self.page_lists(over, palette.opened, appearance) {
             let stem = name.trim_end_matches("...").trim_end_matches('\u{2026}');
@@ -1305,10 +1318,16 @@ impl Main {
     /// in use.
     #[must_use]
     pub fn palette_listed(&self, appearance: Appearance, now: Millis) -> Listed {
-        self.listed_over(None, appearance, now)
+        self.listed_over(None, appearance, now, false)
     }
 
-    fn listed_over(&self, over: Option<&Over>, appearance: Appearance, now: Millis) -> Listed {
+    fn listed_over(
+        &self,
+        over: Option<&Over>,
+        appearance: Appearance,
+        now: Millis,
+        snaps: bool,
+    ) -> Listed {
         let Some(palette) = self.palette() else {
             return Listed::default();
         };
@@ -1348,7 +1367,7 @@ impl Main {
         } else if typed.is_empty() {
             let mut listed = one(
                 "Actions",
-                self.action_offers(over, palette.opened)
+                self.action_offers(over, palette.opened, snaps)
                     .into_iter()
                     .map(|one| one.entry)
                     .collect(),
@@ -1362,7 +1381,7 @@ impl Main {
             }
             return listed;
         }
-        self.palette_search(over, palette, &typed, appearance, now)
+        self.palette_search(over, palette, &typed, appearance, now, snaps)
     }
 
     /// Opens the newest thread of a project, or starts one.
@@ -1478,7 +1497,12 @@ impl App {
             groups: self.project_groups(main),
             names: self.project_names(main),
         });
-        main.listed_over(over.as_ref(), self.appearance(), now)
+        main.listed_over(
+            over.as_ref(),
+            self.appearance(),
+            now,
+            self.snapshots.is_some(),
+        )
     }
 }
 

@@ -21,7 +21,10 @@ use crate::flavor::CancelCheck;
 use crate::flavor::{SteerBoundary, SubagentReport};
 use crate::item;
 use crate::js::{Object, object};
-use crate::model::{CallStatus, ToolCall, mcp_identity, merge_tool_call, visible_output_changed};
+use crate::model::{
+    CallStatus, McpIdentity, ToolCall, command_identity, mcp_identity, merge_tool_call,
+    visible_output_changed,
+};
 use crate::update::Plan;
 
 /// How a turn ended.
@@ -82,12 +85,17 @@ pub(crate) struct Turn {
     pub subagents: IndexMap<String, Subagent>,
     /// Its subagents work on after it (`Flavor::subagents_outlive_turns`).
     pub subagents_outlive: bool,
+    /// The turn before it left a subagent at work.
+    pub inherited_subagents: bool,
     /// The calls that are shown as the subagent they are about.
     subagent_calls: HashSet<String>,
     /// How the agent says that a call was cancelled.
     pub cancel_check: Option<CancelCheck>,
     /// The calls it said so of while the turn was being stopped.
     stopped_calls: HashSet<String>,
+    /// The command lines of the terminals a call showed last
+    /// (`embeddedTerminalCommands`).
+    pub terminal_commands: HashMap<String, Vec<String>>,
     tool_started: HashMap<String, Timestamp>,
     skipped: HashMap<String, usize>,
     pub interrupted: bool,
@@ -100,6 +108,13 @@ pub(crate) struct Turn {
     /// The newest prompt, and whether its answer was dealt with.
     pub newest: Option<(i64, CancellationToken)>,
     pub steers: Vec<PendingSteer>,
+    /// Whether the agent showed that it runs the prompt, when that was sent
+    /// and the app's notes it carried.
+    pub running: bool,
+    pub posted: i64,
+    pub offered: HashMap<String, String>,
+    /// The agent's own id for the prompt (`TurnFork::native_turn`).
+    pub native_prompt: Option<String>,
     pub boundary: Option<Box<dyn SteerBoundary>>,
     /// The step before a steer is over; holds the reply it ended with.
     pub completed_step: Option<Option<String>>,
@@ -133,6 +148,24 @@ pub(super) fn status_name(status: Option<CallStatus>) -> &'static str {
         Some(CallStatus::RequiresAction) => "waiting",
         Some(CallStatus::InProgress) | None => "running",
     }
+}
+
+/// `shouldPersistToolUpdate`, with how many updates were not shown so far.
+pub(super) fn shows(
+    skipped: &mut usize,
+    previous: Option<&ToolCall>,
+    next: &ToolCall,
+    reported: Option<CallStatus>,
+) -> bool {
+    let shows = reported.is_some_and(CallStatus::is_terminal)
+        || previous.is_none_or(|previous| {
+            previous.status != next.status
+                || previous.title != next.title
+                || visible_output_changed(previous, next)
+        })
+        || *skipped + 1 >= SHOW_EVERY;
+    *skipped = if shows { 0 } else { *skipped + 1 };
+    shows
 }
 
 impl Turn {
@@ -203,9 +236,15 @@ impl Turn {
             tools: IndexMap::new(),
             subagents: IndexMap::new(),
             subagents_outlive: false,
+            inherited_subagents: false,
             subagent_calls: HashSet::new(),
             cancel_check: None,
+            running: false,
+            posted: 0,
+            offered: HashMap::new(),
+            native_prompt: None,
             stopped_calls: HashSet::new(),
+            terminal_commands: HashMap::new(),
             tool_started: HashMap::new(),
             skipped: HashMap::new(),
             interrupted: false,
@@ -244,6 +283,12 @@ impl Turn {
         if self.interrupted && incoming.status == Some(CallStatus::Failed) && !over {
             self.stopped_calls.insert(incoming.id.clone());
         }
+    }
+
+    /// What the commands in the terminals of a call say it is.
+    fn embedded(&self, call: &str) -> Option<McpIdentity> {
+        let lines = self.terminal_commands.get(call)?;
+        lines.iter().find_map(|line| command_identity(line))
     }
 
     /// Takes in an update of a tool call (`emitTool`). `forced` is the state it
@@ -325,7 +370,7 @@ impl Turn {
         });
         let fields = if call.id.starts_with("acp-compaction:") {
             self.compaction_fields(emit, &call, status, usage)
-        } else if let Some(identity) = mcp_identity(&call) {
+        } else if let Some(identity) = mcp_identity(&call).or_else(|| self.embedded(&call.id)) {
             let replaced = self.recovery.output(
                 &identity,
                 &Shown {
@@ -370,8 +415,10 @@ impl Turn {
         }
         let native = format!("{}:compaction", self.native);
         let ordinal = self.ordinal(&native);
+        // Upstream names this row without the instance, unlike the others.
+        let id = derive::turn_item_from_provider_item(&emit.names.driver, &native);
         emit.item(json!({
-            "id": emit.names.item(&native),
+            "id": id,
             "threadId": self.input.thread_id,
             "runId": self.input.run_id,
             "nodeId": self.input.root_node_id,
@@ -419,22 +466,14 @@ impl Turn {
     }
 
     /// Whether an update changes what is seen (`shouldPersistToolUpdate`).
-    pub(super) fn shows(
+    fn shows(
         &mut self,
         previous: Option<&ToolCall>,
         next: &ToolCall,
         reported: Option<CallStatus>,
     ) -> bool {
         let skipped = self.skipped.entry(next.id.clone()).or_insert(0);
-        let shows = reported.is_some_and(CallStatus::is_terminal)
-            || previous.is_none_or(|previous| {
-                previous.status != next.status
-                    || previous.title != next.title
-                    || visible_output_changed(previous, next)
-            })
-            || *skipped + 1 >= SHOW_EVERY;
-        *skipped = if shows { 0 } else { *skipped + 1 };
-        shows
+        shows(skipped, previous, next, reported)
     }
 
     /// Whether the call is shown as the subagent it is about.
@@ -656,7 +695,10 @@ impl Turn {
             "providerThreadId": self.input.provider_thread.id,
             "nodeId": self.input.root_node_id,
             "runAttemptId": self.input.attempt_id,
-            "nativeTurnRef": names.native(&self.native, "weak"),
+            "nativeTurnRef": match &self.native_prompt {
+                Some(prompt) => names.native(prompt, "strong"),
+                None => names.native(&self.native, "weak"),
+            },
             "ordinal": self.input.provider_turn_ordinal,
             "status": ending.map_or("running", |(ending, _)| ending.name()),
             "startedAt": self.started,
@@ -664,7 +706,7 @@ impl Turn {
         });
         if let Some((ending, _)) = ending {
             let partial = ending != Ending::Completed || self.counted_prompts < self.prompts;
-            let subagents = !self.subagents.is_empty();
+            let subagents = !self.subagents.is_empty() || self.inherited_subagents;
             turn["turnTokenUsage"] = token_usage(self.usage.as_ref(), subagents, partial, gemini);
             if let Some(model) = &self.executed_model {
                 turn["model"] = json!(model);

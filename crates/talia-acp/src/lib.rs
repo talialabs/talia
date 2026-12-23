@@ -20,6 +20,7 @@ pub mod item;
 pub mod js;
 pub mod mcp;
 pub mod model;
+pub mod native;
 mod opening;
 pub mod permission;
 pub mod policy;
@@ -28,6 +29,7 @@ pub mod runtime;
 mod servers;
 pub use servers::remember_program;
 pub mod session;
+pub mod terminals;
 #[cfg(feature = "testing")]
 pub mod testing;
 pub mod update;

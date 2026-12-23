@@ -182,6 +182,48 @@ pub fn screen(app: &mut App, dark: bool) {
     );
 }
 
+/// The same, an emulator that says its hinge is open.
+pub fn fold(app: &mut App, dark: bool) {
+    screen(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let read = |action: &Action| match action {
+        Action::DeviceHub { number, .. } => Some(*number),
+        _ => None,
+    };
+    if let Some(number) = last(main, read) {
+        let fold = json!({"ok": true,
+            "fold": {"supported": true, "posture": "opened", "hingeAngle": 180}});
+        main.heard(Event::Seen {
+            number,
+            seen: Seen::Said(fold),
+        });
+    }
+}
+
+/// The same, a screen that says it has a Duo's hinge.
+pub fn duo(app: &mut App, dark: bool) {
+    screen(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    seen(
+        main,
+        Seen::Said(
+            json!({"type": "screen", "width": SCREEN.0, "height": SCREEN.1,
+            "orientation": "portrait", "screenId": 3, "supportsHingeAngle": true,
+            "hingeAngle": 180, "hingePose": Value::Null}),
+        ),
+    );
+}
+
+/// The same, floated over the conversation.
+pub fn floating(app: &mut App, dark: bool) {
+    screen(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    if let Some(Surface::Device(Some(tab))) = main.surface() {
+        let tab = tab.clone();
+        main.float_device(tab);
+    }
+}
+
 /// The same, its video given up: screenshots, and the line that says why.
 pub fn slow(app: &mut App, dark: bool) {
     screen(app, dark);

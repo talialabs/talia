@@ -157,6 +157,15 @@ impl Worker {
                 self.save(number, folder, name, bytes);
                 Ok(())
             }
+            Action::SnapShot {
+                number,
+                desktop,
+                ask,
+                captured_at,
+            } => {
+                self.snap_shot(number, desktop, ask, captured_at);
+                Ok(())
+            }
             Action::Upload {
                 number,
                 path,

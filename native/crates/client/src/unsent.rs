@@ -143,7 +143,7 @@ fn file_name(thread: &str) -> String {
 }
 
 /// The folder of one server's drafts. What else is kept for the server is beside it.
-fn server_folder(store: &Store, server: &str) -> PathBuf {
+pub(crate) fn server_folder(store: &Store, server: &str) -> PathBuf {
     // The id comes from the server: only a plain one is a folder's name as it is.
     let plain = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-';
     let name = if (1..=64).contains(&server.len()) && server.bytes().all(plain) {
@@ -165,6 +165,8 @@ impl Store {
             Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
             _ => {}
         }
+        // What waited for it goes with it.
+        let _ = std::fs::remove_file(folder.with_file_name("queued.json"));
         // The server's own folder goes too, unless something else is in it.
         if let Some(server) = folder.parent() {
             let _ = std::fs::remove_dir(server);
@@ -384,7 +386,11 @@ impl Shelf {
         let mut pictures = Vec::new();
         for picture in &message.pictures {
             if let Some(blob) = self.blob(&picture.bytes, referred, taken)? {
-                pictures.push(json!({"name": picture.name, "blob": blob}));
+                let mut one = json!({"name": picture.name, "blob": blob});
+                if let Some(source) = &picture.source {
+                    one["source"] = source.as_ref().clone();
+                }
+                pictures.push(one);
             }
         }
         if !pictures.is_empty() {
@@ -479,7 +485,9 @@ impl Shelf {
             let Some(bytes) = self.read_blob(&picture["blob"]) else {
                 continue;
             };
-            if let Some(read) = Picture::new(name, bytes.to_vec()) {
+            if let Some(mut read) = Picture::new(name, bytes.to_vec()) {
+                let source = picture.get("source").filter(|source| source.is_object());
+                read.source = source.map(|source| Arc::new(source.clone()));
                 // The same bytes under the name they have on disk.
                 if let Some(slot) = self
                     .named
@@ -606,7 +614,11 @@ mod tests {
         let mut file = File::new(0, "tides.txt", b"high at seven".to_vec());
         file.upload = Upload::Done("file-1".into());
         file.stored = Some(1_700_000_000_000);
-        let mut one = draft("one", "about the lamp", vec![picture("a.png", 1)]);
+        let mut shot = picture("a.png", 1);
+        shot.source = Some(Arc::new(
+            json!({"kind": "snap-shot", "windowTitle": "Notes"}),
+        ));
+        let mut one = draft("one", "about the lamp", vec![shot]);
         one.written.files.push(file);
         one.model = Some(json!({"instanceId": "claude", "model": "opus"}));
         one.access = Some("full-access".into());

@@ -834,6 +834,30 @@ impl Runtime {
         (id, answer)
     }
 
+    /// A request that stands where a prompt would: it counts as one, so that
+    /// a Stop cancels it and waits for its answer.
+    pub fn prompt_by_request(
+        self: &Arc<Self>,
+        method: &str,
+        params: Value,
+    ) -> (
+        i64,
+        impl Future<Output = Result<Value, AcpError>> + Send + use<>,
+    ) {
+        self.prompts.send_modify(|count| *count += 1);
+        let answer = self.request(method, params);
+        let runtime = Arc::clone(self);
+        let answer = async move {
+            let answer = answer.await;
+            runtime
+                .prompts
+                .send_modify(|count| *count = count.saturating_sub(1));
+            answer
+        };
+        // No prompt of the wire has this number.
+        (0, answer)
+    }
+
     fn ending(&self) -> MutexGuard<'_, Option<(i64, oneshot::Sender<Value>)>> {
         self.ending.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -873,6 +897,12 @@ impl Runtime {
     #[must_use]
     pub fn is_prompting(&self) -> bool {
         *self.prompts.borrow() > 0
+    }
+
+    /// Returns once the agent works on no prompt.
+    pub async fn answered(&self) {
+        let mut prompts = self.prompts.subscribe();
+        let _ = prompts.wait_for(|count| *count == 0).await;
     }
 
     /// Asks the agent to stop its prompt and waits until it did. An agent that

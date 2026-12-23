@@ -2,7 +2,9 @@
 //! more peek under it, and all of them are spread out while the pointer is over them. The state is
 //! in `app/notices.rs`.
 
-use rune::{Edge, El, Icon, Key, KeyEvent, ScrollSpec, Transition, Tx, col, el, icon, row, text};
+use rune::{
+    Edge, El, Icon, Key, KeyEvent, LiveRegion, ScrollSpec, Transition, Tx, col, el, icon, row, text,
+};
 use talia_native_client::notices::{Hold, VISIBLE, is_long};
 
 use crate::app::notices::{Kind, Notice};
@@ -160,10 +162,13 @@ fn card(look: &Look, id: u64, notice: &Notice, copied: bool, whole: bool) -> El 
     let mark = icon(mark, 15.0).color(ink);
     card.role(role)
         .label(notice.title.clone())
-        .on_key(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
+        // Said by `Main::tell_notices`, once and with its buttons.
+        .live_region(LiveRegion::Off)
+        .on_key(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
             let closes = event.key == Key::Escape;
             if let Some(main) = app.main_mut().filter(|_| closes) {
                 main.dismiss_notice(id);
+                main.leave_notices(tx);
             }
             closes
         })
@@ -188,6 +193,7 @@ fn words(look: &Look, id: u64, notice: &Notice) -> El {
         .font(SMALL_MEDIUM)
         .color(look.text)
         .wrap()
+        .wrap_anywhere()
         .selectable(true);
     let mut words = col()
         .key("words")
@@ -204,6 +210,7 @@ fn words(look: &Look, id: u64, notice: &Notice) -> El {
             .font(SMALL)
             .color(look.muted)
             .wrap()
+            .wrap_anywhere()
             .selectable(true);
         words = words.child(if long && notice.open {
             col()
@@ -270,7 +277,7 @@ fn words(look: &Look, id: u64, notice: &Notice) -> El {
                 .key("actions")
                 .pt(6.0)
                 .gap(8.0)
-                .wrap()
+                .flex_wrap()
                 .children(buttons),
         );
     }
@@ -330,9 +337,10 @@ fn close(look: &Look, id: u64) -> El {
         .fill(look.raised)
         .border(1.0, look.line)
         .pin(None, Some(-7.0), Some(-7.0), None)
-        .on_press(move |app: &mut App| {
+        .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.dismiss_notice(id);
+                main.leave_notices(tx);
             }
         })
 }

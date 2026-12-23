@@ -18,15 +18,17 @@ use crate::rpc::{Refusal, RequestId};
 pub const NOT_REACHED: &str = "NotReached";
 /// The words of a [`NOT_REACHED`] refusal of a call that was never sent.
 pub const NOT_CONNECTED: &str = "Not connected.";
+/// The words of a [`NOT_REACHED`] refusal of a change that was held back too long to be sent.
+pub const NOT_SENT_LATE: &str = "Not sent: it took more than 15 seconds.";
 
 const DISPATCH: &str = "orchestration.dispatchCommand";
 
 impl Refusal {
-    /// There was no connection: nothing was sent, so nothing was done. [`NOT_REACHED`] alone also
-    /// means that it may have been.
+    /// There was no connection, or no time left: nothing was sent, so nothing was done.
+    /// [`NOT_REACHED`] alone also means that it may have been.
     #[must_use]
     pub fn never_sent(&self) -> bool {
-        self.tag == NOT_REACHED && self.text == NOT_CONNECTED
+        self.tag == NOT_REACHED && (self.text == NOT_CONNECTED || self.text == NOT_SENT_LATE)
     }
 }
 
@@ -40,6 +42,8 @@ pub struct Call {
     /// It changes something.
     pub(super) changes: bool,
     pub(super) timeout: Duration,
+    /// When the person pressed, where something was asked before this could be sent.
+    since: Option<i64>,
     /// The payload carries a secret somebody typed, and `Debug` does not say it.
     private: bool,
 }
@@ -67,6 +71,7 @@ impl Call {
             again: true,
             changes: false,
             timeout: COMMAND_TIMEOUT,
+            since: None,
             private: false,
         }
     }
@@ -114,6 +119,48 @@ impl Call {
     #[must_use]
     pub fn asks_again(&self) -> bool {
         self.again
+    }
+
+    /// The same call with another payload, for another machine to answer.
+    #[must_use]
+    pub fn to(&self, payload: Value) -> Self {
+        Self {
+            payload,
+            ..self.clone()
+        }
+    }
+
+    /// Sent once, whatever was said before: what changes something is never sent again.
+    #[must_use]
+    pub fn once(mut self) -> Self {
+        self.again = false;
+        self
+    }
+
+    /// The person pressed at `at` (milliseconds): what limits how late a change may leave counts
+    /// from then, not from now.
+    #[must_use]
+    pub fn since(mut self, at: i64) -> Self {
+        self.since = Some(at);
+        self
+    }
+
+    #[must_use]
+    pub fn pressed_at(&self) -> Option<i64> {
+        self.since
+    }
+
+    /// Waits no longer than this for the answer.
+    #[must_use]
+    pub fn at_most(mut self, limit: Duration) -> Self {
+        self.timeout = self.timeout.min(limit);
+        self
+    }
+
+    /// How long it waits for its answer.
+    #[must_use]
+    pub fn waits(&self) -> Duration {
+        self.timeout
     }
 
     /// Waits this long for the answer instead of a minute.

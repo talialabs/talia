@@ -441,12 +441,14 @@ impl Main {
         let number = self.pull_edit.tries;
         self.pull_edit.saving.insert(at.clone(), number);
         self.notice = None;
+        self.note_time(now);
         let save = Save {
             shown,
             at,
             number,
             typed,
             value,
+            pressed: now,
         };
         let payload = json!({ "reference": save.shown.payload });
         // Not `Call::read`, which would be asked again on a new connection and send the words
@@ -488,6 +490,7 @@ impl Main {
             number,
             typed,
             value,
+            pressed,
         } = save;
         if self.pull_edit.saving.get(&at) != Some(&number) {
             return;
@@ -532,9 +535,17 @@ impl Main {
                 "The host refused the new description.",
             ),
         };
+        if self.pressed_too_long_ago(pressed) {
+            self.pull_edit.saving.remove(&at);
+            let number = shown.number;
+            let said =
+                format!("#{number}: Reading it again took more than 15 seconds. Nothing was sent.");
+            self.notify(Notice::error(failed).text(said));
+            return;
+        }
         let mut payload = shown.payload.clone();
         payload[name] = json!(value);
-        let call = Call::change(UPDATE, payload).within(WITHIN);
+        let call = Call::change(UPDATE, payload).within(WITHIN).since(pressed);
         self.call(call, move |main, answer| {
             if main.pull_edit.saving.get(&at) != Some(&number) {
                 return;
@@ -589,6 +600,8 @@ struct Save {
     typed: String,
     /// What goes to the host.
     value: String,
+    /// When Save was pressed.
+    pressed: Millis,
 }
 
 fn read<T: Listed>(answer: Result<Value, Refusal>) -> Result<T, String> {

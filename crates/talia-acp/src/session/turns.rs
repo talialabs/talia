@@ -1,5 +1,6 @@
 //! The calls of a session: turns, steering, Stop, and the threads behind them.
 
+use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -42,7 +43,7 @@ const SKIPPED_SERVERS: &str = "This agent does not accept MCP servers that conne
 const BUSY_RETRY: Duration = Duration::from_secs(1);
 
 /// `acpUnfinishedStopMessage`
-fn unfinished(reason: &str) -> Option<&'static str> {
+pub(super) fn unfinished(reason: &str) -> Option<&'static str> {
     Some(match reason {
         "refusal" => {
             "The agent refused this request. The agent's next turn won't include this message or its reply."
@@ -59,12 +60,17 @@ fn is_busy(error: &AcpError) -> bool {
     matches!(error, AcpError::Request { message, .. } if message.starts_with("Agent is already processing"))
 }
 
+/// What the agent answers a prompt with, when it does.
+type Answer = Pin<Box<dyn Future<Output = Result<Value, AcpError>> + Send>>;
+
 /// A prompt, and what the session knows once the agent has read it.
 struct Prompt {
     blocks: Vec<Value>,
     /// The `_meta` it is sent with.
     meta: Option<Value>,
     told: Told,
+    /// A request of the agent's own that is sent in its place, to compact.
+    request: Option<(&'static str, Value)>,
     /// The session it was written for.
     native: String,
 }
@@ -277,6 +283,8 @@ impl State {
         self.turn_over.cancel();
         if shared.adapter.flavor.works_after_prompt() {
             self.release(turn);
+        } else if ending == Ending::Completed {
+            self.keep_for_children(turn);
         }
     }
 
@@ -330,11 +338,22 @@ impl State {
     ) -> Option<Posted<impl Future<Output = Result<Value, AcpError>> + Send + use<>>> {
         let running = self.turn.as_mut().filter(|running| &running.id == turn)?;
         running.prompts += 1;
+        running.posted = now;
+        running.offered.extend(prompt.told.notes.clone());
         running.held.unsettle();
         let sequence = running.prompts;
         running.held.watched.sent(sequence, sent, now, steered);
         let handled = CancellationToken::new();
-        let (id, answer) = runtime.prompt_with(prompt.blocks.clone(), prompt.meta.clone());
+        let (id, answer): (i64, Answer) = match &prompt.request {
+            Some((method, params)) => {
+                let (id, answer) = runtime.prompt_by_request(method, params.clone());
+                (id, Box::pin(answer))
+            }
+            None => {
+                let (id, answer) = runtime.prompt_with(prompt.blocks.clone(), prompt.meta.clone());
+                (id, Box::pin(answer))
+            }
+        };
         let earlier = running.newest.replace((id, handled.clone()));
         Some(Posted {
             sequence: running.prompts,
@@ -375,6 +394,7 @@ impl Shared {
             });
             old.kill();
             old.gone().await;
+            self.end_terminals(false).await;
         }
         if self.runtime().is_some() {
             return Ok(());
@@ -445,8 +465,10 @@ impl Shared {
     ) -> Result<Prompt, AdapterError> {
         let flavor = &self.adapter.flavor;
         let dir = self.adapter.host.attachments_dir.clone();
-        let text = text_with_attachments(&message.text, &message.attachments, &dir);
-        let command = is_slash_command(talia_prims::js::trim_start(&message.text));
+        let rewritten = turn.and_then(|_| flavor.rewrite_text(&message.text));
+        let said = rewritten.as_ref().unwrap_or(&message.text);
+        let text = text_with_attachments(said, &message.attachments, &dir);
+        let command = is_slash_command(talia_prims::js::trim_start(said));
         let runtime = self.runtime();
         let initialized = runtime
             .as_ref()
@@ -544,11 +566,12 @@ impl Shared {
             blocks,
             meta: None,
             told,
+            request: None,
             native: native.to_owned(),
         })
     }
 
-    fn protocol_of(&self, error: AcpError) -> AdapterError {
+    pub(super) fn protocol_of(&self, error: AcpError) -> AdapterError {
         AdapterError::Protocol {
             driver: self.adapter.driver.clone(),
             detail: error.to_string(),
@@ -680,6 +703,17 @@ impl Shared {
                 });
             }
         }
+        let compaction = self.adapter.flavor.compaction();
+        let compaction = compaction.filter(|_| is_compaction(message));
+        if let Some(compaction) = compaction {
+            let initialized = self.runtime().map(|it| it.initialized());
+            if !compaction.supported(&initialized.unwrap_or_default()) {
+                return Err(AdapterError::CompactionUnsupported {
+                    driver: self.adapter.driver.clone(),
+                    thread: input.provider_thread.id.clone(),
+                });
+            }
+        }
         let by_agent = message.created_by == "agent";
         let works = self.adapter.flavor.works_after_prompt();
         let wakes = self.adapter.flavor.wakes_after_turn() || self.lock().work.follows;
@@ -690,6 +724,14 @@ impl Shared {
         let apps_own = by_agent && message.creation_source == "server";
         let prompt = if wake {
             None
+        } else if let Some(compaction) = compaction {
+            Some(Prompt {
+                blocks: Vec::new(),
+                meta: None,
+                told: Told::default(),
+                request: Some(compaction.request(&native)),
+                native: native.clone(),
+            })
         } else {
             let prompt = self
                 .compose(&native, message, &input.app_context, Some(&input))
@@ -734,6 +776,7 @@ impl Shared {
                 mcp,
             );
             turn.subagents_outlive = self.adapter.flavor.subagents_outlive_turns();
+            turn.inherited_subagents = std::mem::take(&mut state.work.children.left_working);
             turn.cancel_check = self.adapter.flavor.cancel_check();
             turn.outgoing = prompt
                 .as_ref()
@@ -768,6 +811,7 @@ impl Shared {
                 state.skipped_servers.insert(native.clone(), skipped);
             }
             state.turn = Some(turn);
+            state.sync_children(out, now);
             let started = match &prompt {
                 Some(prompt) => {
                     if !apps_own {
@@ -898,7 +942,10 @@ impl Shared {
         let runtime = Arc::clone(runtime);
         tokio::spawn(async move {
             let mut answer = answer.await;
-            while answer.as_ref().is_err_and(is_busy) && shared.is_current(&turn, sequence) {
+            while prompt.request.is_none()
+                && answer.as_ref().is_err_and(is_busy)
+                && shared.is_current(&turn, sequence)
+            {
                 shared.adapter.host.env.clock.sleep(BUSY_RETRY).await;
                 if !shared.is_current(&turn, sequence) {
                     break;
@@ -913,6 +960,13 @@ impl Shared {
                 dealt_with.cancelled().await;
             }
             let _handled = handled.drop_guard();
+            // A compaction by request ends as a prompt that ended its turn.
+            let compaction = shared.adapter.flavor.compaction();
+            if let Some(compaction) = compaction.filter(|_| prompt.request.is_some()) {
+                answer = answer
+                    .and_then(|answer| compaction.compacted(&answer))
+                    .map(|()| json!({"stopReason": "end_turn"}));
+            }
             match answer {
                 Ok(answer) => {
                     shared
@@ -1169,10 +1223,7 @@ impl Shared {
             .as_ref()
             .filter(|it| self.adapter.flavor.steers_with_prompt(&it.initialized()));
         let Some(runtime) = steers else {
-            return Err(AdapterError::SteerUnsupported {
-                driver: driver.clone(),
-                thread: thread.clone(),
-            });
+            return self.steer_natively(input).await;
         };
         let failed = |cause: AdapterError| AdapterError::Steer {
             driver: driver.clone(),
@@ -1315,6 +1366,7 @@ impl Shared {
             // Under the same lock: from here on the run starts nothing.
             if stops {
                 state.quarantine(out, now);
+                self.stop_terminals();
             }
             Some((state.runtime.clone(), state.turn_over.clone()))
         });
@@ -1349,7 +1401,13 @@ impl Shared {
                 }
             });
         }
+        // An agent that drops an early cancel is given the time to start.
+        let answered = match &runtime {
+            Some(runtime) if prompting => !self.still_prompts(runtime, id).await,
+            _ => false,
+        };
         let stopped = match &runtime {
+            _ if answered => true,
             // Also with the prompt answered: the cancel ends the commands the
             // agent still runs. A message that takes the turn's place leaves
             // them alone.
@@ -1409,13 +1467,22 @@ impl Shared {
     }
 
     /// Stop after the turn ended: what still works runs in the agent's process,
-    /// so that is ended (`clearSettledBackgroundWork`).
+    /// so that is ended (`clearSettledBackgroundWork`). What talia runs for the
+    /// agent is ended also without that, and nothing begins before the next turn.
     async fn stop_settled(self: &Arc<Self>) {
         let mut follows = false;
         let runtime = self.update(|state, out, now| {
-            if state.turn.is_some() || !state.has_background_work() {
+            if state.turn.is_some() {
                 return None;
             }
+            if !state.has_background_work() {
+                if state.offered_terminals {
+                    state.quarantine(out, now);
+                    self.stop_terminals();
+                }
+                return None;
+            }
+            self.stop_terminals();
             follows = state.work.follows;
             state.quarantine(out, now);
             state.restart = true;
@@ -1428,6 +1495,7 @@ impl Shared {
             }
             runtime.kill();
             runtime.gone().await;
+            self.end_terminals(false).await;
         }
     }
 
@@ -1646,22 +1714,14 @@ impl Shared {
                 .adapter
                 .protocol("ACP driver did not negotiate session/fork"));
         }
-        if let Some(turn) = &input.turn {
-            let turns = input
-                .source_turns
-                .iter()
-                .filter(|it| it.provider_thread_id == source.id);
-            let turns: Vec<_> = turns.collect();
-            let target = turns.iter().find(|it| it.id == *turn);
-            if target.is_none_or(|target| turns.iter().any(|it| it.ordinal > target.ordinal)) {
-                let text = "ACP session/fork can only fork the current session head";
-                return Err(self.adapter.protocol(text));
-            }
-        }
+        let fork_meta = self.fork_meta(&runtime, input)?;
         let Some(native) = native_id(source) else {
             return Err(self.adapter.protocol(no_native(source)));
         };
-        let meta = self.adapter.flavor.session_meta(&runtime.initialized());
+        let meta = fork_meta.or_else(|| {
+            let initialized = runtime.initialized();
+            self.adapter.flavor.session_meta(&initialized)
+        });
         let forked = runtime
             .fork(native, meta)
             .await
@@ -1669,6 +1729,7 @@ impl Shared {
         {
             let mut state = self.lock();
             state.active = Some(forked.clone());
+            state.belongs(&forked, &input.target_thread);
             state.configured = None;
             state.history.clear();
             state.names.scoped = true;
@@ -1715,6 +1776,7 @@ impl Shared {
             runtime.kill();
             runtime.gone().await;
         }
+        self.end_terminals(true).await;
     }
 }
 
@@ -1748,6 +1810,9 @@ impl Drop for AcpSession {
         self.shared.ended.cancel();
         if let Some(runtime) = self.shared.runtime() {
             runtime.kill();
+        }
+        if let Some(terminals) = self.shared.terminals.get() {
+            terminals.end_now();
         }
     }
 }

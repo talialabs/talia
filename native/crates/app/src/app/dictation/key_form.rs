@@ -212,7 +212,11 @@ impl Main {
 
     /// A settings page that is not looked at holds nothing of a key. True when something went.
     pub(super) fn forget_typed_key(&mut self) -> bool {
-        self.settings_page() != Some(Page::Voice) && self.wipe_key_form()
+        if self.settings_page() == Some(Page::Voice) {
+            return false;
+        }
+        let words = self.wipe_words();
+        self.wipe_key_form() || words
     }
 
     /// Lets go of the dialog; of one whose answer is still to come, of what was typed only.
