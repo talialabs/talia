@@ -159,7 +159,7 @@ fn line(app: &App, main: &Main, look: &Look, one: &Line) -> El {
     });
     // The hover card, of a record with an account; else the title and how it is doing.
     let card = record.zip(instance).map(|(record, instance)| {
-        let over = Some(record).filter(|_| !one.reran);
+        let over = (!one.reran).then_some(record);
         let places = main.thread_row().zip(child).map_or_else(Vec::new, |pair| {
             agent_model::elsewhere(place(pair.0), place(pair.1))
         });
