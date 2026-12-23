@@ -493,6 +493,14 @@ async fn what_is_not_the_release_is_refused_before_anything_changes() {
             "GitHub's list says",
         ),
         (
+            listed(&|assets| assets[1]["digest"] = Value::Null),
+            "GitHub's list has no digest for talia-linux-x64.tar.gz",
+        ),
+        (
+            listed(&|assets| assets[2]["digest"] = Value::Null),
+            "GitHub's list has no digest for SHA256SUMS",
+        ),
+        (
             listed(&|assets| assets[1]["name"] = json!("other")),
             "has no talia-linux-x64.tar.gz",
         ),
@@ -566,17 +574,91 @@ async fn what_is_not_the_release_is_refused_before_anything_changes() {
     }
 }
 
-/// An older file of GitHub has no digest there.
+thread_local! {
+    static COMES: std::cell::RefCell<PathBuf> = const { std::cell::RefCell::new(PathBuf::new()) };
+}
+
+/// It would go with the old version, once that is removed.
 #[tokio::test]
-async fn without_githubs_digest_the_one_of_the_release_decides() {
-    let mut machine = machine().await;
-    let mut hub = hub("0.2.0");
-    for asset in hub.pages[0][0]["assets"].as_array_mut().unwrap() {
-        asset["digest"] = Value::Null;
+async fn data_in_the_installed_version_keeps_it_where_it_is() {
+    let hub = hub("0.2.0");
+    // A folder that a download was moved to, as its README says.
+    let machine = &mut Machine::new();
+    let app = app(machine);
+    of_release(&package(&app, "1111111"), "0.1.0");
+    let data = app.join("data/userdata/statev2.sqlite");
+    std::fs::create_dir_all(data.parent().unwrap()).unwrap();
+    std::fs::write(&data, "mine").unwrap();
+    let is_there = || {
+        assert_eq!(std::fs::read_to_string(&data).unwrap(), "mine");
+        assert!(app.is_dir() && !app.is_symlink());
+        assert_eq!(
+            std::fs::read_to_string(app.join("web/index.html")).unwrap(),
+            "1111111"
+        );
+    };
+    hub.clone().serve(machine);
+    let named = Fetch {
+        base_dir: Some(app.join("data")),
+        ..asked_for()
+    };
+    let refused = update(machine, named).await.unwrap_err();
+    assert!(refused.starts_with("Your data is in "), "{refused}");
+    assert!(refused.ends_with("Move it first. Nothing was changed."));
+    // It was not said where the data is.
+    let refused = update(machine, asked_for()).await.unwrap_err();
+    assert!(
+        refused.contains("talia-app/data is in the folder of the installed talia"),
+        "{refused}"
+    );
+    is_there();
+    // The service has it there.
+    let mut with = crate::options(machine);
+    with.base_dir = app.join("data");
+    machine.run(Command::Install(with)).await.unwrap();
+    let refused = update(machine, asked_for()).await.unwrap_err();
+    assert!(refused.starts_with("Your data is in "), "{refused}");
+    let new = package(&machine.home().join("new"), "2222222");
+    let refused = machine.run(Command::Update(new)).await.unwrap_err();
+    assert!(refused.to_string().starts_with("Your data is in "));
+    is_there();
+    let files = hub.asked.lock().unwrap().clone();
+    assert!(files.iter().all(|asked| asked.path.contains("?per_page=")));
+    assert!(!apps(machine).exists());
+
+    // It comes while the download is unpacked, into a folder and into a version
+    // that a link leads to.
+    for is_folder in [true, false] {
+        let machine = &mut machine_without_service();
+        let version = apps(machine).join("1111111");
+        let folder = match is_folder {
+            true => {
+                std::fs::remove_file(self::app(machine)).unwrap();
+                std::fs::rename(&version, self::app(machine)).unwrap();
+                self::app(machine)
+            }
+            false => version,
+        };
+        COMES.set(folder.join("web/mine.sqlite"));
+        machine.around.write = |what| {
+            if what.contains("Checking the new version") {
+                COMES
+                    .with_borrow(|path| std::fs::write(path, "mine"))
+                    .unwrap();
+            }
+        };
+        hub.clone().serve(machine);
+        let refused = update(machine, asked_for()).await.unwrap_err();
+        assert!(refused.contains("web/mine.sqlite is in"), "{refused}");
+        assert!(folder.join("web/mine.sqlite").is_file() && folder.join("talia").is_file());
+        assert_eq!(self::app(machine).is_symlink(), !is_folder);
+        // What Finder leaves is nobody's.
+        std::fs::remove_file(folder.join("web/mine.sqlite")).unwrap();
+        std::fs::write(folder.join(".DS_Store"), "").unwrap();
+        machine.around.write = |_| {};
+        update(machine, asked_for()).await.unwrap();
+        assert_eq!(installed(machine), "2222222");
     }
-    hub.serve(&mut machine);
-    update(&machine, asked_for()).await.unwrap();
-    assert_eq!(installed(&machine), "2222222");
 }
 
 #[tokio::test]
@@ -815,12 +897,24 @@ async fn a_talia_that_is_no_service_is_installed_and_not_started() {
     let said = update(&machine, fetch.clone()).await.unwrap();
     assert_eq!(
         said,
-        "Start it: ~/.local/share/talia-app/talia serve\nThe talia in /somewhere/talia-linux-x64 \
-         is another one and stays as it is.\n"
+        "Start it: ~/.local/share/talia-app/talia serve\n  Before:   talia 1111111, web app \
+         1234567, release 0.1.0\nTo go back: stop talia, run this, and start it again:\n    ln -sfn \
+         ~/.local/share/talia-apps/1111111 ~/.local/share/talia-app\nIf 0.2.0 has changed the \
+         database by then, the one from before belongs back too: see \"How to go back\" in \
+         docs/running.md.\nThe talia in /somewhere/talia-linux-x64 is another one and stays as it \
+         is.\n"
     );
     assert!(told().ends_with("  Installed talia 0.2.0\n\n"));
     assert_eq!(installed(&machine), "2222222");
     assert!(machine.calls().iter().all(|call| call.contains("show")));
+    let back = said.lines().find(|line| line.contains("ln -sfn")).unwrap();
+    let mut shell = Program::new("sh");
+    let ran = shell
+        .args(["-c", back])
+        .env("HOME", machine.home())
+        .status();
+    assert!(ran.unwrap().success());
+    assert_eq!(installed(&machine), "1111111");
 
     // Unpacked by hand into that place, and running.
     let machine = &mut Machine::new();
@@ -837,7 +931,8 @@ async fn a_talia_that_is_no_service_is_installed_and_not_started() {
     let own = std::process::id();
     let expected = format!(
         "A server started by hand is still running at http://127.0.0.1:{} (pid {own}). Stop it and \
-         start it again to pick up 0.2.0: talia serve\n",
+         start it again to pick up 0.2.0: talia serve\nStopping it interrupts anything running in \
+         it: agent turns, terminals, remote clients.\n  Before:   talia 1111111, ",
         machine.port
     );
     assert!(said.starts_with(&expected), "{said}");
@@ -979,9 +1074,15 @@ async fn ctrl_c_leaves_nothing_behind() {
         // Nobody else may work there meanwhile.
         let second = update(&machine, asked_for()).await.unwrap_err();
         assert!(
-            second.starts_with("Another `talia update` is running"),
+            second.starts_with("Another install, update or uninstall of talia is at work."),
             "{second}"
         );
+        let all = machine.run(Command::RemoveAll { yes: true }).await;
+        assert!(all.unwrap_err().to_string().contains("is at work"));
+        let new = package(&machine.home().join("new"), "3333333");
+        let by_hand = machine.run(Command::Update(new)).await;
+        assert!(by_hand.unwrap_err().to_string().contains("is at work"));
+        assert!(archive().is_file());
         CTRL_C.with(|pressed| pressed.notify_waiters());
     };
     let (done, ()) = tokio::join!(update(&machine, asked_for()), press);
@@ -999,8 +1100,24 @@ async fn ctrl_c_leaves_nothing_behind() {
     };
     let stopped = update(&machine, asked_for()).await.unwrap_err();
     assert!(
-        stopped.starts_with("Stopped while 0.2.0 was being installed."),
+        stopped.starts_with(
+            "Stopped while 0.2.0 was being installed, and nothing goes back by itself."
+        ) && stopped.ends_with(
+            " To go back to the version before: `~/.local/share/talia-app/talia service update \
+             ~/.local/share/talia-apps/1111111`."
+        ),
         "{stopped}"
     );
     assert!(!staging.exists());
+
+    // What is wrong with the lock is said.
+    let lock = apps(&machine).join(".lock");
+    std::fs::remove_file(&lock).unwrap();
+    std::fs::create_dir(&lock).unwrap();
+    let refused = machine.run(Command::RemoveAll { yes: true }).await;
+    let refused = refused.unwrap_err().to_string();
+    assert!(
+        refused.starts_with("Could not lock ") && refused.contains("Is a directory"),
+        "{refused}"
+    );
 }

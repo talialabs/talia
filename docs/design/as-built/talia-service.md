@@ -27,8 +27,11 @@ user, with systemd or, on a Mac, with launchd; and `talia update`, which fetches
   what upstream's code gives (`tests/upstream/protect.mjs`).
 - `command.rs`: `talia install` (a script `~/.local/bin/talia`) and `talia uninstall` (service, command, versions;
   never the data). A version is removed only when nothing but the parts of a package is in it and no database
-  or repository anywhere below: a new part has to be added to `PARTS`. The script only with exactly talia's
-  text. Under the lock of `scripts/install` it looks again at all that was shown and at who uses a version, its
+  or repository anywhere below (a `.DS_Store` of Finder is nobody's): a new part has to be added to `PARTS`,
+  here and in `scripts/install`, which keeps an old version by the same rule. An update refuses by the same
+  check (`check_installed`), and when the data is in `talia-app` or `talia-apps`, before anything is fetched
+  and again right before the folder is moved. The script only with exactly talia's
+  text. Under the lock (`talia-apps/.lock`, one for update, install and uninstall) it looks again at all that was shown and at who uses a version, its
   program or its web app; then the service goes, and the versions, each first renamed to what `scripts/install`
   calls half a version. Each is looked at once more just before, because a stop can take minutes. The link and
   the command are last, so an uninstall that failed can be repeated.
@@ -76,16 +79,26 @@ user, with systemd or, on a Mac, with launchd; and `talia update`, which fetches
 3. **The files.** `SHA256SUMS`, then `talia-<platform>.tar.gz`, by their numbers in the list; the addresses
    in it are not used. At most the size in the list, and 1 GiB. A break is gone on from, three times.
 4. **The digest** of what is on the disk: against `SHA256SUMS`, which has to name the file once, and against
-   `digest` in the list, for both files, where there is one. One of another kind than SHA-256 refuses.
+   `digest` in the list, for both files. GitHub gives one for every file uploaded since June 2025, so a list
+   without one refuses, before the download, and so does one of another kind than SHA-256.
 5. **Unpacking**, through the same open file: only files and folders below `talia-<platform>`, at most 2 GiB
    and 50,000 entries. `VERSION` has to name this release, once, and the head of the program this system and
    processor.
 6. **The database**: the new program is run for its last migration, see above. The first of its bytes to run.
+   Room for the copy of the database is asked for with the installer's own copy of the package counted.
 7. With a service, `talia service update` with that folder. Without one, `scripts/install` alone: it is said
-   how to start it, and which server that was started by hand still runs.
+   how to start it, which server that was started by hand still runs and what stopping that interrupts, where
+   the old version is, and the command to go back (`ln -sfn <old version> ~/.local/share/talia-app`).
 
-The folder is `~/.local/share/talia-apps/.fetching`, for the user alone, one update at a time. It goes on
+Ctrl+C after the first change: nothing goes back by itself. The text says so, with the command to go back.
+
+The folder is `~/.local/share/talia-apps/.fetching`, for the user alone. The lock is held from before it is
+made until the new version runs; `scripts/install --locked` gets it as its standard input. It goes on
 success, failure and Ctrl+C; one that was killed leaves it to the next update or to `talia uninstall`.
+
+**A kill between two steps**: a `talia-app` that is a folder is renamed into `talia-apps`, then the link is
+made. SIGKILL or a power cut between the two system calls leaves no `talia-app`. All of it is there, and
+`ln -sfn talia-apps/<commit> ~/.local/share/talia-app` repairs it.
 
 **Requests**: `talia-net` and `talia-tls`; `https` for every address, those of redirects too. The token
 (`--github-token`, else `GH_TOKEN`, else `GITHUB_TOKEN`, as upstream) goes to `https://api.github.com` only,

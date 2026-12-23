@@ -8,13 +8,11 @@
 //! 1. the release and its files, from GitHub's list ([`GitHub`]);
 //! 2. what is installed, and the question whether to go on;
 //! 3. `SHA256SUMS`, and the download itself, up to the size in the list;
-//! 4. its SHA-256 against `SHA256SUMS`, and against GitHub's own where the list
-//!    has one ([`expected`]);
+//! 4. its SHA-256 against `SHA256SUMS` and against GitHub's own ([`expected`]);
 //! 5. unpacked into a private folder ([`Staging`]), its version and machine;
 //! 6. whether it can go on with the database, for which the new program runs;
 //! 7. only then is something changed that was there.
 
-use std::cell::Cell;
 use std::path::{Path, PathBuf};
 
 use crate::github::{Failure, GitHub, REPOSITORY, Token};
@@ -22,6 +20,7 @@ use crate::manager::{self, Manager, State};
 use crate::progress::{Progress, Stage};
 use crate::release::{self, Asset, CHECKSUMS, Channel, Release};
 use crate::staging::{self, Staging};
+use crate::update::Underway;
 use crate::{Answer, Around, Install, Refused, Service, command, one_line, server, shown};
 
 /// Over five times what a download has today.
@@ -189,35 +188,65 @@ async fn update(
 
     // From here on Ctrl+C has to take the folder away.
     let interrupted = (around.interrupted)();
-    let handed_over = Cell::new(false);
+    let underway = Underway::default();
     let install = async {
         let staging = Staging::new(around)?;
         let package = fetched(
             around, &github, &found, version, platform, &staging, progress,
         )
         .await?;
-        install(around, &here, &package, version, progress, &handed_over).await
+        install(
+            around, &here, &package, version, progress, &staging, &underway,
+        )
+        .await
     };
     tokio::select! {
         biased;
         done = install => done,
-        () = interrupted => refuse(if handed_over.get() {
-            format!(
-                "Stopped while {version} was being installed. `{}` says what is installed now{}",
-                around.command("--version"),
-                match here.service {
-                    Some(_) => format!(
-                        ", `{}` how it runs, and `{}` starts it.",
-                        around.command("service status"),
-                        around.command("service restart")
-                    ),
-                    None => ".".to_owned(),
-                }
-            )
+        () = interrupted => refuse(if underway.begun.get() {
+            stopped(around, &here, version, &underway)
         } else {
             "Stopped. Nothing was changed.".to_owned()
         }),
     }
+}
+
+/// What to say when it was stopped after the first change.
+fn stopped(around: &Around, here: &Here<'_>, version: &str, underway: &Underway) -> String {
+    let before = underway.before.borrow();
+    let (how, back) = match &here.service {
+        Some((service, ..)) => (
+            format!(
+                ", `{}` how it runs, and `{}` starts that one",
+                around.command("service status"),
+                around.command("service restart")
+            ),
+            before.as_ref().map(|before| service.back_to(before)),
+        ),
+        None => (
+            String::new(),
+            before.as_ref().map(|before| back_to(around, before)),
+        ),
+    };
+    let back = back.map_or_else(String::new, |back| {
+        format!(" To go back to the version before: `{back}`.")
+    });
+    format!(
+        "Stopped while {version} was being installed, and nothing goes back by itself. `{}` says \
+         what is installed now{how}.{back}",
+        around.command("--version")
+    )
+}
+
+/// The command that makes `folder` the installed version again where there is no
+/// service.
+fn back_to(around: &Around, folder: &Path) -> String {
+    let app = around.home.join(crate::APP);
+    format!(
+        "ln -sfn {} {}",
+        shown(&around.home, folder),
+        shown(&around.home, &app)
+    )
 }
 
 /// The newest release of the channel, or why there is none.
@@ -407,6 +436,7 @@ async fn look<'a>(fetch: &Fetch, around: &'a Around) -> Result<Here<'a>, Refused
                         named.display()
                     ));
                 }
+                command::check_installed(around, &options.base_dir)?;
                 check_web_app(around, &options)?;
                 let state = service.manager.state().await?;
                 here.base_dir.clone_from(&options.base_dir);
@@ -418,6 +448,7 @@ async fn look<'a>(fetch: &Fetch, around: &'a Around) -> Result<Here<'a>, Refused
             }
         }
     }
+    command::check_installed(around, &here.base_dir)?;
     check_folder(around)?;
     Ok(here)
 }
@@ -470,19 +501,24 @@ fn asset<'a>(release: &'a Release, name: &str, limit: u64) -> Result<&'a Asset, 
             asset.size
         ));
     }
+    if asset.digest.is_none() {
+        return Err(format!(
+            "GitHub's list has no digest for {name}, which it has for every file"
+        ));
+    }
     Ok(asset)
 }
 
-/// Compares with GitHub's own digest, where its list has one.
+/// Compares with GitHub's own digest.
 fn check_githubs(asset: &Asset, digest: &str) -> Result<(), String> {
-    match asset.digest.as_deref() {
-        Some(theirs) if theirs.strip_prefix("sha256:") != Some(digest) => Err(format!(
-            "{} is not the file that GitHub has: its SHA-256 is {digest}, and GitHub's list says \
-             {theirs}",
-            asset.name
-        )),
-        _ => Ok(()),
+    let theirs = asset.digest.as_deref().unwrap_or("nothing");
+    if theirs.strip_prefix("sha256:") == Some(digest) {
+        return Ok(());
     }
+    Err(format!(
+        "{} is not the file that GitHub has: its SHA-256 is {digest}, and GitHub's list says {theirs}",
+        asset.name
+    ))
 }
 
 /// The one digest that `SHA256SUMS` has for `name`.
@@ -591,20 +627,24 @@ async fn install(
     package: &Path,
     version: &str,
     progress: &mut Progress,
-    handed_over: &Cell<bool>,
+    staging: &Staging,
+    underway: &Underway,
 ) -> Result<String, Refused> {
+    let lock = &staging.lock;
     if let Some((service, ..)) = &here.service {
-        handed_over.set(true);
-        return service.update(package).await;
+        return service.update_under(lock, package, underway).await;
     }
     around.check_database(&here.base_dir, package).await?;
     check_folder(around)?;
-    handed_over.set(true);
+    command::check_installed(around, &here.base_dir)?;
+    underway.begun.set(true);
     if around.has_folder() {
-        around.settle()?;
+        around.settle(&here.base_dir, lock)?;
     }
+    let before = around.installed_folder();
+    underway.before.replace(before.clone());
     (around.progress)("Installing the package ...");
-    let told = around.take(package).await?;
+    let told = around.take(package, lock).await?;
     progress.success(&format!("Installed talia {version}"));
 
     let start = match command::is_on_path(around) {
@@ -615,9 +655,20 @@ async fn install(
     if let Some(running) = server::running(&here.base_dir)? {
         said = format!(
             "A server started by hand is still running at {} (pid {}). Stop it and start it again \
-             to pick up {version}: {start}\n",
+             to pick up {version}: {start}\nStopping it interrupts anything running in it: agent \
+             turns, terminals, remote clients.\n",
             running.origin, running.pid
         );
+    }
+    if let Some(before) = before.filter(|before| around.installed_folder().as_ref() != Some(before))
+    {
+        said.push_str(&format!(
+            "  Before:   {}\nTo go back: stop talia, run this, and start it again:\n    {}\nIf \
+             {version} has changed the database by then, the one from before belongs back too: see \
+             \"How to go back\" in docs/running.md.\n",
+            around.version_in(&before),
+            back_to(around, &before)
+        ));
     }
     let is_elsewhere = |program: &PathBuf| {
         let below = |folder: &str| {

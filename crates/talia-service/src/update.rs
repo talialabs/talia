@@ -7,12 +7,14 @@
 //! and hands the folder to this. What is installed and removed is up to
 //! `scripts/install`, which this program has inside.
 
+use std::cell::{Cell, RefCell};
 use std::io::Write as _;
+use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use crate::command::{self, APPS};
-use crate::manager::{State, run};
+use crate::command::{self, APPS, Lock};
+use crate::manager::{State, run, run_with};
 use crate::server;
 use crate::{
     APP, Answer, Around, Install, LAST_MIGRATION, Refused, Service, Started, indented, one_line,
@@ -33,6 +35,27 @@ const PATIENCE: u32 = 60 * 60;
 const SECONDS_PER_GIB: u64 = 36;
 /// From this size on upstream refuses an update that somebody has to wait for.
 const VERY_LARGE: u64 = 32 << 30;
+
+/// How far an update has come, for whoever stops it.
+#[derive(Default)]
+pub(crate) struct Underway {
+    /// Something that was there is changed from here on.
+    pub(crate) begun: Cell<bool>,
+    /// The folder of the version to go back to.
+    pub(crate) before: RefCell<Option<PathBuf>>,
+}
+
+/// How many bytes the files in `folder` have.
+fn bytes_in(folder: &Path) -> u64 {
+    let entries = std::fs::read_dir(folder).into_iter().flatten().flatten();
+    entries
+        .map(|entry| match entry.metadata() {
+            Ok(about) if about.is_dir() => bytes_in(&entry.path()),
+            Ok(about) => about.len(),
+            Err(_) => 0,
+        })
+        .sum()
+}
 
 struct Change {
     said: String,
@@ -73,7 +96,7 @@ fn unseen(error: &talia_store::Error) -> Refused {
 }
 
 impl Around {
-    fn version_in(&self, folder: &Path) -> String {
+    pub(crate) fn version_in(&self, folder: &Path) -> String {
         one_line(&(self.version_of)(&folder.join("talia")))
     }
 
@@ -91,21 +114,20 @@ impl Around {
 
     /// Puts such a folder beside the other versions, with the link in its
     /// place, so that it is there to go back to. What runs from it finds the
-    /// same files by the same path.
-    pub(crate) fn settle(&self) -> Result<(), Refused> {
+    /// same files by the same path. Refuses when something of somebody is in it;
+    /// `base_dir` is where the data is.
+    pub(crate) fn settle(&self, base_dir: &Path, _lock: &Lock) -> Result<(), Refused> {
+        command::check_installed(self, base_dir)?;
         let (app, apps) = (self.home.join(APP), self.home.join(APPS));
         let version = std::fs::read_to_string(app.join("VERSION")).unwrap_or_default();
-        let mut words = version.split_whitespace();
-        if words.next() != Some("talia") {
-            return Err(Refused(format!(
-                "{} holds something else than talia. Nothing was changed.",
-                app.display()
-            )));
-        }
         let is_commit = |word: &&str| {
             (7..=40).contains(&word.len()) && word.bytes().all(|byte| byte.is_ascii_hexdigit())
         };
-        let name = words.next().filter(is_commit).unwrap_or("earlier");
+        let name = version
+            .split_whitespace()
+            .nth(1)
+            .filter(is_commit)
+            .unwrap_or("earlier");
         let failed = |error: std::io::Error| {
             Refused(format!(
                 "Could not move {} into {}: {error}. Nothing was changed.",
@@ -113,12 +135,6 @@ impl Around {
                 apps.display()
             ))
         };
-        std::fs::create_dir_all(&apps).map_err(failed)?;
-        // As `scripts/install` makes it, which is kept out meanwhile.
-        let mut file = std::fs::OpenOptions::new();
-        let file = file.append(true).create(true).open(apps.join(".lock"));
-        file.map_err(failed)?;
-        let _lock = command::lock(self)?;
         let mut free = (1..).map(|number| match number {
             1 => name.to_owned(),
             _ => format!("{name}-{number}"),
@@ -134,7 +150,7 @@ impl Around {
 
     /// Makes the version in `folder` the installed one. Gives what is worth
     /// telling of that.
-    pub(crate) async fn take(&self, folder: &Path) -> Result<String, Refused> {
+    pub(crate) async fn take(&self, folder: &Path, lock: &Lock) -> Result<String, Refused> {
         let failed =
             |error: std::io::Error| Refused(format!("Could not write the installer: {error}"));
         let mut script = tempfile::NamedTempFile::new().map_err(failed)?;
@@ -148,8 +164,10 @@ impl Around {
             })
         };
         let (script, folder, home) = (text(script.path())?, text(folder)?, text(&self.home)?);
-        let arguments = ["-I", &script, &folder, "--home", &home];
-        let Some(ran) = run(self, "python3", &arguments, COPYING).await? else {
+        let arguments = ["-I", &script, &folder, "--home", &home, "--locked"];
+        let input = lock.shared().map_err(failed)?;
+        let ran = run_with(self, "python3", &arguments, COPYING, input).await?;
+        let Some(ran) = ran else {
             return Err(Refused(
                 "Installing a package needs python3, and this machine has none.".to_owned(),
             ));
@@ -202,7 +220,20 @@ impl Around {
             )));
         }
         if brings > has {
-            talia_store::check_room_for_copy(&state).map_err(|error| Refused(error.to_string()))?;
+            // `scripts/install` copies the package before the new version copies
+            // the database.
+            let device = |folder: &Path| folder.metadata().map(|about| about.dev()).ok();
+            let apps = self.home.join(APPS);
+            let is_there = apps
+                .canonicalize()
+                .is_ok_and(|apps| package.parent() == Some(&*apps));
+            let database = state.database().canonicalize().unwrap_or_default();
+            let first = match database.parent() {
+                Some(folder) if !is_there && device(folder) == device(&apps) => bytes_in(package),
+                _ => 0,
+            };
+            talia_store::check_room_for_copy(&state, first)
+                .map_err(|error| Refused(error.to_string()))?;
             if let Some(change) = change_of(talia_store::database_bytes(&state)) {
                 (self.progress)(&change.said);
                 let ask = || (self.ask)("Update now?", true);
@@ -302,7 +333,20 @@ impl Service<'_> {
     }
 
     pub(crate) async fn update(&self, package: &Path) -> Result<String, Refused> {
+        self.may_update()?;
+        let lock = command::lock(self.around)?;
+        self.update_under(&lock, package, &Underway::default())
+            .await
+    }
+
+    pub(crate) async fn update_under(
+        &self,
+        lock: &Lock,
+        package: &Path,
+        underway: &Underway,
+    ) -> Result<String, Refused> {
         let options = self.may_update()?;
+        command::check_installed(self.around, &options.base_dir)?;
         let package = package
             .canonicalize()
             .map_err(|error| Refused(format!("Could not open {}: {error}", package.display())))?;
@@ -319,14 +363,17 @@ impl Service<'_> {
 
         if self.around.has_folder() {
             self.check_folder().await?;
-            self.around.settle()?;
+            underway.begun.set(true);
+            self.around.settle(&options.base_dir, lock)?;
         }
         // What runs may be older than what is installed.
         let before = Self::running_folder(&state).or_else(|| self.around.installed_folder());
+        underway.begun.set(true);
+        underway.before.replace(before.clone());
         // From here on the manager starts the new version when the old one ends.
         let last_ready = server::last_ready(&options.base_dir);
         (self.around.progress)("Installing the package ...");
-        let mut told = self.around.take(&package).await?;
+        let mut told = self.around.take(&package, lock).await?;
         let Some(now) = self.around.installed_folder() else {
             return Err(Refused(
                 "The package was installed and is not there any more. Try again.".to_owned(),
@@ -428,7 +475,7 @@ impl Service<'_> {
             ))
         })?;
         let database = database.unwrap_or_default();
-        told = self.around.take(&before).await.map_err(|error| {
+        told = self.around.take(&before, lock).await.map_err(|error| {
             Refused(format!(
                 "{failed}\n{database}It was stopped. Going back to {old} failed: {error}"
             ))
@@ -457,7 +504,7 @@ impl Service<'_> {
         };
         // Then it is probably not the version.
         self.manager.stop().await?;
-        let stays = match self.around.take(&now).await {
+        let stays = match self.around.take(&now, lock).await {
             Ok(_) => format!("{version} is the installed one"),
             Err(error) => format!("{old} is the installed one ({error})"),
         };
@@ -469,7 +516,7 @@ impl Service<'_> {
         )))
     }
 
-    fn back_to(&self, folder: &Path) -> String {
+    pub(crate) fn back_to(&self, folder: &Path) -> String {
         let folder = shown(&self.around.home, folder);
         self.command(&format!("service update {folder}"))
     }

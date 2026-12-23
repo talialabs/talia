@@ -8,17 +8,19 @@
 
 The package is copied and the copy checked, then the link is switched in one
 step. The version before stays. Older ones are removed when they were neither
-installed nor in use within the hour, no process runs from them, and no
-service, no command on the PATH and no script of yours names them. A `talia-app`
-that is a folder, as older installations are, is moved into talia-apps first, if
-nothing runs from it. Nothing is started, stopped or restarted: a running talia
+installed nor in use within the hour, no process runs from them, nothing of
+yours is in them, and no service, no command on the PATH and no script of yours
+names them. A `talia-app` that is a folder, as older installations are, is moved
+into talia-apps first, if nothing runs from it and nothing of yours is in it. Nothing is started, stopped or restarted: a running talia
 keeps the files it started with.
 
 --home is the home folder to install for; default: yours. See docs/running.md.
 """
-import argparse, fcntl, hashlib, os, re, shlex, shutil, subprocess, sys, time
+import argparse, errno, fcntl, hashlib, os, re, shlex, shutil, subprocess, sys, time
 
 INSTALLING = ".installing"
+# What a version consists of. talia-service has the same list, in command.rs.
+PARTS = ("talia", "VERSION", "web", "web-redesign", "LICENSE", "LICENSE-upstream", "README.md", "THIRD-PARTY.txt")
 # Somebody may be about to use one that was installed just now.
 YOUNG = 60 * 60
 
@@ -56,6 +58,21 @@ def check_package(folder):
     if commit_of(version) is None or "uncommitted" in version.splitlines()[0]:
         raise Refused(f"{folder} does not name the commit it was built from: {version.splitlines()[0]}")
     return version
+
+
+def other_in(folder):
+    """Something in the folder of a version that is no part of it, a database or a
+    repository of somebody for example, or what cannot be read. None: there is nothing."""
+    unread = []
+    for at, folders, files in os.walk(folder, onerror=lambda error: unread.append(error.filename)):
+        if unread:
+            break
+        for name in sorted(folders + files):
+            # Finder leaves one wherever somebody has looked.
+            known = at != folder or name in PARTS or name == ".DS_Store" and name in files
+            if not known or ".sqlite" in name or name.endswith(".db") or name == ".git":
+                return os.path.join(at, name)
+    return unread[0] if unread else None
 
 
 def files_of(folder):
@@ -97,8 +114,12 @@ def run(program, argument, home):
 def copy(source, target, home):
     # What a removal left half done can be there, and not go away.
     staging = free_name(os.path.dirname(target), f".{os.path.basename(target)}", INSTALLING)
-    shutil.copytree(source, staging)
     try:
+        try:
+            shutil.copytree(source, staging)
+        except shutil.Error as error:
+            # One for every file, and mostly the same.
+            raise Refused(f"{source} could not be copied: {error.args[0][0][2]}") from None
         if files_of(staging) != files_of(source):
             raise Refused(f"the copy of {source} differs from it: was it changed meanwhile?")
         program = os.path.join(staging, "talia")
@@ -345,7 +366,26 @@ def said(version):
     return ", ".join(version.splitlines()) if version else "of unknown version"
 
 
-def install(package, home, home_given):
+def take_lock(lock, path):
+    """The one of whoever installs, updates or removes a version. Under `--locked` it
+    is held already, by the talia that runs this: the same open file has it here too."""
+    busy = Refused("another install, update or uninstall of talia is at work")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError as error:
+        if error.errno in (errno.EWOULDBLOCK, errno.EACCES):
+            raise busy from None
+        raise Refused(f"could not lock {path}: {error.strerror}") from None
+    # `talia uninstall` can have removed it meanwhile: then this lock is nobody's.
+    try:
+        if os.path.samestat(os.fstat(lock.fileno()), os.stat(path)):
+            return
+    except OSError:
+        pass
+    raise busy
+
+
+def install(package, home, home_given, locked):
     home = os.path.abspath(home)
     share = os.path.join(home, ".local", "share")
     os.makedirs(share, exist_ok=True)
@@ -354,11 +394,9 @@ def install(package, home, home_given):
     apps = os.path.join(share, "talia-apps")
     os.makedirs(apps, exist_ok=True)
     apps = os.path.realpath(apps)
-    with open(os.path.join(apps, ".lock"), "a", encoding="utf-8") as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            raise Refused("another install is running") from None
+    path = os.path.join(apps, ".lock")
+    with open(0 if locked else path, "a", encoding="utf-8", closefd=not locked) as lock:
+        take_lock(lock, path)
         for name in os.listdir(apps):
             if name.startswith(".") and name.endswith(INSTALLING):
                 shutil.rmtree(os.path.join(apps, name), ignore_errors=True)
@@ -382,6 +420,11 @@ def install(package, home, home_given):
                 raise Refused(f"{link} is the installed one; name the new package")
             if read_version(link) is None:
                 raise Refused(f"{link} exists and holds something else than talia")
+            other = other_in(link)
+            if other:
+                raise Refused(f"{other} is in the folder of the installed talia and is no part of it. "
+                              "Move it to another place first; if it is your data, start talia with "
+                              "its new place then.")
             running = processes()
             if running is None:
                 raise Refused(f"{link} is a folder, and whether something runs from it cannot be "
@@ -470,6 +513,8 @@ def install(package, home, home_given):
                 print(f"Kept {old}: whether something runs from it cannot be seen here.")
             elif pids:
                 print(f"Kept {old}: process {pids[0]} runs from it.")
+            elif other_in(old):
+                print(f"Kept {old}: {other_in(old)} is no part of talia.")
             else:
                 remove(old)
 
@@ -490,10 +535,12 @@ def main():
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("package", help="a folder that scripts/package.sh made")
     parser.add_argument("--home", help="the home folder to install for")
+    # For `talia update`: the standard input is the open lock.
+    parser.add_argument("--locked", action="store_true", help=argparse.SUPPRESS)
     arguments = parser.parse_args()
     try:
         install(arguments.package, arguments.home or os.path.expanduser("~"),
-                arguments.home is not None)
+                arguments.home is not None, arguments.locked)
     except Refused as refused:
         sys.exit(f"Not installed: {refused}")
     except OSError as error:

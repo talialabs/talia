@@ -14,10 +14,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use flate2::read::GzDecoder;
-use rustix::fs::{FlockOperation, flock};
 use sha2::{Digest as _, Sha256};
 
-use crate::command::APPS;
+use crate::command::{self, APPS, Lock};
 use crate::{Around, Refused, release};
 
 /// Beside the versions, where there is room for one and programs may run.
@@ -42,10 +41,8 @@ pub(crate) const LIMITS: Limits = Limits {
 /// The folder, for as long as this is held.
 pub(crate) struct Staging {
     folder: PathBuf,
-    /// `talia-apps`, locked: one `talia update` at a time.
-    _lock: File,
-    /// Whether this made `talia-apps`.
-    made: bool,
+    /// After the folder, so that it is let go of when that is gone.
+    pub(crate) lock: Lock,
     given_up: Arc<AtomicBool>,
 }
 
@@ -58,12 +55,7 @@ impl Staging {
                 apps.display()
             ))
         };
-        let made = !apps.exists();
-        std::fs::create_dir_all(&apps).map_err(failed)?;
-        let lock = File::open(&apps).map_err(failed)?;
-        flock(&lock, FlockOperation::NonBlockingLockExclusive).map_err(|_| {
-            Refused("Another `talia update` is running. Try again after it.".to_owned())
-        })?;
+        let lock = command::lock(around)?;
         let folder = apps.join(NAME);
         // Of one that was killed: nobody else has the lock.
         match std::fs::symlink_metadata(&folder) {
@@ -76,8 +68,7 @@ impl Staging {
         private.mode(0o700).create(&folder).map_err(failed)?;
         Ok(Self {
             folder,
-            _lock: lock,
-            made,
+            lock,
             given_up: Arc::default(),
         })
     }
@@ -153,12 +144,6 @@ impl Drop for Staging {
     fn drop(&mut self) {
         self.given_up.store(true, Ordering::SeqCst);
         let _ = std::fs::remove_dir_all(&self.folder);
-        if self.made
-            && let Some(apps) = self.folder.parent()
-        {
-            // Only when it is empty.
-            let _ = std::fs::remove_dir(apps);
-        }
     }
 }
 
@@ -205,8 +190,10 @@ fn unpack(
     let whole = GzDecoder::new(io::BufReader::new(file)).take(limits.bytes);
     let mut archive = tar::Archive::new(whole);
     let mut folders = DirBuilder::new();
-    folders.recursive(true).mode(0o755);
+    folders.mode(0o755);
+    // Not what is above it, should that be gone.
     folders.create(into)?;
+    folders.recursive(true);
     let (mut bytes, mut entries) = (0, 0);
     for entry in archive.entries()? {
         stop_if(given_up)?;
@@ -339,6 +326,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let into = dir.path().join("in/package");
         let never = AtomicBool::new(false);
+        // The folder of a download that somebody removed is not made again.
+        assert!(unpack(archive(entries), "top", &into, limits, &never).is_err());
+        assert!(!dir.path().join("in").exists());
+        std::fs::create_dir(dir.path().join("in")).unwrap();
         let done = unpack(archive(entries), "top", &into, limits, &never);
         (dir, done)
     }
