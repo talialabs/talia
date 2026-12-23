@@ -573,6 +573,9 @@ task).
   loses it, as a reload of the web app does. Undo refuses where something new
   was written since, and offers it again. No second store: `begun` (the order)
   is the one new field of `client/src/unsent.rs`.
+  A kept one comes back before there is a connection: what it asks the server
+  (the folder's branches and repositories) waits for one, and is asked then
+  (`Main::follow_drafts`), as the web app's queries wait.
   As in the web app, discarding a thread's draft again drops its older offer,
   also one that was refused for new content: making room loses what it held.
   As there, another server does not show the offer, which runs out meanwhile.
@@ -583,6 +586,12 @@ task).
   or an answer: for the others the parent's row says it. A deletion
   takes side chats and subagents along (`orchestration.getThreadFamily`, which
   does not name archived ones), and the question says so.
+- The server's list leaves a subagent at rest out (`omitIdleSubagents`). The
+  family of each open thread is read once for each list the server sends
+  (`app/families.rs`), and its rows are held beside the list's. Until such a read
+  is back, a subagent the list does not have is not said to be gone. A family
+  is every thread of one root, so it serves the tabs beside and under an open
+  thread too. A read that failed is not tried again before the next list.
 - A worktree is removed only after its own question, and only if
   `orchestration.getWorktreeThreadIds` names nobody who stays, asked again
   after the thread is gone, and without force. No button of a question answers
@@ -2869,6 +2878,25 @@ the web app does it).
 - `rune::Color` is linear light. Numbers in sRGB (a theme's) go in through
   `Color::srgba_u8`, and what the web app mixes in sRGB is encoded first.
 
+#### How a theme looks before it is chosen
+
+- The tiles of "Appearance mode" are the web app's pictures of a window
+  (`ThemeWireframe.tsx`), in its own colours whatever theme is worn.
+- A card of the list shows one circle per appearance (`themePreview.ts`'s
+  spots; `client/src/theme_preview.rs`, checked against
+  `tests/upstream/theme_preview.mjs`). A circle is a button that chooses the
+  theme for that appearance alone. The own look's card turns to "T3 Code
+  Classic" and back (`setThemeVariant`), which is no card of its own any more.
+- The palette's list of themes has the small circles; "Add theme" shows the
+  swatches of the field's theme. All of it stands still.
+- Left out: the 3 point blur of a circle (the spots are soft as they are), and
+  the fan of variants of a collection's card: themes of one package are cards
+  of their own here.
+
+Previews of settings (`SurfaceStylePreview`, `PanelAnimationsPreview`): the app
+has no surface style and animates no panel, so neither setting is shown, and no
+"HTML preview width": a page is drawn in the column.
+
 Missing against the web app: `lab()`, `lch()` and `color()` in a file; a theme's
 style sheet and code colours; the themes a server publishes (`t3 theme set`);
 editing a theme's name into another installed one does not merge them; black
@@ -3391,6 +3419,15 @@ Missing, against the web:
 - Commenting on an excerpt's lines and asking about them.
 - "Also in this stop" opens a file on the Code tab; the web app folds it out in place.
 - At most 200 lines of one excerpt are drawn.
+
+## A sign-in that asks in a terminal
+
+`ProviderAuthTerminal.tsx` and the queue of `ProviderAuthenticationSection.tsx`, in the sign-in's dialog
+(`app/sign_in/terminal.rs`, `sign_in_terminal_view.rs`); screen, keys and mouse are the other terminals'
+(`app/terminal.rs`: `meant`, `Hand`). Input goes one at a time, in parts of 4,096; `outputOffset` counts
+UTF-16 units. Unlike the web app: a waiting size still goes after a refused input, and the terminal's two
+sentences go when the attempt ends, so that they do not hide the attempt's own. No talia server offered
+such a sign-in when this was written: tried with the scripted server only.
 
 ## What is asked before the server is reached
 
