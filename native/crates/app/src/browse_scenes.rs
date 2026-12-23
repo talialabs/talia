@@ -16,6 +16,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("content-search-dark", |app| contents(app, true)),
     ("file-find", |app| find(app, false)),
     ("file-find-dark", |app| find(app, true)),
+    ("file-comment", |app| comment(app, false)),
+    ("file-comment-dark", |app| comment(app, true)),
 ];
 
 /// Answers every request of this method that waits, with what `answer` makes of its payload.
@@ -130,8 +132,8 @@ fn contents(app: &mut App, dark: bool) {
     });
 }
 
-/// A file of the tree, with a word looked for in it.
-fn find(app: &mut App, dark: bool) {
+/// A file of the tree.
+fn lamp(app: &mut App, dark: bool) {
     files(app, dark);
     let Some(main) = app.main_mut() else { return };
     main.open_project_file("src/lamp.rs", None, true);
@@ -139,6 +141,12 @@ fn find(app: &mut App, dark: bool) {
         json!({"relativePath": "src/lamp.rs", "truncated": false, "contents":
             "use crate::signal::horn;\n\n/// Lights the lamp, and sounds the horn in fog.\npub fn lamp(reading: u32) -> Lamp {\n    if reading < LIMIT {\n        horn::start();\n    }\n    Lamp { lit: true, turns: reading / 8, name: \"the lamp of the lighthouse, which is seen from far out at sea\" }\n}\n"})
     });
+}
+
+/// With a word looked for in it.
+fn find(app: &mut App, dark: bool) {
+    lamp(app, dark);
+    let Some(main) = app.main_mut() else { return };
     if main.open_file_find() {
         if let Some(input) = main.file_find_mut() {
             *input = TextEdit::new("lamp");
@@ -146,4 +154,17 @@ fn find(app: &mut App, dark: bool) {
         }
         main.file_find_changed(|_| {});
     }
+}
+
+/// With a comment on some of its lines, and another one being written.
+fn comment(app: &mut App, dark: bool) {
+    lamp(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    main.start_file_comment("src/lamp.rs", 5, 7);
+    let place = main.writing_key().unwrap_or_default();
+    if let Some(field) = main.line_comment_field(&place) {
+        *field = TextEdit::new("Sound it after the second reading, not the first.");
+    }
+    main.add_line_comment(false);
+    main.start_file_comment("src/lamp.rs", 8, 8);
 }

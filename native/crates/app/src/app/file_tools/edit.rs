@@ -348,6 +348,7 @@ impl Main {
         let again = self.file_tools.editing.get(&key);
         if again.is_some_and(|one| one.edit.text != one.seen) {
             self.file_read_again(&key);
+            self.follow_file_comments(path);
         }
         self.notice_typing(&key);
         self.wake_for_files(tx);

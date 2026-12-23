@@ -3,7 +3,7 @@
 use rune::{
     Color, El, KeyEvent, MagnifyEvent, ScrollSpec, SurfaceFit, Tx, col, el, icon, row, text,
 };
-use rune_kit::{Button, ButtonVariant, CodeEditor, Markdown};
+use rune_kit::{Button, ButtonVariant, CodeEditor, GutterEvent, GutterPhase, Markdown};
 use talia_native_client::file_tools::{self, Form, markdown};
 
 use crate::app::browse::file::Find;
@@ -15,7 +15,7 @@ use crate::app::right::Surface;
 use crate::app::{App, Main};
 use crate::diff_stat::grouped;
 use crate::look::{Look, SMALL, TINY, TITLE};
-use crate::{code_blocks_view, icons, keys};
+use crate::{code_blocks_view, diff_comments, icons, keys, pane_view};
 
 /// The room a picture is fitted into.
 const AREA: &str = "picture-area";
@@ -195,6 +195,7 @@ fn editor(look: &Look, main: &Main, path: &str, editing: &Editing) -> El {
         .map(|(range, current)| look.kit.find_highlight(range, current));
     let (typed, saved) = (path.to_owned(), path.to_owned());
     let of = (main.project_folder().unwrap_or_default(), path.to_owned());
+    let noted = path.to_owned();
     let name = path.rsplit('/').next().unwrap_or(path);
     let language = name.rsplit_once('.').map_or(name, |(_, ending)| ending);
     let field = CodeEditor::new(&editing.edit)
@@ -209,6 +210,20 @@ fn editor(look: &Look, main: &Main, path: &str, editing: &Editing) -> El {
         .text_highlights(lit)
         .layout_handle(&editing.layout)
         .use_tabs(editing.indents_with_tabs())
+        // A press or a drag over the line numbers comments on those lines.
+        .on_gutter_press(move |app: &mut App, event: GutterEvent, tx: &mut Tx| {
+            if event.phase == GutterPhase::Up
+                && let Some(main) = app.main_mut()
+                && main.writing_line_comment().is_none()
+            {
+                let number = |line: usize| u32::try_from(line + 1).unwrap_or(u32::MAX);
+                let (from, to) = (number(event.anchor_line), number(event.line));
+                main.start_file_comment(&noted, from, to);
+                pane_view::focus(main, tx, diff_comments::FIELD);
+            }
+            // The editor selects the lines itself.
+            false
+        })
         .on_edit_opt(move |app: &mut App| app.main_mut().and_then(|main| main.file_editor_of(&of)))
         .on_change(move |app: &mut App, tx: &mut Tx| {
             let now = app.time();

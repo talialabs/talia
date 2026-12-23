@@ -24,6 +24,33 @@ struct Record {
     pid_namespace: String,
 }
 
+/// In the folder of the records: the process id and the start of the last server
+/// whose agents were in scopes, and [`PART`] when not all of it was.
+const ON: &str = "on";
+/// `talia service protect` refuses then: what starts without a scope has the
+/// score of the server. To be taken out once the terminals and the browser of
+/// the preview start through [`crate::AgentScopes::wrap`].
+const PART: &str = " part";
+/// What upstream's server has without `service protect`.
+const USUAL_SCORE: i32 = 100;
+
+pub(crate) fn score(proc: &Path, pid: u32) -> Option<i32> {
+    let file = proc.join(pid.to_string()).join("oom_score_adj");
+    std::fs::read_to_string(file).ok()?.trim().parse().ok()
+}
+
+/// A server that `service protect` protects hands its score to what it starts.
+/// Without scopes the kernel would then spare the agents too.
+pub(crate) fn take_usual_score(proc: &Path, pid: u32) {
+    if score(proc, pid).is_some_and(|score| score < 0) {
+        tracing::warn!("This server is not spared when memory runs out: its agents would be too");
+        let file = proc.join(pid.to_string()).join("oom_score_adj");
+        if let Err(error) = std::fs::write(file, USUAL_SCORE.to_string()) {
+            tracing::warn!(%error, "could not change the server's OOM score");
+        }
+    }
+}
+
 pub(crate) struct Owners {
     pub proc: PathBuf,
     pub pid: u32,
@@ -92,6 +119,14 @@ impl Owners {
         file.write_all(record.as_bytes())?;
         file.sync_all()?;
         std::fs::rename(pending, path)
+    }
+
+    /// Says that the agents of this server are in groups of their own, for
+    /// `talia service protect`, which must not protect them with the server.
+    pub fn say_on(&self) -> io::Result<()> {
+        let me = self.me()?;
+        let text = format!("{} {}{PART}", me.pid, me.start_time);
+        std::fs::write(self.folder.join(ON), text)
     }
 
     /// The servers that had the state directory before and are gone, or why one

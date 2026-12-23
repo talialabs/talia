@@ -22,6 +22,8 @@ pub enum Surface {
     Files,
     /// A pull request of the thread's project.
     PullRequest {
+        /// The project it is read through, where that is not the thread's.
+        project: Option<String>,
         /// Where it is, where that is known: one project may have repositories on several hosts.
         host: Option<String>,
         repository: String,
@@ -48,6 +50,7 @@ impl Surface {
             Self::File(path) => format!("file:{path}"),
             Self::Files => "files".to_owned(),
             Self::PullRequest {
+                project: _,
                 host,
                 repository,
                 number,
@@ -71,10 +74,13 @@ impl Surface {
     pub fn more(&self) -> Option<Value> {
         match self {
             Self::PullRequest {
+                project,
                 host,
                 repository,
                 number,
-            } => Some(json!({"host": host, "repository": repository, "number": number})),
+            } => Some(json!({
+                "project": project, "host": host, "repository": repository, "number": number,
+            })),
             Self::Issue { key, .. } => Some(json!({ "key": key })),
             Self::Device(Some(tab)) => Some(json!({
                 "host": tab.target.host, "device": tab.target.device,
@@ -106,6 +112,7 @@ impl Surface {
                     key: words("key")?,
                 },
                 "pull-request" => Self::PullRequest {
+                    project: words("project"),
                     host: words("host"),
                     repository: words("repository")?,
                     number: more?["number"].as_u64()?,
@@ -280,6 +287,7 @@ impl Main {
         match surface {
             Surface::Diff => self.forget_diff(thread),
             Surface::File(path) => self.forget_file_of(thread, path),
+            Surface::Side(side) => self.delete_unused_side(thread, side),
             Surface::Browser(tab) => self.closed_browser(thread, tab),
             _ => {}
         }

@@ -51,6 +51,12 @@ pub fn tab(runtime: &Runtime<App>, surface: &str) -> Option<String> {
     all.find_map(|(id, key)| (id == surface).then_some(key))
 }
 
+/// The path of its cross.
+pub fn cross(runtime: &Runtime<App>, surface: &str) -> String {
+    let tab = tab(runtime, surface).unwrap_or_else(|| panic!("no tab of {surface}"));
+    format!("{tab}/tab/close")
+}
+
 pub fn command(runtime: &mut Runtime<App>, key: Key, alt: bool) {
     let mods = Mods {
         cmd: true,

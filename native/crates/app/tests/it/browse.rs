@@ -574,3 +574,77 @@ fn a_files_lines_wrap_until_asked_not_to_and_the_whole_file_is_copied() {
     wait(&mut runtime);
     assert!(shows(&runtime, "Copy contents"));
 }
+
+/// The middle of the line number of line `number`, counted from 1, of the editor.
+fn number_of(runtime: &Runtime<App>, number: u8) -> (f32, f32) {
+    let elements = runtime.elements();
+    let gutter = elements
+        .iter()
+        .find(|one| one.key.as_deref() == Some("gutter-numbers"))
+        .expect("line numbers");
+    let [x, y, width, height] = gutter.rect;
+    let rows = gutter.text.as_deref().expect("numbers").lines().count();
+    let line = height / f32::from(u8::try_from(rows).expect("a short file"));
+    (x + width / 2.0, y + line * (f32::from(number) - 0.5))
+}
+
+/// A press on one line number and a release on another, or on the same.
+fn drag_numbers(runtime: &mut Runtime<App>, from: u8, to: u8) {
+    let (start, end) = (number_of(runtime, from), number_of(runtime, to));
+    runtime.pointer_move(start.0, start.1);
+    settle(runtime);
+    runtime.pointer_down(start.0, start.1);
+    settle(runtime);
+    runtime.pointer_move(end.0, end.1);
+    settle(runtime);
+    runtime.pointer_up(end.0, end.1);
+    settle(runtime);
+}
+
+#[test]
+fn a_comment_on_a_files_lines_goes_into_the_message_and_stays_with_its_lines() {
+    let mut runtime = reading_of(false);
+    drag_numbers(&mut runtime, 2, 3);
+    assert!(shows(&runtime, "L2 to L3"), "{:?}", labels(&runtime));
+    enter_slowly(&mut runtime, "Why twice?");
+    click(&mut runtime, "comment-done");
+    let draft = |runtime: &Runtime<App>| main_of(runtime).draft_words();
+    assert!(draft(&runtime).contains("[lamp.rs L2 to L3](t3-context://v1/review-comment/"));
+    assert!(shows(&runtime, "Why twice?"));
+    // The diff's tray does not count it.
+    assert_eq!(main_of(&runtime).added_line_comments(), 0);
+    let kept = |runtime: &Runtime<App>| {
+        let main = main_of(runtime);
+        let record = main.file_comments("src/lamp.rs")[0].clone();
+        (record.range_label, record.diff, record.section_title)
+    };
+    let before = kept(&runtime);
+    assert_eq!(before.2, "File comment");
+
+    // A line typed above: the comment stays with what it quotes.
+    runtime.update(|app, tx| {
+        let now = app.time();
+        let main = app.main_mut().expect("the main screen");
+        let edit = main.file_editor_mut("src/lamp.rs").expect("the editor");
+        edit.text.insert_str(0, "// one more\n");
+        main.file_typed("src/lamp.rs", now, tx);
+    });
+    settle(&mut runtime);
+    let after = kept(&runtime);
+    assert_eq!(after.0, "L3 to L4");
+    assert_eq!(after.1, before.1);
+
+    let delete = format!(
+        "comment-delete:{}",
+        main_of(&runtime).file_comments("src/lamp.rs")[0].context_id
+    );
+    click(&mut runtime, &delete);
+    assert!(!draft(&runtime).contains("t3-context"));
+    assert!(runtime.find("file-comments").is_none());
+
+    // One line, quoted with nothing said: a chip and no card.
+    drag_numbers(&mut runtime, 1, 1);
+    click(&mut runtime, "comment-quote");
+    assert!(draft(&runtime).contains("[lamp.rs L1]"));
+    assert!(runtime.find("file-comments").is_none());
+}

@@ -66,6 +66,8 @@ pub struct Pane {
     pub turns: turns::State,
     /// The browser tab it shows, or the device.
     pub page: browser::Shown,
+    /// What that tab asks of the person, and the menus of its panel.
+    pub extras: browser_extras::State,
     pub device: devices::Shown,
 }
 
@@ -117,6 +119,7 @@ impl Pane {
             quotes: quotes::State::default(),
             turns: turns::State::default(),
             page: browser::Shown::default(),
+            extras: browser_extras::State::default(),
             device: devices::Shown::default(),
         }
     }
@@ -418,6 +421,12 @@ impl Main {
         if !words.is_empty() {
             self.drafts.insert(thread.to_owned(), words);
         }
+    }
+
+    /// The open panes but the one that is worked for.
+    pub(super) fn other_panes(&self) -> impl Iterator<Item = &Pane> {
+        let own = self.id;
+        self.panes.open().filter(move |pane| pane.id != own)
     }
 
     /// In every pane with a conversation, one after another.

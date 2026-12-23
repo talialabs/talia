@@ -206,6 +206,39 @@ fn a_commit_and_push_can_go_to_a_branch_of_its_own() {
     assert_eq!(payload["featureBranch"], true);
 }
 
+/// A key given to "Commit and push" asks and does the same, and says what came of it over the
+/// window, as the buttons may be hidden.
+#[test]
+fn a_key_commits_and_pushes() {
+    let mut runtime = scene("git");
+    status(&mut runtime, on_main(false, 0));
+    let run = |runtime: &mut Runtime<App>| {
+        runtime.update(|app, tx| {
+            let main = app.main_mut().expect("the main screen");
+            main.run_command("git.commitPush", 0, tx);
+        });
+        settle(runtime);
+    };
+    // Nothing to commit.
+    let before = actions(&runtime).len();
+    run(&mut runtime);
+    assert_eq!(actions(&runtime).len(), before);
+    status(&mut runtime, on_main(true, 0));
+    run(&mut runtime);
+    assert!(says(&runtime, "Commit & push to default ref?"));
+    click(&mut runtime, "question-continue");
+    let (number, payload) = started(&runtime);
+    assert_eq!(payload["action"], "commit_push");
+    let done = json!({"kind": "action_finished", "result": {
+        "commit": {"status": "created"}, "branch": {"status": "skipped_not_requested"},
+        "pr": {"status": "skipped_not_requested"}, "toast": {"title": "Pushed abc1234"}}});
+    hear(&mut runtime, number, News::Values(vec![done]));
+    hear(&mut runtime, number, News::Ended(None));
+    let main = runtime.state.main().expect("the main screen");
+    assert!(main.git_success().is_none());
+    assert!(says(&runtime, "Pushed abc1234"));
+}
+
 /// The payload of the last request to open something in an editor.
 fn opened(runtime: &Runtime<App>) -> Value {
     let found = actions(runtime)
@@ -946,6 +979,7 @@ fn the_server_understands_the_read_of_a_pull_request() {
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
         main.open_surface(Surface::PullRequest {
+            project: None,
             host: None,
             repository: "keeper/lamp".to_owned(),
             number: 7,

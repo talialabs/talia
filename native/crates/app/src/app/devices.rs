@@ -14,7 +14,7 @@ use talia_native_client::Refusal;
 use talia_native_client::browser::stream::{REFUSED, Seen};
 use talia_native_client::client::Action;
 use talia_native_client::devices::input::{self, Button, Key, Protocol, Screen as Config, Touch};
-use talia_native_client::devices::screen::{AWAY, BACK, Paint, SAVE, Screen as Watched};
+use talia_native_client::devices::screen::{AWAY, BACK, Draw, Paint, SAVE, Screen as Watched};
 use talia_native_client::devices::{self, Configure, Device, HostKind, Platform, Service, Target};
 use talia_native_client::time::Millis;
 
@@ -55,7 +55,8 @@ pub struct Shown {
     pub live: Option<Live>,
 }
 
-/// The device that is watched.
+/// The device that is watched. Panes that show the same device share one stream: each has its own
+/// of these, with the same number and picture.
 pub struct Live {
     pub thread: String,
     pub target: Target,
@@ -73,6 +74,8 @@ pub struct Live {
     pub lost: Option<String>,
     /// Why there are no pictures.
     pub error: Option<String>,
+    /// Why there is one picture a second instead of the video.
+    pub slow: Option<String>,
     screen: Option<Config>,
     /// A finger is on the screen, and where it was last.
     finger: Option<(f64, f64)>,
@@ -81,7 +84,7 @@ pub struct Live {
     pub saving: bool,
 }
 
-/// Which of the panel's little menus is open.
+/// Which of the tab's little menus is open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MenuOf {
     Host,
@@ -168,6 +171,11 @@ fn turned(size: (u32, u32), rgba: Vec<u8>, turn: u16) -> ((u32, u32), Vec<u8>) {
     (out, result)
 }
 
+/// Puts a picture of the video where it is shown.
+fn drawer(into: Pixels) -> Draw {
+    std::sync::Arc::new(move |width, height, rgba| into.set(width, height, rgba))
+}
+
 fn session_key(one: &devices::Opened) -> String {
     format!("{}:{}:{}:{}", one.thread, one.host, one.device, one.at)
 }
@@ -221,13 +229,17 @@ impl Main {
         if same {
             return self.device_in_front();
         }
-        if let Some(live) = self.device.live.take() {
+        if let Some(live) = self.device.live.take()
+            && !self.watched_beside(live.number)
+        {
             self.act(Action::Unwatch {
                 number: live.number,
             });
         }
         if let Some((thread, tab, kind)) = wanted {
-            self.start_watching(thread, &tab.target, tab.platform, kind);
+            if !self.join_watching(&thread, &tab.target) {
+                self.start_watching(thread, &tab.target, tab.platform, kind);
+            }
             self.device_in_front();
         }
     }
@@ -243,8 +255,45 @@ impl Main {
         let message = if away { AWAY } else { BACK };
         self.act(Action::Tell {
             number,
-            message: message.to_owned(),
+            message: message.to_owned().into(),
         });
+    }
+
+    /// Whether another pane watches the stream of this number.
+    fn watched_beside(&self, number: u64) -> bool {
+        let same = |live: &Live| live.number == number;
+        self.other_panes()
+            .any(|pane| pane.device.live.as_ref().is_some_and(same))
+    }
+
+    /// Takes part in another pane's stream of this device, where there is one.
+    fn join_watching(&mut self, thread: &str, target: &Target) -> bool {
+        let other = self.other_panes().find_map(|pane| {
+            let live = pane.device.live.as_ref()?;
+            (live.target == *target).then(|| Live {
+                thread: thread.to_owned(),
+                target: live.target.clone(),
+                platform: live.platform,
+                protocol: live.protocol,
+                number: live.number,
+                picture: live.picture.clone(),
+                away: live.away,
+                size: live.size,
+                input: live.input,
+                lost: live.lost.clone(),
+                error: live.error.clone(),
+                slow: live.slow.clone(),
+                screen: live.screen,
+                finger: None,
+                last_home: None,
+                saving: false,
+            })
+        });
+        let joined = other.is_some();
+        if joined {
+            self.device.live = other;
+        }
+        joined
     }
 
     fn start_watching(
@@ -257,7 +306,8 @@ impl Main {
         self.devices.watches += 1;
         let number = WATCHES + self.devices.watches;
         let picture = Pixels::new();
-        let screen = Watched::of(target, platform, kind, painter(picture.clone()));
+        let (paint, draw) = (painter(picture.clone()), drawer(picture.clone()));
+        let screen = Watched::of(target, platform, kind, paint, draw);
         let protocol = screen.protocol;
         self.act(Action::Screen { number, screen });
         self.device.live = Some(Live {
@@ -272,6 +322,7 @@ impl Main {
             input: false,
             lost: None,
             error: None,
+            slow: None,
             screen: None,
             finger: None,
             last_home: None,
@@ -279,12 +330,14 @@ impl Main {
         });
     }
 
-    /// Watches the shown device anew, after its pictures failed.
+    /// Watches the shown device anew, after its pictures failed: in every pane that shows it.
     pub fn reconnect_device(&mut self) {
         if let Some(live) = self.device.live.take() {
-            self.act(Action::Unwatch {
-                number: live.number,
+            let number = live.number;
+            self.every_pane(|main| {
+                main.device.live.take_if(|live| live.number == number);
             });
+            self.act(Action::Unwatch { number });
         }
         self.sync_devices();
     }
@@ -313,9 +366,14 @@ impl Main {
                 }
                 Some("screen") => live.screen = Config::read(value),
                 Some("video") => {
-                    live.error = value["error"].as_str().map(str::to_owned);
+                    if let Some(slow) = value.get("slow") {
+                        live.slow = slow.as_str().map(str::to_owned);
+                    } else {
+                        live.error = value["error"].as_str().map(str::to_owned);
+                    }
                 }
-                Some("saved") => {
+                // Only the pane that asked says how it went.
+                Some("saved") if live.saving => {
                     live.saving = false;
                     match value["error"].as_str() {
                         Some(error) => {
@@ -545,7 +603,10 @@ impl Main {
         };
         let number = live.number;
         for message in messages {
-            self.act(Action::Tell { number, message });
+            self.act(Action::Tell {
+                number,
+                message: message.into(),
+            });
         }
     }
 
@@ -653,7 +714,10 @@ impl Main {
         let message = format!("{SAVE}{}", file.display());
         self.devices.saved = None;
         self.dismiss_device_error();
-        self.act(Action::Tell { number, message });
+        self.act(Action::Tell {
+            number,
+            message: message.into(),
+        });
     }
 
     /// The tab of a device that was turned off goes, whichever thread it is of.

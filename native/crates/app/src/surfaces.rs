@@ -49,7 +49,7 @@ pub fn body(app: &App, main: &Main, dark: bool, surface: &Surface, wide: f32) ->
         Surface::Terminal(terminal) => terminal_view::body(app, main, dark, terminal),
         Surface::File(path) => crate::browse_view::file_tab(app, main, dark, path, wide),
         Surface::Files => crate::browse_view::panel(app, main, dark),
-        Surface::Browser(tab) => browser_view::view(look, main, tab),
+        Surface::Browser(tab) => browser_view::view(look, main, tab, app.downloads.is_some()),
         Surface::Device(tab) => crate::devices_view::view(look, main, tab.as_ref()),
         Surface::Issue { id, .. } => crate::issues_view::issue(app, main, dark, id, true),
         Surface::PullRequest { .. } => crate::git_actions::pull::view(look, main),
@@ -265,6 +265,23 @@ pub(crate) fn toggle_linked(main: &mut Main, tx: &mut Tx) -> bool {
     }
     if !main.toggle_tab_of(&Surface::PullRequests) {
         main.open_surface(Surface::PullRequests);
+    }
+    tabs_view::focus(main, tx);
+    true
+}
+
+/// `preview.toggle`: the thread's page is shown or put away.
+pub(crate) fn toggle_preview(main: &mut Main, tx: &mut Tx) -> bool {
+    if main.new_draft().is_some() || !main.browser_supported() {
+        return false;
+    }
+    match main.browser_to_toggle() {
+        Some(page) => {
+            if !main.toggle_tab_of(&page) {
+                main.open_surface(page);
+            }
+        }
+        None => main.new_browser_tab(None),
     }
     tabs_view::focus(main, tx);
     true

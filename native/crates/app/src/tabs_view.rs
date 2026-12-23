@@ -72,6 +72,12 @@ fn strip(app: &App, main: &Main, dark: bool) -> Option<El> {
             act_there(app, tx, Main::new_tab);
         })
         .child(icon(&icons::PLUS, 14.0).color(look.muted));
+    let actions = match main.surface() {
+        Some(Surface::Side(thread)) if main.side_chat(thread).is_some() => {
+            Some(crate::forks_view::side_actions(look, main, thread))
+        }
+        _ => None,
+    };
     let tabs = row()
         .key("tabs")
         .role("tablist")
@@ -87,7 +93,8 @@ fn strip(app: &App, main: &Main, dark: bool) -> Option<El> {
             .min_w(0.0)
             .items_end()
             .child(tabs)
-            .child(add),
+            .child(add)
+            .children(actions),
     )
 }
 

@@ -8,7 +8,7 @@ use talia_native_client::Action;
 use talia_native_client::send::Outgoing;
 use talia_native_client::thread::Kind;
 
-use crate::window::{actions, main_of};
+use crate::window::actions;
 use crate::{beside, enter, scene, settle};
 
 const LINE: &str = "const LIMIT: u32 = 900;";

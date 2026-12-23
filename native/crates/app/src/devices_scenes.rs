@@ -7,7 +7,7 @@ use talia_native_client::{Action, Event, News};
 
 use crate::app::devices::DeviceTab;
 use crate::app::right::Surface;
-use crate::app::{App, Main, Server};
+use crate::app::{App, Main, PaneId, Server};
 use crate::scenes;
 
 /// The size of the invented screen.
@@ -180,4 +180,44 @@ pub fn screen(app: &mut App, dark: bool) {
         main,
         Seen::Said(json!({"type": "input", "connected": true})),
     );
+}
+
+/// The same, its video given up: screenshots, and the line that says why.
+pub fn slow(app: &mut App, dark: bool) {
+    screen(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    seen(
+        main,
+        Seen::Said(json!({"type": "video", "slow": "the video could not be read"})),
+    );
+}
+
+/// Two threads side by side, both showing the one emulator. `panes` are theirs.
+pub fn beside(main: &mut Main, panes: [PaneId; 2]) {
+    let tab = DeviceTab {
+        target: Target {
+            host: "local".into(),
+            device: "emulator-5554".into(),
+        },
+        platform: talia_native_client::devices::Platform::Android,
+        name: "Pixel 9".into(),
+    };
+    let mut threads = Vec::new();
+    for pane in panes {
+        main.in_pane(pane, |main| {
+            main.open_surface(Surface::Device(None));
+            let thread = main.thread_id().unwrap_or_default().to_owned();
+            let (now, list) = (Surface::Device(Some(tab.clone())), Surface::Device(None));
+            main.put_surface(&thread, &now, &list, true);
+            threads.push(thread);
+        });
+    }
+    let mut state = state("", &[]);
+    state["sessions"] = (threads.iter())
+        .map(|thread| {
+            json!({"threadId": thread, "hostId": "local", "deviceId": "emulator-5554",
+                   "platform": "android", "openedAt": "2026-12-22T10:00:00.000Z"})
+        })
+        .collect();
+    says(main, state);
 }

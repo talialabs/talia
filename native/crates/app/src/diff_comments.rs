@@ -1,12 +1,13 @@
-//! The cards of comments under the lines of the diff, and the tray beneath it
+//! The cards of comments under the lines of the diff and beneath a file, and the diff's tray
 //! (`DiffCommentAnnotation`, `DiffReviewTray`).
 
 use std::borrow::Cow;
 
-use rune::{El, Key, KeyEvent, Tx, col, icon, row, text};
+use rune::{El, Key, KeyEvent, ScrollSpec, Tx, col, icon, row, text};
 use rune_kit::diff::Annotation;
 use rune_kit::{Button, ButtonVariant, ControlSize, TextArea};
 use serde_json::Value;
+use talia_native_client::review::Record;
 use talia_native_client::{quotes, review};
 
 use crate::app::review::{WRITING, Writing};
@@ -62,10 +63,13 @@ pub fn card(look: &Look, main: &Main, mark: &Annotation) -> El {
             .writing_line_comment()
             .map_or_else(col, |writing| field(look, main, writing));
     }
-    let Some(record) = main.line_comment(&mark.id) else {
-        return col();
-    };
-    let id = mark.id.clone();
+    main.line_comment(&mark.id)
+        .map_or_else(col, |record| kept(look, record))
+}
+
+/// A comment that is in the message, with its bin.
+fn kept(look: &Look, record: &Record) -> El {
+    let id = record.context_id.clone();
     let delete = row()
         .key(format!("comment-delete:{id}"))
         .role("button")
@@ -82,7 +86,7 @@ pub fn card(look: &Look, main: &Main, mark: &Annotation) -> El {
         })
         .child(icon(&icons::TRASH, 13.0).color(look.muted));
     card_of(look)
-        .key(format!("diff-comment:{}", mark.id))
+        .key(format!("diff-comment:{}", record.context_id))
         .child(
             head(look, &record.range_label)
                 .child(col().grow(1.0))
@@ -91,8 +95,32 @@ pub fn card(look: &Look, main: &Main, mark: &Annotation) -> El {
         .child(text(&record.text).font(SMALL).color(look.text).wrap())
 }
 
+/// What stands beneath a file: its comments, and the one being written. The editor has no room
+/// between its lines, so they are not under them.
+pub(crate) fn of_file(app: &App, main: &Main, path: &str, dark: bool) -> Option<El> {
+    let look = app.look(dark);
+    let kept: Vec<El> = main
+        .file_comments(path)
+        .into_iter()
+        .map(|record| kept(look, record))
+        .collect();
+    let writing = main.writing_line_comment();
+    if kept.is_empty() && writing.is_none() {
+        return None;
+    }
+    Some(
+        col()
+            .key("file-comments")
+            .max_h(260.0)
+            .scroll(ScrollSpec::default())
+            .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
+            .children(kept)
+            .children(writing.map(|writing| field(look, main, writing))),
+    )
+}
+
 fn field(look: &Look, main: &Main, writing: &Writing) -> El {
-    let thread = main.thread_id().unwrap_or_default().to_owned();
+    let place = main.writing_key().unwrap_or_default();
     let range = writing.range_label();
     let empty = writing.text.text.trim().is_empty();
     let area = TextArea::new(&writing.text)
@@ -116,7 +144,7 @@ fn field(look: &Look, main: &Main, writing: &Writing) -> El {
         })
         .on_edit(move |app: &mut App| {
             match &mut app.screen {
-                Screen::Main(main) => main.line_comment_field(&thread),
+                Screen::Main(main) => main.line_comment_field(&place),
                 Screen::Pairing(_) => None,
             }
             .unwrap_or(&mut app.nowhere)

@@ -4,11 +4,14 @@
 //!
 //! **What this changes on the machine**: one unit file, that it is enabled, and
 //! whether it runs; `update` also the installed version, as `scripts/install`
-//! does. Nothing here uses `sudo`, and no unit of anybody else is
-//! touched.
+//! does. `talia install` adds a command and `talia uninstall` removes all of it.
+//! Only `protect` uses `sudo` and adds settings to units of others, after
+//! it has shown them.
 
+mod command;
 mod launchd;
 mod manager;
+mod protect;
 mod server;
 mod systemd;
 mod unit;
@@ -25,6 +28,7 @@ use std::time::Duration;
 use talia_prims::{Clock, DateTimeUtc};
 
 use crate::manager::{Manager, State};
+pub use crate::protect::Protect;
 use crate::systemd::Systemd;
 pub use crate::systemd::is_inside;
 use crate::unit::EVERYWHERE;
@@ -102,6 +106,14 @@ pub enum Command {
     Uninstall,
     /// To the package in this folder.
     Update(PathBuf),
+    /// Keep the server's memory when agents fill the machine's.
+    Protect(Protect),
+    /// `talia install`: the command `talia`.
+    AddCommand,
+    /// `talia uninstall`: the service, the command and every version.
+    RemoveAll {
+        yes: bool,
+    },
     /// `talia up`: who can reach the service, and the service if there is none.
     Up(Up),
     /// `talia status`, for the data in this folder.
@@ -134,6 +146,8 @@ pub struct Around {
     /// `XDG_RUNTIME_DIR`. None: the usual one, if it is there.
     pub runtime_dir: Option<PathBuf>,
     pub uid: u32,
+    /// `/`, below which are the machine's units, `/proc` and `/sys`.
+    pub root: PathBuf,
     /// Run with `sudo` by another user.
     pub sudo: bool,
     /// Whether the control group of this process is the service's. launchd has
@@ -142,6 +156,9 @@ pub struct Around {
     /// Where `systemctl`, `launchctl` and the like are looked for. None: the `PATH` of
     /// this process.
     pub path: Option<OsString>,
+    /// `SHELL` and `ZDOTDIR`.
+    pub shell: Option<PathBuf>,
+    pub zdotdir: Option<PathBuf>,
     /// The names of the variables that are set.
     pub variables: Vec<String>,
     /// `NODE_OPTIONS` switches the environment's proxy on, as
@@ -184,8 +201,14 @@ impl Around {
 pub async fn run(command: Command, around: &Around) -> Result<String, Refused> {
     if around.sudo {
         return Err(Refused(
-            "Run this as yourself, without sudo: the service would be root's otherwise.".to_owned(),
+            "Run this as yourself, without sudo: what it makes would be root's otherwise."
+                .to_owned(),
         ));
+    }
+    match command {
+        Command::AddCommand => return command::put(around),
+        Command::RemoveAll { yes } => return command::uninstall(around, yes).await,
+        _ => {}
     }
     let mut reached = Manager::reach(around).await;
     let installs = !around.launchd && matches!(command, Command::Install(_) | Command::Up(_));
@@ -220,6 +243,9 @@ pub async fn run(command: Command, around: &Around) -> Result<String, Refused> {
         Command::Stop => service.stop().await,
         Command::Uninstall => service.uninstall().await,
         Command::Update(package) => service.update(&package).await,
+        Command::Protect(protect) => service.protect(protect).await,
+        // Above: neither needs a manager.
+        Command::AddCommand | Command::RemoveAll { .. } => Ok(String::new()),
     }
 }
 
@@ -236,6 +262,8 @@ struct Service<'a> {
     manager: Manager<'a>,
     /// Whether this process is part of the service, and ends with it.
     inside: bool,
+    /// The program of a job that launchd has from a file elsewhere.
+    elsewhere: Option<PathBuf>,
 }
 
 /// `path` as somebody would type it.
@@ -278,15 +306,29 @@ fn indented(lines: &[String]) -> String {
 impl<'a> Service<'a> {
     async fn new(around: &'a Around, manager: Manager<'a>) -> Self {
         let inside = around.inside || manager.has_below(std::process::id()).await;
+        let elsewhere = manager.of_another_home().await;
         Self {
             around,
             manager,
             inside,
+            elsewhere,
         }
     }
 }
 
 impl Service<'_> {
+    /// Whether the process ends with the service.
+    async fn has(&self, pid: u32) -> bool {
+        let cgroup = self.around.root.join(format!("proc/{pid}/cgroup"));
+        std::fs::read_to_string(cgroup).is_ok_and(|cgroup| is_inside(&cgroup))
+            || self.manager.has_below(pid).await
+            || self
+                .manager
+                .state()
+                .await
+                .is_ok_and(|state| state.pid == Some(pid))
+    }
+
     fn program(&self) -> PathBuf {
         self.around.program()
     }
@@ -306,8 +348,45 @@ impl Service<'_> {
         Some(one_line(&(self.around.version_of)(&program)))
     }
 
-    /// The installed unit. An error for one that `install` did not write.
+    /// The program of a service that belongs to another home. The manager is the
+    /// user's, whatever `HOME` says: a talia that is tried with a home of its own
+    /// sees the real service.
+    fn of_another_home(&self) -> Option<PathBuf> {
+        if self.elsewhere.is_some() {
+            return self.elsewhere.clone();
+        }
+        let text = std::fs::read_to_string(self.manager.unit()).ok()?;
+        unit::read(&text)?;
+        let program = unit::program(&text)?;
+        let real = |program: &Path| {
+            let home = program.ancestors().nth(4)?;
+            home.canonicalize().ok()
+        };
+        let own = self.program();
+        let is_same = program == own || real(&program).is_some_and(|it| Some(it) == real(&own));
+        (!is_same).then_some(program)
+    }
+
+    fn refuse_other_home(&self) -> Result<(), Refused> {
+        let Some(program) = self.of_another_home() else {
+            return Ok(());
+        };
+        let home = program.ancestors().nth(4).unwrap_or(&program);
+        Err(Refused(format!(
+            "The talia service of this user belongs to another home: it runs {}, and HOME is {}. \
+             Nothing was changed. If that home was moved or is gone, this removes the service: \
+             `HOME={} {} service uninstall`",
+            program.display(),
+            self.around.home.display(),
+            protect::quoted(home),
+            protect::quoted(self.program()),
+        )))
+    }
+
+    /// The installed unit. An error for one that `install` did not write, and for
+    /// one of another home.
     fn installed(&self) -> Result<Option<Install>, Refused> {
+        self.refuse_other_home()?;
         let path = self.manager.unit();
         match std::fs::read_to_string(&path) {
             Ok(text) => unit::read(&text).map(Some).ok_or_else(|| {
@@ -465,10 +544,12 @@ impl Service<'_> {
         write().map_err(|error| Refused(format!("Could not write {}: {error}", path.display())))
     }
 
-    /// What a new unit file does to lines that this version did not write, or
-    /// that somebody took out. None: nothing.
-    fn rewritten(&self, before: &Install, old: &str) -> Option<String> {
-        let written = self.manager.render(&self.program(), before).ok()?;
+    /// The lines of a unit file that this version would not write, and those that
+    /// somebody took out.
+    fn own_lines(&self, before: &Install, old: &str) -> (String, String) {
+        let Ok(written) = self.manager.render(&self.program(), before) else {
+            return Default::default();
+        };
         let says = |line: &&str| !line.is_empty() && !line.starts_with(['#', ';', '[']);
         let lines = |text: &str, other: &str| {
             let there: Vec<&str> = other.lines().map(str::trim).collect();
@@ -476,7 +557,12 @@ impl Service<'_> {
             let own: Vec<&str> = own.filter(|line| !there.contains(line)).collect();
             own.join(", ")
         };
-        let (gone, back) = (lines(old, &written), lines(&written, old));
+        (lines(old, &written), lines(&written, old))
+    }
+
+    /// What a new unit file does to them. None: nothing.
+    fn rewritten(&self, before: &Install, old: &str) -> Option<String> {
+        let (gone, back) = self.own_lines(before, old);
         if gone.is_empty() && back.is_empty() {
             return None;
         }
@@ -857,7 +943,17 @@ impl Service<'_> {
     }
 
     async fn stop(&self) -> Result<String, Refused> {
-        self.installed()?.ok_or_else(|| self.not_installed())?;
+        if self.installed()?.is_none() {
+            if self.manager.is_without_file().await {
+                self.manager.stop().await?;
+                return Ok(
+                    "talia is stopped. The file of its service was gone, so it does not \
+                           start again by itself.\n"
+                        .to_owned(),
+                );
+            }
+            return Err(self.not_installed());
+        }
         let was = self.manager.state().await?.is_up();
         if was {
             (self.around.progress)("Stopping talia ...");
@@ -876,17 +972,13 @@ impl Service<'_> {
         ))
     }
 
-    async fn uninstall(&self) -> Result<String, Refused> {
-        if self.inside {
-            return Err(Refused(
-                "This runs inside talia, and would end before it is done. Run it in a terminal of \
-                 your own, over SSH for example."
-                    .to_owned(),
-            ));
+    /// Stops the service and removes it, without a word of what then.
+    async fn take_out(&self, options: &Install) -> Result<(), Refused> {
+        let old = std::fs::read_to_string(self.manager.unit()).unwrap_or_default();
+        let (gone, _) = self.own_lines(options, &old);
+        if !gone.is_empty() {
+            (self.around.progress)(&format!("Lines of your own go with the unit file: {gone}."));
         }
-        let Some(options) = self.installed()? else {
-            return Ok("talia is not installed as a service. Nothing was changed.\n".to_owned());
-        };
         if self.manager.state().await?.is_up() {
             (self.around.progress)("Stopping talia ...");
         }
@@ -896,9 +988,39 @@ impl Service<'_> {
             .map_err(|error| Refused(format!("Could not remove {}: {error}", path.display())))?;
         self.manager.reload().await?;
         self.manager.forget().await;
+        Ok(())
+    }
+
+    async fn uninstall(&self) -> Result<String, Refused> {
+        if self.inside {
+            return Err(Refused(
+                "This runs inside talia, and would end before it is done. Run it in a terminal of \
+                 your own, over SSH for example."
+                    .to_owned(),
+            ));
+        }
+        let Some(options) = self.installed()? else {
+            if self.manager.is_without_file().await {
+                self.manager.stop().await?;
+                return Ok(
+                    "The service is gone: talia is stopped and does not start by itself \
+                           any more. Its file was gone before. Your data stays where it is.\n"
+                        .to_owned(),
+                );
+            }
+            return Ok("talia is not installed as a service. Nothing was changed.\n".to_owned());
+        };
+        self.take_out(&options).await?;
+        let protected = match self.is_protected() {
+            true => format!(
+                "\nThe settings of `service protect` are still there. `{}` removes them.\n",
+                self.command("service protect --undo")
+            ),
+            false => String::new(),
+        };
         Ok(format!(
             "The service is gone: talia is stopped and does not start by itself any more. Your \
-             data stays in {}. To start talia by hand:\n\n    {}\n",
+             data stays in {}. To start talia by hand:\n\n    {}\n{protected}",
             options.base_dir.display(),
             self.command(&format!("serve{}", self.words(&options)))
         ))
@@ -997,7 +1119,8 @@ impl Service<'_> {
             );
         }
         said.push_str(&self.kept(&options));
-        if ours.is_some() {
+        if let Some(running) = &ours {
+            said.push_str(&self.protection(&options, running).await);
             said.push_str(&format!("Sign in a browser: {}\n", self.pair(&options)));
         }
         Ok(said)

@@ -23,6 +23,7 @@ talia-fold = { path = "../talia-fold" }
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
 talia-model = { path = "../talia-model" }
+talia-prims = { path = "../talia-prims" }
 talia-store = { path = "../talia-store" }
 thiserror.workspace = true
 tokio.workspace = true
@@ -32,6 +33,5 @@ tracing.workspace = true
 [dev-dependencies]
 anyhow.workspace = true
 talia-kernel = { path = "../talia-kernel", features = ["testing"] }
-talia-prims = { path = "../talia-prims" }
 tempfile.workspace = true
 futures-util.workspace = true

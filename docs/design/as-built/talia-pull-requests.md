@@ -2,7 +2,8 @@
 
 Pull requests on GitHub: the login, the reads and writes, and which thread they belong to. On
 GitLab there are a checkout's merge requests and pages that only read; on Forgejo and Gitea a
-checkout's pull requests and pages that read and change labels.
+checkout's pull requests and pages that read and change labels; on Bitbucket the same reads, and
+nothing is written.
 
 ## What exists
 
@@ -20,7 +21,8 @@ checkout's pull requests and pages that read and change labels.
 - `dyn RepositoryCloner` for the projects' tracked clones (`clone.rs`): the lookup, git's
   progress lines read as upstream reads them (`tests/upstream/progress.mjs`), LFS downloads
   watched, the other protocol when one is turned away (`clone_url.rs`, upstream's
-  `cloneUrlForProtocol`, held against `record.sh clone_url`), and cancel.
+  `cloneUrlForProtocol`, held against `record.sh clone_url`; SSH after HTTPS for every host that
+  is GitHub's), and cancel. What git echoes is redacted as upstream does (`record.sh redact`).
 - `lookupRepository` on GitHub, GitLab (`glab`), Forgejo and Gitea (`fj`/`gt`), Bitbucket (the
   token of Settings or the environment) and Azure DevOps (`az`) (`hosted/`,
   `forgejo/repository.rs`), held against `record.sh lookup`. As upstream, a missing program or
@@ -65,6 +67,17 @@ checkout's pull requests and pages that read and change labels.
   draft by its `WIP:` title) and finds the open one, a branch's status names it, and one is
   opened as a thread (`gt pr checkout`, or its `refs/pull/<n>/head`). An address of another
   repository is refused; upstream reads that number in the checkout's own.
+- The pull request pages of a Bitbucket project (`bitbucket.rs`, `bitbucket_page.rs`), to read
+  only: the list (searched and filtered by Bitbucket, carried on from page to page), a pull
+  request with its statuses, line counts and conflicts, its conversation and commits, its
+  changes and one commit's. The token is Settings' or `T3CODE_BITBUCKET_*`; it goes to the API's
+  origin and no other, and a redirect or next page that names another is refused.
+  `bitbucket.org` is read without a checkout of the repository. As upstream,
+  `T3CODE_BITBUCKET_API_BASE_URL` points all of it elsewhere.
+- On a Bitbucket remote (`branch/bitbucket.rs`): a branch's status names its pull request, and
+  one is opened as a thread by number or address (git fetches the branch, a fork's from a remote
+  added for it into `t3code/pr-<n>/<branch>`, upstream's name). Both are held against
+  `record.sh bitbucket`, the pages too.
 - A server `fj` is signed in to is asked over HTTP with `fj`'s stored token (`forgejo_fj.rs`,
   held for that server, never sent outside `/api/v1/`); every other server over `gt`. An HTTP(S)
   remote means the server of its exact host and port, and is sent plain only when it is plain; the
@@ -223,8 +236,8 @@ next rebase begins, an hour after it was last used. Not seen against GitHub itse
   is fed by both), so it asks GitHub once more.
 - GitLab, Forgejo and Gitea have one login a host: their answers name none.
 - No Enterprise variant of the core query.
-- GitLab pages act on nothing (no comment, review, merge, label or reviewer), show no
-  pipeline jobs, review threads or reactions, list one page of each project without line
+- GitLab pages act on nothing (no comment, review, merge, label or reviewer; no job log and no
+  job run again), show no review threads or reactions, list one page of each project without line
   counts, and read neither a file GitLab withholds nor instances too old for `/diffs`.
 - Forgejo pages change nothing but labels. There is no hover preview or line counts, and `gt`
   is asked who is signed in before each read. A branch's pull request is looked for in ten pages
@@ -232,7 +245,12 @@ next rebase begins, an hour after it was last used. Not seen against GitHub itse
 - `fj`: a server mounted under a path is not found. Upstream resolves an SSH remote's web
   address from the account (`webUrl`); here such a project's host has no port, so a pull request
   link that has one is not taken for the project's. `gt`'s `ssh_host` setting is not read.
-- Bitbucket and Azure DevOps have only the lookup.
+- Bitbucket is only read: the git menu opens no pull request, and there is no comment, review,
+  merge, decline or reviewer. Files are not ticked as viewed, there is no hover preview, line
+  counts by kind of file or review guide, and a rate limit is not remembered. A watch on one of
+  its pull requests is not tested. Never run against Bitbucket itself: a local server and a
+  script for `ssh` play its part.
+- Azure DevOps has only the lookup.
 - `publishHost` names no host, so GitLab's publish goes to `glab`'s default one and a client
   that names another is refused.
 - A read that reuses an `etag` under the app's sign-in is not asked again with the user's own
@@ -246,7 +264,7 @@ Read at once: a link that was never read, an unmerged link when a merge or close
 
 When a shell command of the agent ends (`sync/shell.rs`, read as upstream's scanner reads it: quotes, comments, heredocs, Codex's `sh -lc`): a pull request that `gh pr create`, `glab mr create` or `src pr create` printed is linked (`source: "created"`, one command id per command, so an unlinked one stays unlinked), and a push (`git push`, `gh stack push`, `cafe stack submit`, `jj git push`) clears what the thread's watches knew of the checks. `tests/upstream/commands.mjs` records what upstream sends for 143 inputs written by hand and 2,500 put together by a seeded generator; `it::commands` compares them.
 
-GitHub is asked for up to 25 pull requests in one GraphQL request (`github/batch.rs`, upstream's request resolver): reads that start within 10 ms of each other under one login go together. The other hosts are asked one by one (`gitlab_summary`, `forgejo_summary`).
+GitHub is asked for up to 25 pull requests in one GraphQL request (`github/batch.rs`, upstream's request resolver): reads that start within 10 ms of each other under one login go together. The other hosts are asked one by one (`gitlab_summary`, `forgejo_summary`, `bitbucket_summary`).
 
 Proof: `tests/upstream/sync.mjs` runs upstream's reactor over a scripted host, clock and threads; `it::sync` compares every read and command in 23 cases. `summary.mjs` records the batched requests, `gitlab.mjs` and `forgejo.mjs` their summaries. Scenario 69 merges and closes a linked merge request on both servers: the thread settles, and one taken back stays.
 
@@ -280,13 +298,17 @@ Known limits, all of them as upstream has them:
   chosen login, Copilot itself runs as that account, with that account's
   subscription.
 
+## GitLab's pipelines (`gitlab_checks.rs`)
+
+The head pipeline is one check a job, named `stage / job` (GraphQL); where the stages cannot be read whole it is one `Pipeline` check plus the pipelines its trigger jobs started (REST `bridges`, on the pipeline's project, a fork's own). `pullRequests.checks`, the page's `checks`, the list's `checksState` and the watch read these; the watch also has upstream's fingerprint (`covers_detail` spares the detail read while checks run). `check_rows` gives each build a `nativeId` (`<project>/<job>`) for reading its log and running it again, which `shown` removes before a client sees it. `tests/upstream/gitlab_checks.mjs` records upstream's answers and what it asked; `it::gitlab_checks` compares them byte for byte on the queries and runs a watch over the real reads. Not seen against a GitLab.
+
 ## Watching (`watch/`)
 
-`watch/rules.rs` and `message.rs` are upstream's `pullRequestWatch.ts`: what is news and what the woken thread reads. `commands.rs` decides `thread.pull-request.watch`, `.watch.sync` and `.watch.checks-reopen`; `watcher.rs` is `PullRequestWatchReactor.ts`: every two minutes, at once for a new watch, and when a merge or close command of the thread's own ends. Between sweeps, running checks are read every 30 s on Forgejo, and under the app's sign-in on github.com each watched pull request's change stream is followed (`github/events.rs`, upstream's `gitHubPullRequestEvents.ts`). A conversation longer than ten pages is read on by cursor, pass after pass. Watches are stored on the thread's links, so they survive a restart. `tests/upstream/watch_rules.mjs` records upstream's answers to its own rule tests and `watch::tests` compares them; `it::watch` runs the watcher with the real decisions.
+`watch/rules.rs` and `message.rs` are upstream's `pullRequestWatch.ts`: what is news and what the woken thread reads. `commands.rs` decides `thread.pull-request.watch`, `.watch.sync` and `.watch.checks-reopen`; `watcher.rs` is `PullRequestWatchReactor.ts`: every two minutes, at once for a new watch, and when a merge or close command of the thread's own ends. Between sweeps, running checks are looked at every 30 s on Forgejo and GitLab (on GitLab the fingerprint first, the checks alone only where it says nothing), and under the app's sign-in on github.com each watched pull request's change stream is followed (`github/events.rs`, upstream's `gitHubPullRequestEvents.ts`). A conversation longer than ten pages is read on by cursor, pass after pass. Watches are stored on the thread's links, so they survive a restart. `tests/upstream/watch_rules.mjs` records upstream's answers to its own rule tests and `watch::tests` compares them; `it::watch` runs the watcher with the real decisions.
 
 Not as upstream:
 
-- GitLab merge requests carry no checks here, so a watch tells of none and reads none between sweeps; upstream reads their pipelines, with a cheap fingerprint of them.
+- `glab`'s rate limit is not told from another failure, so it pauses nothing; upstream stops a GitLab's reads until it lifts.
 - With a `gh` or saved token GitHub's news is up to two minutes late, as upstream's is: only the app's sign-in has the change stream. No real stream was followed; the tests play GitHub's part.
 - A read that is in flight when the watch is stopped is refused when it is recorded, not ordered against the stop.
 - The life of a watch is not logged.

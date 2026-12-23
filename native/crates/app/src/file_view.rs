@@ -43,12 +43,16 @@ pub fn view(look: &Look, app: &App, main: &Main, path: &str, dark: bool, stacked
         .then(|| crate::browse_view::find_bar(look, main, path))
         .flatten();
     if let Some(body) = file_tools_view::body(app, main, path, dark) {
+        let comments = { main.shows_lines(path) }
+            .then(|| crate::diff_comments::of_file(app, main, path, dark))
+            .flatten();
         return col()
             .grow(1.0)
             .min_h(0.0)
             .child(head)
             .children(found)
-            .child(body);
+            .child(body)
+            .children(comments);
     }
     let body = match main.opened_file(path) {
         Some(Opened::Ready {

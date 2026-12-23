@@ -294,6 +294,7 @@ pub(crate) fn listing(
     let found: Arc<[Match]> = find.map_or_else(|| Arc::new([]) as _, |one| Arc::clone(&one.found));
     let current = find.and_then(|one| one.current);
     let wrapped = !main.browse.file.unwrapped;
+    let pane = main.pane();
     let count = lines.len();
     let digits = u8::try_from(count.to_string().len()).unwrap_or(9);
     let gutter = f32::from(digits) * 8.0 + 12.0;
@@ -344,11 +345,13 @@ pub(crate) fn listing(
                         ),
                     )
                     .child(if wrapped { code.wrap_anywhere() } else { code });
-                if marked == Some(at) {
+                let line = if marked == Some(at) {
                     line.fill(look.hover)
                 } else {
                     line
-                }
+                };
+                // It is built when it is scrolled to, so the walk over the pane misses it.
+                pane_view::own(pane, line)
             },
         );
     let list = col()
