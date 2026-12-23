@@ -39,7 +39,8 @@ fail() {
   exit 1
 }
 # The exit codes of other programs are not passed on: `spctl` has a 3 and `gh` a 4 of its own.
-trap 'fail "line $LINENO went wrong"' ERR
+# In `$( )` bash 3.2 calls this even where `||` follows; what counts is heard of outside.
+trap '[ "$BASH_SUBSHELL" != 0 ] || fail "line $LINENO went wrong"' ERR
 usage() { sed -n 2,26p "$0" >&2; exit 2; }
 minutes=60 notarize=true resume=
 while [ $# -gt 0 ]; do

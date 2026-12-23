@@ -119,7 +119,10 @@ ends() {
   local wanted=$1 code=0; shift
   PATH=$top/bin:$PATH "$BASH" "$here/sign-mac" "$@" >"$STATE/said" 2>&1 || code=$?
   [ "$code" = "$wanted" ] || wrong "ended with $code, not $wanted: $*"
+  # What it goes on after, or says itself, is no line that went wrong.
+  [ "$wanted" = 1 ] || silent "sign-mac: line "
 }
+silent() { ! grep -qF -- "$1" "$STATE/said" || wrong "says: $1"; }
 says() { grep -qF -- "$1" "$STATE/said" || wrong "does not say: $1"; }
 called() { # <how often> <beginning of the call>
   local times; times=$(grep -c -- "^$2" "$STATE/calls") || true
@@ -239,6 +242,7 @@ for state in denies off; do
   echo $state >"$STATE/gatekeeper"
   if [ $state = denies ]; then ends 1 7 Somebody; else ends 1 --resume "$kept"; fi
   says "Gatekeeper"
+  silent "sign-mac: line "
   says "everything is kept"
   [ ! -e "$kept/talia-mac-app-arm64.zip" ] || wrong "there is a zip"
 done
