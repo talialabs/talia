@@ -56,8 +56,8 @@ What `native/` does with a thread. The layout of the workspace is in
   something in the middle of one, give the child `h_full` too.
 - A queued message is not a turn item: the list comes from the runs that wait
   and their messages.
-- Rune reads only text from the clipboard, so a pasted picture is read with
-  `arboard`. On a Mac, Command-V may go to the Edit menu before the field sees
+- The key that pastes a picture reads it with `arboard`, before the field reads
+  the clipboard (its text, HTML and picture). On a Mac, Command-V may go to the Edit menu before the field sees
   it: nobody has tried.
 - A covered window of Rune's burns a core once a late fallback font (emoji,
   CJK) has arrived: it keeps asking for a redraw that a covered window never
@@ -1126,6 +1126,16 @@ is compared with its code (`tests/upstream/writing.mjs`). The app's side is
 - Different: the web app keeps a numbered list pasted into a bullet list (and the
   other way round) as a list nested in it; here the text is what was pasted. A
   queued message that is edited takes no file, so a long paste stays text there.
+- A paste keeps the addresses of the links in the clipboard's HTML,
+  `[words](url)`, when the HTML and the plain text say the same words
+  (`client/src/pasted_links.rs`, compared with the web app's code by
+  `tests/upstream/pasted_links.mjs`). Only `http`, `https` and `mailto`; not in
+  code, not as the answer to a question, not with Ctrl or ⌘ with Shift and V. A
+  picture goes with the words, or instead of them, as the HTML says. Different:
+  our own HTML reader knows the common character references only, and a page it
+  cannot read to the end keeps its plain text; which `$` of a link's words gets a
+  backslash follows the table copy's simpler rule. Not done: files on the
+  clipboard are not attached. Nobody has pasted from a real browser.
 - Return (with Shift where Return sends) goes on with a list, a checkbox or a
   quote, and an empty item leaves it. In a fenced code block Return is a line of
   code, ⌘ or Ctrl with Return sends, and two empty lines at the end leave it.

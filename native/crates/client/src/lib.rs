@@ -104,6 +104,7 @@ pub mod pairing;
 pub mod palette;
 pub mod palette_rest;
 pub mod pasted;
+pub mod pasted_links;
 pub mod pdf;
 pub mod pictures;
 pub mod places;
