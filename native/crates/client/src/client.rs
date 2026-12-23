@@ -35,6 +35,7 @@ use crate::catalog::{self, Branch, Catalog};
 use crate::commands;
 use crate::connection::{self, Effect, State, step};
 use crate::devices::screen::{self, Screen};
+use crate::dictation;
 use crate::http::{self, HttpError, PROTOCOL};
 use crate::offline::Keeper;
 use crate::output::Detail;
@@ -156,6 +157,8 @@ pub enum Action {
         name: String,
         bytes: Arc<[u8]>,
     },
+    /// Dictation. What it hears are [`Event::Voice`].
+    Voice(dictation::Ask),
     /// Watches a tab of the preview browser. What it says are [`Event::Seen`] with the same number.
     Watch {
         number: u64,
@@ -218,6 +221,11 @@ pub enum Event {
     Fetched {
         number: u64,
         file: Result<File, Refusal>,
+    },
+    /// Of an [`Action::Voice`].
+    Voice {
+        number: u64,
+        heard: dictation::Heard,
     },
 }
 
@@ -321,6 +329,7 @@ impl Client {
             shell: ShellFold::default(),
             thread: None,
             details: Details::default(),
+            dictation: dictation::Desk::default(),
             run: None,
             commands: Vec::new(),
             followed: Vec::new(),
@@ -357,6 +366,11 @@ impl Client {
 
     pub fn event(&mut self) -> Option<Event> {
         self.events.try_recv().ok()
+    }
+
+    /// Waits for the next event. For tests and scripts.
+    pub async fn next_event(&mut self) -> Option<Event> {
+        self.events.recv().await
     }
 
     /// Writes what the copy on this computer waits to write, for the app that closes. The receiver
@@ -451,6 +465,7 @@ struct Worker {
     shell: ShellFold,
     thread: Option<ThreadFold>,
     details: Details,
+    dictation: dictation::Desk,
     run: Option<Run>,
     commands: Vec<Command>,
     followed: Vec<Followed>,
@@ -601,6 +616,7 @@ impl Worker {
                         mime,
                         bytes,
                     } => self.put(number, path, mime, bytes),
+                    Action::Voice(ask) => self.voice(ask),
                     Action::Follow { number, follow } => self.follow_later(number, follow),
                     Action::Unfollow { number } => {
                         self.unfollow(number);
@@ -671,6 +687,7 @@ impl Worker {
                         mime,
                         bytes,
                     } => self.put(number, path, mime, bytes),
+                    Action::Voice(ask) => self.voice(ask),
                     Action::Follow { number, follow } => self.follow_later(number, follow),
                     Action::Unfollow { number } => {
                         self.unfollow(number);
@@ -924,6 +941,17 @@ impl Worker {
             let _ = events.send(Event::Answered { number, answer });
             wake();
         });
+    }
+
+    /// Dictation, beside the socket.
+    fn voice(&mut self, ask: dictation::Ask) {
+        let wires = dictation::Wires {
+            session: self.session.clone(),
+            trust: self.trust.clone(),
+            events: self.events.clone(),
+            wake: Arc::clone(&self.wake),
+        };
+        self.dictation.take(ask, wires);
     }
 
     /// Sends a file beside the socket.

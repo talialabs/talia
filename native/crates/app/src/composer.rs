@@ -13,7 +13,7 @@ use crate::app::threads::Stage;
 use crate::app::{App, Main, Screen};
 use crate::field::Menu;
 use crate::look::{COLUMN, COLUMN_PAD, Look, TINY};
-use crate::{ask, attachments, choose, icons, keys, limits, mentions, queue_view};
+use crate::{ask, attachments, choose, dictation_view, icons, keys, limits, mentions, queue_view};
 
 pub const FIELD: &str = "message";
 
@@ -83,6 +83,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         .children(attachments::view(look, main).filter(|_| main.editing_queued().is_none()))
         .children(ask::panel(look, main))
         .children(notice)
+        .children(dictation_view::preview(look, main))
         .child(
             row()
                 // The banner over it comes and goes.
@@ -98,6 +99,11 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
                         .is_none()
                         .then(|| attach(look, is_there)),
                 )
+                .children(dictation_view::button(
+                    look,
+                    main,
+                    is_there && takes_text(main),
+                ))
                 .child(action(look, main)),
         )
         .children(choose::menu(look, main).filter(|_| !elsewhere));
@@ -145,6 +151,9 @@ fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if let Some(main) = app.main_mut()
         && main.suggestion_key(event, tx)
     {
+        return true;
+    }
+    if dictation_view::key(app, event, tx) {
         return true;
     }
     if event.key == Key::Escape

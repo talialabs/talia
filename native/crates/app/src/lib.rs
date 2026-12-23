@@ -7,6 +7,7 @@
 //! - [`scenes`] fills the state with made-up data, for pictures.
 
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use rune::{App as Host, AppSpec, Cx, El, Titlebar, Tx, col, row};
@@ -47,6 +48,8 @@ mod details_card_scenes;
 mod details_card_view;
 pub mod devices_scenes;
 mod devices_view;
+pub mod dictation_scenes;
+mod dictation_view;
 mod diff_base;
 mod diff_comments;
 mod diff_panel;
@@ -86,6 +89,7 @@ pub mod look;
 mod media;
 pub mod mentions;
 pub mod menu;
+pub mod microphone;
 pub mod new_thread;
 mod notices_scenes;
 mod notices_view;
@@ -214,6 +218,9 @@ fn host_in(
     let host = Host::new_with(spec, move || {
         let mut app = App::new(store, clock);
         app.downloads = downloads;
+        // Only the app itself, the one that also notifies, records: a picture or a test is
+        // given no microphone.
+        app.microphone = notify.then(|| Rc::new(microphone::open) as app::dictation::Microphone);
         app
     })
     .on_key_capture(keyboard_view::capture)

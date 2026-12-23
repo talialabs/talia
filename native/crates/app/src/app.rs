@@ -132,6 +132,8 @@ pub struct App {
     pub downloads: Option<PathBuf>,
     /// Told whether there is a server whenever the screen changes: the menu bar of a Mac.
     pub menu_bar: Option<Box<dyn Fn(bool)>>,
+    /// What dictation records with. Tests give their own, or none.
+    pub microphone: Option<dictation::Microphone>,
     store: Store,
     /// Where the store is called when it may wait for the user. None until it first is.
     keeper: Option<keeping::Keeper>,
@@ -409,6 +411,7 @@ impl App {
             clipboard: crate::clipboard::picture,
             downloads: None,
             menu_bar: None,
+            microphone: None,
             looks: Look::both(&store.device()),
             dark: store.appearance().dark(),
             nowhere: TextEdit::new(""),
@@ -535,6 +538,7 @@ impl App {
         let environment = session.label.clone();
         self.machines.current = Some(session.environment_id.clone());
         let origin = session.origin.clone();
+        let session_of = session.clone();
         let environment_id = session.environment_id.clone();
         let client = Client::start_keeping(session, self.store.clone(), move || {
             if let Some(waker) = &waker {
@@ -558,6 +562,10 @@ impl App {
                 main.apply_word_wrap(self.store.word_wrap());
                 main.load_issue_views(self.store.clone());
                 main.load_pull_views(self.store.clone());
+                let chosen = self.store.voice_choice(&session_of.environment_id);
+                let microphone = self.microphone.clone();
+                main.dictation =
+                    dictation::State::of(&session_of, microphone, self.waker.clone(), chosen);
                 main.keep_unsent_of(&self.store, &environment_id, restore);
                 main.watch_config();
                 main.watch_clones();
@@ -640,6 +648,7 @@ impl App {
         let runs = main.workflows_changes_at(self.now);
         let background = main.background_due(self.now);
         let banners = main.banners_due(self.now);
+        let note = main.dictation_changes_at();
         { ages.into_iter().chain(second).chain(git).chain(tasks) }
             .chain(runs)
             .chain(main.advance_at)
@@ -647,6 +656,7 @@ impl App {
             .chain(banners)
             .chain(main.offline_changes_at(self.now))
             .chain(main.browser_due())
+            .chain(note)
             .min()
     }
 
@@ -850,6 +860,9 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= alerts::tick(app, now, tx);
     changed |= notices::poll(app, now, tx);
     activity::tick(app, now, tx);
+    if let Some(main) = app.main_mut() {
+        changed |= main.tick_dictation(now, tx);
+    }
     changed |= app.next_change().is_some_and(|due| due <= now);
     // After whatever changed: it looks for itself whether there is something to write.
     if let Some(main) = app.main_mut() {
@@ -1132,6 +1145,7 @@ impl Main {
             Event::Failed { reason } => {
                 self.notify(Notice::error(reason));
             }
+            Event::Voice { number, heard } => self.voice_heard(number, heard),
             Event::Answered { number, answer } => self.answered(number, answer),
             Event::Streamed { number, news } => self.streamed(number, news),
             Event::Fetched { number, file } => self.fetched(number, file),
