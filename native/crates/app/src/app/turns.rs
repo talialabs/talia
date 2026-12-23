@@ -2,12 +2,12 @@
 //! changes it.
 
 use std::collections::HashMap;
-use std::io::{self, Write as _};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use rune::TextEdit;
 use serde_json::Value;
 use talia_native_client::Call;
+use talia_native_client::browse::write_new;
 use talia_native_client::commands::{self, Delivery};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::thread::{Kind, RunStatus};
@@ -25,8 +25,9 @@ pub struct State {
     /// The plan whose list of actions is open, by its item.
     pub plan_menu: Option<String>,
     pub plan_save: Option<PlanSave>,
-    /// The path last saved to, offered again.
-    saved_path: String,
+    /// The path each plan was last saved to, by its item: offered again for that plan only, as
+    /// saving replaces the file.
+    saved_paths: HashMap<String, String>,
     /// What the last action on a plan did, by item, and whether it failed.
     pub(super) plan_said: HashMap<String, (String, bool)>,
     /// A request to compact is on its way.
@@ -443,7 +444,11 @@ impl Main {
         let Some(text) = self.plan_text(&id) else {
             return;
         };
-        let said = match write_new(folder, &plan::file_name(text), &plan::export(text)) {
+        let said = match write_new(
+            folder,
+            &plan::file_name(text),
+            plan::export(text).as_bytes(),
+        ) {
             Ok(path) => (format!("Downloaded to {}", path.display()), false),
             Err(error) => (format!("Could not download plan: {error}"), true),
         };
@@ -469,16 +474,12 @@ impl Main {
             return;
         };
         let name = plan::file_name(text);
-        let path = if self.turns.saved_path.is_empty() {
-            &name
-        } else {
-            &self.turns.saved_path
-        };
+        let path = self.turns.saved_paths.get(&id).unwrap_or(&name);
         self.turns.plan_save = Some(PlanSave {
+            path: TextEdit::new(path.as_str()),
             item: id,
             root: root.to_owned(),
             contents: plan::export(text),
-            path: TextEdit::new(path),
             name,
             saving: false,
             error: None,
@@ -513,7 +514,8 @@ impl Main {
         save.error = None;
         let payload = plan::write_file(&save.root, &path, &save.contents);
         let item = save.item.clone();
-        self.turns.saved_path = save.path.text.to_string();
+        let typed = save.path.text.to_string();
+        self.turns.saved_paths.insert(item.clone(), typed);
         self.call(
             Call::change("projects.writeFile", payload),
             move |main, answer| main.plan_saved(&item, answer),
@@ -542,30 +544,4 @@ impl Main {
         self.turns.plan_said.insert(item, said);
         self.refold();
     }
-}
-
-/// Writes a file that was not there, as a browser downloads: `name (1).md` when `name.md` is taken.
-fn write_new(folder: &Path, name: &str, contents: &str) -> io::Result<PathBuf> {
-    std::fs::create_dir_all(folder)?;
-    let (stem, ending) = name.rsplit_once('.').unwrap_or((name, "md"));
-    for number in 0..100 {
-        let name = match number {
-            0 => name.to_owned(),
-            number => format!("{stem} ({number}).{ending}"),
-        };
-        let path = folder.join(name);
-        match std::fs::File::options()
-            .write(true)
-            .create_new(true)
-            .open(&path)
-        {
-            Ok(mut file) => {
-                file.write_all(contents.as_bytes())?;
-                return Ok(path);
-            }
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
-            Err(error) => return Err(error),
-        }
-    }
-    Err(io::ErrorKind::AlreadyExists.into())
 }
