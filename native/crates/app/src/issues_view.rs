@@ -182,6 +182,7 @@ fn dropper(element: El, menu: Dropdown, open: Option<Dropdown>) -> El {
 fn dropdown(look: &Look, anchor: &'static str, label: &str, rows: Vec<El>) -> [El; 2] {
     let scrim = el()
         .key("issue-scrim")
+        .a11y_hidden()
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
@@ -1958,6 +1959,7 @@ fn react_button(look: &Look, how: &Reacting, subject: &str, shown: &[Reaction]) 
     let menu = open.then(|| {
         let scrim = el()
             .key("issue-scrim")
+            .a11y_hidden()
             .absolute(0.0, 0.0)
             .w_full()
             .h_full()

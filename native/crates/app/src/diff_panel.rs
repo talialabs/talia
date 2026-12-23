@@ -361,6 +361,8 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
     .build(app, &look.kit);
     let diff = col()
         .key("diff-files")
+        .role("region")
+        .label("Diff")
         .grow(1.0)
         .min_w(0.0)
         .min_h(0.0)
@@ -801,6 +803,7 @@ pub fn menu(app: &App, main: &Main, dark: bool) -> Vec<El> {
     let anchor = place(main, anchor);
     let scrim = el()
         .key("diff-scrim")
+        .a11y_hidden()
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()

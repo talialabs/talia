@@ -58,13 +58,13 @@ fn typed_into(role: Role) -> bool {
 }
 
 #[test]
-#[ignore = "its findings are being put right (P23, row 58)"]
 fn every_control_and_dialog_of_every_scene_has_a_name() {
     let mut faults = BTreeMap::new();
     for (name, _) in scenes::ALL {
         still::forget();
         let runtime = scene(name);
-        for element in runtime.elements() {
+        let elements = runtime.elements();
+        for element in &elements {
             if element.exiting || element.inert {
                 continue;
             }
@@ -72,12 +72,25 @@ fn every_control_and_dialog_of_every_scene_has_a_name() {
             if element.role == "textbox" {
                 continue;
             }
+            // A backdrop is hidden from readers (a press outside closes; Escape does the same),
+            // and what is drawn inside a named control is a part of it.
+            let backdrop = element
+                .key
+                .as_deref()
+                .is_some_and(|key| key.ends_with("-scrim"));
+            let part = { elements.iter() }.any(|one| {
+                let inside = element.path.strip_prefix(one.path.as_str());
+                named(one) && inside.is_some_and(|rest| rest.starts_with('/'))
+            });
+            if !element.focusable && (backdrop || part) {
+                continue;
+            }
             let control = CONTROLS.contains(&element.role);
-            if (element.focusable || control || dialog(&element)) && !named(&element) {
-                found(&mut faults, "no name", name, &element);
+            if (element.focusable || control || dialog(element)) && !named(element) {
+                found(&mut faults, "no name", name, element);
             }
             if element.focusable && element.role.is_empty() {
-                found(&mut faults, "no role", name, &element);
+                found(&mut faults, "no role", name, element);
             }
         }
         // A screen reader says a field's name, or without one what stands in it while it is empty.
@@ -95,7 +108,6 @@ fn every_control_and_dialog_of_every_scene_has_a_name() {
 }
 
 #[test]
-#[ignore = "its findings are being put right (P23, row 58)"]
 fn a_dialog_does_not_let_the_keyboard_out() {
     let mut faults = BTreeMap::new();
     for (name, _) in scenes::ALL {

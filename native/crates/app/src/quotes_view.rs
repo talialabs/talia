@@ -193,6 +193,7 @@ pub fn popover(look: &Look, main: &Main) -> Vec<El> {
     };
     let scrim = el()
         .key("citation-scrim")
+        .a11y_hidden()
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()

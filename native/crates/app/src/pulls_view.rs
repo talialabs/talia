@@ -250,6 +250,7 @@ fn list(look: &Look, key: &str, label: &str, rows: Vec<El>) -> El {
 pub(crate) fn dropdown(look: &Look, anchor: &'static str, label: &str, rows: Vec<El>) -> [El; 2] {
     let scrim = el()
         .key("pull-scrim")
+        .a11y_hidden()
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()

@@ -794,6 +794,8 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32, marks: bool) -> El {
     .build(app, &look.kit);
     let diff = col()
         .key("pull-diff-files")
+        .role("region")
+        .label("Diff")
         .grow(1.0)
         .min_w(0.0)
         .min_h(0.0)
