@@ -769,9 +769,8 @@ fn a_look_at_the_branches_that_git_refuses_says_why() {
         .to_string(),
     };
     heard(&mut runtime, "vcs.listRefs", Err(no));
-    let words = main_of(&runtime).notice.clone().expect("a line");
-    assert!(words.contains("git took too long."), "{words}");
-    assert!(!words.contains('{'), "{words}");
+    let main = runtime.state.main().expect("the main screen");
+    assert_eq!(main.notice.as_deref(), Some("git took too long."));
 }
 
 #[test]
