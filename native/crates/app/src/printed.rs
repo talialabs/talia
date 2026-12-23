@@ -35,7 +35,7 @@ pub fn body(look: &Look, id: &str, tool: &Tool, aside: &Aside) -> El {
 }
 
 /// Commands and what they print, at the web's 12.5 points.
-const CODE: TextStyle = TextStyle::new(12.5, 400.0).mono().lh(17.5);
+pub(crate) const CODE: TextStyle = TextStyle::new(12.5, 400.0).mono().lh(17.5);
 
 fn boxed(look: &Look) -> El {
     col().radius(8.0).fill(look.code)

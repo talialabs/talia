@@ -2,8 +2,9 @@
 //! one. A server that was opened keeps its connection and what was written there, so that going back
 //! to it is at once and loses nothing.
 
+use crate::app::notices::Notice;
 use rune::Tx;
-use talia_native_client::client::Action;
+use talia_native_client::client::{Action, Event};
 use talia_native_client::offline::sweep_later as sweep_copies;
 use talia_native_client::time::Millis;
 use talia_native_client::{Machine, Session};
@@ -14,6 +15,9 @@ use crate::thread::SCROLL;
 /// An answer that comes sooner is the second press of a double click, which has not read the
 /// question.
 const READING: Millis = 500;
+
+/// The server and the thread that are shown.
+pub(crate) type Place = (Option<String>, Option<String>);
 
 #[derive(Default)]
 pub struct State {
@@ -93,9 +97,8 @@ impl App {
         // One that waits to try again does so now.
         main.act(Action::RetryNow);
         if main.thread_id().is_none()
-            && let Some(first) = main.view.shell.threads.first()
+            && let Some(first) = main.first_to_open()
         {
-            let first = first.id.clone();
             main.open_thread(&first);
         }
         self.screen = Screen::Main(main);
@@ -163,7 +166,8 @@ impl App {
             }
         }
         if let Err(error) = kept {
-            main.notice = Some(format!("You will have to pair again: {error}"));
+            let notice = Notice::warning("You will have to pair again").text(error.to_string());
+            main.notify(notice.stays());
         }
     }
 
@@ -173,7 +177,8 @@ impl App {
         let Screen::Pairing(pairing) = &mut self.screen else {
             return;
         };
-        if matches!(pairing.phase, Phase::Replace { asked, .. } if now - asked < READING) {
+        if matches!(pairing.phase, Phase::Replace { asked, .. } if (0..READING).contains(&(now - asked)))
+        {
             return;
         }
         match std::mem::take(&mut pairing.phase) {
@@ -185,9 +190,19 @@ impl App {
 
     /// The server and the thread that are shown: an answer that comes later is for these only.
     #[must_use]
-    pub(crate) fn place(&self) -> (Option<String>, Option<String>) {
+    pub(crate) fn place(&self) -> Place {
         let thread = self.main().and_then(Main::thread_id);
         (self.machines.current.clone(), thread.map(str::to_owned))
+    }
+
+    /// A browser that did not open is told of where it was asked for, not on another server's
+    /// screen.
+    pub(crate) fn browser_did_not_open(&mut self, asked_from: &Place, words: &str) {
+        if self.place() == *asked_from
+            && let Some(main) = self.main_mut()
+        {
+            main.sign_in_failed_to(words);
+        }
     }
 
     pub fn ask_to_remove(&mut self, environment_id: Option<&str>) {
@@ -214,14 +229,17 @@ impl App {
 
     fn say(&mut self, notice: String) {
         if let Some(main) = self.main_mut() {
-            main.notice = Some(notice);
+            main.notify(Notice::error(notice));
         }
     }
 
     /// What the servers that are not shown have said. True when the open list shows other words.
     pub(super) fn hear_parked(&mut self) -> bool {
         let mut changed = false;
+        let now = self.time();
         for (_, main) in &mut self.machines.parked {
+            // A merge that was confirmed there is not sent late either.
+            main.note_time(now);
             changed |= main.hear_while_away();
         }
         changed && self.machines.open
@@ -231,17 +249,56 @@ impl App {
 impl Main {
     /// What was written and attached on the screen this one takes the place of.
     fn take_over(&mut self, mut old: Main) {
+        // What its connections have said by now goes over with the rest.
+        old.hear_while_away();
+        old.hear_closing();
         // An answer in the field stays with its question; the message comes back.
         old.park();
-        if let Some(open) = old.selected.take()
+        old.leave_quotes();
+        old.stop_writing();
+        let open = old.selected.take();
+        if let Some(open) = &open
             && !old.draft.text.is_empty()
         {
-            old.drafts.insert(open, old.draft.text.to_string());
+            let words = old.draft_words();
+            old.drafts.insert(open.clone(), words);
         }
         self.drafts = old.drafts;
         self.field = old.field;
         self.places.take_over(old.places);
         self.threads.take_over(old.threads);
+        self.issues.take_over(old.issues);
+        // Before anything is said here: going to a thread puts away what was said.
+        if let Some(open) = open {
+            self.switch(&open);
+        }
+        self.return_unstored();
+        self.asks = old.asks;
+        for ask in self.asks.values_mut() {
+            ask.responding = false;
+        }
+        if let Server::Live(client) = old.server {
+            client.act(Action::Close);
+            self.closing = Some(client);
+        }
+    }
+
+    /// What a replaced connection gives back. True when there was something.
+    pub(super) fn hear_closing(&mut self) -> bool {
+        let Some(client) = &mut self.closing else {
+            return false;
+        };
+        let events: Vec<_> = std::iter::from_fn(|| client.event()).collect();
+        let back = events
+            .into_iter()
+            .filter(|event| matches!(event, Event::NotSent { .. } | Event::NotAnswered { .. }));
+        // Each goes before what is in the field: the last first keeps their order.
+        let back: Vec<_> = back.collect();
+        let heard = !back.is_empty();
+        for event in back.into_iter().rev() {
+            self.heard(event);
+        }
+        heard
     }
 
     /// [`Main::take_news`] of a server that is not on the screen: nothing scrolls or takes the
@@ -260,5 +317,68 @@ impl Main {
             self.heard(event);
         }
         changed
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rune::TextEdit;
+    use talia_native_client::Store;
+
+    use super::*;
+    use crate::app::Ask;
+
+    #[test]
+    fn a_typed_answer_goes_over_and_can_be_sent_again() {
+        let mut old = Main::new(Server::Scripted(Vec::new()));
+        let ask = Ask {
+            responding: true,
+            index: 1,
+            ..Ask::default()
+        };
+        old.asks.insert("request".into(), ask);
+        let mut new = Main::new(Server::Scripted(Vec::new()));
+        new.take_over(old);
+        let ask = &new.asks["request"];
+        assert!(!ask.responding);
+        assert_eq!(ask.index, 1);
+    }
+
+    #[test]
+    fn what_was_typed_since_stays_also_where_the_thread_is_closed() {
+        let mut main = Main::new(Server::Scripted(Vec::new()));
+        main.drafts.insert("t".into(), "typed since".into());
+        main.put_back("t", "sent before".into());
+        assert_eq!(main.drafts["t"], "sent before\n\ntyped since");
+    }
+
+    #[test]
+    fn an_unsent_issue_comment_goes_over() {
+        let mut old = Main::new(Server::Scripted(Vec::new()));
+        old.write_comment("issue");
+        old.issues.comment = TextEdit::new("half a comment");
+        let mut new = Main::new(Server::Scripted(Vec::new()));
+        new.take_over(old);
+        new.write_comment("issue");
+        assert_eq!(&*new.issues.comment.text, "half a comment");
+    }
+
+    #[test]
+    fn a_browser_that_did_not_open_is_told_of_only_where_it_was_asked_for() {
+        let folder = std::env::temp_dir().join("talia-native-no-session-here");
+        let mut app = App::new(Store::new(folder), || 0);
+        app.screen = Screen::Main(Box::new(Main::new(Server::Scripted(Vec::new()))));
+        app.machines.current = Some("one".into());
+        let asked_from = app.place();
+        app.machines.current = Some("other".into());
+        app.browser_did_not_open(&asked_from, "no browser");
+        assert!(
+            app.main()
+                .is_some_and(|main| main.sign_in_problem().is_none())
+        );
+        app.machines.current = Some("one".into());
+        app.browser_did_not_open(&asked_from, "no browser");
+        let said = app.main().and_then(Main::sign_in_problem);
+        assert_eq!(said, Some("no browser"));
     }
 }

@@ -45,6 +45,7 @@ pub mod quotes;
 pub mod read_aloud;
 pub mod rewind;
 pub mod right;
+pub mod saved_views;
 pub mod schedule_form;
 pub mod scheduled;
 pub mod settings;
@@ -65,9 +66,11 @@ pub mod usage;
 pub mod window_frame;
 pub mod workflows;
 
+use notices::Notice;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use rune::{Latest, TextEdit, Tx, WakeKey, Waker};
 use talia_native_client::connection::State as Connection;
@@ -77,8 +80,9 @@ use talia_native_client::output::Detail;
 use talia_native_client::preferences::Device;
 use talia_native_client::requests::{self, Answer, Approval, Asked, Decision, Reply};
 use talia_native_client::send::{Outgoing, Picture};
-use talia_native_client::shell::{ThreadRow, ThreadState};
+use talia_native_client::shell::{Section, ThreadRow, ThreadState};
 use talia_native_client::thread::{Kind, Older, ThreadView};
+use talia_native_client::threads::snooze::wake_label_changes_in;
 use talia_native_client::time::{Millis, age_changes_in, working_changes_in};
 use talia_native_client::timeline::Row;
 use talia_native_client::{Action, Client, Event, Session, Store, View};
@@ -174,6 +178,7 @@ pub struct Main {
     pub sidebar_hidden: bool,
     /// The sidebar's shelves, as the user left them.
     pub working_open: Option<bool>,
+    pub snoozed_open: Option<bool>,
     pub settled_open: Option<bool>,
     /// Threads left behind, and threads gone back from.
     past: Vec<String>,
@@ -183,8 +188,13 @@ pub struct Main {
     pub notice: Option<String>,
     /// Where the server is, for one that is connected to.
     origin: String,
+    /// The connection this screen took the place of, which may still give back what it had not
+    /// had confirmed.
+    closing: Option<Client>,
     /// What the server calls its machine.
     pub environment: String,
+    /// Where the server is and what it calls itself: what a link to a thread is made of.
+    pub address: Option<(String, String)>,
     /// The user has put the details card away.
     pub details_hidden: bool,
     /// The list of the project's other actions is open.
@@ -436,12 +446,17 @@ impl App {
         self.screen = match client {
             Ok(client) => {
                 let mut main = Main::new(Server::Live(client));
+                // Rows are keyed by this count: two servers must not share one.
+                static SERVERS: AtomicU64 = AtomicU64::new(0);
+                main.revision = SERVERS.fetch_add(1, Ordering::Relaxed) << 32;
                 main.environment = environment;
                 main.origin.clone_from(&origin);
+                main.address = Some((origin.clone(), environment_id.clone()));
                 main.sign_in = sign_in::State::at(&origin);
-                main.quotes.environment = environment_id;
-                main.load_scope(self.store.clone());
+                main.quotes.environment.clone_from(&environment_id);
+                main.load_scope(self.store.clone(), environment_id);
                 main.load_preferences(self.store.clone());
+                main.load_issue_views(self.store.clone());
                 main.watch_config();
                 main.watch_clones();
                 Screen::Main(Box::new(main))
@@ -488,9 +503,10 @@ impl App {
         }
         let next = |then: Millis| self.now + age_changes_in(then, self.now);
         let ages = { main.view.shell.threads.iter() }
-            .map(|row| match row.since {
-                Some(since) => self.now + working_changes_in(self.now - since),
-                None => next(row.at),
+            .map(|row| match (&row.snooze, row.since) {
+                (Some(snooze), _) => self.now + wake_label_changes_in(snooze.until, self.now),
+                (None, Some(since)) => self.now + working_changes_in(self.now - since),
+                (None, None) => next(row.at),
             })
             .min();
         let counts = main.works_since().is_some() || main.setup_since().is_some();
@@ -498,9 +514,11 @@ impl App {
             .then(|| self.now - self.now % 1_000 + 1_000);
         let git = main.git_changes_at(self.now);
         let tasks = main.scheduled_changes_at(self.now);
+        let background = main.background_due(self.now);
         { ages.into_iter().chain(second).chain(git).chain(tasks) }
             .chain(main.advance_at)
             .chain(main.offline_changes_at(self.now))
+            .chain(background)
             .chain(main.browser_due())
             .min()
     }
@@ -538,13 +556,22 @@ pub fn setup(app: &mut App, waker: Waker) {
 pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     let mut changed = app.take_pairing();
     changed |= app.hear_parked();
+    let heard = app.time();
     if let Some(main) = app.main_mut() {
+        main.note_time(heard);
         changed |= main.take_news(tx);
     }
     changed |= crate::sign_in_view::open_waiting(app, tx);
     let now = (app.clock)();
     if let Some(main) = app.main_mut() {
         main.offline_tick(now);
+    }
+    // Nothing of the server says that a snooze is over.
+    if let Some(main) = app.main_mut()
+        && main.view.shell.wakes_due(now)
+    {
+        Arc::make_mut(&mut main.view.shell).wake(now);
+        changed = true;
     }
     if let Some(main) = app.main_mut()
         && main.advance_at.is_some_and(|due| due <= now)
@@ -597,6 +624,7 @@ impl Main {
             field: Field::default(),
             server,
             origin: String::new(),
+            closing: None,
             view: View {
                 retry_in: std::time::Duration::ZERO,
                 connection: Connection::START,
@@ -616,12 +644,14 @@ impl Main {
             search: TextEdit::new(""),
             sidebar_hidden: false,
             working_open: None,
+            snoozed_open: None,
             settled_open: None,
             past: Vec::new(),
             ahead: Vec::new(),
             drafts: HashMap::new(),
             notice: None,
             environment: String::new(),
+            address: None,
             details_hidden: false,
             actions_open: false,
             action_form: None,
@@ -710,13 +740,15 @@ impl Main {
         if let Some(copied) = self.take_browser_copy() {
             tx.copy(copied);
         }
+        // Once a thread is open: opening the first one clears what was said.
+        let back = self.selected.is_some() && self.hear_closing();
         if let Some(line) = self.take_jump() {
             tx.scroll_center(crate::file_view::line_key(line));
         }
         if let Some(row) = self.take_found() {
             tx.scroll_center(row);
         }
-        changed
+        changed || back
     }
 
     /// Draws another view from now on.
@@ -730,10 +762,22 @@ impl Main {
             tx.scroll_to_bottom_instant(SCROLL);
         }
         if let Some(first) = self.thread_to_open() {
+            // Nobody left a thread: what was just said stays.
+            let said = self.notice.take();
             self.switch(&first);
+            self.notice = said.or(self.notice.take());
             crate::composer::focus(tx);
         }
         self.tell_trial(was_loaded, was_there);
+    }
+
+    /// The thread a screen without one opens: the first that is listed and that the project
+    /// filter shows.
+    fn first_to_open(&self) -> Option<String> {
+        let mut listed = self.view.shell.threads.iter();
+        let first =
+            listed.find(|row| row.section != Section::Unlisted && self.in_scope(&row.project_id));
+        first.map(|row| row.id.clone())
     }
 
     /// [`Main::show`] before there is a window.
@@ -751,10 +795,12 @@ impl Main {
         self.load_pictures();
         self.load_shown_file();
         self.refold();
+        self.follow_background();
         self.find_target();
         self.reveal_thread();
         self.follow_diff();
         self.open_added_project();
+        self.open_scratch();
         self.load_linked_issues();
         self.open_fork();
         self.name_relatives();
@@ -784,7 +830,9 @@ impl Main {
                 self.give_files_back(&thread, message.files);
                 self.put_back(&thread, message.text);
             }
-            Event::Failed { reason } => self.notice = Some(reason),
+            Event::Failed { reason } => {
+                self.notify(Notice::error(reason));
+            }
             Event::Answered { number, answer } => self.answered(number, answer),
             Event::Streamed { number, news } => self.streamed(number, news),
             Event::Fetched { number, file } => self.fetched(number, file),

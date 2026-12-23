@@ -196,7 +196,12 @@ pub fn command_on(home: &Home, port: &str) -> Command {
 
 impl Server {
     pub async fn start(home: &Home) -> Self {
-        let mut server = Self::spawn(command(home)).await;
+        Self::start_as(home, command(home)).await
+    }
+
+    /// As [`Server::start`], with a [`command`] that the test has changed.
+    pub async fn start_as(home: &Home, command: Command) -> Self {
+        let mut server = Self::spawn(command).await;
         server.database = Some(home.state_dir().join("statev2.sqlite"));
         server
     }

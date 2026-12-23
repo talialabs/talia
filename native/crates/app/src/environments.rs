@@ -9,6 +9,37 @@ use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::{icons, sidebar};
 
+/// On the rail: which server this is, and whether it is reached. A press shows the list.
+pub fn sign(main: &Main, look: &Look) -> El {
+    let lost = matches!(
+        main.view.connection,
+        Connection::Waiting { .. } | Connection::Blocked { .. }
+    );
+    let words = if lost {
+        format!("{} · Not connected", main.environment)
+    } else {
+        main.environment.clone()
+    };
+    el().key("rail-environment")
+        .size(28.0, 28.0)
+        .radius(7.0)
+        .center()
+        .role("button")
+        .focusable(true)
+        .label(words.as_str())
+        .help(words.as_str())
+        .hover_fill(look.hover)
+        .child(icon(&icons::SERVER, 16.0).color(if lost { look.failed } else { look.muted }))
+        .on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.sidebar_hidden = false;
+            }
+            if !app.machines.open {
+                app.toggle_machines();
+            }
+        })
+}
+
 pub fn switcher(app: &App, main: &Main, dark: bool) -> El {
     let look = app.look(dark);
     let open = app.machines.open;

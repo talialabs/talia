@@ -6,7 +6,6 @@ use std::time::{Duration, Instant};
 use talia_native_client::View;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::offline::{countdown, headline};
-use talia_native_client::shell::Section;
 use talia_native_client::time::Millis;
 
 use super::{App, Main, Screen, Server};
@@ -87,11 +86,8 @@ impl Main {
         if self.selected.is_some() && !again {
             return None;
         }
-        let shell = &self.view.shell;
-        let first = { shell.threads.iter() }
-            .find(|row| row.section != Section::Unlisted && self.in_scope(&row.project_id))?;
-        let first = first.id.clone();
-        if shell.copied {
+        let first = self.first_to_open()?;
+        if self.view.shell.copied {
             self.offline.picked = Some(first.clone());
         }
         (self.selected.as_ref() != Some(&first)).then_some(first)

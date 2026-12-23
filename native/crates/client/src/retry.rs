@@ -125,6 +125,7 @@ mod tests {
             context: None,
             id: "t".into(),
             turns: Arc::default(),
+            work: Arc::default(),
             origins: Arc::default(),
             items: vec![Arc::new(message)].into(),
             runs: vec![RunTimes {

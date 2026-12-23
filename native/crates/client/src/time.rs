@@ -6,8 +6,18 @@ pub type Millis = i64;
 /// Reads a time as the server writes it.
 #[must_use]
 pub fn millis(text: &str) -> Option<Millis> {
-    let time: jiff::Timestamp = text.parse().ok()?;
-    Some(time.as_millisecond())
+    match text.parse::<jiff::Timestamp>() {
+        Ok(time) => Some(time.as_millisecond()),
+        Err(_) => past_the_last(text),
+    }
+}
+
+/// jiff's instants end at 9999-12-30T22:00Z, and a thread that is snoozed indefinitely sleeps until
+/// 9999-12-31T23:59:59Z.
+fn past_the_last(text: &str) -> Option<Millis> {
+    let time: jiff::civil::DateTime = text.strip_suffix('Z')?.parse().ok()?;
+    let start = jiff::civil::date(1970, 1, 1).at(0, 0, 0, 0);
+    time.duration_since(start).as_millis().try_into().ok()
 }
 
 pub(crate) fn optional(text: Option<&String>) -> Option<Millis> {
@@ -131,6 +141,16 @@ mod tests {
         assert_eq!(said("2026-12-21T15:04:00Z"), "yesterday at 3:04 PM");
         assert_eq!(said("2026-12-20T15:04:00Z"), "12/20 3:04 PM");
         assert_eq!(said("2025-12-20T15:04:00Z"), "12/20/2025 3:04 PM");
+    }
+
+    #[test]
+    fn the_end_of_an_indefinite_snooze_is_a_time() {
+        assert_eq!(
+            millis("9999-12-31T23:59:59.000Z"),
+            Some(253_402_300_799_000)
+        );
+        assert_eq!(millis("soon"), None);
+        assert_eq!(millis("2026-13-01T00:00:00Z"), None);
     }
 
     #[test]

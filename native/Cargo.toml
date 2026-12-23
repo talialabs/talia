@@ -3,6 +3,8 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
+# Rune's crate with one repair; see its README.md.
+exclude = ["vendor"]
 
 [workspace.package]
 edition = "2024"
@@ -104,3 +106,7 @@ incremental = true
 [profile.release]
 debug = false
 strip = "symbols"
+
+# A covered window burns a core without it. Delete when Rune has the repair.
+[patch."https://github.com/anomalyco/rune"]
+rune-host = { path = "vendor/rune-host" }

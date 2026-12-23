@@ -187,7 +187,8 @@ fn mcp_session(config: &Value) -> McpSession {
             .collect(),
         subagent: false,
         project: None,
-        missing_tools: Default::default(),
+        // As a server says without the `home_widgets` flag, which the recordings are of.
+        missing_tools: ["t3_widget_set"].into(),
         tools: McpTools {
             servers: tools["servers"]
                 .as_array()

@@ -5,6 +5,7 @@
 pub mod actions;
 pub mod delete;
 pub mod setup;
+pub mod snooze;
 pub mod visit;
 
 use serde_json::{Map, Value, json};
@@ -159,6 +160,10 @@ pub struct Ref {
     pub remote: bool,
     /// It is checked out in a folder of its own.
     pub worktree: Option<String>,
+    /// The remote of a remote ref.
+    pub remote_name: Option<String>,
+    /// When its last commit was made, in seconds.
+    pub committed: Option<i64>,
 }
 
 /// The answer of `vcs.listRefs`.
@@ -166,6 +171,10 @@ pub struct Ref {
 pub struct Refs {
     pub is_repo: bool,
     pub refs: Vec<Ref>,
+    /// How many there are in all, of which `refs` are the first.
+    pub total: u64,
+    /// Where the next page begins.
+    pub next_cursor: Option<u64>,
 }
 
 impl Refs {
@@ -179,11 +188,16 @@ impl Refs {
                 is_default: one["isDefault"] == json!(true),
                 remote: one["isRemote"] == json!(true),
                 worktree: one["worktreePath"].as_str().map(str::to_owned),
+                remote_name: one["remoteName"].as_str().map(str::to_owned),
+                committed: one["lastCommitAt"].as_i64(),
             })
         });
+        let refs: Vec<Ref> = refs.collect();
         Self {
             is_repo: answer["isRepo"] != json!(false),
-            refs: refs.collect(),
+            total: answer["totalCount"].as_u64().unwrap_or(refs.len() as u64),
+            next_cursor: answer["nextCursor"].as_u64(),
+            refs,
         }
     }
 

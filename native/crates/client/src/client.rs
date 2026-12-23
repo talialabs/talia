@@ -99,6 +99,8 @@ pub enum Action {
     },
     /// Loads the turns before those of the open thread.
     LoadOlder,
+    /// The client ends. What it sent and the server did not confirm comes back as events.
+    Close,
     /// Connects now instead of later.
     RetryNow,
     /// A row of the open thread was opened or closed. While it is open, what the server left out of
@@ -541,6 +543,10 @@ impl Worker {
                 action = self.inbox.recv() => match action.ok_or(Closed)? {
                     Action::RetryNow => return Ok(connection::Event::RetryNow),
                     Action::Keep(done) => self.keep_now(done),
+                    Action::Close => {
+                        self.give_up();
+                        return Err(Closed);
+                    }
                     Action::Open(thread) => {
                         self.open(thread);
                         self.show_kept_thread().await;
@@ -616,6 +622,10 @@ impl Worker {
                     | Action::SaveScripts { .. }
                     | Action::RetryNow => {}
                     Action::Keep(done) => self.keep_now(done),
+                    Action::Close => {
+                        self.give_up();
+                        return Err(Closed);
+                    }
                     Action::CloseRun => self.drop_run(),
                     Action::Call { number, .. } => self.call_offline(number),
                     Action::Fetch {

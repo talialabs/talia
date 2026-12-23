@@ -56,6 +56,7 @@ pub mod requests;
 pub mod retry;
 pub mod rewind;
 pub mod rpc;
+pub mod saved_views;
 pub mod schedule_form;
 pub mod scheduled;
 pub mod send;

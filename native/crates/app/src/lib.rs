@@ -27,6 +27,8 @@ mod archive_scenes;
 mod archive_view;
 pub mod ask;
 pub mod attachments;
+pub mod background_scenes;
+pub mod background_view;
 mod browse_scenes;
 mod browse_view;
 pub mod browser_scenes;
@@ -102,6 +104,7 @@ pub mod quotes_view;
 pub mod right_panel;
 mod row_menu;
 pub mod rows;
+mod saved_views_view;
 pub mod scenes;
 mod schedule_form_view;
 pub mod scheduled_scenes;
@@ -114,6 +117,7 @@ mod shortcuts_view;
 pub mod sidebar;
 pub mod sign_in_scenes;
 mod sign_in_view;
+mod snooze_dialog;
 mod starts_scenes;
 mod starts_view;
 pub mod subagent;
@@ -278,10 +282,15 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     }
     let mut questions = Vec::new();
     delete_dialog::view(app, main, dark, &mut questions);
+    snooze_dialog::view(app, main, dark, &mut questions);
     row()
         .on_window_focus(|app: &mut App, focused, _: &mut Tx| {
             let now = app.time();
             if let Some(main) = app.main_mut() {
+                // The question of a merge ends where the window is left.
+                if !focused {
+                    main.disarm_pulls();
+                }
                 main.set_viewing(focused);
                 main.visit(now);
                 main.notices_focus(focused, now);
@@ -308,6 +317,9 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(add_project::overlay(look, main))
         .children(find_view::scope_menu(app, main, dark))
         .children(project_menu::dialog(look, main))
+        .children(saved_views_view::dialog::<app::issues::IssueViews>(
+            look, main,
+        ))
         .children(issue_links_view::picker(app, main, dark))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))
         .children(pages_view::overlay(app, main, dark, cx.window_size()))

@@ -1,14 +1,49 @@
-//! The pages of the pull requests open in the panel: what was read.
+//! The pages of the pull requests open in the panel: what was read, and merging.
 
+use crate::app::notices::Notice;
 use std::collections::HashMap;
+use std::time::Duration;
 
 use serde_json::{Value, json};
-use talia_native_client::Call;
 use talia_native_client::commits::pulls::{self, Detail, PullRef, Said};
 use talia_native_client::commits::refusal_words;
+use talia_native_client::time::Millis;
+use talia_native_client::{Call, NOT_REACHED, Refusal};
 
 use super::super::Main;
 use super::super::right::Surface;
+
+/// A merge is the host's work and can take a while.
+const MERGE_WITHIN: Duration = Duration::from_secs(120);
+/// How long the merge button asks to be pressed again (`useInlineActionConfirm`).
+const ASKS_FOR: Millis = 3_000;
+/// A second press sooner than this is the same hand still pressing.
+const TOO_SOON: Millis = 400;
+/// What was confirmed is sent within this, or not at all: each question before it, and by the
+/// clock on the wall, which a sleeping machine does not stop.
+const CONFIRMED_WITHIN: Duration = Duration::from_secs(15);
+
+const REFUSED: &str = "The host refused the merge. Check that you have write access, that the \
+checks it requires have passed, and that the branch is not conflicting.";
+
+/// Whether the host has the pull request in a stack, which is then what it merges.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Stack {
+    #[default]
+    Unknown,
+    Alone,
+    Stacked,
+    /// The host could not be asked.
+    Failed,
+}
+
+/// The merge button asks to be pressed again.
+#[derive(Debug)]
+pub struct Armed {
+    at: Millis,
+    /// What the first press named, which is what the second sends.
+    method: String,
+}
 
 /// One pull request's page.
 #[derive(Debug, Default)]
@@ -17,8 +52,37 @@ pub struct Page {
     pub error: Option<String>,
     pub said: Option<Vec<Said>>,
     pub said_error: Option<String>,
+    /// The chosen way of merging, where one was chosen.
+    pub method: Option<String>,
+    /// While the merge button asks to be pressed again.
+    pub armed: Option<Armed>,
+    /// The last read found another head than the one before it.
+    pub pushed: bool,
+    /// The host took a merge: the next read that answers says where that did not merge it.
+    report: bool,
+    pub merging: bool,
+    /// A read is under way.
+    pub reading: bool,
+    /// The last read succeeded and nothing has put it in doubt since: only then is a merge
+    /// offered.
+    pub fresh: bool,
+    pub stack: Stack,
     /// The number of the last read: an answer to an earlier one is dropped.
     number: u64,
+}
+
+impl Page {
+    /// Whether the merge button is there.
+    #[must_use]
+    pub fn offers_merge(&self) -> bool {
+        self.fresh
+            && self.detail.as_ref().is_some_and(|detail| {
+                // Without a head the host cannot be told which commits were seen.
+                detail.head_sha.is_some()
+                    && !detail.merge_methods().is_empty()
+                    && (!detail.may_be_stacked() || self.stack == Stack::Alone)
+            })
+    }
 }
 
 #[derive(Default)]
@@ -27,13 +91,90 @@ pub struct State {
     pages: HashMap<String, Page>,
     /// The number of reads that were begun.
     reads: u64,
+    /// The way of merging that was chosen last, on any page.
+    last_method: Option<String>,
+    /// The clock on the wall, when the server was last heard.
+    now: Millis,
+}
+
+impl State {
+    /// Stops asking where it has asked long enough. True when something changed.
+    pub(super) fn tick(&mut self, now: Millis) -> bool {
+        let mut changed = false;
+        for page in self.pages.values_mut() {
+            if { page.armed.as_ref() }.is_some_and(|armed| armed.at + ASKS_FOR <= now) {
+                page.armed = None;
+                changed = true;
+            }
+        }
+        changed
+    }
+
+    pub(super) fn changes_at(&self) -> Option<Millis> {
+        { self.pages.values().filter_map(|page| page.armed.as_ref()) }
+            .map(|armed| armed.at + ASKS_FOR)
+            .min()
+    }
 }
 
 /// The open tab's pull request.
+#[derive(Clone)]
 struct Shown {
     /// Of its page.
     key: String,
+    project: String,
+    number: u64,
     payload: Value,
+}
+
+/// A merge that was confirmed: what was on the screen when it was, and when that was.
+struct Asked {
+    method: String,
+    head: String,
+    base: String,
+    /// The checks that were on the page and had not passed, by name and status.
+    troubled: Vec<(String, String)>,
+    at: Millis,
+}
+
+fn troubled(detail: &Detail) -> impl Iterator<Item = (&str, &str)> {
+    let stands = ["failure", "cancelled", "pending", "action-required"];
+    { detail.checks.iter() }
+        .filter(move |check| stands.contains(&check.status.as_str()))
+        .map(|check| (check.name.as_str(), check.status.as_str()))
+}
+
+impl Asked {
+    /// Whether `detail` still is what the user said yes to. A check that stands in the way now
+    /// must have stood so before; one that has passed since takes nothing away.
+    fn holds(&self, detail: &Detail) -> bool {
+        let mut seen: Vec<(&str, &str)> = { self.troubled.iter() }
+            .map(|(name, status)| (name.as_str(), status.as_str()))
+            .collect();
+        let no_new_trouble = troubled(detail).all(|now| {
+            let had = seen.iter().position(|one| *one == now);
+            had.map(|at| seen.swap_remove(at)).is_some()
+        });
+        detail.head_sha.as_deref() == Some(self.head.as_str())
+            && detail.base_branch == self.base
+            && no_new_trouble
+            && detail.merge_methods().contains(&self.method.as_str())
+    }
+}
+
+/// What follows a read.
+enum Then {
+    Show,
+    /// A merge was confirmed: it is sent if what is read still is what was asked about.
+    Merge(Asked),
+}
+
+fn changed(number: u64) -> String {
+    format!("Pull request #{number} has changed. Look at it again before merging.")
+}
+
+fn not_merged(number: u64, why: &str) -> String {
+    format!("Could not merge pull request #{number}. {why}")
 }
 
 impl Main {
@@ -86,6 +227,8 @@ impl Main {
                 host.unwrap_or_default()
             ),
             payload: pulls::reference(&project, repository, *number, host),
+            number: *number,
+            project,
         })
     }
 
@@ -94,6 +237,21 @@ impl Main {
     pub fn pull_page(&self) -> Option<&Page> {
         let shown = self.shown_pull()?;
         self.commits.pulls.pages.get(&shown.key)
+    }
+
+    /// No page asks to be pressed again any more: what is in front of the user has changed, or
+    /// the user looked elsewhere. True when one did.
+    pub(crate) fn disarm_pulls(&mut self) -> bool {
+        let mut any = false;
+        for page in self.commits.pulls.pages.values_mut() {
+            any |= page.armed.take().is_some();
+        }
+        any
+    }
+
+    /// The clock on the wall, before what the server has said is taken.
+    pub(crate) fn note_time(&mut self, now: Millis) {
+        self.commits.pulls.now = now;
     }
 
     /// Reads the shown pull request, unless it is read or being read.
@@ -107,19 +265,22 @@ impl Main {
                 .pages
                 .entry(shown.key.clone())
                 .or_default();
-            self.read_pull(shown, false);
+            self.read_pull(shown, false, Then::Show);
         }
     }
 
     /// Reads it again, from the host.
     pub fn refresh_pull(&mut self) {
-        if let Some(shown) = self.shown_pull() {
-            self.read_pull(shown, true);
+        let Some(shown) = self.shown_pull() else {
+            return;
+        };
+        if self.pull_page().is_some_and(|page| !page.merging) {
+            self.read_pull(shown, true, Then::Show);
         }
     }
 
     /// `from_host`: past what the server keeps.
-    fn read_pull(&mut self, shown: Shown, from_host: bool) {
+    fn read_pull(&mut self, shown: Shown, from_host: bool, then: Then) {
         self.commits.pulls.reads += 1;
         let number = self.commits.pulls.reads;
         let page = self
@@ -129,18 +290,40 @@ impl Main {
             .entry(shown.key.clone())
             .or_default();
         page.number = number;
+        page.reading = true;
+        page.armed = None;
         page.error = None;
         page.said_error = None;
+        // Asked again for every read: what it was may be so no longer.
+        page.stack = Stack::Unknown;
         if !from_host {
-            self.ask_pull(shown, number);
+            self.ask_pull(shown, number, then);
             return;
         }
         let payload = json!({ "reference": shown.payload });
-        self.call(Call::change(pulls::INVALIDATE, payload), move |main, _| {
-            // Forgotten or not, the read says what the host has.
-            if main.read_page(&shown.key, number).is_some() {
-                main.ask_pull(shown, number);
+        let mut call = Call::change(pulls::INVALIDATE, payload);
+        if matches!(then, Then::Merge(_)) {
+            call = call.within(CONFIRMED_WITHIN);
+        }
+        self.call(call, move |main, answer| {
+            if main.read_page(&shown.key, number).is_none() {
+                return;
             }
+            // A server that was not reached is not asked to merge later.
+            if let (Then::Merge(_), Err(refusal)) = (&then, &answer)
+                && refusal.tag == NOT_REACHED
+            {
+                let words = refusal_words(refusal);
+                if let Some(page) = main.read_page(&shown.key, number) {
+                    page.fresh = false;
+                    page.error = Some(words.clone());
+                }
+                let words = not_merged(shown.number, &words);
+                main.drop_merge(&shown, words);
+                return;
+            }
+            // Forgotten or not, the read says what the host has.
+            main.ask_pull(shown, number, then);
         });
     }
 
@@ -150,24 +333,25 @@ impl Main {
         (page.number == number).then_some(page)
     }
 
-    fn ask_pull(&mut self, shown: Shown, number: u64) {
-        let mut payload = shown.payload.clone();
-        payload["allowStale"] = false.into();
+    /// A confirmed merge that is not sent.
+    fn drop_merge(&mut self, shown: &Shown, why: String) {
+        self.notify(Notice::error(why));
+        let Some(page) = self.commits.pulls.pages.get_mut(&shown.key) else {
+            return;
+        };
+        page.merging = false;
+        page.reading = false;
+        // The read before a merge leaves the conversation out, and took the place of one that
+        // may have been asking for it.
+        if page.said.is_none() {
+            let number = page.number;
+            self.ask_activity(shown, number);
+        }
+    }
+
+    fn ask_activity(&mut self, shown: &Shown, number: u64) {
+        let call = Call::read(pulls::ACTIVITY, shown.payload.clone());
         let key = shown.key.clone();
-        self.call(Call::read(pulls::DETAIL, payload), move |main, answer| {
-            let Some(page) = main.read_page(&key, number) else {
-                return;
-            };
-            match answer {
-                Ok(answer) => match serde_json::from_value(answer) {
-                    Ok(detail) => page.detail = Some(detail),
-                    Err(error) => page.error = Some(error.to_string()),
-                },
-                Err(refusal) => page.error = Some(refusal_words(&refusal)),
-            }
-        });
-        let key = shown.key;
-        let call = Call::read(pulls::ACTIVITY, shown.payload);
         self.call(call, move |main, answer| {
             let Some(page) = main.read_page(&key, number) else {
                 return;
@@ -175,6 +359,250 @@ impl Main {
             match answer {
                 Ok(answer) => page.said = Some(pulls::conversation(&answer)),
                 Err(refusal) => page.said_error = Some(refusal_words(&refusal)),
+            }
+        });
+    }
+
+    fn ask_pull(&mut self, shown: Shown, number: u64, then: Then) {
+        let mut payload = shown.payload.clone();
+        payload["allowStale"] = false.into();
+        let merges = matches!(then, Then::Merge(_));
+        // A read is asked again on a new connection, however late that is. Not this one.
+        let call = if merges {
+            Call::change(pulls::DETAIL, payload).within(CONFIRMED_WITHIN)
+        } else {
+            Call::read(pulls::DETAIL, payload)
+        };
+        let asked = shown.clone();
+        self.call(call, move |main, answer| {
+            main.read_detail(shown, number, answer, then);
+        });
+        if !merges {
+            self.ask_activity(&asked, number);
+        }
+    }
+
+    fn read_detail(
+        &mut self,
+        shown: Shown,
+        number: u64,
+        answer: Result<Value, Refusal>,
+        then: Then,
+    ) {
+        let Some(page) = self.read_page(&shown.key, number) else {
+            return;
+        };
+        page.reading = false;
+        page.armed = None;
+        let read = match answer {
+            Ok(answer) => {
+                serde_json::from_value::<Detail>(answer).map_err(|error| error.to_string())
+            }
+            Err(refusal) => Err(refusal_words(&refusal)),
+        };
+        let detail = match read {
+            Ok(detail) => detail,
+            Err(words) => {
+                page.fresh = false;
+                page.error = Some(words.clone());
+                if std::mem::take(&mut page.report) {
+                    self.notify(Notice::warning(format!(
+                        "Pull request #{} may not be merged yet; it could not be read to check.",
+                        shown.number
+                    )));
+                }
+                if matches!(then, Then::Merge(_)) {
+                    let why = not_merged(shown.number, &words);
+                    self.drop_merge(&shown, why);
+                }
+                return;
+            }
+        };
+        let open = detail.state == "open";
+        let before = page.detail.as_ref().and_then(|one| one.head_sha.as_ref());
+        let head = before.zip(detail.head_sha.as_ref());
+        page.pushed = open && head.is_some_and(|(before, now)| before != now);
+        let report = std::mem::take(&mut page.report);
+        let stacked = detail.may_be_stacked();
+        let holds = match &then {
+            Then::Merge(asked) => asked.holds(&detail),
+            _ => true,
+        };
+        let queued = detail.merge_queue.is_some();
+        let armed = detail.auto_merge_enabled == Some(true);
+        page.detail = Some(detail);
+        page.fresh = true;
+        if report && open {
+            let number = shown.number;
+            self.notify(Notice::warning(if queued {
+                format!("Not merged yet: pull request #{number} is queued.")
+            } else if armed {
+                format!("Not merged yet: auto-merge is on for pull request #{number}.")
+            } else {
+                format!("Not merged yet: pull request #{number} is still open.")
+            }));
+        }
+        let merge = match then {
+            Then::Merge(asked) if holds => Some(asked),
+            Then::Merge(_) => {
+                self.drop_merge(&shown, changed(shown.number));
+                None
+            }
+            Then::Show => None,
+        };
+        match merge {
+            Some(asked) if !stacked => self.run_merge(shown, asked),
+            merge if stacked => self.ask_stack(shown, number, merge),
+            _ => {}
+        }
+    }
+
+    /// `merge`: what is sent if the host has the pull request in no stack.
+    fn ask_stack(&mut self, shown: Shown, number: u64, merge: Option<Asked>) {
+        let payload = shown.payload.clone();
+        let call = if merge.is_some() {
+            Call::change(pulls::STACK, payload).within(CONFIRMED_WITHIN)
+        } else {
+            Call::read(pulls::STACK, payload)
+        };
+        self.call(call, move |main, answer| {
+            let Some(page) = main.read_page(&shown.key, number) else {
+                return;
+            };
+            page.stack = match &answer {
+                Ok(Value::Null) => Stack::Alone,
+                Ok(_) => Stack::Stacked,
+                Err(_) => Stack::Failed,
+            };
+            let Some(asked) = merge else { return };
+            match answer {
+                Ok(Value::Null) => main.run_merge(shown, asked),
+                Ok(_) => main.drop_merge(&shown, changed(shown.number)),
+                Err(refusal) => {
+                    let why = not_merged(shown.number, &refusal_words(&refusal));
+                    main.drop_merge(&shown, why);
+                }
+            }
+        });
+    }
+
+    /// The way the merge button merges.
+    #[must_use]
+    pub fn merge_method(&self) -> Option<String> {
+        let shown = self.shown_pull()?;
+        let page = self.commits.pulls.pages.get(&shown.key)?;
+        let allowed = page.detail.as_ref()?.merge_methods();
+        let config = self.settings.config().value();
+        let wanted = [
+            page.method.as_deref(),
+            pulls::default_method(config, &shown.project),
+            self.commits.pulls.last_method.as_deref(),
+        ];
+        pulls::preselected(&allowed, wanted).map(str::to_owned)
+    }
+
+    pub fn choose_merge_method(&mut self, method: &str) {
+        let Some(shown) = self.shown_pull() else {
+            return;
+        };
+        self.commits.pulls.last_method = Some(method.to_owned());
+        if let Some(page) = self.commits.pulls.pages.get_mut(&shown.key) {
+            page.method = Some(method.to_owned());
+            page.armed = None;
+        }
+    }
+
+    /// The first press asks, a second one while it asks merges.
+    pub fn merge_pull(&mut self, now: Millis) {
+        let (Some(shown), Some(method)) = (self.shown_pull(), self.merge_method()) else {
+            return;
+        };
+        self.note_time(now);
+        let Some(page) = self.commits.pulls.pages.get_mut(&shown.key) else {
+            return;
+        };
+        if page.merging || page.reading || !page.offers_merge() {
+            return;
+        }
+        let asking = { page.armed.as_ref() }.filter(|armed| now < armed.at + ASKS_FOR);
+        let Some(armed) = asking else {
+            // Marked as chosen, whatever the settings come to say.
+            page.method = Some(method.clone());
+            page.armed = Some(Armed { at: now, method });
+            return;
+        };
+        if now < armed.at + TOO_SOON {
+            return;
+        }
+        let method = armed.method.clone();
+        let Some(detail) = &page.detail else { return };
+        let Some(head) = detail.head_sha.clone() else {
+            return;
+        };
+        let asked = Asked {
+            method,
+            head,
+            base: detail.base_branch.clone(),
+            troubled: troubled(detail)
+                .map(|(name, status)| (name.to_owned(), status.to_owned()))
+                .collect(),
+            at: now,
+        };
+        page.merging = true;
+        self.notice = None;
+        self.read_pull(shown, true, Then::Merge(asked));
+    }
+
+    fn run_merge(&mut self, shown: Shown, asked: Asked) {
+        let waited =
+            Duration::from_millis((self.commits.pulls.now - asked.at).max(0).unsigned_abs());
+        if waited > CONFIRMED_WITHIN {
+            let why = "Reading it again took more than 15 seconds. Nothing was sent.";
+            self.drop_merge(&shown, not_merged(shown.number, why));
+            return;
+        }
+        let payload = pulls::merge_payload(
+            shown.payload.clone(),
+            &asked.method,
+            Some(asked.head.as_str()),
+        );
+        let call = Call::change(pulls::RUN_ACTION, payload).within(MERGE_WITHIN);
+        self.call(call, move |main, answer| {
+            let number = shown.number;
+            if let Some(page) = main.commits.pulls.pages.get_mut(&shown.key) {
+                page.merging = false;
+                // Whatever was answered, what is on the page is from before it.
+                page.fresh = false;
+            }
+            let refusal = match answer {
+                // "Merge" may have queued it or switched on auto-merge, also after the user left.
+                Ok(_) => {
+                    if let Some(page) = main.commits.pulls.pages.get_mut(&shown.key) {
+                        page.report = true;
+                    }
+                    return main.read_pull(shown, true, Then::Show);
+                }
+                Err(refusal) => refusal,
+            };
+            let words = refusal_words(&refusal);
+            // Of the server's words for a host that did not answer in time: the merge may have
+            // arrived there all the same.
+            let unanswered = words.starts_with("Could not reach GitHub");
+            main.notify(Notice::error(if refusal.never_sent() {
+                not_merged(number, &words)
+            } else if refusal.tag == NOT_REACHED {
+                format!("No answer came; pull request #{number} may have been merged")
+            } else if unanswered {
+                format!("{words} Pull request #{number} may have been merged.")
+            } else {
+                let words = if words.is_empty() { REFUSED } else { &words };
+                not_merged(number, words)
+            }));
+            // Merged or not, the host may have something new to say.
+            if main.shown_pull().is_some_and(|one| one.key == shown.key) {
+                main.refresh_pull();
+            } else {
+                main.commits.pulls.pages.remove(&shown.key);
             }
         });
     }

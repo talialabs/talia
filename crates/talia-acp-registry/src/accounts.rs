@@ -27,7 +27,7 @@ const PROFILES: [&str; 6] = [
     "LOCALAPPDATA",
 ];
 
-fn hex(value: &Value) -> String {
+pub(crate) fn hex(value: &Value) -> String {
     use std::fmt::Write;
 
     let digest = Sha256::digest(value.to_string().as_bytes());

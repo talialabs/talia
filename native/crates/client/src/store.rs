@@ -170,7 +170,12 @@ impl Store {
                     && serde_json::from_value::<Session>(entry.clone()).is_err()
             }));
         }
-        others.dedup();
+        let mut seen = Vec::new();
+        others.retain(|entry| {
+            let new = !seen.contains(entry);
+            seen.push(entry.clone());
+            new
+        });
         if others.is_empty() {
             remove(&bad)?;
         } else {
@@ -256,7 +261,10 @@ impl Store {
         }
         // First, so that no copy with the token outlives the server in the list.
         self.set_aside_without(environment_id)?;
-        self.write(&all, false)
+        self.write(&all, false)?;
+        // A filter left behind does no harm.
+        let _ = self.keep_project_scope(environment_id, &[]);
+        Ok(())
     }
 }
 
