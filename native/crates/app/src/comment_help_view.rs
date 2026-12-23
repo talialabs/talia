@@ -104,8 +104,7 @@ fn suggestions(look: &Look, field: Field, list: &List, over: String) -> El {
             .child(mark)
             .child(text(first).font(SMALL_MEDIUM).color(look.text))
             .children(second.map(|words| {
-                el()
-                    .grow(1.0)
+                el().grow(1.0)
                     .min_w(0.0)
                     .child(text(words).font(SMALL).color(look.muted).truncate())
             }))
@@ -115,7 +114,6 @@ fn suggestions(look: &Look, field: Field, list: &List, over: String) -> El {
                     main.help_highlight(field, index);
                 }
             })
-            // A press keeps the keyboard in the field.
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.help_choose(field, &chosen);
@@ -152,5 +150,7 @@ fn suggestions(look: &Look, field: Field, list: &List, over: String) -> El {
         .border(1.0, look.line)
         .box_shadow(look.raised_shadow)
         .hit()
+        // A press keeps the keyboard in the field.
+        .preserve_focus_on_press(true)
         .child(body)
 }

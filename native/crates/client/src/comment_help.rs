@@ -16,7 +16,8 @@ pub const LIMIT: usize = 8;
 const SEARCH_UNITS: usize = 100;
 
 /// `SCRIPT_PUNCTUATION`: the marks of scripts that write no space around them.
-const SCRIPT: &str = r"[\p{P}\p{S}&&[\x{3000}-\x{303F}\x{FF00}-\x{FFEF}\x{060C}\x{061B}\x{061F}\x{06D4}]]";
+const SCRIPT: &str =
+    r"[\p{P}\p{S}&&[\x{3000}-\x{303F}\x{FF00}-\x{FFEF}\x{060C}\x{061B}\x{061F}\x{06D4}]]";
 
 static SCRIPT_MARK: LazyLock<Option<Regex>> =
     LazyLock::new(|| Regex::new(&format!("^{SCRIPT}$")).ok());

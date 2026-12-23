@@ -28,19 +28,19 @@ pub fn detail() -> Value {
 #[must_use]
 pub fn options() -> Value {
     json!({"labels": [], "truncated": false,
-        "authors": [
-            {"login": "mira", "name": "Mira Holm", "avatarUrl": null},
-            {"login": "milo", "name": null, "avatarUrl": null},
-            {"login": "oskar", "name": "Oskar Vinter", "avatarUrl": null},
-        ],
-        "references": [
-            {"reference": "#12", "kind": "issue", "number": 12,
-                "title": "The lamp stays dark after a power cut", "state": "open"},
-            {"reference": "#41", "kind": "change-request", "number": 41,
-                "title": "Write the state on every change", "state": "merged"},
-            {"reference": "#9", "kind": "issue", "number": 9,
-                "title": "A log for the keeper", "state": "closed"},
-        ]})
+    "authors": [
+        {"login": "mira", "name": "Mira Holm", "avatarUrl": null},
+        {"login": "milo", "name": null, "avatarUrl": null},
+        {"login": "oskar", "name": "Oskar Vinter", "avatarUrl": null},
+    ],
+    "references": [
+        {"reference": "#12", "kind": "issue", "number": 12,
+            "title": "The lamp stays dark after a power cut", "state": "open"},
+        {"reference": "#41", "kind": "change-request", "number": 41,
+            "title": "Write the state on every change", "state": "merged"},
+        {"reference": "#9", "kind": "issue", "number": 9,
+            "title": "A log for the keeper", "state": "closed"},
+    ]})
 }
 
 /// The page with its fields, none of them focused.

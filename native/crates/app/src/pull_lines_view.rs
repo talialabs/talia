@@ -10,8 +10,8 @@ use talia_native_client::pull_code::comments::{self, Held};
 use crate::app::comment_help::Field;
 use crate::app::pull_lines::{WRITING, Writing};
 use crate::app::{App, Main, Screen};
-use crate::{comment_help_view, icons};
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
+use crate::{comment_help_view, icons};
 
 /// The key of the field a comment is written in.
 pub const FIELD: &str = "pull-line-comment";

@@ -10,10 +10,10 @@ use crate::app::comment_help::Field;
 use crate::app::pull_edit::{Kind, Part, Picker};
 use crate::app::{App, Main, Screen};
 use crate::git_actions::pull::{card, heading, pulled, quiet};
-use crate::{comment_help_view, icons};
 use crate::issues_view::{choice, dot};
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM, TITLE};
 use crate::pane_view;
+use crate::{comment_help_view, icons};
 
 fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
     if let Some(main) = app.main_mut() {

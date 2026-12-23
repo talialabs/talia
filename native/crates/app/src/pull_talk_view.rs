@@ -10,9 +10,9 @@ use crate::app::comment_help::Field;
 use crate::app::commits::pulls::Page;
 use crate::app::{App, Main, Screen};
 use crate::git_actions::pull::{card, heading, pulled, quiet, waiting};
-use crate::{comment_help_view, icons};
 use crate::issues_view::{Reacting, reaction_bar};
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
+use crate::{comment_help_view, icons};
 
 /// The key of the composer's field.
 pub const DRAFT: &str = "pull-draft";

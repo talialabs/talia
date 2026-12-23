@@ -195,9 +195,7 @@ impl Main {
             Some((at, Some(Err(())))) if now - at < LASTS / 6 => return,
             _ => {}
         }
-        self.comment_help
-            .answers
-            .insert(asked.clone(), (now, None));
+        self.comment_help.answers.insert(asked.clone(), (now, None));
         let (project, sigil, search) = &asked;
         let mut payload = if *sigil == '@' {
             json!({"kind": "authors", "projectId": project})

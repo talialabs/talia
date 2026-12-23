@@ -27,7 +27,10 @@ fn words(value: &Value) -> &str {
 }
 
 fn place(value: &Value) -> usize {
-    value.as_u64().and_then(|at| at.try_into().ok()).expect("a place")
+    value
+        .as_u64()
+        .and_then(|at| at.try_into().ok())
+        .expect("a place")
 }
 
 #[test]
@@ -54,8 +57,8 @@ fn a_trigger_is_found_where_the_web_app_finds_it() {
 fn a_choice_goes_in_as_the_web_app_puts_it() {
     for case in expected()["insert"].as_array().expect("a list") {
         let text = words(&case["text"]);
-        let trigger = comment_help::detect(text, place(&case["cursor"]), &support("all"))
-            .expect("a trigger");
+        let trigger =
+            comment_help::detect(text, place(&case["cursor"]), &support("all")).expect("a trigger");
         let put = comment_help::insert(text, &trigger, words(&case["token"]));
         let after = format!(
             "{}{}{}",
@@ -95,10 +98,14 @@ fn the_list_is_narrowed_as_the_web_app_narrows_it() {
         serde_json::from_value(expected["options"].clone()).expect("the options");
     for case in expected["narrow"].as_array().expect("a list") {
         let text = words(&case["text"]);
-        let tokens = comment_help::detect(text, place(&case["cursor"]), &support("all")).map(|one| {
-            let found = comment_help::completions(&one, &options);
-            found.iter().map(comment_help::Completion::token).collect::<Vec<_>>()
-        });
+        let tokens =
+            comment_help::detect(text, place(&case["cursor"]), &support("all")).map(|one| {
+                let found = comment_help::completions(&one, &options);
+                found
+                    .iter()
+                    .map(comment_help::Completion::token)
+                    .collect::<Vec<_>>()
+            });
         assert_eq!(serde_json::json!(tokens), case["tokens"], "{case}");
     }
 }
