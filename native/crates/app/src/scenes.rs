@@ -157,6 +157,7 @@ pub const ALL: &[(&str, Scene)] = &[
     ("diff-more-dark", |app| diff(app, true, diff_scenes::more)),
     ("subagents", |app| subagent_scenes::rows(app, false)),
     ("subagents-dark", |app| subagent_scenes::rows(app, true)),
+    ("subagent-asks", |app| subagent_scenes::asking(app, false)),
     ("subagent-thread", |app| subagent_scenes::child(app, false)),
     ("tools", |app| {
         let mut items = work("r1");

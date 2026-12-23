@@ -51,7 +51,7 @@ use talia_native_client::send::{Outgoing, Picture};
 use talia_native_client::shell::{Section, ThreadRow, ThreadState};
 use talia_native_client::thread::{Kind, Older, ThreadView};
 use talia_native_client::time::{Millis, age_changes_in, working_changes_in};
-use talia_native_client::timeline::{Row, rows};
+use talia_native_client::timeline::Row;
 use talia_native_client::{Action, Client, Event, Session, Store, View};
 
 use crate::field::Field;

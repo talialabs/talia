@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use crate::changes;
 use crate::requests::Reply;
-use crate::thread::agent::State;
+use crate::thread::agent::{Agent, State};
 use crate::thread::{Item, Kind, Older, RunStatus, RunTimes, ThreadView, Tool};
 use crate::time::{Millis, duration};
 use crate::work::{self, Sign};
@@ -92,6 +92,19 @@ fn paused_since(thread: &ThreadView, asks: bool) -> Option<Millis> {
 #[must_use]
 #[expect(clippy::implicit_hasher, reason = "the app has one set")]
 pub fn rows(thread: &ThreadView, open: &HashSet<String>, asks: bool) -> Vec<Row> {
+    rows_with(thread, open, asks, &HashSet::new())
+}
+
+/// [`rows`], where `asking` holds the threads of the subagents that wait for the user: their rows
+/// stay in sight.
+#[must_use]
+#[expect(clippy::implicit_hasher, reason = "the app has one set")]
+pub fn rows_with(
+    thread: &ThreadView,
+    open: &HashSet<String>,
+    asks: bool,
+    asking: &HashSet<String>,
+) -> Vec<Row> {
     let mut rows = Vec::with_capacity(thread.items.len() + 2);
     if thread.older != Older::None {
         rows.push(Row::Older(thread.older));
@@ -136,7 +149,15 @@ pub fn rows(thread: &ThreadView, open: &HashSet<String>, asks: bool) -> Vec<Row>
         let diff = run.filter(|_| !continued).and_then(|run| {
             changes::lines(&thread.turns, &run.id).or_else(|| edited(thread, &run.id))
         });
-        segment_rows(&mut rows, segment, run, latest, continued, open, diff);
+        segment_rows(
+            &mut rows,
+            segment,
+            run,
+            latest,
+            continued,
+            (open, asking),
+            diff,
+        );
     }
     if let Some(run) = latest.filter(|run| run.status == RunStatus::Running) {
         // It heads the turn: under the message that began it, above the work, as in the web app.
@@ -158,7 +179,7 @@ pub fn rows(thread: &ThreadView, open: &HashSet<String>, asks: bool) -> Vec<Row>
         );
     }
     mark_answers(&mut rows, thread);
-    limit_agents(&mut rows, open);
+    limit_agents(&mut rows, open, asking);
     gather(rows, thread, open)
 }
 
@@ -240,9 +261,19 @@ fn push_steps(rows: &mut Vec<Row>, steps: &mut Vec<Arc<Item>>, live: bool, open:
 /// How many subagents of a turn are listed before the rest is asked for (`INLINE_AGENT_LIMIT`).
 const AGENTS_SHOWN: usize = 3;
 
+/// A subagent whose thread asks counts as one that waits.
+fn shown_state(agent: &Agent, asking: &HashSet<String>) -> State {
+    let thread = agent.thread.as_ref();
+    if thread.is_some_and(|thread| asking.contains(thread)) {
+        State::Waiting
+    } else {
+        agent.state
+    }
+}
+
 /// Keeps a turn with many subagents short. Those that failed or wait are always there; of the
 /// others the working ones come first.
-fn limit_agents(rows: &mut Vec<Row>, open: &HashSet<String>) {
+fn limit_agents(rows: &mut Vec<Row>, open: &HashSet<String>, asking: &HashSet<String>) {
     let mut turns: Vec<Option<String>> = Vec::new();
     for row in rows.iter() {
         if let Row::Item(item) = row
@@ -255,7 +286,7 @@ fn limit_agents(rows: &mut Vec<Row>, open: &HashSet<String>) {
     for run in turns {
         let of_turn = |row: &Row| match row {
             Row::Item(item) if item.run == run => match &item.kind {
-                Kind::Agent(agent) => Some((item.id.clone(), agent.state)),
+                Kind::Agent(agent) => Some((item.id.clone(), shown_state(agent, asking))),
                 _ => None,
             },
             _ => None,
@@ -294,9 +325,9 @@ fn limit_agents(rows: &mut Vec<Row>, open: &HashSet<String>) {
 /// The subagents of a turn that is over which stay in sight beside its fold: a batch of one
 /// provider turn that is small and still has one at work (`liveSubagentCardEntryIds`), and any
 /// that failed or waits.
-fn agents_in_sight(segment: &[Arc<Item>]) -> HashSet<&str> {
+fn agents_in_sight<'a>(segment: &'a [Arc<Item>], asking: &HashSet<String>) -> HashSet<&'a str> {
     let agent = |item: &Arc<Item>| match &item.kind {
-        Kind::Agent(agent) => Some((agent.turn.clone(), agent.state)),
+        Kind::Agent(agent) => Some((agent.turn.clone(), shown_state(agent, asking))),
         _ => None,
     };
     let mut seen = HashSet::new();
@@ -372,7 +403,7 @@ fn segment_rows(
     run: Option<&RunTimes>,
     latest: Option<&RunTimes>,
     continued: bool,
-    open: &HashSet<String>,
+    (open, asking): (&HashSet<String>, &HashSet<String>),
     diff: Option<(u64, u64)>,
 ) {
     let all = |rows: &mut Vec<Row>| rows.extend(segment.iter().cloned().map(Row::Item));
@@ -399,7 +430,7 @@ fn segment_rows(
     let answer = segment
         .iter()
         .rposition(|item| matches!(item.kind, Kind::Assistant { .. }));
-    let in_sight = agents_in_sight(segment);
+    let in_sight = agents_in_sight(segment, asking);
     let hides = |index: usize| {
         let waits = match &segment[index].kind {
             Kind::Approval(approval) => approval.waiting.pending,
@@ -456,7 +487,6 @@ fn fold_label(segment: &[Arc<Item>], run: Option<&RunTimes>, continued: bool) ->
 mod tests {
     use super::*;
     use crate::requests::{Approval, Waiting};
-    use crate::thread::agent::Agent;
     use crate::thread::{Status, ToolKind};
 
     fn item(id: &str, run: &str, kind: Kind) -> Arc<Item> {
@@ -789,5 +819,20 @@ mod tests {
             ["ask", "Worked for 1.6s", "one", "two", "said"]
         );
         assert_eq!(with(State::Completed), ["ask", "Worked for 1.6s", "said"]);
+    }
+
+    #[test]
+    fn a_subagent_whose_thread_asks_stays_in_sight() {
+        let mut one = Item::clone(&agent("one", State::Completed));
+        let Kind::Agent(told) = &mut one.kind else {
+            panic!("a subagent");
+        };
+        told.thread = Some("child".into());
+        let items = vec![user("ask", "a"), Arc::new(one), answer("said", "a")];
+        let thread = thread(items, &[("a", RunStatus::Completed)]);
+        assert_eq!(shown(&thread, &[]), ["ask", "Worked for 1.6s", "said"]);
+        let asking = HashSet::from(["child".to_owned()]);
+        let rows = rows_with(&thread, &HashSet::new(), false, &asking);
+        assert_eq!(rows.iter().map(Row::key).nth(1), Some("one"));
     }
 }

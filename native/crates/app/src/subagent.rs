@@ -3,6 +3,7 @@
 
 use rune::{El, Tx, col, el, icon, row, text};
 use rune_kit::Spinner;
+use talia_native_client::shell::Asking;
 use talia_native_client::thread::Item;
 use talia_native_client::thread::agent::{Agent, State, elapsed};
 
@@ -133,6 +134,56 @@ pub fn more(look: &Look, key: &str, count: usize, open: bool) -> El {
             .child(text(words).font(TINY).color(look.muted))
             .child(icon(&icons::CHEVRON_DOWN, 12.0).color(look.muted))
             .on_press(move |app: &mut App, tx: &mut Tx| crate::rows::toggle(app, tx, &key)),
+    )
+}
+
+/// Over the message field of a thread whose subagent waits for the user: what it asks for, and the
+/// way to where it is answered.
+pub fn asks(look: &Look, asking: &Asking) -> El {
+    let words = if asking.approval {
+        "Pending Approval"
+    } else {
+        "Awaiting Input"
+    };
+    let thread = asking.thread.clone();
+    let open = row()
+        .key("answer-there")
+        .h(28.0)
+        .px(10.0)
+        .items_center()
+        .radius(8.0)
+        .role("button")
+        .focusable(true)
+        .label(format!("Open {}", asking.title))
+        .hover_fill(look.hover)
+        .child(text("Open").font(SMALL_MEDIUM).color(look.text))
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.open_thread(&thread);
+            }
+        });
+    col().items_center().px(COLUMN_PAD).pb(6.0).child(
+        row()
+            .key("subagent-asks")
+            .role("status")
+            .w_full()
+            .max_w(COLUMN)
+            .h(40.0)
+            .px(12.0)
+            .gap(8.0)
+            .items_center()
+            .radius(12.0)
+            .border(1.0, look.line)
+            .child(text(words).font(SMALL_MEDIUM).color(look.waiting))
+            .child(
+                text(asking.title.as_str())
+                    .font(SMALL)
+                    .color(look.text)
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .truncate(),
+            )
+            .child(open),
     )
 }
 

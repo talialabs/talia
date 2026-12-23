@@ -99,6 +99,10 @@ pub struct Thread {
     pub lineage: Lineage,
     /// `provider` for what an agent's own program started.
     pub creation_source: String,
+    /// The run that works now; `null` for none, and left out by older servers.
+    #[serde(deserialize_with = "said")]
+    pub activity_run_status: Option<Option<String>>,
+    pub pending_background_tasks: Option<Vec<BackgroundTask>>,
     pub active_run_id: Option<String>,
     pub last_error: Option<String>,
     pub pending_runtime_request: Option<PendingRequest>,
@@ -164,6 +168,21 @@ impl Lineage {
 #[serde(default)]
 pub struct PendingRequest {
     pub kind: String,
+    #[serde(rename = "userOnly")]
+    pub user_only: Option<bool>,
+    #[serde(rename = "createdAt")]
+    pub created_at: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct BackgroundTask {
+    pub needs_user_action: Option<bool>,
+}
+
+/// A field that says `null` is not one that is left out.
+fn said<'de, D: serde::Deserializer<'de>>(value: D) -> Result<Option<Option<String>>, D::Error> {
+    Option::deserialize(value).map(Some)
 }
 
 #[derive(Debug, Deserialize)]

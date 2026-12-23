@@ -60,6 +60,11 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
                 .fill(look.panel)
                 .clip_rounded(12.0)
                 .child(conversation(app, main, dark))
+                .children(
+                    { main.thread_row() }
+                        .and_then(|row| row.asking.as_ref())
+                        .map(|asking| subagent::asks(app.look(dark), asking)),
+                )
                 .child(under(app, main, dark, details)),
         )
 }

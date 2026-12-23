@@ -2,13 +2,17 @@
 
 use super::*;
 use talia_native_client::thread::agent::Agent;
+use talia_native_client::thread::{Item, ThreadView};
+use talia_native_client::timeline::rows_with;
 use talia_native_client::wire::ModelSelection;
 
 impl Main {
     pub(super) fn refold(&mut self) {
         let asks = { self.thread_row() }.is_some_and(|row| row.state == ThreadState::NeedsInput);
         let thread = self.thread();
-        let rows = thread.map_or_else(Vec::new, |thread| rows(thread, &self.open, asks));
+        let rows = thread.map_or_else(Vec::new, |thread| {
+            rows_with(thread, &self.open, asks, &self.asking_subagents(thread))
+        });
         self.revision += 1;
         let revision = self.revision;
         let mut before = std::mem::take(&mut self.rows);
@@ -71,10 +75,28 @@ impl Main {
         aside
     }
 
+    /// The threads of this thread's subagents that wait for the user.
+    fn asking_subagents(&self, thread: &ThreadView) -> HashSet<String> {
+        let child = |item: &Arc<Item>| match &item.kind {
+            Kind::Agent(agent) => agent.thread.clone(),
+            _ => None,
+        };
+        let asks = |thread: &String| {
+            self.view.shell.thread(thread).is_some_and(|row| {
+                matches!(
+                    row.shown_state(),
+                    ThreadState::NeedsApproval | ThreadState::NeedsInput
+                )
+            })
+        };
+        let children = thread.items.iter().filter_map(child);
+        children.filter(asks).collect()
+    }
+
     fn told(&self, agent: &Agent) -> subagent::Told {
         let child = agent.thread.as_deref();
         let child = child.and_then(|thread| self.view.shell.thread(thread));
-        let attention = child.and_then(|child| match child.state {
+        let attention = child.and_then(|child| match child.shown_state() {
             ThreadState::NeedsApproval => Some("Needs approval"),
             ThreadState::NeedsInput => Some("Needs input"),
             _ => None,

@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use talia_native_client::shell::Asking;
 use talia_native_client::shell::Section;
 use talia_native_client::thread::agent::{Agent, State};
 use talia_native_client::thread::{Item, Kind, RunStatus, Status};
@@ -76,6 +77,22 @@ pub(crate) fn rows(app: &mut App, dark: bool) {
         ),
     ];
     show(app, dark, thread_of(items, &[("r1", RunStatus::Running)]));
+}
+
+/// A subagent of the turn waits for an approval: the line over the message field says so.
+pub(crate) fn asking(app: &mut App, dark: bool) {
+    rows(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    let shell = Arc::make_mut(&mut main.view.shell);
+    if let Some(row) = shell.threads.iter_mut().find(|row| row.id == "t1") {
+        Arc::make_mut(row).asking = Some(Asking {
+            thread: "oil-thread".into(),
+            title: "Measure the oil".into(),
+            approval: true,
+        });
+    }
 }
 
 /// The thread of a subagent that the agent's own program runs.

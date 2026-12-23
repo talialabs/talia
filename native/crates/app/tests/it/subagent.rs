@@ -118,3 +118,57 @@ fn a_subagent_has_its_row_and_its_thread_opens_from_it() {
     drop(runtime);
     tokio.block_on(server.kill());
 }
+
+#[test]
+fn a_subagent_that_waits_marks_its_parent_and_one_press_leads_to_the_answer() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        let access = "approval-required";
+        server
+            .create_thread_in(&session, "one", "First thread", access)
+            .await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&home.path().join("home"));
+    let host = host_with(store, now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the thread", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread().is_some())
+    });
+
+    runtime.click("message");
+    enter(&mut runtime, "delegate need a permission");
+    // The row of the parent says it in the list, and its thread says who asks.
+    until(&mut runtime, "the parent marked", |runtime| {
+        labelled(runtime, "First thread, pending approval").is_some()
+    });
+    let title = agent(&runtime).expect("the subagent").title;
+    let open = format!("Open {title}");
+    assert!(labelled(&runtime, &open).is_some());
+
+    press(&mut runtime, &open);
+    until(&mut runtime, "its thread", |runtime| {
+        open_thread(runtime).is_some_and(|id| id != "one")
+    });
+    until(&mut runtime, "its approval", |runtime| {
+        runtime.find("approve").is_some()
+    });
+    runtime.click("approve");
+    runtime.frame(FRAME);
+    press(&mut runtime, "Back");
+    until(&mut runtime, "the parent, no longer marked", |runtime| {
+        let marked = labelled(runtime, "First thread, pending approval").is_some();
+        open_thread(runtime) == Some("one") && !marked
+    });
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
