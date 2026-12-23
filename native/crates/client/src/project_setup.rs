@@ -119,8 +119,9 @@ pub const IMAGE_EXTENSIONS: [&str; 9] = [
 /// The pictures of the folder that the written words name; with none, those used most.
 #[must_use]
 pub fn image_search(cwd: &str, query: &str) -> Call {
+    let query = crate::browse::cut(query.trim());
     let payload = json!({
-        "cwd": cwd, "query": query.trim(), "limit": 200, "kind": "file", "imageOnly": true,
+        "cwd": cwd, "query": query, "limit": 200, "kind": "file", "imageOnly": true,
     });
     Call::read("projects.searchEntries", payload)
 }

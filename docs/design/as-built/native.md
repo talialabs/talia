@@ -31,6 +31,11 @@ What `native/` does with a thread. The layout of the workspace is in
 
 ## What surprised
 
+- What the server sends may hold a row newer than the app, or a `null` where
+  upstream writes `undefined`. The lists of the thread list and of a
+  conversation are read row by row (`client/src/wire.rs`): a row that cannot
+  be read is left out, never the list. An update of one such row of the thread
+  list keeps what was read of it before.
 - The server leaves the output of commands and tools, and every diff of an
   edit, out of a thread. A row asks for it when it is opened and stops when it
   is closed.
@@ -528,8 +533,9 @@ task).
   card grows with it. The editor draws the card being arranged and the web app's
   sample threads (`client/src/glance/preview.rs`, the same mixes by seed as
   upstream, with talia's own name in them; `row_samples_view.rs`), with
-  "Multiple environments" and "Randomize". Missing: the samples' width cannot be
-  dragged, and draft cards do not follow the layout.
+  "Multiple environments" and "Randomize". A draft's card is the same card with
+  what a draft has (project, server, title), its Draft mark where the time would
+  be (`draftCardLines`). Missing: the samples' width cannot be dragged.
 - Drafts (`app/src/app/threads/drafts.rs`, `drafts_view.rs`; the upstream file is
   `sidebar/SidebarDraftBlock.tsx`): a row for each new thread that something is
   written in, above the threads and not while searching; the latest begun first,
@@ -3274,11 +3280,14 @@ for a guide, waiting for it (asked every five seconds, also with another page op
 guide" on the notice that says how the run ended, the tour with the code of its excerpts and
 the letters of its notes, "J" and "K", and "Finish review" back to the Summary.
 
+A question of a stop is a button, and so is "Ask about this stop": the words and the two
+chips go into the composer of the thread beside, else of a new thread that keeps the guide
+beside it (`client::pull_ask::guide_stop`, checked against the web's own code).
+
 Missing, against the web:
 
 - "Write guide" and "Rewrite guide" in the menu of the page's header: the page has no such
   menu. Both are on the Guide tab.
 - Commenting on an excerpt's lines and asking about them.
-- The questions of a stop are words, not buttons.
 - "Also in this stop" opens a file on the Code tab; the web app folds it out in place.
 - At most 200 lines of one excerpt are drawn.
