@@ -2,6 +2,7 @@
 //! takes it for whole.
 
 use std::path::Path;
+use std::time::Duration;
 
 use anyhow::{Context as _, Result, anyhow, ensure};
 use serde_json::json;
@@ -274,9 +275,24 @@ async fn a_worktree_that_is_being_made_is_waited_for() -> Result<()> {
     let at = Path::new(last.context("a worktree")?).to_owned();
 
     let restores = server.restores.clone();
-    let asked = at.clone();
-    let asked = tokio::spawn(async move { restores.unfinished(&asked).await });
+    let folder = at.clone();
+    let asked = tokio::spawn(async move { restores.unfinished(&folder).await });
     // Longer than it takes to look when nothing makes it wait.
+    for _ in 0..20 {
+        server.restores.unfinished(server.root.as_ref()).await;
+    }
+    assert!(!asked.is_finished(), "it did not wait");
+    // Not for good: after half a minute it is refused, with no command that
+    // would take the worktree from under its making.
+    tokio::time::pause();
+    tokio::time::advance(Duration::from_secs(31)).await;
+    tokio::time::resume();
+    let said = tokio::time::timeout(Duration::from_secs(10), asked).await??;
+    let still = "This worktree is still being made. Try again when it is done.";
+    assert_eq!(said.as_deref(), Some(still));
+
+    let restores = server.restores.clone();
+    let asked = tokio::spawn(async move { restores.unfinished(&at).await });
     for _ in 0..20 {
         server.restores.unfinished(server.root.as_ref()).await;
     }
@@ -385,5 +401,29 @@ async fn a_half_worktree_of_a_translated_git_is_refused() -> Result<()> {
     server.sh("touch repo/.git/worktrees/one/index.lock")?;
     let said = refusal(&server, &thread).await?;
     assert!(said.starts_with(UNFINISHED), "{said}");
+    Ok(())
+}
+
+/// Where git is told to take no bare repository that is not named, the command
+/// names it.
+#[tokio::test]
+async fn the_command_works_for_a_bare_repository_that_git_must_be_told_of() -> Result<()> {
+    let server = server().await?;
+    server.sh(
+        "git config --global safe.bareRepository explicit; git clone -q --bare repo bare.git; \
+         git --git-dir=bare.git branch one; \
+         git --git-dir=bare.git config filter.slow.smudge 'kill -9 $(ps -o ppid= -p $PPID) $PPID'",
+    )?;
+    let added = server.sh(&format!(
+        "git --git-dir=bare.git worktree add -q --lock --reason t3-create-x {}/mine one",
+        server.root
+    ));
+    ensure!(added.is_err(), "git was not killed");
+    let at = Path::new(&server.root).join("mine");
+    let said = server.restores.unfinished(&at).await.context("refused")?;
+    let named = format!("`git --git-dir='{}/bare.git' worktree remove", server.root);
+    assert!(said.contains(&named), "{said}");
+    run_the_command(&server, &said)?;
+    assert!(!at.exists());
     Ok(())
 }

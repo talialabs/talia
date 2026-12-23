@@ -21,11 +21,15 @@ and the receiving tools in `mcp/toolkits/{project,attachment,thread}`.
   index. `apply.rs` checks every commit and ref the bundle names, moves branches
   forward only, checks out into a new worktree, and takes it all back when a
   later step fails or the server is asked to stop (the sender then asks again).
-  The worktree is locked (`t3-create-handoff`) while it is filled.
+  The worktree is locked (`t3-create-handoff`) while it is filled. Its folder
+  is chosen and added under one lock for all arrivals, so two that come
+  together take a folder each; the same move sent twice waits for itself.
   A kill takes nothing back: the half worktree stays and holds the branch, and
   the move sent again arrives beside it, detached, in `<name>-<handoff>` (tried).
   After a second kill there too it is refused, as upstream; the sentence then
-  also names an unfinished folder and the command that removes it.
+  also names an unfinished folder and the command that removes it. One cut off
+  after git wrote the index (submodules, the staged version, LFS) has an index
+  and our lock: the sentence names it by that lock, with the same command.
   `lfs.rs` requires changed Git LFS files to be on the remote.
 - Submodules: `modules.rs` refuses to pack one that is uncommitted, unpushed,
   undeclared or staged apart from its checkout. `checkout_modules.rs` checks
@@ -139,9 +143,6 @@ The crates it connects are behind ports in `talia-kernel` (`moves.rs`).
 - Different: a move from a worktree that git did not finish is refused
   (`talia_vcs::unfinished_worktree`), since what was not written would travel as
   deleted. A subagent's such checkout stays behind, with that reason.
-- A move that arrives here and is killed while git checks the bundle out leaves
-  a half worktree that no thread is in. By the code, a second try then stops at
-  "A checkout already sits where this one would go." (not tried).
 - The walk moves from the project's folder only.
 - `recentMessageLimit` is not built in `talia-reads`: the whole conversation is
   read and the newest 2000 messages are kept.
