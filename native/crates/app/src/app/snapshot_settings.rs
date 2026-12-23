@@ -504,6 +504,8 @@ impl App {
     pub fn keep_snapshot_setup(&mut self) {
         let mac = (self.snapshots.as_deref()).is_some_and(|one| one.needs_screen_recording());
         if mac && self.snap.step.is_some() {
+            // This run's own set-up: there is nothing to open again.
+            self.snap.resumed = true;
             let was = if self.snap.was_on {
                 "enabled"
             } else {
