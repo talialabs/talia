@@ -159,8 +159,9 @@ pub fn unfit(chord: &Shortcut, rules: &[Rule]) -> Option<String> {
         };
         key.strip_prefix("arrow").unwrap_or(key).to_owned()
     };
-    // The menu bar's own entries are no bindings, and the Mac's menus have theirs.
-    if meta && !held.alt && !held.shift {
+    // The menu bar's own entries are no bindings, and the Mac's menus have theirs. On Linux there
+    // is no such menu, and Super belongs to the desktop.
+    if cfg!(target_os = "macos") && meta && !held.alt && !held.shift {
         let entry = match (held.ctrl, plain(key).as_str()) {
             (false, ",") => "Settings",
             (false, "0") => "Actual Size",
