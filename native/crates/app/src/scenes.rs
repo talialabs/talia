@@ -203,6 +203,9 @@ const FIRST: &[(&str, Scene)] = &[
     ("workflows-problem", |app| {
         workflows_scenes::problem(app, false)
     }),
+    ("workflows-problem-dark", |app| {
+        workflows_scenes::problem(app, true)
+    }),
     ("workflows-opening", |app| {
         workflows_scenes::opening(app, false)
     }),
