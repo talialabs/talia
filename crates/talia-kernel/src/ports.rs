@@ -2319,6 +2319,16 @@ pub trait BackgroundWork: Send + Sync {
     }
 }
 
+/// The devices a thread has claimed (`cleanupDevices` of the effect
+/// `terminal.cleanup`, which `talia-terminal` runs). Always `wants`: without it
+/// there are none. `talia-devices`.
+#[async_trait]
+pub trait ThreadDeviceClaims: Send + Sync {
+    /// Releases them as `device_close` does; the devices stay booted. An error
+    /// means a claim is still held, and the cleanup is tried again.
+    async fn release(&self, thread_id: &ThreadId) -> Result<(), Cause>;
+}
+
 /// Whether a program still runs in one of a thread's terminals
 /// (`TerminalManager.hasActiveSubprocess`). Always `wants`: without it none
 /// does. `talia-terminal`.

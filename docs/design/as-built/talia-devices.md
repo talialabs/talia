@@ -19,7 +19,10 @@ Upstream: `apps/server/src/device` and `packages/contracts/src/device.ts`.
 - The agents' tools `device_list`, `device_open`, `device_screenshot` and `device_close`
   (`tools.rs`, `service/agent.rs`), with the launcher agents drive a device by (`shim.rs` and
   upstream's `agentDeviceLauncher.mjs`). `tests/upstream/record-tools.sh` records upstream's
-  answers, `tests/it/agents.rs` replays them. A deleted or archived thread's sessions close.
+  answers, `tests/it/agents.rs` replays them. A deleted or archived thread's claims are
+  released by the effect `terminal.cleanup`, which `talia-terminal` runs and tries again while a
+  release fails (`ThreadDeviceClaims`); the devices stay booted and a billed session runs on to
+  its limit, as upstream's does.
 
 - Another machine as a host over SSH (`src/ssh/`): the hosts of the `deviceHosts` setting, added,
   replaced and stopped as it changes; `device.testHost`; the hub and agent daemon started there
@@ -128,8 +131,6 @@ real `node`, and checks nothing without one).
   `ssh`, a second machine, a gateway or Expo, and the server has no way to be pointed at a
   fake Expo.
 - No launcher for Windows.
-- A close that fails when a thread is deleted or archived is not tried again (upstream's effect
-  worker retries it); the other sessions of the thread still close.
 
 ## Surprises
 
