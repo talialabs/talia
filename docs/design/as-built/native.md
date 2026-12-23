@@ -466,7 +466,12 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
 - Unsaved text stays in memory through a closed tab, another thread and a lost
   connection; it is lost if the app quits or the window goes to another server.
 - An open file is read again when its tab is shown, not while it stays open.
-- Not built yet: CSV and TSV as a table, PDF, HTML as a page.
+- Not built yet: CSV and TSV as a table (100,000 rows: `virtual_rows`, a pure
+  parser in `client/`), PDF (the decoder's name, licence and size go to the lead
+  before it is added), HTML as a page (the browser surface,
+  `Surface::Browser`), ticking a task.
+- In a headless test a typed letter is in the field only after the next frame
+  (`settle`). `tests/it/file_tools.rs` has the editing on a real server.
 
 ## What is missing
 
