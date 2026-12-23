@@ -10,21 +10,24 @@
      "isRemote": false,
      "isDefault": true,
      "worktreePath": "$ROOT/repo",
-     "upstreamRef": "refs/remotes/origin/main"
+     "upstreamRef": "refs/remotes/origin/main",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "both",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "changed",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "mine",
@@ -32,14 +35,16 @@
      "isRemote": false,
      "isDefault": false,
      "worktreePath": null,
-     "upstreamRef": "refs/remotes/origin/mine-elsewhere"
+     "upstreamRef": "refs/remotes/origin/mine-elsewhere",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "taken",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     }
    ],
    "isRepo": true,
@@ -65,21 +70,24 @@
      "isRemote": false,
      "isDefault": true,
      "worktreePath": "$ROOT/repo",
-     "upstreamRef": "refs/remotes/origin/main"
+     "upstreamRef": "refs/remotes/origin/main",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "both",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "changed",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "mine",
@@ -87,21 +95,24 @@
      "isRemote": false,
      "isDefault": false,
      "worktreePath": null,
-     "upstreamRef": "refs/remotes/origin/mine-elsewhere"
+     "upstreamRef": "refs/remotes/origin/mine-elsewhere",
+     "lastCommitAt": 1700000000
     },
     {
      "name": "new/one",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     },
     {
      "name": "taken",
      "current": false,
      "isRemote": false,
      "isDefault": false,
-     "worktreePath": null
+     "worktreePath": null,
+     "lastCommitAt": 1700000000
     }
    ],
    "isRepo": true,

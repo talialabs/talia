@@ -10,6 +10,7 @@ mod goals;
 mod history;
 mod managed;
 mod play;
+mod scope;
 mod sign_in;
 mod status;
 mod stops;
