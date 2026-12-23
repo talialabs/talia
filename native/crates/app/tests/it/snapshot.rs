@@ -452,8 +452,8 @@ fn allow_says_that_it_asked_until_the_answer_is_known() {
     let _turn = turn();
     let mut runtime = scene("snapshot-settings-set-up");
     let words = |runtime: &Runtime<App>| -> Vec<String> {
-        { runtime.elements().iter() }
-            .flat_map(|element| [element.label.clone(), element.text.clone()])
+        { runtime.elements().into_iter() }
+            .flat_map(|element| [element.label, element.text])
             .flatten()
             .collect()
     };
