@@ -88,6 +88,7 @@ pub mod providers;
 pub mod publish;
 pub mod pull_code;
 pub mod pull_edit;
+pub mod pull_lines;
 pub mod pull_review;
 pub mod pull_talk;
 pub mod pull_timeline;
@@ -120,6 +121,7 @@ pub mod starts;
 pub mod tabs;
 pub mod terminal;
 pub mod text_generators;
+mod thread_drop;
 pub(crate) mod thread_group_actions;
 pub mod thread_groups;
 pub mod thread_menu;
@@ -154,6 +156,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use rune::{CloseResponse, Latest, QuitResponse, TextEdit, Tx, WakeKey, Waker};
 use talia_native_client::connection::State as Connection;
+use talia_native_client::dictation::Chosen;
 use talia_native_client::http::pair_blocking;
 use talia_native_client::offline::sweep_later as sweep_copies;
 use talia_native_client::output::Detail;
@@ -389,6 +392,7 @@ pub struct Main {
     pub handoff: handoff::State,
     /// Moves that link a machine first.
     pub handoff_link: handoff_link::State,
+    pub(crate) thread_drop: thread_drop::State,
     pub browser: browser::State,
     pub browser_draw: browser_draw::State,
     pub browser_extras: browser_extras::Kept,
@@ -1077,6 +1081,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     // After the servers, shown or not, were heard.
     changed |= app.relay_handoff_links();
     changed |= app.relay_adoptions();
+    changed |= app.relay_thread_files();
     changed |= app.tend_welcome();
     app.follow_menu_keys();
     app.note_visit();
@@ -1251,6 +1256,11 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         changed |= main.tick_dictation(now, tx);
         changed |= main.tick_read_aloud();
     }
+    if let Some(way) = app.main_mut().and_then(Main::take_voice_enable) {
+        app.choose_voice(Chosen::Way(way));
+        changed = true;
+    }
+    changed |= app.tell_keys();
     changed |= app.share_choices();
     changed |= app.next_change().is_some_and(|due| due <= now);
     // After whatever changed: it looks for itself whether there is something to write.
@@ -1338,6 +1348,7 @@ impl Main {
             thread_pulls: thread_pulls::State::default(),
             handoff: handoff::State::default(),
             handoff_link: handoff_link::State::default(),
+            thread_drop: thread_drop::State::default(),
             browser: browser::State::default(),
             browser_draw: browser_draw::State::default(),
             browser_extras: browser_extras::Kept::default(),
