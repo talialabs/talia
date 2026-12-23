@@ -2,6 +2,7 @@
 
 use std::cell::Cell;
 
+use rune::clipboard;
 use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
@@ -437,4 +438,67 @@ fn expanding_all_ends_at_a_link_to_a_folder_above() {
     }
     assert_eq!(deepest, 64);
     assert!(shows(&runtime, "Collapse all folders"));
+}
+
+/// The scene "files" with `src/lamp.rs` open and read.
+fn reading() -> Runtime<App> {
+    let mut runtime = timed("project-files");
+    runtime.update(|app, _| {
+        app.main_mut()
+            .expect("the main screen")
+            .open_project_file("src/lamp.rs", None, true);
+    });
+    settle(&mut runtime);
+    answer(
+        &mut runtime,
+        "projects.readFile",
+        json!({"contents": "fn lamp() {\n    let Lamp = lamps;\n}\n", "truncated": false}),
+    );
+    runtime
+}
+
+#[test]
+fn the_find_field_counts_steps_and_takes_its_switches() {
+    let mut runtime = reading();
+    assert!(runtime.find("file-find").is_none());
+    command(&mut runtime, 'f', false);
+    assert!(runtime.find("file-find").is_some());
+    enter_slowly(&mut runtime, "lamp");
+    assert!(shows(&runtime, "1 of 3"), "{:?}", labels(&runtime));
+    press(&mut runtime, Key::Enter);
+    assert!(shows(&runtime, "2 of 3"));
+    press(&mut runtime, Key::Enter);
+    press(&mut runtime, Key::Enter);
+    assert!(shows(&runtime, "1 of 3"));
+    click(&mut runtime, "find-previous");
+    assert!(shows(&runtime, "3 of 3"));
+    // Onward from the lit match's line.
+    click(&mut runtime, "find-word");
+    assert!(shows(&runtime, "2 of 2"), "{:?}", labels(&runtime));
+    click(&mut runtime, "find-case");
+    assert!(shows(&runtime, "1 of 1"), "{:?}", labels(&runtime));
+    press(&mut runtime, Key::Escape);
+    assert!(runtime.find("file-find").is_none());
+}
+
+#[test]
+fn a_files_lines_wrap_until_asked_not_to_and_the_whole_file_is_copied() {
+    let mut runtime = reading();
+    let board = clipboard::memory();
+    runtime.use_clipboard(&board);
+    assert!(runtime.find("file-sideways").is_none());
+    click(&mut runtime, "file-wrap");
+    assert!(shows(&runtime, "Enable word wrap"));
+    assert!(runtime.find("file-sideways").is_some());
+    click(&mut runtime, "file-copy");
+    assert_eq!(
+        board.text().as_deref().map(String::as_str),
+        Some("fn lamp() {\n    let Lamp = lamps;\n}\n")
+    );
+    assert!(shows(&runtime, "Copied"));
+    wait(&mut runtime);
+    wait(&mut runtime);
+    wait(&mut runtime);
+    wait(&mut runtime);
+    assert!(shows(&runtime, "Copy contents"));
 }
