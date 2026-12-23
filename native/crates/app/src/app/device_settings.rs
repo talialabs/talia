@@ -309,13 +309,16 @@ impl Main {
             return;
         }
         let (id, label) = (id.to_owned(), label.to_owned());
-        self.call(hosts::retry(&id), move |main, answer| {
-            main.device_settings.retrying.remove(&id);
-            if let Err(refusal) = answer {
-                let failed = format!("{label} was not tried again");
-                main.say_refused(title_of(&refusal, failed, &label), why(&refusal));
-            }
-        });
+        self.call(
+            talia_native_client::devices::retry(&id),
+            move |main, answer| {
+                main.device_settings.retrying.remove(&id);
+                if let Err(refusal) = answer {
+                    let failed = format!("{label} was not tried again");
+                    main.say_refused(title_of(&refusal, failed, &label), why(&refusal));
+                }
+            },
+        );
     }
 
     /// Looks for the devices of every host again.
