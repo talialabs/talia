@@ -104,6 +104,7 @@ pub mod shortcuts;
 pub use shortcuts::MenuBar;
 pub mod group_icon;
 pub mod sign_in;
+pub mod snapshot;
 pub mod snooze_options;
 pub mod spread;
 pub mod ssh;
@@ -199,6 +200,8 @@ pub struct App {
     parting_drafts: Vec<String>,
     /// The clipboard's picture, for a paste. Tests give their own.
     pub clipboard: fn() -> Option<Picture>,
+    /// How this system takes a SnapShot; none where it cannot.
+    pub snapshots: Option<std::sync::Arc<dyn talia_native_client::snapshot::Desktop>>,
     /// Where a file that is downloaded goes. Without one there is nothing to download with.
     pub downloads: Option<PathBuf>,
     /// Told whether there is a server whenever the screen changes: the menu bar of a Mac.
@@ -563,6 +566,7 @@ impl App {
             ssh: ssh::State::default(),
             screen: Screen::Pairing(Box::default()),
             clipboard: crate::clipboard::picture,
+            snapshots: None,
             downloads: None,
             menu_bar: None,
             recent: recent::Recent::default(),

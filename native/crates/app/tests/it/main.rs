@@ -98,6 +98,7 @@ mod server;
 mod settings;
 mod shortcuts;
 mod sign_in;
+mod snapshot;
 mod split;
 mod spread;
 mod ssh;

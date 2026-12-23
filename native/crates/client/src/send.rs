@@ -22,6 +22,8 @@ pub struct Picture {
     /// `image/png`, `image/jpeg`, `image/gif` or `image/webp`.
     pub mime: &'static str,
     pub bytes: Arc<[u8]>,
+    /// What a SnapShot says about its picture (`SnapShotSource`).
+    pub source: Option<Arc<Value>>,
 }
 
 impl Picture {
@@ -53,6 +55,7 @@ impl Picture {
             name: name.to_owned(),
             mime,
             bytes: bytes.into(),
+            source: None,
         })
     }
 }
@@ -176,7 +179,15 @@ impl Sending {
             Step::Pictures => {
                 let stored =
                     answer.and_then(|mut answer| answer.get_mut("attachments").map(Value::take));
-                self.stored = Some(stored.unwrap_or_else(|| json!([])));
+                let mut stored = stored.unwrap_or_else(|| json!([]));
+                // The server keeps the file; what a SnapShot says about it goes with the message,
+                // as the web app's upload store adds it.
+                for (at, picture) in self.message.pictures.iter().enumerate() {
+                    if let (Some(source), Some(kept)) = (&picture.source, stored.get_mut(at)) {
+                        kept["source"] = source.as_ref().clone();
+                    }
+                }
+                self.stored = Some(stored);
             }
             Step::Message => return false,
         }
@@ -186,13 +197,17 @@ impl Sending {
 
 pub(crate) fn upload(picture: &Picture) -> Value {
     let data = STANDARD.encode(&picture.bytes);
-    json!({
+    let mut upload = json!({
         "type": "image",
         "name": picture.name,
         "mimeType": picture.mime,
         "sizeBytes": picture.bytes.len(),
         "dataUrl": format!("data:{};base64,{data}", picture.mime),
-    })
+    });
+    if let Some(source) = &picture.source {
+        upload["source"] = source.as_ref().clone();
+    }
+    upload
 }
 
 #[cfg(test)]

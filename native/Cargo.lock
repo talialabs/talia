@@ -3184,6 +3184,7 @@ dependencies = [
  "regex",
  "regress",
  "ring",
+ "rune-dbus",
  "rune-markdown",
  "rustix",
  "rustls",

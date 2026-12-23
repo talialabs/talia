@@ -1,0 +1,241 @@
+//! SnapShots: a picture of a window, taken by the system, for the message being written
+//! (`apps/desktop/src/snapShot`). One way of taking it per desktop, each in a file of its own, all
+//! behind [`Desktop`].
+
+use std::io::Read as _;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
+use serde_json::{Value, json};
+
+use crate::Refusal;
+use crate::send::Picture;
+
+pub mod mac;
+#[cfg(all(unix, not(target_os = "macos")))]
+pub mod portal;
+
+/// The most of a name, as the contract bounds it.
+const APP_NAME: usize = 255;
+const TITLE: usize = 1_000;
+
+/// What was taken, before it is a part of a message.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Taken {
+    pub png: Vec<u8>,
+    /// Empty when the desktop does not say.
+    pub app_name: String,
+    pub window_title: String,
+    pub app_identifier: Option<String>,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum Failure {
+    /// The person closed the system's chooser.
+    #[error("Snapshot was cancelled.")]
+    Cancelled,
+    #[error("Your desktop did not allow the snapshot.")]
+    Refused,
+    #[error("The active window is not available for capture.")]
+    NoWindow,
+    /// What went wrong underneath is for the log; a person is told the web app's words.
+    #[error("Could not capture the active window.")]
+    Failed(String),
+}
+
+/// What a capture is asked with.
+#[derive(Debug, Clone)]
+pub struct Ask {
+    /// A folder of this app's own, for the file a program writes.
+    pub folder: PathBuf,
+    /// This app, when the person asked from inside it: its windows are passed over.
+    pub not_process: Option<u32>,
+}
+
+/// One desktop's way of taking a picture. It blocks: not for the thread that draws.
+pub trait Desktop: std::fmt::Debug + Send + Sync {
+    /// # Errors
+    /// When nothing was taken.
+    fn take(&self, ask: &Ask) -> Result<Taken, Failure>;
+
+    /// Whether the system asks the person to allow looking at their screen first (macOS).
+    fn needs_screen_recording(&self) -> bool {
+        false
+    }
+}
+
+/// The way of the system this app runs on; none where SnapShots are not supported (X11 and
+/// Windows).
+#[must_use]
+pub fn desktop(env: &dyn Fn(&str) -> Option<String>) -> Option<Box<dyn Desktop>> {
+    if cfg!(target_os = "macos") {
+        return Some(Box::new(mac::Mac::system()));
+    }
+    linux(env)
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn linux(env: &dyn Fn(&str) -> Option<String>) -> Option<Box<dyn Desktop>> {
+    let set = |name: &str| env(name).is_some_and(|value| !value.is_empty());
+    let wayland = set("WAYLAND_DISPLAY") || env("XDG_SESSION_TYPE").as_deref() == Some("wayland");
+    let bus = env("DBUS_SESSION_BUS_ADDRESS").filter(|value| !value.is_empty())?;
+    wayland.then(|| Box::new(portal::Portal::at(bus)) as Box<dyn Desktop>)
+}
+
+#[cfg(not(all(unix, not(target_os = "macos"))))]
+fn linux(_: &dyn Fn(&str) -> Option<String>) -> Option<Box<dyn Desktop>> {
+    None
+}
+
+/// At most `most` UTF-16 units, as the contract counts, without half a character or a NUL.
+fn bounded(text: &str, most: usize) -> String {
+    let mut units = 0;
+    text.trim()
+        .chars()
+        .filter(|&c| c != '\0')
+        .take_while(|c| {
+            units += c.len_utf16();
+            units <= most
+        })
+        .collect::<String>()
+        .trim_end()
+        .to_owned()
+}
+
+/// The name of the attached picture, from when it was taken (`window-…`).
+#[must_use]
+pub fn file_name(captured_at: &str) -> String {
+    format!("window-{}.png", captured_at.replace(':', "-"))
+}
+
+/// What the message says about the picture (`SnapShotSource`).
+#[must_use]
+pub fn source(taken: &Taken, captured_at: &str) -> Value {
+    let title = bounded(&taken.window_title, TITLE);
+    let mut app = bounded(&taken.app_name, APP_NAME);
+    if app.is_empty() {
+        app = bounded(&title, APP_NAME);
+    }
+    if app.is_empty() {
+        app = "Window".to_owned();
+    }
+    let mut source = json!({
+        "kind": "snap-shot",
+        "capturedAt": captured_at,
+        "appName": app,
+        "windowTitle": title,
+    });
+    let identifier = taken
+        .app_identifier
+        .as_deref()
+        .map(|id| bounded(id, APP_NAME));
+    if let Some(identifier) = identifier.filter(|id| !id.is_empty()) {
+        source["appIdentifier"] = identifier.into();
+    }
+    source
+}
+
+/// Takes a picture and says it as the answer of an [`Action::SnapShot`].
+///
+/// # Errors
+/// When nothing was taken. The tag is `cancelled` when the person closed the system's chooser,
+/// which is not a failure to report.
+///
+/// [`Action::SnapShot`]: crate::client::Action::SnapShot
+pub fn answer(desktop: &dyn Desktop, ask: &Ask, captured_at: &str) -> Result<Value, Refusal> {
+    match desktop.take(ask) {
+        Ok(taken) => Ok(json!({
+            "png": STANDARD.encode(&taken.png),
+            "name": file_name(captured_at),
+            "source": source(&taken, captured_at),
+        })),
+        Err(failure) => {
+            if let Failure::Failed(why) = &failure {
+                eprintln!("talia: no SnapShot: {why}");
+            }
+            let cancelled = matches!(failure, Failure::Cancelled);
+            Err(Refusal {
+                tag: if cancelled { "cancelled" } else { "" }.to_owned(),
+                text: failure.to_string(),
+            })
+        }
+    }
+}
+
+/// The picture of an answer, with what it was taken from.
+#[must_use]
+pub fn picture(answer: &Value) -> Option<Picture> {
+    let png = STANDARD.decode(answer["png"].as_str()?).ok()?;
+    let mut picture = Picture::new(answer["name"].as_str()?, png)?;
+    picture.source = Some(Arc::new(answer["source"].clone()));
+    Some(picture)
+}
+
+/// The width and height in a PNG's header; none for what is not a PNG.
+#[must_use]
+pub fn png_size(png: &[u8]) -> Option<(u32, u32)> {
+    let head = png.get(..24)?;
+    if !head.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return None;
+    }
+    let number = |at: usize| Some(u32::from_be_bytes(head.get(at..at + 4)?.try_into().ok()?));
+    Some((number(16)?, number(20)?))
+}
+
+/// Runs a program to its end, with `input` for it to read, and gives what it printed. It is
+/// stopped when it has not ended in `limit`.
+fn run(program: &Path, args: &[&str], input: &str, limit: Duration) -> Result<String, String> {
+    let name = program.display();
+    let mut child = Command::new(program)
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|error| format!("{name}: {error}"))?;
+    if let Some(mut pipe) = child.stdin.take() {
+        // A program that does not read it says so by how it ends.
+        std::io::Write::write_all(&mut pipe, input.as_bytes()).ok();
+    }
+    let read = |pipe: Option<Box<dyn std::io::Read + Send>>| {
+        std::thread::spawn(move || {
+            let mut text = Vec::new();
+            if let Some(pipe) = pipe {
+                pipe.take(1 << 20).read_to_end(&mut text).ok();
+            }
+            String::from_utf8_lossy(&text).into_owned()
+        })
+    };
+    let out = read(child.stdout.take().map(|pipe| Box::new(pipe) as _));
+    let err = read(child.stderr.take().map(|pipe| Box::new(pipe) as _));
+    let started = Instant::now();
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if started.elapsed() < limit => {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            ended => {
+                child.kill().ok();
+                child.wait().ok();
+                return Err(match ended {
+                    Err(error) => format!("{name}: {error}"),
+                    Ok(_) => format!("{name} did not end"),
+                });
+            }
+        }
+    };
+    let (out, err) = (
+        out.join().unwrap_or_default(),
+        err.join().unwrap_or_default(),
+    );
+    if status.success() {
+        Ok(out)
+    } else {
+        Err(format!("{name} ended with {status}: {}", err.trim()))
+    }
+}

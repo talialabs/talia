@@ -2559,3 +2559,26 @@ on the server, so they would be the server's devices); no reading of the clipboa
 after five minutes without input (the server's limit) and when its row is gone, and starts afresh; the app is not told locale or time zone; an approval is shown under the
 app, not as a dialog. Tried only with a scripted server and a made-up document: no real MCP
 server.
+
+## SnapShots: taking the picture
+
+"Take snapshot" in the command palette takes a picture of another window and puts it, with what it
+is of (`source`), into the draft of the thread that was in front when it was asked for. The server
+drops `source` when it saves the file, so the client adds it to the stored attachment of the
+message, as the web app does.
+
+- One way per desktop behind `talia_native_client::snapshot::Desktop`, a file each under
+  `snapshot/`. `mac.rs`: `osascript` (the window list), `screencapture -l`, `sips` when the picture
+  is larger than the window. `portal.rs`: the screenshot portal on Wayland. X11 and Windows have
+  none, and no row in the palette.
+- The window picked on a Mac is checked against upstream's own code
+  (`tests/upstream/snapshot_window.mjs`). Asked from inside talia, its own windows are passed over;
+  the portal is then asked for its chooser, since its front window would be talia.
+- A Mac without Screen Recording is asked for it and its settings are opened.
+
+Missing: the settings page (and so the "enable" switch: the row is always there), the global
+shortcut, app text and the app's icon, sound and flash, the Niri, KDE, Hyprland and GNOME ways,
+bringing a portal picture down in size (`resizeLinuxCapture`).
+
+Not verified: nothing here has taken a picture of a real screen. A person has to try it on a Mac
+(both the permission and the picture) and on a Wayland desktop.
