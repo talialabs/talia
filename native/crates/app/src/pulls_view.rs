@@ -199,17 +199,20 @@ fn list(look: &Look, key: &str, label: &str, rows: Vec<El>) -> El {
 /// A list under the button of this key, and what closes it on a press beside it.
 pub(crate) fn dropdown(look: &Look, main: &Main, key: &str, label: &str, rows: Vec<El>) -> [El; 2] {
     // Another server beside this one can show its own page.
-    let anchor = pane_view::way_back(main, key);
     let scrim = el()
         .key("pull-scrim")
         .a11y_hidden()
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
-        .anchored_backdrop(anchor.clone())
+        .anchored_backdrop(pane_view::way_back(main, key))
         .on_press(|app: &mut App| act(app, Main::close_pull_menu));
-    let list =
-        list(look, "pull-menu", label, rows).anchored(anchor, Side::Bottom, rune::Align::End, 4.0);
+    let list = list(look, "pull-menu", label, rows).anchored(
+        pane_view::way_back(main, key),
+        Side::Bottom,
+        rune::Align::End,
+        4.0,
+    );
     [scrim, list]
 }
 
