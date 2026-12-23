@@ -21,27 +21,18 @@ fn launcher(program: &Path) -> String {
     format!("#!/bin/sh\nexec '{program}' \"$@\"\n")
 }
 
-/// Whether `file` starts the installed talia, as [`put`] or somebody with a
-/// link of their own made it.
+/// Whether [`put`] wrote `file`, and nobody has changed it.
 fn is_ours(around: &Around, file: &Path) -> bool {
-    let program = around.program();
-    if std::fs::symlink_metadata(file).is_ok_and(|about| about.is_symlink()) {
-        let Ok(link) = std::fs::read_link(file) else {
-            return false;
-        };
-        let to = file.parent().unwrap_or(file).join(link);
-        let apps = around.home.join(APPS);
-        let real = |path: &Path| path.canonicalize().ok();
-        return to == program
-            || to.starts_with(&apps)
-            || real(&to).is_some_and(|to| {
-                Some(&to) == real(&program).as_ref()
-                    || real(&apps).is_some_and(|apps| to.starts_with(apps))
-            });
-    }
-    // The size first: a program is never read whole.
-    let is_small = std::fs::metadata(file).is_ok_and(|about| about.is_file() && about.len() < 4096);
-    is_small && std::fs::read_to_string(file).is_ok_and(|text| text == launcher(&program))
+    // A link and what it leads to are somebody else's. The size, because a
+    // program is never read whole.
+    std::fs::symlink_metadata(file).is_ok_and(|about| about.is_file() && about.len() < 4096)
+        && std::fs::read_to_string(file).is_ok_and(|text| text == launcher(&around.program()))
+}
+
+/// Whether `file` starts the installed talia, whoever made it.
+fn starts_ours(around: &Around, file: &Path) -> bool {
+    let real = |path: &Path| path.canonicalize().ok();
+    is_ours(around, file) || real(file).is_some_and(|to| Some(to) == real(&around.program()))
 }
 
 fn is_there(path: &Path) -> bool {
@@ -106,6 +97,12 @@ pub(crate) fn put(around: &Around) -> Result<String, Refused> {
     let folder = around.home.join(BIN);
     let file = folder.join(NAME);
     let occupied = is_there(&file);
+    if occupied && !is_ours(around, &file) && starts_ours(around, &file) {
+        return Ok(format!(
+            "{} is there already and starts the installed talia. Nothing was changed.\n",
+            file.display()
+        ));
+    }
     if occupied && !is_ours(around, &file) {
         return Err(Refused(format!(
             "Another {NAME} is at {}. Remove it, then run this again.",
@@ -134,7 +131,7 @@ pub(crate) fn put(around: &Around) -> Result<String, Refused> {
     let on_path = folders(around);
     let mut first = on_path.iter().map(|folder| folder.join(NAME));
     match first.find(|one| is_program(one)) {
-        Some(one) if is_ours(around, &one) => {
+        Some(one) if starts_ours(around, &one) => {
             said.push_str("Run `talia --help` to see what it does.\n");
         }
         Some(other) => said.push_str(&format!(
@@ -157,15 +154,34 @@ pub(crate) fn put(around: &Around) -> Result<String, Refused> {
     Ok(said)
 }
 
-/// What `scripts/install` calls a version that it copies or removes.
-fn is_half(folder: &Path) -> bool {
+/// What a version consists of: what `scripts/package.sh` packs, and the second
+/// web app that docs/running.md says how to add.
+const PARTS: [&str; 4] = ["talia", "VERSION", "web", "web-redesign"];
+
+/// Whether `folder` is a version that `scripts/install` put there, whole or
+/// half copied or half removed, with nothing else in it.
+fn is_version(folder: &Path) -> bool {
     let name = folder.file_name().unwrap_or_default().to_string_lossy();
-    name.starts_with('.') && name.ends_with(".installing")
+    let is_half = name.starts_with('.') && name.ends_with(".installing");
+    let version = std::fs::read_to_string(folder.join("VERSION"));
+    let says_so = version.is_ok_and(|text| text.starts_with("talia "));
+    (is_half || says_so) && is_plain(folder, &PARTS)
 }
 
-/// Whether `folder` is an installed version: its `VERSION` says so.
-fn is_version(folder: &Path) -> bool {
-    std::fs::read_to_string(folder.join("VERSION")).is_ok_and(|text| text.starts_with("talia "))
+/// Whether nothing is in `folder` but `parts`, and no database anywhere in it.
+fn is_plain(folder: &Path, parts: &[&str]) -> bool {
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return false;
+    };
+    entries.into_iter().all(|entry| {
+        let Ok(entry) = entry else {
+            return false;
+        };
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let is_known = parts.is_empty() || parts.contains(&name.as_str());
+        let is_folder = entry.file_type().is_ok_and(|kind| kind.is_dir());
+        is_known && !name.contains(".sqlite") && (!is_folder || is_plain(&entry.path(), &[]))
+    })
 }
 
 fn could_not(path: &Path, error: &std::io::Error) -> Refused {
@@ -174,69 +190,92 @@ fn could_not(path: &Path, error: &std::io::Error) -> Refused {
 
 /// What there is to remove.
 struct Found {
-    launchers: Vec<PathBuf>,
-    /// `talia-app`, if it is talia's.
+    command: Option<PathBuf>,
+    /// The link `talia-app`, or the version itself, as older installations have it.
     app: Option<PathBuf>,
     versions: Vec<PathBuf>,
+    /// What is beside them and stays.
+    others: Vec<PathBuf>,
+}
+
+fn is_link(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_ok_and(|about| about.is_symlink())
 }
 
 fn find(around: &Around) -> Found {
-    let mut launchers: Vec<PathBuf> = Vec::new();
-    for folder in std::iter::once(around.home.join(BIN)).chain(folders(around)) {
-        let file = folder.join(NAME);
-        // The program of a version goes with it.
-        if !file.starts_with(around.home.join(APPS))
-            && file != around.program()
-            && is_ours(around, &file)
-            && !launchers.contains(&file)
-        {
-            launchers.push(file);
+    let command = around.home.join(BIN).join(NAME);
+    let app = around.home.join(APP);
+    let apps = around.home.join(APPS);
+    // A link that leads elsewhere is somebody else's.
+    let of_apps = || {
+        let to = app.canonicalize().ok()?;
+        Some(to.starts_with(apps.canonicalize().ok()?))
+    };
+    let is_app = match is_link(&app) {
+        true => of_apps().unwrap_or_else(|| {
+            let to = std::fs::read_link(&app).unwrap_or_default();
+            app.parent().unwrap_or(&app).join(to).starts_with(&apps)
+        }),
+        false => is_version(&app),
+    };
+    let mut found = Found {
+        command: is_ours(around, &command).then_some(command),
+        app: is_app.then_some(app),
+        versions: Vec::new(),
+        others: Vec::new(),
+    };
+    for entry in std::fs::read_dir(apps).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if path.file_name().is_some_and(|name| name == ".lock") {
+            continue;
+        }
+        match entry.file_type().is_ok_and(|kind| kind.is_dir()) && is_version(&path) {
+            true => found.versions.push(path),
+            false => found.others.push(path),
         }
     }
-    let app = around.home.join(APP);
-    let is_link = std::fs::symlink_metadata(&app).is_ok_and(|about| about.is_symlink());
-    let to = std::fs::read_link(&app).unwrap_or_default();
-    let to = app.parent().unwrap_or(&app).join(to);
-    let is_app = is_version(&app) || (is_link && to.starts_with(around.home.join(APPS)));
-    let entries = std::fs::read_dir(around.home.join(APPS));
-    let mut versions: Vec<PathBuf> = entries
+    found.versions.sort();
+    found.others.sort();
+    found
+}
+
+/// A process that runs one of `folders`' programs.
+fn runs_from(around: &Around, folders: &[PathBuf]) -> Option<(u32, PathBuf)> {
+    let folders: Vec<PathBuf> = folders
+        .iter()
+        .filter_map(|folder| folder.canonicalize().ok())
+        .collect();
+    let own = std::process::id();
+    let is_there = |(pid, program): &(u32, PathBuf)| {
+        *pid != own && folders.iter().any(|folder| program.starts_with(folder))
+    };
+    if around.launchd {
+        // It says the path that was started, which can lead through links.
+        let ran = std::process::Command::new("ps")
+            .args(["-axo", "pid=,comm="])
+            .output();
+        let said = ran.map(|ran| ran.stdout).unwrap_or_default();
+        return String::from_utf8_lossy(&said)
+            .lines()
+            .filter_map(|line| {
+                let (pid, program) = line.trim().split_once(' ')?;
+                let program = Path::new(program.trim()).canonicalize().ok()?;
+                Some((pid.parse().ok()?, program))
+            })
+            .find(is_there);
+    }
+    std::fs::read_dir(around.root.join("proc"))
         .into_iter()
         .flatten()
         .flatten()
-        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
-        .map(|entry| entry.path())
-        .filter(|path| is_version(path) || is_half(path))
-        .collect();
-    versions.sort();
-    Found {
-        launchers,
-        app: is_app.then_some(app),
-        versions,
-    }
-}
-
-/// Everything that is installed, as one line each.
-fn lines(found: &Found, service: bool) -> String {
-    let mut lines = String::new();
-    if service {
-        lines.push_str("\n  the service, which is stopped first");
-    }
-    for file in &found.launchers {
-        lines.push_str(&format!("\n  the command {}", file.display()));
-    }
-    for folder in found.app.iter().chain(&found.versions) {
-        lines.push_str(&format!("\n  {}", folder.display()));
-    }
-    lines
+        .filter_map(|entry| {
+            let pid = entry.file_name().to_str()?.parse().ok()?;
+            Some((pid, std::fs::read_link(entry.path().join("exe")).ok()?))
+        })
+        .find(is_there)
 }
 
 fn remove(around: &Around, found: &Found) -> Result<(), Refused> {
-    for file in &found.launchers {
-        // Somebody can have changed it while the question was open.
-        if is_ours(around, file) {
-            std::fs::remove_file(file).map_err(|error| could_not(file, &error))?;
-        }
-    }
     let apps = around.home.join(APPS);
     let lock_file = apps.join(".lock");
     let lock = std::fs::File::open(&lock_file);
@@ -246,23 +285,40 @@ fn remove(around: &Around, found: &Found) -> Result<(), Refused> {
             Refused("A version of talia is being installed just now. Try again after it.".into())
         })?;
     }
+    let all: Vec<PathBuf> = found.app.iter().chain(&found.versions).cloned().collect();
+    if let Some((pid, program)) = runs_from(around, &all) {
+        return Err(Refused(format!(
+            "Process {pid} runs {}. Stop it first, then run this again.",
+            program.display()
+        )));
+    }
+    // Somebody can have changed any of them while the question was open.
+    if let Some(file) = &found.command
+        && is_ours(around, file)
+    {
+        std::fs::remove_file(file).map_err(|error| could_not(file, &error))?;
+    }
     if let Some(app) = &found.app {
-        let is_link = std::fs::symlink_metadata(app).is_ok_and(|about| about.is_symlink());
-        match is_link {
-            true => std::fs::remove_file(app),
-            false => std::fs::remove_dir_all(app),
+        match is_link(app) {
+            true => std::fs::remove_file(app).map_err(|error| could_not(app, &error))?,
+            false => remove_version(app)?,
         }
-        .map_err(|error| could_not(app, &error))?;
     }
     for folder in &found.versions {
-        std::fs::remove_dir_all(folder).map_err(|error| could_not(folder, &error))?;
+        remove_version(folder)?;
     }
-    if lock.is_ok() {
+    if lock.is_ok() && found.others.is_empty() {
         let _ = std::fs::remove_file(&lock_file);
+        let _ = std::fs::remove_dir(&apps);
     }
-    // Stays when something else is in it.
-    let _ = std::fs::remove_dir(&apps);
     Ok(())
+}
+
+fn remove_version(folder: &Path) -> Result<(), Refused> {
+    if !is_version(folder) {
+        return Ok(());
+    }
+    std::fs::remove_dir_all(folder).map_err(|error| could_not(folder, &error))
 }
 
 /// `talia uninstall`.
@@ -293,7 +349,7 @@ pub(crate) async fn uninstall(around: &Around, yes: bool) -> Result<String, Refu
         None => None,
     };
     let found = find(around);
-    let nothing = found.launchers.is_empty() && found.app.is_none() && found.versions.is_empty();
+    let nothing = found.command.is_none() && found.app.is_none() && found.versions.is_empty();
     if options.is_none() && nothing {
         return Ok("talia is not installed. Nothing was changed.\n".to_owned());
     }
@@ -307,11 +363,25 @@ pub(crate) async fn uninstall(around: &Around, yes: bool) -> Result<String, Refu
             running.by_hand()
         )));
     }
-    (around.progress)(&format!(
-        "This removes:{}\nYour projects, threads and settings stay in {}.",
-        lines(&found, options.is_some()),
+    let mut lines = String::from("This removes:");
+    if options.is_some() {
+        lines.push_str("\n  the service, which is stopped first");
+    }
+    let all = found.command.iter().chain(&found.app);
+    for path in all.chain(&found.versions) {
+        lines.push_str(&format!("\n  {}", path.display()));
+    }
+    lines.push_str(&format!(
+        "\nYour projects, threads and settings stay in {}.",
         data.display()
     ));
+    for path in &found.others {
+        lines.push_str(&format!(
+            "\n{} stays too: it is no version of talia, or has something else in it.",
+            path.display()
+        ));
+    }
+    (around.progress)(&lines);
     if !yes {
         match (around.ask)("Remove talia from this machine?", false) {
             Answer::Said(true) => {}
@@ -333,9 +403,12 @@ pub(crate) async fn uninstall(around: &Around, yes: bool) -> Result<String, Refu
         service.take_out().await?;
     }
     remove(around, &found)?;
-    let apps = around.home.join(APPS);
-    let left = match apps.exists() {
-        true => format!("{} has something else in it, and stays.\n", apps.display()),
+    let command = around.home.join(BIN).join(NAME);
+    let left = match is_link(&command) && !command.exists() {
+        true => format!(
+            "{} is a link that somebody made, and leads nowhere now.\n",
+            command.display()
+        ),
         false => String::new(),
     };
     Ok(format!(
