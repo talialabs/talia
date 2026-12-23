@@ -40,8 +40,6 @@ mod gitcafe_logs;
 mod gitcafe_options;
 mod gitcafe_page;
 mod gitcafe_people;
-// Its `create` is called by publishing, which joins from another branch; the `allow` goes with that.
-#[allow(dead_code)]
 mod gitcafe_repository;
 mod gitcafe_write;
 pub mod github;

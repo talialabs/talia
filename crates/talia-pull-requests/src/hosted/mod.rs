@@ -16,6 +16,7 @@ pub use api::{Api, ApiError};
 pub use cli::{Call, Failure, Output, Processes, Tools};
 pub use forge::{Forge, Reason as HostReason};
 pub use http::{Http, HttpRequest, HttpResponse, Network, Unreachable};
+pub(crate) use login::LoginError;
 pub use login::{LoginSettings, Logins};
 pub use token::Token;
 

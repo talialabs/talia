@@ -38,6 +38,7 @@ mod origin;
 mod parts;
 mod publish;
 mod publish_azure;
+mod publish_gitcafe;
 mod publish_origin;
 mod rebase;
 mod refresh;
