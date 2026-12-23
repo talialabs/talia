@@ -8,7 +8,7 @@ use rune::{Env, Runtime};
 use talia_native::app::App;
 use talia_native::{SIZE, host_with};
 use talia_native_client::connection::State as Connection;
-use talia_native_client::first_run::{Local, record};
+use talia_native_client::first_run::{Local, record, welcome};
 use talia_native_client::{Store, http};
 use talia_native_testing::{Home, server_program};
 
@@ -32,9 +32,12 @@ fn local(home: &Home, program: PathBuf) -> Local {
     }
 }
 
+fn store(home: &Home) -> Store {
+    Store::in_home(&home.path().join("home"))
+}
+
 fn start(home: &Home, program: PathBuf) -> Runtime<App> {
-    let store = Store::in_home(&home.path().join("home"));
-    let host = host_with(store, now);
+    let host = host_with(store(home), now);
     let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
     runtime.frame(FRAME);
     runtime.state.look_after(local(home, program));
@@ -71,6 +74,13 @@ fn the_app_starts_a_server_and_brings_it_back() {
     let mut runtime = start(&home, server_program());
     assert!(says(&runtime, "Starting talia on this computer"));
     until(&mut runtime, "the server", connected);
+    // A server with nothing in it: the welcome comes first.
+    until(&mut runtime, "the welcome", |runtime| {
+        says(runtime, "1 agent ready") || says(runtime, "agents ready")
+    });
+    runtime.click("start");
+    runtime.frame(FRAME);
+    assert!(welcome::welcomed(&store(&home)));
 
     let first = record(&base).expect("its record");
     let killed = std::process::Command::new("kill")
@@ -130,4 +140,79 @@ fn a_server_that_does_not_start_is_spoken_of_and_can_be_tried_again() {
     assert_eq!(count(), 5);
     runtime.click("here-retry");
     until(&mut runtime, "the second round", |_| count() == 10);
+}
+
+/// A history of Claude Code with one thread, about a folder of the user's.
+fn history(home: &Home) -> PathBuf {
+    let user = home.path().join("home");
+    let folder = user.join("work/buoys");
+    std::fs::create_dir_all(&folder).expect("a folder");
+    let sessions = user.join(".claude/projects/buoys");
+    std::fs::create_dir_all(&sessions).expect("a folder");
+    let session = "01234567-89ab-4def-8123-456789abcdef";
+    let line = |kind: &str, message: serde_json::Value| {
+        let line = serde_json::json!({
+            "type": kind, "timestamp": "2026-05-01T10:00:01.000Z", "cwd": folder,
+            "sessionId": session, "message": message,
+        });
+        format!("{line}\n")
+    };
+    let asked = serde_json::json!({"role": "user", "content": "Count the buoys"});
+    let answered = serde_json::json!({"role": "assistant", "model": "claude-test",
+        "content": [{"type": "text", "text": "Nine."}]});
+    let lines = line("user", asked) + &line("assistant", answered);
+    std::fs::write(sessions.join(format!("{session}.jsonl")), lines).expect("a transcript");
+    folder
+}
+
+#[test]
+fn the_welcome_makes_a_project_of_a_history_and_imports_it() {
+    let home = Home::new();
+    let folder = history(&home);
+    let mut runtime = start(&home, server_program());
+    until(&mut runtime, "the welcome", |runtime| {
+        says(runtime, "Find my projects")
+    });
+    runtime.click("Find my projects");
+    until(&mut runtime, "the folders", |runtime| {
+        says(runtime, "Review all 1")
+    });
+    // Asked for with the folders: the server may read what Claude may still use.
+    until(&mut runtime, "the leave", |runtime| {
+        runtime.state.main().is_some_and(|main| {
+            let config = main.server_config().value();
+            config["settings"]["providerInstances"]["claudeAgent"]["usageAccess"] == "allowed"
+        })
+    });
+    // One thread is too few to be picked by itself.
+    assert!(says(&runtime, "Import projects and their threads"));
+    runtime.click("review");
+    assert!(says(&runtime, &folder.display().to_string()));
+    runtime.click("import-all");
+    assert!(says(&runtime, "Import 1 project and start"));
+    runtime.click("start");
+
+    until(&mut runtime, "the project and its thread", |runtime| {
+        runtime.state.main().is_some_and(|main| {
+            let shell = &main.view.shell;
+            main.first_run.welcome.is_none()
+                && shell.projects.len() == 1
+                && !shell.threads.is_empty()
+                && main.new_draft().is_some()
+        })
+    });
+    assert!(says(&runtime, "Imported 1 thread"));
+    let main = runtime.state.main().expect("the main screen");
+    assert_eq!(main.view.shell.projects[0].workspace_root, folder.display().to_string());
+
+    // Gone through once: not again, and not for a server that has projects.
+    drop(runtime);
+    let flag = home.path().join("home/.local/share/talia-desktop/welcomed");
+    std::fs::remove_file(flag).expect("the flag");
+    let mut runtime = start(&home, server_program());
+    until(&mut runtime, "the list", |runtime| {
+        connected(runtime) && welcome::welcomed(&store(&home))
+    });
+    let main = runtime.state.main().expect("the main screen");
+    assert!(main.first_run.welcome.is_none());
 }
