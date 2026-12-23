@@ -187,7 +187,10 @@ fn square(key: &str, name: &str) -> El {
 pub fn under(look: &Look, main: &Main, now: Millis) -> Vec<El> {
     let mut rows = Vec::new();
     // Linked pull requests need no repository.
-    rows.extend(main.thread_pull().map(|pull| pull::card_row(look, &pull)));
+    rows.extend(
+        main.thread_pull()
+            .map(|pull| crate::pullwork_view::card(look, main, pull::card_row(look, &pull))),
+    );
     rows.extend(crate::thread_pulls_view::card(look, main));
     let Some(status) = main.git() else {
         return rows;

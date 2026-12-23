@@ -17,9 +17,19 @@ fn numbers(version: &str) -> Option<(u64, u64, u64)> {
     Some((part(1)?, part(2)?, part(3)?))
 }
 
+/// Whether it keeps goals of its own.
+pub(crate) fn native_goals(version: &str) -> bool {
+    numbers(version).is_some_and(|found| found >= (2, 2, 5))
+}
+
 /// Whether it compacts ahead of time by itself unless told not to.
 pub(crate) fn precomputes(version: &str) -> bool {
     numbers(version).is_some_and(|found| found >= (2, 3, 1))
+}
+
+/// Whether it loads a new server's tools only a moment after it connects.
+pub(crate) fn slow_tools(version: &str) -> bool {
+    numbers(version).is_some_and(|found| found < (2, 2, 6))
 }
 
 /// OpenCode 2 speaks another protocol, and `v2` holds it.
@@ -42,13 +52,10 @@ pub(crate) fn refusal(version: Option<&str>) -> Option<String> {
     })
 }
 
-/// Why no thread and no text runs on an OpenCode 2.
-pub(crate) fn unusable_second(version: &str) -> Option<String> {
-    is_second_generation(version)
-        .then(|| "OpenCode 2 is not supported by this server yet. Use OpenCode 1.x.".to_owned())
-}
-
-/// Why nothing is asked of a server of this version.
+/// Why nothing is asked of a server of this version in the first protocol. An
+/// OpenCode 2 gets here only when it came after the last check.
 pub(crate) fn unusable(version: &str) -> Option<String> {
-    unusable_second(version).or_else(|| refusal(Some(version)))
+    is_second_generation(version)
+        .then(|| "OpenCode is version 2 now. Refresh the provider, then try again.".to_owned())
+        .or_else(|| refusal(Some(version)))
 }
