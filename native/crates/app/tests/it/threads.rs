@@ -234,9 +234,16 @@ fn a_new_threads_message_stays_while_another_thread_is_open() {
     settle(&mut runtime);
     assert_eq!(main_of(&runtime).thread_id(), Some(id.as_str()));
     assert_eq!(&*main_of(&runtime).draft.text, "Half");
+    // "New thread" takes only an empty one (`useHandleNewThread`); the written one is listed.
     runtime.key(new);
     settle(&mut runtime);
-    assert_eq!(main_of(&runtime).thread_id(), Some(id.as_str()));
+    assert_ne!(main_of(&runtime).thread_id(), Some(id.as_str()));
+    assert!(main_of(&runtime).draft.text.is_empty());
+    let listed = main_of(&runtime).listed_drafts();
+    let listed: Vec<(&str, &str)> = { listed.iter() }
+        .map(|draft| (draft.id.as_str(), draft.preview.as_str()))
+        .collect();
+    assert_eq!(listed, [(id.as_str(), "Half")]);
 }
 
 #[test]
@@ -589,6 +596,18 @@ fn the_menu_of_a_row_settles_and_renames_it() {
     settle(&mut runtime);
     assert!(runtime.find("rename").is_none());
     assert_eq!(commands(&runtime).len(), 2);
+
+    // Leaving the field keeps what was written.
+    right_click(&mut runtime, "t3");
+    choose(&mut runtime, "Rename…");
+    runtime.key(KeyEvent::from(Key::Text("Oil".into())));
+    runtime.key(KeyEvent::from(Key::Tab));
+    settle(&mut runtime);
+    assert_eq!(
+        commands(&runtime).last(),
+        Some(&json!({"type": "thread.metadata.update", "threadId": "t3", "title": "Oil"}))
+    );
+    assert!(runtime.find("rename").is_none());
 }
 
 /// The row of the open thread.
@@ -969,6 +988,22 @@ fn ask_delete(runtime: &mut Runtime<App>, thread: &str) {
     right_click(runtime, thread);
     choose(runtime, "Delete…");
     wait_out_a_double_click(runtime);
+}
+
+#[test]
+fn a_thread_goes_at_once_when_no_question_is_wanted() {
+    let mut runtime = scene("tools");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.keep_preference("confirmThreadDelete", false.into());
+    });
+    right_click(&mut runtime, "t3");
+    choose(&mut runtime, "Delete…");
+    assert!(runtime.find("delete-thread").is_none());
+    assert_eq!(
+        commands(&runtime),
+        [json!({"type": "thread.delete", "threadId": "t3"})]
+    );
 }
 
 #[test]
@@ -1507,6 +1542,32 @@ fn a_side_chat_has_no_row_and_the_thread_above_leads_to_its_question_on_the_real
     assert_eq!(main_of(&runtime).notice, None);
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+#[test]
+fn a_launch_that_is_refused_after_the_user_left_offers_its_draft() {
+    let mut runtime = scene("tools");
+    let draft = write_and_send(&mut runtime, "Light the lamp");
+    runtime
+        .state
+        .main_mut()
+        .expect("the main screen")
+        .open_thread("t1");
+    settle(&mut runtime);
+    let refusal = Refusal {
+        tag: String::new(),
+        text: "The server is full.".into(),
+    };
+    answer(&mut runtime, "orchestration.launchThread", Err(refusal));
+    let main = main_of(&runtime);
+    assert_eq!(main.notice, None, "nothing under another thread's field");
+    let said = main.notices_said();
+    assert_eq!(said[0].1, "Could not start thread");
+    assert_eq!(said[0].2.as_deref(), Some("The server is full."));
+    runtime.click("notice-1/content/words/actions/action");
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).thread_id(), Some(draft.as_str()));
+    assert_eq!(&*main_of(&runtime).draft.text, "Light the lamp");
 }
 
 #[test]
