@@ -505,3 +505,467 @@ fn heads(repository: &Path) -> Vec<String> {
     names.sort();
     names
 }
+
+// ---- T165: findings of read/private-push-3. Each of these fails. ----
+
+/// A commit of the private pull request with something in it.
+async fn with_a_private_file(home: &Path) -> (GitDriver, std::path::PathBuf) {
+    let (driver, repo) = beside_a_private_one(home, "old").await;
+    all(&driver, &repo, &[&["switch", "-q", "--detach", "main"]]).await;
+    fs::write(repo.join("secret.txt"), "secret\n").unwrap();
+    all(
+        &driver,
+        &repo,
+        &[
+            &["add", "."],
+            &["commit", "-q", "-m", "private file"],
+            &["update-ref", "refs/remotes/acme/feature/8", "HEAD"],
+            &["switch", "-q", "main"],
+            // The public main went on.
+            &["commit", "-q", "--allow-empty", "-m", "public, newer"],
+            &["update-ref", "refs/remotes/origin/main", "main"],
+        ],
+    )
+    .await;
+    (driver, repo)
+}
+
+/// What `commands` leave on `mine` has the private file, and is sent nowhere
+/// public.
+async fn stays_private(commands: &[&[&str]]) {
+    let dir = tempfile::tempdir().unwrap();
+    let (driver, repo) = with_a_private_file(dir.path()).await;
+    all(&driver, &repo, commands).await;
+    git(&driver, &repo, &["cat-file", "-e", "mine:secret.txt"]).await;
+    let pushed = push_of(&driver, &repo, "mine", false).await;
+    assert!(pushed.is_err(), "goes to {pushed:?}");
+}
+
+const MINE: &[&str] = &["switch", "-q", "--no-track", "-c", "mine", "acme/feature/8"];
+
+#[tokio::test]
+async fn t165_a_private_commit_amended_on_a_new_branch() {
+    stays_private(&[MINE, &["commit", "-q", "--amend", "-m", "again"]]).await;
+}
+
+#[tokio::test]
+async fn t165_private_commits_rebased_on_a_new_branch() {
+    stays_private(&[MINE, &["rebase", "-q", "origin/main"]]).await;
+}
+
+#[tokio::test]
+async fn t165_a_private_commit_cherry_picked() {
+    let new = &["switch", "-q", "--no-track", "-c", "mine", "origin/main"];
+    stays_private(&[new, &["cherry-pick", "acme/feature/8"]]).await;
+}
+
+#[tokio::test]
+async fn t165_private_commits_squashed() {
+    let new = &["switch", "-q", "--no-track", "-c", "mine", "origin/main"];
+    let squash = &["merge", "-q", "--squash", "acme/feature/8"];
+    stays_private(&[new, squash, &["commit", "-q", "-m", "squashed"]]).await;
+}
+
+/// `git fetch --prune` after the private pull request was closed.
+#[tokio::test]
+async fn t165_the_private_ref_was_pruned() {
+    let prune = &["update-ref", "-d", "refs/remotes/acme/feature/8"];
+    stays_private(&[MINE, prune]).await;
+}
+
+/// The branch of the private pull request itself is still there.
+#[tokio::test]
+async fn t165_the_private_remote_was_removed() {
+    stays_private(&[
+        &["switch", "-q", "--track", "-c", "mine", "acme/feature/8"],
+        &["config", "branch.mine.pushRemote", "acme"],
+        &[
+            "config",
+            "branch.mine.t3-pull-request",
+            "https://source.tanstack.com/@acme/app/pull/8",
+        ],
+        &["remote", "remove", "acme"],
+    ])
+    .await;
+}
+
+/// The private remote fetches into refs of its own choice.
+#[tokio::test]
+async fn t165_private_refs_outside_refs_remotes() {
+    stays_private(&[
+        MINE,
+        &["update-ref", "refs/private/feature/8", "mine"],
+        &["update-ref", "-d", "refs/remotes/acme/feature/8"],
+        &[
+            "config",
+            "remote.acme.fetch",
+            "+refs/heads/*:refs/private/*",
+        ],
+    ])
+    .await;
+}
+
+/// The same, below the public remote's name.
+#[tokio::test]
+async fn t165_private_refs_below_the_public_name() {
+    stays_private(&[
+        MINE,
+        &["update-ref", "refs/remotes/origin/private/feature/8", "mine"],
+        &["update-ref", "-d", "refs/remotes/acme/feature/8"],
+        &[
+            "config",
+            "remote.acme.fetch",
+            "+refs/heads/*:refs/remotes/origin/private/*",
+        ],
+    ])
+    .await;
+}
+
+/// `origin` was the private repository and is now the public one; its refs are
+/// still those of before.
+#[tokio::test]
+async fn t165_origin_was_the_private_one() {
+    stays_private(&[
+        MINE,
+        &["remote", "remove", "origin"],
+        &["remote", "rename", "acme", "origin"],
+        &["remote", "set-url", "origin", PUBLIC],
+        &["remote", "add", "acme", PRIVATE],
+    ])
+    .await;
+}
+
+/// The private remote is written in the configuration of another worktree.
+#[tokio::test]
+async fn t165_the_private_remote_is_another_worktrees() {
+    let dir = tempfile::tempdir().unwrap();
+    let (driver, repo) = with_a_private_file(dir.path()).await;
+    let tree = dir.path().join("tree");
+    let folder = tree.to_string_lossy();
+    all(
+        &driver,
+        &repo,
+        &[
+            &["branch", "-q", "--no-track", "mine", "acme/feature/8"],
+            &["config", "extensions.worktreeConfig", "true"],
+            &["config", "--remove-section", "remote.acme"],
+            &["worktree", "add", "-q", &folder, "mine"],
+            // Git copies what is there to a new worktree, not what comes later.
+            &["config", "--worktree", "remote.acme.url", PRIVATE],
+        ],
+    )
+    .await;
+    let pushed = push_of(&driver, &tree, "mine", false).await;
+    assert!(pushed.is_err(), "goes to {pushed:?}");
+}
+
+/// An address that git or ssh spell out: an alias of `~/.ssh/config`, and one
+/// of `insteadOf` in a branch's own `remote`.
+#[tokio::test]
+async fn t165_a_private_remote_under_an_ssh_alias() {
+    let alias = "git@tanstack:acme/app.private.git";
+    stays_private(&[MINE, &["remote", "set-url", "acme", alias]]).await;
+}
+
+/// A handoff's branch: this repository has the private remote but never
+/// fetched it, and the commits came in a bundle.
+#[tokio::test]
+async fn t165_brought_by_a_handoff() {
+    let dir = tempfile::tempdir().unwrap();
+    let (driver, repo) = with_a_private_file(dir.path()).await;
+    let there = dir.path().join("there");
+    let bundle = dir.path().join("move.bundle");
+    let (folder, bundle) = (there.to_string_lossy(), bundle.to_string_lossy());
+    all(
+        &driver,
+        &repo,
+        &[
+            &["switch", "-q", "--track", "-c", "mine", "acme/feature/8"],
+            &["update-ref", "refs/t3/handoff/x", "mine"],
+            &["bundle", "create", "-q", &bundle, "refs/t3/handoff/x"],
+            &["init", "-q", "-b", "main", &folder],
+        ],
+    )
+    .await;
+    all(
+        &driver,
+        &there,
+        &[
+            &["remote", "add", "origin", PUBLIC],
+            &["remote", "add", "acme", PRIVATE],
+            &["fetch", "-q", &bundle, "+refs/t3/handoff/x:refs/t3/handoff/x"],
+            &["update-ref", "refs/remotes/origin/main", "refs/t3/handoff/x~1"],
+            &["update-ref", "refs/heads/mine", "refs/t3/handoff/x"],
+            &["update-ref", "-d", "refs/t3/handoff/x"],
+        ],
+    )
+    .await;
+    let pushed = push_of(&driver, &there, "mine", false).await;
+    assert!(pushed.is_err(), "goes to {pushed:?}");
+}
+
+/// talia writes `pushRemote` for a private pull request, and an existing remote
+/// of the private repository may be pushed to a public address. Also what the
+/// refusal tells a person to run "to push it to the private repository" ends
+/// there.
+#[tokio::test]
+async fn t165_the_told_command_does_not_publish() {
+    let dir = tempfile::tempdir().unwrap();
+    let (driver, repo) = with_a_private_file(dir.path()).await;
+    let set = &["remote", "set-url", "--push", "acme", PUBLIC];
+    all(&driver, &repo, &[MINE, set]).await;
+    let refused = push_of(&driver, &repo, "mine", false).await.unwrap_err();
+    let told = "To push it to the private repository, run \
+                `git config branch.mine.pushRemote acme`";
+    if refused.contains(told) {
+        let run = ["config", "branch.mine.pushRemote", "acme"];
+        git(&driver, &repo, &run).await;
+    }
+    let pushed = push_of(&driver, &repo, "mine", false).await;
+    assert!(pushed.is_err(), "acme is written at {PUBLIC}: {pushed:?}");
+}
+
+/// The commands in the refusal do what they say for every name git takes, and
+/// nothing else.
+#[tokio::test]
+async fn t165_the_told_commands_work() {
+    for branch in ["fix(ui)/x", "it's", "a;touch${IFS}ran", "a&b", "$(touch${IFS}ran)"] {
+        let dir = tempfile::tempdir().unwrap();
+        let (driver, repo) = with_a_private_file(dir.path()).await;
+        let new = ["branch", "-q", "--no-track", branch, "acme/feature/8"];
+        git(&driver, &repo, &new).await;
+        let refused = push_of(&driver, &repo, branch, false).await.unwrap_err();
+        let command = refused.split('`').nth(1).unwrap();
+        let ran = std::process::Command::new("sh")
+            .args(["-c", command])
+            .current_dir(&repo)
+            .output()
+            .unwrap();
+        assert!(!repo.join("ran").exists(), "{command} ran the branch's name");
+        let said = String::from_utf8_lossy(&ran.stderr);
+        assert!(ran.status.success(), "{command}: {said}");
+        let pushed = push_of(&driver, &repo, branch, false).await;
+        assert_eq!(pushed.as_deref(), Ok("acme"), "{command}");
+    }
+}
+
+/// `git` for one test: `script` runs first, with the arguments.
+fn wrapped(home: &Path, script: &str) -> GitDriver {
+    use std::os::unix::fs::PermissionsExt;
+    let real = std::env::var("PATH").unwrap();
+    let real = real.split(':').map(|dir| Path::new(dir).join("git"));
+    let mut real = real;
+    let real = real.find(|git| git.exists()).unwrap();
+    let bin = home.join("bin");
+    fs::create_dir(&bin).unwrap();
+    let real = real.display();
+    let text = format!("#!/bin/sh\nreal='{real}'\n{script}\nexec \"$real\" \"$@\"\n");
+    fs::write(bin.join("git"), text).unwrap();
+    let mode = fs::Permissions::from_mode(0o755);
+    fs::set_permissions(bin.join("git"), mode).unwrap();
+    let mut env = env(home);
+    let path = std::env::var("PATH").unwrap();
+    env.insert("PATH".into(), format!("{}:{path}", bin.display()).into());
+    driver(env)
+}
+
+/// Another git moves the branch between the look and the push: what was looked
+/// at is what goes.
+#[tokio::test]
+async fn t165_the_branch_moves_after_the_look() {
+    let dir = tempfile::tempdir().unwrap();
+    let (driver, repo) = with_a_private_file(dir.path()).await;
+    let public = public_at(dir.path(), &driver, &repo).await;
+    all(&driver, &repo, &[COMMIT]).await;
+    // An agent in the same checkout merges the private branch just then.
+    let script = "case \" $* \" in *' push -- '*) \
+                  \"$real\" merge -q -m merged acme/feature/8 >&2;; esac";
+    let driver = wrapped(dir.path(), script);
+    let _ = driver.push_current_branch(&repo, None, None).await;
+    let has = std::process::Command::new("git")
+        .args(["cat-file", "-e", "main:secret.txt"])
+        .current_dir(&public)
+        .output()
+        .unwrap();
+    assert!(!has.status.success(), "the private file is public");
+}
+
+/// A look that git did not finish is no look.
+#[tokio::test]
+async fn t165_the_commit_could_not_be_read() {
+    let fails = "case \" $* \" in *' rev-parse --verify --quiet '*) exit 128;; esac";
+    refuses_when(fails).await;
+}
+
+/// The same for the branches' settings: then no local branch is known to go to
+/// the private repository.
+#[tokio::test]
+async fn t165_the_settings_could_not_be_read() {
+    refuses_when("case \" $* \" in *' --get-regexp '*) exit 128;; esac").await;
+}
+
+async fn refuses_when(script: &str) {
+    let dir = tempfile::tempdir().unwrap();
+    let (driver, repo) = with_a_private_file(dir.path()).await;
+    all(
+        &driver,
+        &repo,
+        &[
+            &["branch", "-q", "--track", "theirs", "acme/feature/8"],
+            &["branch", "-q", "--no-track", "mine", "acme/feature/8"],
+            &["update-ref", "-d", "refs/remotes/acme/feature/8"],
+        ],
+    )
+    .await;
+    assert!(push_of(&driver, &repo, "mine", false).await.is_err());
+    let driver = wrapped(dir.path(), script);
+    let pushed = push_of(&driver, &repo, "mine", false).await;
+    assert!(pushed.is_err(), "goes to {pushed:?}");
+}
+
+// ---- T165: what was found right. ----
+
+/// Ordinary branches are pushed, and private ones refused, however the
+/// repository keeps its refs.
+#[tokio::test]
+async fn t165_every_way_to_keep_refs() {
+    let expire: &[&str] = &["reflog", "expire", "--expire=now", "--all"];
+    let cases: [(&str, &[&[&str]]); 3] = [
+        ("packed", &[&["pack-refs", "--all"]]),
+        ("no reflog", &[expire]),
+        ("collected", &[expire, &["gc", "-q", "--prune=now"]]),
+    ];
+    for (what, commands) in cases {
+        let dir = tempfile::tempdir().unwrap();
+        let (driver, repo) = with_a_private_file(dir.path()).await;
+        all(
+            &driver,
+            &repo,
+            &[
+                &["branch", "-q", "--track", "theirs", "acme/feature/8"],
+                &["branch", "-q", "--no-track", "mine", "acme/feature/8"],
+                &["switch", "-q", "--no-track", "-c", "public", "origin/main"],
+                COMMIT,
+            ],
+        )
+        .await;
+        all(&driver, &repo, commands).await;
+        let pushed = push_of(&driver, &repo, "public", false).await;
+        assert_eq!(pushed.as_deref(), Ok("origin"), "{what}");
+        let pushed = push_of(&driver, &repo, "mine", false).await;
+        assert!(pushed.is_err(), "{what}: {pushed:?}");
+    }
+    // Without any log from the beginning.
+    let dir = tempfile::tempdir().unwrap();
+    let (driver, repo) = with_a_private_file(dir.path()).await;
+    fs::remove_dir_all(repo.join(".git/logs")).unwrap();
+    let new = ["branch", "-q", "--no-track", "public", "origin/main"];
+    git(&driver, &repo, &new).await;
+    let pushed = push_of(&driver, &repo, "public", false).await;
+    assert_eq!(pushed.as_deref(), Ok("origin"));
+}
+
+/// Shallow and partial clones of the public repository.
+#[tokio::test]
+async fn t165_shallow_and_partial_clones() {
+    for option in ["--depth=1", "--filter=blob:none", "--filter=tree:0"] {
+        let dir = tempfile::tempdir().unwrap();
+        let (driver, repo) = with_a_private_file(dir.path()).await;
+        let clone = dir.path().join("clone");
+        let from = format!("file://{}", repo.display());
+        let folder = clone.to_string_lossy();
+        let allow = ["config", "uploadpack.allowFilter", "true"];
+        git(&driver, &repo, &allow).await;
+        let made = ["clone", "-q", option, "-b", "main", &from, &folder];
+        git(&driver, &repo, &made).await;
+        let heads = "+refs/remotes/acme/*:refs/remotes/acme/*";
+        all(
+            &driver,
+            &clone,
+            &[
+                &["config", "user.name", "t"],
+                &["config", "user.email", "t@t"],
+                &["fetch", "-q", "origin", heads],
+                &["remote", "add", "acme", PRIVATE],
+                &["remote", "set-url", "origin", "https://nowhere.invalid/app"],
+                &["switch", "-q", "--no-track", "-c", "public", "origin/main"],
+                COMMIT,
+                &["branch", "-q", "--no-track", "mine", "acme/feature/8"],
+            ],
+        )
+        .await;
+        let pushed = push_of(&driver, &clone, "public", false).await;
+        assert_eq!(pushed.as_deref(), Ok("origin"), "{option}");
+        let pushed = push_of(&driver, &clone, "mine", false).await;
+        assert!(pushed.is_err(), "{option}: {pushed:?}");
+    }
+}
+
+/// More that is refused: a merge of the private branch, a detached checkout, a
+/// second private repository, private remotes under other addresses.
+#[tokio::test]
+async fn t165_more_that_is_refused() {
+    let new: &[&str] = &["switch", "-q", "--no-track", "-c", "mine", "origin/main"];
+    let merge: &[&str] = &["merge", "-q", "-m", "m", "acme/feature/8"];
+    stays_private(&[new, merge]).await;
+    for url in [
+        "ssh://git@source.tanstack.com:22/acme/app.private",
+        "git@Source.TanStack.com:/@Acme/App.private.git/",
+    ] {
+        stays_private(&[MINE, &["remote", "set-url", "acme", url]]).await;
+    }
+    let short = &["remote", "set-url", "acme", "ts:acme/app.private"];
+    let long = "url.https://source.tanstack.com/@.insteadOf";
+    stays_private(&[MINE, &["config", long, "ts:"], short]).await;
+
+    let dir = tempfile::tempdir().unwrap();
+    let (driver, repo) = with_a_private_file(dir.path()).await;
+    let second = "https://source.tanstack.com/@acme/other.private.git";
+    let add = &["remote", "add", "other", second];
+    let to = &["config", "remote.pushDefault", "other"];
+    all(&driver, &repo, &[MINE, add, to]).await;
+    let pushed = push_of(&driver, &repo, "mine", false).await;
+    assert!(pushed.is_err(), "{pushed:?}");
+    let head = driver.refuse_private_commits(&repo, "HEAD", None, Some("origin"));
+    assert!(head.await.is_err());
+}
+
+/// How long the look takes in a large repository.
+#[tokio::test]
+#[ignore = "a measurement"]
+async fn t165_large() {
+    use std::fmt::Write;
+    let dir = tempfile::tempdir().unwrap();
+    let (driver, repo) = with_a_private_file(dir.path()).await;
+    let mut text = String::new();
+    for at in 0..300_000 {
+        let _ = write!(text, "commit refs/heads/big\ncommitter t <t@t> {at} +0000\ndata 1\nx\n");
+    }
+    for at in 0..5_000 {
+        let _ = write!(text, "reset refs/remotes/origin/b{at}\nfrom refs/heads/big~{at}\n\n");
+    }
+    fs::write(dir.path().join("in"), text).unwrap();
+    let ran = std::process::Command::new("git")
+        .args(["fast-import", "--quiet"])
+        .stdin(fs::File::open(dir.path().join("in")).unwrap())
+        .current_dir(&repo)
+        .status();
+    assert!(ran.unwrap().success());
+    all(
+        &driver,
+        &repo,
+        &[
+            &["remote", "add", "fork", "https://example.invalid/fork"],
+            &["branch", "-q", "--track", "theirs", "acme/feature/8"],
+            &["update-ref", "refs/remotes/acme/main", "big"],
+        ],
+    )
+    .await;
+    for target in ["origin", "fork"] {
+        let at = std::time::Instant::now();
+        let done = driver
+            .refuse_private_commits(&repo, "refs/heads/big", Some("big"), Some(target))
+            .await;
+        println!("{target}: {:?}, {}", at.elapsed(), done.is_ok());
+    }
+}
