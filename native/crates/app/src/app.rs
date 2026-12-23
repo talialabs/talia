@@ -479,16 +479,16 @@ impl App {
         }
         let turn = self.machines.turn;
         self.keep(None, Store::current, move |app, opened, tx| {
-            if app.machines.turn != turn {
-                return;
+            if app.machines.turn == turn {
+                if let Some(opened) = opened {
+                    app.show_opened(opened, tx);
+                } else if let Screen::Pairing(pairing) = &mut app.screen
+                    && pairing.phase == Phase::Opening
+                {
+                    pairing.phase = Phase::default();
+                }
             }
-            if let Some(opened) = opened {
-                app.show_opened(opened, tx);
-            } else if let Screen::Pairing(pairing) = &mut app.screen
-                && pairing.phase == Phase::Opening
-            {
-                pairing.phase = Phase::default();
-            }
+            app.outside_resumed();
         });
         // One that cannot be moved now is tried again at the next start.
         self.keep(None, Store::settle, |app, left, _| {

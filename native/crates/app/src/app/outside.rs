@@ -55,6 +55,10 @@ const NO_THREAD: &str = "T3 Code could not open a new thread for the project.";
 #[derive(Default)]
 pub struct Waiting {
     queue: VecDeque<Pending>,
+    /// The screen of this start is there, after the session of the last time was read.
+    resumed: bool,
+    /// A pairing link that came before that: the screen it would fill may be replaced.
+    pairing: Option<String>,
     /// Set when the app begins to quit, for the thread that takes requests.
     quitting: Option<Arc<AtomicBool>>,
     /// Where `talia app` asks, while this app listens there.
@@ -201,6 +205,10 @@ impl App {
     pub fn open_link(&mut self, url: String, tx: &mut Tx) -> Result<(), String> {
         // Needs no server, so it does not wait for one.
         if let Ok(Link::Pairing { text, .. }) = outside::link(&url, &[]) {
+            if !self.outside.resumed {
+                self.outside.pairing = Some(text);
+                return Ok(());
+            }
             return self.fill_pairing(&text);
         }
         self.await_outside(What::Link { url, agreed: false }, tx)
@@ -253,6 +261,15 @@ impl App {
     #[must_use]
     pub fn outside_waiting(&self) -> usize {
         self.outside.queue.len()
+    }
+
+    /// The screen of the start is there: a pairing link that came before it can fill it.
+    pub(super) fn outside_resumed(&mut self) {
+        self.outside.resumed = true;
+        if let Some(link) = self.outside.pairing.take() {
+            // Why it could not is on the screen then.
+            drop(self.fill_pairing(&link));
+        }
     }
 
     /// Whether a link wrote the pairing screen's field just now.
