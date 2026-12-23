@@ -361,6 +361,14 @@ impl Events {
         self.continuing.values().any(|it| it.turn.id == latest)
     }
 
+    /// Whether a Stop of this turn has to wait until Codex names or begins one.
+    pub fn awaits_start(&self, native_thread: Option<&str>, turn: &ProviderTurnId) -> bool {
+        let latest = self.latest(turn);
+        let mut turns = self.turns.values();
+        native_thread.is_some_and(|native| self.continuing.contains_key(native))
+            || turns.any(|it| it.id == latest && it.phase == Phase::Active && it.queued)
+    }
+
     /// A Stop while the new turn starts: it is not sent any more. If it was,
     /// it has to be stopped once Codex named it. Gives the run's turns so far.
     pub fn stop_starting(&self, turn: &ProviderTurnId) -> Option<Vec<String>> {
