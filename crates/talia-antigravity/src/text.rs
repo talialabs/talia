@@ -199,7 +199,7 @@ impl Writing {
     /// The object Antigravity answers the question with, or why it has none.
     pub async fn write(&self, question: &TextQuestion) -> Result<Value, String> {
         let asked = self.asked(question);
-        let asked = clock::timeout(&*self.clock, TIMEOUT, self.catalog.look(asked)).await;
+        let asked = clock::timeout(&*self.clock, TIMEOUT, self.catalog.beside(asked)).await;
         match asked {
             None => Err("Antigravity text generation timed out.".to_owned()),
             // A sign-in or sign-out ends it.
