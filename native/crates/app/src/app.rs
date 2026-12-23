@@ -16,6 +16,7 @@ pub mod browse;
 pub mod browser;
 pub mod browser_draw;
 pub mod browser_extras;
+pub mod browser_settings;
 mod calls;
 pub mod changes;
 mod children;
@@ -392,6 +393,7 @@ pub struct Main {
     pub publish: publish::State,
     pub pullwork: pullwork::State,
     pub preferences: preferences::State,
+    pub browser_settings: browser_settings::State,
     pub providers: providers::State,
     pub generators: text_generators::State,
     pub project_setup: project_setup::State,
@@ -1257,6 +1259,7 @@ impl Main {
             publish: publish::State::default(),
             pullwork: pullwork::State::default(),
             preferences: preferences::State::default(),
+            browser_settings: browser_settings::State::default(),
             providers: providers::State::default(),
             generators: text_generators::State::default(),
             project_setup: project_setup::State::default(),
@@ -1388,6 +1391,7 @@ impl Main {
         } else if !was {
             self.trackers_reconnected();
         }
+        self.report_browser_settings();
         self.forget_started();
         self.bring_back_waiting();
         self.each_pane(|main| {

@@ -3,12 +3,14 @@
 use rune::{El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::{Select, SelectOption, TextArea, TextInput};
 use serde_json::Value;
+use talia_native_client::browser_settings;
 use talia_native_client::preferences::{self, Control, Held, Item, SCOPED, Setting, TABLE};
 
 use crate::alerts_view;
 use crate::app::preferences::{SCOPED_PAGES, page_with};
 use crate::app::settings::{Choice, Page};
 use crate::app::{App, Main, Screen};
+use crate::browser_settings_view;
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::settings_page::{card, heading, setting_noted, switch};
@@ -34,10 +36,6 @@ pub(crate) fn chat(look: &Look, _app: &App, main: &Main, layer: &mut Vec<El>) ->
 
 pub(crate) fn diffs(look: &Look, _app: &App, main: &Main, layer: &mut Vec<El>) -> El {
     page(look, main, layer, "diffs")
-}
-
-pub(crate) fn browser(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
-    page(look, main, layer, "browser")
 }
 
 pub(crate) fn appearance(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
@@ -70,6 +68,7 @@ pub(crate) fn section(
         let holds = |key| preferences::setting(key);
         one.page == web
             && one.section == name
+            && browser_settings::offered(one.id)
             && one
                 .with
                 .and_then(holds)
@@ -81,6 +80,7 @@ pub(crate) fn section(
             .filter(shown)
             .map(|one| entry(look, main, layer, one)),
     );
+    rows.extend(browser_settings_view::after(look, main, web, name));
     col()
         .key(format!("section-{name}"))
         .gap(10.0)
@@ -207,7 +207,9 @@ pub(crate) fn entry(look: &Look, main: &Main, layer: &mut Vec<El>, one: &'static
     let value = main.setting_value(one);
     let server = one.held == Held::Server;
     // A row that hangs on its own key has its arrow on the row above.
-    let changed = !preferences::is_default(one, &value) && one.with != Some(one.key);
+    let changed = !preferences::is_default(one, &value) && one.with != Some(one.key)
+        || one.key == browser_settings::ENGINE
+            && main.device().value(browser_settings::CUSTOM_URL).as_str() > Some("");
     let settings = main.held_settings();
     let back = match main.settings_scope() {
         Some(project) if server && SCOPED.contains(&one.key) => {

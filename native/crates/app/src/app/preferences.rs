@@ -8,6 +8,7 @@ use std::collections::HashMap;
 
 use rune::{TextEdit, Tx};
 use serde_json::Value;
+use talia_native_client::browser_settings;
 use talia_native_client::preferences::{
     self, Control, Device, Held, Item, Return, SCOPED, Setting, TABLE,
 };
@@ -253,6 +254,10 @@ impl Main {
         if setting.held == Held::Server && self.settings_scope().is_some() {
             self.inherit(setting.key);
         } else {
+            // The web app's arrow of the search engine takes the custom address with it.
+            if setting.key == browser_settings::ENGINE {
+                self.keep_preference(browser_settings::CUSTOM_URL, Value::Null);
+            }
             self.change_setting(setting, setting.default.json());
         }
     }
@@ -294,6 +299,7 @@ impl Main {
         for one in typed {
             self.commit_setting(one);
         }
+        self.commit_browser_fields();
     }
 
     /// Sends what was typed; what cannot be a value goes back.
@@ -379,6 +385,8 @@ impl Main {
             self.pull_code.tree_width = Some(width);
         }
         self.diff_defaults(split, spaces, expanded);
+        self.sync_browser_fields();
+        self.report_browser_settings();
     }
 
     /// Whether a message that is sent now waits for the running turn; `other` asks for the
@@ -429,6 +437,7 @@ impl Main {
         if !self.offers_secrets() {
             found.retain(|item| item.page != "secrets");
         }
+        found.retain(|item| browser_settings::offered(&item.id));
         found
     }
 

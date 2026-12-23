@@ -307,7 +307,7 @@ impl Viewport {
         Some(Self::Preset((*id).to_owned(), *width, *height))
     }
 
-    fn value(&self) -> Value {
+    pub(crate) fn value(&self) -> Value {
         match self {
             Self::Fill => json!({"_tag": "fill"}),
             Self::Freeform(width, height) => {
