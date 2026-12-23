@@ -39,6 +39,14 @@ pub use strings::{
     TrimmedString,
 };
 
+/// Methods of the redesigned upstream that the pinned one does not have. Their
+/// messages have no types here.
+pub const ADDED_METHODS: &[RpcMethod] = &[RpcMethod {
+    method: "agentSessions.importWithProgress",
+    key: "agentSessionsImportWithProgress",
+    stream: true,
+}];
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;

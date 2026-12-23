@@ -58,3 +58,17 @@ fn session_files_read_as_upstream_reads_them() {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+#[tokio::test]
+async fn progress_is_told_at_once_and_then_at_most_every_quarter_second() {
+    let mut sink: Vec<Value> = Vec::new();
+    let mut progress = super::Progress {
+        sink: &mut sink,
+        told_at: None,
+    };
+    for (handled, now) in [(1, 1_000), (2, 1_249), (3, 1_250), (4, 1_300)] {
+        assert!(progress.report(handled, now).await.is_ok());
+    }
+    let told: Vec<&Value> = sink.iter().map(|event| &event["processedCount"]).collect();
+    assert_eq!(told, [1, 3]);
+}

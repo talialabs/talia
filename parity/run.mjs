@@ -105,6 +105,8 @@ const command = talia || (values.against === "upstream" ? UPSTREAM_COMMAND : val
 // A step that is let through says nothing about its rows, so such a run writes none.
 const write = !values.known && (values.write ?? (values["no-write"] ? false : command !== UPSTREAM_COMMAND));
 const ignored = readIgnored();
+/** Keys talia adds wherever the server describes itself. */
+const ADDED = { agentSessionImportProgress: "the redesign's import dialog asks for it" };
 // The steps known to fail, and what this run found of each.
 const notYet = !values.known
   ? []
@@ -155,7 +157,7 @@ async function play(scenario) {
       const settled = withoutRaces(side, scenario.racing);
       return scenario.uncounted ? uncounted(settled) : settled;
     };
-    const steps = judge(compared(reference), withoutAdded(compared(target), scenario.adds), ignored);
+    const steps = judge(compared(reference), withoutAdded(compared(target), { ...ADDED, ...scenario.adds }), ignored);
     return { steps, error: target.error?.message };
   } finally {
     if (values.keep) console.error(`${scenario.name}: kept ${root}`);

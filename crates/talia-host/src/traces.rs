@@ -114,6 +114,7 @@ impl Summary {
     fn new() -> Self {
         let streams = talia_contracts::METHODS
             .iter()
+            .chain(talia_contracts::ADDED_METHODS)
             .filter(|method| method.stream)
             .map(|method| method.method)
             .collect();
