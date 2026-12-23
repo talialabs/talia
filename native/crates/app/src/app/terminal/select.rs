@@ -324,6 +324,12 @@ impl Main {
         records
     }
 
+    /// The records of the screen this one takes the place of: its drafts still link to them.
+    pub(crate) fn take_records(&mut self, old: &mut Self) {
+        let records = std::mem::take(&mut old.terminal.records);
+        self.terminal.records.extend(records);
+    }
+
     /// Takes back records that were kept on disk.
     pub(crate) fn keep_records(&mut self, records: Vec<Value>) {
         for record in records {

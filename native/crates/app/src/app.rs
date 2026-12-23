@@ -12,6 +12,7 @@ pub mod background;
 pub mod banners;
 pub mod browse;
 pub mod browser;
+pub mod browser_draw;
 pub mod browser_extras;
 mod calls;
 pub mod changes;
@@ -274,6 +275,7 @@ pub struct Main {
     pub thread_pulls: thread_pulls::State,
     pub handoff: handoff::State,
     pub browser: browser::State,
+    pub browser_draw: browser_draw::State,
     pub browser_extras: browser_extras::Kept,
     pub devices: devices::State,
     pub devices_tools: devices_tools::State,
@@ -992,6 +994,7 @@ impl Main {
             thread_pulls: thread_pulls::State::default(),
             handoff: handoff::State::default(),
             browser: browser::State::default(),
+            browser_draw: browser_draw::State::default(),
             browser_extras: browser_extras::Kept::default(),
             devices: devices::State::default(),
             devices_tools: devices_tools::State::default(),
