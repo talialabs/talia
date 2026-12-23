@@ -19,6 +19,7 @@ use super::Main;
 use super::right::Surface;
 
 pub mod links;
+pub mod scroll;
 pub mod select;
 pub mod split;
 
@@ -207,7 +208,7 @@ pub(crate) enum Meant {
     Paste,
     Find,
     /// The screen was scrolled back or forth.
-    Scrolled,
+    Redraw,
     /// The program gets this.
     Send(String),
 }
@@ -230,6 +231,39 @@ pub(crate) fn meant(vt: &mut Vt, event: &KeyEvent) -> Meant {
         _ => None,
     };
     let copy = |vt: &Vt| vt.selected().map_or(Meant::Done, Meant::Copy);
+    let mac = cfg!(target_os = "macos");
+    // The keys of the web app's surface for the screen itself.
+    let primary = if mac { command } else { held.ctrl };
+    if primary && held.shift && !held.alt && !vt.full_screen() {
+        // Far past either end; the screen stops there.
+        match event.key {
+            Key::Home => return scrolled(vt, i32::MAX / 2),
+            Key::End => return scrolled(vt, i32::MIN / 2),
+            _ => {}
+        }
+    }
+    let selects_all = if mac {
+        command && !held.shift
+    } else {
+        held.ctrl && held.shift
+    };
+    if selects_all && !held.alt && letter == Some('a') {
+        vt.select_all();
+        return Meant::Redraw;
+    }
+    // Off a Mac, Ctrl+C with words selected copies them and lets go of them, so that the next
+    // one reaches the program; Ctrl+Insert copies and keeps them.
+    if !mac && held.ctrl && !held.shift && !held.alt && !held.logo {
+        if letter == Some('c')
+            && let Some(words) = vt.selected()
+        {
+            vt.clear_selection();
+            return Meant::Copy(words);
+        }
+        if event.key == Key::Insert {
+            return copy(vt);
+        }
+    }
     let send = if command {
         match (&event.key, letter) {
             (_, Some('c')) if vt.selected().is_some() => return copy(vt),
@@ -255,8 +289,7 @@ pub(crate) fn meant(vt: &mut Vt, event: &KeyEvent) -> Meant {
     } else if held.shift && matches!(event.key, Key::PageUp | Key::PageDown) && !vt.full_screen() {
         let page = i32::from(vt.size().rows.saturating_sub(1).max(1));
         let up = event.key == Key::PageUp;
-        vt.scroll(if up { page } else { -page });
-        return Meant::Scrolled;
+        return scrolled(vt, if up { page } else { -page });
     } else if held.ctrl && event.key == Key::Tab {
         return Meant::Not;
     } else if held.alt
@@ -294,6 +327,11 @@ pub(crate) fn meant(vt: &mut Vt, event: &KeyEvent) -> Meant {
     Meant::Send(send)
 }
 
+fn scrolled(vt: &mut Vt, lines: i32) -> Meant {
+    vt.scroll(lines);
+    Meant::Redraw
+}
+
 #[derive(Default)]
 pub struct State {
     /// The lines that "Run in terminal" waits to type, until their shell is open.
@@ -318,6 +356,8 @@ pub struct State {
     cell: Option<f32>,
     /// The room a drawn terminal has for its letters, and how high a line is.
     areas: HashMap<Id, (f32, f32, f32)>,
+    /// How far under the thumb's top the pointer took a scrollbar.
+    thumb_held: f32,
     finds: HashMap<Id, select::Find>,
     menu: Option<select::Menu>,
     /// What "Add to chat" made, by its id: sent with the message that names it.
@@ -463,6 +503,27 @@ impl Main {
         let mut listed = self.terminal.listed.iter();
         let first = listed.find(|one| one.thread_id == thread)?;
         Some(wire::label(&first.terminal_id, Some(first)))
+    }
+
+    /// What the tab of terminals says of them (`PaneTabs.tsx`): any of its parts runs
+    /// something, or the last command of the one with the keyboard failed.
+    #[must_use]
+    pub fn terminal_tab_status(&self, thread: &str, tab: &str) -> &'static str {
+        let parts = self.parts_in(thread, tab);
+        if { self.running_terminals(thread) }.any(|one| parts.iter().any(|part| part == one)) {
+            return "Process running";
+        }
+        let active = self.active_in(thread, tab);
+        let failed = self.terminal.listed.iter().any(|one| {
+            one.thread_id == thread
+                && one.terminal_id == active
+                && one.last_command_exit_code.is_some_and(|code| code != 0)
+        });
+        if failed {
+            "Last command failed"
+        } else {
+            "Idle"
+        }
     }
 
     /// The terminals of a thread that run something.
@@ -953,10 +1014,14 @@ impl Main {
         match meant(&mut term.vt, event) {
             Meant::Not => Pressed::No,
             Meant::Done => Pressed::Done,
-            Meant::Copy(words) => Pressed::Copy(words),
+            Meant::Copy(words) => {
+                // Ctrl+C lets go of the selection.
+                term.redraw();
+                Pressed::Copy(words)
+            }
             Meant::Paste => Pressed::Paste,
             Meant::Find => Pressed::Find,
-            Meant::Scrolled => {
+            Meant::Redraw => {
                 term.redraw();
                 Pressed::Done
             }
@@ -964,6 +1029,18 @@ impl Main {
                 self.terminal_input(&id, data);
                 Pressed::Done
             }
+        }
+    }
+
+    /// A middle click pastes the terminal's own selection, as X11 and Wayland expect of it,
+    /// unless the program takes the mouse.
+    pub fn terminal_paste_selection(&mut self, terminal: &str, shift: bool) {
+        let takes = |term: &Term| term.vt.takes_mouse() && !shift;
+        if self.terminal(terminal).is_some_and(takes) {
+            return;
+        }
+        if let Some(words) = self.terminal_selected(terminal) {
+            self.terminal_paste(terminal, &words);
         }
     }
 
