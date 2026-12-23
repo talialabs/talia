@@ -7,10 +7,11 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 
 use rune::{TextEdit, Tx};
-use serde_json::Value;
+use serde_json::{Map, Value};
 use talia_native_client::browser_settings;
 use talia_native_client::preferences::{self, Control, Device, Held, Item, Return, Setting};
 use talia_native_client::settings::Config;
+use talia_native_client::shell::groups::{self, Mode, Rules};
 use talia_native_client::thread_pulls::Sort;
 use talia_native_client::{Store, limits, settings, time};
 
@@ -47,7 +48,12 @@ struct Draft {
 }
 
 /// The pages that have the picker of a project in their head.
-pub const SCOPED_PAGES: &[Page] = &[Page::Threads, Page::Browser, Page::SourceControl];
+pub const SCOPED_PAGES: &[Page] = &[
+    Page::Threads,
+    Page::Browser,
+    Page::SourceControl,
+    Page::Voice,
+];
 
 /// What a typed setting's value says in its field.
 fn words(value: &Value) -> String {
@@ -132,6 +138,31 @@ impl Main {
         &self.preferences.device
     }
 
+    /// How this device joins checkouts into projects.
+    #[must_use]
+    pub fn grouping_rules(&self) -> Rules {
+        let device = &self.preferences.device;
+        Rules::read(
+            &device.value(groups::MODE),
+            &device.value(groups::OVERRIDES),
+        )
+    }
+
+    /// Gives a checkout its own rule; with none it follows the device's.
+    pub fn set_grouping_rule(&mut self, checkout: &str, mode: Option<Mode>) {
+        self.change_preference(groups::OVERRIDES, |kept| {
+            let mut all = match kept {
+                Value::Object(all) => all,
+                _ => Map::new(),
+            };
+            match mode {
+                Some(mode) => all.insert(checkout.to_owned(), Value::from(mode.id())),
+                None => all.remove(checkout),
+            };
+            Value::Object(all)
+        });
+    }
+
     /// The project the page that is shown is about; none: all of them, or the page has no picker.
     #[must_use]
     pub fn settings_scope(&self) -> Option<&str> {
@@ -145,6 +176,7 @@ impl Main {
         self.commit_typed();
         self.preferences.scope = project;
         self.preferences.fields.clear();
+        self.wipe_shared_words();
         self.sync_fields();
     }
 

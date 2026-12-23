@@ -8,7 +8,7 @@ use std::sync::Arc;
 use rune::{Env, Key, KeyEvent, Mods, PhysicalInput, Runtime};
 use serde_json::json;
 use talia_native::app::App;
-use talia_native::app::dictation::Microphone;
+use talia_native::app::dictation::{Book, Microphone};
 use talia_native::app::settings::Page;
 use talia_native::dictation_scenes::{self, asked, offered, told};
 use talia_native::microphone::{Opened, Recording};
@@ -25,7 +25,7 @@ use talia_native_client::thread::{Item, Kind, ThreadView};
 use talia_native_client::{Action, Event, Session, Store};
 
 use crate::window::{actions, main_of, toasted};
-use crate::{scene, settle};
+use crate::{FRAME, scene, scene_with, settle};
 
 /// How many recordings are open now, and how many there were.
 #[derive(Default, Clone)]
@@ -817,7 +817,10 @@ fn without_a_model_the_microphone_leads_to_the_settings() {
 
 /// The popover of a quote's comment, "Only on calm ones?" with the caret at its end.
 fn commenting() -> (Runtime<App>, Mic) {
-    let mut runtime = scene("cite-comment");
+    commenting_of(scene("cite-comment"))
+}
+
+fn commenting_of(mut runtime: Runtime<App>) -> (Runtime<App>, Mic) {
     let mic = Mic::default();
     let main = runtime.state.main_mut().expect("the main screen");
     dictation_scenes::able(main, mic.microphone());
@@ -934,6 +937,52 @@ fn words_for_a_comment_follow_its_chip_when_the_thread_is_left() {
     let words = chip(&runtime);
     assert!(words.contains("Too+late"), "{words}");
     assert_eq!(words.matches("](t3-citation:").count(), 1, "{words}");
+}
+
+#[test]
+fn a_microphone_is_dragged_up_the_order_and_escape_puts_it_back() {
+    let folder = std::env::temp_dir().join(format!("talia-voice-drag-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    let (mut runtime, _mic) = ready_in(Store::new(folder.clone()));
+    let main = runtime.state.main_mut().expect("the main screen");
+    let found = vec![ChosenMicrophone {
+        id: "head".to_owned(),
+        name: "Headset".to_owned(),
+    }];
+    main.dictation
+        .set_microphones(Rc::new(move || found.clone()), VoiceDevice::default());
+    main.open_settings(Page::Voice);
+    settle(&mut runtime);
+
+    let kept = || Store::new(folder.clone()).voice_device().order()[0].key();
+    let grip = |runtime: &Runtime<App>| {
+        let elements = runtime.elements();
+        let key = "microphone-grip:device:head";
+        let grip = { elements.into_iter() }.find(|element| element.key.as_deref() == Some(key));
+        let rect = grip.expect("its grip").rect;
+        (rect[0] + 8.0, rect[1] + 14.0)
+    };
+    let (x, y) = grip(&runtime);
+    let drag = |runtime: &mut Runtime<App>| {
+        runtime.pointer_down(x, y);
+        runtime.frame(FRAME);
+        runtime.pointer_move(x, y - 36.0);
+        settle(runtime);
+    };
+
+    drag(&mut runtime);
+    assert!(grip(&runtime).1 < y, "shown where it would go");
+    runtime.key(KeyEvent::from(Key::Escape));
+    runtime.pointer_up(x, y - 36.0);
+    settle(&mut runtime);
+    assert!((grip(&runtime).1 - y).abs() < 0.5);
+    assert_eq!(kept(), "default");
+
+    drag(&mut runtime);
+    runtime.pointer_up(x, y - 36.0);
+    settle(&mut runtime);
+    assert_eq!(kept(), "device:head");
+    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
@@ -1502,4 +1551,326 @@ fn the_shortcut_does_what_its_mode_says() {
         Shortcut::Hold
     );
     let _ = std::fs::remove_dir_all(folder);
+}
+
+#[test]
+fn words_are_cleaned_only_on_the_persons_word() {
+    let folder = std::env::temp_dir().join(format!("talia-voice-clean-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    let (mut runtime, _mic) = ready_in(Store::new(folder.clone()));
+    let cleans = |runtime: &Runtime<App>| {
+        asked(main_of(runtime))
+            .iter()
+            .filter_map(|ask| match ask {
+                Ask::Clean { number, body } => Some((*number, body.clone())),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+
+    click(&mut runtime, "dictate");
+    click(&mut runtime, "dictate");
+    written(&mut runtime, "as it is");
+    assert!(cleans(&runtime).is_empty(), "off until the person says so");
+
+    let settings = |runtime: &mut Runtime<App>, open: bool| {
+        runtime.update(move |app, _| {
+            let main = app.main_mut().expect("the main screen");
+            if open {
+                main.open_settings(Page::Voice);
+            } else {
+                main.close_settings();
+            }
+        });
+        settle(runtime);
+    };
+    settings(&mut runtime, true);
+    click(&mut runtime, "voice-cleanup");
+    click(&mut runtime, "voice-cue");
+    for letter in "sorry".chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(&mut runtime);
+    click(&mut runtime, "voice-instructions-custom");
+    let kept = Store::new(folder.clone()).voice_device();
+    assert!(kept.cleanup && kept.own_instructions);
+    assert_eq!(kept.cue, "sorry");
+    click(&mut runtime, "voice-cue");
+    for _ in 0..60 {
+        runtime.key(KeyEvent::from(Key::Text("x".to_owned())));
+    }
+    settle(&mut runtime);
+    let typed = main_of(&runtime).typed_cue().text.to_string();
+    assert_eq!(typed.len(), 50, "{typed}");
+    for _ in 0..45 {
+        runtime.key(KeyEvent::from(Key::Backspace));
+    }
+    settle(&mut runtime);
+    assert_eq!(Store::new(folder.clone()).voice_device().cue, "sorry");
+    assert!(!kept.instructions.is_empty());
+    settings(&mut runtime, false);
+    click(&mut runtime, "dictate");
+    click(&mut runtime, "dictate");
+    written(&mut runtime, "um so");
+    let asked_for = cleans(&runtime);
+    assert_eq!(asked_for.len(), 1);
+    assert_eq!(asked_for[0].1["transcript"], "um so");
+    assert_eq!(asked_for[0].1["draft"]["text"], "as it is");
+    assert_eq!(asked_for[0].1["options"]["speechCorrectionWord"], "sorry");
+    assert_eq!(
+        asked_for[0].1["options"]["speechPostProcessingPrompt"]["mode"],
+        "custom"
+    );
+    assert_eq!(label(&runtime, "dictate").as_deref(), Some("Skip cleanup"));
+    heard(&mut runtime, Heard::Cleaned(Ok("So.".to_owned())));
+    let draft = main_of(&runtime).draft.text.to_string();
+    assert!(draft.ends_with("So."), "{draft}");
+
+    click(&mut runtime, "dictate");
+    click(&mut runtime, "dictate");
+    written(&mut runtime, "kept raw");
+    click(&mut runtime, "dictate");
+    let draft = main_of(&runtime).draft.text.to_string();
+    assert!(draft.ends_with("kept raw"), "{draft}");
+    let _ = std::fs::remove_dir_all(folder);
+}
+
+/// A screen that has the person's word for cleanup, and a message field one can dictate into.
+fn cleaning(folder: &tempfile::TempDir) -> Runtime<App> {
+    let (mut runtime, _) = ready_in(Store::new(folder.path().to_owned()));
+    runtime.update(|app, _| app.choose_voice_device(VoiceDevice::switch_cleanup));
+    settle(&mut runtime);
+    runtime.click("message");
+    runtime
+}
+
+fn clean_bodies(runtime: &Runtime<App>) -> Vec<serde_json::Value> {
+    asked(main_of(runtime))
+        .iter()
+        .filter_map(|ask| match ask {
+            Ask::Clean { body, .. } => Some(body.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn cleanup_is_sent_the_draft_of_when_the_recording_began() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = cleaning(&folder);
+    let insert = |runtime: &mut Runtime<App>, words: &str| {
+        runtime
+            .state
+            .main_mut()
+            .expect("the main screen")
+            .draft
+            .insert(words);
+    };
+    insert(&mut runtime, "Before.");
+    click(&mut runtime, "dictate");
+    insert(&mut runtime, " a-key-typed-later");
+    click(&mut runtime, "dictate");
+    written(&mut runtime, "um so");
+    let bodies = clean_bodies(&runtime);
+    assert_eq!(bodies.len(), 1);
+    assert_eq!(bodies[0]["draft"]["text"], "Before.");
+
+    // A question arrives, and the field now holds a half-typed answer.
+    heard(&mut runtime, Heard::Cleaned(Ok("So.".to_owned())));
+    click(&mut runtime, "dictate");
+    arrives(&mut runtime, "question", "limit");
+    insert(&mut runtime, "an answer, half typed");
+    click(&mut runtime, "dictate");
+    written(&mut runtime, "and more");
+    let bodies = clean_bodies(&runtime);
+    assert!(
+        !bodies[1].to_string().contains("half typed"),
+        "{}",
+        bodies[1]
+    );
+}
+
+#[test]
+fn cleanup_taken_back_and_given_again_does_not_clean_a_running_recording() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = cleaning(&folder);
+    click(&mut runtime, "dictate");
+    for _ in 0..2 {
+        runtime.update(|app, _| app.choose_voice_device(VoiceDevice::switch_cleanup));
+    }
+    settle(&mut runtime);
+    click(&mut runtime, "dictate");
+    written(&mut runtime, "as heard");
+    assert!(clean_bodies(&runtime).is_empty());
+    assert_eq!(draft(&runtime), "as heard");
+}
+
+#[test]
+fn a_dictated_comment_is_cleaned_with_the_comment_as_its_draft() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let kept = folder.path().to_owned();
+    let scene = scene_with(kept, "cite-comment", SIZE, || scenes::NOW);
+    let (mut runtime, _) = commenting_of(scene);
+    runtime.update(|app, _| app.choose_voice_device(VoiceDevice::switch_cleanup));
+    settle(&mut runtime);
+    click(&mut runtime, "comment-dictate");
+    click(&mut runtime, "comment-dictate");
+    written(&mut runtime, "um on still ones");
+    let bodies = clean_bodies(&runtime);
+    assert_eq!(bodies[0]["draft"]["text"], "Only on calm ones?");
+    assert_eq!(
+        label(&runtime, "comment-dictate").as_deref(),
+        Some("Skip cleanup")
+    );
+    click(&mut runtime, "comment-dictate");
+    assert_eq!(
+        said_of(&runtime).as_deref(),
+        Some("Only on calm ones? um on still ones")
+    );
+    let cancelled = asked(main_of(&runtime))
+        .iter()
+        .any(|ask| matches!(ask, Ask::Cancel { .. }));
+    assert!(cancelled, "the request is given up");
+}
+
+/// The patch of the last change of the server's settings, and the number of the call.
+fn changed(runtime: &Runtime<App>) -> (u64, serde_json::Value) {
+    let last = { actions(runtime).iter().rev() }.find_map(|action| match action {
+        Action::Call { number, call } if call.method == "server.updateSettings" => {
+            Some((*number, call.payload["patch"].clone()))
+        }
+        _ => None,
+    });
+    last.expect("a change of the settings")
+}
+
+#[test]
+fn the_shared_words_are_the_servers_and_a_project_keeps_its_own() {
+    let folder = std::env::temp_dir().join(format!("talia-shared-words-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    let (mut runtime, _mic) = ready_in(Store::new(folder.clone()));
+    runtime.update(|app, _| {
+        app.main_mut()
+            .expect("the main screen")
+            .open_settings(Page::Voice);
+    });
+    settle(&mut runtime);
+    let press = |runtime: &mut Runtime<App>, key: &str| {
+        runtime.update(|_, tx| tx.scroll_center(key.to_owned()));
+        settle(runtime);
+        click(runtime, key);
+    };
+    let typed = |runtime: &mut Runtime<App>, words: &str| {
+        for letter in words.chars() {
+            runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+        }
+        runtime.key(KeyEvent::from(Key::Enter));
+        settle(runtime);
+    };
+    let word = |term: &str| json!({ "term": term, "aliases": [] });
+
+    press(&mut runtime, "voice-shared-word");
+    typed(&mut runtime, "Talia, Rune");
+    assert_eq!(
+        changed(&runtime).1["speechProjectCustomWords"],
+        json!([word("Talia"), word("Rune")])
+    );
+    // The next change builds on it before the server has answered.
+    press(&mut runtime, "shared-remove-word:Rune");
+    assert_eq!(
+        changed(&runtime).1["speechProjectCustomWords"],
+        json!([word("Talia")])
+    );
+    // The device's own are untouched.
+    assert!(Store::new(folder.clone()).voice_device().words.is_empty());
+
+    // A project starts from the server's list and keeps its own.
+    let project = main_of(&runtime).view.shell.projects[0].id.clone();
+    let scoped = project.clone();
+    runtime.update(move |app, _| {
+        app.main_mut()
+            .expect("the main screen")
+            .set_settings_scope(Some(scoped));
+    });
+    settle(&mut runtime);
+    let why = "Saved on this device. Select All projects to change it.";
+    let says = |one: &Option<String>| one.as_deref() == Some(why);
+    let elements = runtime.elements();
+    assert!(
+        elements
+            .iter()
+            .any(|one| says(&one.text) || says(&one.label))
+    );
+    press(&mut runtime, "voice-shared-word");
+    typed(&mut runtime, "Nix");
+    let entry = changed(&runtime).1["projectSettingsOverrides"][&project].clone();
+    assert_eq!(
+        entry["speechProjectCustomWords"],
+        json!([word("Talia"), word("Nix")])
+    );
+    // The way back to the server's list, which the project's was made from.
+    press(&mut runtime, "reset-speech-project-dictionary");
+    let entry = changed(&runtime).1["projectSettingsOverrides"][&project].clone();
+    assert!(entry["speechProjectCustomWords"].is_null(), "{entry}");
+    let _ = std::fs::remove_dir_all(folder);
+}
+
+#[test]
+fn shared_words_that_were_not_read_are_never_replaced() {
+    let (mut runtime, _mic) = ready();
+    let sent = |runtime: &Runtime<App>| {
+        let all = actions(runtime).iter();
+        all.filter(|action| {
+            matches!(action, Action::Call { call, .. } if call.method == "server.updateSettings")
+        })
+        .count()
+    };
+    let unreadable = json!([{ "term": "Talia", "aliases": [] }, "Rune"]);
+    // Settings without the key, then a list with one entry of an unknown shape.
+    for list in [None, Some(unreadable)] {
+        let mut config = dictation_scenes::config();
+        let settings = config["settings"].as_object_mut().expect("the settings");
+        settings.remove("speechProjectCustomWords");
+        if let Some(list) = list {
+            settings.insert("speechProjectCustomWords".to_owned(), list);
+        }
+        runtime.update(move |app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.set_config(&config);
+            main.open_settings(Page::Voice);
+        });
+        settle(&mut runtime);
+        assert!(runtime.find("voice-words").is_some());
+        assert!(runtime.find("voice-shared-words").is_none());
+        let before = sent(&runtime);
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            *main.word_field(Book::Shared) = rune::TextEdit::new("Nix");
+            app.add_words(Book::Shared);
+            app.remove_word(Book::Shared, "Talia");
+        });
+        settle(&mut runtime);
+        assert_eq!(sent(&runtime), before);
+    }
+}
+
+#[test]
+fn a_cleanup_can_be_skipped_from_another_thread() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = cleaning(&folder);
+    click(&mut runtime, "dictate");
+    click(&mut runtime, "dictate");
+    written(&mut runtime, "as heard");
+    let main = runtime.state.main_mut().expect("the main screen");
+    let first = main.thread_id().expect("a thread").to_owned();
+    let second = main.view.shell.threads.iter().find(|one| one.id != first);
+    let second = second.expect("another").id.clone();
+    main.open_thread(&second);
+    settle(&mut runtime);
+    assert_eq!(label(&runtime, "dictate").as_deref(), Some("Skip cleanup"));
+    click(&mut runtime, "dictate");
+    assert_eq!(
+        label(&runtime, "dictate").as_deref(),
+        Some("Start voice input")
+    );
 }

@@ -21,7 +21,7 @@ use crate::composer;
 use crate::diff_stat::grouped;
 use crate::icons;
 use crate::look::{Look, SMALL_MEDIUM, TINY, TINY_MEDIUM};
-use crate::settings_page;
+use crate::{pane_view, settings_page};
 
 /// A section of the card: its heading, which closes it, what stands beside the heading, and
 /// what it holds.
@@ -321,7 +321,7 @@ pub fn menu(app: &App, main: &Main, dark: bool, window: (f32, f32), layer: &mut 
         .label("Thread details")
         .at(x, y)
         .open(true)
-        .focus_return(composer::FIELD)
+        .focus_return(pane_view::way_back(main, composer::FIELD))
         .on_close(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.close_card_menu();

@@ -2,9 +2,12 @@
 
 use talia_native_client::releases::Newer;
 use talia_native_client::updater::states::Update;
+use talia_native_client::updater::unpack::Seal;
+use talia_native_client::updater::{LINUX, Ready};
 
 use crate::app::App;
 use crate::app::settings::Page;
+use crate::app::updater::Installed;
 use crate::scenes::tools;
 
 const NOTES: &str = "talia 0.2.0 is an early pre-release.\n\n**Works:** threads with Claude and \
@@ -38,6 +41,17 @@ pub(crate) fn fetched(app: &mut App, dark: bool, asks: bool) {
     found(app);
     let mut update = Update::new("0.1.0", true, true);
     update.download_done("0.2.0");
+    // In a folder that is not there: a press goes as far as looking for it, and says so.
+    let installed = Installed {
+        package: LINUX,
+        app: "/no-such-folder/talia-desktop".into(),
+        this: "0.1.0".to_owned(),
+    };
+    let ready = Ready {
+        version: "0.2.0".to_owned(),
+        seal: Seal::of_nothing(),
+    };
+    app.updater.show_ready(installed, ready);
     app.updater.show(update, Some(newer()));
     if asks {
         app.updater.ask();

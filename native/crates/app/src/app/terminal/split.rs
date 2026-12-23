@@ -65,6 +65,8 @@ impl Main {
             last > 0 || group.parts[0] != *tab
         });
         self.keep_splits();
+        // They were measured before this, and are not measured again while they stay as they are.
+        self.every_pane(Self::start_drawn_terminals);
     }
 
     fn keep_splits(&mut self) {

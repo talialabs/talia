@@ -71,7 +71,7 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> 
         ))
         .child(interface)
         .child(typography)
-        .child(row_layout_view::settings(look, main))
+        .child(row_layout_view::settings(look, app, main))
         .child(table(look, main, layer))
 }
 
