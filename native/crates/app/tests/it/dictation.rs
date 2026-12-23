@@ -322,6 +322,13 @@ fn a_recording_goes_on_when_its_thread_is_left_and_its_words_stay_with_it() {
         label(&runtime, "dictation-away").as_deref(),
         Some("Finish voice input")
     );
+    // At the top of the window, in its middle.
+    let pill = drawn(&runtime, "pill").expect("the pill");
+    assert!(pill[1] == 8.0 && pill[3] < 44.0, "{pill:?}");
+    assert!(
+        (pill[0] + pill[2] / 2.0 - SIZE.0 / 2.0).abs() < 1.0,
+        "{pill:?}"
+    );
     // One recording at a time.
     click(&mut runtime, "dictate");
     assert_eq!(mic.opened.get(), 1);
@@ -892,7 +899,10 @@ fn a_refusal_or_a_change_of_mind_opens_nothing() {
         }
         mic.allowed.set(Some(true));
         woken(&mut runtime);
-        assert_eq!(mic.opened.get(), 0, "leaving: {leaving}");
+        // Given up: nothing is opened. Left: it goes on, with the pill to see and stop it.
+        assert_eq!(mic.opened.get(), u32::from(leaving), "leaving: {leaving}");
+        let pill = label(&runtime, "dictation-away");
+        assert_eq!(pill.as_deref(), leaving.then_some("Finish voice input"));
     }
 }
 

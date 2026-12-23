@@ -321,7 +321,7 @@ impl State {
     }
 
     /// The thread of the recording, or of the message its words are about to go in.
-    fn thread(&self) -> Option<&str> {
+    pub(in crate::app) fn thread(&self) -> Option<&str> {
         let run = self.run.as_ref().map(|run| run.thread.as_str());
         run.or_else(|| self.send_now.as_ref().map(|send| send.thread.as_str()))
     }

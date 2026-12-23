@@ -98,18 +98,19 @@ pub fn button(look: &Look, main: &Main, usable: bool) -> Option<El> {
     } else {
         button
     };
-    // A right click reaches Cancel without a second button, also while the button takes no press.
-    let button = if phase.is_some() {
-        button.on_secondary_press(|app: &mut App, at: PointerPress, _: &mut Tx| {
+    // The button's name says what a click does; this says what is happening.
+    let around = row().key("dictation").child(button).child(status(said));
+    // A right click reaches Cancel without a second button. It is heard round the button, which
+    // while it takes no press would take no right click either.
+    Some(if phase.is_some() {
+        around.on_secondary_press(|app: &mut App, at: PointerPress, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.open_voice_menu(at.x, at.y);
             }
         })
     } else {
-        button
-    };
-    // The button's name says what a click does; this says what is happening.
-    Some(row().key("dictation").child(button).child(status(said)))
+        around
+    })
 }
 
 fn sign(look: &Look, shown: Option<&Dictating<'_>>) -> El {
@@ -222,8 +223,10 @@ pub fn away(look: &Look, main: &Main) -> Option<El> {
     Some(
         row()
             .key("dictation-away-bar")
-            .pin(Some(8.0), Some(0.0), None, Some(0.0))
+            .pin(Some(0.0), Some(8.0), Some(0.0), None)
             .justify_center()
+            .raise()
+            .modal_exempt(true)
             .child(pill)
             .child(status(&said).key("dictation-away-status")),
     )
@@ -428,7 +431,7 @@ pub fn level(look: &Look, main: &Main) -> Option<El> {
     Some(
         row().key("dictation-level-bar").w_full().h(0.0).child(
             row()
-                .pin(None, Some(0.0), Some(up), Some(0.0))
+                .pin(Some(0.0), None, Some(0.0), Some(up))
                 .justify_center()
                 .child(pill),
         ),

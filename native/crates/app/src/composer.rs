@@ -280,6 +280,10 @@ fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         main.cancel_queued_edit();
         return true;
     }
+    // Before the field gives up the keyboard, as in the web app.
+    if dictation_view::escape_away(app, event) {
+        return true;
+    }
     if event.key == Key::Enter {
         return enter(app, event, tx);
     }

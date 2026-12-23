@@ -99,10 +99,10 @@ impl Main {
         }
     }
 
-    /// The thread's draft is thrown away, or the thread is gone: so is the sound being recorded
-    /// for it, which would else be attached and sent to the server afterwards.
+    /// The thread's draft is thrown away, or the thread is gone: so is what is being recorded
+    /// for it, which would else keep the microphone open and, as a file, be sent afterwards.
     pub(in crate::app) fn drop_recording_of(&mut self, thread: &str) {
-        if self.records_for(thread) {
+        if self.dictation.thread() == Some(thread) {
             self.cancel_dictation();
         }
     }
