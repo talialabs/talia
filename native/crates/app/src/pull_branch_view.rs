@@ -214,6 +214,17 @@ pub(crate) fn more(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Op
         page: main.pull_key()?,
         head: page.seen_head().map(str::to_owned),
     };
+    // Runs are not approved past a head nobody saw.
+    let seen = detail.head_sha.is_some() && page.unseen_head().is_none();
+    let term = pull_review::term(&detail.provider);
+    let checkout = pull_branch::checkout_command(detail, number).map(|command| {
+        (
+            "pull-copy-checkout",
+            "Copy checkout command",
+            command,
+            "Checkout command copied",
+        )
+    });
     let running = main.pull_branch_running();
     let busy = running.is_some() || page.merging || !page.fresh;
     let copy = |key: &'static str, words: &'static str, what: String, said: &'static str| {
@@ -243,18 +254,30 @@ pub(crate) fn more(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Op
     let mut question = None;
     let buttons: Vec<El> = { offered.into_iter() }
         .filter(|(action, ..)| main.pull_may_write() && pull_review::can_perform(detail, action))
+        .filter(|(action, ..)| *action != "approve-workflows" || seen)
         .map(|(action, words, again)| {
             let armed = !again.is_empty() && main.pull_branch_asks(action);
             if armed && question.is_none() {
                 let head = &detail.head_branch;
                 let base = &detail.base_branch;
                 question = match action {
-                    "delete-branch" => Some(format!(
-                        "This deletes {head} from {repository}. Local branches and worktrees are \
-                         not changed."
-                    )),
+                    "delete-branch" => {
+                        let mut words = format!(
+                            "This deletes {head} from {repository}. Local branches and worktrees \
+                             are not changed."
+                        );
+                        if detail.state == "closed" {
+                            words.push_str(" It was not merged.");
+                        }
+                        if let Some(above) = page.above {
+                            words.push_str(&format!(
+                                " #{above}, above it in the stack, has {head} as its base."
+                            ));
+                        }
+                        Some(words)
+                    }
                     "revert" => Some(format!(
-                        "This opens a pull request that takes #{number} ({head}) out of {base}."
+                        "This opens a {term} that takes #{number} ({head}) out of {base}."
                     )),
                     "approve-workflows" => {
                         let count = detail.workflow_approvals_required.unwrap_or(0);
@@ -263,11 +286,11 @@ pub(crate) fn more(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Op
                         } else {
                             format!("{count} workflow runs")
                         };
-                        let sha: String = { detail.head_sha.as_deref() }
+                        let sha: String = { drawn.head.as_deref() }
                             .map_or_else(String::new, |sha| sha.chars().take(7).collect());
                         Some(format!(
-                            "This lets {runs} of {head} at {sha} run, with the code of this pull \
-                             request."
+                            "This lets {runs} of {head} at {sha} run, with the code of this \
+                             {term}."
                         ))
                     }
                     _ => None,
@@ -276,8 +299,7 @@ pub(crate) fn more(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Op
             let sent = main.pull_action_sent(&drawn, action);
             let words = match () {
                 () if running == Some(action) => "Working...",
-                () if sent && action == "revert" => "Revert asked for",
-                () if sent => "Approval asked for",
+                () if sent => "Revert asked for",
                 () if armed => again,
                 () => words,
             };
@@ -312,6 +334,7 @@ pub(crate) fn more(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Op
             format!("#{number}"),
             "Number copied",
         ))
+        .children(checkout.map(|(key, words, what, said)| copy(key, words, what, said)))
         .children(buttons);
     let question = question.map(|words| said_beside(look, "pull-more-question", words));
     Some(

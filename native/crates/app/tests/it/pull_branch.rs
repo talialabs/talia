@@ -447,7 +447,12 @@ fn a_revert_is_pressed_once_unless_the_host_refused_it() {
         twice(&mut runtime, "pull-do:revert");
         answered(&mut runtime, "pullRequests.runAction", Err(answer));
         if lost {
-            assert_eq!(newest(&runtime).0, "No answer came; it may have been done");
+            let (title, text) = newest(&runtime);
+            assert_eq!(title, "No answer came; it may have been done");
+            assert_eq!(
+                text,
+                "#44: the browser shows whether its pull request was opened."
+            );
         }
         read(&mut runtime, merged.clone());
         twice(&mut runtime, "pull-do:revert");
@@ -469,11 +474,16 @@ fn approving_workflows_names_what_runs_and_reopening_is_one_press() {
     assert!(says(&runtime, "This lets 2 workflow runs of work/44 at"));
     pass(&mut runtime, 500);
     reach(&mut runtime, "pull-do:approve-workflows");
-    assert_eq!(sent(&runtime), [reference("approve-workflows")]);
+    let mut approval = reference("approve-workflows");
+    approval["expectedHeadSha"] = waiting["headSha"].clone();
+    assert_eq!(sent(&runtime), std::slice::from_ref(&approval));
+    // Runs that wait after that may be approved too.
     answered(&mut runtime, "pullRequests.runAction", Ok(Value::Null));
     read(&mut runtime, waiting.clone());
     twice(&mut runtime, "pull-do:approve-workflows");
-    assert_eq!(sent(&runtime).len(), 1);
+    assert_eq!(sent(&runtime), [approval.clone(), approval]);
+    answered(&mut runtime, "pullRequests.runAction", Ok(Value::Null));
+    read(&mut runtime, waiting.clone());
 
     reach(&mut runtime, "pull-do:draft");
     assert_eq!(sent(&runtime).last(), Some(&reference("draft")));
@@ -487,4 +497,78 @@ fn approving_workflows_names_what_runs_and_reopening_is_one_press() {
     read(&mut runtime, closed);
     reach(&mut runtime, "pull-do:reopen");
     assert_eq!(sent(&runtime).last(), Some(&reference("reopen")));
+}
+
+#[test]
+fn runs_are_not_approved_past_a_head_nobody_saw() {
+    let mut waiting = behind();
+    for who in ["capabilities", "viewerPermissions"] {
+        waiting[who]["actions"] = json!(["approve-workflows"]);
+    }
+    waiting["workflowApprovalsRequired"] = 1.into();
+    let mut pushed = waiting.clone();
+    pushed["headSha"] = "9999999".into();
+    let mut headless = waiting.clone();
+    headless["headSha"] = Value::Null;
+    for later in [pushed, headless] {
+        let mut runtime = timed("pull-branch");
+        runtime.state.main_mut().expect("main").refresh_pull();
+        read(&mut runtime, waiting.clone());
+        reach(&mut runtime, "pull-do:approve-workflows");
+        assert!(says(&runtime, "This lets 1 workflow run of work/44 at"));
+        // Between the question and the yes.
+        let drawn = Drawn {
+            page: main_of(&runtime).pull_key().expect("a page"),
+            head: waiting["headSha"].as_str().map(str::to_owned),
+        };
+        runtime.state.main_mut().expect("main").refresh_pull();
+        read(&mut runtime, later);
+        assert!(runtime.find("pull-do:approve-workflows").is_none());
+        assert!(!says(&runtime, "This lets 1 workflow run"));
+        pass(&mut runtime, 500);
+        let main = runtime.state.main_mut().expect("main");
+        main.press_pull_action(&drawn, "approve-workflows", NOW + LATER.get());
+        settle(&mut runtime);
+        assert!(sent(&runtime).is_empty());
+    }
+}
+
+#[test]
+fn deleting_a_branch_says_whose_it_is_and_what_hangs_on_it() {
+    let mut closed = behind();
+    closed["state"] = "closed".into();
+    closed["headRepositoryNameWithOwner"] = "forker/Lighthouse".into();
+    for who in ["capabilities", "viewerPermissions"] {
+        closed[who]["actions"] = json!(["delete-branch"]);
+    }
+    closed["capabilities"]["deleteBranch"] = true.into();
+    closed["capabilities"]["stacks"] = true.into();
+    closed["capabilities"]["stackActions"] = true.into();
+    let mut runtime = timed("pull-branch");
+    runtime.state.main_mut().expect("main").refresh_pull();
+    read(&mut runtime, closed);
+    let layers = json!({"number": 7, "layers": [
+        {"number": 43, "state": "open"},
+        {"number": 44, "state": "closed"},
+        {"number": 45, "state": "merged"},
+        {"number": 46, "state": "open"},
+    ]});
+    answered(&mut runtime, "pullRequests.stack", Ok(layers));
+    reach(&mut runtime, "pull-do:delete-branch");
+    assert!(says(
+        &runtime,
+        "This deletes work/44 from forker/Lighthouse."
+    ));
+    assert!(says(&runtime, "It was not merged."));
+    assert!(says(
+        &runtime,
+        "#46, above it in the stack, has work/44 as its base."
+    ));
+}
+
+#[test]
+fn the_checkout_command_is_copied() {
+    let mut runtime = timed("pull-branch");
+    reach(&mut runtime, "pull-copy-checkout");
+    assert_eq!(newest(&runtime).0, "Checkout command copied");
 }

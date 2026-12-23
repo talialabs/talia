@@ -24,7 +24,7 @@ const TOO_SOON: Millis = 400;
 
 /// What would be done a second time by a second press, long after the first.
 fn once(action: &str) -> bool {
-    matches!(action, "revert" | "approve-workflows")
+    action == "revert"
 }
 
 pub(crate) fn asks_twice(action: &str) -> bool {
@@ -53,6 +53,8 @@ struct Armed {
 impl State {
     /// True when one was on its way: its answer is not heard any more.
     pub(super) fn take_over(&mut self, old: &Self) -> bool {
+        // What may have been done stays so with another pairing.
+        self.asked.extend(old.asked.iter().cloned());
         !old.running.is_empty()
     }
 }
@@ -162,6 +164,9 @@ impl Main {
             && !page.merging
             && !self.pull_branch.running.contains_key(&shown.key)
             && head == drawn.head.as_deref()
+            // Runs are approved for a head that was seen, and no newer one.
+            && (action != "approve-workflows"
+                || detail.head_sha.is_some() && page.unseen_head().is_none())
             && pull_review::can_perform(detail, action)
             && (!matches!(action, "enable-auto-merge" | "disable-auto-merge")
                 || !detail.may_be_stacked()
@@ -238,7 +243,7 @@ impl Main {
         self.confirm_merge(shown, method, true, now);
     }
 
-    /// Whether a revert or an approval of this head was sent already.
+    /// Whether a revert of this head was sent already.
     #[must_use]
     pub(crate) fn pull_action_sent(&self, drawn: &Drawn, action: &'static str) -> bool {
         let head = drawn.head.clone().unwrap_or_default();
@@ -267,7 +272,8 @@ impl Main {
         {
             return;
         }
-        let payload = pull_branch::payload(shown.payload.clone(), action, None, None, None);
+        let head = drawn.head.as_deref();
+        let payload = pull_branch::payload(shown.payload.clone(), action, None, None, head);
         let sent = once(action).then(|| {
             let head = drawn.head.clone().unwrap_or_default();
             (shown.key.clone(), action, head)
@@ -345,8 +351,13 @@ impl Main {
                     let notice = if refusal.never_sent() {
                         Notice::error(title).text(format!("{which}: {words} Nothing was sent."))
                     } else if pull_review::unsure(&refusal) {
+                        let look = if action == "revert" {
+                            "the browser shows whether its pull request was opened."
+                        } else {
+                            "look at it before trying again."
+                        };
                         Notice::error("No answer came; it may have been done")
-                            .text(format!("{which}: look at it before trying again."))
+                            .text(format!("{which}: {look}"))
                     } else {
                         let own = pull_review::hint_words(action, &kind);
                         let hint = hint.unwrap_or(&own);
@@ -363,5 +374,20 @@ impl Main {
             }
             main.reread_pull(shown);
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::State;
+
+    #[test]
+    fn what_was_asked_for_stays_so_with_another_pairing() {
+        let asked = ("p1:44".to_owned(), "revert", "abc".to_owned());
+        let mut old = State::default();
+        old.asked.insert(asked.clone());
+        let mut new = State::default();
+        assert!(!new.take_over(&old));
+        assert!(new.asked.contains(&asked));
     }
 }
