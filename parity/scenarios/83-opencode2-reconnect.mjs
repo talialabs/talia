@@ -2,7 +2,6 @@
 // permission meanwhile and goes on, and of one that ends; and between the turns
 // while a shell, a subagent and a script run, of which first one ends meanwhile
 // and then the others. What was missed is read from OpenCode's history and lists.
-// It is over within a minute, when a server first tidies its log.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { openThread, sendMessage, turnIsKept } from "./shared/flows.mjs";
