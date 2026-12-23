@@ -326,3 +326,39 @@ fn an_open_step_leads_nowhere_on_this_server() {
         assert!(calls(&runtime, method).is_empty(), "{method}");
     }
 }
+
+#[test]
+fn connect_to_interact_says_how_far_it_is() {
+    let (mut runtime, number) = opened();
+    streamed(&mut runtime, number, News::Values(vec![snapshot()]));
+    let connect = |runtime: &mut Runtime<App>| {
+        let path = named(runtime, "Connect to interact");
+        press(runtime, &path);
+        let asked = calls(runtime, "peerLinks.pairClient");
+        let (number, payload) = asked.last().expect("asked for a pairing").clone();
+        assert_eq!(payload["environmentId"], "env-tide");
+        number
+    };
+    let answered = |runtime: &mut Runtime<App>, number, answer| {
+        heard(runtime, Event::Answered { number, answer });
+    };
+    let asked = connect(&mut runtime);
+    assert!(says(&runtime, "Connecting to Tide…"));
+    let no_address = json!({"type": "credential", "environmentId": "env-tide", "label": "Tide",
+        "urls": [], "credential": "ABCDEFGH2345", "expiresAt": "2026-12-21T12:00:00.000Z"});
+    answered(&mut runtime, asked, Ok(no_address));
+    assert!(says(&runtime, "Tide is not reachable from this device"));
+    assert!(says(&runtime, "High water is at four."), "still read here");
+
+    // A session that may not ask for one is left to pair by hand.
+    let asked = connect(&mut runtime);
+    let refused = Refusal {
+        tag: "EnvironmentScopeRequiredError".to_owned(),
+        text: "access:write is required".to_owned(),
+    };
+    answered(&mut runtime, asked, Err(refused));
+    assert!(says(&runtime, "Tide needs a pairing code"));
+    let path = named(&runtime, "Enter code");
+    press(&mut runtime, &path);
+    assert!(says(&runtime, "Add environment"));
+}
