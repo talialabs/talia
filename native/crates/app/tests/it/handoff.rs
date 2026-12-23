@@ -76,6 +76,19 @@ fn a_move_names_what_was_asked_and_goes_out_once() {
 }
 
 #[test]
+fn the_menu_of_a_row_opens_the_question() {
+    let mut runtime = scene("handoff");
+    press(&mut runtime, "handoff-cancel");
+    let thread = runtime.state.main().and_then(|main| main.thread_id());
+    let thread = thread.expect("an open thread").to_owned();
+    let (x, y, w, h) = runtime.find(&format!("thread:{thread}")).expect("its row").rect;
+    runtime.secondary_down(x + w / 2.0, y + h / 2.0);
+    runtime.secondary_up(x + w / 2.0, y + h / 2.0);
+    settle(&mut runtime);
+    assert!(says(&runtime, "Continue on another machine…"));
+}
+
+#[test]
 fn a_thread_that_left_takes_no_message() {
     let mut runtime = scene("handoff-moved");
     assert!(says(&runtime, "This thread continues on Tower"));
