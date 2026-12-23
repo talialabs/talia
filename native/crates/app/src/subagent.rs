@@ -7,8 +7,10 @@ use talia_native_client::shell::Asking;
 use talia_native_client::thread::Item;
 use talia_native_client::thread::agent::{Agent, State, elapsed};
 use talia_native_client::thread::agent_model;
+use talia_native_client::time::Millis;
+use talia_native_client::workflows::tool::Member;
 
-use crate::app::App;
+use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::rows::{self, Shown};
@@ -33,6 +35,54 @@ pub(crate) fn sign(look: &Look, driver: &str, size: f32) -> El {
     } else {
         icon(&icons::AGENT, size).color(look.muted)
     }
+}
+
+/// The account a workflow's agents work with: that of the record of the workflow.
+pub(crate) fn workflow_instance<'a>(main: &'a Main, workflow: &str) -> Option<&'a str> {
+    let mut records = main.thread()?.subagents.iter();
+    let record = records.find(|record| record.id == workflow)?;
+    let chosen = record.model_selection.as_ref();
+    (chosen.map(|selection| selection.instance_id.as_str()))
+        .or(record.provider_instance_id.as_deref())
+}
+
+/// The hover card of an agent of a workflow.
+pub(crate) fn member_hover(
+    line: El,
+    main: &Main,
+    instance: &str,
+    member: &Member,
+    now: Millis,
+) -> El {
+    let provider = main.catalog().provider(instance);
+    let selection = member.selection(instance);
+    let model = member.model.as_deref().unwrap_or_default();
+    let told = Told {
+        title: member.label.clone(),
+        about: agent_model::hover_model(provider, instance, model, selection.as_ref()),
+        ..Told::default()
+    };
+    let preview = agent_model::preview(
+        member.state.is_over(),
+        member.result.as_deref().unwrap_or_default(),
+        member.prompt.as_deref().unwrap_or_default(),
+    );
+    let spent = if member.cached {
+        Some("Cached".to_owned())
+    } else {
+        member.elapsed(now).map(elapsed)
+    };
+    let state = agent_model::hover_state(member.state.shown(), false);
+    hover(line, &told, state, spent, preview)
+}
+
+/// The provider's sign with how it is doing at its corner.
+pub(crate) fn avatar(look: &Look, driver: &str, state: State) -> El {
+    let corner = el().absolute(11.0, 11.0).child(state_mark(look, state));
+    el().size(25.0, 25.0)
+        .center()
+        .child(sign(look, driver, 14.0))
+        .child(corner)
 }
 
 fn state_mark(look: &Look, state: State) -> El {

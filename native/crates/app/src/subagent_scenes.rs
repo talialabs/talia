@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use talia_native_client::shell::{Asking, Section, ThreadRow, ThreadState};
 use talia_native_client::thread::agent::{Agent, Record, State};
 use talia_native_client::thread::{Item, Kind, RunStatus, Status};
+use talia_native_client::workflows::tool::Workflow;
 use talia_native_client::{Action, Event, News};
 
 use crate::app::right::Surface;
@@ -166,6 +167,49 @@ pub(crate) fn panel(app: &mut App, dark: bool) {
         shell.threads.push(Arc::new(row));
     }
     main.open_surface(Surface::Subagents);
+}
+
+/// That panel with a workflow under way: its phases and agents under its row, one of which has
+/// started a subagent of its own.
+pub(crate) fn panel_workflow(app: &mut App, dark: bool) {
+    panel(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    let mut review = crate::workflows_scenes::thread_workflow();
+    review["threadId"] = json!("t1");
+    review["runId"] = json!("r1");
+    review["childThreadId"] = Value::Null;
+    review["providerInstanceId"] = json!("claudeAgent");
+    review["nativeTaskRef"] = json!({"nativeId": "task-review"});
+    review["startedAt"] = json!("2026-12-21T11:56:00.000Z");
+    review["updatedAt"] = json!("2026-12-21T11:57:00.000Z");
+    let record = serde_json::from_value::<Record>(review.clone());
+    let workflow = Workflow::read(&review);
+    if let (Ok(record), Some(workflow), Some(open)) = (record, workflow, main.view.thread.as_mut())
+    {
+        let open = Arc::make_mut(open);
+        let mut records = open.subagents.to_vec();
+        records.push(Arc::new(record));
+        open.subagents = records.into();
+        open.workflows = vec![Arc::new(workflow)].into();
+    }
+    let mut row = ThreadRow::sample(
+        "deeper",
+        "Time the lamp",
+        "Lighthouse",
+        ThreadState::Working,
+        NOW - 60_000,
+    );
+    row.listed = false;
+    row.section = Section::Unlisted;
+    row.kin.parent = Some("thread-tests".into());
+    row.kin.agent = true;
+    row.kin.created = Some(NOW - 120_000);
+    row.kin.status = "running".into();
+    Arc::make_mut(&mut main.view.shell)
+        .threads
+        .push(Arc::new(row));
 }
 
 /// A subagent of the turn waits for an answer: the line over the message field says so.
