@@ -693,7 +693,7 @@ impl Runner {
             None
         };
         let mut command = Command::new(program);
-        latest::in_home(&mut command, &env);
+        latest::run_in(&mut command, update.folder.as_deref(), &env);
         command
             .args(&update.args)
             .env_clear()
