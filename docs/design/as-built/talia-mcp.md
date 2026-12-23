@@ -70,7 +70,7 @@ The browser is a port, `talia_kernel::PageRenderer`, which talia-preview brings 
 `secrets/` is upstream's `secrets/SecretRequests.ts`, and `McpFeature` brings all of it: the service `Secrets`, the command `secret_request.record` (the card), the methods `secrets.answerRequest` and `secrets.storePasted`, the `pastedSecretFiles` flag and the hourly sweep. A value goes from its payload into `<state>/secrets` (under an HMAC ref, 24 hours) or into an owner-only file under `secrets/files`; the command and the events have no field for it, and no error or log line quotes it or a payload that did not decode.
 
 - `Secrets::consume(ref, project)` is how another part of the server takes a `secretRef`. **Nothing does yet**: the tools upstream gives refs to are not built, so only `delivery: "file"` and a pasted `value` are of use to an agent.
-- No secret provider is built: the `reference` flags are not advertised, and a `reference` answer is "unreadable".
+- A `reference` answer is read through `SecretReader` (`talia-secrets`, which also advertises the `reference` flags): read afresh, and one that cannot be read is answered `reference_unreadable`.
 - A card closed by a steer: upstream waits up to 500 ms for the steer to reach the provider; here the call always waits 500 ms.
 - As upstream, a pasted `value` is in the thread's timeline as an argument of the agent's own tool call (written by the provider's adapter, not by this crate).
 
