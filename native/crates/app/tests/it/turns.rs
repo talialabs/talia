@@ -233,6 +233,17 @@ fn a_message_sent_while_nothing_runs_is_never_listed_as_queued() {
             answers(runtime) == round && !runtime.state.main().is_some_and(Main::is_running)
         });
     }
+    // The status names the folder as the list does, which the notice of another branch asks for.
+    until(
+        &mut runtime,
+        "the status of the thread's folder",
+        |runtime| {
+            let main = runtime.state.main().expect("paired");
+            let row = main.thread_row().expect("listed");
+            let changes = main.view.changes.as_ref();
+            changes.is_some_and(|changes| changes.cwd == row.cwd)
+        },
+    );
     drop(runtime);
     tokio.block_on(server.kill());
 }
@@ -586,4 +597,80 @@ fn the_server_takes_resuming_at_a_usage_limits_reset() {
     assert_eq!(notice, None);
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+#[test]
+fn a_queued_message_is_dragged_to_another_place_and_escape_puts_it_back() {
+    let mut runtime = scene("queue");
+    runtime.click("queue-more");
+    settle(&mut runtime);
+    let grips = |runtime: &Runtime<App>| {
+        let elements = runtime.elements();
+        { elements.into_iter() }
+            .filter(|element| element.key.as_deref() == Some("grip"))
+            .map(|grip| (grip.rect[0] + 6.0, grip.rect[1] + 13.0))
+            .collect::<Vec<_>>()
+    };
+    let (x, y) = grips(&runtime)[0];
+    let drag = |runtime: &mut Runtime<App>, by: f32| {
+        runtime.pointer_down(x, y);
+        runtime.frame(FRAME);
+        runtime.pointer_move(x, y + by);
+        settle(runtime);
+    };
+
+    let sent = commands(&runtime).len();
+    drag(&mut runtime, 56.0);
+    let first = |runtime: &Runtime<App>| main_of(runtime).dragged_queued().map(|(_, to)| to);
+    assert_eq!(first(&runtime), Some(2));
+    runtime.key(KeyEvent::from(Key::Escape));
+    runtime.pointer_up(x, y + 56.0);
+    settle(&mut runtime);
+    assert_eq!(first(&runtime), None);
+    assert_eq!(commands(&runtime).len(), sent);
+
+    drag(&mut runtime, 56.0);
+    runtime.pointer_up(x, y + 56.0);
+    settle(&mut runtime);
+    let (kind, payload) = commands(&runtime).pop().expect("a command");
+    assert_eq!(kind, "queued-run.reorder");
+    assert_eq!(payload["runId"], "r2");
+    assert_eq!(payload["beforeRunId"], "r5");
+}
+
+#[test]
+fn a_branch_of_another_folder_is_neither_said_nor_recorded() {
+    let recorded = |runtime: &Runtime<App>| {
+        { commands(runtime).iter() }.any(|(kind, _)| kind == "thread.metadata.update")
+    };
+    let send = |runtime: &mut Runtime<App>| {
+        runtime.update(|app, tx| app.main_mut().expect("the main screen").send(tx));
+        settle(runtime);
+    };
+
+    let mut runtime = scene("banners");
+    send(&mut runtime);
+    assert!(
+        recorded(&runtime),
+        "a message records the checked out branch"
+    );
+
+    let mut runtime = scene("banners");
+    assert!(runtime.find("branch-line").is_some());
+    // What was followed last is still the checkout of the thread that was open before.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let shell = Arc::make_mut(&mut main.view.shell);
+        for row in &mut shell.threads {
+            Arc::make_mut(row).cwd = "/work/harbour".into();
+        }
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("branch-line").is_none());
+    send(&mut runtime);
+    assert!(matches!(
+        actions(&runtime).last(),
+        Some(Action::Send { .. })
+    ));
+    assert!(!recorded(&runtime));
 }

@@ -48,6 +48,7 @@ icons! {
     ARROW_DOWN r#"<path d="M8 3v10M3.75 8.75L8 13l4.25-4.25"/>"#
     STEER r#"<path d="M10 3.75L13.25 7 10 10.25M13 7H6.5A3.75 3.75 0 0 0 2.75 10.75v1.75"/>"#
     QUEUE r#"<path d="M2.5 4h8M2.5 8h5M2.5 12h5M12 8.5v5M9.5 11h5"/>"#
+    GRIP r#"<path d="M6 3.5h.01M6 8h.01M6 12.5h.01M10 3.5h.01M10 8h.01M10 12.5h.01" stroke-width="2"/>"#
     ATTACH r#"<path d="M13 7.5l-5 5a3 3 0 0 1-4.25-4.25l5.5-5.5a2 2 0 0 1 2.85 2.85L6.75 11a1 1 0 0 1-1.45-1.4l4.95-4.95"/>"#
     PICTURE r#"<rect x="2.25" y="3" width="11.5" height="10" rx="1.75"/><circle cx="6" cy="6.5" r="1"/><path d="M3 12l3.5-3.25L9 11l2-1.75 2.5 2.25"/>"#
     STOP r#"<rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor"/>"#
