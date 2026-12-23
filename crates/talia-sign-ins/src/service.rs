@@ -18,7 +18,7 @@ use talia_antigravity::catalog::Catalogs;
 use talia_antigravity::managed::{self, Runtimes};
 use talia_antigravity::spawner::Leasing;
 use talia_antigravity::spawner::Marked;
-use talia_app::{Need, RpcError, RpcRequest, RpcSink, Streaming, Want};
+use talia_app::{DevWeb, Need, RpcError, RpcRequest, RpcSink, Streaming, Want};
 use talia_claude_cli::Spawner;
 use talia_codex::managed::{self as managed_codex, Login, Logins, Programs};
 use talia_codex::settings::NOT_YET;
@@ -1231,6 +1231,8 @@ pub struct Needs {
     pub secrets: Want<dyn SecretReader>,
     pub runtimes: Want<Runtimes>,
     pub programs: Want<dyn Programs>,
+    /// With `--dev-url` the app is on the development server.
+    pub dev: Want<DevWeb>,
     /// See [`ChatGpt::program`].
     pub program: PathBuf,
 }
@@ -1252,7 +1254,11 @@ impl Needs {
                 String::new()
             }),
             program: self.program.clone(),
-            origin: talia_auth::local_origin(options.host.as_deref(), options.port),
+            origin: self
+                .dev
+                .get()
+                .and_then(|dev| dev.origin.clone())
+                .unwrap_or_else(|| talia_auth::local_origin(options.host.as_deref(), options.port)),
         };
         Deps {
             env: (**env).clone(),

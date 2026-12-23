@@ -1,9 +1,9 @@
 //! Made-up data for the pictures of code blocks and tables.
 
-use talia_native_client::thread::RunStatus;
+use talia_native_client::thread::{Kind, RunStatus, Status};
 
 use crate::app::App;
-use crate::scenes::{answer, show, thread_of, user};
+use crate::scenes::{answer, item, show, thread_of, user};
 
 const BLOCKS: &str = "The limit lives in one place:
 
@@ -110,4 +110,44 @@ pub(crate) fn wrong_diagram(app: &mut App) {
         false,
         thread_of(items, &[("r1", RunStatus::Completed)]),
     );
+}
+
+/// A block of a diff.
+pub(crate) fn diff(app: &mut App, dark: bool) {
+    let patch = "```diff
+@@ -1,3 +1,3 @@
+ pub struct Signal {
+-    limit: 800,
++    limit: 900,
+ }
+```
+";
+    let items = vec![
+        user("ask", "r1", "What changed?"),
+        answer("answer", "r1", patch),
+    ];
+    show(app, dark, thread_of(items, &[("r1", RunStatus::Completed)]));
+}
+
+/// A Mermaid block that is still being written.
+pub(crate) fn arriving_diagram(app: &mut App) {
+    let kind = Kind::Assistant {
+        text: "```mermaid\nflowchart LR\n  A[Sounding] --> B[Signal]\n".into(),
+        streaming: true,
+    };
+    let items = vec![
+        user("ask", "r1", "How does it work?"),
+        item("answer", "r1", Status::Running, kind),
+    ];
+    show(app, false, thread_of(items, &[("r1", RunStatus::Running)]));
+}
+
+/// The diagram of [`diagram`], shown large.
+pub(crate) fn large_diagram(app: &mut App, dark: bool) {
+    diagram(app, dark, false);
+    let source = DIAGRAM.split("```mermaid\n").nth(1).unwrap_or_default();
+    let source = source.trim_end_matches("```\n");
+    if let Some(main) = app.main_mut() {
+        main.set_large_diagram(Some(source.to_owned()));
+    }
 }

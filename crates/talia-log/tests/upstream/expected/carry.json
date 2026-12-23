@@ -1,0 +1,812 @@
+[
+ {
+  "name": "the rest stays and the conversation grows",
+  "stored": [
+   {
+    "id": "provider-turn:1",
+    "providerThreadId": "provider-thread:1",
+    "nodeId": "node:1",
+    "runAttemptId": "attempt:1",
+    "nativeTurnRef": null,
+    "ordinal": 1,
+    "status": "running",
+    "startedAt": null,
+    "completedAt": null,
+    "tokenUsage": {
+     "usedTokens": 105,
+     "updatedAt": "2026-12-23T10:00:01.000Z",
+     "breakdown": [
+      {
+       "kind": "system_prompt",
+       "tokens": 30
+      },
+      {
+       "kind": "mcp_tools",
+       "tokens": 5
+      },
+      {
+       "kind": "messages",
+       "tokens": 70
+      }
+     ]
+    }
+   }
+  ],
+  "incoming": {
+   "id": "provider-turn:2",
+   "providerThreadId": "provider-thread:1",
+   "nodeId": "node:1",
+   "runAttemptId": "attempt:1",
+   "nativeTurnRef": null,
+   "ordinal": 2,
+   "status": "running",
+   "startedAt": null,
+   "completedAt": null,
+   "tokenUsage": {
+    "usedTokens": 140,
+    "updatedAt": "2026-12-23T10:00:30.000Z"
+   }
+  },
+  "written": {
+   "id": "provider-turn:2",
+   "providerThreadId": "provider-thread:1",
+   "nodeId": "node:1",
+   "runAttemptId": "attempt:1",
+   "nativeTurnRef": null,
+   "ordinal": 2,
+   "status": "running",
+   "startedAt": null,
+   "completedAt": null,
+   "tokenUsage": {
+    "usedTokens": 140,
+    "updatedAt": "2026-12-23T10:00:30.000Z",
+    "breakdown": [
+     {
+      "kind": "system_prompt",
+      "tokens": 30
+     },
+     {
+      "kind": "mcp_tools",
+      "tokens": 5
+     },
+     {
+      "kind": "messages",
+      "tokens": 105
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "nothing measured before",
+  "stored": [],
+  "incoming": {
+   "id": "provider-turn:1",
+   "providerThreadId": "provider-thread:1",
+   "nodeId": "node:1",
+   "runAttemptId": "attempt:1",
+   "nativeTurnRef": null,
+   "ordinal": 1,
+   "status": "running",
+   "startedAt": null,
+   "completedAt": null,
+   "tokenUsage": {
+    "usedTokens": 140,
+    "updatedAt": "2026-12-23T10:00:30.000Z"
+   }
+  },
+  "written": {
+   "id": "provider-turn:1",
+   "providerThreadId": "provider-thread:1",
+   "nodeId": "node:1",
+   "runAttemptId": "attempt:1",
+   "nativeTurnRef": null,
+   "ordinal": 1,
+   "status": "running",
+   "startedAt": null,
+   "completedAt": null,
+   "tokenUsage": {
+    "usedTokens": 140,
+    "updatedAt": "2026-12-23T10:00:30.000Z"
+   }
+  }
+ },
+ {
+  "name": "no usage",
+  "stored": [
+   {
+    "id": "provider-turn:1",
+    "providerThreadId": "provider-thread:1",
+    "nodeId": "node:1",
+    "runAttemptId": "attempt:1",
+    "nativeTurnRef": null,
+    "ordinal": 1,
+    "status": "running",
+    "startedAt": null,
+    "completedAt": null,
+    "tokenUsage": {
+     "usedTokens": 105,
+     "updatedAt": "2026-12-23T10:00:01.000Z",
+     "breakdown": [
+      {
+       "kind": "system_prompt",
+       "tokens": 30
+      },
+      {
+       "kind": "mcp_tools",
+       "tokens": 5
+      },
+      {
+       "kind": "messages",
+       "tokens": 70
+      }
+     ]
+    }
+   }
+  ],
+  "incoming": {
+   "id": "provider-turn:2",
+   "providerThreadId": "provider-thread:1",
+   "nodeId": "node:1",
+   "runAttemptId": "attempt:1",
+   "nativeTurnRef": null,
+   "ordinal": 2,
+   "status": "running",
+   "startedAt": null,
+   "completedAt": null
+  },
+  "written": {
+   "id": "provider-turn:2",
+   "providerThreadId": "provider-thread:1",
+   "nodeId": "node:1",
+   "runAttemptId": "attempt:1",
+   "nativeTurnRef": null,
+   "ordinal": 2,
+   "status": "running",
+   "startedAt": null,
+   "completedAt": null
+  }
+ },
+ {
+  "name": "an empty split stays",
+  "stored": [
+   {
+    "id": "provider-turn:1",
+    "providerThreadId": "provider-thread:1",
+    "nodeId": "node:1",
+    "runAttemptId": "attempt:1",
+    "nativeTurnRef": null,
+    "ordinal": 1,
+    "status": "running",
+    "startedAt": null,
+    "completedAt": null,
+    "tokenUsage": {
+     "usedTokens": 105,
+     "updatedAt": "2026-12-23T10:00:01.000Z",
+     "breakdown": [
+      {
+       "kind": "system_prompt",
+       "tokens": 30
+      },
+      {
+       "kind": "mcp_tools",
+       "tokens": 5
+      },
+      {
+       "kind": "messages",
+       "tokens": 70
+      }
+     ]
+    }
+   }
+  ],
+  "incoming": {
+   "id": "provider-turn:2",
+   "providerThreadId": "provider-thread:1",
+   "nodeId": "node:1",
+   "runAttemptId": "attempt:1",
+   "nativeTurnRef": null,
+   "ordinal": 2,
+   "status": "running",
+   "startedAt": null,
+   "completedAt": null,
+   "tokenUsage": {
+    "usedTokens": 140,
+    "updatedAt": "2026-12-23T10:00:30.000Z",
+    "breakdown": []
+   }
+  },
+  "written": {
+   "id": "provider-turn:2",
+   "providerThreadId": "provider-thread:1",
+   "nodeId": "node:1",
+   "runAttemptId": "attempt:1",
+   "nativeTurnRef": null,
+   "ordinal": 2,
+   "status": "running",
+   "startedAt": null,
+   "completedAt": null,
+   "tokenUsage": {
+    "usedTokens": 140,
+    "updatedAt": "2026-12-23T10:00:30.000Z",
+    "breakdown": []
+   }
+  }
+ },
+ {
+  "name": "its own split",
+  "stored": [
+   {
+    "id": "provider-turn:1",
+    "providerThreadId": "provider-thread:1",
+    "nodeId": "node:1",
+    "runAttemptId": "attempt:1",
+    "nativeTurnRef": null,
+    "ordinal": 1,
+    "status": "running",
+    "startedAt": null,
+    "completedAt": null,
+    "tokenUsage": {
+     "usedTokens": 105,
+     "updatedAt": "2026-12-23T10:00:01.000Z",
+     "breakdown": [
+      {
+       "kind": "skills",
+       "tokens": 9
+      },
+      {
+       "kind": "messages",
+       "tokens": 1
+      }
+     ]
+    }
+   }
+  ],
+  "incoming": {
+   "id": "provider-turn:2",
+   "providerThreadId": "provider-thread:1",
+   "nodeId": "node:1",
+   "runAttemptId": "attempt:1",
+   "nativeTurnRef": null,
+   "ordinal": 2,
+   "status": "running",
+   "startedAt": null,
+   "completedAt": null,
+   "tokenUsage": {
+    "usedTokens": 140,
+    "updatedAt": "2026-12-23T10:00:30.000Z",
+    "breakdown": [
+     {
+      "kind": "system_prompt",
+      "tokens": 30
+     },
+     {
+      "kind": "mcp_tools",
+      "tokens": 5
+     },
+     {
+      "kind": "messages",
+      "tokens": 70
+     }
+    ]
+   }
+  },
+  "written": {
+   "id": "provider-turn:2",
+   "providerThreadId": "provider-thread:1",
+   "nodeId": "node:1",
+   "runAttemptId": "attempt:1",
+   "nativeTurnRef": null,
+   "ordinal": 2,
+   "status": "running",
+   "startedAt": null,
+   "completedAt": null,
+   "tokenUsage": {
+    "usedTokens": 140,
+    "updatedAt": "2026-12-23T10:00:30.000Z",
+    "breakdown": [
+     {
+      "kind": "system_prompt",
+      "tokens": 30
+     },
+     {
+      "kind": "mcp_tools",
+      "tokens": 5
+     },
+     {
+      "kind": "messages",
+      "tokens": 105
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "less used than the rest",
+  "stored": [
+   {
+    "id": "provider-turn:1",
+    "providerThreadId": "provider-thread:1",
+    "nodeId": "node:1",
+    "runAttemptId": "attempt:1",
+    "nativeTurnRef": null,
+    "ordinal": 1,
+    "status": "running",
+    "startedAt": null,
+    "completedAt": null,
+    "tokenUsage": {
+     "usedTokens": 105,
+     "updatedAt": "2026-12-23T10:00:01.000Z",
+     "breakdown": [
+      {
+       "kind": "system_prompt",
+       "tokens": 30
+      },
+      {
+       "kind": "mcp_tools",
+       "tokens": 5
+      },
+      {
+       "kind": "messages",
+       "tokens": 70
+      }
+     ]
+    }
+   }
+  ],
+  "incoming": {
+   "id": "provider-turn:2",
+   "providerThreadId": "provider-thread:1",
+   "nodeId": "node:1",
+   "runAttemptId": "attempt:1",
+   "nativeTurnRef": null,
+   "ordinal": 2,
+   "status": "running",
+   "startedAt": null,
+   "completedAt": null,
+   "tokenUsage": {
+    "usedTokens": 10,
+    "updatedAt": "2026-12-23T10:00:30.000Z"
+   }
+  },
+  "written": {
+   "id": "provider-turn:2",
+   "providerThreadId": "provider-thread:1",
+   "nodeId": "node:1",
+   "runAttemptId": "attempt:1",
+   "nativeTurnRef": null,
+   "ordinal": 2,
+   "status": "running",
+   "startedAt": null,
+   "completedAt": null,
+   "tokenUsage": {
+    "usedTokens": 10,
+    "updatedAt": "2026-12-23T10:00:30.000Z",
+    "breakdown": []
+   }
+  }
+ },
+ {
+  "name": "exactly the rest",
+  "stored": [
+   {
+    "id": "provider-turn:1",
+    "providerThreadId": "provider-thread:1",
+    "nodeId": "node:1",
+    "runAttemptId": "attempt:1",
+    "nativeTurnRef": null,
+    "ordinal": 1,
+    "status": "running",
+    "startedAt": null,
+    "completedAt": null,
+    "tokenUsage": {
+     "usedTokens": 105,
+     "updatedAt": "2026-12-23T10:00:01.000Z",
+     "breakdown": [
+      {
+       "kind": "system_prompt",
+       "tokens": 30
+      },
+      {
+       "kind": "mcp_tools",
+       "tokens": 5
+      },
+      {
+       "kind": "messages",
+       "tokens": 70
+      }
+     ]
+    }
+   }
+  ],
+  "incoming": {
+   "id": "provider-turn:2",
+   "providerThreadId": "provider-thread:1",
+   "nodeId": "node:1",
+   "runAttemptId": "attempt:1",
+   "nativeTurnRef": null,
+   "ordinal": 2,
+   "status": "running",
+   "startedAt": null,
+   "completedAt": null,
+   "tokenUsage": {
+    "usedTokens": 35,
+    "updatedAt": "2026-12-23T10:00:30.000Z"
+   }
+  },
+  "written": {
+   "id": "provider-turn:2",
+   "providerThreadId": "provider-thread:1",
+   "nodeId": "node:1",
+   "runAttemptId": "attempt:1",
+   "nativeTurnRef": null,
+   "ordinal": 2,
+   "status": "running",
+   "startedAt": null,
+   "completedAt": null,
+   "tokenUsage": {
+    "usedTokens": 35,
+    "updatedAt": "2026-12-23T10:00:30.000Z",
+    "breakdown": [
+     {
+      "kind": "system_prompt",
+      "tokens": 30
+     },
+     {
+      "kind": "mcp_tools",
+      "tokens": 5
+     },
+     {
+      "kind": "messages",
+      "tokens": 0
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "the newest report counts",
+  "stored": [
+   {
+    "id": "provider-turn:1",
+    "providerThreadId": "provider-thread:1",
+    "nodeId": "node:1",
+    "runAttemptId": "attempt:1",
+    "nativeTurnRef": null,
+    "ordinal": 1,
+    "status": "running",
+    "startedAt": null,
+    "completedAt": null,
+    "tokenUsage": {
+     "usedTokens": 105,
+     "updatedAt": "2026-12-23T10:00:09.000Z",
+     "breakdown": [
+      {
+       "kind": "skills",
+       "tokens": 9
+      },
+      {
+       "kind": "messages",
+       "tokens": 1
+      }
+     ]
+    }
+   },
+   {
+    "id": "provider-turn:2",
+    "providerThreadId": "provider-thread:1",
+    "nodeId": "node:1",
+    "runAttemptId": "attempt:1",
+    "nativeTurnRef": null,
+    "ordinal": 2,
+    "status": "running",
+    "startedAt": null,
+    "completedAt": null,
+    "tokenUsage": {
+     "usedTokens": 105,
+     "updatedAt": "2026-12-23T10:00:02.000Z",
+     "breakdown": [
+      {
+       "kind": "system_prompt",
+       "tokens": 30
+      },
+      {
+       "kind": "mcp_tools",
+       "tokens": 5
+      },
+      {
+       "kind": "messages",
+       "tokens": 70
+      }
+     ]
+    }
+   }
+  ],
+  "incoming": {
+   "id": "provider-turn:3",
+   "providerThreadId": "provider-thread:1",
+   "nodeId": "node:1",
+   "runAttemptId": "attempt:1",
+   "nativeTurnRef": null,
+   "ordinal": 3,
+   "status": "running",
+   "startedAt": null,
+   "completedAt": null,
+   "tokenUsage": {
+    "usedTokens": 140,
+    "updatedAt": "2026-12-23T10:00:30.000Z"
+   }
+  },
+  "written": {
+   "id": "provider-turn:3",
+   "providerThreadId": "provider-thread:1",
+   "nodeId": "node:1",
+   "runAttemptId": "attempt:1",
+   "nativeTurnRef": null,
+   "ordinal": 3,
+   "status": "running",
+   "startedAt": null,
+   "completedAt": null,
+   "tokenUsage": {
+    "usedTokens": 140,
+    "updatedAt": "2026-12-23T10:00:30.000Z",
+    "breakdown": [
+     {
+      "kind": "skills",
+      "tokens": 9
+     },
+     {
+      "kind": "messages",
+      "tokens": 131
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "the newest report has none",
+  "stored": [
+   {
+    "id": "provider-turn:1",
+    "providerThreadId": "provider-thread:1",
+    "nodeId": "node:1",
+    "runAttemptId": "attempt:1",
+    "nativeTurnRef": null,
+    "ordinal": 1,
+    "status": "running",
+    "startedAt": null,
+    "completedAt": null,
+    "tokenUsage": {
+     "usedTokens": 105,
+     "updatedAt": "2026-12-23T10:00:01.000Z",
+     "breakdown": [
+      {
+       "kind": "system_prompt",
+       "tokens": 30
+      },
+      {
+       "kind": "mcp_tools",
+       "tokens": 5
+      },
+      {
+       "kind": "messages",
+       "tokens": 70
+      }
+     ]
+    }
+   },
+   {
+    "id": "provider-turn:2",
+    "providerThreadId": "provider-thread:1",
+    "nodeId": "node:1",
+    "runAttemptId": "attempt:1",
+    "nativeTurnRef": null,
+    "ordinal": 2,
+    "status": "running",
+    "startedAt": null,
+    "completedAt": null,
+    "tokenUsage": {
+     "usedTokens": 105,
+     "updatedAt": "2026-12-23T10:00:09.000Z"
+    }
+   }
+  ],
+  "incoming": {
+   "id": "provider-turn:3",
+   "providerThreadId": "provider-thread:1",
+   "nodeId": "node:1",
+   "runAttemptId": "attempt:1",
+   "nativeTurnRef": null,
+   "ordinal": 3,
+   "status": "running",
+   "startedAt": null,
+   "completedAt": null,
+   "tokenUsage": {
+    "usedTokens": 140,
+    "updatedAt": "2026-12-23T10:00:30.000Z"
+   }
+  },
+  "written": {
+   "id": "provider-turn:3",
+   "providerThreadId": "provider-thread:1",
+   "nodeId": "node:1",
+   "runAttemptId": "attempt:1",
+   "nativeTurnRef": null,
+   "ordinal": 3,
+   "status": "running",
+   "startedAt": null,
+   "completedAt": null,
+   "tokenUsage": {
+    "usedTokens": 140,
+    "updatedAt": "2026-12-23T10:00:30.000Z"
+   }
+  }
+ },
+ {
+  "name": "the higher ordinal of two at one time",
+  "stored": [
+   {
+    "id": "provider-turn:1",
+    "providerThreadId": "provider-thread:1",
+    "nodeId": "node:1",
+    "runAttemptId": "attempt:1",
+    "nativeTurnRef": null,
+    "ordinal": 1,
+    "status": "running",
+    "startedAt": null,
+    "completedAt": null,
+    "tokenUsage": {
+     "usedTokens": 105,
+     "updatedAt": "2026-12-23T10:00:01.000Z",
+     "breakdown": [
+      {
+       "kind": "skills",
+       "tokens": 9
+      },
+      {
+       "kind": "messages",
+       "tokens": 1
+      }
+     ]
+    }
+   },
+   {
+    "id": "provider-turn:2",
+    "providerThreadId": "provider-thread:1",
+    "nodeId": "node:1",
+    "runAttemptId": "attempt:1",
+    "nativeTurnRef": null,
+    "ordinal": 2,
+    "status": "running",
+    "startedAt": null,
+    "completedAt": null,
+    "tokenUsage": {
+     "usedTokens": 105,
+     "updatedAt": "2026-12-23T10:00:01.000Z",
+     "breakdown": [
+      {
+       "kind": "system_prompt",
+       "tokens": 30
+      },
+      {
+       "kind": "mcp_tools",
+       "tokens": 5
+      },
+      {
+       "kind": "messages",
+       "tokens": 70
+      }
+     ]
+    }
+   }
+  ],
+  "incoming": {
+   "id": "provider-turn:3",
+   "providerThreadId": "provider-thread:1",
+   "nodeId": "node:1",
+   "runAttemptId": "attempt:1",
+   "nativeTurnRef": null,
+   "ordinal": 3,
+   "status": "running",
+   "startedAt": null,
+   "completedAt": null,
+   "tokenUsage": {
+    "usedTokens": 140,
+    "updatedAt": "2026-12-23T10:00:30.000Z"
+   }
+  },
+  "written": {
+   "id": "provider-turn:3",
+   "providerThreadId": "provider-thread:1",
+   "nodeId": "node:1",
+   "runAttemptId": "attempt:1",
+   "nativeTurnRef": null,
+   "ordinal": 3,
+   "status": "running",
+   "startedAt": null,
+   "completedAt": null,
+   "tokenUsage": {
+    "usedTokens": 140,
+    "updatedAt": "2026-12-23T10:00:30.000Z",
+    "breakdown": [
+     {
+      "kind": "system_prompt",
+      "tokens": 30
+     },
+     {
+      "kind": "mcp_tools",
+      "tokens": 5
+     },
+     {
+      "kind": "messages",
+      "tokens": 105
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "another provider thread's",
+  "stored": [
+   {
+    "id": "provider-turn:1",
+    "providerThreadId": "provider-thread:2",
+    "nodeId": "node:1",
+    "runAttemptId": "attempt:1",
+    "nativeTurnRef": null,
+    "ordinal": 1,
+    "status": "running",
+    "startedAt": null,
+    "completedAt": null,
+    "tokenUsage": {
+     "usedTokens": 105,
+     "updatedAt": "2026-12-23T10:00:01.000Z",
+     "breakdown": [
+      {
+       "kind": "system_prompt",
+       "tokens": 30
+      },
+      {
+       "kind": "mcp_tools",
+       "tokens": 5
+      },
+      {
+       "kind": "messages",
+       "tokens": 70
+      }
+     ]
+    }
+   }
+  ],
+  "incoming": {
+   "id": "provider-turn:2",
+   "providerThreadId": "provider-thread:1",
+   "nodeId": "node:1",
+   "runAttemptId": "attempt:1",
+   "nativeTurnRef": null,
+   "ordinal": 2,
+   "status": "running",
+   "startedAt": null,
+   "completedAt": null,
+   "tokenUsage": {
+    "usedTokens": 140,
+    "updatedAt": "2026-12-23T10:00:30.000Z"
+   }
+  },
+  "written": {
+   "id": "provider-turn:2",
+   "providerThreadId": "provider-thread:1",
+   "nodeId": "node:1",
+   "runAttemptId": "attempt:1",
+   "nativeTurnRef": null,
+   "ordinal": 2,
+   "status": "running",
+   "startedAt": null,
+   "completedAt": null,
+   "tokenUsage": {
+    "usedTokens": 140,
+    "updatedAt": "2026-12-23T10:00:30.000Z"
+   }
+  }
+ }
+]

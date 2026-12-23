@@ -486,6 +486,7 @@ for (const [name, definition] of Object.entries(cases)) {
 
 if ("scopes".includes(only)) write("scopes", await recordScopes({ importFile, importPackage }));
 if ("functions".includes(only)) {
-  write("functions", await recordFunctions({ importFile, importPackage }));
+  const run = (effect) => Effect.runPromise(effect.pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))));
+  write("functions", await recordFunctions({ importFile, run }));
 }
 process.exit(0);

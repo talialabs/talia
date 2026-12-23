@@ -233,6 +233,17 @@ fn a_message_sent_while_nothing_runs_is_never_listed_as_queued() {
             answers(runtime) == round && !runtime.state.main().is_some_and(Main::is_running)
         });
     }
+    // The status names the folder as the list does, which the notice of another branch asks for.
+    until(
+        &mut runtime,
+        "the status of the thread's folder",
+        |runtime| {
+            let main = runtime.state.main().expect("paired");
+            let row = main.thread_row().expect("listed");
+            let changes = main.view.changes.as_ref();
+            changes.is_some_and(|changes| changes.cwd == row.cwd)
+        },
+    );
     drop(runtime);
     tokio.block_on(server.kill());
 }
@@ -457,4 +468,210 @@ fn a_queued_quote_is_still_a_link_once_its_message_is_rewritten() {
     };
     assert_eq!(call.payload["type"], "queued-run.edit");
     assert_eq!(call.payload["text"], format!("{LINK} Run the tests. now"));
+}
+
+/// The type and payload of every command a scene's window has asked for.
+fn commands(runtime: &Runtime<App>) -> Vec<(String, serde_json::Value)> {
+    { actions(runtime).iter() }
+        .filter_map(|action| match action {
+            Action::Call { call, .. } => {
+                let kind = call.payload["type"].as_str().unwrap_or(call.method);
+                Some((kind.to_owned(), call.payload.clone()))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn the_lines_over_the_field_do_what_they_offer() {
+    let mut runtime = scene("banners");
+    let last = |runtime: &Runtime<App>| commands(runtime).pop().expect("a command");
+
+    runtime.click("force-stop");
+    settle(&mut runtime);
+    let (kind, payload) = last(&runtime);
+    assert_eq!(kind, "orchestration.forceStopThread");
+    assert_eq!(payload, json!({"threadId": "t1", "runId": "r1"}));
+    // Not twice while it is on its way.
+    let sent = commands(&runtime).len();
+    runtime.click("force-stop");
+    settle(&mut runtime);
+    assert_eq!(commands(&runtime).len(), sent);
+
+    // Claude's goals are cleared, not resumed.
+    assert!(runtime.find("goal-resume").is_none());
+    runtime.click("goal-clear");
+    settle(&mut runtime);
+    let (kind, payload) = last(&runtime);
+    assert_eq!(kind, "message.dispatch");
+    assert_eq!(payload["text"], "/goal clear");
+    assert_eq!(payload["deliveryIntent"], "steer");
+    let typed = "Run the tests for a clear night too.";
+    assert_eq!(main_of(&runtime).draft.text, typed, "what is typed stays");
+
+    // Something is not committed, so it asks before it switches.
+    let sent = commands(&runtime).len();
+    runtime.click("restore-branch");
+    settle(&mut runtime);
+    assert_eq!(commands(&runtime).len(), sent);
+    runtime.click("cancel-switch");
+    settle(&mut runtime);
+    runtime.click("restore-branch");
+    settle(&mut runtime);
+    runtime.click("confirm-switch");
+    settle(&mut runtime);
+    let switched = actions(&runtime).last();
+    assert!(
+        matches!(switched, Some(Action::Switch { branch, .. }) if branch == "fix/fog-horn"),
+        "{switched:?}"
+    );
+    runtime.click("dismiss-branch");
+    settle(&mut runtime);
+    assert!(runtime.find("branch-line").is_none());
+}
+
+#[test]
+fn a_usage_limit_offers_to_resume_and_can_be_put_away() {
+    let mut runtime = scene("limited");
+    runtime.click("limit-resume");
+    settle(&mut runtime);
+    let (kind, payload) = commands(&runtime).pop().expect("a command");
+    assert_eq!(kind, "thread.metadata.update");
+    let recovery =
+        json!({"runId": "r1", "resetAt": "2026-12-21T14:05:00.000Z", "autoResume": true});
+    assert_eq!(payload["limitRecovery"], recovery);
+    runtime.click("dismiss-limit");
+    settle(&mut runtime);
+    assert!(runtime.find("limit-line").is_none());
+}
+
+/// A real server with the stand-in `claude`.
+fn paired(tokio: &tokio::runtime::Runtime, home: &Home) -> (Server, Runtime<App>) {
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(home, 0).await;
+        let session = server.pair().await;
+        server.create_project(home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&home.path().join("home"));
+    let host = host_with(store, now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the thread", |runtime| {
+        runtime
+            .state
+            .main()
+            .is_some_and(|main| main.thread().is_some())
+    });
+    (server, runtime)
+}
+
+#[test]
+fn the_server_takes_resuming_at_a_usage_limits_reset() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new().streaming();
+    let (server, mut runtime) = paired(&tokio, &home);
+    runtime.click("message");
+    enter(&mut runtime, "meet the limit");
+    let title = |runtime: &Runtime<App>| {
+        let main = runtime.state.main().expect("paired");
+        main.limit_line(now()).map(|line| line.title)
+    };
+    until(&mut runtime, "the notice of the limit", |runtime| {
+        title(runtime).as_deref() == Some("Usage limit reached")
+    });
+    runtime.click("limit-resume");
+    until(&mut runtime, "the time it resumes", |runtime| {
+        title(runtime).is_some_and(|title| title.starts_with("Resumes "))
+    });
+    runtime.click("limit-resume");
+    until(&mut runtime, "the notice as it was", |runtime| {
+        title(runtime).as_deref() == Some("Usage limit reached")
+    });
+    let notice = runtime.state.main().and_then(|main| main.notice.clone());
+    assert_eq!(notice, None);
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+#[test]
+fn a_queued_message_is_dragged_to_another_place_and_escape_puts_it_back() {
+    let mut runtime = scene("queue");
+    runtime.click("queue-more");
+    settle(&mut runtime);
+    let grips = |runtime: &Runtime<App>| {
+        let elements = runtime.elements();
+        { elements.into_iter() }
+            .filter(|element| element.key.as_deref() == Some("grip"))
+            .map(|grip| (grip.rect[0] + 6.0, grip.rect[1] + 13.0))
+            .collect::<Vec<_>>()
+    };
+    let (x, y) = grips(&runtime)[0];
+    let drag = |runtime: &mut Runtime<App>, by: f32| {
+        runtime.pointer_down(x, y);
+        runtime.frame(FRAME);
+        runtime.pointer_move(x, y + by);
+        settle(runtime);
+    };
+
+    let sent = commands(&runtime).len();
+    drag(&mut runtime, 56.0);
+    let first = |runtime: &Runtime<App>| main_of(runtime).dragged_queued().map(|(_, to)| to);
+    assert_eq!(first(&runtime), Some(2));
+    runtime.key(KeyEvent::from(Key::Escape));
+    runtime.pointer_up(x, y + 56.0);
+    settle(&mut runtime);
+    assert_eq!(first(&runtime), None);
+    assert_eq!(commands(&runtime).len(), sent);
+
+    drag(&mut runtime, 56.0);
+    runtime.pointer_up(x, y + 56.0);
+    settle(&mut runtime);
+    let (kind, payload) = commands(&runtime).pop().expect("a command");
+    assert_eq!(kind, "queued-run.reorder");
+    assert_eq!(payload["runId"], "r2");
+    assert_eq!(payload["beforeRunId"], "r5");
+}
+
+#[test]
+fn a_branch_of_another_folder_is_neither_said_nor_recorded() {
+    let recorded = |runtime: &Runtime<App>| {
+        let commands = commands(runtime);
+        { commands.iter() }.any(|(kind, _)| kind == "thread.metadata.update")
+    };
+    let send = |runtime: &mut Runtime<App>| {
+        runtime.update(|app, tx| app.main_mut().expect("the main screen").send(tx));
+        settle(runtime);
+    };
+
+    let mut runtime = scene("banners");
+    send(&mut runtime);
+    assert!(
+        recorded(&runtime),
+        "a message records the checked out branch"
+    );
+
+    let mut runtime = scene("banners");
+    assert!(runtime.find("branch-line").is_some());
+    // What was followed last is still the checkout of the thread that was open before.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let shell = Arc::make_mut(&mut main.view.shell);
+        for row in &mut shell.threads {
+            Arc::make_mut(row).cwd = "/work/harbour".into();
+        }
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("branch-line").is_none());
+    send(&mut runtime);
+    assert!(matches!(
+        actions(&runtime).last(),
+        Some(Action::Send { .. })
+    ));
+    assert!(!recorded(&runtime));
 }

@@ -50,6 +50,20 @@ impl AuthError {
     }
 }
 
+impl AuthError {
+    /// The reason for the log, for an error that is the client's: one of a few
+    /// fixed texts.
+    pub(crate) fn reason(&self) -> Option<&'static str> {
+        match self {
+            Self::Missing => Some("no credential"),
+            Self::Invalid(reason) | Self::Proof(_, reason) => Some(reason),
+            Self::Ended(_) => Some("the session has ended"),
+            Self::ScopeNotGranted => Some("the credential does not grant the requested scopes"),
+            _ => None,
+        }
+    }
+}
+
 impl From<rusqlite::Error> for AuthError {
     fn from(error: rusqlite::Error) -> Self {
         Self::Store(error.into())

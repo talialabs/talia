@@ -8,10 +8,11 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use axum::extract::{ConnectInfo, OriginalUri};
 use axum::http::request::Parts;
 use sha2::{Digest, Sha256};
-use talia_app::ServerOptions;
+use talia_app::{DevWeb, ServerOptions};
 use talia_prims::js;
 use url::Url;
 
+use crate::feature::Setup;
 use crate::rows::{Client, DeviceType};
 
 const COOKIE: &str = "t3_session";
@@ -127,14 +128,18 @@ fn first_value(value: Option<String>) -> Option<String> {
     (!first.is_empty()).then_some(first)
 }
 
-/// Whether the page that sent a cookie is this server's own. Without an
-/// `Origin` it is a same-origin read, or not a browser.
-pub(crate) fn is_own_origin(parts: &Parts) -> bool {
+/// Whether the page that sent a cookie is this server's own, or one of
+/// `allowed`. Without an `Origin` it is a same-origin read, or not a browser.
+pub(crate) fn is_own_origin(parts: &Parts, allowed: Option<&DevWeb>) -> bool {
     let Some(origin) = header(parts, "origin") else {
         return true;
     };
     if header(parts, "sec-fetch-site").as_deref() == Some("same-origin")
         || TRUSTED_ORIGINS.contains(&origin.as_str())
+        || allowed.is_some_and(|dev| {
+            let mut pages = dev.origin.iter().chain(&dev.allowed_origins);
+            pages.any(|page| *page == origin)
+        })
     {
         return true;
     }
@@ -340,7 +345,7 @@ pub(crate) struct CookieNames {
 }
 
 impl CookieNames {
-    pub(crate) fn new(options: &ServerOptions, environment_id: &str) -> Self {
+    pub(crate) fn new(options: &ServerOptions, environment_id: &str, setup: &Setup) -> Self {
         let hash = |text: &[u8]| -> String {
             Sha256::digest(text)
                 .iter()
@@ -348,7 +353,12 @@ impl CookieNames {
                 .map(|byte| format!("{byte:02x}"))
                 .collect()
         };
-        if is_remote_reachable(options.host.as_deref()) {
+        if setup.desktop.is_some() {
+            Self {
+                name: format!("{COOKIE}_{}", options.port),
+                legacy: None,
+            }
+        } else if !setup.development() && is_remote_reachable(options.host.as_deref()) {
             Self {
                 name: format!("{COOKIE}_{}", hash(environment_id.as_bytes())),
                 legacy: Some(COOKIE.to_owned()),
@@ -391,6 +401,7 @@ mod tests {
     use serde_json::Value;
 
     use super::*;
+    use talia_app::Desktop;
 
     #[derive(Deserialize)]
     struct Recorded {
@@ -406,6 +417,8 @@ mod tests {
         remote: bool,
         cookie: String,
         legacy_cookie: Option<String>,
+        dev_cookie: String,
+        desktop_cookie: String,
         origin: String,
     }
 
@@ -464,12 +477,30 @@ mod tests {
                 no_browser: true,
                 auto_bootstrap_project_from_cwd: false,
             };
-            let names = CookieNames::new(&options, "7a11a000-0000-4000-8000-000000000001");
+            let id = "7a11a000-0000-4000-8000-000000000001";
+            let names = CookieNames::new(&options, id, &Setup::default());
             let expected = CookieNames {
                 name: host.cookie,
                 legacy: host.legacy_cookie,
             };
             assert_eq!(names, expected, "{name:?}");
+            let dev = DevWeb {
+                url: Some("http://localhost:5733/".into()),
+                origin: Some("http://localhost:5733".into()),
+                allowed_origins: Vec::new(),
+            };
+            let dev = Setup {
+                dev: Some(dev.into()),
+                desktop: None,
+            };
+            let desktop = Setup {
+                dev: None,
+                desktop: Some(Desktop::default().into()),
+            };
+            for (setup, name) in [(dev, host.dev_cookie), (desktop, host.desktop_cookie)] {
+                let expected = CookieNames { name, legacy: None };
+                assert_eq!(CookieNames::new(&options, id, &setup), expected);
+            }
         }
     }
 

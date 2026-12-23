@@ -10,6 +10,7 @@ use std::sync::atomic::Ordering;
 use async_trait::async_trait;
 use axum::http::request::Parts;
 use rusqlite::Connection;
+use talia_app::BodyDeadline;
 use talia_contracts::{
     AuthEnvironmentScope as Scope, AuthMcpClientAccess as Access, RuntimeMode,
     ServerAuthSessionMethod as Method,
@@ -390,6 +391,7 @@ impl LinkSessions for Service {
                 .link_write(move |core, tx| core.renew(tx, &id, expires_at))
                 .await?;
         }
+        BodyDeadline::vouch_for(&parts.extensions);
         Ok(client)
     }
 

@@ -80,6 +80,11 @@ pub fn switcher(app: &App, main: &Main, dark: bool) -> El {
             .role("list")
             .gap(2.0)
             .children({ app.machines.known.iter() }.map(|machine| entry(app, main, look, machine)))
+            .children(app.machines.unsaved().then(|| {
+                sidebar::button(look, "save-again", "Save again", |app, _: &mut Tx| {
+                    app.save_again();
+                })
+            }))
             .child(sidebar::button(
                 look,
                 "add-environment",
@@ -167,13 +172,14 @@ fn entry(app: &App, main: &Main, look: &Look, machine: &Machine) -> El {
         .child(icon(&icons::CLOSE, 14.0).color(look.muted));
     let asked = (app.machines.removing.as_deref() == Some(id)).then(|| confirm(look, machine));
     col()
+        .key(format!("environment-item:{id}"))
         .role("listitem")
         .child(row().items_center().gap(2.0).child(choice).child(remove))
         .children(asked)
 }
 
 /// Asked before a server and its token are forgotten, in the web app's words.
-fn confirm(look: &Look, machine: &Machine) -> El {
+pub(crate) fn confirm(look: &Look, machine: &Machine) -> El {
     let id = machine.environment_id.clone();
     col()
         .key("remove-question")

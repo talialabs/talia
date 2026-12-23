@@ -811,6 +811,51 @@ fn the_menu_of_a_row_works_on_the_real_server() {
     tokio.block_on(server.kill());
 }
 
+/// Where in the window's tree the element of that name is.
+fn place_of(runtime: &Runtime<App>, name: &str) -> String {
+    let elements = runtime.elements();
+    let found = elements.iter().find(|one| {
+        one.path.rsplit('/').next() == Some(name) || one.accessible_name.as_deref() == Some(name)
+    });
+    found
+        .unwrap_or_else(|| panic!("no {name}"))
+        .path
+        .to_string()
+}
+
+/// The server's news: the thread's turn begins or ends, and what stands beside it comes or goes.
+fn news(runtime: &mut Runtime<App>, section: Section) {
+    t3_is(runtime, move |mut row| {
+        row.section = section;
+        // Has an entry of its own in the menu.
+        row.can_mark_unread = !row.can_mark_unread;
+        row
+    });
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.details_hidden = !main.details_hidden;
+    });
+    settle(runtime);
+}
+
+#[test]
+fn an_open_menu_and_its_question_stay_while_the_row_moves() {
+    let mut runtime = scene("tools");
+    right_click(&mut runtime, "t3");
+    let menu = place_of(&runtime, "Delete…");
+    news(&mut runtime, Section::Working);
+    assert_eq!(place_of(&runtime, "Delete…"), menu);
+    choose(&mut runtime, "Delete…");
+    wait_out_a_double_click(&mut runtime);
+    // Drawn anew, the question would not take an answer for half a second.
+    let question = place_of(&runtime, "delete-confirm");
+    news(&mut runtime, Section::Active);
+    assert_eq!(place_of(&runtime, "delete-confirm"), question);
+    runtime.click("delete-confirm");
+    settle(&mut runtime);
+    assert_eq!(commands(&runtime).len(), 1);
+}
+
 /// Presses at a point of the window.
 fn press_at(runtime: &mut Runtime<App>, x: f32, y: f32) {
     runtime.pointer_down(x, y);
@@ -1026,7 +1071,9 @@ fn delete_with_its_worktree(remove: bool) {
     until(&mut runtime, "an answer in the worktree", answered);
     until(&mut runtime, "the thread in the list", |runtime| {
         let main = runtime.state.main().expect("the main screen");
-        main.new_draft().is_none() && row(runtime).is_some_and(|row| row.worktree)
+        // The list hears later than the thread that the turn is over, and then the row moves.
+        let rests = |row: &ThreadRow| row.worktree && row.section == Section::Active;
+        main.new_draft().is_none() && row(runtime).is_some_and(rests)
     });
     settle(&mut runtime);
     let thread = row(&runtime).expect("the thread").clone();

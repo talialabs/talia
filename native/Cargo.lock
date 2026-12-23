@@ -1416,6 +1416,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "regex"
+version = "1.13.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9807af0e638c12e753aa1b4e601791bf2a8f71274023c8bbeec12fc149950857"
+dependencies = [
+ "aho-corasick",
+ "memchr",
+ "regex-automata",
+ "regex-syntax",
+]
+
+[[package]]
 name = "regex-automata"
 version = "0.4.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1431,6 +1443,15 @@ name = "regex-syntax"
 version = "0.8.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
+
+[[package]]
+name = "regress"
+version = "0.12.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "32eef8b209c3c1c15dbad02c1f30f9539f00dc7253e0cbcdaae442a50a09d7c1"
+dependencies = [
+ "memchr",
+]
 
 [[package]]
 name = "ring"
@@ -1481,6 +1502,7 @@ dependencies = [
  "rune-runtime-paint",
  "rune-shape",
  "rune-shell",
+ "rune-speech",
  "rune-staging",
  "rune-text",
  "rune-transfer",
@@ -1507,6 +1529,11 @@ dependencies = [
 
 [[package]]
 name = "rune-alloc"
+version = "0.1.0"
+source = "git+https://github.com/anomalyco/rune?rev=45b360cafadc85dfea7727e9eb6ed7bcc23b887c#45b360cafadc85dfea7727e9eb6ed7bcc23b887c"
+
+[[package]]
+name = "rune-audio"
 version = "0.1.0"
 source = "git+https://github.com/anomalyco/rune?rev=45b360cafadc85dfea7727e9eb6ed7bcc23b887c#45b360cafadc85dfea7727e9eb6ed7bcc23b887c"
 
@@ -1576,6 +1603,7 @@ dependencies = [
  "rune-host",
  "rune-image",
  "rune-json",
+ "rune-media-av",
  "rune-motion",
  "rune-preview",
  "rune-runtime",
@@ -1773,6 +1801,7 @@ source = "git+https://github.com/anomalyco/rune?rev=45b360cafadc85dfea7727e9eb6e
 dependencies = [
  "bytemuck",
  "libc",
+ "rune-audio",
  "rune-core",
  "rune-dbus",
  "rune-gpu",
@@ -1918,6 +1947,7 @@ dependencies = [
  "rune-image",
  "rune-json",
  "rune-layout",
+ "rune-media-surface",
  "rune-motion",
  "rune-paint",
  "rune-present",
@@ -1954,6 +1984,7 @@ dependencies = [
  "rune-el",
  "rune-image",
  "rune-layout",
+ "rune-media-surface",
  "rune-motion",
  "rune-paint",
  "rune-present",
@@ -1994,6 +2025,18 @@ dependencies = [
  "rune-x11",
  "wasm-bindgen",
  "web-sys",
+]
+
+[[package]]
+name = "rune-speech"
+version = "0.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=45b360cafadc85dfea7727e9eb6ed7bcc23b887c#45b360cafadc85dfea7727e9eb6ed7bcc23b887c"
+dependencies = [
+ "js-sys",
+ "rune-core",
+ "rune-objc",
+ "rune-win32",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -2624,18 +2667,24 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
+ "icu_normalizer",
+ "icu_properties",
  "jiff",
  "rcgen",
+ "regex",
+ "regress",
  "ring",
  "rune-markdown",
  "rustls",
  "rustls-platform-verifier",
+ "security-framework",
  "serde",
  "serde_json",
  "talia-contracts-rpc",
  "talia-json",
  "talia-native-client",
  "talia-native-testing",
+ "talia-prims",
  "tempfile",
  "thiserror",
  "tokio",
@@ -2665,6 +2714,7 @@ dependencies = [
  "getrandom 0.4.4",
  "icu_collator",
  "jiff",
+ "rustix",
  "serde",
  "sha2",
  "talia-json",

@@ -175,7 +175,8 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
                                 .pb(32.0)
                                 .gap(12.0)
                                 .children(problem)
-                                .child(body),
+                                // By key: a problem appears above it.
+                                .child(col().key("page-body").child(body)),
                         ),
                 ),
         );
@@ -491,6 +492,33 @@ fn appearance(look: &Look, app: &App) -> El {
                 .child(choice(Appearance::Light, "Light"))
                 .child(choice(Appearance::Dark, "Dark")),
         )
+        .child(word_wrap(look, app.word_wrap()))
+}
+
+fn word_wrap(look: &Look, on: bool) -> El {
+    let words = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(2.0)
+        .child(text("Word wrap").font(SMALL_MEDIUM).color(look.text))
+        .child(
+            text("Wrap long lines in code blocks and diffs by default.")
+                .font(TINY)
+                .color(look.muted)
+                .wrap(),
+        );
+    let switch = switch(look, on)
+        .key("word-wrap")
+        .focusable(true)
+        .label("Wrap code and diffs by default")
+        .on_press(move |app: &mut App| app.set_word_wrap(!on));
+    row()
+        .mt(14.0)
+        .gap(16.0)
+        .items_center()
+        .justify_between()
+        .child(words)
+        .child(switch)
 }
 
 fn sign(driver: &str) -> &'static Icon {
@@ -565,7 +593,12 @@ fn providers(look: &Look, main: &Main) -> El {
                     main.enable_provider(&instance, &driver, !enabled);
                 }
             });
-        let line = row().px(10.0).gap(8.0).radius(8.0).items_center();
+        let line = row()
+            .key(format!("provider-line-{}", one.instance))
+            .px(10.0)
+            .gap(8.0)
+            .radius(8.0)
+            .items_center();
         let line = if on { line.fill(look.hover) } else { line };
         line.child(entry).child(switch)
     });

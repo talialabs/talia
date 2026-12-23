@@ -18,7 +18,10 @@ use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, Buf
 use tokio::net::{TcpListener, TcpStream};
 use tokio::process::Command;
 
+use crate::client::QUERY;
 use crate::server::{Home, PATIENCE, Server, command_on, mode};
+use crate::sign_in::http_with;
+use crate::strangers;
 
 const HOST: &str = "talia.example.org";
 
@@ -124,14 +127,23 @@ impl Bench {
 
     /// A server with real sign-in, and its way out for the pairing links.
     async fn start(&self) -> (Server, Tunnel) {
+        self.spawn(self.command()).await
+    }
+
+    /// What [`Bench::start`] runs, but for where its output goes.
+    fn command(&self) -> Command {
         let mut command = command_on(&self.home, "0");
         command
             .env_remove("TALIA_TEST_SESSION")
             .env("T3CODE_CLOUDFLARED_PATH", &self.program)
             .arg("--log-level=debug")
             .arg("--static-dir")
-            .arg(self.home.path().join("web"))
-            .stdout(Stdio::piped());
+            .arg(self.home.path().join("web"));
+        command
+    }
+
+    async fn spawn(&self, mut command: Command) -> (Server, Tunnel) {
+        command.stdout(Stdio::piped());
         let server = Server::spawn(command).await;
         let to = server.origin.strip_prefix("http://").unwrap().to_owned();
         *self.service.lock().unwrap() = format!("http://{to}");
@@ -491,8 +503,8 @@ async fn nobody_gets_in_from_the_internet_without_a_code() {
     server.stop().await;
 }
 
-/// A phone's proof (DPoP) for a request at the tunnel's name.
-fn proof(method: &str, path: &str, id: &str, token: Option<&str>) -> String {
+/// A phone's proof (DPoP) for a request of `url`.
+fn proof(method: &str, url: &str, id: &str, token: Option<&str>) -> String {
     let base64 = |bytes: &[u8]| base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes);
     let key = SigningKey::from_slice(&Sha256::digest("a phone")).unwrap();
     let point = key.verifying_key().to_sec1_point(false);
@@ -501,7 +513,6 @@ fn proof(method: &str, path: &str, id: &str, token: Option<&str>) -> String {
         "kty": "EC", "crv": "P-256", "x": base64(x), "y": base64(y),
     }});
     let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
-    let url = format!("https://{HOST}{path}");
     let mut claims = json!({ "htm": method, "htu": url, "jti": id, "iat": now.as_secs() });
     if let Some(token) = token {
         claims["ath"] = json!(base64(&Sha256::digest(token)));
@@ -510,6 +521,31 @@ fn proof(method: &str, path: &str, id: &str, token: Option<&str>) -> String {
     let signed = format!("{}.{}", part(&header), part(&claims));
     let signature: Signature = key.sign_prehash(&Sha256::digest(&signed)).unwrap();
     format!("{signed}.{}", base64(&signature.to_bytes()))
+}
+
+const SHELL: &str = "/api/orchestration/shell";
+
+/// An address of the server as the internet has it.
+fn public(path: &str) -> String {
+    format!("https://{HOST}{path}")
+}
+
+/// The token a pairing code gives the phone through the tunnel.
+async fn paired(tunnel: &Tunnel, code: &str) -> String {
+    let form = format!(
+        "grant_type=urn:ietf:params:oauth:grant-type:token-exchange&subject_token={code}\
+         &subject_token_type=urn:t3:params:oauth:token-type:environment-bootstrap\
+         &requested_token_type=urn:ietf:params:oauth:token-type:access_token"
+    );
+    let pairing = proof("POST", &public("/oauth/token"), "pair", None);
+    let sent = [
+        ("Content-Type", "application/x-www-form-urlencoded"),
+        ("DPoP", pairing.as_str()),
+    ];
+    let answer = tunnel.ask("POST /oauth/token", &sent, &form).await;
+    assert_eq!(answer.status, 200, "{}", answer.head);
+    let answer = talia_json::parse(&answer.body).unwrap();
+    answer["access_token"].as_str().unwrap().to_owned()
 }
 
 /// The gate looks at the session before the route does: the two share the
@@ -523,32 +559,89 @@ async fn a_bound_device_gets_in_from_the_internet_with_its_proofs() {
     connected(&server).await;
     let code = link.split_once("#token=").unwrap().1;
 
-    let form = format!(
-        "grant_type=urn:ietf:params:oauth:grant-type:token-exchange&subject_token={code}\
-         &subject_token_type=urn:t3:params:oauth:token-type:environment-bootstrap\
-         &requested_token_type=urn:ietf:params:oauth:token-type:access_token"
-    );
-    let pairing = proof("POST", "/oauth/token", "pair", None);
-    let sent = [
-        ("Content-Type", "application/x-www-form-urlencoded"),
-        ("DPoP", pairing.as_str()),
-    ];
-    let answer = tunnel.ask("POST /oauth/token", &sent, &form).await;
-    assert_eq!(answer.status, 200, "{}", answer.head);
-    let answer = talia_json::parse(&answer.body).unwrap();
-    let token = answer["access_token"].as_str().unwrap();
+    let token = paired(&tunnel, code).await;
 
-    let shell = "/api/orchestration/shell";
     let authorization = format!("DPoP {token}");
-    let first = proof("GET", shell, "shell", Some(token));
+    let first = proof("GET", &public(SHELL), "shell", Some(&token));
     let sent = [
         ("Authorization", authorization.as_str()),
         ("DPoP", first.as_str()),
         ("X-T3-Orchestration-Protocol", "2"),
     ];
-    let line = format!("GET {shell}");
+    let line = format!("GET {SHELL}");
     assert_eq!(tunnel.ask(&line, &sent, "").await.status, 200);
     assert_eq!(tunnel.ask(&line, &sent, "").await.status, 401);
+    server.stop().await;
+}
+
+/// The status a socket with `ticket` is answered with.
+async fn upgraded(server: &Server, ticket: &str, proof: Option<&str>) -> String {
+    let host = server.origin.strip_prefix("http://").unwrap();
+    let proof = proof.map_or_else(String::new, |proof| format!("DPoP: {proof}\r\n"));
+    let request = format!(
+        "GET /ws?{QUERY}&wsTicket={ticket} HTTP/1.1\r\nHost: {host}\r\nConnection: Upgrade\r\n\
+         Upgrade: websocket\r\nSec-WebSocket-Version: 13\r\n\
+         Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n{proof}\r\n"
+    );
+    let mut socket = TcpStream::connect(host).await.unwrap();
+    socket.write_all(request.as_bytes()).await.unwrap();
+    let mut answer = [0; 12];
+    let read = socket.read_exact(&mut answer);
+    let read = tokio::time::timeout(PATIENCE, read).await;
+    read.expect("an answer in time").unwrap();
+    String::from_utf8_lossy(&answer[9..]).into_owned()
+}
+
+/// While strangers hold all their connections, a request on one more is looked
+/// at once before its route does: a phone's proof still counts once, and a copy
+/// of its ticket without its key stays a stranger's.
+#[tokio::test]
+async fn a_bound_device_gets_in_beside_as_many_strangers_as_there_can_be() {
+    let bench = Bench::new().await;
+    bench.set_up().await;
+    let command = strangers::under(&bench.command(), &format!("-n {}", strangers::DESCRIPTORS));
+    let (mut server, tunnel) = bench.spawn(command).await;
+    let link = public_link(&mut server).await;
+    connected(&server).await;
+    let held = strangers::crowd(&server).await;
+    let token = paired(&tunnel, link.split_once("#token=").unwrap().1).await;
+    let authorization = format!("DPoP {token}");
+    let line = format!("GET {SHELL}");
+
+    // Through the tunnel, where there are three looks.
+    let through = proof("GET", &public(SHELL), "through", Some(&token));
+    let sent = [
+        ("Authorization", authorization.as_str()),
+        ("DPoP", through.as_str()),
+        ("X-T3-Orchestration-Protocol", "2"),
+    ];
+    assert_eq!(tunnel.ask(&line, &sent, "").await.status, 200);
+
+    // Directly. The proof a second time is a stranger's, and there are enough.
+    let url = format!("{}{SHELL}", server.origin);
+    let direct = proof("GET", &url, "direct", Some(&token));
+    let sent = format!(
+        "Authorization: {authorization}\r\nDPoP: {direct}\r\nX-T3-Orchestration-Protocol: 2\r\n"
+    );
+    let answer = http_with(&server, &line, &sent, None).await;
+    assert_eq!(answer.status, 200, "{}", answer.head);
+    let answer = http_with(&server, &line, &sent, None).await;
+    assert_eq!(answer.status, 503, "{}", answer.head);
+
+    let path = "/api/auth/websocket-ticket/rpc";
+    let url = format!("{}{path}", server.origin);
+    let asked = proof("POST", &url, "ticket", Some(&token));
+    let sent = format!("Authorization: {authorization}\r\nDPoP: {asked}\r\n");
+    let line = format!("POST {path}");
+    let answer = http_with(&server, &line, &sent, Some(&json!({}))).await;
+    assert_eq!(answer.status, 200, "{}", answer.head);
+    let ticket = answer.body["ticket"].as_str().unwrap();
+    // Without the key it is not let past the strangers' limit, to be told more.
+    assert_eq!(upgraded(&server, ticket, None).await, "503");
+    let url = format!("{}/ws", server.origin);
+    let socket = proof("GET", &url, "socket", Some(ticket));
+    assert_eq!(upgraded(&server, ticket, Some(&socket)).await, "101");
+    drop(held);
     server.stop().await;
 }
 

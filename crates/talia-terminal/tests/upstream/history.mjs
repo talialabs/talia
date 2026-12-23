@@ -24,6 +24,9 @@ const pieces = [
   "\u001b[?1049h", "\u001b[?1049l", "\u001b[31m", "\u001b[0m", "\u001b]0;title\u0007",
   "\u001b]10;?\u0007", "\u001b]11;rgb:0/0/0\u001b\\", "\u001bP$qm\u001b\\", "\u001b[1;1R",
   "\u001b[?2004h", "\u001b[14t", "\u001b[?u", "\u001b[?6$p", "\u001bZ", "\u001b7", "\u001bc",
+  // The marks of a shell's integration.
+  "\u001b]133;D;0\u0007", "\u001b]633;D;127\u001b\\", "\u001b]133;D\u0007", "\u001b]133;D;", "\u001b]633;D;-",
+  "\u001b]133;A\u0007", "133;D;", "\u001b]133;D;x;y\u0007", "\u001b]133;Dx\u0007", "D;12",
 ];
 
 const cases = [];
@@ -51,6 +54,7 @@ for (let index = 0; index < 400; index += 1) {
       pending: String(pending),
       omitted: omitted.join(""),
       history: history.value(),
+      commandExitCode: result.commandExitCode,
     });
   }
   const text = chunks.join("");

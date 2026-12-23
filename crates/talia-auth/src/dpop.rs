@@ -270,10 +270,11 @@ pub(crate) fn record(
     now: DateTimeUtc,
     uuids: &dyn UuidSource,
 ) -> io::Result<bool> {
+    // Without the proof's id, which a device chooses and can make very long:
+    // the file's name holds its hash.
     let contents = format!(
-        "thumbprint={}\njti={}\niat={}\nconsumedAt={}",
+        "thumbprint={}\niat={}\nconsumedAt={}",
         proof.thumbprint,
-        proof.jti,
         proof.iat,
         now.format_iso()
     );
@@ -328,11 +329,12 @@ impl Looks {
     }
 }
 
-/// For a gate that asks for a session before a route that asks again: the two
+/// For a gate that asks for a session before a route that asks again: the
 /// checks of one request then share its proof, which would else be taken for a
-/// replay. Call it before the first check, with the request's own extensions.
+/// replay. Call it before a check that is not the last, with the request's own
+/// extensions; a second gate leaves what the first one noted.
 pub fn checked_twice(extensions: &mut Extensions) {
-    extensions.insert(Looks::default());
+    extensions.get_or_insert_default::<Looks>();
 }
 
 #[cfg(test)]

@@ -1,8 +1,10 @@
 //! What the recordings do not show of bound tokens: a proof looked at twice in
 //! one request, one that many requests bring at once, a copied token on the
-//! routes that only stand in here, and a device paired without a key.
+//! routes that only stand in here, a device paired without a key, and where
+//! bound tokens meet the printed link, sockets and the desktop app.
 
-use std::time::Duration;
+use std::fs::File;
+use std::time::{Duration, SystemTime};
 
 use axum::body::Body;
 use axum::http::Request;
@@ -14,9 +16,10 @@ use p256::ecdsa::signature::hazmat::PrehashSigner;
 use p256::ecdsa::{Signature, SigningKey};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use talia_auth::checked_twice;
+use talia_auth::{TicketUse, checked_twice};
 use talia_prims::DateTimeUtc;
 
+use crate::desktop::app;
 use crate::support::{Server, get_with, post};
 
 const ORIGIN: &str = "http://127.0.0.1:3773";
@@ -51,7 +54,10 @@ impl Phone {
 
 /// A pairing code redeemed for a token, with `proof` if the device signs.
 async fn redeemed(server: &Server, proof: Option<String>) -> Value {
-    let code = server.code().await;
+    exchanged(server, &server.code().await, proof).await
+}
+
+async fn exchanged(server: &Server, code: &str, proof: Option<String>) -> Value {
     let form = format!(
         "grant_type=urn:ietf:params:oauth:grant-type:token-exchange&subject_token={code}\
          &subject_token_type=urn:t3:params:oauth:token-type:environment-bootstrap\
@@ -172,4 +178,136 @@ async fn one_of_many_requests_with_a_proof_gets_in() {
         .filter(Result::is_ok)
         .count();
     assert_eq!(admitted, 1);
+}
+
+/// A token of a phone that renews: paired by the link printed for a tunnel.
+async fn renewing(server: &Server, phone: &Phone) -> String {
+    let url = server.pairing.public_pairing_url(ORIGIN).await.unwrap();
+    let code = url.split_once("#token=").unwrap().1;
+    let proof = phone.proof(server, "pair", ("POST", "/oauth/token"), None);
+    let answer = exchanged(server, code, Some(proof)).await;
+    assert_eq!(answer["token_type"], "DPoP");
+    answer["access_token"].as_str().unwrap().to_owned()
+}
+
+#[tokio::test]
+async fn the_link_printed_for_a_phone_keeps_it_signed_in() {
+    let server = Server::unscripted().await;
+    let phone = Phone::new();
+    let token = renewing(&server, &phone).await;
+    server.clock.advance(Duration::from_hours(29 * 24)).await;
+    let form = format!(
+        "grant_type=urn:ietf:params:oauth:grant-type:token-exchange&subject_token={token}\
+         &subject_token_type=urn:ietf:params:oauth:token-type:access_token\
+         &requested_token_type=urn:ietf:params:oauth:token-type:access_token"
+    );
+    let renewal = Request::post("/oauth/token")
+        .header("content-type", "application/x-www-form-urlencoded")
+        .header(
+            "dpop",
+            phone.proof(&server, "renew", ("POST", "/oauth/token"), None),
+        );
+    let answer = server.send(renewal.body(Body::from(form)).unwrap()).await;
+    assert_eq!(answer.status, 200, "{}", answer.body);
+}
+
+/// A request of `path` with `token` and a proof of its own.
+fn proven(server: &Server, phone: &Phone, id: &str, path: &str, token: &str) -> [String; 2] {
+    let proof = phone.proof(server, id, ("GET", path), Some(token));
+    [format!("DPoP {token}"), proof]
+}
+
+#[tokio::test]
+async fn a_socket_of_a_bound_session_ends_when_it_is_revoked() {
+    let server = Server::unscripted().await;
+    let phone = Phone::new();
+    let token = renewing(&server, &phone).await;
+    let owner = server.sign_in().await;
+
+    let path = "/api/auth/websocket-ticket/rpc";
+    let authorization = format!("DPoP {token}");
+    let proof = phone.proof(&server, "ticket", ("POST", path), Some(&token));
+    let shown = [("authorization", authorization.as_str()), ("dpop", &proof)];
+    let answer = server.send(post(path, &json!({}), &shown)).await;
+    let answer: Value = serde_json::from_str(&answer.body).unwrap();
+    let ticket = answer["ticket"].as_str().unwrap();
+
+    let proof = phone.proof(&server, "socket", ("GET", "/probe/rpc"), Some(ticket));
+    let request = Request::get(format!("/probe/rpc?wsTicket={ticket}"))
+        .header("host", "127.0.0.1:3773")
+        .header("dpop", proof)
+        .body(())
+        .unwrap();
+    let parts = request.into_parts().0;
+    let session = server
+        .sessions
+        .authenticate_upgrade(&parts, TicketUse::Rpc)
+        .await
+        .expect("a socket with its proof");
+    let socket = server.sessions.connected(&session).await;
+    server.settled().await;
+    assert!(!socket.ended.is_cancelled());
+
+    let body = json!({ "sessionId": session.session_id });
+    let revoke = post(
+        "/api/auth/clients/revoke",
+        &body,
+        &[("cookie", &owner.cookie)],
+    );
+    assert_eq!(server.send(revoke).await.body, "{\"revoked\":true}");
+    // Only a failing test waits this long.
+    tokio::time::timeout(Duration::from_secs(10), socket.ended.cancelled())
+        .await
+        .expect("the socket stayed open");
+}
+
+#[tokio::test]
+async fn a_desktop_app_with_a_key_leaves_no_earlier_session() {
+    let server = Server::start_with(None, &app()).await;
+    let phone = Phone::new();
+    let sign_in = async |id| {
+        let proof = phone.proof(&server, id, ("POST", "/oauth/token"), None);
+        let answer = exchanged(&server, "what-the-app-made-up", Some(proof)).await;
+        assert_eq!(answer["token_type"], "DPoP");
+        answer["access_token"].as_str().unwrap().to_owned()
+    };
+    let first = sign_in("one").await;
+    let second = sign_in("two").await;
+    server.settled().await;
+    for (id, token, good) in [("a", first, false), ("b", second, true)] {
+        let [authorization, proof] = proven(&server, &phone, id, "/api/auth/session", &token);
+        let shown = [
+            ("authorization", authorization.as_str()),
+            ("dpop", proof.as_str()),
+        ];
+        assert_eq!(server.who_is(&shown).await["authenticated"], good, "{id}");
+    }
+}
+
+#[tokio::test]
+async fn old_markers_go_after_a_proof_without_anybody_waiting() {
+    let server = Server::unscripted().await;
+    let secrets = server.state().join("secrets");
+    let old = secrets.join("dpop-proof-old.bin");
+    let file = File::create(&old).unwrap();
+    file.set_modified(SystemTime::UNIX_EPOCH).unwrap();
+
+    renewing(&server, &Phone::new()).await;
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while old.exists() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the old marker stays");
+
+    // Nor does a marker repeat the proof's id, which may be very long.
+    let markers: Vec<String> = std::fs::read_dir(&secrets)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.to_string_lossy().contains("dpop-proof-"))
+        .map(|path| std::fs::read_to_string(path).unwrap())
+        .collect();
+    assert_eq!(markers.len(), 1);
+    assert!(!markers[0].contains("jti"), "{}", markers[0]);
 }

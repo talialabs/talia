@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use axum::http::request::Parts;
 use rusqlite::Connection;
 use serde::Serialize;
+use talia_app::Refusals;
 use talia_contracts::{
     AuthEnvironmentScope as Scope, AuthMcpClientAccess as Access, RuntimeMode,
     ServerAuthSessionMethod as Method,
@@ -21,8 +22,10 @@ use talia_store::WriteTx;
 
 use crate::changes::{Change, Changes};
 use crate::check::TicketUse;
+use crate::desktop;
 use crate::dpop::{self, Failure};
 use crate::error::{AuthError, Ended, Result};
+use crate::feature::Setup;
 use crate::request::{self, CookieNames};
 use crate::rows::{self, Client, Link, Session};
 use crate::scopes;
@@ -66,12 +69,19 @@ pub(crate) const AGENT_SUBJECT: &str = "mcp-client";
 /// Sessions of upstream's development token, which talia does not have.
 const DEVELOPMENT_SESSION: &str = "dev-auth-";
 
+/// What a spent credential grants.
+struct Grant {
+    subject: String,
+    scopes: Vec<Scope>,
+    label: Option<String>,
+}
+
 /// Which ways in this server offers (`ServerAuthDescriptor`).
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Descriptor {
     pub policy: &'static str,
-    pub bootstrap_methods: [&'static str; 1],
+    pub bootstrap_methods: &'static [&'static str],
     pub session_methods: [&'static str; 3],
     pub session_cookie_name: String,
     pub server_update_scope: &'static str,
@@ -81,6 +91,9 @@ pub(crate) struct Core {
     pub env: Env,
     pub random: Arc<dyn Random>,
     pub signer: Signer,
+    pub setup: Setup,
+    /// When this server started, in milliseconds.
+    pub started: i64,
     pub cookies: CookieNames,
     pub descriptor: Descriptor,
     pub changes: Changes,
@@ -90,6 +103,10 @@ pub(crate) struct Core {
     pub pruned: AtomicI64,
     /// How often "revoke all others" ran: a sign-in approved before it fails.
     pub revocations: AtomicU64,
+    /// Bad credentials, for the log.
+    pub refused: Refusals,
+    /// Pairing codes that let nobody in, for the log.
+    pub unpaired: Refusals,
 }
 
 /// A session a request showed a good token for.
@@ -425,24 +442,41 @@ impl Core {
         Ok(issued)
     }
 
-    /// Spends a pairing code. `requested` must share a scope with it, and a
-    /// code bound to a key needs `proof_key` to be that one; a request that is
-    /// refused leaves the code as it was.
+    /// Spends a pairing code, or takes the desktop app's credential. `requested`
+    /// must share a scope with it, and a code bound to a key needs `proof_key`
+    /// to be that one; a request that is refused leaves the code as it was.
     fn consume(
         self: &Arc<Self>,
         tx: &mut WriteTx<'_>,
         credential: &str,
         requested: Option<&[Scope]>,
         proof_key: Option<&str>,
-    ) -> Result<Link> {
-        let credential = code_as_issued(credential);
+    ) -> Result<Grant> {
         let now = self.now();
-        if let Some(link) = rows::consume_link(tx, &credential, requested, proof_key, now)? {
-            self.announce(tx, vec![Change::LinkRemoved(link.id.clone())]);
-            return Ok(link);
+        // Before the database: it is not in it, and is not written as a code is.
+        if let Some(app) = &self.setup.desktop
+            && desktop::admits(app, credential, self.started, now.millis())
+        {
+            return Ok(Grant {
+                subject: desktop::SUBJECT.to_owned(),
+                scopes: scopes::administrative(),
+                label: None,
+            });
         }
-        self.why_not(tx, &credential, proof_key, |link| {
-            requested.is_none_or(|wanted| wanted.iter().any(|one| link.scopes.contains(one)))
+        let credential = code_as_issued(credential);
+        let link = match rows::consume_link(tx, &credential, requested, proof_key, now)? {
+            Some(link) => {
+                self.announce(tx, vec![Change::LinkRemoved(link.id.clone())]);
+                link
+            }
+            None => self.why_not(tx, &credential, proof_key, |link| {
+                requested.is_none_or(|wanted| wanted.iter().any(|one| link.scopes.contains(one)))
+            })?,
+        };
+        Ok(Grant {
+            subject: link.subject,
+            scopes: link.scopes,
+            label: link.label,
         })
     }
 
@@ -569,6 +603,12 @@ impl Core {
             Some(_) => Method::DpopAccessToken,
             None => Method::BearerAccessToken,
         };
+        // The desktop app signs in again and again: the session it had ends.
+        if link.subject == desktop::SUBJECT {
+            let ended = rows::replace_subject(tx, &link.subject, method, self.now())?;
+            let ended = ended.into_iter().map(Change::SessionRemoved).collect();
+            self.announce(tx, ended);
+        }
         let kind = IssueKind {
             lifetime: proof.map(|_| BOUND_TTL),
             window: renewing.map(|_| RENEWAL_WINDOW),
@@ -639,16 +679,15 @@ impl Core {
 
     /// False if the proof was recorded before. Writes a file.
     fn record_proof(&self, proof: &dpop::Proof) -> Result<bool> {
-        let now = self.now();
         let uuids = self.env.uuids.as_ref();
-        let fresh = dpop::record(&self.secrets, proof, now, uuids)?;
-        self.prune_proofs(now);
-        Ok(fresh)
+        Ok(dpop::record(&self.secrets, proof, self.now(), uuids)?)
     }
 
     /// Markers only pile up where proofs are taken, so that is where the old
-    /// ones go: at the first proof after a start, then at most hourly.
-    fn prune_proofs(&self, now: DateTimeUtc) {
+    /// ones go: after the first proof since a start, then at most hourly. Call
+    /// it after a proof was taken, within a tokio runtime; nobody waits.
+    pub(crate) fn prune_proofs(self: &Arc<Self>) {
+        let now = self.now();
         let last = self.pruned.load(Ordering::Relaxed);
         let due = now.millis() - last >= PRUNE_EVERY;
         let mine = due
@@ -656,8 +695,13 @@ impl Core {
                 .pruned
                 .compare_exchange(last, now.millis(), Ordering::Relaxed, Ordering::Relaxed)
                 .is_ok();
-        if mine && let Err(error) = dpop::prune(&self.secrets, now) {
-            tracing::warn!(%error, "could not remove old proof markers");
+        if mine {
+            let core = Arc::clone(self);
+            tokio::task::spawn_blocking(move || {
+                if let Err(error) = dpop::prune(&core.secrets, now) {
+                    tracing::warn!(%error, "could not remove old proof markers");
+                }
+            });
         }
     }
 
@@ -769,7 +813,20 @@ impl Core {
 
     /// The code in the address a starting server prints.
     pub(crate) fn create_startup_code(self: &Arc<Self>, tx: &mut WriteTx<'_>) -> Result<Code> {
-        self.create_code(tx, STARTUP_SUBJECT, scopes::administrative(), None, None)
+        let ttl = self.startup_ttl();
+        self.create_code(tx, STARTUP_SUBJECT, scopes::administrative(), None, ttl)
+    }
+
+    /// The code of a printed link that is meant for another device: the rights
+    /// and life of the startup code, but a pairing code, which renews.
+    pub(crate) fn create_public_code(self: &Arc<Self>, tx: &mut WriteTx<'_>) -> Result<Code> {
+        let ttl = self.startup_ttl();
+        self.create_code(tx, PAIRING_SUBJECT, scopes::administrative(), None, ttl)
+    }
+
+    /// A development server restarts often, and its address is kept open.
+    fn startup_ttl(&self) -> Option<i64> {
+        self.setup.development().then_some(DAY)
     }
 
     pub(crate) fn revoke_code(self: &Arc<Self>, tx: &mut WriteTx<'_>, id: &str) -> Result<bool> {
