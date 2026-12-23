@@ -11,7 +11,7 @@ use talia_native_client::threads::snooze::Preset;
 
 use crate::app::threads::menu::{Copied, Submenu};
 use crate::app::{App, Main};
-use crate::{composer, drag_view, pane_view, sidebar, tidy_view};
+use crate::{composer, pane_view, sidebar, tidy_view};
 
 pub const KEY: &str = "thread-menu";
 
@@ -46,8 +46,13 @@ pub fn view(app: &App, shown: &Main, dark: bool, layer: &mut Vec<El>) {
                 main.close_row_menu();
             }
         });
-    if !open.only_times && std::ptr::eq(main, shown) && main.has_side_for(&row.id) {
-        menu = menu.item(drag_view::to_the_side(&row.id)).separator();
+    // Another tab's menu has "Split right".
+    if !open.only_times
+        && main.tab_menu().is_none()
+        && main.title_menu().is_none()
+        && app.opens_to_the_side(&server, &row.id)
+    {
+        menu = menu.item(side_item(&server, &row.id)).separator();
     }
     // Into the message being written, which is on this server's screen.
     let adds = std::ptr::eq(main, shown)
@@ -158,6 +163,19 @@ pub fn view(app: &App, shown: &Main, dark: bool, layer: &mut Vec<El>) {
         menu = menu.item(item);
     }
     menu.build_overlay(&app.look(dark).kit, layer);
+}
+
+/// What dragging the thread to the right of the open one does.
+fn side_item(server: &Arc<str>, thread: &str) -> MenuItem {
+    let (server, id) = (Arc::clone(server), thread.to_owned());
+    MenuItem::new("Open to the side")
+        .key(format!("{KEY}-open-to-the-side"))
+        .on_select_tx(move |app: &mut App, tx: &mut Tx| {
+            if let Some(main) = app.server_mut(&server) {
+                main.close_row_menu();
+            }
+            app.open_to_the_side(&server, &id, tx);
+        })
 }
 
 /// "Add to message": the thread goes with the message as a chip, as when it is dragged there.

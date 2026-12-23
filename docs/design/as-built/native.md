@@ -460,6 +460,7 @@ task).
   thread's branch where it is not the one above (cut at the end, where the web
   app cuts the middle), and the preview; a record that says nothing gives way to
   the thread's last message, and a later run of its thread to that run's times.
+  A dot says that the subagent has a tab beside this thread.
   Under the pointer: the web app's card, as lines. A side chat's tab has no way
   back, as in the web app.
 - A workflow's row there folds: phases with how many agents are done and how
@@ -476,6 +477,7 @@ task).
   on a machine only the thread's server is linked to (the web app reads it
   through `peerLinks.subscribeThread`), so such a row does not open. Neither app
   has a stop on such a row.
+- A dot in a row says that the subagent has a tab beside this thread.
 - A workspace's usage limit offers "Copy request for admin" under the
   conversation (`banners_view.rs`).
 
@@ -1813,8 +1815,7 @@ is the state, `tabs_view.rs` the strip, the new tab and the menu.
   there is more than one pane), answered in `View::beside` by id; `DetailsOf` and
   `LoadOlderOf` name the thread.
 - Not built: "Copy
-  link" and the like in the menu, subagents as
-  a surface, "No project" in the launcher, the parent's back link.
+  link" and the like in the menu, "No project" in the launcher, the parent's back link.
 
 Side by side. `lib.rs` `panes()` draws `Main::pane_columns()` (columns with their
 shares, panes with theirs) with a gap of 4 on each side of a border; `tabs_view::strip`
@@ -1857,7 +1858,9 @@ draws this instead of the conversation: `Main::held()` and `surface()` say which
   after the shown tab of those of its thread; else right of the conversation (terminals:
   below), 45% or what the user left; all that was put away comes back with it. Chosen in a
   new tab it takes that tab's place (`from_launcher`, `right.launcher`; whoever answers
-  later hands it to `surface_made`).
+  later hands it to `surface_made`). The surfaces of a new tab stand in two columns, in
+  one where the rows have less than 428 points; the arrow keys go through all rows of the
+  tab (`surfaces::neighbour`).
 - `open_surface` is the user's. What an agent or the server opens goes through
   `add_surface`, `put_surface(.., user: false)` or `reveal_tab_of`, which never take the
   keyboard and never open what the user put away.
@@ -1933,7 +1936,9 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `changes`, `termina
   the right button), and before a key the pane with the caret becomes the front one
   (`follow_caret`), except where the front one only shows more of that thread, such as its files
   (`shows_more_of`). `tx.blur()` in `on_any_press` is wrong: it is done after the press has given
-  a field the focus. A test of a right click moves the pointer there first.
+  a field the focus. A test of a right click moves the pointer there first. While a menu is open
+  nothing wakes for the caret: `comes_back` looks again when it returns. After ten seconds the
+  menu's end gives the caret's pane the keyboard instead.
   So what opens a page without a press in it gives it the caret (`tabs_view::focus`), as the
   shortcuts, a new tab's letters and the picks of "Go to file" and "Search in all files" do. A
   test that opens one by a call presses in it before it types.
@@ -2159,6 +2164,77 @@ app does not update itself).
   it, so that only one is kept twice in memory.
 - A headless runtime keeps no `quitted()` after `tx.quit()`; a test reads
   `take_shell_request`.
+
+## Two servers on the window
+
+`app/beside.rs`, `beside_view.rs`, `client/src/beside.rs`. "Open to the side" in the menu of
+a thread's row puts it in a pane beside the one with the keyboard. When it is of another
+server, that server's panes come to the window: `[all panes of A][all panes of B]`.
+
+- Every server keeps its own `Main`, with its connection, tabs, fields and files. One is
+  `App::screen`, the one with the keyboard; the others are parked with `aside == false`.
+  `aside == true` is a server that is not on the window. `beside.behind` says that another
+  server has the keyboard, `beside.shares` that it is not alone.
+- What a handler of a pane does is done on the pane's server: `pane_view::own` gives every
+  handler its pane, and `App::enter_pane` lends that pane's server the place of
+  `App::main()` until the handler is done. A press in a pane, or the keyboard coming into
+  it, gives its server the keyboard for good (`pressed_in`, `keyboard_in`, `front_server`).
+  Pane ids are unique in the process, so a pane says its server. **An answer that is heard
+  later must carry the pane or the server**, never ask `app.main()` who asked:
+  `pane_view::Asked` for what belongs to a pane's thread, else `shown_server()` when it is asked
+  and `server_mut(..)` when it is heard. A number in an element's key is counted over all servers
+  (`watch_number`).
+- A field hands out its text, so it cannot be lent anything. It must find the text by its
+  pane: `app.text_in(pane, ..)` for what a pane has, `app.field_of(pane, ..)` for what a
+  server has once, `app.diff_of(pane, ..)`. A field that asks `app.screen` instead takes
+  nothing while its server has not got the keyboard (`pane_view::edited_in`); it does not
+  write into the other server.
+- What is drawn: `drawn_in(server, ..)` makes `App::main()` and `shown_server()` those of
+  the server that is drawn; `drawn_pane(pane, ..)` for a row that is drawn later.
+  `App::front_main()` is the one with the keyboard also then. `composer::focus`,
+  `tabs_view::focus` and `pane_view::focus` do nothing for a server behind: it must not take
+  the keyboard by itself.
+- Menus, dialogs, pages, the palette and the list are those of the server with the keyboard.
+  A server that loses it closes what was only up (`leave_front`). Its messages (toasts)
+  stand left of the others', and their buttons run on it (`notices_view::all`).
+  A commit dialog, the question before a push and the list of repositories stay: they are not
+  drawn while another server has the keyboard, and are there again with what was written when
+  theirs has it (`git_actions::layers` draws those of the front server only).
+- The caret and the keyboard go together over all servers: after a press `settle_caret`
+  takes the caret out of the pane of another server, and `follow_caret` gives the server of the
+  pane with the caret the keyboard before a key.
+- `poll` hears and ticks every server on the window (`each_on_window`), at least once a second.
+  What is done in `poll` for `app.main()` alone happens for the server with the keyboard only: a
+  new tick goes into `Main::tick_first` or `Main::tick`, with its next time in `Wakes`.
+- One switch closes the whole thing: `SEVERAL` in `app/beside.rs`. While it is false no thread of
+  another server opens to the side and the kept window is neither read nor written.
+- `Main` cannot change the window; it asks (`ask_window`), and `App::window_asks` does it
+  when no pane is worked for.
+- Kept in `window-servers.json`: which servers, from the left. What each shows is its own entry of
+  `tabs.json`. A server that is away has its panes from the local copy, with the banner over the
+  field and the word at its name; one whose token cannot be read has a stand-in with "Try again".
+- Dragging: a row goes among the panes of its own server only (`carry_row`, `drop_among_panes`),
+  and into a message field of any server (`drop_on_message`, which runs in the field's pane). The handlers of what is
+  carried are not wrapped by `pane_view::own`; they name the pane. An edge is between two
+  columns of one server.
+- Removing a server takes its panes along (`App::forget`, `window_forgets`): its neighbour gets
+  the keyboard if it had it, and the panes of the others stay as they are.
+- Off the window: the cross at its name, or closing its last tab (which is there again the
+  next time). Showing a server that is not on the window puts it in the place of the one with
+  the keyboard; the others stay.
+- Issues, pull requests and workflows are tabs, one of each for a server: with two servers the same
+  page can be on the window twice. A list on a page hangs on `pane_view::way_back(..)`, and
+  `leave_front` closes it, together with a merge that waits for its second press. Only the usage
+  page lies over both.
+- For a pane in a window of its own: lending needs only the pane's id (`enter_pane`, `drawn_pane`,
+  `field_of`), whichever window draws it. What hangs on one window: the server with the keyboard is
+  one for the whole app (`App::screen`, `keyboard_in`), so a window that gets the keyboard must call
+  `keyboard_in(pane, tx)`; menus, dialogs and questions are drawn by `lib.rs view` for that server
+  only, in the first window; and `beside.behind` stops `focus` for a server that is behind.
+- Other than in the web app: tabs of two servers are not in one strip, a tab is not dragged
+  between servers, another server opens to the side only, "Fill the window" fills the part of
+  the tab's own server, and a card under the pointer over a link shows only for the server with the
+  keyboard.
 
 ## Without a server
 
