@@ -122,6 +122,8 @@ pub mod pull_code_scenes;
 mod pull_code_view;
 pub mod pull_review_scenes;
 pub mod pull_review_view;
+pub mod pull_timeline_scenes;
+mod pull_timeline_view;
 pub mod pulls_scenes;
 pub mod pulls_view;
 mod pullwork_scenes;

@@ -8,6 +8,13 @@ use crate::{issues_scenes, pulls_scenes, scenes};
 
 pub const ALL: &[(&str, scenes::Scene)] = &[
     ("pull-code", |app| code(app, false)),
+    ("pull-code-folded", |app| {
+        code(app, false);
+        if let Some(main) = app.main_mut() {
+            // As the web app starts: every file folded.
+            main.keep_preference("diffFilesCollapsed", true.into());
+        }
+    }),
     ("pull-code-dark", |app| code(app, true)),
     ("pull-code-tree", |app| tree(app, false)),
 ];
@@ -101,6 +108,8 @@ pub fn open(app: &mut App, dark: bool) {
     let mut entries = groups.iter().flat_map(|group| &group.entries);
     let first = entries.find(|one| one.number == 44).cloned();
     let Some(first) = first else { return };
+    // With files that start folded, as they do by default, there is nothing to look at.
+    main.keep_preference("diffFilesCollapsed", false.into());
     main.select_pull(&first);
     scenes::answer_pull(main, &detail(), &activity());
     main.choose_pull_tab(Tab::Code);

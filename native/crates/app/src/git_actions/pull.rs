@@ -67,7 +67,7 @@ fn button(look: &Look, key: &str, words: &str, variant: ButtonVariant, run: fn(&
         .key(key.to_owned())
 }
 
-fn markdown(look: &Look, key: String, words: &str) -> El {
+pub(crate) fn markdown(look: &Look, key: String, words: &str) -> El {
     Markdown::new(words)
         .key(key)
         .style(look.markdown.clone())

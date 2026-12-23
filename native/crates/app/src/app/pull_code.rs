@@ -22,6 +22,7 @@ pub const COMMITS: usize = 10;
 pub enum Tab {
     #[default]
     Summary,
+    Timeline,
     Code,
 }
 
@@ -714,6 +715,16 @@ impl Main {
                 self.pull_code.closed.insert(folder);
             }
         }
+    }
+
+    /// A file that another tab leads to: marked in the list and opened, now or once it is read.
+    pub(super) fn show_pull_path(&mut self, path: &str) {
+        self.pull_code.picked = Some(path.to_owned());
+        if let Some((_, code)) = self.pull_code_mut() {
+            code.folds.choose(path, code::is_test(path), Some(false));
+            code.version += 1;
+        }
+        self.follow_pull_code();
     }
 
     /// A file picked in the list is opened and brought to the top of the diff.

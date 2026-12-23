@@ -57,23 +57,24 @@ fn detail(main: &Main) -> Option<&Detail> {
 /// The page of a pull request, `wide` points across: its tabs and the one that is shown.
 pub fn page(app: &App, main: &Main, dark: bool, wide: f32) -> El {
     let look = app.look(dark);
-    let Some(detail) = detail(main).filter(|detail| detail.capabilities.diff) else {
+    let Some(detail) = detail(main).filter(|detail| !detail.url.is_empty()) else {
         return crate::git_actions::pull::view(look, main);
     };
     let tab = main.pull_tab();
     let body = match tab {
         Tab::Summary => crate::git_actions::pull::view(look, main),
+        Tab::Timeline => crate::pull_timeline_view::tab(app, main, dark, detail),
         Tab::Code => code_tab(app, main, dark, wide, detail),
     };
     col()
         .key("pull-tabbed")
         .grow(1.0)
         .min_h(0.0)
-        .child(tabs(look, tab))
+        .child(tabs(look, tab, detail.capabilities.diff))
         .child(body)
 }
 
-fn tabs(look: &Look, chosen: Tab) -> El {
+fn tabs(look: &Look, chosen: Tab, diff: bool) -> El {
     let one = |key: &'static str, words: &str, tab: Tab| {
         let on = tab == chosen;
         let line = row()
@@ -104,7 +105,8 @@ fn tabs(look: &Look, chosen: Tab) -> El {
         .items_center()
         .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
         .child(one("pull-tab-summary", "Summary", Tab::Summary))
-        .child(one("pull-tab-code", "Code", Tab::Code))
+        .child(one("pull-tab-timeline", "Timeline", Tab::Timeline))
+        .children(diff.then(|| one("pull-tab-code", "Code", Tab::Code)))
 }
 
 /// A button with words only.

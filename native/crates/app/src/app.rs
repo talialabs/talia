@@ -52,6 +52,7 @@ pub mod project_setup;
 pub mod providers;
 pub mod pull_code;
 pub mod pull_review;
+pub mod pull_timeline;
 pub mod pulls;
 pub mod pullwork;
 pub mod quotes;
@@ -265,6 +266,7 @@ pub struct Main {
     pub issues: issues::State,
     pub pulls: pulls::State,
     pub pull_code: pull_code::State,
+    pub pull_timeline: pull_timeline::State,
     pub pull_review: pull_review::State,
     pub issue_links: issue_links::State,
     pub links: links::State,
@@ -824,6 +826,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     }
     changed |= crate::sign_in_view::open_waiting(app, tx);
     let now = (app.clock)();
+    changed |= app.follow_pull_timeline(now);
     // Nothing of the server says that a snooze is over.
     if let Some(main) = app.main_mut()
         && main.view.shell.wakes_due(now)
@@ -982,6 +985,7 @@ impl Main {
             issues: issues::State::default(),
             pulls: pulls::State::default(),
             pull_code: pull_code::State::default(),
+            pull_timeline: pull_timeline::State::default(),
             pull_review: pull_review::State::default(),
             issue_links: issue_links::State::default(),
             links: links::State::default(),
