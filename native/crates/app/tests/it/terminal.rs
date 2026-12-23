@@ -362,7 +362,7 @@ fn the_search_counts_its_matches_and_steps_through_them() {
     runtime.click(SCREEN);
     settle(&mut runtime);
     command_letter(&mut runtime, 'f');
-    assert!(runtime.find(&"terminal-find:term-1").is_some());
+    assert!(runtime.find("terminal-find:term-1").is_some());
     let count = |runtime: &Runtime<App>| {
         let main = runtime.state.main().expect("main");
         main.terminal_find("term-1").expect("the bar").count()
@@ -390,7 +390,7 @@ fn the_search_counts_its_matches_and_steps_through_them() {
 
     // Escape gives the keyboard back to the shell, and Ctrl+C is the shell's again.
     key(&mut runtime, Key::Escape, Mods::default());
-    assert!(runtime.find(&"terminal-find:term-1").is_none());
+    assert!(runtime.find("terminal-find:term-1").is_none());
     let ctrl = Mods {
         cmd: true,
         ctrl: true,
@@ -1200,8 +1200,9 @@ fn the_palette_splits_the_terminal_that_is_shown() {
             rows.position(|entry| entry.name() == name)
         };
         let at = at.unwrap_or_else(|| panic!("no {name}"));
-        runtime.click(&format!("palette-{at}"));
-        settle(&mut runtime);
+        // By the keys: a row may stand below what is shown.
+        runtime.update(|app, _| app.main_mut().expect("main").palette_point(at));
+        key(&mut runtime, Key::Enter, Mods::default());
         answer(&mut runtime);
         let (all, active) = parts(&runtime);
         assert_eq!(Some(&active), all.last());
