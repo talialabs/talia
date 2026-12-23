@@ -5,7 +5,7 @@ use std::process::Stdio;
 use std::time::Duration;
 
 use serde_json::json;
-use talia_contracts_rpc::{TerminalCloseRpc, TerminalOpenRpc, VcsListRefsRpc};
+use talia_contracts_rpc::VcsListRefsRpc;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::TcpStream;
 use tokio::process::Command;
@@ -14,8 +14,11 @@ use crate::client::Client;
 use crate::server::{Home, PATIENCE, Server, command_on};
 use crate::sign_in::{http, pair, signed_in_by, ticket};
 
-/// As low as a server can run with.
-const DESCRIPTORS: usize = 400;
+/// The usual limit is not much more.
+const DESCRIPTORS: usize = 900;
+/// The connections strangers have then, and the bodies that are waited for.
+const STRANGERS: usize = 263;
+const BODIES: usize = STRANGERS / 4;
 const FLOOD: usize = 1_050;
 
 /// The server under these limits of its shell, as `ulimit` takes them.
@@ -111,7 +114,7 @@ async fn slow_requests_of_strangers_leave_room_for_who_is_signed_in() {
             Some(status) => assert_eq!(status, "503"),
         }
     }
-    assert!((1..=DESCRIPTORS / 12).contains(&waited_for), "{waited_for}");
+    assert!((1..=BODIES).contains(&waited_for), "{waited_for}");
     // One line, not a thousand.
     let lines = server.log.text();
     let lines = lines.matches("too many bodies are on their way").count();
@@ -126,6 +129,57 @@ async fn slow_requests_of_strangers_leave_room_for_who_is_signed_in() {
     let read = tokio::time::timeout(PATIENCE, read).await;
     read.expect("an answer").expect("text");
     assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+}
+
+/// Strangers that hold their connections, with a request that never ends to
+/// come, and what they are told once there are too many.
+#[tokio::test]
+async fn who_is_signed_in_gets_in_beside_as_many_strangers_as_there_can_be() {
+    const DESCRIPTOR: &str = "GET /.well-known/t3/environment";
+    let home = Home::new();
+    let command = limited(&home, &format!("-n {DESCRIPTORS}"));
+    let (server, token) = signed_in_by(command).await;
+    let cookie = pair(&server, &token).await;
+    let host = server.origin.strip_prefix("http://").expect("an origin");
+    let mut held = Vec::new();
+    for _ in 0..STRANGERS + 5 {
+        let mut socket = TcpStream::connect(host).await.expect("a connection");
+        socket
+            .write_all(b"GET / HTTP/1.1\r\nHost:")
+            .await
+            .expect("sent");
+        held.push(socket);
+    }
+    // A file or an answer that is for everybody, too: their page has to load.
+    let answer = http(&server, DESCRIPTOR, Some(&cookie), None).await;
+    assert_eq!(answer.status, 200, "{}", answer.head);
+    Client::connect_with_ticket(&server, &ticket(&server, &cookie).await).await;
+    let answer = http(&server, DESCRIPTOR, None, None).await;
+    assert_eq!(answer.status, 503, "{}", answer.head);
+    // A code that is good is an introduction as well.
+    let code = http(
+        &server,
+        "POST /api/auth/pairing-token",
+        Some(&cookie),
+        Some(&json!({})),
+    )
+    .await;
+    pair(&server, code.body["credential"].as_str().expect("a code")).await;
+    drop(held);
+}
+
+/// Who is not signed in is told so before the body came, and who is may be slow.
+#[tokio::test]
+async fn a_pull_requests_diff_is_asked_for_by_somebody_first() {
+    let home = Home::new();
+    let server = Server::start(&home).await;
+    let line = "POST /api/pull-requests/diff";
+    let mut socket = begin(&server, line, "").await;
+    let mut answer = String::new();
+    let read = socket.read_to_string(&mut answer);
+    let read = tokio::time::timeout(PATIENCE, read).await;
+    read.expect("an answer").expect("text");
+    assert!(answer.starts_with("HTTP/1.1 401"), "{answer}");
 }
 
 /// Whoever sends to a hook that is not there is told before the body came.
@@ -160,6 +214,7 @@ fn open_files(pid: u32) -> (String, String) {
 #[cfg(target_os = "linux")]
 #[tokio::test]
 async fn the_server_may_open_more_files_and_its_programs_as_many_as_before() {
+    use talia_contracts_rpc::{TerminalCloseRpc, TerminalOpenRpc};
     let home = Home::new();
     let mut command = limited(&home, "-Sn 1000 && ulimit -Hn 4096");
     command.stdout(Stdio::null());

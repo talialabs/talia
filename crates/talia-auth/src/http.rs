@@ -13,7 +13,7 @@ use axum::response::Response;
 use axum::routing::{MethodRouter, get, post};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use talia_app::Registry;
+use talia_app::{BodyDeadline, Registry};
 use talia_contracts::TrimmedNonEmptyString;
 use talia_contracts::{
     AuthEnvironmentScope as Scope, AuthMcpClientAccess, ServerAuthSessionMethod as Method,
@@ -283,6 +283,8 @@ async fn browser_session(service: Arc<Service>, parts: Parts, body: axum::body::
             auth.unpaired(&parts, &error);
             service.refuse(&error, FAILED)
         })?;
+    // The code is spent: its answer has to arrive also in a crowd of strangers.
+    BodyDeadline::vouch_for(&parts.extensions);
     let response = answer::ok(&BrowserSession {
         authenticated: true,
         granted: issued.scopes.as_slice().into(),
@@ -408,6 +410,7 @@ async fn token(service: Arc<Service>, parts: Parts, body: axum::body::Body) -> A
             auth.unpaired(&parts, &error);
             service.refuse(&error, FAILED)
         })?;
+        BodyDeadline::vouch_for(&parts.extensions);
         let scope: Vec<&str> = issued.scopes.iter().map(|scope| scope.as_str()).collect();
         Ok(answer::ok(&AccessToken {
             access_token: issued.token,

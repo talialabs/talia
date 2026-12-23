@@ -12,8 +12,10 @@
 //! vouches for the request, its body has [`STRANGERS_TIMEOUT`], and only so many
 //! may be on their way at once. Otherwise anyone who reaches the port holds a
 //! file descriptor for five minutes with each request, until none is left for
-//! git, the database and the people who are signed in. A body that is there
-//! already when it is read, as that of a sign-in is, needs no place.
+//! git, the database and the people who are signed in. A place is only taken
+//! after [`GRACE`]: whoever holds all of them for good, by coming again each
+//! time, does not keep out a sign-in, whose body comes with its head or right
+//! after it.
 
 use std::pin::Pin;
 use std::sync::Arc;
@@ -33,6 +35,10 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(300);
 /// A sign-in is a few hundred bytes: slow for one is a bad line, not this.
 const STRANGERS_TIMEOUT: Duration = Duration::from_secs(15);
+
+/// How long a stranger's body is waited for without a place. The connection
+/// itself is counted ([`crate::serving`]).
+const GRACE: Duration = Duration::from_secs(1);
 
 const LATE: u8 = 1;
 const CROWDED: u8 = 2;
@@ -62,10 +68,13 @@ type Alarm = Pin<Box<dyn Future<Output = ()> + Send>>;
 /// A body that fails when its limits are passed.
 struct Timed {
     body: Body,
+    clock: Arc<dyn Clock>,
     /// `None` once the body was ended.
     deadline: Option<Alarm>,
     /// A stranger's own, until somebody vouches.
     strangers_deadline: Option<Alarm>,
+    /// Since a stranger's was first waited for.
+    grace: Option<Alarm>,
     places: Arc<Semaphore>,
     place: Option<OwnedSemaphorePermit>,
     switch: BodyDeadline,
@@ -101,6 +110,7 @@ impl HttpBody for Timed {
         let stranger = !this.switch.vouched();
         if !stranger {
             this.strangers_deadline = None;
+            this.grace = None;
             this.place = None;
         }
         if !this.body.is_end_stream() && !this.switch.lifted() {
@@ -115,9 +125,14 @@ impl HttpBody for Timed {
         let frame = Pin::new(&mut this.body).poll_frame(cx);
         match &frame {
             Poll::Pending if stranger && this.place.is_none() => {
-                match Arc::clone(&this.places).try_acquire_owned() {
-                    Ok(place) => this.place = Some(place),
-                    Err(_) => return this.end(CROWDED),
+                this.grace.get_or_insert_with(|| this.clock.sleep(GRACE));
+                if rings(&mut this.grace, cx) {
+                    this.grace = None;
+                    let place = Arc::clone(&this.places).try_acquire_owned();
+                    match place.ok().filter(|_| !this.switch.crowded()) {
+                        Some(place) => this.place = Some(place),
+                        None => return this.end(CROWDED),
+                    }
                 }
             }
             Poll::Ready(None | Some(Err(_))) => this.place = None,
@@ -149,14 +164,18 @@ where
     }
     let from = Sender::of(request.headers(), request.extensions());
     let ended = Arc::new(AtomicU8::new(0));
-    let switch = BodyDeadline::default();
     let mut request = request;
-    request.extensions_mut().insert(switch.clone());
+    let switch = request
+        .extensions_mut()
+        .get_or_insert_with(BodyDeadline::default)
+        .clone();
     let request = request.map(|body| {
         Body::new(Timed {
             body,
+            clock: Arc::clone(&bodies.clock),
             deadline: Some(bodies.clock.sleep(REQUEST_TIMEOUT)),
             strangers_deadline: Some(bodies.clock.sleep(STRANGERS_TIMEOUT)),
+            grace: None,
             places: Arc::clone(&bodies.places),
             place: None,
             switch: switch.clone(),
@@ -176,11 +195,16 @@ where
         CROWDED => {
             let why = "too many bodies are on their way";
             bodies.refusals.note(&bodies.clock, why, from);
-            let again = (header::RETRY_AFTER, "5");
-            (StatusCode::SERVICE_UNAVAILABLE, [close, again]).into_response()
+            too_many()
         }
         _ => response,
     }
+}
+
+/// For a stranger while there are too many of them.
+pub(crate) fn too_many() -> Response {
+    let headers = [(header::CONNECTION, "close"), (header::RETRY_AFTER, "5")];
+    (StatusCode::SERVICE_UNAVAILABLE, headers).into_response()
 }
 
 #[cfg(test)]
@@ -251,10 +275,27 @@ mod tests {
         let clock = ManualClock::at(0);
         let bodies = bodies(&clock, 2);
         let waiting = [(); 2].map(|()| ask(&bodies, half(), echo));
-        clock.advance(Duration::from_secs(1)).await;
+        clock.advance(Duration::from_millis(999)).await;
+        assert_eq!(bodies.places.available_permits(), 2);
+        clock.advance(Duration::from_millis(1)).await;
         assert_eq!(bodies.places.available_permits(), 0);
 
-        let refused = ask(&bodies, half(), echo).await.expect("an answer");
+        // A body that comes a moment after the head needs no place either.
+        let (send, late) = tokio::sync::mpsc::unbounded_channel::<Bytes>();
+        let late = futures_util::stream::unfold(late, |mut late| async {
+            let piece = late.recv().await?;
+            Some((Ok::<_, std::io::Error>(piece), late))
+        });
+        let late = Request::new(Body::from_stream(late));
+        let (refused, late) = (ask(&bodies, half(), echo), ask(&bodies, late, echo));
+        clock.advance(Duration::from_millis(999)).await;
+        assert!(!refused.is_finished());
+        send.send("a code".into()).expect("it is waited for");
+        drop(send);
+        let late = late.await.expect("an answer");
+        assert_eq!(late.status(), StatusCode::OK);
+        clock.advance(Duration::from_millis(1)).await;
+        let refused = refused.await.expect("an answer");
         assert_eq!(refused.status(), StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(refused.headers()[header::CONNECTION], "close");
         // Whoever is signed in is waited for, and so is nobody whose body is
@@ -264,12 +305,35 @@ mod tests {
         let whole = ask(&bodies, whole, echo).await.expect("an answer");
         assert_eq!(whole.status(), StatusCode::OK);
 
-        clock.advance(Duration::from_secs(14)).await;
+        clock.advance(Duration::from_secs(13)).await;
         for waiting in waiting {
             let response = waiting.await.expect("an answer");
             assert_eq!(response.status(), StatusCode::REQUEST_TIMEOUT);
         }
         assert_eq!(bodies.places.available_permits(), 2);
+        assert!(!signed_in.is_finished());
+    }
+
+    /// On a connection that is one too many no stranger's body is waited for.
+    #[tokio::test]
+    async fn in_a_crowd_only_who_is_known_is_waited_for() {
+        fn crowded() -> Request {
+            let mut request = half();
+            let asked = BodyDeadline::default();
+            asked.crowd();
+            request.extensions_mut().insert(asked);
+            request
+        }
+        let clock = ManualClock::at(0);
+        let bodies = bodies(&clock, 2);
+        let (stranger, signed_in) = (
+            ask(&bodies, crowded(), echo),
+            ask(&bodies, crowded(), known),
+        );
+        clock.advance(GRACE).await;
+        let refused = stranger.await.expect("an answer");
+        assert_eq!(refused.status(), StatusCode::SERVICE_UNAVAILABLE);
+        clock.advance(Duration::from_secs(200)).await;
         assert!(!signed_in.is_finished());
     }
 

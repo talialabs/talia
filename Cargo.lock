@@ -4240,6 +4240,7 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
+ "socket2",
  "subtle",
  "sysinfo",
  "talia-acp-bridge",

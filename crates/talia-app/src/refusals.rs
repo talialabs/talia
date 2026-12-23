@@ -24,6 +24,15 @@ pub struct Sender {
 }
 
 impl Sender {
+    /// Whoever opened a connection and said nothing yet.
+    #[must_use]
+    pub fn at(peer: SocketAddr) -> Self {
+        Self {
+            address: Some(peer.ip().to_canonical()),
+            said_to_be: None,
+        }
+    }
+
     #[must_use]
     pub fn of(headers: &HeaderMap, extensions: &Extensions) -> Self {
         let connected = extensions.get::<ConnectInfo<SocketAddr>>();

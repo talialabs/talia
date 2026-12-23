@@ -3,7 +3,7 @@
 //! so it goes over HTTP rather than the socket.
 
 use axum::body::Bytes;
-use axum::http::request::Parts;
+use axum::extract::{FromRequest as _, Request};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{MethodRouter, post};
@@ -62,12 +62,19 @@ where
     Read: Fn(Value) -> Answered + Clone + Send + Sync + 'static,
     Answered: Future<Output = Result<Value, Value>> + Send + 'static,
 {
-    post(move |parts: Parts, body: Bytes| {
+    post(move |request: Request| {
         let (auth, env, read) = (auth.clone(), env.clone(), read.clone());
         async move {
+            let (parts, body) = request.into_parts();
             let session = match auth.get().authenticate(&parts).await {
                 Ok(session) => session,
                 Err(refused) => return refused,
+            };
+            // Only now, and up to axum's 2 MB: a stranger sends nothing here.
+            let body = Bytes::from_request(Request::from_parts(parts, body), &()).await;
+            let body = match body {
+                Ok(body) => body,
+                Err(refused) => return refused.into_response(),
             };
             let Some(input) = diff_input(&body) else {
                 return StatusCode::BAD_REQUEST.into_response();

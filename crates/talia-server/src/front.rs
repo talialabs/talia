@@ -8,10 +8,11 @@ use axum::Router;
 use axum::extract::{Request, State};
 use axum::handler::Handler;
 use axum::http::{HeaderValue, StatusCode, Version, header};
+use axum::middleware::{Next, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{MethodRouter, any_service};
 use serde::Serialize;
-use talia_app::{App, PublicHost};
+use talia_app::{App, BodyDeadline, PublicHost};
 use talia_auth::SessionCheck;
 use talia_store::MigrationProgress;
 use tokio::sync::watch;
@@ -177,7 +178,26 @@ pub fn routes(
     if let Some(fallback) = app.fallback.take() {
         router = router.fallback_service(fallback);
     }
+    let router = router.layer(from_fn_with_state(Arc::clone(sessions), who_asks));
     any_service(tunnel::told_apart(router, public))
+}
+
+/// While strangers hold all their connections, only somebody who is known is
+/// answered on one more. The web app's own files ask nobody who they are, so
+/// that is asked here: a page that is signed in still loads.
+async fn who_asks(
+    State(sessions): State<Arc<dyn SessionCheck>>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let asked = request.extensions().get::<BodyDeadline>();
+    if !asked.is_some_and(BodyDeadline::crowded) {
+        return next.run(request).await;
+    }
+    let (parts, body) = request.into_parts();
+    // It vouches for a good one. The route says what it has to say to another.
+    let _ = sessions.authenticate(&parts).await;
+    next.run(Request::from_parts(parts, body)).await
 }
 
 /// The address a client on this machine uses, for a listener on `host`.

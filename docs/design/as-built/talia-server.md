@@ -29,21 +29,37 @@ does a method the contract does not have, or has as the other kind.
   closes none. It also sets `TCP_NODELAY`, as Node's servers do: without it a
   second small write waits for the client's answer to the first.
 - **Strangers** (`deadline.rs`): until something vouches for a request (a session, a
-  ticket, a signed upload address, a hook's token, an agent's bearer), its body has
-  15 s instead of 300 and needs one of at most 128 places while it is awaited, or
-  it is answered with 503. A body that is there when it is read needs none, so
-  signing in works during a flood. A new route that reads a body and checks a
-  credential of its own kind calls `BodyDeadline::vouch_for`; without it a slow
-  client gets a 408 after 15 s.
+  ticket, a signed address, a hook's token, an agent's bearer, a code that was
+  good), its body has 15 s instead of 300 and, after the first second, needs one of
+  at most 128 places while it is awaited, or it is answered with 503. A sign-in's
+  body comes with its head, so it needs none, also while others hold all of them. A
+  new route that checks a credential of its own kind calls
+  `BodyDeadline::vouch_for`, before it reads the body; without it a slow client gets
+  a 408 after 15 s. A handler that takes the body as a parameter has read it before
+  any check: a source rule finds those.
 - **Open files** (`talia_prims::descriptors`): `serve` raises its soft limit to
   65,536 or to the hard one below that. Node raises upstream's to the hard limit
   (1,048,576 here), which its agents inherit. talia gives agents, terminals, git and
   the scripts it runs the old limit back right after it started them (`prlimit`,
-  Linux only; on macOS they keep the larger one). Short programs that talia asks
-  something itself keep it too. A systemd unit needs no `LimitNOFILE`: that could
+  Linux only; on macOS they keep the larger one). These keep the larger limit
+  everywhere: the preview's Chrome, the device helpers (`talia-devices`: hub, `adb`,
+  `ssh` and the like), the commands that install and update agents and talia, and
+  short programs that talia asks something itself (versions, accounts, the login
+  shell's `PATH`). A systemd unit needs no `LimitNOFILE`: that could
   not be more than the hard limit either.
-- **Connections** (`serving.rs`): at most a third of the open files, 21,845 as a
-  rule. The next one waits in the system's queue. A socket is not counted.
+- **Connections** (`serving.rs`): a connection goes by its last request. Those of
+  strangers are at most 896 at once (with a lower limit on open files, 7/24 of it),
+  and 128 more are kept: whoever comes when strangers hold all of theirs has 3 s to
+  send a head, and stays only if it is vouched for; others get a 503. While it is
+  so crowded, `front.rs` asks who sends each request before its route, because the
+  web app's files ask nobody. Known connections and sockets are not counted. When
+  the kept places are taken as well, the next one waits in the system's queue: a
+  flood that comes again and again still makes people wait, but not long.
+- **A stranger that does not read** is let go when it has taken nothing of an answer
+  for 60 s. "Nothing" is seen in steps of about 64 KB (`TCP_NOTSENT_LOWAT`, Linux;
+  elsewhere in steps of what the system buffers). A known connection may stop
+  reading, as a paused video does. hyper keeps at most 64 KiB each way of a
+  connection; a longer head gets a 431 (Node: over 16 KiB).
 - **Methods** (`methods.rs`): for each of the 281 methods, decode the payload
   with `talia-schema` (a misfit is a defect in upstream's words), authorize,
   call. **`RpcRequest::payload` is the decoded value**: a handler need not decode

@@ -191,11 +191,8 @@ pub async fn run(options: Options, shutdown: impl Future<Output = ()>) -> Result
     let http = serving::start(
         listener.socket,
         private.then_some(private_network::accepts as Rule),
-        front::service(
-            stages,
-            Bodies::new(Arc::clone(&env.clock), capacity.strangers),
-        ),
-        capacity.connections,
+        front::service(stages, Bodies::new(Arc::clone(&env.clock), capacity.bodies)),
+        capacity,
         Arc::clone(&env.clock),
     );
     tracing::info!("listening on {origin}");
