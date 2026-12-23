@@ -34,7 +34,8 @@ pub use change_requests::{Refresh, Refreshed};
 pub use checkpoints::{
     CHECKPOINT_DIFF_MAX_OUTPUT_BYTES, CHECKPOINT_REFS_PREFIX, Capture, CheckpointDiff,
     CheckpointRange, DiffFormat, Restore, RestoredFiles, SavedFolder, SlowStaging, Submodules,
-    checkpoint_ref, is_rewound_ref, pre_rewind_ref, rewound_ref, turn_start_ref,
+    begun_ref, checkpoint_ref, ignored_ref, is_rewound_ref, made_anew_ref, pre_rewind_ref,
+    rewound_ref, turn_start_ref,
 };
 pub use diffs::{
     DiffFile, collapse_binary_format_patches, is_binary_format, is_git_import, parse_numstat,

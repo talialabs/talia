@@ -6,6 +6,7 @@ mod late;
 mod races;
 mod refresh;
 mod restore;
+mod restore_all;
 mod rollback;
 mod staging;
 mod support;
