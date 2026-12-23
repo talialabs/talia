@@ -782,7 +782,14 @@ fn note(look: &Look, tab: &Code, file: &File) -> El {
         .py(6.0)
         .gap(8.0)
         .items_center()
-        .child(text(words).font(TINY).color(look.muted).wrap())
+        .child(
+            text(words)
+                .font(TINY)
+                .color(look.muted)
+                .wrap()
+                .grow(1.0)
+                .min_w(0.0),
+        )
         .children(button)
 }
 

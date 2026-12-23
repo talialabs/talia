@@ -409,6 +409,7 @@ impl Page {
             }
         }
         live.push(Event {
+            session: String::new(),
             method: event.method.clone(),
             params: event.params.clone(),
         });

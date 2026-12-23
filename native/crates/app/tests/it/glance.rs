@@ -823,7 +823,14 @@ fn a_drafts_card_is_drawn_as_the_row_layout_says() {
 
 fn editor() -> Runtime<App> {
     let mut runtime = scene_in("appearance", (1200.0, 2400.0), || scenes::NOW);
+    // Down to the editor, however much of the page stands above it.
+    let y = point(&runtime, "row-customize", 0.5)[1];
+    runtime.wheel(800.0, 450.0, 200.0 - y);
+    settle(&mut runtime);
     runtime.click("row-customize");
+    settle(&mut runtime);
+    let y = point(&runtime, "row-customize", 0.5)[1];
+    runtime.wheel(800.0, 450.0, 200.0 - y);
     settle(&mut runtime);
     runtime
 }
@@ -1186,4 +1193,36 @@ fn a_drafts_menu_throws_it_away_in_the_colour_of_danger() {
         found.unwrap_or_else(|| panic!("no {said}")).text_color
     };
     assert_ne!(words("Discard draft"), words("Copy"));
+}
+
+#[test]
+fn rows_say_which_of_two_accounts_of_a_provider_a_thread_is_on() {
+    let mut runtime = scene("two-accounts");
+    let badge = |runtime: &Runtime<App>, row: &str| {
+        let at = format!("{row}/card/");
+        let elements = runtime.elements();
+        let mut found = elements
+            .iter()
+            .filter(|one| one.path.contains(&at) && one.path.ends_with("provider-badge"));
+        found.next().and_then(|one| one.accessible_name.clone())
+    };
+    // Initials of the account's name, on every row of the two that share a logo; none where the
+    // logo already says it.
+    assert_eq!(badge(&runtime, "t1").as_deref(), Some("CL"));
+    assert_eq!(badge(&runtime, "t5").as_deref(), Some("CW"));
+    let elements = runtime.elements();
+    let faded = |id: &str| elements.iter().any(|one| one.path.ends_with(id));
+    assert!(
+        faded("earlier:codex"),
+        "what the thread was handed off from"
+    );
+    // A second account that goes: the badges go with it.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("a screen");
+        let model = json!({"slug": "claude-opus-5-5", "name": "Claude Opus 5.5"});
+        main.set_config(&json!({"providers": [{"instanceId": "claudeAgent",
+            "driver": "claudeAgent", "enabled": true, "models": [model]}]}));
+    });
+    settle(&mut runtime);
+    assert_eq!(badge(&runtime, "t1"), None);
 }

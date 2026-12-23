@@ -577,7 +577,7 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
             list
         })
         .children(moving.error.as_ref().map(|error| {
-            row()
+            col()
                 .key("move-error")
                 .role("alert")
                 .child(text(error.as_str()).font(SMALL).color(look.failed).wrap())

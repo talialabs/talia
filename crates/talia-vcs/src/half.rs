@@ -11,6 +11,7 @@ use talia_git::resolve_path;
 
 use crate::VcsError;
 use crate::feature::Services;
+use crate::records;
 use crate::tasks::is_unfinished;
 use crate::undo::{as_git_writes, is_record_of, quoted};
 
@@ -56,15 +57,19 @@ pub async fn unfinished_worktree(folder: &Path) -> Option<String> {
     Some(half.refusal(""))
 }
 
-/// [`is_unfinished`], but a plain worktree can be a person's own, so a lock that
-/// is neither git's nor this server's while making one is left to them: who locks
-/// their `--no-checkout` worktree is not refused.
+/// [`is_unfinished`], but a plain worktree can be a person's own, and to refuse
+/// theirs would offer to delete their files. So it takes a `locked`, saying what
+/// git or this server says while making one; git translates its word, and then
+/// only the `index.lock` beside it tells. An `index.lock` alone is what a killed
+/// first `git add` leaves in a person's `--no-checkout` worktree.
 fn is_half(record: &Path) -> bool {
+    let locked = record.join("locked");
     let making =
         |reason: String| reason.trim_end() == "initializing" || reason.starts_with("t3-create-");
     is_unfinished(record)
+        && fs::symlink_metadata(&locked).is_ok()
         && (fs::symlink_metadata(record.join("index.lock")).is_ok()
-            || fs::read_to_string(record.join("locked")).is_ok_and(making))
+            || fs::read_to_string(&locked).is_ok_and(making))
 }
 
 /// The unfinished worktree that `folder` is in.
@@ -116,14 +121,43 @@ impl Services {
     /// Why nothing may work in `folder`: git did not finish the worktree that it
     /// is in. Waits first while this server is still making that.
     pub(crate) async fn unfinished_in(&self, folder: &Path) -> Option<String> {
-        let folder = folder.to_owned();
-        let half = self.settled(move || half_around(&folder)).await?;
+        let at = folder.to_owned();
+        let Some(half) = self.settled(move || half_around(&at)).await else {
+            return self.unfinished_left(folder).await;
+        };
         let makes_it = self.is_managed_worktree(&half.at.to_string_lossy()).await;
         let again = match makes_it {
             true => ", and the next message makes it again",
             false => "",
         };
         Some(half.refusal(again))
+    }
+
+    /// The same for a worktree of this server's that has lost its `.git`, so
+    /// that nothing in it names git's record: each project's repository is asked.
+    async fn unfinished_left(&self, folder: &Path) -> Option<String> {
+        let folder = folder.to_owned();
+        let below = looked(move || {
+            let without_git = |it: &&Path| fs::symlink_metadata(it.join(".git")).is_err();
+            let below = folder.ancestors().take_while(without_git);
+            Some(below.map(Path::to_owned).collect::<Vec<_>>())
+        });
+        for at in below.await? {
+            if !self.is_managed_worktree(&at.to_string_lossy()).await {
+                continue;
+            }
+            let projects = records::projects(&self.store).await;
+            let projects =
+                projects.inspect_err(|error| tracing::warn!(%error, "could not read the projects"));
+            for project in projects.ok()?.values() {
+                let repository = Path::new(&project.workspace_root);
+                if let Some(why) = self.unfinished_gone(repository, &at).await {
+                    return Some(why);
+                }
+            }
+            return None;
+        }
+        None
     }
 
     /// Refuses a `git` command of the app that would change such a worktree.

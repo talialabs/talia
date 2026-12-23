@@ -5,11 +5,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use talia_contracts::ProjectTrackedFolder;
+use talia_git::is_private_name;
 use talia_model::{ProjectId, Thread};
 
 use super::modules::{self, Gitlinks, Level};
 use super::run::Repo;
-use super::{Extra, MAX_BUNDLE_BYTES, lfs, temporary_ref};
+use super::{Extra, MAX_BUNDLE_BYTES, PRIVATE_REFS, UNNAMED_PRIVATE, lfs, temporary_ref};
 use crate::conversation::Carried;
 use crate::refusal::Refusal;
 use crate::service::Moves;
@@ -274,6 +275,7 @@ struct Main<'a> {
     repository: &'a str,
     snapshot: &'a str,
     remote: Option<&'a str>,
+    branch: Option<&'a str>,
 }
 
 /// The path and name of each listed folder.
@@ -580,6 +582,7 @@ pub(super) async fn pack_from(
         repository: &repository,
         snapshot: &taken.commit,
         remote: remote.as_deref(),
+        branch: branch.as_deref(),
     };
     // One that cannot travel stays behind with its reason; the thread moves.
     let mut extras: Vec<Carried> = Vec::new();
@@ -599,7 +602,9 @@ pub(super) async fn pack_from(
         count += usize::from(packed.commit.is_some());
         extras.push(packed);
     }
-    let mut bytes = bundle(&repo, request.handoff_id, &main, &taken, &extras).await?;
+    let private = private_branches(plain, &main, &extras).await?;
+    let id = request.handoff_id;
+    let mut bytes = bundle(&repo, id, &main, &taken, &extras, &private).await?;
     // The thread's own work moves even when the subagents' does not fit.
     if bytes.is_none() && extras.iter().any(|extra| extra.commit.is_some()) {
         extras = extras
@@ -612,7 +617,7 @@ pub(super) async fn pack_from(
                 ),
             })
             .collect();
-        bytes = bundle(&repo, request.handoff_id, &main, &taken, &extras).await?;
+        bytes = bundle(&repo, id, &main, &taken, &extras, &private).await?;
     }
     let bytes = bytes.ok_or_else(|| {
         Refusal::refused(format!(
@@ -630,6 +635,39 @@ pub(super) async fn pack_from(
     })
 }
 
+/// The branches of the move that hold private work, each under the name it
+/// arrives as, with whose it is.
+async fn private_branches(
+    repo: &Repo,
+    main: &Main<'_>,
+    extras: &[Carried],
+) -> Result<Vec<(String, String)>, Refusal> {
+    let top = main.top;
+    let mut found = Vec::new();
+    if let Some(branch) = main.branch {
+        let source = format!("refs/heads/{branch}");
+        let asked = repo.private_repository_of(top, &source, Some(branch), main.remote);
+        found.extend(asked.await?.map(|whose| (branch.to_owned(), whose)));
+    }
+    for extra in extras.iter().filter(|extra| extra.commit.is_some()) {
+        // A checkout is asked about what it is on, which need not be a branch.
+        let (folder, own) = match &extra.cwd {
+            None => (top, Some(extra.branch.clone())),
+            Some(cwd) => {
+                let head = ["symbolic-ref", "--quiet", "HEAD"];
+                let done = repo.answer(Path::new(cwd), &head).await?;
+                let own = done.stdout.trim().strip_prefix("refs/heads/");
+                (Path::new(cwd), own.map(str::to_owned))
+            }
+        };
+        let source = own.as_ref().map(|own| format!("refs/heads/{own}"));
+        let source = source.as_deref().unwrap_or("HEAD");
+        let asked = repo.private_repository_of(folder, source, own.as_deref(), main.remote);
+        found.extend(asked.await?.map(|whose| (extra.branch.clone(), whose)));
+    }
+    Ok(found)
+}
+
 /// The bundle of what the other machine's remote may lack. `None` when it is
 /// over the limit.
 async fn bundle(
@@ -638,6 +676,7 @@ async fn bundle(
     main: &Main<'_>,
     taken: &Snapshot,
     extras: &[Carried],
+    private: &[(String, String)],
 ) -> Result<Option<Vec<u8>>, Refusal> {
     let unwritten = || Refusal::refused("The bundle was not written.");
     let folder = tempfile::Builder::new()
@@ -650,6 +689,23 @@ async fn bundle(
     let mut refs = vec![(temporary_ref(handoff_id, "snapshot"), taken.commit.clone())];
     if let Some(staged) = &taken.staged {
         refs.push((temporary_ref(handoff_id, "index"), staged.clone()));
+    }
+    for (branch, whose) in private {
+        // Only of what is in this bundle: an extra may stay behind.
+        let travels = |extra: &Carried| extra.commit.is_some() && extra.branch == *branch;
+        if main.branch != Some(branch.as_str()) && !extras.iter().any(travels) {
+            continue;
+        }
+        let whose = match is_private_name(whose) {
+            true => whose,
+            false => UNNAMED_PRIVATE,
+        };
+        let name = format!("{PRIVATE_REFS}{whose}/{branch}");
+        let name = temporary_ref(handoff_id, &name);
+        // On the snapshot, which no remote has, so that the bundle keeps it.
+        if !refs.iter().any(|(it, _)| *it == name) {
+            refs.push((name, taken.commit.clone()));
+        }
     }
     // One commit keeps every branch tip reachable, pushed ones included, which
     // `git bundle` would leave out.
