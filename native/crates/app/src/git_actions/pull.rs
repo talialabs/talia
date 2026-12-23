@@ -361,7 +361,10 @@ fn merging(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El>
             _ if !detail.may_be_stacked() => None,
             Stack::Unknown => Some("Checking stack membership…"),
             Stack::Failed => Some("Couldn't check stack membership"),
-            Stack::Stacked => Some("It is part of a stack, which is merged as a whole."),
+            Stack::Stacked if crate::app::pull_stack::OFFERED => {
+                Some("It is part of a stack, which is merged as a whole.")
+            }
+            Stack::Stacked => Some("It is part of a stack; merge it in the browser."),
             Stack::Alone => None,
         };
         let asked = asked.filter(|_| page.fresh);

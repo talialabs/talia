@@ -2,13 +2,20 @@
 //! what the question before it says, what is sent and what became of each layer
 //! (`PullRequestStackMenu`, `pullRequestStackMergeScope`).
 
-use serde::Deserialize;
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+
+use crate::Store;
+use crate::unsent::write_private;
 
 /// What `pullRequests.stack` answers.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct Stack {
+    /// Which stack it is, whichever of its pull requests or projects it is read through.
+    pub url: String,
     pub number: u64,
     /// The branch under the whole stack, which a merge goes into.
     pub base: String,
@@ -61,7 +68,7 @@ pub fn short(sha: &str) -> &str {
 }
 
 /// What is done with the whole stack.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Act {
     Merge,
     Arm,
@@ -348,18 +355,23 @@ pub enum Outcome {
     Unsure,
 }
 
-/// What was sent, for saying afterwards what became of each layer.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// What was sent, for saying afterwards what became of each layer, and for keeping every pull
+/// request of the stack out of reach while that is not known.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Sent {
     pub act: Act,
     pub number: u64,
+    pub host: String,
+    pub repository: String,
+    /// Every pull request of the stack, touched or not.
+    pub members: Vec<u64>,
     /// Number, the head that was sent, its name.
     pub layers: Vec<(u64, String, String)>,
 }
 
 impl Sent {
     #[must_use]
-    pub fn new(stack: &Stack, act: Act, number: u64) -> Self {
+    pub fn new(stack: &Stack, act: Act, number: u64, host: &str, repository: &str) -> Self {
         let layers = { stack.touched(act, number).into_iter() }
             .map(|layer| {
                 let head = layer.head_sha.clone().unwrap_or_default();
@@ -369,26 +381,89 @@ impl Sent {
         Self {
             act,
             number,
+            host: host.to_owned(),
+            repository: repository.to_owned(),
+            members: stack.layers.iter().map(|layer| layer.number).collect(),
             layers,
         }
+    }
+
+    /// Whether a pull request is one of the stack it was sent for.
+    #[must_use]
+    pub fn covers(&self, host: Option<&str>, repository: &str, number: u64) -> bool {
+        let same = |one: &str, other: &str| one.eq_ignore_ascii_case(other);
+        host.is_none_or(|host| self.host.is_empty() || same(&self.host, host))
+            && same(&self.repository, repository)
+            && self.members.contains(&number)
+    }
+
+    /// Whether the stack as read shows all of it done, which leaves nothing unknown.
+    #[must_use]
+    pub fn done_in(&self, now: &Stack) -> bool {
+        { self.layers.iter() }.all(|(number, head, _)| {
+            let layer = now.layers.iter().find(|layer| layer.number == *number);
+            layer.is_some_and(|layer| match self.act {
+                Act::Rebase => layer.head_sha.as_ref().is_some_and(|now| now != head),
+                _ => layer.state == "merged",
+            })
+        })
+    }
+}
+
+const SENT: &str = "pull-stacks.json";
+
+/// One server's requests whose end is not known, by the stack's address.
+pub type Unsettled = BTreeMap<String, Sent>;
+
+impl Store {
+    fn all_stacks_sent(&self) -> BTreeMap<String, Unsettled> {
+        let text = std::fs::read_to_string(self.folder().join(SENT));
+        text.ok()
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or_default()
+    }
+
+    /// What was sent to this server's stacks and is not known to have ended.
+    #[must_use]
+    pub fn stacks_sent(&self, environment: &str) -> Unsettled {
+        self.all_stacks_sent()
+            .remove(environment)
+            .unwrap_or_default()
+    }
+
+    /// # Errors
+    /// When the file cannot be written.
+    pub fn keep_stacks_sent(&self, environment: &str, sent: &Unsettled) -> std::io::Result<()> {
+        let mut all = self.all_stacks_sent();
+        all.insert(environment.to_owned(), sent.clone());
+        all.retain(|_, sent| !sent.is_empty());
+        let bytes = serde_json::to_vec(&all).map_err(std::io::Error::other)?;
+        write_private(self.folder(), SENT, &bytes)
     }
 }
 
 /// One line for each layer that was sent: its number and what became of it. `now`: the stack as
-/// it was read after the answer, where it could be read.
+/// it was read after the answer, where it could be read. `failed`: reading it again did not work,
+/// as against still going on.
 #[must_use]
-pub fn report(sent: &Sent, outcome: &Outcome, now: Option<&Stack>) -> Vec<String> {
+pub fn report(sent: &Sent, outcome: &Outcome, now: Option<&Stack>, failed: bool) -> Vec<String> {
     { sent.layers.iter() }
         .map(|(number, head, name)| {
             let layer = now.and_then(|now| now.layers.iter().find(|one| one.number == *number));
-            let said = became(sent.act, outcome, head, now.is_some(), layer);
+            let unread = match now {
+                Some(_) => "",
+                None if failed => " (the stack could not be read again)",
+                None => " (reading the stack again)",
+            };
+            let said = became(sent.act, outcome, head, unread, layer);
             format!("#{number} {name}: {said}")
         })
         .collect()
 }
 
-fn became(act: Act, outcome: &Outcome, head: &str, read: bool, layer: Option<&Layer>) -> String {
+fn became(act: Act, outcome: &Outcome, head: &str, unread: &str, layer: Option<&Layer>) -> String {
     use Outcome::{Refused, Taken, Unsure};
+    let read = unread.is_empty();
     if layer.is_some_and(|layer| layer.state == "merged") {
         return "merged".to_owned();
     }
@@ -398,19 +473,15 @@ fn became(act: Act, outcome: &Outcome, head: &str, read: bool, layer: Option<&La
     let moved = layer
         .and_then(|layer| layer.head_sha.as_deref())
         .filter(|now| *now != head);
-    let unread = if read {
-        ""
-    } else {
-        " (the stack could not be read again)"
-    };
     let said = match (act, outcome) {
         (Act::Merge, Taken) if read => "not merged yet; it may be in the merge queue",
         (Act::Merge, Taken) => "the host took the merge",
-        (Act::Merge, Refused) => "not merged",
-        (Act::Merge, Unsure) => "unknown: it may have been merged",
+        (Act::Merge, Refused) if read => "not merged",
+        // What was not read is not said to be untouched.
+        (Act::Merge, Refused | Unsure) => "unknown: it may have been merged",
         (Act::Arm, Taken) => "set to merge once ready",
-        (Act::Arm, Refused) => "auto-merge not switched on",
-        (Act::Arm, Unsure) => "unknown: it may have been done",
+        (Act::Arm, Refused) if read => "auto-merge not switched on",
+        (Act::Arm, Refused | Unsure) => "unknown: it may have been done",
         (Act::Rebase, _) => {
             return match (moved, outcome) {
                 (Some(now), Taken) => format!("rebased, now at {}", short(now)),
@@ -513,41 +584,44 @@ mod tests {
     #[test]
     fn each_layer_is_said_to_be_done_not_done_or_unknown() {
         let before = stack(&[("open", "aaaaaaaaa"), ("open", "bbbbbbbbb")]);
-        let sent = Sent::new(&before, Act::Merge, 2);
+        let sent = Sent::new(&before, Act::Merge, 2, "github.com", "keeper/lamp");
         let after = stack(&[("merged", "aaaaaaaaa"), ("open", "bbbbbbbbb")]);
         assert_eq!(
-            report(&sent, &Outcome::Unsure, Some(&after)),
+            report(&sent, &Outcome::Unsure, Some(&after), false),
             [
                 "#1 Part 1: merged",
                 "#2 Part 2: unknown: it may have been merged"
             ]
         );
         assert_eq!(
-            report(&sent, &Outcome::Refused, Some(&before)),
+            report(&sent, &Outcome::Refused, Some(&before), false),
             ["#1 Part 1: not merged", "#2 Part 2: not merged"]
         );
         assert_eq!(
-            report(&sent, &Outcome::Taken, None)[0],
+            report(&sent, &Outcome::Taken, None, true)[0],
             "#1 Part 1: the host took the merge (the stack could not be read again)"
         );
 
-        let sent = Sent::new(&before, Act::Rebase, 2);
+        let sent = Sent::new(&before, Act::Rebase, 2, "github.com", "keeper/lamp");
         let moved = stack(&[("open", "ccccccccc"), ("open", "bbbbbbbbb")]);
         assert_eq!(
-            report(&sent, &Outcome::Refused, Some(&moved)),
+            report(&sent, &Outcome::Refused, Some(&moved), false),
             [
                 "#1 Part 1: has a new head, ccccccc",
                 "#2 Part 2: not rebased"
             ]
         );
         assert_eq!(
-            report(&sent, &Outcome::Taken, Some(&moved))[0],
+            report(&sent, &Outcome::Taken, Some(&moved), false)[0],
             "#1 Part 1: rebased, now at ccccccc"
         );
         assert_eq!(
-            report(&sent, &Outcome::Refused, None)[1],
+            report(&sent, &Outcome::Refused, None, true)[1],
             "#2 Part 2: unknown: it may have been done (the stack could not be read again)"
         );
+        assert!(sent.covers(Some("GitHub.com"), "Keeper/Lamp", 1));
+        assert!(!sent.covers(None, "keeper/lamp", 3));
+        assert!(!sent.done_in(&before));
         assert!(may_be_under_way(
             "The merge may still be running on GitHub. Check its status there."
         ));

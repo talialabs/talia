@@ -396,6 +396,18 @@ impl Main {
         self.commits.pulls.reads
     }
 
+    /// Forgets the pages of these pull requests but `keep`, so that each is read afresh where it
+    /// is opened next. One that is being merged stays.
+    pub(crate) fn forget_pull_pages_of(&mut self, repository: &str, numbers: &[u64], keep: &str) {
+        let ends: Vec<String> = { numbers.iter() }
+            .map(|number| format!("/{repository}#{number}").to_lowercase())
+            .collect();
+        self.commits.pulls.pages.retain(|key, page| {
+            let key_lower = key.to_lowercase();
+            key == keep || page.merging || !ends.iter().any(|end| key_lower.ends_with(end))
+        });
+    }
+
     /// The page of the tab that is shown.
     #[must_use]
     pub fn pull_page(&self) -> Option<&Page> {
@@ -657,6 +669,8 @@ impl Main {
                     let why = not_merged(asked.auto, shown.number, &words);
                     self.drop_merge(&shown, why);
                 }
+                // The stack is read after the page, so it is not read either.
+                self.heard_stack(&shown.key, number, None);
                 return;
             }
         };

@@ -1,5 +1,7 @@
 //! Merging, arming and rebasing a whole stack from the page of one of its pull requests.
 
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
 use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::right::Surface;
@@ -12,7 +14,7 @@ use talia_native::{SIZE, host_with};
 use talia_native_client::{NOT_CONNECTED, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, Server};
 
-use crate::issues::scripted_gh;
+use crate::issues::{GitHub, Says, scripted_gh};
 use crate::pulls::{asked, press, says};
 use crate::server::{now, until};
 use crate::threads::wait_out_a_double_click;
@@ -296,6 +298,83 @@ fn a_refused_merge_says_so_layer_by_layer() {
 }
 
 #[test]
+fn while_it_is_not_known_how_a_merge_ended_no_page_of_the_stack_offers_another() {
+    let mut runtime = scene();
+    confirm(&mut runtime, "pull-stack-merge");
+    read(&mut runtime, detail(), stack());
+    let lost = refusal(NOT_REACHED, "The connection was lost.");
+    answered(&mut runtime, "pullRequests.runAction", Err(lost));
+    read(&mut runtime, detail(), stack());
+    let mut above = detail();
+    above["number"] = 45.into();
+    above["headSha"] = "9d8e7f6".into();
+    // The layer above, opened in the same card, and then the same one through another project.
+    for (other, page) in [(None, above), (Some("p2"), detail())] {
+        match other {
+            None => reach(&mut runtime, "pull-stack-layer:45"),
+            Some(project) => {
+                let surface = Surface::PullRequest {
+                    project: Some(project.to_owned()),
+                    host: Some("github.com".into()),
+                    repository: "Harbour/Lighthouse".into(),
+                    number: 44,
+                };
+                runtime.update(move |app, _| {
+                    app.main_mut().expect("main").open_surface(surface);
+                });
+                settle(&mut runtime);
+            }
+        }
+        read(&mut runtime, page, stack());
+        assert!(says(&runtime, "Last stack merge"));
+        assert!(says(
+            &runtime,
+            "#43 Read the lamp's state from disk: unknown: it may have been merged"
+        ));
+        assert!(says(
+            &runtime,
+            "A stack action that covers this pull request"
+        ));
+        assert!(dimmed(&runtime, "pull-stack-merge"));
+        assert!(dimmed(&runtime, "pull-do:close"));
+        reach(&mut runtime, "pull-stack-merge");
+        assert!(runtime.find("stack-question").is_none());
+        assert_eq!(sent(&runtime).len(), 1);
+    }
+    reach(&mut runtime, "pull-stack-dismiss");
+    assert!(!dimmed(&runtime, "pull-stack-merge"));
+    assert!(!dimmed(&runtime, "pull-do:close"));
+}
+
+#[test]
+fn a_refused_merge_whose_stack_is_not_read_again_is_not_said_to_be_left_alone() {
+    let line = "#43 Read the lamp's state from disk: unknown: it may have been merged";
+    for detail_fails in [true, false] {
+        let mut runtime = scene();
+        confirm(&mut runtime, "pull-stack-merge");
+        read(&mut runtime, detail(), stack());
+        let no = refusal(
+            "PullRequestOperationError",
+            "GitHub refused the stack merge.",
+        );
+        answered(&mut runtime, "pullRequests.runAction", Err(no));
+        assert!(says(&runtime, &format!("{line} (reading the stack again)")));
+        let lost = Err(refusal(NOT_REACHED, "The connection was lost."));
+        answered(&mut runtime, "pullRequests.invalidate", Ok(Value::Null));
+        if detail_fails {
+            answered(&mut runtime, "pullRequests.detail", lost);
+        } else {
+            answered(&mut runtime, "pullRequests.detail", Ok(detail()));
+            answered(&mut runtime, "pullRequests.stack", lost);
+        }
+        assert!(says(
+            &runtime,
+            &format!("{line} (the stack could not be read again)")
+        ));
+    }
+}
+
+#[test]
 fn a_layer_that_is_not_ready_stops_the_merge_and_says_why() {
     for (stack_now, words) in [
         (
@@ -366,6 +445,37 @@ fn listed(asked: &[(String, Value)], titled: bool) -> Value {
     ]})
 }
 
+/// A stack of #5, #6 and #7, the last at `head`, as the reads of it answer.
+fn of_three(name: &str, asked: &[(String, Value)], head: &str) -> Option<Value> {
+    let titled = name.ends_with("/stacks/3");
+    let layer = |number: u64, sha: &str, title: &str| {
+        let mut layer = json!({"number": number, "state": "open",
+            "head": {"ref": format!("feature/{number}"), "sha": sha}});
+        if titled {
+            layer["title"] = title.into();
+            layer["draft"] = false.into();
+        }
+        layer
+    };
+    let stack = json!({"number": 3, "url": "https://api.github.com/repos/Acme/App/stacks/3",
+    "base": {"ref": "main"}, "pull_requests": [
+        layer(5, &"5".repeat(40), "Dig"),
+        layer(6, &"6".repeat(40), "Lay the ground"),
+        layer(7, head, "Add the thing"),
+    ]});
+    if titled {
+        return Some(stack);
+    }
+    if name.contains("/stacks?pull_request=") {
+        return Some(json!([stack]));
+    }
+    let mut answer = github_says(name, asked)?;
+    if name == "PullRequestCore" {
+        answer["data"]["repository"]["pullRequest"]["headRefOid"] = head.into();
+    }
+    Some(answer)
+}
+
 /// The recorded reads of #7, in a stack.
 fn github_says(name: &str, asked: &[(String, Value)]) -> Option<Value> {
     const RECORDED: &str = include_str!("../upstream/pull_page.json");
@@ -387,72 +497,6 @@ fn github_says(name: &str, asked: &[(String, Value)]) -> Option<Value> {
         | "PullRequestBaseMergeRules" => recorded["access"].clone(),
         _ => return None,
     })
-}
-
-#[test]
-fn a_whole_stack_is_merged_on_the_real_server_with_the_commits_that_were_named() {
-    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
-    let home = Home::new();
-    std::fs::create_dir_all(home.path().join("project")).expect("a folder");
-    let github = scripted_gh(&home, github_says);
-    let (server, link) = tokio.block_on(async {
-        let server = Server::start(&home, 0).await;
-        let session = server.pair().await;
-        server.create_project(&home, &session).await;
-        server.create_thread(&session, "one", "First thread").await;
-        let link = server.new_pairing_url(&session).await;
-        (server, link)
-    });
-    let store = Store::in_home(&home.path().join("home"));
-    let host = host_with(store, now);
-    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
-    runtime.frame(FRAME);
-    runtime.click("link");
-    enter(&mut runtime, &link);
-    until(
-        &mut runtime,
-        "opening the thread",
-        |runtime| matches!(&runtime.state.screen, Screen::Main(main) if main.thread().is_some()),
-    );
-    runtime.update(|app, _| {
-        if let Some(main) = app.main_mut() {
-            main.open_surface(Surface::PullRequest {
-                project: None,
-                host: Some("github.com".into()),
-                repository: "Acme/App".into(),
-                number: 7,
-            });
-        }
-    });
-    let ready = |key: &'static str| {
-        move |runtime: &Runtime<App>| {
-            let mut all = runtime.elements().into_iter();
-            all.any(|one| one.key.as_deref() == Some(key) && !one.disabled && !one.exiting)
-        }
-    };
-    until(&mut runtime, "the stack", ready("pull-stack-merge"));
-    assert!(says(&runtime, "#6 Lay the ground, Open"));
-    reach(&mut runtime, "pull-stack-merge");
-    until(&mut runtime, "the question", ready("stack-confirm"));
-    assert!(says(&runtime, "Merge 2 pull requests?"));
-    assert!(says(&runtime, "Not merged, above #7: #8 Use the thing."));
-    // The server's own default method.
-    assert!(says(&runtime, "into main using squash."));
-    wait_out_a_double_click(&mut runtime);
-    runtime.click("stack-confirm");
-    until(&mut runtime, "what became of it", |runtime| {
-        says(runtime, "#6 Lay the ground: merged") && says(runtime, "#7 Add the thing: merged")
-    });
-    let sent = github
-        .sent("PUT /repos/Acme/App/pulls/7/merge-async")
-        .expect("merged on the host");
-    assert_eq!(
-        sent,
-        json!({"merge_method": "squash", "merge_action": "default", "sha": HEAD})
-    );
-
-    drop(runtime);
-    tokio.block_on(server.kill());
 }
 
 #[test]
@@ -490,4 +534,212 @@ fn a_stack_is_armed_after_its_question_and_taken_back_by_its_number() {
         "repository": "Harbour/Lighthouse", "number": 44, "stackNumber": 9,
         "action": "disable-auto-merge"});
     assert_eq!(sent(&runtime).last(), Some(&off));
+}
+
+/// The app beside the page of #7 on a real server, whose `gh` is a script, with its stack read.
+fn on_the_real_server(says: Says, run: impl FnOnce(&mut Runtime<App>, &GitHub)) {
+    on_the_real_server_again(says, |runtime, github, _, _| run(runtime, github));
+}
+
+/// The same, with a way to another pairing link of that server, and to the app started again on
+/// what the first one kept.
+fn on_the_real_server_again(
+    says: Says,
+    run: impl FnOnce(&mut Runtime<App>, &GitHub, &dyn Fn() -> String, &dyn Fn() -> Runtime<App>),
+) {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    std::fs::create_dir_all(home.path().join("project")).expect("a folder");
+    let github = scripted_gh(&home, says);
+    let (server, session, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, session, link)
+    });
+    let start = || {
+        let store = Store::in_home(&home.path().join("home"));
+        host_with(store, now).headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0))
+    };
+    let mut runtime = start();
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    open_seven(&mut runtime);
+    until(&mut runtime, "the stack", ready("pull-stack-merge"));
+    let another = || tokio.block_on(server.new_pairing_url(&session));
+    run(&mut runtime, &github, &another, &start);
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+/// The page of #7 beside the thread, once that is open.
+fn open_seven(runtime: &mut Runtime<App>) {
+    until(
+        runtime,
+        "opening the thread",
+        |runtime| matches!(&runtime.state.screen, Screen::Main(main) if main.thread().is_some()),
+    );
+    runtime.update(|app, _| {
+        if let Some(main) = app.main_mut() {
+            main.open_surface(Surface::PullRequest {
+                project: None,
+                host: Some("github.com".into()),
+                repository: "Acme/App".into(),
+                number: 7,
+            });
+        }
+    });
+}
+
+fn ready(key: &'static str) -> impl Fn(&Runtime<App>) -> bool {
+    move |runtime| {
+        let mut all = runtime.elements().into_iter();
+        all.any(|one| one.key.as_deref() == Some(key) && !one.disabled && !one.exiting)
+    }
+}
+
+/// The merge's question, open.
+fn asks(runtime: &mut Runtime<App>) {
+    reach(runtime, "pull-stack-merge");
+    until(runtime, "the question", ready("stack-confirm"));
+    wait_out_a_double_click(runtime);
+}
+
+#[test]
+fn a_whole_stack_is_merged_on_the_real_server_with_the_commits_that_were_named() {
+    on_the_real_server(github_says, |runtime, github| {
+        assert!(says(runtime, "#6 Lay the ground, Open"));
+        asks(runtime);
+        assert!(says(runtime, "Merge 2 pull requests?"));
+        assert!(says(runtime, "Not merged, above #7: #8 Use the thing."));
+        // The server's own default method.
+        assert!(says(runtime, "into main using squash."));
+        runtime.click("stack-confirm");
+        until(runtime, "what became of it", |runtime| {
+            says(runtime, "#6 Lay the ground: merged") && says(runtime, "#7 Add the thing: merged")
+        });
+        let sent = github
+            .sent("PUT /repos/Acme/App/pulls/7/merge-async")
+            .expect("merged on the host");
+        assert_eq!(
+            sent,
+            json!({"merge_method": "squash", "merge_action": "default", "sha": HEAD})
+        );
+    });
+}
+
+/// How often GitHub was asked to merge the three, which it refuses.
+static REFUSED: AtomicUsize = AtomicUsize::new(0);
+
+#[test]
+fn a_merge_of_three_layers_the_host_refuses_is_asked_once_and_none_is_said_to_be_merged() {
+    fn github(name: &str, asked: &[(String, Value)]) -> Option<Value> {
+        if name.contains("/merge-async") {
+            REFUSED.fetch_add(1, Ordering::SeqCst);
+            return Some(json!({"status": "failed",
+                "details": {"message": "#6 is not ready"}}));
+        }
+        of_three(name, asked, HEAD)
+    }
+    on_the_real_server(github, |runtime, _| {
+        asks(runtime);
+        assert!(says(runtime, "Merge 3 pull requests?"));
+        for words in ["#5 Dig", "#6 Lay the ground", "#7 Add the thing"] {
+            assert!(says(runtime, words), "{words}");
+        }
+        runtime.click("stack-confirm");
+        until(runtime, "what became of it", |runtime| {
+            says(runtime, "#5 Dig: not merged")
+                && says(runtime, "#6 Lay the ground: not merged")
+                && says(runtime, "#7 Add the thing: not merged")
+        });
+        assert_eq!(REFUSED.load(Ordering::SeqCst), 1);
+    });
+}
+
+static PUSHED: AtomicBool = AtomicBool::new(false);
+static MERGES: AtomicUsize = AtomicUsize::new(0);
+const NEWER: &str = "2222222222222222222222222222222222222222";
+
+#[test]
+fn a_commit_pushed_to_the_third_layer_between_the_question_and_the_yes_stops_the_merge() {
+    fn github(name: &str, asked: &[(String, Value)]) -> Option<Value> {
+        if name.contains("/merge-async") {
+            MERGES.fetch_add(1, Ordering::SeqCst);
+            return Some(json!({"status": "merged", "details": {}}));
+        }
+        let head = if PUSHED.load(Ordering::SeqCst) {
+            NEWER
+        } else {
+            HEAD
+        };
+        of_three(name, asked, head)
+    }
+    on_the_real_server(github, |runtime, _| {
+        asks(runtime);
+        PUSHED.store(true, Ordering::SeqCst);
+        runtime.click("stack-confirm");
+        until(runtime, "the refusal", |runtime| {
+            main_of(runtime).notices_said().iter().any(|(_, _, text)| {
+                text.as_deref()
+                    .is_some_and(|text| text.contains("Nothing was sent."))
+            })
+        });
+        until(runtime, "the page as it is now", |runtime| {
+            says(runtime, "There are commits you have not seen")
+        });
+        assert_eq!(MERGES.load(Ordering::SeqCst), 0);
+    });
+}
+
+static UNANSWERED: AtomicUsize = AtomicUsize::new(0);
+
+#[test]
+fn a_merge_on_its_way_through_a_new_pairing_is_unknown_and_stays_so_after_a_quit() {
+    fn github(name: &str, asked: &[(String, Value)]) -> Option<Value> {
+        if name.contains("/merge-async") {
+            UNANSWERED.fetch_add(1, Ordering::SeqCst);
+            // Never answered, so it is under way for as long as the test runs.
+            loop {
+                std::thread::park();
+            }
+        }
+        of_three(name, asked, HEAD)
+    }
+    let line = "#5 Dig: unknown: it may have been merged";
+    on_the_real_server_again(github, |runtime, _, another, start| {
+        asks(runtime);
+        runtime.click("stack-confirm");
+        until(runtime, "the merge at the host", |_| {
+            UNANSWERED.load(Ordering::SeqCst) == 1
+        });
+
+        let link = another();
+        runtime.update(|app, _| app.add_machine());
+        runtime.frame(FRAME);
+        runtime.click("link");
+        enter(runtime, &link);
+        open_seven(runtime);
+        until(runtime, "what is known of it", |runtime| {
+            says(runtime, line)
+        });
+        until(runtime, "the stack", |runtime| {
+            says(runtime, "#5 Dig, Open")
+        });
+        assert!(dimmed(runtime, "pull-stack-merge"));
+
+        // Quit with it still not known, and started again.
+        *runtime = start();
+        runtime.frame(FRAME);
+        open_seven(runtime);
+        until(runtime, "what was kept", |runtime| says(runtime, line));
+        until(runtime, "the stack", |runtime| {
+            says(runtime, "#5 Dig, Open")
+        });
+        assert!(dimmed(runtime, "pull-stack-merge"));
+        assert_eq!(UNANSWERED.load(Ordering::SeqCst), 1);
+    });
 }

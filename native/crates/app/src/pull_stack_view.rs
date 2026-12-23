@@ -29,6 +29,15 @@ fn warning(look: &Look, words: &str) -> El {
     words.wrap().role("status")
 }
 
+/// Why nothing may be written to this one, where its stack keeps it so.
+pub(crate) fn held(look: &Look, main: &Main) -> Option<El> {
+    main.pull_stack_held().then(|| {
+        let words = "A stack action that covers this pull request is under way, or it is not \
+                     known how it ended. Nothing else is written to it until then.";
+        warning(look, words).key("pull-stack-held")
+    })
+}
+
 /// The stack of the shown page's pull request.
 pub(crate) fn card(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El> {
     let report = report(look, main);
@@ -129,6 +138,15 @@ fn row_of(look: &Look, main: &Main, layer: &Layer, current: u64) -> El {
         .items_center()
         .child(words)
         .children((!badge.is_empty()).then(|| text(badge).font(TINY_MEDIUM).color(look.muted)));
+    // Told apart from what was there when the person last looked.
+    let newer = !here
+        && main
+            .pull_stack()
+            .is_some_and(|stack| main.pull_stack_newer(stack, number));
+    let item = item.children(newer.then(|| {
+        let words = "new commits you have not seen";
+        text(words).font(TINY_MEDIUM).color(look.waiting)
+    }));
     // Beside the list of all pull requests another layer cannot be chosen from here.
     if here {
         item.fill(look.hover)
@@ -261,28 +279,33 @@ fn disarm(look: &Look, main: &Main) -> Option<El> {
         || page.stack != Membership::Stacked
         || detail.merge_queue.is_some()
         || main.pull_branch_running().is_some()
-        || main.pull_stack_running().is_some();
+        || main.pull_stack_held();
     let button = Button::new("Cancel stack auto-merge")
         .variant(ButtonVariant::Neutral)
         .disabled(busy)
-        .on_press(move |app: &mut App| act(app, |main| main.disable_pull_auto_merge(&drawn)))
+        .on_press(move |app: &mut App| act(app, |main| main.disarm_stack(&drawn)))
         .build(&look.kit);
     Some(button.key("pull-stack-disarm"))
 }
 
 /// What became of each layer of the last request.
 fn report(look: &Look, main: &Main) -> Option<El> {
-    let report = main.pull_stack_report()?;
-    let page = main.pull_key()?;
+    let (stack, report) = main.pull_stack_report()?;
+    let stack = stack.to_owned();
     let title = match report.sent.act {
         Act::Merge => "Last stack merge",
         Act::Arm => "Last stack auto-merge",
         Act::Rebase => "Last stack rebase",
     };
-    let lines = pull_stack::report(&report.sent, &report.outcome, report.now.as_ref());
+    let lines = pull_stack::report(
+        &report.sent,
+        &report.outcome,
+        report.now.as_ref(),
+        report.failed,
+    );
     let dismiss = Button::new("Dismiss")
         .variant(ButtonVariant::Ghost)
-        .on_press(move |app: &mut App| act(app, |main| main.dismiss_stack_report(&page)))
+        .on_press(move |app: &mut App| act(app, |main| main.dismiss_stack_report(&stack)))
         .build(&look.kit)
         .key("pull-stack-dismiss");
     Some(
@@ -299,6 +322,23 @@ fn report(look: &Look, main: &Main) -> Option<El> {
             )
             .child(row().child(dismiss)),
     )
+}
+
+/// "#44: 1 of 2 checks failing.", where one of the page's pull request has not passed.
+fn checks_line(detail: &Detail, number: u64) -> Option<String> {
+    let count = |statuses: &[&str]| {
+        { detail.checks.iter() }
+            .filter(|check| statuses.contains(&check.status.as_str()))
+            .count()
+    };
+    let failed = count(&["failure", "cancelled"]);
+    let (count, what) = if failed > 0 {
+        (failed, "failing")
+    } else {
+        (count(&["pending", "action-required"]), "running")
+    };
+    let all = detail.checks.len();
+    (count > 0).then(|| format!("#{number}: {count} of {all} checks {what}."))
 }
 
 /// The question, over the window.
@@ -334,14 +374,27 @@ pub(crate) fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
             .fill(look.hover)
             .child(line(look, &format!("#{} {}", layer.number, layer.name())))
             .child(quiet(look, format!("{state} · at {sha}")))
+            .children(
+                (layer.number != question.number && main.pull_stack_newer(stack, layer.number))
+                    .then(|| warning(look, "new commits you have not seen")),
+            )
     });
     let left = stack.left_out(kind, question.number);
     // A question drawn anew is a new card: it is said to have come up again.
-    let name = if question.changed {
-        "stack-question:again"
+    let name = if question.changed > 0 {
+        format!("stack-question:{}", question.changed)
     } else {
-        "stack-question"
+        "stack-question".to_owned()
     };
+    // Said as the single merge says them; only this pull request's checks were read.
+    let merges = kind != Act::Rebase;
+    let checks = merges
+        .then(|| checks_line(detail, question.number))
+        .flatten();
+    let unread = (merges && touched.len() > 1)
+        .then(|| "The checks of the other layers were not read.".to_owned());
+    let later = (kind == Act::Arm)
+        .then(|| "Commits pushed to these layers later are merged too.".to_owned());
     // Its yes is dimmed while the pull request is read.
     let reading = main.pull_page().is_some_and(|page| page.reading);
     let yes = Button::new(pull_stack::yes_words(kind))
@@ -374,8 +427,7 @@ pub(crate) fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         .press_on_return()
         // It has the keyboard when the question opens, so that Return says no.
         .autofocus();
-    let changed = question
-        .changed
+    let changed = (question.changed > 0)
         .then(|| warning(look, "The stack changed while you were asked. Look again."));
     let card = col()
         .key(name)
@@ -409,6 +461,9 @@ pub(crate) fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                 .children(listed),
         )
         .children(left.map(|left| line(look, &left).key("stack-ask-left")))
+        .children(checks.map(|words| warning(look, &words).key("stack-ask-checks")))
+        .children(unread.map(|words| quiet(look, words).key("stack-ask-unread")))
+        .children(later.map(|words| warning(look, &words).key("stack-ask-later")))
         .child(
             row()
                 .gap(8.0)

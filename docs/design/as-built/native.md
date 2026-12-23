@@ -964,8 +964,16 @@ web's code by `tests/upstream/pull_stack.mjs`), `app/src/app/pull_stack.rs` and
   changed, the question comes again. Upstream sends at once and leaves this to
   the server, which checks the heads but not the base.
 - One request, never sent again by itself. Then each layer is said to be merged,
-  not merged or unknown, from the stack as read afterwards. After an answer that
-  leaves it open the buttons stay dimmed until that result is dismissed.
+  not merged or unknown, from the stack as read afterwards; what was not read is
+  unknown, also after a refusal.
+- While a request is on its way, or after an answer that leaves it open, nothing
+  is written to any pull request of that stack, on whichever page or project,
+  until the result is dismissed or a read shows it all done. It is kept by the
+  stack's address in `pull-stacks.json`, over a new pairing and a quit. Upstream
+  dims only the menu that sent it.
+- The question names the failing or running checks of this page's pull request,
+  says that the other layers' checks were not read, and marks a layer whose head
+  moved since it was last seen. An arming says that later commits are merged too.
 - A layer that is closed, a draft or without a commit, and commits on this page
   that were not seen, dim the button and say why.
 

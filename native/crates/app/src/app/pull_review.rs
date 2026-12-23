@@ -118,6 +118,14 @@ impl Main {
         if self.pull_review.running.contains_key(&key) {
             return;
         }
+        if self.pull_stack_holds_one(&entry.host, &entry.repository, entry.number) {
+            let words = "Its stack is being worked on, or it is not known how that ended. Open it \
+                         and look at the layers first.";
+            self.notify(
+                Notice::error(pull_review::failed_words(action, &entry.provider)).text(words),
+            );
+            return;
+        }
         self.pull_review.tries += 1;
         let number = self.pull_review.tries;
         self.pull_review.running.insert(key, (number, action));

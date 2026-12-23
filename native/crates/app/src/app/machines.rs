@@ -738,6 +738,10 @@ impl App {
         // What kept its drafts has ended with its screen, so nothing is written behind this.
         let forgotten = self.store.forget_unsent(environment_id);
         let forgotten = forgotten.and(self.store.forget_pull_drafts(environment_id));
+        let forgotten = forgotten.and(
+            self.store
+                .keep_stacks_sent(environment_id, &Default::default()),
+        );
         if let_go {
             self.tell_menu_bar();
             if let Some(tx) = tx {
