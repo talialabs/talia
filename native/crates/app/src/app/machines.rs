@@ -889,6 +889,7 @@ impl Main {
         self.many.take_over(old.many);
         self.credit.take_over(old.credit);
         self.unsent.take_over(old.unsent);
+        self.on_its_way = old.on_its_way;
         self.issues.take_over(old.issues);
         self.take_over_updates(old.updates);
         self.rewind.take_over(old.rewind);
@@ -1027,6 +1028,7 @@ mod tests {
     fn the_threads_own_words_go_over_while_a_queued_message_is_edited() {
         let mut thread = crate::scenes::thread_of(Vec::new(), &[]);
         let queued = Queued {
+            message: String::new(),
             run: "run".into(),
             text: "queued words".into(),
             attachments: 0,

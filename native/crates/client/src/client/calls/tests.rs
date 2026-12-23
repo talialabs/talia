@@ -433,6 +433,7 @@ async fn what_the_actions_send_is_in_the_contracts() {
     // A message with everything that goes before it, each step a request of its own.
     let picture = crate::send::Picture::new("shot.png", vec![0x89, b'P', b'N', b'G']).unwrap();
     let message = Outgoing {
+        id: String::new(),
         text: "Look".to_owned(),
         queue: false,
         pictures: vec![picture],

@@ -398,7 +398,12 @@ fn a_thread_works_from_start_to_end() {
 
     // The answer is shown while it is written.
     day.say("stream The lamp| is| on.");
-    day.sees("The lamp");
+    // The message itself has these words too, and stands at once: the answer starts with them.
+    day.until("the answer", |day| {
+        let elements = day.runtime.elements();
+        let mut words = elements.iter().filter_map(|one| one.text.as_deref());
+        words.any(|words| words.starts_with("The lamp"))
+    });
     assert!(!day.reads("The lamp is"), "it was not streamed");
     assert!(day.shows("button", "Stop"));
     day.home.release(1);
