@@ -768,6 +768,8 @@ fn a_shell_of_the_server_is_typed_into_resized_interrupted_and_closed() {
         let main = app.main_mut().expect("main");
         main.terminal_select_all(&id);
         assert!(main.terminal_add_to_chat(&id));
+        // The menu goes to the conversation, too.
+        main.focus_pane(main.panel_pane());
         main.send(tx);
     });
     until(
