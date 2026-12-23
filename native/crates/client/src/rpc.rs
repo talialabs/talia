@@ -24,14 +24,15 @@ pub type RequestId = u64;
 /// `/ws` with what this client can do. The session goes into a header.
 ///
 /// `settingsSecretReferences`: settings name the secret provider a credential is read from,
-/// where an older client is told only that there is one.
+/// where an older client is told only that there is one. `httpUsageLimitSources`: usage
+/// providers other than a hub are shown at all.
 #[must_use]
 pub fn socket_url(origin: &str) -> String {
     let origin = origin.replacen("http", "ws", 1);
     let protocol = crate::http::PROTOCOL;
     format!(
         "{origin}/ws?orchestrationProtocol={protocol}&frameParts=1&ackWindow={LARGEST_WINDOW}\
-         &clientCapabilities=settingsSecretReferences"
+         &clientCapabilities=settingsSecretReferences,httpUsageLimitSources"
     )
 }
 
