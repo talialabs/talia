@@ -71,7 +71,9 @@ pub struct State {
     picking: Option<Pick>,
     key_form: Option<KeyForm>,
     /// A key was saved for the first time: its provider is to be chosen.
-    enable: Option<Way>,
+    enable: Option<(Way, Chosen)>,
+    /// What came of a key, to be said on the screen that is shown.
+    told: Vec<Notice>,
     waker: Option<Waker>,
     environment: String,
     /// The server runs on this machine.
@@ -394,10 +396,12 @@ impl Main {
         self.dictation.deleting = None;
         self.dictation.asked = None;
         self.dictation.picking = None;
-        if self.settings_page() == Some(Page::Voice)
-            && let Some(list) = &self.dictation.list
-        {
-            self.dictation.found = list();
+        if self.settings_page() == Some(Page::Voice) {
+            // Whether it may change a key on this server.
+            self.check_session();
+            if let Some(list) = &self.dictation.list {
+                self.dictation.found = list();
+            }
         }
         if self.settings.config().loaded() {
             self.watch_voice();
@@ -838,7 +842,7 @@ impl Main {
     /// The server is put aside: whichever pane records stops.
     pub(super) fn dictation_parks(&mut self) {
         self.where_dictated(Self::dictation_leaves);
-        self.dictation.key_form = None;
+        self.wipe_key_form();
     }
 
     /// The screen of the same server takes the place of `old`: what was still being written down
@@ -846,10 +850,11 @@ impl Main {
     pub(super) fn take_over_dictation(&mut self, old: &mut Main) -> Option<&'static str> {
         self.dictation.next = self.dictation.next.max(old.dictation.next);
         self.dictation.behind = std::mem::take(&mut old.dictation.behind);
-        let unsaved = Self::key_left_behind(old);
-        let Some(run) = old.dictation.run.take() else {
-            return unsaved;
-        };
+        if let Some(words) = Self::key_left_behind(old) {
+            self.notify(Notice::error(words));
+        }
+        self.dictation.told.append(&mut old.dictation.told);
+        let run = old.dictation.run.take()?;
         match run.phase {
             Phase::Transcribing => {
                 let client = match std::mem::replace(&mut old.server, Server::Scripted(Vec::new()))
@@ -861,12 +866,12 @@ impl Main {
                     }
                 };
                 self.dictation.behind.push(Behind { run, client });
-                unsaved
+                None
             }
             Phase::Failed { again: true, .. } => Some(
                 "The recording that was not written down was dropped: the server was paired again.",
             ),
-            _ => unsaved,
+            _ => None,
         }
     }
 

@@ -1229,12 +1229,18 @@ samples, where the transcript goes, the microphone), `app/src/app/dictation.rs`,
 - A provider's key is saved and removed from the same page
   (`dictation/keys.rs`, `app/dictation/key_form.rs`, `voice_keys_view.rs`). The
   server keeps it and never gives it out; the app holds what is typed only while
-  the dialog is open, does not print it, and sends it once; a save with no
-  answer is not called failed. A first key also
-  chooses its provider, as the web's "Save and enable"; a removal asks first. A
-  server that refuses says so only in general words. Not built: keys named in a
-  secret vault (a saved one is replaced, and the dialog says so), OpenRouter's
-  sign-in and model picker. Tried against talia's server with made-up keys.
+  the dialog is open, does not print it, empties the field as it sends and
+  sends it once. Add, Change and Remove are off, with the reason, without
+  `settings:write` (as the session check says; not asked yet counts as off) and
+  where a policy locks `cloudSpeechCredentials`; both are checked again on send.
+  "No connection", "not allowed" (401, 403), "refused" and "no answer" (it may
+  have been done) are said apart, never with the server's body. The outcome of a
+  save is told also after the page or the server was left. A first key also
+  chooses its provider, as the web's "Save and enable", unless another was
+  chosen or a dictation started meanwhile; a removal asks first. Not built: keys
+  named in a secret vault (a saved one is replaced, and the dialog says so),
+  OpenRouter's sign-in and model picker. Tried against talia's server with
+  made-up keys; the refusals and the policy only with stand-ins.
 - Not built: the rest of the web's voice settings (dictionary, cleanup,
   translation to English), linking a model file, searching and sorting
   the models, their benchmarks, the web's setup window, the level line over the

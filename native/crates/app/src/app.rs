@@ -1202,6 +1202,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         app.choose_voice(Chosen::Way(way));
         changed = true;
     }
+    changed |= app.tell_keys();
     changed |= app.share_choices();
     changed |= app.next_change().is_some_and(|due| due <= now);
     // After whatever changed: it looks for itself whether there is something to write.
