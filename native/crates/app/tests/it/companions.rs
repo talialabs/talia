@@ -435,7 +435,7 @@ fn a_thread_chosen_with_a_page_in_front_brings_its_own_and_the_other_ones_go() {
         }),
         ("the palette", |runtime, thread| {
             command(runtime, 'k');
-            let words = if thread == "t1" { "signal" } else { "buoys" };
+            let words = if thread == "t1" { "fog" } else { "buoys" };
             for letter in words.chars() {
                 runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
             }

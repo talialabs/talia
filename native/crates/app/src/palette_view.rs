@@ -1,6 +1,9 @@
 //! The command palette's dialog over the window, its keys, and what running a row does.
 
-use rune::{Color, El, Icon, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
+use rune::{
+    Color, El, Icon, Key, KeyEvent, PointerEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row,
+    text,
+};
 use rune_kit::TextInput;
 use talia_native_client::shortcuts::{self, Shortcut, rules};
 use talia_native_client::tabs::Direction;
@@ -522,10 +525,15 @@ fn line(look: &Look, main: &Main, entry: &Entry, query: &str, index: usize, lit:
     let (command, hovered) = (entry.command.clone(), entry.command.clone());
     let line = line
         .on_press(move |app: &mut App, tx: &mut Tx| run(app, tx, command.clone()))
-        .on_hover_change(move |app: &mut App, inside, _: &mut Tx| {
-            if inside && let Some(main) = app.main_mut() {
-                main.palette_point(index);
-                main.palette_hold(&hovered);
+        // Only a pointer that moves lights a row: one that rests where the list comes up, or where
+        // it changes with what is typed, would choose what Return runs.
+        .on_pointer_move_local(move |app: &mut App, _: PointerEvent, tx: &mut Tx| {
+            match app.main_mut().filter(|_| !lit) {
+                Some(main) => {
+                    main.palette_point(index);
+                    main.palette_hold(&hovered);
+                }
+                None => tx.live_only(),
             }
         });
     if lit { line.fill(look.hover) } else { line }

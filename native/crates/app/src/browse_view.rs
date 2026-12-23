@@ -9,8 +9,8 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use rune::{
-    Color, El, GrowthSpec, Icon, Key, KeyEvent, PointerPress, ScrollSpec, Span, TextEdit, Tx, col,
-    el, icon, row, text,
+    Color, El, GrowthSpec, Icon, Key, KeyEvent, PointerEvent, PointerPress, ScrollSpec, Span,
+    TextEdit, Tx, col, el, icon, row, text,
 };
 use rune_kit::{Menu, MenuEntry, MenuItem, TextInput};
 use talia_native_client::browse::{self as calls, Line, Switches};
@@ -863,9 +863,11 @@ fn picker(app: &App, main: &Main, dark: bool) -> Option<El> {
                     main.picker_pick(index);
                 }
             })
-            .on_hover_change(move |app: &mut App, inside, _: &mut Tx| {
-                if inside && let Some(main) = app.main_mut() {
-                    main.picker_point(index);
+            // As in the palette: a pointer that rests under the list chooses nothing.
+            .on_pointer_move_local(move |app: &mut App, _: PointerEvent, tx: &mut Tx| {
+                match app.main_mut().filter(|_| !lit) {
+                    Some(main) => main.picker_point(index),
+                    None => tx.live_only(),
                 }
             })
             .child(
