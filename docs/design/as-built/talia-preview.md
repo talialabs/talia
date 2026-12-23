@@ -67,9 +67,26 @@ upstream. What covers a target is never told: it can be a password field with it
 
 Less than upstream:
 
-- A frame of another site (out of process) is left empty in a snapshot and cannot be acted in.
+- A frame in a process of its own: its console and network entries are not recorded, and a drag
+  inside one was not tried.
 - An `aria-ref` must be the whole locator; upstream's refs cannot be chained either.
-- The covering element is checked for in the main frame only.
+
+## Frames in a process of their own
+
+The pinned headless shell runs a frame of another site in the page's process (upstream starts it
+with no site isolation flag, nor do we), where the tab's session reaches it. A frame is kept apart
+when its answer asks for that (`Origin-Agent-Cluster: ?1`, as sign-in pages send it), which is
+also how the tests get one. `browser/frames.rs` has the browser attach a session to each, nested
+ones too, holds it until it is set up, and forgets it when the frame leaves that process.
+
+- A snapshot reads each frame's tree and its hidden values in one world, so both are of the same
+  document. A frame whose content would be in the tree without its hidden values having been read
+  fails the snapshot ("didn't answer"), one that answers nothing stays empty, and a frame that came
+  after the capture began is not shown.
+- Element boxes are each frame's own, not the page's, as upstream's Playwright gives them.
+- To point into a frame, the places of the frames above it are added up (`way_to`), each of them is
+  asked whether something lies over the next one, and typing focuses them from the top. A turned or
+  scaled frame is not asked, and a click in one that is apart may miss.
 
 ## Recordings
 

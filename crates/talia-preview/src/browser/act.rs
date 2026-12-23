@@ -3,8 +3,8 @@
 //! `ServerBrowserPage.ts`).
 
 use std::collections::VecDeque;
-use std::sync::LazyLock;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use regex::Regex;
@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use talia_prims::timeout;
 
 use super::engine::{Engine, gone};
+use super::frames::{Above, Way};
 use super::keys;
 use super::recording;
 use super::snapshot::iso;
@@ -70,6 +71,11 @@ const FILE_INPUT: &str = "function(node, multiple, directory) {
   if (!directory && element.webkitdirectory)
     refuse('[webkitdirectory] input requires passing a path to a directory');
   return element;
+}";
+const FRAME_STYLE: &str = "function(node) { return this.describeIFrameStyle(node); }";
+// Focusing a frame that has the focus would take it from what is in it.
+const FOCUS_FRAME: &str = "function(node) {
+  if (node.ownerDocument.activeElement !== node) node.focus();
 }";
 const SELECT_TEXT: &str = "function(node) { return this.selectText(node); }";
 const SELECT: &str = "function(node, options) { return this.selectOptions(node, options); }";
@@ -182,6 +188,13 @@ impl Drop for Undo<'_> {
             drop(connection.send(&self.tab.session, method, params));
         }
     }
+}
+
+/// An element that is there, in the world of its frame.
+struct Found {
+    engine: Engine,
+    frame: String,
+    object: String,
 }
 
 enum Chosen {
@@ -330,15 +343,21 @@ impl Tab {
 
     /// Where the target is looked up: the engine of its frame and the selector
     /// there. None while a frame on the way is not there.
-    async fn scope<'a>(&self, target: &'a Target) -> Result<Option<(Engine, &'a str)>, CdpError> {
+    async fn scope<'a>(
+        &self,
+        target: &'a Target,
+    ) -> Result<Option<(Engine, String, &'a str)>, CdpError> {
         let (frames, selector) = steps(&target.selector);
-        let mut engine = self.engine(&target.frame).await?;
+        let mut within = target.frame.clone();
+        let mut engine = self.engine(&within).await?;
         for step in frames {
             let Some(element) = self.hold(&engine, ONE, &[step.into()]).await? else {
                 return Ok(None);
             };
             let params = json!({ "objectId": element });
-            let node = self.call("DOM.describeNode", params).await?;
+            let node = self
+                .call_in(&engine.session, "DOM.describeNode", params)
+                .await?;
             let Some(frame) = node["node"]["frameId"].as_str() else {
                 return Err(CdpError::Refused {
                     method: "DOM.describeNode".to_owned(),
@@ -349,13 +368,14 @@ impl Tab {
                 });
             };
             engine = self.engine(frame).await?;
+            frame.clone_into(&mut within);
         }
-        Ok(Some((engine, selector)))
+        Ok(Some((engine, within, selector)))
     }
 
     /// How many elements the target matches now.
     async fn matching(&self, target: &Target) -> Result<u64, CdpError> {
-        let Some((engine, selector)) = self.scope(target).await? else {
+        let Some((engine, _, selector)) = self.scope(target).await? else {
             return Ok(0);
         };
         let count = self.ask(&engine, COUNT, &[selector.into()]).await?;
@@ -405,8 +425,8 @@ impl Tab {
         &self,
         target: &Target,
         states: &[&str],
-    ) -> Result<Result<(Engine, String), String>, CdpError> {
-        let Some((engine, selector)) = self.scope(target).await? else {
+    ) -> Result<Result<Found, String>, CdpError> {
+        let Some((engine, frame, selector)) = self.scope(target).await? else {
             return Ok(Err(String::new()));
         };
         let Some(object) = self.hold(&engine, ONE, &[selector.into()]).await? else {
@@ -416,7 +436,11 @@ impl Tab {
             .ask_about(&engine, STATES, &object, &[json!(states)])
             .await?;
         Ok(match missing.as_str() {
-            None => Ok((engine, object)),
+            None => Ok(Found {
+                engine,
+                frame,
+                object,
+            }),
             Some("attached") => Err(String::new()),
             Some(state) => Err(format!("element is not {state}")),
         })
@@ -445,7 +469,7 @@ impl Tab {
         target: &Target,
         states: &[&str],
         deadline: Deadline,
-    ) -> Result<(Engine, String), HostError> {
+    ) -> Result<Found, HostError> {
         loop {
             let reason = match self.look(target, states).await {
                 Ok(Ok(found)) => return Ok(found),
@@ -474,38 +498,40 @@ impl Tab {
             _ => (&["visible", "stable"], "element is visible and stable"),
         };
         loop {
-            let (engine, object) = self.ready(action, target, states, deadline).await?;
-            let reason = match self.centre(&object).await {
-                None => "element is not visible",
-                Some((x, y)) => {
-                    // The hit test reads the points of its own frame, which
-                    // are the page's only in the main one.
-                    if target.frame != self.main_frame_id().await?
-                        || !steps(&target.selector).0.is_empty()
-                    {
-                        return Ok((x, y));
-                    }
-                    let point = [json!({ "x": x, "y": y })];
-                    match self.ask_about(&engine, HIT, &object, &point).await {
-                        Ok(Value::Bool(true)) => return Ok((x, y)),
-                        Ok(_) => seen,
-                        Err(error) if gone(&error) => "",
-                        Err(error) => return Err(refused(error)),
-                    }
-                }
+            let found = self.ready(action, target, states, deadline).await?;
+            let reason = match self.covered(&found).await {
+                Ok(Ok(at)) => return Ok(at),
+                Ok(Err(None)) => "element is not visible",
+                Ok(Err(Some(()))) => seen,
+                Err(error @ CdpError::Closed) => return Err(refused(error)),
+                // A frame on the way may be coming or going.
+                Err(CdpError::Refused { .. }) if found.frame != self.main_frame_id().await? => "",
+                Err(error) if gone(&error) => "",
+                Err(error) => return Err(refused(error)),
             };
             self.again(action, target, reason, deadline).await?;
         }
     }
 
-    /// The middle of an element in the page's viewport, after scrolling to it.
-    async fn centre(&self, object: &str) -> Option<(f64, f64)> {
-        let element = json!({ "objectId": object });
-        self.call("DOM.scrollIntoViewIfNeeded", element.clone())
-            .await
-            .ok()?;
-        let quads = self.call("DOM.getContentQuads", element).await.ok()?;
-        let corners = quads["quads"][0].as_array()?;
+    /// Where the middle of the element is in the page, once it is in view and
+    /// nothing is over it, or over a frame it is in. `Err(None)` for one with
+    /// no place, `Err(Some(()))` for a covered one.
+    async fn covered(&self, found: &Found) -> Result<Result<(f64, f64), Option<()>>, CdpError> {
+        let session = &found.engine.session;
+        let element = json!({ "objectId": found.object });
+        let scrolled = self
+            .call_in(session, "DOM.scrollIntoViewIfNeeded", element.clone())
+            .await;
+        if scrolled.is_err() {
+            return Ok(Err(None));
+        }
+        let way = self.way_to(&found.frame).await?;
+        let Ok(quads) = self.call_in(session, "DOM.getContentQuads", element).await else {
+            return Ok(Err(None));
+        };
+        let Some(corners) = quads["quads"][0].as_array() else {
+            return Ok(Err(None));
+        };
         let mean = |first: usize| {
             let sum: f64 = corners
                 .iter()
@@ -515,7 +541,58 @@ impl Tab {
                 .sum();
             sum / 4.0
         };
-        Some((mean(0), mean(1)))
+        let at = (mean(0) + way.root.0, mean(1) + way.root.1);
+        Ok(match self.hit(&way, found, at).await? {
+            true => Ok(at),
+            false => Err(Some(())),
+        })
+    }
+
+    /// The element above the frame below, in the parent's world.
+    async fn owner(&self, above: &Above) -> Result<(Engine, String), CdpError> {
+        let session = Arc::clone(&above.parent.session);
+        let engine = self.engine_in(&above.parent.id, session).await?;
+        let params = json!({ "backendNodeId": above.owner, "executionContextId": engine.context });
+        let node = self
+            .call_in(&engine.session, "DOM.resolveNode", params)
+            .await?;
+        let object = node["object"]["objectId"].as_str().unwrap_or_default();
+        let object = object.to_owned();
+        Ok((engine, object))
+    }
+
+    /// Whether a click at the element's place in the page would reach it: in
+    /// each frame on the way, nothing is over the next one.
+    async fn hit(&self, way: &Way, found: &Found, at: (f64, f64)) -> Result<bool, CdpError> {
+        let mut owners = Vec::new();
+        for above in &way.above {
+            let (engine, owner) = self.owner(above).await?;
+            let style = self.ask_about(&engine, FRAME_STYLE, &owner, &[]).await?;
+            // Places in a turned or scaled frame are not ours to work out
+            // (upstream then asks only as it clicks).
+            if style == "transformed" {
+                return Ok(true);
+            }
+            owners.push((engine, owner, above.at));
+        }
+        let element = (found.engine.clone(), found.object.clone(), way.at);
+        for (engine, node, from) in owners.into_iter().chain([element]) {
+            let point = [json!({ "x": at.0 - from.0, "y": at.1 - from.1 })];
+            if self.ask_about(&engine, HIT, &node, &point).await? != true {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    /// Gives the frames above the frame the focus, from the top, so that keys
+    /// reach what is focused in it (`focusFrameChain`).
+    async fn focus_frames(&self, frame: &str) -> Result<(), CdpError> {
+        for above in self.way_to(frame).await?.above {
+            let (engine, owner) = self.owner(&above).await?;
+            self.ask_about(&engine, FOCUS_FRAME, &owner, &[]).await?;
+        }
+        Ok(())
     }
 
     /// Runs `work`, but not past a dialog it opened, which holds it up until
@@ -707,7 +784,8 @@ impl Tab {
         loop {
             let engine = self.engine(&frame).await.map_err(refused)?;
             let answer = self
-                .call(
+                .call_in(
+                    &engine.session,
                     "Runtime.evaluate",
                     json!({ "contextId": engine.context, "expression": FOCUSED_FRAME }),
                 )
@@ -717,11 +795,15 @@ impl Tab {
                 return Ok(frame);
             };
             let node = self
-                .call("DOM.describeNode", json!({ "objectId": element }))
+                .call_in(
+                    &engine.session,
+                    "DOM.describeNode",
+                    json!({ "objectId": element }),
+                )
                 .await
                 .map_err(HostError::execution)?;
             match node["node"]["frameId"].as_str() {
-                // A frame of another site is out of reach.
+                // A frame that does not answer is out of reach.
                 Some(child) if child != frame && self.engine(child).await.is_ok() => {
                     frame = child.to_owned();
                 }
@@ -741,7 +823,16 @@ impl Tab {
         loop {
             let (engine, params) = match target {
                 Some(target) => {
-                    let (engine, object) = self.ready("fill", target, &[], deadline).await?;
+                    let found = self.ready("fill", target, &[], deadline).await?;
+                    match self.focus_frames(&found.frame).await {
+                        Ok(()) => {}
+                        Err(error) if gone(&error) => {
+                            self.again("fill", target, "", deadline).await?;
+                            continue;
+                        }
+                        Err(error) => return Err(refused(error)),
+                    }
+                    let (engine, object) = (found.engine, found.object);
                     let params = json!({
                         "objectId": object,
                         "functionDeclaration": TEXT_TARGET,
@@ -760,7 +851,8 @@ impl Tab {
                     (engine, params)
                 }
             };
-            match self.call("Runtime.callFunctionOn", params).await {
+            let calling = self.call_in(&engine.session, "Runtime.callFunctionOn", params);
+            match calling.await {
                 Ok(answer) => {
                     return match answer["result"]["objectId"].as_str() {
                         Some(field) => Ok((engine, field.to_owned())),
@@ -814,10 +906,11 @@ impl Tab {
         }
     }
 
-    /// What `function`, called on the object, returns by value.
-    async fn on(&self, object: &str, function: &str) -> Result<Value, HostError> {
+    /// What `function`, called on the object of `session`, returns by value.
+    async fn on(&self, session: &str, object: &str, function: &str) -> Result<Value, HostError> {
         let mut answer = self
-            .call(
+            .call_in(
+                session,
                 "Runtime.callFunctionOn",
                 json!({
                     "objectId": object,
@@ -839,6 +932,7 @@ impl Tab {
             // Pickers and sliders take a value such as 2026-01-31 only whole.
             let whole = self
                 .on(
+                    &engine.session,
                     &field,
                     "function() { return this.tagName === 'INPUT' && \
                      ['color', 'date', 'datetime-local', 'month', 'range', 'time', 'week']\
@@ -856,7 +950,7 @@ impl Tab {
             "arguments": [{ "value": u64::try_from(left.as_millis()).unwrap_or(deadline.ms).max(1) }],
         });
         let guard = self
-            .call("Runtime.callFunctionOn", guarding)
+            .call_in(&engine.session, "Runtime.callFunctionOn", guarding)
             .await
             .map_err(refused)?;
         let guard = guard["result"]["objectId"]
@@ -874,7 +968,13 @@ impl Tab {
                 deadline,
             )
             .await;
-        let stopped = self.on(&guard, "function() { return this.stop(); }").await;
+        let stopped = self
+            .on(
+                &engine.session,
+                &guard,
+                "function() { return this.stop(); }",
+            )
+            .await;
         typed?;
         if stopped? == true {
             return Err(HostError::execution(lost_focus(&text, text.len())));
@@ -893,7 +993,7 @@ impl Tab {
         deadline: Deadline,
     ) -> Result<(), HostError> {
         let ready = "function() { return this.ready(); }";
-        let require = async |sent| match self.on(guard, ready).await? {
+        let require = async |sent| match self.on(&engine.session, guard, ready).await? {
             Value::Bool(true) => Ok(()),
             _ => Err(HostError::execution(lost_focus(text, sent))),
         };
@@ -966,7 +1066,8 @@ impl Tab {
         );
         match self.target(asked(input)).await? {
             Some(target) => loop {
-                let (engine, object) = self.ready("evaluate", &target, &[], deadline).await?;
+                let Found { engine, object, .. } =
+                    self.ready("evaluate", &target, &[], deadline).await?;
                 let by = [x.into(), y.into()];
                 let scrolling = self.ask_about(
                     &engine,
@@ -1030,7 +1131,8 @@ impl Tab {
             ));
         };
         loop {
-            let (engine, object) = self.ready("selectOption", &target, &[], deadline).await?;
+            let Found { engine, object, .. } =
+                self.ready("selectOption", &target, &[], deadline).await?;
             self.expect_navigation();
             let reason = match self.choose(&engine, &object, &input.values).await {
                 Ok(Chosen::Selected(selected)) => {
@@ -1066,7 +1168,8 @@ impl Tab {
         };
         let kind = input_kind(&input.paths).await?;
         loop {
-            let (engine, object) = self.ready("setInputFiles", &target, &[], deadline).await?;
+            let Found { engine, object, .. } =
+                self.ready("setInputFiles", &target, &[], deadline).await?;
             match self.set_paths(&engine, &object, &kind, &input.paths).await {
                 Ok(()) => return Ok(()),
                 Err(error) if gone(&error) => {
@@ -1108,7 +1211,9 @@ impl Tab {
     ) -> Result<(), CdpError> {
         let input = self.hold_about(engine, FILE_INPUT, node, kind).await?;
         let params = json!({ "files": paths, "objectId": input });
-        self.call("DOM.setFileInputFiles", params).await.map(drop)
+        self.call_in(&engine.session, "DOM.setFileInputFiles", params)
+            .await
+            .map(drop)
     }
 
     async fn drag(&self, input: &Input, deadline: Deadline) -> Result<(), HostError> {

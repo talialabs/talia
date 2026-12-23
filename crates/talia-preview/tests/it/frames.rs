@@ -203,3 +203,161 @@ async fn snapshot(world: &World, wanted: &str) -> anyhow::Result<serde_json::Val
     }
     anyhow::bail!("no {wanted} in {last}")
 }
+
+const HOLDER: &str = "<!doctype html><title>holder</title><p>top</p>\
+    <iframe title=apart style='margin:40px 0 0 60px;border:7px solid;padding:9px;width:600px;height:400px' \
+      src='http://b.localhost:{port}/apart'></iframe>\
+    <iframe title=near style='margin-left:30px;border:6px solid;height:60px' \
+      src='http://c.localhost:{port}/near'></iframe>\
+    <script>const said = []; onmessage = (event) => said.push(event.data);\
+      const cover = () => { const over = document.createElement('div');\
+        over.style = 'position:fixed;inset:0'; document.body.append(over); };</script>";
+const INSIDE: &str = "<!doctype html>\
+    <script>const log = (text) => top.postMessage(text, '*');\
+      onkeydown = (event) => { if (event.key === 'Enter') log('key Enter'); };</script>\
+    <label>Name <input id=name oninput=\"log('name ' + this.value)\"></label>\
+    <button onclick=\"log('clicked')\">Go</button>\
+    <button onclick=\"alert('the frame says'); log('answered')\">Ask</button>\
+    <select onchange=\"log('chose ' + this.value)\">\
+      <option value=a>Apple</option><option value=b>Banana</option></select>\
+    <div id=box style='height:40px;overflow:auto' onscroll=\"log('scrolled')\">\
+      <div style='height:500px'>tall</div></div>\
+    <iframe title=within style='width:200px;height:50px;border:3px solid' \
+      srcdoc=\"<button onclick=&quot;top.postMessage('within', '*')&quot;>Within</button>\">\
+    </iframe>\
+    <iframe title=deep style='width:300px;height:90px;border:5px solid' \
+      src='http://a.localhost:{port}/back'></iframe>\
+    <div style='height:900px'></div><button onclick=\"log('bottom')\">Bottom</button>";
+const NEAR: &str = "<button onclick=\"top.postMessage('near', '*')\">Near</button>";
+const DEEPEST: &str = "<button onclick=\"top.postMessage('deep', '*')\">Deep</button>\
+    <input oninput=\"top.postMessage('deep typed ' + this.value, '*')\">";
+
+#[tokio::test]
+async fn an_agent_acts_in_a_frame_apart_and_in_one_inside_it() -> anyhow::Result<()> {
+    let Some(browser) = installed_browser() else {
+        eprintln!("no headless shell of Playwright's: skipped");
+        return Ok(());
+    };
+    let world = World::start(&browser).await?;
+    let address = serve(&[
+        ("/", HOLDER),
+        ("/apart", INSIDE),
+        ("/back", DEEPEST),
+        ("/near", NEAR),
+    ])
+    .await?;
+    let open = json!({ "url": address, "show": false });
+    let opened = world.agents.call("one", Operation::Open, open, None).await;
+    assert!(opened.is_ok(), "{opened:?}");
+    until_apart(&world, 2).await?;
+    let page = snapshot(&world, "button \"Deep\"").await?;
+    let tree = page["accessibilityTree"].as_str().unwrap_or_default();
+    let act = |operation, input: serde_json::Value| {
+        let agents = &world.agents;
+        async move {
+            let done = agents.call("one", operation, input, None).await;
+            done.map_err(|failure| anyhow::anyhow!("{}: {}", failure.tag, failure.message))
+        }
+    };
+    let said = || async {
+        // The frames' messages take a turn to arrive.
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        let said = world.agents.value("said.splice(0).join(', ')").await;
+        said.map_err(|failure| anyhow::anyhow!(failure.message))
+    };
+
+    // Frames apart, and the ones in their parent's process, by their refs.
+    for (button, told) in [
+        ("button \"Go\"", "clicked"),
+        ("button \"Deep\"", "deep"),
+        ("button \"Near\"", "near"),
+        ("button \"Within\"", "within"),
+    ] {
+        act(
+            Operation::Click,
+            json!({ "locator": locator(tree, button) }),
+        )
+        .await?;
+        assert_eq!(said().await?, told, "{button}");
+    }
+
+    // Typing into a ref, the key after it, and into what has the focus.
+    let name = locator(tree, "textbox \"Name\"");
+    act(Operation::Type, json!({ "locator": name, "text": "an" })).await?;
+    act(Operation::Press, json!({ "key": "Enter" })).await?;
+    act(Operation::Type, json!({ "text": "n" })).await?;
+    assert_eq!(said().await?, "name a, name an, key Enter, name ann");
+    act(
+        Operation::Type,
+        json!({ "locator": name, "text": "Bo", "clear": true }),
+    )
+    .await?;
+    assert_eq!(said().await?, "name , name B, name Bo");
+    // Two frames down, by a selector, then without one.
+    let two = "iframe[title=apart] >> internal:control=enter-frame >> iframe[title=deep] >> internal:control=enter-frame >> ";
+    let deep = format!("{two}input");
+    act(Operation::Type, json!({ "locator": deep, "text": "x" })).await?;
+    act(Operation::Type, json!({ "text": "y" })).await?;
+    assert_eq!(said().await?, "deep typed x, deep typed xy");
+
+    let pick = locator(tree, "combobox");
+    let picked = act(
+        Operation::Select,
+        json!({ "locator": pick, "values": ["Banana"] }),
+    )
+    .await?;
+    assert_eq!(picked, json!({ "selected": ["b"] }));
+    assert_eq!(said().await?, "chose b");
+
+    let one = "iframe[title=apart] >> internal:control=enter-frame >> ";
+    let scrolled = format!("{one}#box");
+    act(
+        Operation::Scroll,
+        json!({ "locator": scrolled, "deltaY": 30 }),
+    )
+    .await?;
+    assert_eq!(said().await?, "scrolled");
+    let tall = format!("{one}text=tall");
+    act(Operation::WaitFor, json!({ "locator": tall })).await?;
+
+    // Out of sight in the frame: it is scrolled to.
+    let bottom = format!("{one}role=button[name='Bottom']");
+    act(Operation::Click, json!({ "locator": bottom })).await?;
+    assert_eq!(said().await?, "bottom");
+
+    let ask = format!("{one}role=button[name='Ask']");
+    act(Operation::Click, json!({ "locator": ask })).await?;
+    act(Operation::Dialog, json!({ "accept": true })).await?;
+    assert_eq!(said().await?, "answered");
+
+    // What lies over the frame covers what is in it.
+    let go = format!("{one}role=button[name='Go']");
+    act(Operation::Click, json!({ "locator": go.clone() })).await?;
+    assert_eq!(said().await?, "clicked");
+    let covering = world.agents.value("cover()").await;
+    assert!(covering.is_ok(), "{covering:?}");
+    let covered = act(Operation::Click, json!({ "locator": go, "timeoutMs": 700 })).await;
+    let message = covered
+        .err()
+        .map(|error| error.to_string())
+        .unwrap_or_default();
+    assert!(
+        message.contains("PreviewAutomationTimeoutError"),
+        "{message}"
+    );
+    assert_eq!(said().await?, "");
+    world.server.shutdown().await;
+    Ok(())
+}
+
+/// The ref of the line of the tree that has `wanted`, as a locator.
+fn locator(tree: &str, wanted: &str) -> String {
+    let line = tree.lines().find(|line| line.contains(wanted));
+    let name = line
+        .and_then(|line| line.split("[ref=").nth(1))
+        .and_then(|rest| rest.split(']').next());
+    match name {
+        Some(name) => format!("aria-ref={name}"),
+        None => panic!("no ref for {wanted} in\n{tree}"),
+    }
+}

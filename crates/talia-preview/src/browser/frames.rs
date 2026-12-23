@@ -40,6 +40,34 @@ pub(crate) struct Framed {
     pub session: Arc<str>,
 }
 
+/// A frame above another, on the way to it from the main one.
+pub(crate) struct Above {
+    pub parent: Framed,
+    /// The element in it that shows the frame below, by the browser's number.
+    pub owner: i64,
+    /// Where the parent's content begins in the page.
+    pub at: (f64, f64),
+}
+
+/// Where a frame is in the page.
+#[derive(Default)]
+pub(crate) struct Way {
+    /// The frames above it, the outermost first; none above the main one.
+    pub above: Vec<Above>,
+    /// Where its content begins in the page.
+    pub at: (f64, f64),
+    /// Where the viewport of its process begins in the page, which the
+    /// browser tells the places of its elements from.
+    pub root: (f64, f64),
+}
+
+fn lost() -> CdpError {
+    CdpError::Refused {
+        method: "Page.getFrameTree".to_owned(),
+        message: "No frame with given id".to_owned(),
+    }
+}
+
 /// Adds the frames of a `Page.getFrameTree` of `session` that are not there.
 fn add_frames(frames: &mut Vec<Framed>, tree: &Value, session: &Arc<str>) {
     for node in frames_in(tree) {
@@ -160,6 +188,60 @@ impl Tab {
             }
         }
         Ok(frames)
+    }
+
+    /// Where the frame is, through every frame above it.
+    pub(crate) async fn way_to(&self, frame: &str) -> Result<Way, CdpError> {
+        let mut way = Way::default();
+        // Nothing to ask for the usual case.
+        if self.main_frame().as_deref() == Some(frame) {
+            return Ok(way);
+        }
+        let frames = self.page_frames().await?;
+        let found = |id: &str| frames.iter().find(|known| known.id == id);
+        let mut links = Vec::new();
+        let mut child = found(frame).ok_or_else(lost)?;
+        while let Some(parent) = &child.parent {
+            let parent = found(parent).ok_or_else(lost)?;
+            links.push((parent, child));
+            if links.len() > frames.len() {
+                return Err(lost());
+            }
+            child = parent;
+        }
+        for (parent, child) in links.into_iter().rev() {
+            let owner = self
+                .call_in(
+                    &parent.session,
+                    "DOM.getFrameOwner",
+                    json!({ "frameId": child.id }),
+                )
+                .await?["backendNodeId"]
+                .as_i64()
+                .ok_or_else(lost)?;
+            let shown = self
+                .call_in(
+                    &parent.session,
+                    "DOM.getBoxModel",
+                    json!({ "backendNodeId": owner }),
+                )
+                .await?;
+            // From the viewport of the parent's process.
+            let content = &shown["model"]["content"];
+            let (Some(x), Some(y)) = (content[0].as_f64(), content[1].as_f64()) else {
+                return Err(lost());
+            };
+            way.above.push(Above {
+                parent: parent.clone(),
+                owner,
+                at: way.at,
+            });
+            way.at = (way.root.0 + x, way.root.1 + y);
+            if child.session != parent.session {
+                way.root = way.at;
+            }
+        }
+        Ok(way)
     }
 
     /// An event of a frame kept apart, or of one coming or going.
