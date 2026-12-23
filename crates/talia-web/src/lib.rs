@@ -66,6 +66,7 @@ pub use environment::{HostFacts, SERVER_VERSION, environment_beside};
 pub use intake::IntakeFeature;
 pub use room::FreeDisk;
 pub use signer::Signer;
+pub use traces::BrowserSpans;
 
 use crate::app_icons::{AppIcons, Mac};
 use crate::environment::Descriptor;
@@ -162,6 +163,7 @@ struct Web {
     reads: Want<dyn Reads>,
     host_media: Want<dyn HostMedia>,
     auth: Want<dyn SessionCheck>,
+    spans: traces::BrowserSpans,
     dev: Want<DevWeb>,
     documents: std::sync::OnceLock<DocumentText>,
     app_icons: std::sync::OnceLock<AppIcons>,
@@ -250,7 +252,7 @@ impl Web {
             return reply::preflight();
         }
         if parts.method == Method::POST && parts.uri.path() == traces::PATH {
-            return traces::receive(self.auth.get(), &parts, body).await;
+            return traces::receive(self.auth.get(), &self.spans, &parts, body).await;
         }
         let mut reply = self.route(&parts, body).await;
         if let reply::Body::Bytes(bytes) = &mut reply.body {
@@ -435,6 +437,7 @@ impl Feature for WebFeature {
             reads: app.wants::<dyn Reads>(),
             host_media: app.wants::<dyn HostMedia>(),
             auth: app.wants::<dyn SessionCheck>(),
+            spans: app.slot::<traces::BrowserSpans>().clone(),
             dev,
             documents: std::sync::OnceLock::new(),
             app_icons: std::sync::OnceLock::new(),

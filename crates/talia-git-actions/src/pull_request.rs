@@ -280,7 +280,7 @@ impl PullRequests<'_> {
             .await?;
         let range = self.git.range_context(self.cwd, &from).await?;
         let template = match writing.follows_templates() {
-            true => template::detect(self.git, self.cwd, &from).await,
+            true => template::detect(self.git, self.cwd, &from, self.provider).await,
             false => None,
         };
         let thread = match (opening.reads, opening.thread) {

@@ -27,15 +27,15 @@ use talia_git::{
     is_own_worktree_name, resolve_path, worktrees_directory,
 };
 use talia_kernel::{
-    Cause, FinishedRemoval, UnneededWorktree, UnusedFolder, WorktreeCleanup, WorktreePlace,
-    WorktreeRemoval, cause,
+    Cause, FinishedRemoval, FolderInUse, UnneededWorktree, UnusedFolder, WorktreeCleanup,
+    WorktreePlace, WorktreeRemoval, cause,
 };
 use talia_model::ThreadId;
 
 use crate::at_risk::{Loss, occupied, what_would_be_lost_with_submodules};
 use crate::broadcaster::real_folder;
 use crate::feature::{Services, Shared};
-use crate::measure::Keep;
+use crate::measure::{Keep, measure_beside};
 use crate::places::threads_in;
 use crate::records;
 use crate::restore::real_location;
@@ -466,6 +466,28 @@ impl Services {
         Ok(WorktreeRemoval::Removed {
             bytes: Some(bytes),
             shipped,
+        })
+    }
+}
+
+#[async_trait]
+impl FolderInUse for Shared {
+    async fn reason_to_keep(&self, folder: &Path) -> Option<String> {
+        let real = tokio::fs::canonicalize(folder).await;
+        let (Ok(real), Some(named)) = (real, folder.to_str()) else {
+            return Some("its path cannot be read".to_owned());
+        };
+        if let Err(stop) = self.get().users_of(&real, named, &[]).await {
+            return Some(stop.into_reason());
+        }
+        if let Some(reason) = occupied(&real).await {
+            return Some(reason);
+        }
+        // Itself as a submodule: its own `.git` is what is asked about.
+        let measured = measure_beside(&real, &[], std::slice::from_ref(&real)).await;
+        measured.keep.map(|keep| match keep {
+            Keep::Repository => "has a repository of its own inside".to_owned(),
+            Keep::NotInspected => "could not be looked through".to_owned(),
         })
     }
 }
