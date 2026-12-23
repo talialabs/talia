@@ -83,7 +83,11 @@ pub(crate) struct Turn {
     pub run: Option<RunId>,
     pub root: NodeId,
     pub run_ordinal: i64,
+    /// What its items name: the record the session holds, which for a fork is
+    /// not the one the run planned (`state.providerThread.id`).
     pub provider_thread: ProviderThreadId,
+    /// The thread the run planned, which its end names.
+    pub planned_thread: ProviderThreadId,
     pub id: ProviderTurnId,
     /// The provider turn as it was started.
     pub record: Map<String, Value>,
@@ -150,6 +154,7 @@ impl Turn {
             run,
             root,
             run_ordinal,
+            planned_thread: provider_thread.clone(),
             provider_thread,
             id,
             record,
@@ -728,7 +733,7 @@ impl Turn {
             None => TerminalStatus::Completed { reason: None },
         };
         Some(AdapterEvent::TurnTerminal {
-            provider_thread: self.provider_thread.clone(),
+            provider_thread: self.planned_thread.clone(),
             turn: self.id.clone(),
             run_ordinal: self.run_ordinal,
             status: terminal,

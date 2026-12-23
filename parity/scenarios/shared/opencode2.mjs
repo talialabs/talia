@@ -15,6 +15,13 @@ const UNBUILT = {
 /** The keys whose values differ between servers. */
 const OWN = new Set(["url", "Authorization", "value", "config"]);
 
+/** `value` with its keys in order: a server writes a query's in its own. */
+function ordered(value) {
+  if (typeof value !== "object" || value === null) return value;
+  if (Array.isArray(value)) return value.map(ordered);
+  return Object.fromEntries(Object.keys(value).sort().map((key) => [key, ordered(value[key])]));
+}
+
 /** `value` with what is a server's own replaced by its type. */
 function redacted(value, key) {
   if (typeof value === "object" && value !== null) {
@@ -35,7 +42,7 @@ export function recordOpencode2(t) {
   for (const { pid: _pid, ...entry } of entries) {
     if (entry.method === "GET" && entry.path in UNBUILT) continue;
     // How often a server is started or read depends on when a probe runs.
-    if (entry.start || entry.method === "GET") reads.add(JSON.stringify(redacted(entry)));
+    if (entry.start || entry.method === "GET") reads.add(JSON.stringify(ordered(redacted(entry))));
     // The instructions and T3's own server carry what is one server's own.
     else asked.push(/\/(mcp|instructions)\//.test(entry.path ?? "") ? redacted(entry) : entry);
   }
