@@ -13,6 +13,23 @@ const take = (name) => {
   return stripTypeScriptTypes(text).replace(/^export /, "");
 };
 
+const component = source("apps/web/src/components/settings/ScheduledTasksSettings.tsx");
+const [variant] = component.match(/^function deliveryOutcomeVariant\([\s\S]*?^\}/m);
+const deliveryOutcomeVariant = new Function(`return ${stripTypeScriptTypes(variant)}`)();
+const [labels] = logic.match(/^const WEBHOOK_DELIVERY_LABELS[\s\S]*?^\};/m);
+const msg = (words, ...filled) => {
+  if (typeof words === "string") return words;
+  // `msg({ context })` gives the tag of the words that follow it.
+  if (!Array.isArray(words)) return msg;
+  return words.reduce((all, part, at) =>
+    all + part + (at < filled.length ? Object.values(filled[at])[0] : ""), "");
+};
+const mSourceWords = (said) => said;
+const webhookDeliveryLabel = new Function("msg", "mSource",
+  `${stripTypeScriptTypes(labels)}\n${take("webhookDeliveryLabel")}\nreturn webhookDeliveryLabel;`)(msg, mSourceWords);
+const outcomes = ["accepted", "dispatch_failed", "duplicate", "coalesced", "filtered",
+  "rejected_signature", "disabled", "rate_limited", "expired", "something_newer"];
+
 let seed = 7;
 const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
 const one = (values) => values[Math.floor(random() * values.length)];
@@ -38,9 +55,6 @@ await withPackages(async (dir) => {
   const made = new Function(...names, "isWebhookDedupeTemplate", "MAX_WEBHOOK_DELIVERY_AGE_MINUTES",
     "mSource", "msg", `${take("toDateTimeLocalValue")}\n${take("scheduleDraftErrors")}\n${take("scheduleFromDraft")}
     return { scheduleDraftErrors, scheduleFromDraft };`);
-  // gt's own reading of a message needs a set-up app: this writes the source words.
-  const msg = (words, ...filled) => typeof words === "string" ? words
-    : words.reduce((all, part, at) => all + part + (at < filled.length ? Object.values(filled[at])[0] : ""), "");
   // gt's own tagged message is a tree of words and names, written out here the same way.
   const mSource = (said) => typeof said === "string" ? said
     : said.tree.map((part) => Array.isArray(part) ? said.values[part[0]] : part).join("");
@@ -133,6 +147,11 @@ await withPackages(async (dir) => {
   output = {
     templates: templates.map((template) => [template, contracts.isWebhookDedupeTemplate(template)]),
     addresses,
+    outcomes: outcomes.flatMap((outcome) => [false, true].map((pendingWindow) => ({
+      outcome, pendingWindow,
+      label: webhookDeliveryLabel({ outcome, pendingWindow }, mSourceWords),
+      tone: deliveryOutcomeVariant(pendingWindow ? "coalesced" : outcome),
+    }))),
     saves,
   };
 });

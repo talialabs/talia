@@ -1,0 +1,179 @@
+//! A worktree that git did not finish, as a killed server leaves it: nothing works
+//! in it, and nothing of it is deleted. The sentence says how a person goes on.
+//!
+//! Upstream has no such check (`restoreMissingWorktree.ts` takes each folder with
+//! a `.git` for whole).
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use talia_git::resolve_path;
+
+use crate::VcsError;
+use crate::feature::Services;
+use crate::tasks::is_unfinished;
+use crate::undo::{as_git_writes, is_record_of, quoted};
+
+const WAIT: &str = "If git is still at work there, wait for it.";
+
+/// An unfinished worktree, as git has it.
+#[derive(Clone)]
+struct Half {
+    /// Its top folder.
+    at: PathBuf,
+    /// The repository it is of, to run git in.
+    repository: PathBuf,
+    /// Git's record of it.
+    record: PathBuf,
+}
+
+impl Half {
+    fn branch(&self) -> Option<String> {
+        let head = fs::read_to_string(self.record.join("HEAD")).ok()?;
+        Some(head.strip_prefix("ref: refs/heads/")?.trim_end().to_owned())
+    }
+
+    fn command(&self) -> String {
+        let (repository, at) = (quoted(&self.repository), quoted(&self.at));
+        format!("`git -C {repository} worktree remove -f -f {at}`")
+    }
+
+    /// Why nothing may work in it, with `again` for what happens afterwards.
+    fn refusal(&self, again: &str) -> String {
+        format!(
+            "git did not finish checking out this worktree. Move what is yours out of it, then \
+             {} removes it{again}. {WAIT}",
+            self.command()
+        )
+    }
+}
+
+/// Why nothing may be taken from `folder`, for a caller outside this crate's
+/// services: git did not finish the worktree that it is in.
+pub async fn unfinished_worktree(folder: &Path) -> Option<String> {
+    let folder = folder.to_owned();
+    let half = looked(move || half_around(&folder)).await?;
+    Some(half.refusal(""))
+}
+
+/// [`is_unfinished`], but a plain worktree can be a person's own, so a lock that
+/// is neither git's nor this server's while making one is left to them: who locks
+/// their `--no-checkout` worktree is not refused.
+fn is_half(record: &Path) -> bool {
+    let making =
+        |reason: String| reason.trim_end() == "initializing" || reason.starts_with("t3-create-");
+    is_unfinished(record)
+        && (fs::symlink_metadata(record.join("index.lock")).is_ok()
+            || fs::read_to_string(record.join("locked")).is_ok_and(making))
+}
+
+/// The unfinished worktree that `folder` is in.
+fn half_around(folder: &Path) -> Option<Half> {
+    let at = folder
+        .ancestors()
+        .find(|it| fs::symlink_metadata(it.join(".git")).is_ok())?;
+    let file = fs::read_to_string(at.join(".git")).ok()?;
+    let target = file.strip_prefix("gitdir: ")?;
+    let record = resolve_path(at, target.trim_end_matches(['\r', '\n']));
+    if !is_half(&record) {
+        return None;
+    }
+    let common = fs::read_to_string(record.join("commondir")).ok()?;
+    let common = resolve_path(&record, common.trim_end());
+    let repository = match common.parent() {
+        Some(parent) if common.ends_with(".git") => parent.to_owned(),
+        _ => common,
+    };
+    Some(Half {
+        at: at.to_owned(),
+        repository,
+        record,
+    })
+}
+
+/// The unfinished worktree that the git folder `common` has at `worktree`, where
+/// no checkout is.
+fn half_gone(common: &Path, repository: &Path, worktree: &Path) -> Option<Half> {
+    if fs::symlink_metadata(worktree.join(".git")).is_ok() {
+        return None;
+    }
+    let was_at = as_git_writes(worktree);
+    let records = fs::read_dir(common.join("worktrees")).ok()?;
+    let mut records = records.filter_map(Result::ok).map(|it| it.path());
+    let record = records.find(|it| is_record_of(it, &was_at) && is_half(it))?;
+    Some(Half {
+        at: worktree.to_owned(),
+        repository: repository.to_owned(),
+        record,
+    })
+}
+
+async fn looked<T: Send + 'static>(look: impl FnOnce() -> Option<T> + Send + 'static) -> Option<T> {
+    tokio::task::spawn_blocking(look).await.ok().flatten()
+}
+
+impl Services {
+    /// Why nothing may work in `folder`: git did not finish the worktree that it
+    /// is in. Waits first while this server is still making that.
+    pub(crate) async fn unfinished_in(&self, folder: &Path) -> Option<String> {
+        let folder = folder.to_owned();
+        let half = self.settled(move || half_around(&folder)).await?;
+        let makes_it = self.is_managed_worktree(&half.at.to_string_lossy()).await;
+        let again = match makes_it {
+            true => ", and the next message makes it again",
+            false => "",
+        };
+        Some(half.refusal(again))
+    }
+
+    /// Refuses a `git` command of the app that would change such a worktree.
+    pub(crate) async fn refuse_unfinished(
+        &self,
+        operation: &str,
+        command: &str,
+        cwd: &str,
+    ) -> Result<(), VcsError> {
+        match self.unfinished_in(Path::new(cwd)).await {
+            Some(why) => Err(VcsError::command(operation, command, cwd, &why)),
+            None => Ok(()),
+        }
+    }
+
+    /// The same for a folder that is gone, or has no checkout left, while
+    /// `repository` still has the unfinished worktree there: git adds no other
+    /// one then.
+    pub(crate) async fn unfinished_gone(
+        &self,
+        repository: &Path,
+        worktree: &Path,
+    ) -> Option<String> {
+        let common = self.git_folder_of(repository).await.ok()?;
+        let (repository, worktree) = (repository.to_owned(), worktree.to_owned());
+        let half = self.settled(move || half_gone(&common, &repository, &worktree));
+        let half = half.await?;
+        // git removes no worktree from a folder that has no checkout in it.
+        let in_the_way = match tokio::fs::symlink_metadata(&half.at).await {
+            Ok(_) => "Move that folder away, then ",
+            Err(_) => "",
+        };
+        Some(format!(
+            "git still holds the unfinished worktree of this thread, which it did not finish \
+             checking out. {in_the_way}{} lets it go, and the next message makes it again. {WAIT}",
+            half.command()
+        ))
+    }
+
+    /// What `look` finds once no creation of this server is at work on it.
+    async fn settled(
+        &self,
+        look: impl Fn() -> Option<Half> + Clone + Send + 'static,
+    ) -> Option<Half> {
+        let half = looked(look.clone()).await?;
+        let Some(branch) = half.branch() else {
+            return Some(half);
+        };
+        let git = &self.workflow.git;
+        git.creation_over(&half.repository, &branch).await;
+        looked(look).await
+    }
+}

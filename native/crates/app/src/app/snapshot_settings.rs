@@ -1,12 +1,15 @@
 //! What SnapShots is set to on this device (`SnapShotSettings`): the switch, the global shortcut,
 //! the set-up, and the sound of a capture. The page is [`crate::snapshot_settings_view`].
 
+use std::collections::BTreeMap;
+
 use rune::privacy::{self, Permission};
-use rune::{AudioClip, AudioClipPlayer, Shortcut, ShortcutError};
+use rune::{AudioClip, AudioClipPlayer, Shortcut, ShortcutError, Tx, WakeKey};
 use rune_kit::ShortcutRecorderState;
 use serde_json::{Value, json};
 use talia_native_client::preferences::Device;
 use talia_native_client::shortcuts::Rule;
+use talia_native_client::time::Millis;
 
 use super::settings::Page;
 use super::{App, Notice};
@@ -187,6 +190,29 @@ pub enum Step {
     Shortcut,
 }
 
+/// How often the Mac is asked whether the answer has come (upstream's permission poll).
+const LOOK_AGAIN: Millis = 1500;
+const WAKE: WakeKey = WakeKey::new(211);
+
+/// Looks for the answer while a row of the set-up waits for one.
+pub(super) fn tick(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
+    if app.snap.step != Some(Step::Access) || app.snap.asked.is_empty() {
+        return false;
+    }
+    let before = app.snap.asked.len();
+    app.snap
+        .asked
+        .retain(|which, _| !privacy::status(*which).is_granted());
+    let answered = app.snap.asked.len() < before;
+    if answered {
+        app.sync_snapshot_shortcut();
+    }
+    if !app.snap.asked.is_empty() {
+        tx.wake_at_unix_key(WAKE, now + LOOK_AGAIN);
+    }
+    answered
+}
+
 #[derive(Default)]
 pub struct State {
     /// The set-up dialog's step, while it is open.
@@ -206,6 +232,9 @@ pub struct State {
     pub played: Option<Sound>,
     /// What only Linux has.
     pub linux: super::snapshot_linux::State,
+    /// The permissions whose "Allow" was pressed in this set-up and that the Mac has not said
+    /// yes to since: whether System Settings could be opened for each.
+    pub(crate) asked: BTreeMap<Permission, bool>,
 }
 
 impl State {
@@ -376,6 +405,7 @@ impl App {
     pub fn set_snapshots_enabled(&mut self, on: bool) {
         self.keep_snapshot(ENABLED, json!(on));
         self.snap.step = None;
+        self.snap.asked.clear();
         self.forget_snapshot_refusal();
         self.sync_snapshot_shortcut();
         if on {
@@ -395,6 +425,7 @@ impl App {
     pub fn close_snapshot_setup(&mut self, finished: bool) {
         self.forget_snapshot_setup();
         self.snap.step = None;
+        self.snap.asked.clear();
         if !finished && !self.snap.was_on {
             self.keep_snapshot(ENABLED, json!(false));
             self.sync_snapshot_shortcut();
