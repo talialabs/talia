@@ -96,6 +96,10 @@ version: 2.x goes here, 1.x as before (`versionProbe.ts`).
   command gets no id of ours, so its turn records where the history was. A
   session that runs, or has work beneath it, is refused. A revert that failed
   is cleared, at the latest before the next prompt. A thread can also be read.
+- Steering (`session/steer.rs`): a message goes into OpenCode's inbox of the
+  running turn. An execution that ends before it was read does not end the turn.
+  What a turn did not read is taken back before the next prompt. A tool that
+  runs is not moved to the background for it, as upstream does.
 - What an execution OpenCode began by itself ends before the prompt has gone
   does not end the turn, so the prompt is still sent. Upstream holds such an
   execution and replays it into the turn (wakes), which talia does not.
@@ -105,7 +109,7 @@ version: 2.x goes here, 1.x as before (`versionProbe.ts`).
   again, also when the text fails or is given up. Images go along only to a
   server talia started.
 
-Missing: steering, subagents in the background and everything else that runs
+Missing: subagents in the background and everything else that runs
 beside a turn (their reports wake the session, which talia does not follow),
 a goal holding its turn open, the
 event stream's reconnect (a lost stream fails the session), user MCP servers,
@@ -115,8 +119,9 @@ service (`OpenCode2Service.ts`), which talia does not do.
 
 Proof: `tests/fixtures/catalog2.json` (`tests/oracle/catalog2.mjs`) and
 `parity/scenarios/63-opencode2-providers.mjs`, `64-opencode2-thread.mjs`,
-`72-opencode2-subagents.mjs` and `73-opencode2-undo.mjs` (the last three
-compare every request OpenCode gets) against the scripted server
+`72-opencode2-subagents.mjs`, `73-opencode2-undo.mjs` and
+`74-opencode2-steer.mjs` (all but the first compare every request OpenCode
+gets) against the scripted server
 `parity/fake-opencode2`; `tests/it/second.rs` and `orphan.rs`; for texts
 `tests/fixtures/texts2.json` (`tests/oracle/texts2.mjs`, upstream's client and
 generator on a scripted server) and `parity/scenarios/65-opencode2-texts.mjs`.

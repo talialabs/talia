@@ -143,6 +143,8 @@ const agent = (id, name) => ({
   permissions: [{ action: "*", resource: "*", effect: "allow" }],
 });
 
+/** The turns that wait to be steered, by the session. */
+const steered = new Map();
 /** Waiting turns: by the session for a Stop, by the request for an answer. */
 const held = new Map();
 const waiting = new Map();
@@ -200,6 +202,25 @@ async function turn(sessionID, inboxID, words) {
     step("session.text.delta", { ordinal: 0, delta: "Holding until interrupted." });
     await new Promise((resolve) => held.set(sessionID, resolve));
     tell(sessionID, "session.execution.interrupted", { reason: "user" });
+    return;
+  }
+  if (words.includes("WAIT")) {
+    const next = new Promise((resolve) => steered.set(sessionID, resolve));
+    await text(["Waiting for more."]);
+    const more = await next;
+    steered.delete(sessionID);
+    // LATE: the execution ends before the model has read it, so another one does.
+    if (words.includes("LATE")) {
+      await end();
+      await delay(100);
+      await turn(sessionID, more.id, "PARITY more");
+      return;
+    }
+    await delay(30);
+    tell(sessionID, "session.inbox.delivered", { inboxID: more.id });
+    await delay(30);
+    await text([`You said: ${more.text}`], 1);
+    await end();
     return;
   }
   if (words.includes("ASK")) {
@@ -481,6 +502,14 @@ function sessionRoute(method, path, body, query) {
   const admitted = (type, payload) => ({
     data: { id: body.id ?? "msg_parity_admitted", sessionID, time: { created: Date.now() }, type, payload, delivery: "steer" },
   });
+  // A message into a turn that waits for it.
+  const steer = steered.get(sessionID);
+  if (method === "POST" && rest === "/prompt" && steer) {
+    keep(session, { id: body.id, type: "user", text: body.text });
+    delay(30).then(() => steer(body));
+    return { data: { id: body.id, sessionID, time: { created: Date.now() }, type: "user", payload: { text: body.text }, delivery: "steer" } };
+  }
+  if (method === "DELETE" && rest.startsWith("/inbox/")) return null;
   if (method === "POST" && rest === "/prompt") {
     keep(session, { id: body.id, type: "user", text: body.text });
     turn(sessionID, body.id, body.text);
