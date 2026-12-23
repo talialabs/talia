@@ -125,20 +125,20 @@ What an undo cannot lose, stricter than upstream (`restore.rs`, `rollback.rs`,
 - If such an undo fails in between, or the server is killed in it, the folder stays
   aside and the log says where. The next undo that puts files back for the same
   thread (the file `thread` has its id) takes up all of them, the newest first; so
-  does the same undo when the server repeats it. A file `merged` says that what
-  the checkout lacked is there: then the folder is only dropped, as files that the
-  undo deleted would come back with it. A worktree that is made anew also makes
-  the undo put the files back again, whatever ref says that it did.
+  does the same undo when the server repeats it. Files that the undo deleted do not
+  come back with it: before anything moves, the list `superseded` gets each file of
+  which the checkout had another version, and a later merge leaves these out. A file
+  `merged` says that nothing is left to move: then the folder is only dropped. A
+  worktree that is made anew also makes the undo put the files back again, whatever
+  ref says that it did.
 - Two things in there are never deleted by the server: `kept`, the rest of the
   folder when a file in it that git ignores differs from the one in the worktree
-  (an `.env` that a hook wrote anew), and `changed`, a new checkout that had to
-  give way with somebody's work in it.
+  (an `.env` that a hook wrote anew), or all of it when `superseded` could not be
+  written; and `changed`, a new checkout that had to give way with anything in it
+  that git did not put there, such as what a hook made, ignored or not.
 - No page lists the folders that were set aside; only the log names them.
-- Three things there are not right yet, all rare. When a folder could not be merged
-  completely and a later undo completes that, files that the first undo deleted can
-  come back. A new checkout that gives way is deleted even if a hook of the
-  repository made files in it that git ignores. A folder that a build before
-  2026-12-23 set aside has no file `thread`, so no undo takes it up; it stays.
+- A folder that a build before 2026-12-23 set aside has no file `thread`, so no undo
+  takes it up; it stays.
 - The files go back in a task of its own, which keeps the folder reserved. The
   engine drops an effect 5 s after its thread was deleted, and git can take
   longer. A stopping server waits up to 10 s for it.

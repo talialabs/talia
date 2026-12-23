@@ -380,6 +380,83 @@ async fn a_folder_that_cannot_be_moved_does_not_keep_the_rest_from_it() -> Resul
     Ok(())
 }
 
+/// The first undo went on although a part could not be moved, and then deleted files.
+/// Only what had not arrived comes with the next one.
+#[tokio::test]
+async fn the_rest_of_a_merge_does_not_bring_back_what_an_undo_deleted() -> Result<()> {
+    let hook = "repo/.git/hooks/post-checkout";
+    for (mode, is_gone) in [("500", false), ("000", false), ("500", true)] {
+        let server = server().await?;
+        server.sh(&format!(
+            "cd repo; git checkout -q one; mkdir -p sub/deep; echo x > sub/x; echo x > sub/deep/x
+             git add -A; git commit -qm sub; git checkout -q -; cd ..
+             mkdir -p repo/.git/hooks; printf '#!/bin/sh\\necho hook > made\\n' > {hook}; chmod +x {hook}"
+        ))?;
+        leave_files(&server)?;
+        server.sh(&format!(
+            "cd {TREE}; echo old > made; mkdir sub/deep; echo old > sub/x; echo old > sub/deep/x
+             echo new > sub/deep/new; chmod {mode} sub/deep; chmod 500 sub"
+        ))?;
+        let replaced = made(&server, MissingWorktree::Leftover).await?;
+        let mut replaced = replaced.ok_or_else(|| anyhow!("nothing was set aside"))?;
+        replaced.merge().await;
+        assert_eq!(read(&server, "sub/new"), None);
+        // The files go back to a checkpoint that has none of these.
+        server.sh(&format!("cd {TREE}; rm -r a.txt made sub"))?;
+        replaced.discard().await;
+
+        server.sh(&format!(
+            "cd {TREE}/../.replaced-one-*/folder; chmod 700 sub; chmod 700 sub/deep"
+        ))?;
+        if is_gone {
+            server.sh(&format!("rm -r {TREE} {hook}"))?;
+        }
+        let missing = found(&server).await?;
+        let missing = missing.ok_or_else(|| anyhow!("{mode}: it was not found"))?;
+        let again = made(&server, missing).await?;
+        let mut again = again.ok_or_else(|| anyhow!("{mode}: it was not taken up"))?;
+        again.merge().await;
+        // A worktree made anew has these from its branch.
+        let of_branch = |contents| is_gone.then_some(contents);
+        assert_eq!(read(&server, "a.txt").as_deref(), of_branch("one\n"));
+        assert_eq!(read(&server, "sub/x").as_deref(), of_branch("x\n"));
+        assert_eq!(read(&server, "sub/deep/x").as_deref(), of_branch("x\n"));
+        assert_eq!(read(&server, "made"), None, "{mode} {is_gone}");
+        assert_eq!(read(&server, "sub/new").as_deref(), Some("new\n"));
+        assert_eq!(read(&server, "sub/deep/new").as_deref(), Some("new\n"));
+        again.discard().await;
+        assert!(aside(&server)?.is_empty(), "{mode} {is_gone}");
+    }
+    Ok(())
+}
+
+/// Without the list of what must not come back nothing is moved, now or later.
+#[tokio::test]
+async fn a_folder_of_which_nothing_can_be_noted_is_kept_as_it_is() -> Result<()> {
+    let server = server().await?;
+    leave_files(&server)?;
+    let replaced = made(&server, MissingWorktree::Leftover).await?;
+    let mut replaced = replaced.ok_or_else(|| anyhow!("nothing was set aside"))?;
+    server.sh(&format!(
+        "mkdir {TREE}/../$(ls -A {TREE}/.. | grep replaced)/superseded.new"
+    ))?;
+    replaced.merge().await;
+    replaced.discard().await;
+    assert_eq!(read(&server, ".env"), None);
+    let left = aside(&server)?;
+    assert_eq!(left.len(), 1);
+    for (name, contents) in [
+        ("a.txt", "changed\n"),
+        (".env", "key\n"),
+        ("sub/new", "new\n"),
+    ] {
+        let kept = std::fs::read_to_string(left[0].join("kept").join(name))?;
+        assert_eq!(kept, contents);
+    }
+    assert_eq!(found(&server).await?, None);
+    Ok(())
+}
+
 /// The server ends while a folder goes back: after the new checkout was moved
 /// away, or after the folder is in its place.
 #[tokio::test]
@@ -451,6 +528,65 @@ async fn a_checkout_with_work_in_it_gives_way_but_stays() -> Result<()> {
     assert_eq!(left.len(), 1);
     let work = std::fs::read_to_string(left[0].join("changed/a.txt"))?;
     assert_eq!(work, "work\n");
+    Ok(())
+}
+
+/// Git says nothing of these unless it is asked, and the person's settings can keep
+/// it from saying more.
+#[tokio::test]
+async fn a_checkout_with_files_that_a_hook_made_gives_way_but_stays() -> Result<()> {
+    for (file, setting) in [
+        (".env", "true"),
+        (".env", "git config status.showUntrackedFiles no"),
+        ("node_modules/x", "true"),
+        ("made", "git config status.showUntrackedFiles no"),
+    ] {
+        let server = server().await?;
+        server.sh(&format!(
+            "cd repo; {setting}; echo node_modules >> .git/info/exclude; mkdir -p .git/hooks
+             printf '#!/bin/sh\\nmkdir -p node_modules; echo hook > {file}\\n' > .git/hooks/post-checkout
+             chmod +x .git/hooks/post-checkout"
+        ))?;
+        leave_files(&server)?;
+        let replaced = made(&server, MissingWorktree::Leftover).await?;
+        assert_eq!(read(&server, file).as_deref(), Some("hook\n"));
+        drop(replaced);
+        until(|| read(&server, "a.txt").as_deref() == Some("changed\n")).await;
+        assert_eq!(read(&server, ".env").as_deref(), Some("key\n"));
+        let left = aside(&server)?;
+        assert_eq!(left.len(), 1, "{file}");
+        let made = std::fs::read_to_string(left[0].join("changed").join(file))?;
+        assert_eq!(made, "hook\n");
+    }
+    Ok(())
+}
+
+/// One that git filled is no reason to keep the checkout, one with files of its own is.
+#[tokio::test]
+async fn a_checkout_gives_way_with_its_submodules_unless_they_have_files() -> Result<()> {
+    for has_files in [false, true] {
+        let server = server().await?;
+        server.sh(
+            "git config --global protocol.file.allow always; git init -q sub; cd sub
+             echo '*.log' > .gitignore; git add -A; git commit -qm sub
+             cd ../repo; git checkout -q one; git submodule --quiet add ../sub sub 2> /dev/null
+             git commit -qm sub; git checkout -q -",
+        )?;
+        leave_files(&server)?;
+        let replaced = made(&server, MissingWorktree::Leftover).await?;
+        assert_eq!(read(&server, "sub/.gitignore").as_deref(), Some("*.log\n"));
+        if has_files {
+            server.sh(&format!("echo mine > {TREE}/sub/a.log"))?;
+        }
+        drop(replaced);
+        until(|| read(&server, "a.txt").as_deref() == Some("changed\n")).await;
+        if has_files {
+            let left = aside(&server)?;
+            assert!(left[0].join("changed/sub/a.log").exists());
+        } else {
+            until(|| aside(&server).is_ok_and(|left| left.is_empty())).await;
+        }
+    }
     Ok(())
 }
 

@@ -12,14 +12,20 @@
 //! have nothing that is only there, and what is in an [`Aside`] says how far an
 //! undo came with it.
 
+use std::collections::BTreeSet;
+use std::ffi::OsStr;
 use std::fs;
-use std::io::{self, BufReader, ErrorKind, Read as _};
+use std::io::{self, BufReader, ErrorKind, Read as _, Write as _};
+use std::ops::Bound;
 use std::os::unix::ffi::OsStrExt as _;
+use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use talia_git::{GitDriver, Invoke, NewWorktree, WorktreeSettings};
+use talia_git::{
+    CountToo, GitDriver, Invoke, NewWorktree, SubmoduleWork, UnsavedWork, WorktreeSettings,
+};
 use talia_kernel::{Cause, FolderLease, MissingWorktree, ReplacedFolder, cause};
 use talia_model::{Thread, ThreadId};
 use tokio_util::sync::CancellationToken;
@@ -38,15 +44,21 @@ const THREAD: &str = "thread";
 /// The folder that was in the place of the worktree.
 const FOLDER: &str = "folder";
 /// A file, once all of [`FOLDER`] that the new checkout lacks was moved there.
-/// What is left are other versions of files that this had. An undo may have
-/// deleted these since: moved again, they would come back.
+/// What is left are the [`SUPERSEDED`].
 const MERGED: &str = "merged";
+/// A list of the files in [`FOLDER`] of which the worktree had another version
+/// when a merge began, as git writes lists of paths. The undo after it may have
+/// deleted that: moved by a later merge, which only has to bring what could not be
+/// moved before, they would come back. This also goes for a worktree made anew.
+const SUPERSEDED: &str = "superseded";
 /// A new checkout that gave way to [`FOLDER`], as git made it.
 const CHECKOUT: &str = "checkout";
-/// The same with somebody's work in it. The server never deletes it.
+/// The same with something else in it: somebody's work, or what a hook made, also
+/// where git ignores it. The server never deletes it.
 const CHANGED: &str = "changed";
 /// The rest of a [`FOLDER`] with an ignored file that differs from the one in the
-/// worktree, say an `.env` that a hook wrote anew. The server never deletes it.
+/// worktree, say an `.env` that a hook wrote anew. Or all of it, when there could be
+/// no list of the [`SUPERSEDED`]. The server never deletes it.
 const KEPT: &str = "kept";
 
 /// A folder beside the worktree, so that the moves stay on one filesystem:
@@ -128,10 +140,38 @@ impl Aside {
         if self.has(MERGED) {
             return Ok(());
         }
+        let folder = self.0.join(FOLDER);
         if self.has(FOLDER) {
-            move_missing(&self.0.join(FOLDER), worktree)?;
+            let superseded = self.note_superseded(worktree).or_else(|error| {
+                // The undo goes on, and the next one could not tell what it deleted.
+                fs::rename(&folder, self.0.join(KEPT))?;
+                Err(error)
+            })?;
+            move_missing(&folder, worktree, Path::new(""), &superseded)?;
         }
         fs::write(self.0.join(MERGED), "")
+    }
+
+    /// Those of earlier merges and of now, on disk before anything moves.
+    fn note_superseded(&self, worktree: &Path) -> io::Result<BTreeSet<PathBuf>> {
+        let (list, new) = (self.0.join(SUPERSEDED), self.0.join("superseded.new"));
+        let known = match fs::read(&list) {
+            Err(error) if error.kind() == ErrorKind::NotFound => Vec::new(),
+            known => known?,
+        };
+        let known = known.split(|byte| *byte == 0).filter(|it| !it.is_empty());
+        let mut superseded = known.map(|it| OsStr::from_bytes(it).into()).collect();
+        let folder = self.0.join(FOLDER);
+        find_superseded(&folder, worktree, Path::new(""), &mut superseded)?;
+        let mut file = fs::File::create(&new)?;
+        let mut paths = Vec::new();
+        for path in &superseded {
+            push_path(&mut paths, path);
+        }
+        file.write_all(&paths)?;
+        file.sync_all()?;
+        fs::rename(new, list)?;
+        Ok(superseded)
     }
 
     /// The files here that are not the same in the worktree, as git reads a list
@@ -158,6 +198,7 @@ impl Aside {
     fn remove_if_done(&self) -> io::Result<()> {
         unless_gone(fs::remove_dir_all(self.0.join(CHECKOUT)))?;
         unless_gone(fs::remove_file(self.0.join(MERGED)))?;
+        unless_gone(fs::remove_file(self.0.join(SUPERSEDED)))?;
         if self.has(KEPT) || self.has(CHANGED) {
             self.warn(None);
             return Ok(());
@@ -182,24 +223,102 @@ fn unless_gone(done: io::Result<()>) -> io::Result<()> {
     }
 }
 
-/// Moves what `to` does not have. What it has stays as it is there. What cannot be
-/// moved stays too, and does not keep the rest from it.
-fn move_missing(from: &Path, to: &Path) -> io::Result<()> {
+fn push_path(paths: &mut Vec<u8>, path: &Path) {
+    paths.extend_from_slice(path.as_os_str().as_bytes());
+    paths.push(0);
+}
+
+/// Adds the files `below` of which `to` has another version. A folder that cannot
+/// be read may have one of everything that `to` has there.
+fn find_superseded(
+    from: &Path,
+    to: &Path,
+    below: &Path,
+    superseded: &mut BTreeSet<PathBuf>,
+) -> io::Result<()> {
+    let entries = fs::read_dir(from.join(below)).and_then(Iterator::collect::<io::Result<Vec<_>>>);
+    let Ok(entries) = entries else {
+        return add_files(to, below, superseded);
+    };
+    for entry in entries {
+        let path = below.join(entry.file_name());
+        match fs::symlink_metadata(to.join(&path)) {
+            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+            Ok(there) if there.is_dir() && entry.file_type()?.is_dir() => {
+                find_superseded(from, to, &path, superseded)?;
+            }
+            Ok(_) => {
+                superseded.insert(path);
+            }
+        }
+    }
+    Ok(())
+}
+
+fn add_files(to: &Path, below: &Path, files: &mut BTreeSet<PathBuf>) -> io::Result<()> {
+    for entry in fs::read_dir(to.join(below))? {
+        let entry = entry?;
+        let path = below.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            add_files(to, &path, files)?;
+        } else {
+            files.insert(path);
+        }
+    }
+    Ok(())
+}
+
+/// Moves what `to` does not have and never had. What cannot be moved stays, and
+/// does not keep the rest from it.
+fn move_missing(
+    from: &Path,
+    to: &Path,
+    below: &Path,
+    superseded: &BTreeSet<PathBuf>,
+) -> io::Result<()> {
     let mut all = Ok(());
-    for entry in fs::read_dir(from)? {
-        all = all.and(entry.and_then(|entry| move_if_missing(&entry, to)));
+    for entry in fs::read_dir(from.join(below))? {
+        let moved = entry.and_then(|entry| {
+            let path = below.join(entry.file_name());
+            move_if_missing(from, to, &path, entry.file_type()?.is_dir(), superseded)
+        });
+        all = all.and(moved);
     }
     all
 }
 
-fn move_if_missing(entry: &fs::DirEntry, to: &Path) -> io::Result<()> {
-    let (source, target) = (entry.path(), to.join(entry.file_name()));
+fn move_if_missing(
+    from: &Path,
+    to: &Path,
+    path: &Path,
+    is_dir: bool,
+    superseded: &BTreeSet<PathBuf>,
+) -> io::Result<()> {
+    if superseded.contains(path) {
+        return Ok(());
+    }
+    let (source, target) = (from.join(path), to.join(path));
     match fs::symlink_metadata(&target) {
-        Err(error) if error.kind() == ErrorKind::NotFound => fs::rename(source, target),
-        Err(error) => Err(error),
-        Ok(there) if there.is_dir() && entry.file_type()?.is_dir() => {
-            move_missing(&source, &target)
+        Err(error) if error.kind() == ErrorKind::NotFound => {
+            // What is in a folder comes right after it.
+            let after = (Bound::Excluded(path), Bound::Unbounded);
+            let next = superseded.range::<Path, _>(after).next();
+            if !is_dir || !next.is_some_and(|next| next.starts_with(path)) {
+                return fs::rename(source, target);
+            }
+            // The undo deleted the folder with these files in it.
+            fs::DirBuilder::new().mode(0o700).create(&target)?;
+            let moved = move_missing(from, to, path, superseded);
+            // It stays if anything came.
+            if fs::remove_dir(&target).is_err() {
+                let mode = fs::metadata(source)?.permissions().mode();
+                fs::set_permissions(target, fs::Permissions::from_mode(mode | 0o700))?;
+            }
+            moved
         }
+        Err(error) => Err(error),
+        Ok(there) if there.is_dir() && is_dir => move_missing(from, to, path, superseded),
         Ok(_) => Ok(()),
     }
 }
@@ -211,8 +330,7 @@ fn find_others(from: &Path, to: &Path, below: &Path, others: &mut Vec<u8>) -> io
         if entry.file_type()?.is_dir() {
             find_others(from, to, &path, others)?;
         } else if !is_same(&from.join(&path), &to.join(&path)).unwrap_or(false) {
-            others.extend_from_slice(path.as_os_str().as_bytes());
-            others.push(0);
+            push_path(others, &path);
         }
     }
     Ok(())
@@ -246,15 +364,48 @@ struct Place {
 }
 
 impl Place {
-    /// Whether the checkout has only what git put there.
+    /// Whether the checkout has only what git put there. False in doubt.
     async fn is_clean(&self) -> bool {
         if !tokio::fs::try_exists(&self.worktree).await.unwrap_or(true) {
             return true;
         }
-        let args = ["--no-optional-locks", "status", "--porcelain", "-z"];
+        let is_clean = self.has_only_what_git_made().await;
+        is_clean.unwrap_or_else(|error| {
+            tracing::warn!(%error, worktree = %self.worktree.display(), "a new checkout could not be read");
+            false
+        })
+    }
+
+    async fn has_only_what_git_made(&self) -> talia_git::Result<bool> {
+        let work = self.git.unsaved_work(&self.worktree).await?;
+        if !matches!(work, None | Some(UnsavedWork::Submodule)) {
+            return Ok(false);
+        }
+        // Also a `node_modules`, which `ignored_file` passes over.
+        let args = [
+            "--no-optional-locks",
+            "status",
+            "--porcelain",
+            "-z",
+            "--untracked-files=normal",
+            "--ignored",
+        ];
         let status = Invoke::new("CheckpointRollback.isClean", &self.worktree, args);
-        let status = self.git.run(status).await;
-        status.is_ok_and(|status| status.stdout.is_empty())
+        if !self.git.run(status).await?.stdout.is_empty() {
+            return Ok(false);
+        }
+        if work.is_none() {
+            return Ok(true);
+        }
+        let Ok(real) = tokio::fs::canonicalize(&self.worktree).await else {
+            return Ok(false);
+        };
+        let count = CountToo {
+            ignored: true,
+            snapshots: true,
+        };
+        let submodules = self.git.submodules(&real, count).await;
+        Ok(matches!(submodules, SubmoduleWork::Clean(_)))
     }
 
     async fn put_back(self: Arc<Self>, aside: Aside) {
@@ -439,11 +590,6 @@ impl Services {
                 let set = move || Aside::set(&worktree, &thread, &random);
                 let set = tokio::task::spawn_blocking(set).await.map_err(cause)?;
                 replaced.own = Some(set.map_err(cause)?);
-            }
-            for aside in &replaced.asides {
-                // The new checkout has had nothing of it.
-                let gone = tokio::fs::remove_file(aside.0.join(MERGED)).await;
-                unless_gone(gone).map_err(cause)?;
             }
             // What was set aside goes back when this fails.
             let made = self.check_out_branch(repository, path, branch, git);
