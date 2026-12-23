@@ -156,6 +156,14 @@ fn escape_stops_the_turn_and_the_other_key_sends_the_other_way() {
 }
 
 #[test]
+fn escape_in_an_empty_message_field_stops_the_turn() {
+    let mut runtime = scene("queue");
+    runtime.click("message");
+    press(&mut runtime, KeyEvent::from(Key::Escape));
+    assert_eq!(sent(&runtime), ["stop"]);
+}
+
+#[test]
 fn queued_messages_are_edited_and_sent_from_the_keyboard() {
     let mut runtime = scene("queue");
     runtime.click("message");

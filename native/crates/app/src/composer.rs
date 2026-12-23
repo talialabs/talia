@@ -272,6 +272,10 @@ fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         main.cancel_queued_edit();
         return true;
     }
+    // The field would only lose the keyboard: with nothing in it Escape stops the turn.
+    if event.key == Key::Escape && keys::key(app, event, tx) {
+        return true;
+    }
     if event.key == Key::Enter {
         return enter(app, event, tx);
     }

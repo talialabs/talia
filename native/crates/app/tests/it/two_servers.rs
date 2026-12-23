@@ -547,6 +547,56 @@ fn a_stop_is_for_the_server_of_its_pane() {
     two.end();
 }
 
+/// Nothing is pressed in the pane but its message field: the key alone says what is done.
+#[test]
+fn a_key_that_stops_or_answers_does_it_only_where_the_keyboard_is() {
+    let mut two = Two::side_by_side();
+    let runs = |two: &Two, at: usize| two.of(at).is_some_and(Main::is_running);
+    for (at, other) in [(A, B), (B, A)] {
+        for one in [other, at] {
+            two.click(one, "message");
+            enter(&mut two.runtime, "wait for me");
+        }
+        two.until("both work", |two| {
+            { [A, B].into_iter() }.all(|at| runs(two, at) && two.find(at, "stop").is_some())
+        });
+        assert_eq!(two.front(), at);
+        key(&mut two, Key::Escape);
+        two.until("one is stopped", |two| !runs(two, at));
+        settle(&mut two.runtime);
+        assert!(runs(&two, other));
+        two.click(other, "message");
+        key(&mut two, Key::Escape);
+        two.until("the other too", |two| !runs(two, other));
+    }
+
+    for at in [B, A] {
+        two.click(at, "message");
+        enter(&mut two.runtime, "wonder Which colour?");
+    }
+    two.until("both questions", |two| {
+        two.find(A, "choice:1").is_some() && two.find(B, "choice:1").is_some()
+    });
+    let blue = r#"They said: {"Which colour?":"Blue"}"#;
+    for (at, other) in [(A, Some(B)), (B, None)] {
+        two.click(at, "message");
+        two.runtime.key(KeyEvent {
+            key: Key::Text("2".to_owned()),
+            mods: Mods {
+                alt: true,
+                ctrl: cfg!(target_os = "macos"),
+                ..Mods::default()
+            },
+        });
+        two.until("the answer", |two| two.has_said(at, blue));
+        if let Some(other) = other {
+            assert!(two.find(other, "choice:1").is_some());
+            assert!(!two.has_said(other, blue));
+        }
+    }
+    two.end();
+}
+
 #[test]
 fn a_server_that_is_removed_takes_its_panes_along_and_what_is_left_keeps_its_own() {
     // The one without the keyboard, and the one with it.
