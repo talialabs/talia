@@ -333,7 +333,7 @@ fn strip(look: &Look, open: &Open) -> El {
         let shown = index == open.at;
         let one = el()
             .key(format!("tile-{index}"))
-            .role("option")
+            .role("tab")
             .focusable(true)
             .checked(shown)
             .label(format!("{} ({}/{count})", entry.name, index + 1))
@@ -356,7 +356,7 @@ fn strip(look: &Look, open: &Open) -> El {
     });
     row()
         .key("tiles")
-        .role("listbox")
+        .role("tablist")
         .label(if open.draft() {
             "Media in this message"
         } else {
