@@ -15,7 +15,9 @@ Dictation and reading aloud (`apps/server/src/speech`): the `voice` HTTP routes 
   here. The speaking and the aligning models are two processes.
   An engine's folder counts only while every file its mark names is there: with one gone it is
   fetched again, because `require` would look for a missing package in the folders above.
-  Removing a model keeps other readings waiting until its files are gone.
+  Several engines may be installed at once: each clears only its own unfinished folders, and one
+  that lost a file while it was unpacked does not count.
+  Removing a model, to read or to dictate, keeps others waiting until its files are gone.
 - The settings routes (acceleration, unload timeout, select, remove) and the cloud keys, which are
   written through `talia_kernel::SettingsWriter` into the secret files.
 - Graphics devices: upstream's discovery runs in a process of its own once the dictation engine is
@@ -28,7 +30,8 @@ Dictation and reading aloud (`apps/server/src/speech`): the `voice` HTTP routes 
   background at the first such dictation; until then, and when it is late (1 s) or fails, the
   list of filler words does it. It is let go with the speech model.
 - Words for formulas (`math.rs`, `synthesis/math`): upstream's own code over KaTeX and Speech Rule
-  Engine, whose packages are fetched at the first formula.
+  Engine, whose packages are fetched at the first formula. After a failed or late
+  download formulas are read as TeX for ten minutes; the server's end does not wait for words.
 - `/ws/voice` (`live.rs`, `socket.rs`): live dictation on the same worker.
 - Models on this machine (`store.rs`, `slot.rs`, `local.rs`): download with progress, pause, go
   on, remove and link. A file is used only when its SHA-256 is the catalog's. A linked model is a

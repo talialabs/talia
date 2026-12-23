@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 
+use rustix::process::{Pid, Signal, kill_process_group};
 use talia_prims::{Clock, clock};
 use tokio::io::AsyncReadExt as _;
 use tokio::process::Command;
@@ -88,6 +89,20 @@ impl Decoder {
     }
 }
 
+/// The program and what it started: `ffmpeg` may be a script that runs the
+/// real one. Dropped, all of it is ended.
+struct Group(Option<Pid>);
+
+impl Drop for Group {
+    fn drop(&mut self) {
+        if let Some(group) = self.0
+            && let Err(error) = kill_process_group(group, Signal::KILL)
+        {
+            tracing::debug!(%error, "the decoder was gone already");
+        }
+    }
+}
+
 async fn run(program: &Path, audio: Vec<u8>) -> Option<Vec<u8>> {
     // A recorder may write the index after the samples, so it is read from a
     // file, where it can be sought.
@@ -113,8 +128,11 @@ async fn run(program: &Path, audio: Vec<u8>) -> Option<Vec<u8>> {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
+        .process_group(0)
         .kill_on_drop(true);
     let mut process = command.spawn().ok()?;
+    let id = process.id().and_then(|id| i32::try_from(id).ok());
+    let mut group = Group(id.and_then(Pid::from_raw));
     let mut samples = Vec::new();
     let mut out = process.stdout.take()?.take(LIMIT + 1);
     out.read_to_end(&mut samples).await.ok()?;
@@ -123,6 +141,8 @@ async fn run(program: &Path, audio: Vec<u8>) -> Option<Vec<u8>> {
         return None;
     }
     let done = process.wait().await.ok()?;
+    // Its number may be another's from here on.
+    group.0 = None;
     let whole = !samples.is_empty() && samples.len().is_multiple_of(2);
     (done.success() && whole).then_some(samples)
 }

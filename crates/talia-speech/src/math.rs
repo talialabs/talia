@@ -8,10 +8,12 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::Duration;
 
 use serde_json::{Value, json};
 use talia_prims::{Clock, clock};
+use tokio_util::sync::CancellationToken;
 
 use crate::engine::child::{self, Child, ChildError};
 use crate::engine::install::{Engine, Installer};
@@ -21,6 +23,8 @@ const SCRIPT: &str = "upstream-math.mjs";
 /// How long a request waits for the packages, and then for the words.
 const INSTALL_WAIT: Duration = Duration::from_secs(60);
 const WAIT: Duration = Duration::from_secs(60);
+/// How long after a failed or late download it is not tried again.
+const AGAIN_MILLIS: i64 = 10 * 60_000;
 
 /// What the words are made with.
 pub(crate) struct Place {
@@ -40,6 +44,8 @@ pub(crate) struct Place {
 pub(crate) struct Formulas {
     held: tokio::sync::Mutex<Option<Child>>,
     installer: Installer,
+    retry_at: AtomicI64,
+    closing: CancellationToken,
 }
 
 impl Formulas {
@@ -50,9 +56,18 @@ impl Formulas {
         formulas: &Value,
         language: &str,
     ) -> Option<Value> {
+        tokio::select! {
+            biased;
+            () = self.closing.cancelled() => None,
+            words = self.words(place, formulas, language) => words,
+        }
+    }
+
+    async fn words(&self, place: &Place, formulas: &Value, language: &str) -> Option<Value> {
         let mut held = self.held.lock().await;
         if !place.packages.installed() {
-            if !place.fetches {
+            let now = place.clock.now_millis();
+            if !place.fetches || now < self.retry_at.load(Ordering::Relaxed) {
                 return None;
             }
             *held = None;
@@ -60,13 +75,12 @@ impl Formulas {
             let installed = self
                 .installer
                 .install(&place.packages, &place.fetcher, &progress);
-            match clock::timeout(place.clock.as_ref(), INSTALL_WAIT, installed).await {
-                Some(Ok(())) => {}
-                Some(Err(error)) => {
-                    tracing::warn!(%error, "formula speech could not be installed");
-                    return None;
-                }
-                None => return None,
+            let installed = clock::timeout(place.clock.as_ref(), INSTALL_WAIT, installed).await;
+            if !matches!(installed, Some(Ok(()))) {
+                tracing::warn!(?installed, "formula speech could not be installed");
+                let again = place.clock.now_millis() + AGAIN_MILLIS;
+                self.retry_at.store(again, Ordering::Relaxed);
+                return None;
             }
         }
         let spoken = async {
@@ -100,8 +114,50 @@ impl Formulas {
         None
     }
 
-    /// The server is ending.
+    /// The server is ending: nobody waits for words any more.
     pub(crate) async fn close(&self) {
+        self.closing.cancel();
         *self.held.lock().await = None;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn the_servers_end_does_not_wait_for_words() {
+        let formulas = Arc::new(Formulas::default());
+        let state = tempfile::tempdir().unwrap();
+        let env = talia_kernel::testing::env();
+        let need = talia_app::Need::ready(Arc::new(talia_kernel::testing::env()));
+        let place = Place {
+            node: OsString::from("node"),
+            host: state.path().join("host"),
+            packages: Engine::new(state.path(), "math".to_owned(), Vec::new(), env.uuids),
+            fetches: true,
+            fetcher: Arc::new(Fetcher::new(None, need)),
+            clock: env.clock,
+        };
+        // One request is at work, and another waits for its turn.
+        let working = formulas.held.lock().await;
+        let formula = json!([]);
+        let waits = formulas.speak(&place, &formula, "en");
+        tokio::pin!(waits);
+        tokio::select! {
+            biased;
+            _ = &mut waits => panic!("words before its turn"),
+            () = tokio::task::yield_now() => {}
+        }
+        let close = formulas.close();
+        tokio::pin!(close);
+        tokio::select! {
+            biased;
+            () = &mut close => panic!("closed while a process is held"),
+            () = tokio::task::yield_now() => {}
+        }
+        assert_eq!(waits.await, None);
+        drop(working);
+        close.await;
     }
 }

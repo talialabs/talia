@@ -256,7 +256,7 @@ async fn select(speech: Arc<Speech>, call: Call) -> Answered {
     if !speech.store().is_ready(&model.file()) || speech.engine_missing() {
         return Err(Refusal::Invalid("invalid_command"));
     }
-    speech.recognizer.unload(None).await;
+    drop(speech.recognizer.unload(None).await);
     speech.patch(json!({ "speechModelId": model.id })).await?;
     speech.models(&session, false)
 }
@@ -280,8 +280,9 @@ async fn remove(speech: Arc<Speech>, call: Call) -> Answered {
     let model = speech.known(&id)?;
     let store = speech.store();
     let was_selected = speech.chosen().is_some_and(|(used, _)| used.id == model.id);
-    speech.recognizer.unload(Some(&model.id)).await;
+    let quiet = speech.recognizer.unload(Some(&model.id)).await;
     store.remove(&model.file()).map_err(Refusal::internal)?;
+    drop(quiet);
     let next = || {
         let mut others = speech.catalog.models().iter().filter(|m| m.id != model.id);
         others.find(|next| store.is_ready(&next.file()))
@@ -409,7 +410,7 @@ async fn unload(speech: Arc<Speech>, call: Call) -> Answered {
     // A download does not stand in the way of letting a model go.
     let _claim = speech.dictation.claim(|_| false).ok_or_else(busy)?;
     speech.require_supported().await?;
-    speech.recognizer.unload(None).await;
+    drop(speech.recognizer.unload(None).await);
     Ok(().into_response())
 }
 

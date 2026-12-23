@@ -8639,7 +8639,12 @@ let tagger;
 process.on("message", async (message) => {
   try {
     if (message.kind === "load") {
-      tagger = await loadCleanupTagger(message.folder, pathToFileURL(message.runtime).href);
+      let loaded = false;
+      // Upstream's onExit: a model whose worker ended is not asked again. The
+      // server sees that this process is gone and starts another.
+      const onExit = () => loaded && process.kill(process.pid, "SIGKILL");
+      tagger = await loadCleanupTagger(message.folder, pathToFileURL(message.runtime).href, { onExit });
+      loaded = true;
       process.send({ type: "t3-speech-reply", ok: true });
     } else if (message.kind === "clean") {
       const { text, asr, terms, budget } = message;

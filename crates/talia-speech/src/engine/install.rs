@@ -360,7 +360,8 @@ pub(crate) fn library(os: &str, arch: &str) -> Option<Library> {
     })
 }
 
-/// Sees that one engine is installed at a time.
+/// Sees that what goes by it is installed one at a time. An engine goes by the
+/// same one always; others may be installed beside it.
 #[derive(Default)]
 pub(crate) struct Installer(tokio::sync::Mutex<()>);
 
@@ -456,7 +457,7 @@ impl Engine {
         fetcher: &Fetcher,
         progress: &Progress,
     ) -> Result<(), FetchError> {
-        let mut before = 0;
+        let (mut before, mut placed) = (0, 0);
         let start = progress.before.load(Ordering::Relaxed);
         for (index, archive) in self.archives.iter().enumerate() {
             progress.before.store(start + before, Ordering::Relaxed);
@@ -478,7 +479,7 @@ impl Engine {
             });
             let unpacked = unpacked.await.map_err(io::Error::other)?;
             let _ = std::fs::remove_file(&file);
-            unpacked?;
+            placed += unpacked?;
             before += archive.remote.size;
         }
         // The mark says that all is there, so all is on disk before it.
@@ -488,6 +489,12 @@ impl Engine {
             sync_tree(&folder, "", &mut files).map(|()| files)
         });
         let files = synced.await.map_err(io::Error::other)??;
+        // Without one of them the folder would count as whole for good.
+        if files.lines().count() != placed {
+            return Err(
+                io::Error::other("files of an engine went away while it was unpacked").into(),
+            );
+        }
         let mark = staged.folder.join(COMPLETE);
         std::fs::write(&mark, format!("{}\n{files}", self.name))?;
         std::fs::File::open(&mark)?.sync_all()?;
@@ -515,10 +522,12 @@ impl Engine {
         }
     }
 
-    /// Removes folders an unpacking or a removal that did not finish left.
-    /// What was downloaded of an archive stays, to go on from.
+    /// Removes folders an unpacking or a removal of this engine that did not
+    /// finish left: another engine may be unpacked at this moment. What was
+    /// downloaded of an archive stays, to go on from.
     fn sweep(&self) {
-        self.remove_others(|name| name.ends_with(".part") && !name.contains(".tgz"));
+        let own = format!("{}.", self.name);
+        self.remove_others(|name| name.starts_with(&own) && name.ends_with(".part"));
     }
 
     /// Removes the engines of earlier versions, and what was downloaded of
@@ -628,13 +637,14 @@ fn beside(target: &Path) -> bool {
     matches!(parts.next(), Some(Component::Normal(_))) && parts.next().is_none()
 }
 
-/// Unpacks a `.tar.gz` into `into`, which it makes.
-fn unpack(archive: &Path, into: &Path, layout: Layout, given_up: &AtomicBool) -> io::Result<()> {
+/// Unpacks a `.tar.gz` into `into`, which it makes, and says how many files
+/// and links that were.
+fn unpack(archive: &Path, into: &Path, layout: Layout, given_up: &AtomicBool) -> io::Result<usize> {
     let mut archive = tar::Archive::new(GzDecoder::new(std::fs::File::open(archive)?));
     let mut folders = std::fs::DirBuilder::new();
     folders.recursive(true).mode(0o700);
     folders.create(into)?;
-    let mut total = 0_u64;
+    let (mut total, mut placed) = (0_u64, 0);
     for entry in archive.entries()? {
         if given_up.load(Ordering::SeqCst) {
             return Err(io::Error::from(io::ErrorKind::Interrupted));
@@ -659,6 +669,7 @@ fn unpack(archive: &Path, into: &Path, layout: Layout, given_up: &AtomicBool) ->
             let target = entry.link_name()?.filter(|target| beside(target));
             let target = target.ok_or_else(|| refused("a link that leaves its folder"))?;
             std::os::unix::fs::symlink(target, &path)?;
+            placed += 1;
             continue;
         }
         if !kind.is_file() {
@@ -675,8 +686,9 @@ fn unpack(archive: &Path, into: &Path, layout: Layout, given_up: &AtomicBool) ->
         if total > UNPACKED_LIMIT {
             return Err(refused("more than a package may"));
         }
+        placed += 1;
     }
-    Ok(())
+    Ok(placed)
 }
 
 #[cfg(test)]

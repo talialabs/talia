@@ -59,6 +59,9 @@ pub(crate) struct Abilities {
     pub vocabulary: bool,
 }
 
+/// The model nobody can use or load while this is kept.
+pub(crate) type Quiet = OwnedMutexGuard<Option<Loaded>>;
+
 pub(crate) struct Loaded {
     child: Child,
     model: String,
@@ -378,12 +381,13 @@ impl Recognizer {
     }
 
     /// Lets the model go, after whatever uses it; with `only`, when it is
-    /// that one.
-    pub(crate) async fn unload(self: &Arc<Self>, only: Option<&str>) {
-        let mut held = self.held.lock().await;
+    /// that one. Keep what is returned until its file is gone: who waits would
+    /// load it again.
+    pub(crate) async fn unload(self: &Arc<Self>, only: Option<&str>) -> Quiet {
+        let mut held = Arc::clone(&self.held).lock_owned().await;
         let other = |only| held.as_ref().is_some_and(|loaded| loaded.model != only);
         if only.is_some_and(other) {
-            return;
+            return held;
         }
         *held = None;
         self.tagger.release();
@@ -392,12 +396,14 @@ impl Recognizer {
         if let Some(timer) = state.timer.take() {
             timer.cancel();
         }
+        drop(state);
+        held
     }
 
     /// The server is ending: what runs is given up and nothing more is loaded.
     pub(crate) async fn close(self: &Arc<Self>) {
         self.closing.cancel();
-        self.unload(None).await;
+        drop(self.unload(None).await);
         self.tagger.close().await;
     }
 
