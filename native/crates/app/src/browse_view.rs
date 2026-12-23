@@ -723,6 +723,8 @@ fn dialog(look: &Look, key: &'static str, label: String, wide: f32) -> El {
         .fill(look.raised)
         .border(1.0, look.line)
         .box_shadow(look.raised_shadow)
+        // A press on a row leaves the caret in the search field.
+        .preserve_focus_on_press(true)
 }
 
 fn words(look: &Look, words: impl Into<String>) -> El {
