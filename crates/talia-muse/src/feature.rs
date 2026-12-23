@@ -5,6 +5,7 @@
 use std::sync::{Arc, OnceLock};
 
 use serde_json::Value;
+use talia_agent_scope::AgentScopes;
 use talia_app::{Feature, Need, Registry, ServerOptions, Want};
 use talia_kernel::{
     Cause, DriverFactory, DriverList, Env, ProviderSnapshots, ProviderStatus, RateLimitReports,
@@ -32,6 +33,7 @@ impl Feature for MuseFeature {
             continuations: app.wants::<Continuations>(),
             rate_limits: app.wants::<dyn RateLimitReports>(),
             snapshots: app.wants::<dyn ProviderSnapshots>(),
+            scopes: app.wants::<AgentScopes>(),
             factory: OnceLock::new(),
         });
         app.slot::<DriverList>().0.push(driver);
@@ -45,6 +47,7 @@ struct Driver {
     continuations: Want<Continuations>,
     rate_limits: Want<dyn RateLimitReports>,
     snapshots: Want<dyn ProviderSnapshots>,
+    scopes: Want<AgentScopes>,
     factory: OnceLock<Arc<MuseFactory>>,
 }
 
@@ -62,6 +65,7 @@ impl Driver {
                 continuations: self.continuations.get().cloned().unwrap_or_default(),
                 rate_limits: self.rate_limits.get().cloned(),
                 snapshots: self.snapshots.get().cloned(),
+                scopes: AgentScopes::of(&self.scopes),
             }))
         })
     }

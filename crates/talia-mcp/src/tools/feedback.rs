@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use serde_json::Value;
-use talia_app::{Registry, Want};
+use talia_app::{Need, Registry, Want};
 use talia_kernel::{AgentFeedback, FeedbackDraft, FeedbackRefusal, FeedbackThread};
 use talia_model::RunId;
 
@@ -13,19 +13,21 @@ use super::access::{Services, text, unavailable};
 use super::output;
 use super::routed::{Check, add_routed};
 use crate::catalogue::DEFINITIONS;
-use crate::tool::{Tool, ToolCall, ToolError, ToolOutput};
+use crate::tool::{Tool, ToolCall, ToolError, ToolOutput, Tools};
 
 /// The label `t3 feedback` signs in with (`FEEDBACK_CLI_CLIENT_LABEL`).
 const CLI: &str = "t3 feedback cli";
 
 struct Feedback {
     services: Arc<Services>,
+    tools: Need<Tools>,
     reports: Want<dyn AgentFeedback>,
 }
 
 pub(super) fn register(app: &mut Registry, services: &Arc<Services>) {
     let tool = Feedback {
         services: Arc::clone(services),
+        tools: app.needs(),
         reports: app.wants(),
     };
     add_routed(app, services, "t3_feedback", Check::Writes, tool);
@@ -48,7 +50,7 @@ impl Tool for Feedback {
             },
             input: Value::Object(call.arguments.clone()),
             from_cli: caller.outside().is_some_and(|client| client.label == CLI),
-            tool_names: DEFINITIONS.iter().map(|tool| tool.name.clone()).collect(),
+            tool_names: self.tool_names(),
         };
         let reports = self.reports.get();
         let reports = reports.ok_or_else(|| unavailable("no feedback"))?;
@@ -62,6 +64,14 @@ impl Tool for Feedback {
 }
 
 impl Feedback {
+    /// The names a report may be about: those behind a flag only when it brought them.
+    fn tool_names(&self) -> Vec<String> {
+        let tools = self.tools.get();
+        let names = DEFINITIONS.iter().map(|tool| tool.name.as_str());
+        let names = names.filter(|name| !name.starts_with("t3_widget_") || tools.offers(name));
+        names.map(str::to_owned).collect()
+    }
+
     async fn thread(&self, id: &str) -> Result<Option<FeedbackThread>, ToolError> {
         let shell = self.services.shell(id).await.map_err(unavailable)?;
         let Some(shell) = shell else {

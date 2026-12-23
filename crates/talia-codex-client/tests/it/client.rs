@@ -21,6 +21,12 @@ impl Control for Process {
         let mut exit = self.0.subscribe();
         exit.wait_for(Option::is_some).await.unwrap().unwrap()
     }
+    fn gone(&self) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send>> {
+        let mut exit = self.0.subscribe();
+        Box::pin(async move {
+            let _ = exit.wait_for(Option::is_some).await;
+        })
+    }
     async fn stderr_tail(&self) -> String {
         "error: the config is bad\n".to_owned()
     }
