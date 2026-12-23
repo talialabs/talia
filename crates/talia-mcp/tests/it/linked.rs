@@ -20,7 +20,7 @@ use talia_prims::DateTimeUtc;
 use tokio::sync::watch;
 
 use crate::support::Answer;
-use crate::threads::{Stage, importing_stage, stage};
+use crate::threads::{Stage, importing_stage, offering_stage, stage};
 
 const UNTIL: &str = "2026-03-03T00:00:00.000Z";
 
@@ -389,7 +389,8 @@ async fn a_client_outside_gets_links_it_can_open_and_a_link_those_of_an_agent() 
     let link_of = async |who: (&str, &str)| {
         let at = ("host", "talia.example.org");
         let headers = [who, at, ("x-forwarded-proto", "https")];
-        let answer = stage.call(&headers, "t3_thread_list", json!({})).await;
+        let all = json!({ "allProjects": true });
+        let answer = stage.call(&headers, "t3_thread_list", all).await;
         let listed = &answer["result"]["structuredContent"]["threads"][0];
         let id = listed["threadId"]
             .as_str()
@@ -562,4 +563,61 @@ async fn a_client_names_the_project_whose_threads_it_lists() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Of several reasons to refuse, the caller hears upstream's first: who may act
+/// at all comes before what one tool needs (`McpToolAccess.ts`).
+#[tokio::test]
+async fn a_refusal_names_the_reason_upstream_names() {
+    let settings = json!({ "threadGroupsEnabled": true });
+    let stage = offering_stage("wire/linked-callers.json", settings).await;
+    let calls = stage.recorded["calls"].as_array().unwrap();
+    let writes = [
+        "run_scheduled_task_now",
+        "create_issue",
+        "comment_on_issue",
+        "set_issue_state",
+        "link_issue",
+        "unlink_issue",
+        "t3_thread_handoff",
+    ];
+    let mut wrong = Vec::new();
+    let mut compared = BTreeSet::new();
+    for call in calls {
+        let tool = call["tool"].as_str().unwrap();
+        if !writes.contains(&tool) {
+            continue;
+        }
+        let kind = match call["outside"] == true {
+            true => "client",
+            false => "link",
+        };
+        let authorization = format!("Bearer {kind}-{}", call["as"].as_str().unwrap());
+        // Where upstream's recorder let the move through to its mock, the move
+        // itself refuses a caller without a thread (`ThreadHandoff.propose`).
+        let no_thread = json!({
+            "_tag": "OrchestratorMcpFailure",
+            "code": "invalid_request",
+            "message": "Only an agent running in a T3 thread can ask to move it.",
+        })
+        .to_string();
+        let theirs = match call["answer"]["failed"].as_str() {
+            Some(theirs) => theirs,
+            None if tool == "t3_thread_handoff" => &no_thread,
+            None => continue,
+        };
+        let params = json!({ "name": tool, "arguments": call["arguments"] });
+        let answer = stage.world.ask_as(&authorization, "tools/call", params);
+        let answer = stage.passing_time(answer).await;
+        let (_, failed) = outcome(&answer);
+        compared.insert(tool);
+        if failed != Some(theirs) {
+            wrong.push(format!(
+                "{}:\n  talia    {answer}\n  upstream {theirs}",
+                call["label"]
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert_eq!(compared, BTreeSet::from(writes));
 }

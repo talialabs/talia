@@ -197,7 +197,12 @@ impl Services {
             self.require_project(named).await?;
             Some(named.to_owned())
         } else {
-            own_project
+            Some(own_project.ok_or_else(|| {
+                ToolError::orchestrator(
+                    "target_required",
+                    "Pass projectId, or allProjects: true for every project. This MCP client is not running inside a T3 thread.",
+                )
+            })?)
         };
         let archived = filters.flag("archived") == Some(true);
         let launched = arguments.get("clientRequestId").and_then(Value::as_str);

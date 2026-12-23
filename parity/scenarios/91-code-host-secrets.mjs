@@ -110,7 +110,7 @@ export default {
     let asked = 0;
     const taken = [];
     const other = createServer((request, response) => {
-      taken.push({ url: request.url, headers: request.headers });
+      taken.push({ method: request.method, url: request.url, headers: request.headers });
       response.end("{}");
     });
     other.listen(0, "127.0.0.1");
@@ -193,5 +193,7 @@ esac
     const lost = taken.filter((it) => holds(JSON.stringify(it)));
     writeFileSync(join(folder, "secrets.json"), JSON.stringify({ asked, seen: [...seen], told, kept, taken: taken.length, lost, heard }, null, 1));
     t.record("who was told the token", { told, kept, lost: lost.length });
+    // Over the socket a text never follows: only requests without one reach the other host.
+    t.record("what the other host was asked", [...new Set(taken.map((it) => `${it.method} ${it.url}`))].sort());
   },
 };

@@ -62,7 +62,7 @@ pub(super) fn register(app: &mut Registry, services: &Arc<Services>) {
         let check = match which {
             Which::List => Check::Reads,
             Which::Save | Which::Delete => Check::Writes,
-            Which::RunNow => Check::Environment,
+            Which::RunNow => Check::Settings,
         };
         add_routed(app, services, name, check, tool);
     }

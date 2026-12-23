@@ -595,13 +595,19 @@ impl Tool for IssueTool {
 
     async fn call(&self, call: ToolCall) -> Result<ToolOutput, ToolError> {
         let caller = &call.caller;
+        let input = &call.arguments;
         if !caller.may(McpCapability::Issues) {
+            // Who may write at all is asked before what the tool needs.
+            match self.which {
+                Which::Create | Which::Comment | Which::SetState => self.writer(caller).await?,
+                Which::Link | Which::Unlink => drop(self.changer(caller, input).await?),
+                Which::List | Which::Read | Which::ListThread => {}
+            }
             return Err(failure(
                 "McpCapabilityUnavailableError",
                 "MCP credential does not grant the issues capability.",
             ));
         }
-        let input = &call.arguments;
         let answer = match self.which {
             Which::List => self.list(caller, input).await?,
             Which::Read => self.read(caller, input).await?,

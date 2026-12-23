@@ -36,6 +36,7 @@ mod publish;
 mod publish_azure;
 mod publish_origin;
 mod rebase;
+mod redirects;
 mod refresh;
 mod settlement;
 mod signin;

@@ -63,12 +63,14 @@ impl Definition {
             .and_then(|upload| upload.get_mut("mimeType"))
             .filter(|mime| mime.as_str().is_some_and(is_file_type))
             .map(|mime| std::mem::replace(mime, Value::from("image/png")));
+        let image = self.image_upload(&arguments);
         let mut check = Check {
             definition: self,
             problems: Vec::new(),
-            image: false,
+            image: image.is_some(),
         };
-        let mut accepted = check.object(&self.input_schema, arguments, "", "");
+        let schema = image.as_ref().unwrap_or(&self.input_schema);
+        let mut accepted = check.object(schema, arguments, "", "");
         if let Some(group) = group {
             let group = thread_group::decode(group, &mut check.problems);
             accepted.insert("group".to_owned(), group);
@@ -88,6 +90,26 @@ impl Definition {
         } else {
             Err(check.problems.join("\n"))
         }
+    }
+
+    /// The two kinds of uploads are shown as one object, but an upload without
+    /// `type`, or with "image", is an image and nothing else
+    /// (`ImageAttachmentCreateUploadUrlInput`): the schema of just that.
+    fn image_upload(&self, arguments: &Map<String, Value>) -> Option<Value> {
+        let upload = arguments.get("upload")?.as_object()?;
+        if self.name != "t3_attachment_prepare_upload"
+            || upload.get("type").is_some_and(|it| it != "image")
+        {
+            return None;
+        }
+        let mut schema = self.input_schema.clone();
+        let image = &mut schema["properties"]["upload"];
+        (image["required"].as_array_mut()?).retain(|name| name != "type");
+        for name in ["mimeType", "sizeBytes"] {
+            let listed = image["properties"][name]["anyOf"][0].take();
+            image["properties"][name] = listed;
+        }
+        Some(schema)
     }
 }
 
@@ -255,7 +277,7 @@ fn names(schema: &Value) -> String {
 struct Check<'a> {
     definition: &'a Definition,
     problems: Vec<String>,
-    /// Whether the attachment being looked at is an image, not a file.
+    /// Whether the attachment or upload being looked at is an image, not a file.
     image: bool,
 }
 
@@ -325,7 +347,17 @@ impl Check<'_> {
         }
         // The two kinds of attachments are shown as one.
         if kind.ends_with(r#"["attachments"][]["sizeBytes"]"#) {
-            return self.attachment_size(value, at);
+            let least = if self.image { 0.0 } else { 1.0 };
+            let most = if self.image {
+                MAX_IMAGE_BYTES
+            } else {
+                MAX_FILE_BYTES
+            };
+            return self.size(value, &[least], most, at);
+        }
+        // An image upload's: `NonNegativeInt`, then from 1, each its own check.
+        if kind == r#"["upload"]["sizeBytes"]"# && self.image {
+            return self.size(value, &[0.0, 1.0], MAX_IMAGE_BYTES, at);
         }
         if !is_of_kind(schema, &value) {
             let or_null = if nullable { " | null" } else { "" };
@@ -473,19 +505,15 @@ impl Check<'_> {
         }
     }
 
-    fn attachment_size(&mut self, value: Value, at: &str) -> Value {
-        let (least, most) = if self.image {
-            (0.0, MAX_IMAGE_BYTES)
-        } else {
-            (1.0, MAX_FILE_BYTES)
-        };
+    /// A size in bytes, each of its bounds a check of its own.
+    fn size(&mut self, value: Value, floors: &[f64], most: f64, at: &str) -> Value {
         match value.as_f64() {
             None => self.expected("number", at),
             Some(size) => {
                 if size.fract() != 0.0 || size.abs() > MAX_SAFE_INTEGER {
                     self.expected("an integer", at);
                 }
-                if size < least {
+                for least in floors.iter().filter(|least| size < **least) {
                     self.expected(&format!("a value greater than or equal to {least}"), at);
                 }
                 if size > most {
