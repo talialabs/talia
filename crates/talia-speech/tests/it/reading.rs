@@ -15,7 +15,7 @@ use talia_kernel::Env;
 use talia_prims::clock::ManualClock;
 use talia_speech::SpeechFeature;
 
-use crate::dictation::node;
+use crate::dictation::{node, until_gone};
 use crate::models::call;
 use crate::server::Server;
 
@@ -142,7 +142,13 @@ impl Setup {
             "libs/libaudiocpp.so.0.1.0"
         };
         std::fs::write(engine.join(library), "not a library")?;
-        std::fs::write(engine.join(".talia-complete"), "")?;
+        let listed = [
+            "made-up",
+            "node_modules/koffi/package.json",
+            "node_modules/koffi/index.js",
+            library,
+        ];
+        std::fs::write(engine.join(".talia-complete"), listed.join("\n"))?;
         let models = state.join("speech/models");
         std::fs::create_dir_all(&models)?;
         Ok(Self {
@@ -377,7 +383,31 @@ async fn an_abandoned_reading_is_cancelled_and_the_model_kept() -> anyhow::Resul
     Ok(())
 }
 
-/// The library and `koffi` come from the engine's folder alone.
+/// The aligner, given up while it works, is ended: it could not answer again.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_reading_given_up_while_its_words_are_timed_ends_the_aligner() -> anyhow::Result<()> {
+    let setup = Setup::new()?;
+    setup.install_voices()?;
+    setup.install("word-timing")?;
+    let read = Setup::read("kokoro-82m", "Stall here.");
+    assert!(setup.start(&read).await?.is_ok());
+    let file = setup.engine.join("align.pid");
+    let mut process = String::new();
+    for _ in 0..10_000_000 {
+        process = std::fs::read_to_string(&file).unwrap_or_default();
+        if !process.is_empty() {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+    anyhow::ensure!(!process.is_empty(), "nothing was timed");
+    // Nobody opened the reading: after half a minute it is dropped.
+    setup.clock.advance(Duration::from_secs(31)).await;
+    until_gone(&process).await
+}
+
+/// The library and `koffi` come from the engine's folder alone: with a file of
+/// it gone, nothing of it is run.
 #[tokio::test]
 async fn nothing_outside_the_engines_folder_is_loaded() -> anyhow::Result<()> {
     let setup = Setup::new()?;
@@ -387,9 +417,9 @@ async fn nothing_outside_the_engines_folder_is_loaded() -> anyhow::Result<()> {
     std::fs::create_dir_all(&outside)?;
     std::fs::write(outside.join("package.json"), r#"{"main":"index.js"}"#)?;
     std::fs::write(outside.join("index.js"), include_str!("audio_binding.js"))?;
-    std::fs::remove_dir_all(setup.engine.join("node_modules/koffi"))?;
+    std::fs::remove_file(setup.engine.join("node_modules/koffi/index.js"))?;
     let read = Setup::read("kokoro-82m", "Hello.");
-    assert_eq!(setup.start(&read).await?, Err("unavailable".into()));
+    assert_eq!(setup.start(&read).await?, Err("missing-model".into()));
     assert!(!setup.engine.join("speak.log").exists());
     Ok(())
 }
