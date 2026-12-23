@@ -573,6 +573,34 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `right`, `terminal`
 - An edit of a queued message that is not saved is lost when its pane closes; the
   message itself stays in the queue.
 
+## Arranging tabs and panes
+
+`client/src/tabs/drop.rs` (what is under the pointer and what a drop does) and
+`tabs/picked.rs` (several tabs at once) are the web app's `layoutDrag.ts` and
+`paneTabSelection.ts`; `tests/upstream/tabs-drag.mjs` records its answers.
+`app/src/app/drag.rs` is the state, `drag_view.rs` what is drawn and what hears the
+pointer: thin wrappers around a tab, the strip, a pane and a row of the list.
+
+- What can be dragged: a tab, or several chosen with ⌘ and ⇧; the "+" (a new tab);
+  a thread of the list. To: a place among tabs, a side of a pane, the left and right
+  edge of all panes. A thread's menu has "Open to the side".
+- A drag only looks until it is dropped, and the drop is one `rearrange`. A change of the
+  layout under a drag ends it (`follow_drag`, from `arrange`): a pane's handlers do not
+  run once the pane is gone, so the pointer's own "cancelled" can be lost.
+- Where panes and tabs are drawn is told by `on_drawn_layout` and kept by id;
+  `pane_frames` gives only those that are there now.
+- `arrange` now calls the model's `arrange` after every change, which gives new columns
+  their share. Nobody did before.
+- The edges between panes show the layout as it would be (`drawn_layout`) and keep it on
+  release. A column is not made narrower than 420 points by its own edge, a pane not
+  lower than 240. Arrow keys on an edge go to ⅓, ½, ⅔.
+- Keys: `layout.move…`, `pull…`, `cycleColumnWidth`, `focusFirst/LastColumn`, `fill`.
+- Unlike the web app: Escape lets chosen tabs go also while the message field has the
+  keyboard (it nearly always has it here), and Escape gives up a changed size.
+- Not built: a thread dropped on a message field as a mention (the app has no threads as
+  attachments; the drop splits the pane), what only the web's scrolling workspaces have
+  (the bottom edge, the double click on an edge, hints), surfaces and pages as tabs.
+
 ## A thread's linked pull requests
 
 - `client/src/thread_pulls*`: the links as the shell says them, the web app's
