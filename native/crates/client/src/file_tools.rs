@@ -1,7 +1,10 @@
 //! What can be done with an open file: editing, rendered forms, finding, comments, downloading: the requests, and what their answers mean.
 
 pub mod markdown;
+pub mod save;
+pub mod text;
 
+use std::fmt::Write as _;
 use std::io;
 
 use serde_json::{Value, json};
@@ -61,6 +64,33 @@ pub fn picture_address(thread: &str, cwd: &str, path: &str) -> Call {
     Call::read("assets.createUrl", json!({ "resource": resource }))
 }
 
+/// The `_tag` of a write that was not made: the file is not what `expected` says.
+pub const FILE_CHANGED: &str = "ProjectFileChangedError";
+
+/// Writes a file of `cwd`. Never asked twice. With `expected`, the text `projects.readFile`
+/// answered for it, talia's server writes only over a file that still says that
+/// ([`FILE_CHANGED`] otherwise, also when it is gone); other servers ignore it. Without it the
+/// file is made if it is gone.
+#[must_use]
+pub fn write(cwd: &str, path: &str, contents: &str, expected: Option<&str>) -> Call {
+    let mut payload = json!({"cwd": cwd, "relativePath": path, "contents": contents});
+    if let Some(read) = expected {
+        payload["expected"] = sha256(read).into();
+    }
+    Call::change("projects.writeFile", payload)
+}
+
+/// SHA-256 of the text's UTF-8 bytes, in lower-case hex.
+fn sha256(text: &str) -> String {
+    let hash = ring::digest::digest(&ring::digest::SHA256, text.as_bytes());
+    let mut hex = String::with_capacity(64);
+    for byte in hash.as_ref() {
+        // Writing to a string cannot fail.
+        let _ = write!(hex, "{byte:02x}");
+    }
+    hex
+}
+
 /// How files are shown, which holds for every file (the web app keeps it in the browser).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Views {
@@ -95,6 +125,21 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_write_names_what_was_read_and_a_new_file_names_nothing() {
+        let over = write("/p", "a.txt", "new", Some("abc"));
+        // SHA-256 of "abc".
+        let abc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        assert_eq!(over.payload["expected"], abc);
+        assert_eq!(over.payload["contents"], "new");
+        assert!(
+            write("/p", "a.txt", "new", None)
+                .payload
+                .get("expected")
+                .is_none()
+        );
+    }
 
     #[test]
     fn a_file_is_taken_by_its_ending() {

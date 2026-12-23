@@ -13,6 +13,7 @@ mod cleanup;
 mod compress;
 mod dev;
 mod environment;
+pub mod guests;
 mod host_media;
 mod images;
 mod input;
@@ -63,11 +64,11 @@ pub use dev::dev_cors;
 pub use environment::{HostFacts, SERVER_VERSION, environment_beside};
 pub use intake::IntakeFeature;
 pub use room::FreeDisk;
+pub use signer::Signer;
 
 use crate::environment::Descriptor;
 use crate::packed::Packer;
 use crate::reply::Reply;
-use crate::signer::Signer;
 
 /// The largest window of unacknowledged stream chunks the socket honours.
 const MAX_SOCKET_ACK_WINDOW: u32 = 4;
@@ -393,7 +394,7 @@ impl Feature for WebFeature {
         app.provides::<dyn Environment>(descriptor.clone());
 
         let web = Arc::new(Web {
-            signer: Signer::new(options.clone(), self.random.clone()),
+            signer: Signer::new(signer::ASSET_KEY, options.clone(), self.random.clone()),
             options,
             env,
             descriptor,

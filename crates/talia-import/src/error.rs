@@ -70,6 +70,12 @@ pub enum Error {
     #[error(transparent)]
     Store(#[from] talia_store::Error),
 
+    #[error("Could not rewrite the copy: {0}")]
+    Rewrite(#[from] talia_store::RewriteError),
+
+    #[error("Could not read the old threads: {0}")]
+    OldThreads(#[from] crate::legacy::Error),
+
     #[error("Could not stop the copied work: {}", in_full(&**.0))]
     Park(#[source] talia_kernel::Cause),
 }

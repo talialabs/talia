@@ -87,11 +87,6 @@ impl Startup {
         step
     }
 
-    /// Whether a resume runs, which holds back a new title.
-    pub fn is_resuming(&self) -> bool {
-        !self.resuming.is_empty()
-    }
-
     pub fn is_known(&self, native: &str) -> bool {
         self.app_threads.contains_key(native)
     }
