@@ -9,6 +9,7 @@ use talia_native_client::tabs::Direction;
 
 use crate::app::App;
 use crate::app::pages::Page;
+use crate::events_scenes;
 use crate::issues_scenes;
 use crate::link_scenes;
 use crate::scenes::{self, Scene};
@@ -28,6 +29,14 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     }),
     ("beside-question", |app| {
         beside(app, false, scenes::question, None);
+    }),
+    ("beside-warnings", |app| {
+        beside(
+            app,
+            false,
+            events_scenes::running,
+            Some(events_scenes::running),
+        );
     }),
     ("beside-streaming", |app| {
         beside(app, false, scenes::streaming, None);

@@ -3,6 +3,7 @@
 //! equal values in equal key order.
 
 mod command_output;
+mod fold;
 mod http;
 mod projection;
 mod slow;
@@ -152,6 +153,34 @@ fixtures!(
     thread_rollback,
     todo_list,
     web_search,
+);
+
+/// The fixtures of folded work, which are packed.
+macro_rules! packed_fixtures {
+    ($($name:ident),* $(,)?) => {
+        $(
+            #[tokio::test]
+            async fn $name() -> anyhow::Result<()> {
+                if !talia_timeline::FOLDING {
+                    return Ok(());
+                }
+                let file = include_bytes!(
+                    concat!("../fixtures/", stringify!($name), ".json.gz")
+                );
+                check(stringify!($name), &http::packed(file)?).await
+            }
+        )*
+    };
+}
+
+packed_fixtures!(
+    folded_mixed,
+    folded_attempts,
+    folded_helpers,
+    folded_live,
+    folded_family,
+    folded_changing,
+    folded_kinds,
 );
 
 /// The log deletes old events. A client that missed one of them gets the

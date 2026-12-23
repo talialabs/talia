@@ -1,0 +1,2362 @@
+[
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "dev.azure.com/acme/web%20shop/_git/front%20end",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://dev.azure.com/Acme/Web%20Shop/_git/Front%20End"
+      },
+      "rootPath": "/work/project",
+      "displayName": "Acme/Web%20Shop/_git/Front%20End",
+      "provider": "azure-devops",
+      "owner": "Acme",
+      "name": "Front%20End"
+    },
+    "input": {
+      "number": 4
+    },
+    "answer": {
+      "host": "dev.azure.com",
+      "repository": "acme/web%20shop/_git/front%20end",
+      "number": 4,
+      "url": "https://dev.azure.com/acme/web%20shop/_git/front%20end/pullrequest/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "dev.azure.com/acme/web%20shop/_git/front%20end",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://dev.azure.com/Acme/Web%20Shop/_git/Front%20End"
+      },
+      "rootPath": "/work/project",
+      "displayName": "Acme/Web%20Shop/_git/Front%20End",
+      "provider": "azure-devops",
+      "owner": "Acme",
+      "name": "Front%20End"
+    },
+    "input": {
+      "repository": "Front End",
+      "number": 4
+    },
+    "answer": {
+      "host": "dev.azure.com",
+      "repository": "acme/web%20shop/_git/front%20end",
+      "number": 4,
+      "url": "https://dev.azure.com/acme/web%20shop/_git/front%20end/pullrequest/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "dev.azure.com/acme/web%20shop/_git/front%20end",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://dev.azure.com/Acme/Web%20Shop/_git/Front%20End"
+      },
+      "rootPath": "/work/project",
+      "displayName": "Acme/Web%20Shop/_git/Front%20End",
+      "provider": "azure-devops",
+      "owner": "Acme",
+      "name": "Front%20End"
+    },
+    "input": {
+      "repository": "front end",
+      "number": 4
+    },
+    "answer": {
+      "host": "dev.azure.com",
+      "repository": "acme/web%20shop/_git/front%20end",
+      "number": 4,
+      "url": "https://dev.azure.com/acme/web%20shop/_git/front%20end/pullrequest/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "dev.azure.com/acme/web%20shop/_git/front%20end",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://dev.azure.com/Acme/Web%20Shop/_git/Front%20End"
+      },
+      "rootPath": "/work/project",
+      "displayName": "Acme/Web%20Shop/_git/Front%20End",
+      "provider": "azure-devops",
+      "owner": "Acme",
+      "name": "Front%20End"
+    },
+    "input": {
+      "repository": "Front%20End",
+      "number": 4
+    },
+    "answer": {
+      "host": "dev.azure.com",
+      "repository": "front%20end",
+      "number": 4,
+      "url": "https://dev.azure.com/front%20end/pullrequest/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "dev.azure.com/acme/web%20shop/_git/front%20end",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://dev.azure.com/Acme/Web%20Shop/_git/Front%20End"
+      },
+      "rootPath": "/work/project",
+      "displayName": "Acme/Web%20Shop/_git/Front%20End",
+      "provider": "azure-devops",
+      "owner": "Acme",
+      "name": "Front%20End"
+    },
+    "input": {
+      "repository": "Acme/Web Shop/_git/Front End",
+      "number": 4
+    },
+    "answer": {
+      "host": "dev.azure.com",
+      "repository": "acme/web%20shop/_git/front%20end",
+      "number": 4,
+      "url": "https://dev.azure.com/acme/web shop/_git/front end/pullrequest/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "dev.azure.com/acme/web%20shop/_git/front%20end",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://dev.azure.com/Acme/Web%20Shop/_git/Front%20End"
+      },
+      "rootPath": "/work/project",
+      "displayName": "Acme/Web%20Shop/_git/Front%20End",
+      "provider": "azure-devops",
+      "owner": "Acme",
+      "name": "Front%20End"
+    },
+    "input": {
+      "host": "acme.visualstudio.com",
+      "number": 4
+    },
+    "answer": {
+      "error": "PullRequestTargetIncompleteError"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "dev.azure.com/acme/web%20shop/_git/front%20end",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://dev.azure.com/Acme/Web%20Shop/_git/Front%20End"
+      },
+      "rootPath": "/work/project",
+      "displayName": "Acme/Web%20Shop/_git/Front%20End",
+      "provider": "azure-devops",
+      "owner": "Acme",
+      "name": "Front%20End"
+    },
+    "input": {
+      "host": "acme.visualstudio.com",
+      "repository": "Front End",
+      "number": 4
+    },
+    "answer": {
+      "host": "dev.azure.com",
+      "repository": "acme/web%20shop/_git/front%20end",
+      "number": 4,
+      "url": "https://dev.azure.com/acme/web%20shop/_git/front%20end/pullrequest/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "dev.azure.com/acme/web%20shop/_git/front%20end",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://dev.azure.com/Acme/Web%20Shop/_git/Front%20End"
+      },
+      "rootPath": "/work/project",
+      "displayName": "Acme/Web%20Shop/_git/Front%20End",
+      "provider": "azure-devops",
+      "owner": "Acme",
+      "name": "Front%20End"
+    },
+    "input": {
+      "host": "dev.azure.com",
+      "number": 4
+    },
+    "answer": {
+      "host": "dev.azure.com",
+      "repository": "acme/web%20shop/_git/front%20end",
+      "number": 4,
+      "url": "https://dev.azure.com/acme/web%20shop/_git/front%20end/pullrequest/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "dev.azure.com/acme/web%20shop/_git/front%20end",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://dev.azure.com/Acme/Web%20Shop/_git/Front%20End"
+      },
+      "rootPath": "/work/project",
+      "displayName": "Acme/Web%20Shop/_git/Front%20End",
+      "provider": "azure-devops",
+      "owner": "Acme",
+      "name": "Front%20End"
+    },
+    "input": {
+      "host": "dev.azure.com",
+      "repository": "Front End",
+      "number": 4
+    },
+    "answer": {
+      "host": "dev.azure.com",
+      "repository": "acme/web%20shop/_git/front%20end",
+      "number": 4,
+      "url": "https://dev.azure.com/acme/web%20shop/_git/front%20end/pullrequest/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "dev.azure.com/acme/shop/_git/api",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://acme@dev.azure.com/Acme/Shop/_git/api"
+      },
+      "rootPath": "/work/project",
+      "displayName": "Acme/Shop/_git/api",
+      "provider": "azure-devops",
+      "owner": "Acme",
+      "name": "api"
+    },
+    "input": {
+      "number": 4
+    },
+    "answer": {
+      "host": "dev.azure.com",
+      "repository": "acme/shop/_git/api",
+      "number": 4,
+      "url": "https://dev.azure.com/acme/shop/_git/api/pullrequest/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "dev.azure.com/acme/shop/_git/api",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://acme@dev.azure.com/Acme/Shop/_git/api"
+      },
+      "rootPath": "/work/project",
+      "displayName": "Acme/Shop/_git/api",
+      "provider": "azure-devops",
+      "owner": "Acme",
+      "name": "api"
+    },
+    "input": {
+      "repository": "API",
+      "number": 4
+    },
+    "answer": {
+      "host": "dev.azure.com",
+      "repository": "acme/shop/_git/api",
+      "number": 4,
+      "url": "https://dev.azure.com/acme/shop/_git/api/pullrequest/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "dev.azure.com/acme/shop/_git/api",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://acme@dev.azure.com/Acme/Shop/_git/api"
+      },
+      "rootPath": "/work/project",
+      "displayName": "Acme/Shop/_git/api",
+      "provider": "azure-devops",
+      "owner": "Acme",
+      "name": "api"
+    },
+    "input": {
+      "repository": "other",
+      "number": 4
+    },
+    "answer": {
+      "host": "dev.azure.com",
+      "repository": "other",
+      "number": 4,
+      "url": "https://dev.azure.com/other/pullrequest/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "dev.azure.com/acme/shop/_git/api",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://acme@dev.azure.com/Acme/Shop/_git/api"
+      },
+      "rootPath": "/work/project",
+      "displayName": "Acme/Shop/_git/api",
+      "provider": "azure-devops",
+      "owner": "Acme",
+      "name": "api"
+    },
+    "input": {
+      "host": "ssh.dev.azure.com",
+      "number": 4
+    },
+    "answer": {
+      "error": "PullRequestTargetIncompleteError"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "dev.azure.com/acme/shop/_git/api",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://acme@dev.azure.com/Acme/Shop/_git/api"
+      },
+      "rootPath": "/work/project",
+      "displayName": "Acme/Shop/_git/api",
+      "provider": "azure-devops",
+      "owner": "Acme",
+      "name": "api"
+    },
+    "input": {
+      "host": "ssh.dev.azure.com",
+      "repository": "API",
+      "number": 4
+    },
+    "answer": {
+      "host": "ssh.dev.azure.com",
+      "repository": "api",
+      "number": 4,
+      "url": "https://ssh.dev.azure.com/api/pullrequest/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "dev.azure.com/acme/shop/_git/api",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "git@ssh.dev.azure.com:v3/Acme/Shop/api"
+      },
+      "rootPath": "/work/project",
+      "displayName": "acme/shop/_git/api",
+      "provider": "azure-devops",
+      "owner": "acme",
+      "name": "api"
+    },
+    "input": {
+      "number": 4
+    },
+    "answer": {
+      "host": "dev.azure.com",
+      "repository": "acme/shop/_git/api",
+      "number": 4,
+      "url": "https://dev.azure.com/acme/shop/_git/api/pullrequest/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "dev.azure.com/acme/shop/_git/api",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "git@ssh.dev.azure.com:v3/Acme/Shop/api"
+      },
+      "rootPath": "/work/project",
+      "displayName": "acme/shop/_git/api",
+      "provider": "azure-devops",
+      "owner": "acme",
+      "name": "api"
+    },
+    "input": {
+      "repository": "api",
+      "number": 4
+    },
+    "answer": {
+      "host": "dev.azure.com",
+      "repository": "acme/shop/_git/api",
+      "number": 4,
+      "url": "https://dev.azure.com/acme/shop/_git/api/pullrequest/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "dev.azure.com/acme/shop/_git/api",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "git@ssh.dev.azure.com:v3/Acme/Shop/api"
+      },
+      "rootPath": "/work/project",
+      "displayName": "acme/shop/_git/api",
+      "provider": "azure-devops",
+      "owner": "acme",
+      "name": "api"
+    },
+    "input": {
+      "host": "dev.azure.com",
+      "number": 4
+    },
+    "answer": {
+      "host": "dev.azure.com",
+      "repository": "acme/shop/_git/api",
+      "number": 4,
+      "url": "https://dev.azure.com/acme/shop/_git/api/pullrequest/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "dev.azure.com/acme/shop/_git/api",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "git@ssh.dev.azure.com:v3/Acme/Shop/api"
+      },
+      "rootPath": "/work/project",
+      "displayName": "acme/shop/_git/api",
+      "provider": "azure-devops",
+      "owner": "acme",
+      "name": "api"
+    },
+    "input": {
+      "host": "dev.azure.com",
+      "repository": "api",
+      "number": 4
+    },
+    "answer": {
+      "host": "dev.azure.com",
+      "repository": "acme/shop/_git/api",
+      "number": 4,
+      "url": "https://dev.azure.com/acme/shop/_git/api/pullrequest/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "dev.azure.com/acme/shop/_git/api",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "git@ssh.dev.azure.com:v3/Acme/Shop/api"
+      },
+      "rootPath": "/work/project",
+      "displayName": "acme/shop/_git/api",
+      "provider": "azure-devops",
+      "owner": "acme",
+      "name": "api"
+    },
+    "input": {
+      "host": "acme.visualstudio.com",
+      "number": 4
+    },
+    "answer": {
+      "error": "PullRequestTargetIncompleteError"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "dev.azure.com/acme/shop/_git/api",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "git@ssh.dev.azure.com:v3/Acme/Shop/api"
+      },
+      "rootPath": "/work/project",
+      "displayName": "acme/shop/_git/api",
+      "provider": "azure-devops",
+      "owner": "acme",
+      "name": "api"
+    },
+    "input": {
+      "host": "acme.visualstudio.com",
+      "repository": "api",
+      "number": 4
+    },
+    "answer": {
+      "host": "dev.azure.com",
+      "repository": "acme/shop/_git/api",
+      "number": 4,
+      "url": "https://dev.azure.com/acme/shop/_git/api/pullrequest/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "acme.visualstudio.com/shop/_git/api",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://acme.visualstudio.com/Shop/_git/api"
+      },
+      "rootPath": "/work/project",
+      "displayName": "Shop/_git/api",
+      "provider": "azure-devops",
+      "owner": "Shop",
+      "name": "api"
+    },
+    "input": {
+      "number": 4
+    },
+    "answer": {
+      "host": "dev.azure.com",
+      "repository": "acme/shop/_git/api",
+      "number": 4,
+      "url": "https://dev.azure.com/acme/shop/_git/api/pullrequest/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "acme.visualstudio.com/shop/_git/api",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://acme.visualstudio.com/Shop/_git/api"
+      },
+      "rootPath": "/work/project",
+      "displayName": "Shop/_git/api",
+      "provider": "azure-devops",
+      "owner": "Shop",
+      "name": "api"
+    },
+    "input": {
+      "repository": "api",
+      "number": 4
+    },
+    "answer": {
+      "host": "dev.azure.com",
+      "repository": "acme/shop/_git/api",
+      "number": 4,
+      "url": "https://dev.azure.com/acme/shop/_git/api/pullrequest/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "acme.visualstudio.com/shop/_git/api",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://acme.visualstudio.com/Shop/_git/api"
+      },
+      "rootPath": "/work/project",
+      "displayName": "Shop/_git/api",
+      "provider": "azure-devops",
+      "owner": "Shop",
+      "name": "api"
+    },
+    "input": {
+      "host": "dev.azure.com",
+      "number": 4
+    },
+    "answer": {
+      "error": "PullRequestTargetIncompleteError"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "acme.visualstudio.com/shop/_git/api",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://acme.visualstudio.com/Shop/_git/api"
+      },
+      "rootPath": "/work/project",
+      "displayName": "Shop/_git/api",
+      "provider": "azure-devops",
+      "owner": "Shop",
+      "name": "api"
+    },
+    "input": {
+      "host": "dev.azure.com",
+      "repository": "api",
+      "number": 4
+    },
+    "answer": {
+      "host": "dev.azure.com",
+      "repository": "acme/shop/_git/api",
+      "number": 4,
+      "url": "https://dev.azure.com/acme/shop/_git/api/pullrequest/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "acme.visualstudio.com/shop/_git/api",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://acme.visualstudio.com/Shop/_git/api"
+      },
+      "rootPath": "/work/project",
+      "displayName": "Shop/_git/api",
+      "provider": "azure-devops",
+      "owner": "Shop",
+      "name": "api"
+    },
+    "input": {
+      "host": "other.visualstudio.com",
+      "number": 4
+    },
+    "answer": {
+      "error": "PullRequestTargetIncompleteError"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "acme.visualstudio.com/shop/_git/api",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://acme.visualstudio.com/Shop/_git/api"
+      },
+      "rootPath": "/work/project",
+      "displayName": "Shop/_git/api",
+      "provider": "azure-devops",
+      "owner": "Shop",
+      "name": "api"
+    },
+    "input": {
+      "host": "other.visualstudio.com",
+      "repository": "api",
+      "number": 4
+    },
+    "answer": {
+      "host": "other.visualstudio.com",
+      "repository": "api",
+      "number": 4,
+      "url": "https://other.visualstudio.com/api/pullrequest/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "acme.visualstudio.com/defaultcollection/shop/_git/api",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://acme.visualstudio.com/DefaultCollection/Shop/_git/api"
+      },
+      "rootPath": "/work/project",
+      "displayName": "DefaultCollection/Shop/_git/api",
+      "provider": "azure-devops",
+      "owner": "DefaultCollection",
+      "name": "api"
+    },
+    "input": {
+      "number": 4
+    },
+    "answer": {
+      "host": "dev.azure.com",
+      "repository": "acme/shop/_git/api",
+      "number": 4,
+      "url": "https://dev.azure.com/acme/shop/_git/api/pullrequest/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "acme.visualstudio.com/defaultcollection/shop/_git/api",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://acme.visualstudio.com/DefaultCollection/Shop/_git/api"
+      },
+      "rootPath": "/work/project",
+      "displayName": "DefaultCollection/Shop/_git/api",
+      "provider": "azure-devops",
+      "owner": "DefaultCollection",
+      "name": "api"
+    },
+    "input": {
+      "repository": "api",
+      "number": 4
+    },
+    "answer": {
+      "host": "dev.azure.com",
+      "repository": "acme/shop/_git/api",
+      "number": 4,
+      "url": "https://dev.azure.com/acme/shop/_git/api/pullrequest/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "acme.visualstudio.com/shop/_git/api",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "acme@vs-ssh.visualstudio.com:v3/Acme/Shop/api"
+      },
+      "rootPath": "/work/project",
+      "displayName": "shop/_git/api",
+      "provider": "azure-devops",
+      "owner": "shop",
+      "name": "api"
+    },
+    "input": {
+      "number": 4
+    },
+    "answer": {
+      "host": "dev.azure.com",
+      "repository": "acme/shop/_git/api",
+      "number": 4,
+      "url": "https://dev.azure.com/acme/shop/_git/api/pullrequest/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "acme.visualstudio.com/shop/_git/api",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "acme@vs-ssh.visualstudio.com:v3/Acme/Shop/api"
+      },
+      "rootPath": "/work/project",
+      "displayName": "shop/_git/api",
+      "provider": "azure-devops",
+      "owner": "shop",
+      "name": "api"
+    },
+    "input": {
+      "repository": "api",
+      "number": 4
+    },
+    "answer": {
+      "host": "dev.azure.com",
+      "repository": "acme/shop/_git/api",
+      "number": 4,
+      "url": "https://dev.azure.com/acme/shop/_git/api/pullrequest/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "acme.visualstudio.com/shop/_git/api",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "acme@vs-ssh.visualstudio.com:v3/Acme/Shop/api"
+      },
+      "rootPath": "/work/project",
+      "displayName": "shop/_git/api",
+      "provider": "azure-devops",
+      "owner": "shop",
+      "name": "api"
+    },
+    "input": {
+      "host": "acme.visualstudio.com",
+      "number": 4
+    },
+    "answer": {
+      "host": "dev.azure.com",
+      "repository": "acme/shop/_git/api",
+      "number": 4,
+      "url": "https://dev.azure.com/acme/shop/_git/api/pullrequest/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "acme.visualstudio.com/shop/_git/api",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "acme@vs-ssh.visualstudio.com:v3/Acme/Shop/api"
+      },
+      "rootPath": "/work/project",
+      "displayName": "shop/_git/api",
+      "provider": "azure-devops",
+      "owner": "shop",
+      "name": "api"
+    },
+    "input": {
+      "host": "acme.visualstudio.com",
+      "repository": "api",
+      "number": 4
+    },
+    "answer": {
+      "host": "dev.azure.com",
+      "repository": "acme/shop/_git/api",
+      "number": 4,
+      "url": "https://dev.azure.com/acme/shop/_git/api/pullrequest/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "dev.azure.com/acme/_git/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://dev.azure.com/acme/_git/Web"
+      },
+      "rootPath": "/work/project",
+      "displayName": "acme/_git/Web",
+      "provider": "azure-devops",
+      "owner": "acme",
+      "name": "Web"
+    },
+    "input": {
+      "number": 4
+    },
+    "answer": {
+      "host": "dev.azure.com",
+      "repository": "acme/web/_git/web",
+      "number": 4,
+      "url": "https://dev.azure.com/acme/web/_git/web/pullrequest/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "dev.azure.com/acme/_git/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://dev.azure.com/acme/_git/Web"
+      },
+      "rootPath": "/work/project",
+      "displayName": "acme/_git/Web",
+      "provider": "azure-devops",
+      "owner": "acme",
+      "name": "Web"
+    },
+    "input": {
+      "repository": "web",
+      "number": 4
+    },
+    "answer": {
+      "host": "dev.azure.com",
+      "repository": "acme/web/_git/web",
+      "number": 4,
+      "url": "https://dev.azure.com/acme/web/_git/web/pullrequest/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "dev.azure.com/acme/shop/_git/api.git",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://dev.azure.com/acme/shop/_git/api.git"
+      },
+      "rootPath": "/work/project",
+      "displayName": "acme/shop/_git/api.git",
+      "provider": "azure-devops",
+      "owner": "acme",
+      "name": "api.git"
+    },
+    "input": {
+      "number": 4
+    },
+    "answer": {
+      "host": "dev.azure.com",
+      "repository": "acme/shop/_git/api.git",
+      "number": 4,
+      "url": "https://dev.azure.com/acme/shop/_git/api.git/pullrequest/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "dev.azure.com/acme/shop/_git/api.git",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://dev.azure.com/acme/shop/_git/api.git"
+      },
+      "rootPath": "/work/project",
+      "displayName": "acme/shop/_git/api.git",
+      "provider": "azure-devops",
+      "owner": "acme",
+      "name": "api.git"
+    },
+    "input": {
+      "repository": "api.git",
+      "number": 4
+    },
+    "answer": {
+      "host": "dev.azure.com",
+      "repository": "acme/shop/_git/api.git",
+      "number": 4,
+      "url": "https://dev.azure.com/acme/shop/_git/api.git/pullrequest/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "dev.azure.com/acme/shop/_git/api.git",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://dev.azure.com/acme/shop/_git/api.git"
+      },
+      "rootPath": "/work/project",
+      "displayName": "acme/shop/_git/api.git",
+      "provider": "azure-devops",
+      "owner": "acme",
+      "name": "api.git"
+    },
+    "input": {
+      "repository": "api",
+      "number": 4
+    },
+    "answer": {
+      "host": "dev.azure.com",
+      "repository": "api",
+      "number": 4,
+      "url": "https://dev.azure.com/api/pullrequest/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "dev.azure.com/acme/shop/_git/api",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "http://dev.azure.com:8080/acme/shop/_git/api"
+      },
+      "rootPath": "/work/project",
+      "displayName": "acme/shop/_git/api",
+      "provider": "azure-devops",
+      "owner": "acme",
+      "name": "api"
+    },
+    "input": {
+      "number": 4
+    },
+    "answer": {
+      "host": "dev.azure.com:8080",
+      "repository": "acme/shop/_git/api",
+      "number": 4,
+      "url": "http://dev.azure.com:8080/acme/shop/_git/api/pullrequest/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "dev.azure.com/acme/shop/_git/api",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "http://dev.azure.com:8080/acme/shop/_git/api"
+      },
+      "rootPath": "/work/project",
+      "displayName": "acme/shop/_git/api",
+      "provider": "azure-devops",
+      "owner": "acme",
+      "name": "api"
+    },
+    "input": {
+      "repository": "api",
+      "number": 4
+    },
+    "answer": {
+      "host": "dev.azure.com:8080",
+      "repository": "acme/shop/_git/api",
+      "number": 4,
+      "url": "http://dev.azure.com:8080/acme/shop/_git/api/pullrequest/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "source.tanstack.com/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://source.tanstack.com/@Acme/Web"
+      },
+      "rootPath": "/work/project",
+      "displayName": "acme/web",
+      "provider": "tanstack-source",
+      "owner": "acme",
+      "name": "web"
+    },
+    "input": {
+      "number": 4
+    },
+    "answer": {
+      "host": "source.tanstack.com",
+      "repository": "acme/web",
+      "number": 4,
+      "url": "https://source.tanstack.com/@acme/web/pull/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "source.tanstack.com/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://source.tanstack.com/@Acme/Web"
+      },
+      "rootPath": "/work/project",
+      "displayName": "acme/web",
+      "provider": "tanstack-source",
+      "owner": "acme",
+      "name": "web"
+    },
+    "input": {
+      "repository": "acme/web",
+      "number": 4
+    },
+    "answer": {
+      "host": "source.tanstack.com",
+      "repository": "acme/web",
+      "number": 4,
+      "url": "https://source.tanstack.com/@acme/web/pull/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "source.tanstack.com/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://source.tanstack.com/@Acme/Web"
+      },
+      "rootPath": "/work/project",
+      "displayName": "acme/web",
+      "provider": "tanstack-source",
+      "owner": "acme",
+      "name": "web"
+    },
+    "input": {
+      "repository": "@Acme/Web",
+      "number": 4
+    },
+    "answer": {
+      "host": "source.tanstack.com",
+      "repository": "acme/web",
+      "number": 4,
+      "url": "https://source.tanstack.com/@acme/web/pull/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "source.tanstack.com/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://source.tanstack.com/@Acme/Web"
+      },
+      "rootPath": "/work/project",
+      "displayName": "acme/web",
+      "provider": "tanstack-source",
+      "owner": "acme",
+      "name": "web"
+    },
+    "input": {
+      "repository": "%40acme/web",
+      "number": 4
+    },
+    "answer": {
+      "host": "source.tanstack.com",
+      "repository": "acme/web",
+      "number": 4,
+      "url": "https://source.tanstack.com/@acme/web/pull/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "source.tanstack.com/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://source.tanstack.com/@Acme/Web"
+      },
+      "rootPath": "/work/project",
+      "displayName": "acme/web",
+      "provider": "tanstack-source",
+      "owner": "acme",
+      "name": "web"
+    },
+    "input": {
+      "repository": "web",
+      "number": 4
+    },
+    "answer": {
+      "host": "source.tanstack.com",
+      "repository": "web",
+      "number": 4,
+      "url": "https://source.tanstack.com/@web/pull/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "source.tanstack.com/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://source.tanstack.com/@Acme/Web"
+      },
+      "rootPath": "/work/project",
+      "displayName": "acme/web",
+      "provider": "tanstack-source",
+      "owner": "acme",
+      "name": "web"
+    },
+    "input": {
+      "host": "source.tanstack.com",
+      "number": 4
+    },
+    "answer": {
+      "host": "source.tanstack.com",
+      "repository": "acme/web",
+      "number": 4,
+      "url": "https://source.tanstack.com/@acme/web/pull/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "source.tanstack.com/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://source.tanstack.com/@Acme/Web"
+      },
+      "rootPath": "/work/project",
+      "displayName": "acme/web",
+      "provider": "tanstack-source",
+      "owner": "acme",
+      "name": "web"
+    },
+    "input": {
+      "host": "source.tanstack.com",
+      "repository": "acme/web",
+      "number": 4
+    },
+    "answer": {
+      "host": "source.tanstack.com",
+      "repository": "acme/web",
+      "number": 4,
+      "url": "https://source.tanstack.com/@acme/web/pull/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "source.tanstack.com/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://source.tanstack.com/@Acme/Web"
+      },
+      "rootPath": "/work/project",
+      "displayName": "acme/web",
+      "provider": "tanstack-source",
+      "owner": "acme",
+      "name": "web"
+    },
+    "input": {
+      "host": "other.example",
+      "number": 4
+    },
+    "answer": {
+      "error": "PullRequestTargetIncompleteError"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "source.tanstack.com/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://source.tanstack.com/@Acme/Web"
+      },
+      "rootPath": "/work/project",
+      "displayName": "acme/web",
+      "provider": "tanstack-source",
+      "owner": "acme",
+      "name": "web"
+    },
+    "input": {
+      "host": "other.example",
+      "repository": "acme/web",
+      "number": 4
+    },
+    "answer": {
+      "host": "other.example",
+      "repository": "acme/web",
+      "number": 4,
+      "url": "https://other.example/@acme/web/pull/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "source.tanstack.com/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://source.tanstack.com/@acme/web.git"
+      },
+      "rootPath": "/work/project",
+      "displayName": "acme/web",
+      "provider": "tanstack-source",
+      "owner": "acme",
+      "name": "web"
+    },
+    "input": {
+      "number": 4
+    },
+    "answer": {
+      "host": "source.tanstack.com",
+      "repository": "acme/web",
+      "number": 4,
+      "url": "https://source.tanstack.com/@acme/web/pull/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "source.tanstack.com/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://source.tanstack.com/@acme/web.git"
+      },
+      "rootPath": "/work/project",
+      "displayName": "acme/web",
+      "provider": "tanstack-source",
+      "owner": "acme",
+      "name": "web"
+    },
+    "input": {
+      "repository": "acme/web.private",
+      "number": 4
+    },
+    "answer": {
+      "host": "source.tanstack.com",
+      "repository": "acme/web",
+      "number": 4,
+      "url": "https://source.tanstack.com/@acme/web/pull/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "source.tanstack.com/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://source.tanstack.com/@acme/web.git"
+      },
+      "rootPath": "/work/project",
+      "displayName": "acme/web",
+      "provider": "tanstack-source",
+      "owner": "acme",
+      "name": "web"
+    },
+    "input": {
+      "repository": "@acme/web.PRIVATE",
+      "number": 4
+    },
+    "answer": {
+      "host": "source.tanstack.com",
+      "repository": "acme/web",
+      "number": 4,
+      "url": "https://source.tanstack.com/@acme/web/pull/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "source.tanstack.com/acme/web.private",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://source.tanstack.com/acme/web.private"
+      },
+      "rootPath": "/work/project",
+      "displayName": "acme/web.private",
+      "provider": "tanstack-source",
+      "owner": "acme",
+      "name": "web.private"
+    },
+    "input": {
+      "number": 4
+    },
+    "answer": {
+      "host": "source.tanstack.com",
+      "repository": "acme/web",
+      "number": 4,
+      "url": "https://source.tanstack.com/@acme/web/pull/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "source.tanstack.com/acme/web.private",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://source.tanstack.com/acme/web.private"
+      },
+      "rootPath": "/work/project",
+      "displayName": "acme/web.private",
+      "provider": "tanstack-source",
+      "owner": "acme",
+      "name": "web.private"
+    },
+    "input": {
+      "repository": "acme/web",
+      "number": 4
+    },
+    "answer": {
+      "host": "source.tanstack.com",
+      "repository": "acme/web",
+      "number": 4,
+      "url": "https://source.tanstack.com/@acme/web/pull/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "git.cafe/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://git.cafe/Acme/Web.git"
+      },
+      "rootPath": "/work/project",
+      "displayName": "Acme/Web",
+      "provider": "gitcafe",
+      "owner": "Acme",
+      "name": "Web"
+    },
+    "input": {
+      "number": 4
+    },
+    "answer": {
+      "host": "git.cafe",
+      "repository": "acme/web",
+      "number": 4,
+      "url": "https://git.cafe/acme/web/pulls/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "git.cafe/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://git.cafe/Acme/Web.git"
+      },
+      "rootPath": "/work/project",
+      "displayName": "Acme/Web",
+      "provider": "gitcafe",
+      "owner": "Acme",
+      "name": "Web"
+    },
+    "input": {
+      "repository": "Acme/Web",
+      "number": 4
+    },
+    "answer": {
+      "host": "git.cafe",
+      "repository": "acme/web",
+      "number": 4,
+      "url": "https://git.cafe/acme/web/pulls/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "git.cafe/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://git.cafe/Acme/Web.git"
+      },
+      "rootPath": "/work/project",
+      "displayName": "Acme/Web",
+      "provider": "gitcafe",
+      "owner": "Acme",
+      "name": "Web"
+    },
+    "input": {
+      "repository": "web",
+      "number": 4
+    },
+    "answer": {
+      "host": "git.cafe",
+      "repository": "web",
+      "number": 4,
+      "url": "https://git.cafe/web/pulls/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "git.cafe/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://git.cafe/Acme/Web.git"
+      },
+      "rootPath": "/work/project",
+      "displayName": "Acme/Web",
+      "provider": "gitcafe",
+      "owner": "Acme",
+      "name": "Web"
+    },
+    "input": {
+      "repository": "a b/c",
+      "number": 4
+    },
+    "answer": {
+      "host": "git.cafe",
+      "repository": "a%20b/c",
+      "number": 4,
+      "url": "https://git.cafe/a%20b/c/pulls/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "git.cafe/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://git.cafe/Acme/Web.git"
+      },
+      "rootPath": "/work/project",
+      "displayName": "Acme/Web",
+      "provider": "gitcafe",
+      "owner": "Acme",
+      "name": "Web"
+    },
+    "input": {
+      "repository": "a/b/c",
+      "number": 4
+    },
+    "answer": {
+      "host": "git.cafe",
+      "repository": "a/b/c",
+      "number": 4,
+      "url": "https://git.cafe/a/b/c/pulls/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "git.cafe/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://git.cafe/Acme/Web.git"
+      },
+      "rootPath": "/work/project",
+      "displayName": "Acme/Web",
+      "provider": "gitcafe",
+      "owner": "Acme",
+      "name": "Web"
+    },
+    "input": {
+      "host": "staging.git.cafe",
+      "number": 4
+    },
+    "answer": {
+      "error": "PullRequestTargetIncompleteError"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "git.cafe/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://git.cafe/Acme/Web.git"
+      },
+      "rootPath": "/work/project",
+      "displayName": "Acme/Web",
+      "provider": "gitcafe",
+      "owner": "Acme",
+      "name": "Web"
+    },
+    "input": {
+      "host": "staging.git.cafe",
+      "repository": "Acme/Web",
+      "number": 4
+    },
+    "answer": {
+      "host": "staging.git.cafe",
+      "repository": "acme/web",
+      "number": 4,
+      "url": "https://staging.git.cafe/acme/web/pulls/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "git.cafe/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "git@git.cafe:acme/web"
+      },
+      "rootPath": "/work/project",
+      "displayName": "acme/web",
+      "provider": "gitcafe",
+      "owner": "acme",
+      "name": "web"
+    },
+    "input": {
+      "number": 4
+    },
+    "answer": {
+      "host": "git.cafe",
+      "repository": "acme/web",
+      "number": 4,
+      "url": "https://git.cafe/acme/web/pulls/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "git.cafe/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "git@git.cafe:acme/web"
+      },
+      "rootPath": "/work/project",
+      "displayName": "acme/web",
+      "provider": "gitcafe",
+      "owner": "acme",
+      "name": "web"
+    },
+    "input": {
+      "repository": "acme/web",
+      "number": 4
+    },
+    "answer": {
+      "host": "git.cafe",
+      "repository": "acme/web",
+      "number": 4,
+      "url": "https://git.cafe/acme/web/pulls/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "git.cafe/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "git@git.cafe:acme/web"
+      },
+      "rootPath": "/work/project",
+      "displayName": "acme/web",
+      "provider": "gitcafe",
+      "owner": "acme",
+      "name": "web"
+    },
+    "input": {
+      "host": "git.cafe",
+      "number": 4
+    },
+    "answer": {
+      "host": "git.cafe",
+      "repository": "acme/web",
+      "number": 4,
+      "url": "https://git.cafe/acme/web/pulls/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "git.cafe/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "git@git.cafe:acme/web"
+      },
+      "rootPath": "/work/project",
+      "displayName": "acme/web",
+      "provider": "gitcafe",
+      "owner": "acme",
+      "name": "web"
+    },
+    "input": {
+      "host": "git.cafe",
+      "repository": "acme/web",
+      "number": 4
+    },
+    "answer": {
+      "host": "git.cafe",
+      "repository": "acme/web",
+      "number": 4,
+      "url": "https://git.cafe/acme/web/pulls/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "git.cafe/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "git@git.cafe:acme/web"
+      },
+      "rootPath": "/work/project",
+      "displayName": "acme/web",
+      "provider": "gitcafe",
+      "owner": "acme",
+      "name": "web"
+    },
+    "input": {
+      "host": "other.example",
+      "number": 4
+    },
+    "answer": {
+      "error": "PullRequestTargetIncompleteError"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "git.cafe/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "git@git.cafe:acme/web"
+      },
+      "rootPath": "/work/project",
+      "displayName": "acme/web",
+      "provider": "gitcafe",
+      "owner": "acme",
+      "name": "web"
+    },
+    "input": {
+      "host": "other.example",
+      "repository": "acme/web",
+      "number": 4
+    },
+    "answer": {
+      "host": "other.example",
+      "repository": "acme/web",
+      "number": 4,
+      "url": "https://other.example/acme/web/pulls/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "staging.git.cafe/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "ssh://git@staging.git.cafe/acme/web.git"
+      },
+      "rootPath": "/work/project",
+      "displayName": "acme/web",
+      "provider": "gitcafe",
+      "owner": "acme",
+      "name": "web"
+    },
+    "input": {
+      "number": 4
+    },
+    "answer": {
+      "host": "staging.git.cafe",
+      "repository": "acme/web",
+      "number": 4,
+      "url": "https://staging.git.cafe/acme/web/pulls/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "staging.git.cafe/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "ssh://git@staging.git.cafe/acme/web.git"
+      },
+      "rootPath": "/work/project",
+      "displayName": "acme/web",
+      "provider": "gitcafe",
+      "owner": "acme",
+      "name": "web"
+    },
+    "input": {
+      "repository": "acme/web",
+      "number": 4
+    },
+    "answer": {
+      "host": "staging.git.cafe",
+      "repository": "acme/web",
+      "number": 4,
+      "url": "https://staging.git.cafe/acme/web/pulls/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "staging.git.cafe/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "ssh://git@staging.git.cafe/acme/web.git"
+      },
+      "rootPath": "/work/project",
+      "displayName": "acme/web",
+      "provider": "gitcafe",
+      "owner": "acme",
+      "name": "web"
+    },
+    "input": {
+      "host": "git.cafe",
+      "number": 4
+    },
+    "answer": {
+      "error": "PullRequestTargetIncompleteError"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "staging.git.cafe/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "ssh://git@staging.git.cafe/acme/web.git"
+      },
+      "rootPath": "/work/project",
+      "displayName": "acme/web",
+      "provider": "gitcafe",
+      "owner": "acme",
+      "name": "web"
+    },
+    "input": {
+      "host": "git.cafe",
+      "repository": "acme/web",
+      "number": 4
+    },
+    "answer": {
+      "host": "git.cafe",
+      "repository": "acme/web",
+      "number": 4,
+      "url": "https://git.cafe/acme/web/pulls/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "git.cafe/caf%c3%a9/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://git.cafe/caf%C3%A9/web"
+      },
+      "rootPath": "/work/project",
+      "displayName": "caf%C3%A9/web",
+      "provider": "gitcafe",
+      "owner": "caf%C3%A9",
+      "name": "web"
+    },
+    "input": {
+      "number": 4
+    },
+    "answer": {
+      "host": "git.cafe",
+      "repository": "caf%c3%a9/web",
+      "number": 4,
+      "url": "https://git.cafe/caf%c3%a9/web/pulls/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "git.cafe/caf%c3%a9/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://git.cafe/caf%C3%A9/web"
+      },
+      "rootPath": "/work/project",
+      "displayName": "caf%C3%A9/web",
+      "provider": "gitcafe",
+      "owner": "caf%C3%A9",
+      "name": "web"
+    },
+    "input": {
+      "repository": "café/web",
+      "number": 4
+    },
+    "answer": {
+      "host": "git.cafe",
+      "repository": "caf%c3%a9/web",
+      "number": 4,
+      "url": "https://git.cafe/caf%c3%a9/web/pulls/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "git.cafe/a%20b/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://git.cafe/a%20b/web"
+      },
+      "rootPath": "/work/project",
+      "displayName": "a%20b/web",
+      "provider": "gitcafe",
+      "owner": "a%20b",
+      "name": "web"
+    },
+    "input": {
+      "number": 4
+    },
+    "answer": {
+      "error": "PullRequestTargetIncompleteError"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "git.cafe/a%20b/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://git.cafe/a%20b/web"
+      },
+      "rootPath": "/work/project",
+      "displayName": "a%20b/web",
+      "provider": "gitcafe",
+      "owner": "a%20b",
+      "name": "web"
+    },
+    "input": {
+      "repository": "a b/web",
+      "number": 4
+    },
+    "answer": {
+      "host": "git.cafe",
+      "repository": "a%20b/web",
+      "number": 4,
+      "url": "https://git.cafe/a%20b/web/pulls/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "github.com/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://github.com/Acme/Web"
+      },
+      "rootPath": "/work/project",
+      "displayName": "Acme/Web",
+      "provider": "github",
+      "owner": "Acme",
+      "name": "Web"
+    },
+    "input": {
+      "number": 4
+    },
+    "answer": {
+      "host": "github.com",
+      "repository": "acme/web",
+      "number": 4,
+      "url": "https://github.com/acme/web/pull/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "github.com/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://github.com/Acme/Web"
+      },
+      "rootPath": "/work/project",
+      "displayName": "Acme/Web",
+      "provider": "github",
+      "owner": "Acme",
+      "name": "Web"
+    },
+    "input": {
+      "repository": "acme/web",
+      "number": 4
+    },
+    "answer": {
+      "host": "github.com",
+      "repository": "acme/web",
+      "number": 4,
+      "url": "https://github.com/acme/web/pull/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "github.com/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://github.com/Acme/Web"
+      },
+      "rootPath": "/work/project",
+      "displayName": "Acme/Web",
+      "provider": "github",
+      "owner": "Acme",
+      "name": "Web"
+    },
+    "input": {
+      "repository": "web",
+      "number": 4
+    },
+    "answer": {
+      "error": "PullRequestRepositoryInvalidError"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "github.com/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://github.com/Acme/Web"
+      },
+      "rootPath": "/work/project",
+      "displayName": "Acme/Web",
+      "provider": "github",
+      "owner": "Acme",
+      "name": "Web"
+    },
+    "input": {
+      "host": "source.tanstack.com",
+      "number": 4
+    },
+    "answer": {
+      "error": "PullRequestTargetIncompleteError"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "github.com/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://github.com/Acme/Web"
+      },
+      "rootPath": "/work/project",
+      "displayName": "Acme/Web",
+      "provider": "github",
+      "owner": "Acme",
+      "name": "Web"
+    },
+    "input": {
+      "host": "source.tanstack.com",
+      "repository": "acme/web",
+      "number": 4
+    },
+    "answer": {
+      "host": "source.tanstack.com",
+      "repository": "acme/web",
+      "number": 4,
+      "url": "https://source.tanstack.com/@acme/web/pull/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "github.com/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://github.com/Acme/Web"
+      },
+      "rootPath": "/work/project",
+      "displayName": "Acme/Web",
+      "provider": "github",
+      "owner": "Acme",
+      "name": "Web"
+    },
+    "input": {
+      "host": "git.cafe",
+      "number": 4
+    },
+    "answer": {
+      "error": "PullRequestTargetIncompleteError"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "github.com/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://github.com/Acme/Web"
+      },
+      "rootPath": "/work/project",
+      "displayName": "Acme/Web",
+      "provider": "github",
+      "owner": "Acme",
+      "name": "Web"
+    },
+    "input": {
+      "host": "git.cafe",
+      "repository": "acme/web",
+      "number": 4
+    },
+    "answer": {
+      "host": "git.cafe",
+      "repository": "acme/web",
+      "number": 4,
+      "url": "https://git.cafe/acme/web/pulls/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "github.com/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://github.com/Acme/Web"
+      },
+      "rootPath": "/work/project",
+      "displayName": "Acme/Web",
+      "provider": "github",
+      "owner": "Acme",
+      "name": "Web"
+    },
+    "input": {
+      "host": "staging.git.cafe",
+      "number": 4
+    },
+    "answer": {
+      "error": "PullRequestTargetIncompleteError"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "github.com/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://github.com/Acme/Web"
+      },
+      "rootPath": "/work/project",
+      "displayName": "Acme/Web",
+      "provider": "github",
+      "owner": "Acme",
+      "name": "Web"
+    },
+    "input": {
+      "host": "staging.git.cafe",
+      "repository": "acme/web",
+      "number": 4
+    },
+    "answer": {
+      "host": "staging.git.cafe",
+      "repository": "acme/web",
+      "number": 4,
+      "url": "https://staging.git.cafe/acme/web/pulls/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "github.com/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://github.com/Acme/Web"
+      },
+      "rootPath": "/work/project",
+      "displayName": "Acme/Web",
+      "provider": "github",
+      "owner": "Acme",
+      "name": "Web"
+    },
+    "input": {
+      "host": "dev.azure.com",
+      "number": 4
+    },
+    "answer": {
+      "error": "PullRequestTargetIncompleteError"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "github.com/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://github.com/Acme/Web"
+      },
+      "rootPath": "/work/project",
+      "displayName": "Acme/Web",
+      "provider": "github",
+      "owner": "Acme",
+      "name": "Web"
+    },
+    "input": {
+      "host": "dev.azure.com",
+      "repository": "acme/web",
+      "number": 4
+    },
+    "answer": {
+      "host": "dev.azure.com",
+      "repository": "acme/web",
+      "number": 4,
+      "url": "https://dev.azure.com/acme/web/pull/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "github.com/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://github.com/Acme/Web"
+      },
+      "rootPath": "/work/project",
+      "displayName": "Acme/Web",
+      "provider": "github",
+      "owner": "Acme",
+      "name": "Web"
+    },
+    "input": {
+      "host": "nobody.example",
+      "number": 4
+    },
+    "answer": {
+      "error": "PullRequestTargetIncompleteError"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "github.com/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://github.com/Acme/Web"
+      },
+      "rootPath": "/work/project",
+      "displayName": "Acme/Web",
+      "provider": "github",
+      "owner": "Acme",
+      "name": "Web"
+    },
+    "input": {
+      "host": "nobody.example",
+      "repository": "acme/web",
+      "number": 4
+    },
+    "answer": {
+      "host": "nobody.example",
+      "repository": "acme/web",
+      "number": 4,
+      "url": "https://nobody.example/acme/web/pull/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "nobody.example/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://nobody.example/acme/web.git"
+      },
+      "rootPath": "/work/project",
+      "displayName": "acme/web",
+      "provider": "unknown",
+      "owner": "acme",
+      "name": "web"
+    },
+    "input": {
+      "number": 4
+    },
+    "answer": {
+      "error": "PullRequestUrlUnavailableError"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "nobody.example/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://nobody.example/acme/web.git"
+      },
+      "rootPath": "/work/project",
+      "displayName": "acme/web",
+      "provider": "unknown",
+      "owner": "acme",
+      "name": "web"
+    },
+    "input": {
+      "repository": "acme/web",
+      "number": 4
+    },
+    "answer": {
+      "error": "PullRequestUrlUnavailableError"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "nobody.example/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://nobody.example/acme/web.git"
+      },
+      "rootPath": "/work/project",
+      "displayName": "acme/web",
+      "provider": "unknown",
+      "owner": "acme",
+      "name": "web"
+    },
+    "input": {
+      "host": "source.tanstack.com",
+      "number": 4
+    },
+    "answer": {
+      "error": "PullRequestTargetIncompleteError"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "nobody.example/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://nobody.example/acme/web.git"
+      },
+      "rootPath": "/work/project",
+      "displayName": "acme/web",
+      "provider": "unknown",
+      "owner": "acme",
+      "name": "web"
+    },
+    "input": {
+      "host": "source.tanstack.com",
+      "repository": "acme/web",
+      "number": 4
+    },
+    "answer": {
+      "host": "source.tanstack.com",
+      "repository": "acme/web",
+      "number": 4,
+      "url": "https://source.tanstack.com/@acme/web/pull/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "nobody.example/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://nobody.example/acme/web.git"
+      },
+      "rootPath": "/work/project",
+      "displayName": "acme/web",
+      "provider": "unknown",
+      "owner": "acme",
+      "name": "web"
+    },
+    "input": {
+      "host": "git.cafe",
+      "number": 4
+    },
+    "answer": {
+      "error": "PullRequestTargetIncompleteError"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "nobody.example/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://nobody.example/acme/web.git"
+      },
+      "rootPath": "/work/project",
+      "displayName": "acme/web",
+      "provider": "unknown",
+      "owner": "acme",
+      "name": "web"
+    },
+    "input": {
+      "host": "git.cafe",
+      "repository": "acme/web",
+      "number": 4
+    },
+    "answer": {
+      "host": "git.cafe",
+      "repository": "acme/web",
+      "number": 4,
+      "url": "https://git.cafe/acme/web/pulls/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "nobody.example/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://nobody.example/acme/web.git"
+      },
+      "rootPath": "/work/project",
+      "displayName": "acme/web",
+      "provider": "unknown",
+      "owner": "acme",
+      "name": "web"
+    },
+    "input": {
+      "host": "staging.git.cafe",
+      "number": 4
+    },
+    "answer": {
+      "error": "PullRequestTargetIncompleteError"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "nobody.example/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://nobody.example/acme/web.git"
+      },
+      "rootPath": "/work/project",
+      "displayName": "acme/web",
+      "provider": "unknown",
+      "owner": "acme",
+      "name": "web"
+    },
+    "input": {
+      "host": "staging.git.cafe",
+      "repository": "acme/web",
+      "number": 4
+    },
+    "answer": {
+      "host": "staging.git.cafe",
+      "repository": "acme/web",
+      "number": 4,
+      "url": "https://staging.git.cafe/acme/web/pulls/4"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "nobody.example/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://nobody.example/acme/web.git"
+      },
+      "rootPath": "/work/project",
+      "displayName": "acme/web",
+      "provider": "unknown",
+      "owner": "acme",
+      "name": "web"
+    },
+    "input": {
+      "host": "other.example",
+      "number": 4
+    },
+    "answer": {
+      "error": "PullRequestTargetIncompleteError"
+    }
+  },
+  {
+    "repositoryIdentity": {
+      "canonicalKey": "nobody.example/acme/web",
+      "locator": {
+        "source": "git-remote",
+        "remoteName": "origin",
+        "remoteUrl": "https://nobody.example/acme/web.git"
+      },
+      "rootPath": "/work/project",
+      "displayName": "acme/web",
+      "provider": "unknown",
+      "owner": "acme",
+      "name": "web"
+    },
+    "input": {
+      "host": "other.example",
+      "repository": "acme/web",
+      "number": 4
+    },
+    "answer": {
+      "error": "PullRequestUrlUnavailableError"
+    }
+  }
+]

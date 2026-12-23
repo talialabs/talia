@@ -322,7 +322,7 @@ fn toolbar(look: &Look, main: &Main, detail: &Detail, tab: &Code) -> El {
     let commits = main.pull_commits();
     let scope = (!commits.is_empty()).then(|| {
         let words = scope_words(&commits, tab.commit());
-        row()
+        let button = row()
             .key("pull-code-scope")
             .role("button")
             .focusable(true)
@@ -352,7 +352,8 @@ fn toolbar(look: &Look, main: &Main, detail: &Detail, tab: &Code) -> El {
                     .max_w(200.0)
                     .min_w(0.0),
             )
-            .child(icon(&icons::CHEVRON_DOWN, 12.0).color(look.muted))
+            .child(icon(&icons::CHEVRON_DOWN, 12.0).color(look.muted));
+        pane_view::opens(main, "pull-code-scope", button)
     });
     let split = main.changes.split;
     let split_words = if split {
@@ -389,7 +390,9 @@ fn toolbar(look: &Look, main: &Main, detail: &Detail, tab: &Code) -> El {
                 .a11y_selected(split)
                 .on_press(|app: &mut App| act(app, Main::toggle_split)),
         )
-        .child(
+        .child(pane_view::opens(
+            main,
+            "pull-code-more",
             sign(
                 look,
                 "pull-code-more",
@@ -404,7 +407,7 @@ fn toolbar(look: &Look, main: &Main, detail: &Detail, tab: &Code) -> El {
                     main.pull_code.more = !main.pull_code.more;
                 });
             }),
-        )
+        ))
 }
 
 fn choice(look: &Look, key: String, words: String, on: bool) -> El {
@@ -555,7 +558,7 @@ fn menus(look: &Look, main: &Main, tab: &Code) -> Vec<El> {
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
-        .anchored_backdrop(anchor)
+        .anchored_backdrop(pane_view::way_back(main, anchor))
         .on_press(|app: &mut App| {
             act(app, |main| {
                 main.pull_code.menu = None;
@@ -566,7 +569,12 @@ fn menus(look: &Look, main: &Main, tab: &Code) -> Vec<El> {
         .key("pull-code-menu")
         .role("menu")
         .label(label)
-        .anchored(anchor, rune::Side::Bottom, align, 4.0)
+        .anchored(
+            pane_view::way_back(main, anchor),
+            rune::Side::Bottom,
+            align,
+            4.0,
+        )
         .w(wide)
         .max_h(360.0)
         .scroll(ScrollSpec {

@@ -1648,6 +1648,7 @@ impl Main {
         self.reveal_thread();
         self.every_pane(|main| {
             main.load_shown_file();
+            main.start_drawn_terminals();
             main.follow_diff();
             main.follow_pull_code();
         });

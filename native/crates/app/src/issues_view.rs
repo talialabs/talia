@@ -180,20 +180,23 @@ pub(crate) fn tool(look: &Look, key: &str, sign: &'static Icon, words: &str) -> 
         .child(icon(sign, 14.0).color(look.muted))
 }
 
-fn dropper(element: El, menu: Dropdown, open: Option<Dropdown>) -> El {
-    element
+/// `element`, which has this key, opens and closes the list `menu`.
+fn dropper(main: &Main, key: &str, element: El, menu: Dropdown) -> El {
+    let open = main.issues.menu();
+    pane_view::opens(main, key, element)
         .expanded(open == Some(menu))
         .on_press(move |app: &mut App| act(app, |main| main.toggle_issue_menu(menu)))
 }
 
 /// A list under the button of this key, and what closes it on a press beside it.
-fn dropdown(look: &Look, anchor: &'static str, label: &str, rows: Vec<El>) -> [El; 2] {
+fn dropdown(look: &Look, main: &Main, key: &str, label: &str, rows: Vec<El>) -> [El; 2] {
+    let anchor = pane_view::way_back(main, key);
     let scrim = el()
         .key("issue-scrim")
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
-        .anchored_backdrop(anchor)
+        .anchored_backdrop(anchor.clone())
         .on_press(|app: &mut App| act(app, Main::close_issue_menu));
     let list =
         list(look, "issue-menu", label, rows).anchored(anchor, Side::Bottom, rune::Align::End, 4.0);
@@ -365,7 +368,6 @@ fn controls(look: &Look, main: &Main) -> El {
         .key(SEARCH)
         .fill(look.raised)
         .radius(8.0);
-    let open = state.menu();
     let narrowed = [
         filter.status != Status::Open,
         filter.who != Who::Everyone,
@@ -383,7 +385,8 @@ fn controls(look: &Look, main: &Main) -> El {
             Some(_) => tool(look, "issue-tracker", &icons::PLUG, "Filter by tracker"),
             None => button(look, "issue-tracker", &icons::PLUG, &words).child(chevron(look)),
         };
-        dropper(element, Dropdown::Tracker, open).label(format!("Filter by tracker: {words}"))
+        dropper(main, "issue-tracker", element, Dropdown::Tracker)
+            .label(format!("Filter by tracker: {words}"))
     });
     let refresh = tool(look, "issue-refresh", &icons::RESET, "Refresh issues")
         .on_press(|app: &mut App| act(app, |main| main.load_issues(true)));
@@ -399,11 +402,12 @@ fn controls(look: &Look, main: &Main) -> El {
         .flex_wrap()
         .child(col().grow(1.0).min_w(150.0).child(search))
         .child(dropper(
+            main,
+            "issue-sort",
             button(look, "issue-sort", &icons::SORT, "Sort").child(chevron(look)),
             Dropdown::Sort,
-            open,
         ))
-        .child(dropper(filters, Dropdown::Filters, open))
+        .child(dropper(main, "issue-filters", filters, Dropdown::Filters))
         .child(saved_views_view::button::<IssueViews>(look, main))
         .children(tracker)
         .child(refresh)
@@ -415,7 +419,7 @@ fn sorts(look: &Look, main: &Main) -> [El; 2] {
         entry(look, format!("sort:{order:?}"), order.words(), Some(on))
             .on_press(move |app: &mut App| act(app, |main| main.set_issue_order(order)))
     });
-    dropdown(look, "issue-sort", "Sort issues", rows.collect())
+    dropdown(look, main, "issue-sort", "Sort issues", rows.collect())
 }
 
 /// A line that opens a list beside it, with what is chosen there.
@@ -519,7 +523,7 @@ fn filters(look: &Look, main: &Main) -> Vec<El> {
         "Assignee",
         assignee.unwrap_or_else(|| "Anyone".to_owned()),
     ));
-    let mut shown: Vec<El> = dropdown(look, "issue-filters", "Filters", rows).into();
+    let mut shown: Vec<El> = dropdown(look, main, "issue-filters", "Filters", rows).into();
     if let Some(sub) = main.issues.sub() {
         let (label, rows) = sublist(look, main, sub);
         shown.push(list(look, "issue-submenu", label, rows).anchored(
@@ -868,11 +872,16 @@ fn issue_picker(look: &Look, main: &Main, opened: &Opened, part: Part) -> [El; 2
         rows.push(head(look, truncated));
     }
     // Under the whole line of facts: under its button the panel would cut the list.
-    let [scrim, _] = dropdown(look, FACTS, label, Vec::new());
+    let [scrim, _] = dropdown(look, main, FACTS, label, Vec::new());
     let shown = list(look, "issue-menu", label, rows);
     [
         scrim,
-        shown.anchored(FACTS, Side::Bottom, rune::Align::Start, 4.0),
+        shown.anchored(
+            pane_view::way_back(main, FACTS),
+            Side::Bottom,
+            rune::Align::Start,
+            4.0,
+        ),
     ]
 }
 
@@ -890,7 +899,13 @@ fn trackers(look: &Look, main: &Main) -> [El; 2] {
             act(app, |main| main.set_issue_tracker(host));
         })
     });
-    dropdown(look, "issue-tracker", "Filter by tracker", rows.collect())
+    dropdown(
+        look,
+        main,
+        "issue-tracker",
+        "Filter by tracker",
+        rows.collect(),
+    )
 }
 
 /// What stands where the rows would be: a title, more words and a button.
@@ -1169,7 +1184,7 @@ fn more(look: &Look, main: &Main, host: &str) -> El {
         .child(button)
 }
 
-fn linked(look: &Look, opened: &Opened) -> [El; 2] {
+fn linked(look: &Look, main: &Main, opened: &Opened) -> [El; 2] {
     let threads = opened.threads.iter().flatten().map(|thread| {
         let id = thread.id.clone();
         entry(look, format!("linked:{id}"), &thread.title, None).on_press(move |app: &mut App| {
@@ -1179,10 +1194,16 @@ fn linked(look: &Look, opened: &Opened) -> [El; 2] {
             });
         })
     });
-    dropdown(look, "issue-linked", "Linked threads", threads.collect())
+    dropdown(
+        look,
+        main,
+        "issue-linked",
+        "Linked threads",
+        threads.collect(),
+    )
 }
 
-fn actions(look: &Look, id: &str, opened: &Opened) -> [El; 2] {
+fn actions(look: &Look, main: &Main, id: &str, opened: &Opened) -> [El; 2] {
     let of = id.to_owned();
     let mut rows = vec![
         entry(look, "issue-reload".to_owned(), "Refresh", None).on_press(move |app: &mut App| {
@@ -1220,7 +1241,7 @@ fn actions(look: &Look, id: &str, opened: &Opened) -> [El; 2] {
             ),
         );
     }
-    dropdown(look, "issue-actions", "Actions", rows)
+    dropdown(look, main, "issue-actions", "Actions", rows)
 }
 
 /// One issue: beside the list, or beside a thread (`beside`).
@@ -1232,7 +1253,8 @@ pub fn issue(app: &App, main: &Main, dark: bool, id: &str, beside: bool) -> El {
     let Some(detail) = &opened.detail else {
         return unread(look, id, opened);
     };
-    let menu = main.issues.menu();
+    // Every pane that shows an issue reads this, and it was opened in the one worked in.
+    let menu = main.issues.menu().filter(|_| main.is_front());
     let mut column = col()
         .key("issue-detail")
         .role("article")
@@ -1263,8 +1285,8 @@ pub fn issue(app: &App, main: &Main, dark: bool, id: &str, beside: bool) -> El {
                 .then(|| composer(look, main, id, opened, detail)),
         );
     match menu {
-        Some(Dropdown::Actions) => column = column.children(actions(look, id, opened)),
-        Some(Dropdown::Linked) => column = column.children(linked(look, opened)),
+        Some(Dropdown::Actions) => column = column.children(actions(look, main, id, opened)),
+        Some(Dropdown::Linked) => column = column.children(linked(look, main, opened)),
         Some(Dropdown::Picker(part)) if main.picking_issue() == Some(id) => {
             column = column.children(issue_picker(look, main, opened, part));
         }
@@ -1418,7 +1440,7 @@ fn header(
             .hover_fill(look.hover)
             .child(icon(&icons::COMMENT, 14.0).color(look.muted))
             .child(text(count.to_string()).font(TINY_MEDIUM).color(look.muted));
-        dropper(element, Dropdown::Linked, main.issues.menu())
+        dropper(main, "issue-linked", element, Dropdown::Linked)
     });
     let link = issue_links_view::link_button(look, main, id, opened, beside);
     let more = tool(look, "issue-actions", &icons::DOTS, "Actions");
@@ -1451,7 +1473,7 @@ fn header(
                 .children(badge)
                 .children(threads)
                 .child(link)
-                .child(dropper(more, Dropdown::Actions, main.issues.menu())),
+                .child(dropper(main, "issue-actions", more, Dropdown::Actions)),
         )
         .child(heading(look, id, opened, detail, &entry.title))
         .child(dates)
@@ -1608,14 +1630,16 @@ fn description(look: &Look, main: &Main, id: &str, opened: &Opened, detail: &Det
         .child(section(look, "Description", None).children(heading_add))
         .child(words(look, id, opened, detail, body))
         .children(under_body)
-        .child(
+        .child(pane_view::opens(
+            main,
+            FACTS,
             row()
                 .key(FACTS)
                 .gap(16.0)
                 .flex_wrap()
                 .children(labels)
                 .children(people),
-        )
+        ))
 }
 
 /// The title, or its editor.
@@ -1802,6 +1826,7 @@ fn react_key(id: &str, subject: &str) -> String {
 
 fn issue_reactions<'a>(main: &'a Main, id: &'a str) -> Reacting<'a> {
     Reacting {
+        main,
         id,
         open: main.issue_reacting(),
         react: |main, id, subject, content, wanted| {
@@ -1814,6 +1839,7 @@ fn issue_reactions<'a>(main: &'a Main, id: &'a str) -> Reacting<'a> {
 
 /// What a text's reactions do when pressed, on the page that shows them.
 pub(crate) struct Reacting<'a> {
+    pub(crate) main: &'a Main,
     /// Of what is shown: an issue, say.
     pub(crate) id: &'a str,
     /// The button whose menu is open.
@@ -1877,7 +1903,8 @@ pub(crate) fn reaction_bar(
 /// The button "Add a reaction", with the eight under it while they are open.
 fn react_button(look: &Look, how: &Reacting, subject: &str, shown: &[Reaction]) -> El {
     let key = react_key(how.id, subject);
-    let open = how.open == Some(key.as_str());
+    let open = how.open == Some(key.as_str()) && how.main.is_front();
+    let anchor = pane_view::way_back(how.main, &key);
     let (react, toggle, close) = (how.react, how.toggle, how.close);
     let toggled = key.clone();
     let button = tool(look, &key, &icons::SMILE_PLUS, "Add a reaction")
@@ -1890,7 +1917,7 @@ fn react_button(look: &Look, how: &Reacting, subject: &str, shown: &[Reaction]) 
             .absolute(0.0, 0.0)
             .w_full()
             .h_full()
-            .anchored_backdrop(key.clone())
+            .anchored_backdrop(anchor.clone())
             .on_press(move |app: &mut App| act(app, close));
         let choices = reactions::ORDER.into_iter().map(|content| {
             let mine = { shown.iter() }.any(|one| one.content == content && one.viewer_has_reacted);
@@ -1928,12 +1955,12 @@ fn react_button(look: &Look, how: &Reacting, subject: &str, shown: &[Reaction]) 
                 true
             })
             .children(choices)
-            .anchored(key.clone(), Side::Top, rune::Align::Start, 4.0);
+            .anchored(anchor, Side::Top, rune::Align::Start, 4.0);
         [scrim, list]
     });
     // The button keeps its own box; what it opens stands over the window.
     el().key(format!("reacting:{key}"))
-        .child(button)
+        .child(pane_view::opens(how.main, &key, button))
         .children(menu.into_iter().flatten())
 }
 

@@ -6,14 +6,16 @@
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use rune::TextEdit;
 use rune::{Mods, Tx, Waker};
 use serde_json::Value;
 use talia_native_client::client::Client;
+use talia_native_client::dictation::cleanup::cleanup_body;
 use talia_native_client::dictation::vocabulary::{Word, vocabulary};
 use talia_native_client::dictation::{
     Ask, Capabilities, Capture, Chosen, ChosenMicrophone, Draft, Heard, ModelChange, Models, Offer,
     Options, Shortcut, VoiceDevice, Way, change,
-    order::{preferred_id, remember},
+    order::{moved, preferred_id, remember},
     project_words,
 };
 use talia_native_client::store::Store;
@@ -77,6 +79,11 @@ pub struct State {
     found: Vec<ChosenMicrophone>,
     device: VoiceDevice,
     picking: Option<Pick>,
+    /// The microphone being dragged in the settings' order and the place it would be dropped at.
+    dragged: Option<(String, usize)>,
+    /// The correction cue and the person's own cleanup instructions, as typed.
+    cue: TextEdit,
+    instructions: TextEdit,
     /// What is typed for the dictionaries, by [`Book`].
     typed: [words::Typed; 2],
     /// The server's shared words as they were last sent, until it has answered, and the sends.
@@ -137,6 +144,21 @@ struct Sending {
     aim: Aim,
 }
 
+fn cleanup_failed(detail: &str) -> String {
+    let added = "The original transcript was added.";
+    format!("Transcript cleanup failed. {detail} {added}").replace("  ", " ")
+}
+
+/// What cleanup was allowed to do when the recording began.
+struct Clean {
+    /// Of the person's word, which is another one once it is taken back and given again.
+    grant: u64,
+    words: Vec<Value>,
+    own: bool,
+    instructions: String,
+    cue: String,
+}
+
 /// One recording, from the press to its words in the field.
 struct Run {
     number: u64,
@@ -160,6 +182,10 @@ struct Run {
     left: bool,
     /// The words are for the comment on a quote, not for the message field.
     note: Option<Note>,
+    /// The dictionary to clean the words with; none when they are not to be cleaned.
+    clean: Option<Clean>,
+    /// The words as they were heard, while they are being cleaned.
+    raw: Option<String>,
 }
 
 impl Run {
@@ -171,6 +197,7 @@ impl Run {
                 .as_ref()
                 .map(|(committed, tentative)| (committed.as_str(), tentative.as_str())),
             levels: self.levels,
+            cleaning: self.raw.is_some(),
         }
     }
 }
@@ -207,6 +234,8 @@ pub struct Dictating<'a> {
     /// The words so far, the sure ones and the rest.
     pub partial: Option<(&'a str, &'a str)>,
     pub levels: [f32; 3],
+    /// The words are heard and being cleaned.
+    pub cleaning: bool,
 }
 
 impl State {
@@ -298,7 +327,41 @@ impl App {
     }
 }
 
+impl App {
+    /// Ends the drag of a microphone's row: with `keep` it is moved to where it was shown.
+    pub fn drop_microphone(&mut self, keep: bool) {
+        let dragged = self
+            .main_mut()
+            .and_then(|main| main.dictation.dragged.take());
+        let Some((key, to)) = dragged.filter(|_| keep) else {
+            return;
+        };
+        self.choose_voice_device(|device| {
+            let order = device.order();
+            let Some(from) = order.iter().position(|one| one.key() == key) else {
+                return;
+            };
+            let steps = isize::try_from(to).unwrap_or(0) - isize::try_from(from).unwrap_or(0);
+            if let Some(order) = moved(&order, &key, steps) {
+                device.set_order(order);
+            }
+        });
+    }
+}
+
 impl Main {
+    /// The microphone being dragged and the place it would be dropped at.
+    #[must_use]
+    pub fn dragged_microphone(&self) -> Option<(&str, usize)> {
+        let (key, to) = self.dictation.dragged.as_ref()?;
+        Some((key, *to))
+    }
+
+    /// Shows the microphone's row at place `to` while it is dragged there.
+    pub fn drag_microphone(&mut self, key: &str, to: usize) {
+        self.dictation.dragged = Some((key.to_owned(), to));
+    }
+
     #[must_use]
     pub fn voice_device(&self) -> &VoiceDevice {
         &self.dictation.device
@@ -321,6 +384,7 @@ impl Main {
     /// Another window or app has chosen.
     pub(super) fn take_up_voice_device(&mut self, store: &Store) {
         self.dictation.device = store.voice_device();
+        self.show_cleanup();
     }
 
     /// Asks the machine which microphones are there, and puts those never seen into the order
@@ -428,6 +492,13 @@ impl Main {
         })
     }
 
+    /// The words of another thread, or of a comment, are being cleaned.
+    #[must_use]
+    pub fn cleaning_elsewhere(&self) -> bool {
+        let run = self.dictation.run.as_ref();
+        self.dictating_elsewhere() && run.is_some_and(|run| run.raw.is_some())
+    }
+
     /// The microphone is open.
     #[must_use]
     pub fn is_recording(&self) -> bool {
@@ -461,6 +532,7 @@ impl Main {
             // Whether it may change a key on this server.
             self.check_session();
             self.look_for_microphones();
+            self.show_cleanup();
         }
         if self.settings.config().loaded() {
             self.watch_voice();
@@ -680,6 +752,8 @@ impl Main {
             send: None,
             left: false,
             note,
+            clean: None,
+            raw: None,
         });
         self.open_microphone();
     }
@@ -732,6 +806,7 @@ impl Main {
             recording,
         });
         let (number, way) = (run.number, run.way);
+        let cleans = self.dictation.device.cleanup;
         let config = self.settings.config().value();
         let row = self.thread_row();
         let project = row.map_or("", |row| row.project_id.as_str());
@@ -739,13 +814,23 @@ impl Main {
         let shared: Vec<Word> = serde_json::from_value(shared.into()).unwrap_or_default();
         let device = &self.dictation.device;
         let title = row.map_or("", |row| row.project.as_str());
-        let (words, hints) = vocabulary(&shared, &device.words, &[title]);
-        let words = words
+        let cue = if cleans { device.cue.trim() } else { "" }.to_owned();
+        let (words, hints) = vocabulary(&shared, &device.words, &[&cue, title]);
+        let words_sent: Vec<Value> = words
             .iter()
             .filter_map(|word| serde_json::to_value(word).ok())
             .collect();
         let pcm16 = Capabilities::read(config).pcm16;
         let language = device.language.clone();
+        if cleans && let Some(run) = &mut self.dictation.run {
+            run.clean = Some(Clean {
+                grant: device.cleanup_grant,
+                words: words_sent.clone(),
+                own: device.own_instructions,
+                instructions: device.instructions.clone(),
+                cue: cue.clone(),
+            });
+        }
         let (translate, remove_fillers) = (device.translate, device.remove_fillers);
         let silence_filtering = device.silence_filtering;
         self.act(Action::Voice(Ask::Start {
@@ -753,11 +838,12 @@ impl Main {
             way,
             options: Options {
                 language,
-                words,
+                words: words_sent,
                 hints,
                 translate,
                 remove_fillers,
                 silence_filtering,
+                cue,
             },
             pcm16,
         }));
@@ -983,10 +1069,34 @@ impl Main {
         let Some(at) = behind.iter().position(|one| one.run.number == number) else {
             return false;
         };
-        if !matches!(heard, Heard::Transcript(_) | Heard::Failed(_)) {
+        if !matches!(
+            heard,
+            Heard::Transcript(_) | Heard::Cleaned(_) | Heard::Failed(_)
+        ) {
             return true;
         }
-        let Behind { run, client } = self.dictation.behind.remove(at);
+        let Behind { mut run, client } = self.dictation.behind.remove(at);
+        // One that was being cleaned when its connection was replaced.
+        if let (Heard::Cleaned(Err(detail)), true) = (heard, run.raw.is_some()) {
+            self.notify(Notice::error(cleanup_failed(detail)));
+        }
+        // One whose words were not there yet cannot be cleaned by the server it left: said.
+        if let Heard::Transcript(words) = heard
+            && !words.trim().is_empty()
+            && let Some(clean) = run.clean.take()
+            && self.dictation.device.cleanup
+            && clean.grant == self.dictation.device.cleanup_grant
+        {
+            self.notify(Notice::error(cleanup_failed(
+                "The server was paired again.",
+            )));
+        }
+        let heard = match (heard, run.raw.take()) {
+            (Heard::Cleaned(cleaned), Some(raw)) => {
+                &Heard::Transcript(cleaned.clone().unwrap_or(raw))
+            }
+            _ => heard,
+        };
         if let Some(client) = client {
             client.act(Action::Close);
             self.closing = Some(client);
@@ -1071,7 +1181,8 @@ impl Main {
                 committed,
                 tentative,
             } => run.partial = Some((committed, tentative)),
-            Heard::Transcript(transcript) => self.dictated(&transcript),
+            Heard::Transcript(transcript) => self.transcribed(transcript),
+            Heard::Cleaned(cleaned) => self.cleaned(cleaned),
             Heard::Failed(failure) => {
                 run.open = None;
                 run.send = None;
@@ -1089,6 +1200,68 @@ impl Main {
                     }
                 }
             }
+        }
+    }
+
+    /// The words are heard: to be cleaned first where the person had said so when the recording
+    /// began and has not taken it back since. What goes with them is the draft of that moment,
+    /// never what the field holds now.
+    fn transcribed(&mut self, transcript: String) {
+        let device = &self.dictation.device;
+        let grant = device.cleanup.then_some(device.cleanup_grant);
+        if let Some(run) = &mut self.dictation.run
+            && !transcript.trim().is_empty()
+            && let Some(clean) = run.clean.take()
+            && grant == Some(clean.grant)
+        {
+            let draft = &run.captured_words;
+            let body = cleanup_body(
+                &transcript,
+                &draft.text,
+                (draft.start, draft.end),
+                &clean.words,
+                (clean.own, &clean.instructions),
+                &clean.cue,
+            );
+            let number = run.number;
+            run.open = None;
+            run.phase = Phase::Transcribing;
+            run.raw = Some(transcript);
+            self.act(Action::Voice(Ask::Clean { number, body }));
+            return;
+        }
+        self.dictated(&transcript);
+    }
+
+    fn cleaned(&mut self, cleaned: Result<String, String>) {
+        let run = self.dictation.run.as_mut();
+        let Some(raw) = run.and_then(|run| run.raw.take()) else {
+            return;
+        };
+        match cleaned {
+            Ok(text) => self.dictated(&text),
+            Err(detail) => {
+                self.notify(Notice::error(cleanup_failed(&detail)));
+                self.dictated(&raw);
+            }
+        }
+    }
+
+    /// "Skip cleanup": the words go in as they were heard.
+    pub fn skip_cleanup(&mut self) {
+        // Pressed from another thread too: the words go to the pane that shows theirs.
+        self.where_dictated(Self::skip_here);
+    }
+
+    fn skip_here(&mut self) {
+        let Some(run) = self.dictation.run.as_mut() else {
+            return;
+        };
+        let number = run.number;
+        if let Some(raw) = run.raw.take() {
+            // The request is given up, not only its answer.
+            self.act(Action::Voice(Ask::Cancel { number }));
+            self.dictated(&raw);
         }
     }
 
@@ -1300,6 +1473,8 @@ mod tests {
             send: None,
             left: false,
             note: None,
+            clean: None,
+            raw: None,
         });
         let mut new = Main::new(Server::Scripted(Vec::new()));
         new.take_over(old);

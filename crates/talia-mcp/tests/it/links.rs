@@ -19,6 +19,7 @@ use talia_pull_requests::PullRequestCommands;
 use talia_reads::ReadsFeature;
 use talia_shell::{ProjectChange, ProjectShells};
 use talia_store::{Options, StateDir, Store};
+use tempfile::TempDir;
 
 use crate::support::{World, fixture};
 
@@ -75,15 +76,13 @@ pub(crate) fn said(answer: &Value) -> Value {
     })
 }
 
-#[tokio::test]
-async fn pull_requests_are_linked_and_listed_as_upstream_does() {
-    let recorded = fixture("wire/link-tools.json");
+/// The recorded threads, on these projects.
+async fn seeded(recorded: &Value, projects: impl Iterator<Item = Value>) -> (TempDir, World) {
     let directory = tempfile::tempdir().unwrap();
     let environment = recorded["environmentId"].as_str().unwrap();
     fs::write(directory.path().join("environment-id"), environment).unwrap();
     let store = Store::open(Options::new(StateDir::new(directory.path())));
-    let projects = recorded["projects"].as_object().unwrap().values();
-    let projects = projects.map(|it| serde_json::from_value(it.clone()).expect("a project"));
+    let projects = projects.map(|it| serde_json::from_value(it).expect("a project"));
     let stack = Stack {
         store: Arc::new(store.await.unwrap()),
         projects: Arc::new(Projects(projects.collect())),
@@ -99,6 +98,14 @@ async fn pull_requests_are_linked_and_listed_as_upstream_does() {
         };
         sink.get().write(write).await.unwrap();
     }
+    (directory, world)
+}
+
+#[tokio::test]
+async fn pull_requests_are_linked_and_listed_as_upstream_does() {
+    let recorded = fixture("wire/link-tools.json");
+    let projects = recorded["projects"].as_object().unwrap().values();
+    let (_directory, world) = seeded(&recorded, projects.cloned()).await;
 
     let mut signed_in = HashMap::new();
     let mut wrong = Vec::new();
@@ -122,4 +129,41 @@ async fn pull_requests_are_linked_and_listed_as_upstream_does() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The forges whose pull request addresses are written from their parts.
+#[tokio::test]
+async fn a_number_alone_names_the_pull_request_its_full_address_does() {
+    let recorded = fixture("wire/link-tools.json");
+    let remotes = fixture("pull_request_urls.json");
+    for (remote, address) in [
+        (
+            "git@ssh.dev.azure.com:v3/Acme/Shop/api",
+            "https://acme.visualstudio.com/Shop/_git/api/pullrequest/4",
+        ),
+        (
+            "https://source.tanstack.com/@Acme/Web",
+            "https://source.tanstack.com/@Acme/Web/pull/4",
+        ),
+        ("git@git.cafe:acme/web", "https://git.cafe/Acme/Web/pull/4"),
+    ] {
+        let case = remotes.as_array().unwrap().iter();
+        let identity = case
+            .map(|case| &case["repositoryIdentity"])
+            .find(|identity| identity["locator"]["remoteUrl"] == remote)
+            .expect("a recorded remote");
+        let mut project = recorded["projects"]["project:one"].clone();
+        project["repositoryIdentity"] = identity.clone();
+        let (_directory, world) = seeded(&recorded, [project].into_iter()).await;
+        let (session, _lease) = world.sign_in("t-full").await;
+        let link = async |arguments: Value| {
+            let params = json!({ "name": "link_pull_request", "arguments": arguments });
+            said(&world.ask(&session, "tools/call", params).await)["text"].clone()
+        };
+
+        let numbered = link(json!({ "number": 4 })).await;
+        assert_eq!(numbered["alreadyLinked"], false, "{remote}: {numbered}");
+        let addressed = link(json!({ "url": address })).await;
+        assert_eq!(addressed["alreadyLinked"], true, "{remote}: {addressed}");
+    }
 }
