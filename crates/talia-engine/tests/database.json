@@ -1,0 +1,217 @@
+[
+ {
+  "cause": {
+   "sqlite": 5
+  },
+  "detail": "The T3 Code server database is busy (SQLITE_BUSY). Wait a moment, then retry. If this keeps happening, check for another T3 Code process using the same data directory on the server."
+ },
+ {
+  "cause": {
+   "sqlite": 261
+  },
+  "detail": "The T3 Code server database is busy (SQLITE_BUSY). Wait a moment, then retry. If this keeps happening, check for another T3 Code process using the same data directory on the server."
+ },
+ {
+  "cause": {
+   "sqlite": 517
+  },
+  "detail": "The T3 Code server database is busy (SQLITE_BUSY). Wait a moment, then retry. If this keeps happening, check for another T3 Code process using the same data directory on the server."
+ },
+ {
+  "cause": {
+   "sqlite": 6
+  },
+  "detail": "The T3 Code server database is locked (SQLITE_LOCKED). Wait a moment, then retry. If this keeps happening, check the server logs for the process holding the database lock."
+ },
+ {
+  "cause": {
+   "sqlite": 262
+  },
+  "detail": "The T3 Code server database is locked (SQLITE_LOCKED). Wait a moment, then retry. If this keeps happening, check the server logs for the process holding the database lock."
+ },
+ {
+  "cause": {
+   "sqlite": 8
+  },
+  "detail": "The T3 Code server database is read-only (SQLITE_READONLY). On the machine running the server, check that its data directory is writable and its disk is mounted read-write, then retry."
+ },
+ {
+  "cause": {
+   "sqlite": 264
+  },
+  "detail": "The T3 Code server database is read-only (SQLITE_READONLY). On the machine running the server, check that its data directory is writable and its disk is mounted read-write, then retry."
+ },
+ {
+  "cause": {
+   "sqlite": 776
+  },
+  "detail": "The T3 Code server database is read-only (SQLITE_READONLY). On the machine running the server, check that its data directory is writable and its disk is mounted read-write, then retry."
+ },
+ {
+  "cause": {
+   "sqlite": 1032
+  },
+  "detail": "The T3 Code server database is read-only (SQLITE_READONLY). On the machine running the server, check that its data directory is writable and its disk is mounted read-write, then retry."
+ },
+ {
+  "cause": {
+   "sqlite": 10
+  },
+  "detail": "The T3 Code server could not read or write its database (SQLITE_IOERR). On the machine running the server, check free disk space and disk health, then retry. If it still fails, check the server logs."
+ },
+ {
+  "cause": {
+   "sqlite": 266
+  },
+  "detail": "The T3 Code server could not read or write its database (SQLITE_IOERR). On the machine running the server, check free disk space and disk health, then retry. If it still fails, check the server logs."
+ },
+ {
+  "cause": {
+   "sqlite": 778
+  },
+  "detail": "The T3 Code server could not read or write its database (SQLITE_IOERR). On the machine running the server, check free disk space and disk health, then retry. If it still fails, check the server logs."
+ },
+ {
+  "cause": {
+   "sqlite": 11
+  },
+  "detail": "The T3 Code server database appears damaged (SQLITE_CORRUPT). Preserve the server data directory and check the server logs before restoring a database backup."
+ },
+ {
+  "cause": {
+   "sqlite": 267
+  },
+  "detail": "The T3 Code server database appears damaged (SQLITE_CORRUPT). Preserve the server data directory and check the server logs before restoring a database backup."
+ },
+ {
+  "cause": {
+   "sqlite": 13
+  },
+  "detail": "The T3 Code server could not save this change because its database or disk is full (SQLITE_FULL). Free space on the machine running the server, then retry. If space is available, check the server logs for a database size limit."
+ },
+ {
+  "cause": {
+   "sqlite": 14
+  },
+  "detail": "The T3 Code server could not open a database file (SQLITE_CANTOPEN). On the machine running the server, check free disk space and that its data and temporary directories exist and are writable, then retry. If it still fails, check the server logs."
+ },
+ {
+  "cause": {
+   "sqlite": 270
+  },
+  "detail": "The T3 Code server could not open a database file (SQLITE_CANTOPEN). On the machine running the server, check free disk space and that its data and temporary directories exist and are writable, then retry. If it still fails, check the server logs."
+ },
+ {
+  "cause": {
+   "sqlite": 26
+  },
+  "detail": "The T3 Code server could not read its database file (SQLITE_NOTADB). Preserve the server data directory and check the configured database path and server logs before restoring a database backup."
+ },
+ {
+  "cause": {
+   "sqlite": 0
+  },
+  "detail": "The T3 Code server could not complete this database request. Retry once; if it still fails, check the server logs for the database error."
+ },
+ {
+  "cause": {
+   "sqlite": 1
+  },
+  "detail": "The T3 Code server could not complete this database request. Retry once; if it still fails, check the server logs for the database error."
+ },
+ {
+  "cause": {
+   "sqlite": 7
+  },
+  "detail": "The T3 Code server could not complete this database request. Retry once; if it still fails, check the server logs for the database error."
+ },
+ {
+  "cause": {
+   "sqlite": 19
+  },
+  "detail": "The T3 Code server could not complete this database request. Retry once; if it still fails, check the server logs for the database error."
+ },
+ {
+  "cause": {
+   "sqlite": 2067
+  },
+  "detail": "The T3 Code server could not complete this database request. Retry once; if it still fails, check the server logs for the database error."
+ },
+ {
+  "cause": {
+   "message": "Failed to write 1 orchestration V2 event(s).",
+   "cause": {
+    "sqlite": 13
+   }
+  },
+  "detail": "The T3 Code server could not save this change because its database or disk is full (SQLITE_FULL). Free space on the machine running the server, then retry. If space is available, check the server logs for a database size limit."
+ },
+ {
+  "cause": {
+   "message": "outer",
+   "cause": {
+    "message": "middle",
+    "cause": {
+     "sqlite": 5
+    }
+   }
+  },
+  "detail": "The T3 Code server database is busy (SQLITE_BUSY). Wait a moment, then retry. If this keeps happening, check for another T3 Code process using the same data directory on the server."
+ },
+ {
+  "cause": {
+   "message": "Failed to dispatch orchestration command x (y).",
+   "cause": {
+    "sqlite": 13
+   }
+  },
+  "detail": "The T3 Code server could not save this change because its database or disk is full (SQLITE_FULL). Free space on the machine running the server, then retry. If space is available, check the server logs for a database size limit."
+ },
+ {
+  "cause": {
+   "read": {
+    "sqlite": 13
+   }
+  },
+  "detail": "The T3 Code server could not save this change because its database or disk is full (SQLITE_FULL). Free space on the machine running the server, then retry. If space is available, check the server logs for a database size limit."
+ },
+ {
+  "cause": {
+   "read": {
+    "sqlite": 11
+   }
+  },
+  "detail": "The T3 Code server database appears damaged (SQLITE_CORRUPT). Preserve the server data directory and check the server logs before restoring a database backup."
+ },
+ {
+  "cause": {
+   "capability": "queued_messages",
+   "provider": "claudeAgent"
+  },
+  "detail": "Claude cannot queue messages behind an active run."
+ },
+ {
+  "cause": {
+   "capability": "rollback",
+   "provider": "codex"
+  },
+  "detail": "Codex cannot rewind its conversation, so this checkpoint cannot be restored on this thread."
+ },
+ {
+  "cause": {
+   "capability": "interrupt",
+   "provider": "someAgent"
+  },
+  "detail": "Some cannot stop a run once it has started."
+ },
+ {
+  "cause": {
+   "message": "outer",
+   "cause": {
+    "capability": "native_fork",
+    "provider": "grok"
+   }
+  },
+  "detail": "Grok Build (legacy ACP) cannot fork this thread natively."
+ }
+]

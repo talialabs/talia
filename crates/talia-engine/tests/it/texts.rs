@@ -6,6 +6,8 @@ use serde_json::Value;
 use talia_engine::text::{user_facing, wire};
 use talia_kernel::testing::id;
 use talia_kernel::{Cause, DispatchError, ReadError, cause};
+use talia_rules::{Capability, CapabilityUnsupported};
+use talia_store::rusqlite;
 
 #[derive(Debug)]
 struct Because(String, Option<Cause>);
@@ -116,6 +118,65 @@ fn read_error(case: &Value) -> DispatchError {
             command_thread_id: id(&text("commandThreadId")),
         },
         other => panic!("{other} has no counterpart"),
+    }
+}
+
+/// SQLite's refusal with `code`, as `rusqlite` passes it on.
+fn refused(code: i32) -> rusqlite::Error {
+    let why = Some("database or disk is full".to_owned());
+    rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(code), why)
+}
+
+/// A cause of `database.json`.
+fn database_cause(json: &Value) -> Cause {
+    if let Some(text) = json.as_str() {
+        return cause(text);
+    }
+    if let Some(code) = json["sqlite"].as_i64() {
+        return cause(refused(i32::try_from(code).expect("a code")));
+    }
+    if let Some(capability) = json["capability"].as_str() {
+        let provider = json["provider"].as_str().expect("a provider");
+        return cause(CapabilityUnsupported {
+            command_id: id("c"),
+            thread_id: id("t"),
+            provider_instance_id: id(provider),
+            capability: [
+                Capability::QueuedMessages,
+                Capability::Interrupt,
+                Capability::NativeFork,
+                Capability::Rollback,
+            ]
+            .into_iter()
+            .find(|known| known.as_str() == capability)
+            .expect("a capability of the cases"),
+            detail: "Not supported.".into(),
+        });
+    }
+    if let Some(read) = json.get("read") {
+        return cause(ReadError::Failed {
+            cause: database_cause(read),
+        });
+    }
+    let message = json["message"].as_str().expect("a message").to_owned();
+    cause(Because(message, Some(database_cause(&json["cause"]))))
+}
+
+#[test]
+fn a_refusing_database_and_a_missing_capability_are_told_as_upstream_tells_them() {
+    let cases: Vec<Value> = serde_json::from_str(include_str!("../database.json")).expect("cases");
+    assert!(cases.len() > 25);
+    for case in cases {
+        let error = DispatchError::Dispatch {
+            command_id: id("c"),
+            command_type: "thread.archive",
+            cause: Some(database_cause(&case["cause"])),
+        };
+        assert_eq!(
+            user_facing(&error).as_deref(),
+            case["detail"].as_str(),
+            "{case}"
+        );
     }
 }
 
