@@ -133,6 +133,43 @@ fn rewriting(look: &Look, main: &Main, one: &Remark, field: &rune::TextEdit) -> 
         .child(buttons)
 }
 
+fn gone_field(app: &mut App) -> &mut rune::TextEdit {
+    match &mut app.screen {
+        Screen::Main(main) => match main.pull_gone_mut() {
+            Some(field) => field,
+            None => &mut app.nowhere,
+        },
+        Screen::Pairing(_) => &mut app.nowhere,
+    }
+}
+
+/// The words written over a comment that has since been deleted, to be copied or discarded.
+fn gone(look: &Look, main: &Main) -> Option<El> {
+    let (id, field) = main.pull_rewrite_gone()?;
+    let (page, id) = (main.pull_key()?, id.to_owned());
+    let input = TextArea::new(field)
+        .label("Your words for the deleted comment")
+        .width(None)
+        .auto_grow(2, 12)
+        .return_inserts_newline(true)
+        .on_edit(gone_field)
+        .build(&look.kit)
+        .key("pull-comment-gone-field");
+    let discard = Button::new("Discard")
+        .variant(ButtonVariant::Ghost)
+        .on_press(move |app: &mut App| act(app, |main| main.cancel_pull_rewrite(&page, &id)))
+        .build(&look.kit)
+        .key("pull-comment-discard");
+    let said = "The comment you were editing is gone from the host. Your words are still here.";
+    let block = col()
+        .key("pull-comment-gone")
+        .gap(6.0)
+        .child(text(said).font(TINY).color(look.failed).wrap())
+        .child(input)
+        .child(row().key("pull-comment-gone-buttons").child(discard));
+    Some(block)
+}
+
 /// The reactions on the description or on a comment.
 pub(crate) fn reactions(
     look: &Look,
@@ -376,6 +413,7 @@ pub(crate) fn conversation(look: &Look, main: &Main, page: &Page, detail: &Detai
         .child(title)
         .children(error)
         .child(body.key("pull-said"))
+        .children(gone(look, main))
 }
 
 fn words(mode: &str) -> &'static str {
