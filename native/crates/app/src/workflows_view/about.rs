@@ -8,8 +8,15 @@ use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{BADGE, Look, TINY, TINY_MEDIUM};
 
-/// Nothing is seen while no server has a run about `item`, what `workflows.about` is asked.
-pub(crate) fn section(app: &App, main: &Main, look: &Look, item: Value) -> El {
+/// Nothing is seen, and no room taken, while no server has a run about `item`, what
+/// `workflows.about` is asked. `above` and `below` are the room the rows stand in.
+pub(crate) fn section(
+    app: &App,
+    main: &Main,
+    look: &Look,
+    item: Value,
+    (above, below): (f32, f32),
+) -> El {
     let asked = talia_json::stringify(&item);
     let servers = app.workflow_servers(main);
     let rows: Vec<El> = (servers.iter())
@@ -29,7 +36,8 @@ pub(crate) fn section(app: &App, main: &Main, look: &Look, item: Value) -> El {
         return section;
     }
     section
-        .pt(8.0)
+        .pt(above)
+        .pb(below)
         .gap(4.0)
         .child(text("Workflow runs").font(TINY_MEDIUM).color(look.muted))
         .children(rows)

@@ -291,6 +291,7 @@ impl State {
 
 impl Main {
     pub fn open_usage(&mut self, now: Millis) {
+        self.forget_credit_question();
         self.open_page(Page::Usage);
         self.usage.hovered = None;
         self.usage.save_problem = None;
@@ -312,6 +313,15 @@ impl Main {
     #[must_use]
     pub fn may_manage_providers(&self) -> bool {
         self.usage.may_answer == Some(true)
+    }
+
+    /// The same, and whether it is still being asked (`None`) or the asking failed.
+    pub(super) fn may_answer_providers(&self) -> Option<Result<bool, ()>> {
+        match self.usage.may_answer {
+            Some(may) => Some(Ok(may)),
+            None if self.usage.checking => None,
+            None => Some(Err(())),
+        }
     }
 
     /// What the server said this session may do with the providers. Scenes give their own.
@@ -394,6 +404,7 @@ impl Main {
             self.look_at_limits(now);
         }
         self.usage.metric = metric;
+        self.forget_credit_question();
         self.keep_usage_view();
     }
 
@@ -443,9 +454,23 @@ impl Main {
         }
         self.usage.limits_refreshing = true;
         self.usage.limits_now = now;
-        let payload = json!({"limitsOnly": true, "fresh": !automatic});
+        // Only what the person asked for says anything about a credit that may be used.
+        let due = if automatic {
+            Vec::new()
+        } else {
+            self.credit_refresh_begins(now)
+        };
+        // Where a lock may open, the answer has to list the providers, as a full check's does.
+        let payload = if due.is_empty() {
+            json!({"limitsOnly": true, "fresh": !automatic})
+        } else {
+            json!({"fresh": true})
+        };
         let call = Call::read(usage::pools::REFRESH, payload).within(SCAN);
-        self.call(call, move |main, _| {
+        self.call(call, move |main, answer| {
+            if let Ok(answer) = answer {
+                main.credit_refreshed(&due, &answer);
+            }
             // What it read arrives with the configuration.
             main.usage.limits_refreshing = false;
             main.usage.limits_rest = now + LIMITS_AGAIN;

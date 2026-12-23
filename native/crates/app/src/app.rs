@@ -29,6 +29,7 @@ mod children;
 mod chimes;
 pub mod code_blocks;
 pub mod codex_setup;
+pub mod comment_help;
 pub mod commits;
 pub mod companions;
 pub mod conversation;
@@ -43,6 +44,7 @@ pub mod devices_tools;
 pub mod dictation;
 pub(crate) mod drag;
 pub mod drawing;
+mod families;
 pub mod favicons;
 pub mod file_tools;
 pub mod find;
@@ -65,6 +67,7 @@ pub mod keyboard;
 pub mod layout_page;
 pub mod link;
 pub mod link_menu;
+pub mod linked;
 pub mod linking;
 pub mod links;
 pub mod live_html;
@@ -115,6 +118,7 @@ pub mod read_aloud;
 pub mod recent;
 pub mod releases;
 pub mod restore;
+pub mod restoring;
 pub mod resume;
 pub mod review;
 pub mod rewind;
@@ -133,6 +137,8 @@ pub use shortcuts::MenuBar;
 pub mod group_icon;
 pub mod sign_in;
 pub mod snapshot;
+pub(crate) mod snapshot_keys;
+pub mod snapshot_settings;
 pub mod snooze_options;
 pub mod spread;
 pub mod ssh;
@@ -141,6 +147,7 @@ pub mod strip;
 pub mod tabs;
 pub mod terminal;
 pub mod text_generators;
+pub(crate) mod theme_previews;
 mod thread_drop;
 pub(crate) mod thread_group_actions;
 pub mod thread_groups;
@@ -157,12 +164,14 @@ pub mod updater;
 pub mod updates;
 pub mod upkeep;
 pub mod usage;
+pub mod usage_credit;
 pub mod usage_many;
 pub mod usage_rest;
 pub mod usage_sources;
 pub mod viewer;
 mod waking;
 pub mod ways;
+pub mod webhook;
 pub mod window_frame;
 pub mod workflows;
 pub mod writing;
@@ -216,6 +225,8 @@ const HINGE: WakeKey = WakeKey::new(180);
 const ADVANCE_AFTER: Millis = 200;
 
 pub struct App {
+    /// The credits that wait, of all machines.
+    pub(crate) credit_book: usage_credit::Book,
     /// The icons of projects, which the looks draw.
     pub(crate) icons: favicons::Icons,
     pub screen: Screen,
@@ -226,6 +237,7 @@ pub struct App {
     pub dark: Option<bool>,
     /// Takes what is typed into a field that has just gone.
     pub nowhere: TextEdit,
+    pub(crate) caret_left: Option<crate::pane_view::Left>,
     /// Stands for the diff of a screen that has none.
     pub(crate) no_diff: rune_kit::diff::DiffState,
     /// Read once per change, so that a picture of a scene is always the same.
@@ -238,6 +250,9 @@ pub struct App {
     parting_drafts: Vec<String>,
     /// The clipboard's picture, for a paste. Tests give their own.
     pub clipboard: fn() -> Option<Picture>,
+    /// Where SnapShots' global shortcut goes; none where there is no app window.
+    pub hotkeys: Option<std::sync::Arc<dyn snapshot_settings::Hotkeys>>,
+    pub snap: snapshot_settings::State,
     /// How this system takes a SnapShot; none where it cannot.
     pub snapshots: Option<std::sync::Arc<dyn talia_native_client::snapshot::Desktop>>,
     /// A capture is under way.
@@ -353,6 +368,9 @@ pub struct Main {
     pub(crate) spread: spread::Machine,
     pub(crate) sharing: pull_sharing::Held,
     pub server: Server,
+    /// What a scripted server was asked.
+    #[cfg(debug_assertions)]
+    asked: crate::wire_guard::Asked,
     pub view: View,
     /// What the sidebar looks for.
     pub search: TextEdit,
@@ -400,6 +418,8 @@ pub struct Main {
     pub keyboard: keyboard::State,
     pub rewind: rewind::State,
     pub forks: forks::State,
+    /// The threads of linked machines that are read through this server.
+    pub linked_threads: linked::State,
     children: children::State,
     pub find: find::State,
     pub background: background::State,
@@ -412,6 +432,7 @@ pub struct Main {
     pub palette: palette::State,
     pub pasted: pasted::State,
     pub usage: usage::State,
+    pub(crate) credit: usage_credit::State,
     viewer: viewer::State,
     pub workflows: workflows::State,
     pub issues: issues::State,
@@ -423,10 +444,12 @@ pub struct Main {
     pub pull_branch: pull_branch::State,
     pub pull_guide: pull_guide::State,
     pub pull_edit: pull_edit::State,
+    pub comment_help: comment_help::State,
     pub issue_links: issue_links::State,
     pub links: links::State,
     pub thread_pulls: thread_pulls::State,
     pub handoff: handoff::State,
+    families: families::State,
     /// Moves that link a machine first.
     pub handoff_link: handoff_link::State,
     pub(crate) thread_drop: thread_drop::State,
@@ -492,6 +515,7 @@ pub struct Main {
     pub upkeep: upkeep::State,
     pub resume: resume::State,
     access_extras: access_extras::State,
+    restoring: restoring::State,
 }
 
 /// What was done on an approval card.
@@ -632,6 +656,8 @@ impl App {
             clipboard: crate::clipboard::picture,
             snapshots: None,
             capturing: std::sync::Arc::default(),
+            hotkeys: None,
+            snap: snapshot_settings::State::default(),
             downloads: None,
             menu_bar: None,
             recent: recent::Recent::default(),
@@ -643,6 +669,7 @@ impl App {
             theme_editor: None,
             dark: store.appearance().dark(),
             nowhere: TextEdit::new(""),
+            caret_left: None,
             no_diff: rune_kit::diff::DiffState::default(),
             now: clock(),
             clock,
@@ -656,6 +683,7 @@ impl App {
             local_env: local_env::State::default(),
             math: rune_kit::math::Client::default(),
             sharing: pull_sharing::State::new(store.clone(), clock),
+            credit_book: usage_credit::Ledger::read(store.clone(), clock),
             store,
             choices_seen: 0,
             keeper: None,
@@ -857,6 +885,7 @@ impl App {
         main.load_outbox(&self.store, &environment_id, self.clock);
         main.watch_config();
         main.watch_clones();
+        main.watch_restoring();
         main.window_is(!self.away, self.time());
         Ok(Box::new(main))
     }
@@ -870,6 +899,8 @@ impl App {
         self.away = !focused;
         if focused {
             self.woke(Wake::Seen);
+            // Screen Recording may have been allowed meanwhile.
+            self.sync_snapshot_shortcut();
         } else {
             self.drop_hints();
         }
@@ -958,6 +989,7 @@ impl App {
             .chain(panes.into_iter().chain(pages).flatten())
             .chain(recordings)
             .chain(main.side_advance_at())
+            .chain(main.linked_retry_at())
             .chain(banners.into_iter().flatten())
             .chain(main.offline_changes_at(self.now))
             .chain(main.icons_due())
@@ -1026,20 +1058,25 @@ pub fn close_requested(app: &mut App, tx: &mut Tx) -> CloseResponse {
 }
 
 impl App {
-    /// True when the person is asked: some server's screen, shown or not, holds a draft.
+    /// True when the person is asked: some server's screen, shown or not, holds a draft, or a
+    /// typed secret that cannot be sent.
     fn ask_before(&mut self, parting: Parting) -> bool {
         self.read_machines();
         let current = self.machines.current.as_deref().unwrap_or_default();
         let shown = self.main().map(|main| (current, main));
         let drafts: Vec<String> = (shown.into_iter())
             .chain(self.machines.every_parked_by_id())
-            .filter(|(_, main)| main.definition_dirty())
-            .map(|(id, main)| {
-                let file = main.definition_file().map_or("", |open| open.name.as_str());
+            .flat_map(|(id, main)| {
+                let file = main.definition_dirty().then(|| {
+                    let file = main.definition_file().map_or("", |open| open.name.as_str());
+                    file.to_owned()
+                });
+                let secret = main.unsendable_secret();
+                let secret = secret.map(|name| format!("the typed secret of {name}"));
                 let server = (self.machines.known.iter())
                     .find(|one| one.environment_id == id)
                     .map_or("this server", |one| one.label.as_str());
-                format!("{file} on {server}")
+                (file.into_iter().chain(secret)).map(move |what| format!("{what} on {server}"))
             })
             .collect();
         let unsaved = !drafts.is_empty();
@@ -1125,6 +1162,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     let (again, told) = app.releases_tick(app.time());
     changed |= told;
     changed |= app.updater_tick(tx);
+    changed |= app.theme_search_tick();
     if let Some(due) = again {
         tx.wake_at_unix_key(releases::WAKE, due);
     }
@@ -1147,6 +1185,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         main.each_pane(|main| changed |= main.answer_pull_reveal(tx));
     }
     // After the servers, shown or not, were heard.
+    changed |= app.tend_server_themes();
     changed |= app.relay_handoff_links();
     changed |= app.relay_adoptions();
     changed |= app.settle_profile_deletions();
@@ -1182,6 +1221,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     let mut visit: Option<Millis> = None;
     if let Some(main) = app.main_mut() {
         changed |= main.side_advance_due(now);
+        changed |= main.linked_retry_due(now);
         main.each_pane(|main| {
             if main.advance_at.is_some_and(|due| due <= now) {
                 main.advance();
@@ -1281,6 +1321,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     if let Some(main) = app.main_mut() {
         changed |= main.code_blocks.expire(now);
         changed |= main.browse.file.expire(now);
+        changed |= main.expire_app_code_copied(now);
         changed |= main.file_pictures_arrived();
         changed |= main.hear_pdf();
         let mut search_due = None;
@@ -1303,6 +1344,9 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         changed |= main.pulls_tick(now);
         if let Some(due) = main.pull_edit_tick(now) {
             tx.wake_at_unix_key(pull_edit::WAKE, due);
+        }
+        if let Some(due) = main.help_tick(now) {
+            tx.wake_at_unix_key(comment_help::WAKE, due);
         }
         changed |= main.tick_git(now);
         main.each_pane(|main| main.resume_tick(now));
@@ -1337,6 +1381,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         changed = true;
     }
     changed |= app.tell_keys();
+    changed |= crate::pane_view::settle_caret(app, tx);
     changed |= app.share_choices();
     changed |= app.next_change().is_some_and(|due| due <= now);
     // After whatever changed: it looks for itself whether there is something to write.
@@ -1362,6 +1407,8 @@ impl Main {
             spread: spread::Machine::default(),
             sharing: pull_sharing::Held::default(),
             server,
+            #[cfg(debug_assertions)]
+            asked: crate::wire_guard::Asked::default(),
             origin: String::new(),
             closing: None,
             view: View {
@@ -1401,6 +1448,7 @@ impl Main {
             keyboard: keyboard::State::default(),
             rewind: rewind::State::default(),
             forks: forks::State::default(),
+            linked_threads: linked::State::default(),
             children: children::State::default(),
             find: find::State::default(),
             background: background::State::default(),
@@ -1412,7 +1460,9 @@ impl Main {
             palette: palette::State::default(),
             pasted: pasted::State::default(),
             usage: usage::State::default(),
+            credit: usage_credit::State::default(),
             viewer: viewer::State::default(),
+            restoring: restoring::State::default(),
             workflows: workflows::State::default(),
             issues: issues::State::default(),
             pulls: pulls::State::default(),
@@ -1423,10 +1473,12 @@ impl Main {
             pull_branch: pull_branch::State::default(),
             pull_guide: pull_guide::State::default(),
             pull_edit: pull_edit::State::default(),
+            comment_help: comment_help::State::default(),
             issue_links: issue_links::State::default(),
             links: links::State::default(),
             thread_pulls: thread_pulls::State::default(),
             handoff: handoff::State::default(),
+            families: families::State::default(),
             handoff_link: handoff_link::State::default(),
             thread_drop: thread_drop::State::default(),
             browser: browser::State::default(),
@@ -1503,7 +1555,11 @@ impl Main {
     pub fn act(&mut self, action: Action) {
         match &mut self.server {
             Server::Live(client) => client.act(action),
-            Server::Scripted(actions) => actions.push(action),
+            Server::Scripted(actions) => {
+                #[cfg(debug_assertions)]
+                self.asked.sent(&action);
+                actions.push(action);
+            }
         }
     }
 
@@ -1631,6 +1687,7 @@ impl Main {
             self.forget_runs();
         } else if !was {
             self.trackers_reconnected();
+            self.forget_credit_question();
             self.pages_reconnected();
             self.device_settings_reconnected();
             self.handoff.connections += 1;
@@ -1680,6 +1737,7 @@ impl Main {
             main.open_panels_unasked();
         });
         self.every_pane(Self::follow_checkout);
+        self.read_families();
         self.close_gone_tabs(&before);
         self.sync_archive();
         self.watch_workspace();
@@ -1704,6 +1762,8 @@ impl Main {
 
     /// What happened once on the server.
     pub fn heard(&mut self, event: Event) {
+        #[cfg(debug_assertions)]
+        self.asked.heard(&event);
         match event {
             Event::Sent {
                 thread,

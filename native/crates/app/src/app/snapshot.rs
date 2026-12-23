@@ -10,6 +10,8 @@ use rune::privacy::{self, Permission};
 use talia_native_client::client::Action;
 use talia_native_client::snapshot::{self, Ask, Desktop};
 
+use super::snapshot_settings::{self, Choices};
+
 use super::{App, Main, Notice};
 
 const FAILED: &str = "Snapshot failed";
@@ -22,6 +24,19 @@ impl App {
         let (Some(desktop), captured_at) = (self.snapshots.clone(), self.now) else {
             return;
         };
+        let choices = Choices::of(&self.snapshot_device());
+        if !choices.enabled {
+            if let Some(main) = self.main_mut() {
+                main.notify(Notice::error(snapshot_settings::NOT_ENABLED));
+            }
+            return;
+        }
+        if self.main().is_none() {
+            // The first screen has no draft to put it in; it says so.
+            self.machines.said = Some("Connect to a server to take a snapshot.".to_owned());
+            rune_notify::bring_to_front();
+            return;
+        }
         let running = Arc::clone(&self.capturing);
         // One at a time.
         if running.swap(true, Ordering::AcqRel) {
@@ -32,9 +47,11 @@ impl App {
         }
         let asked = self.main_mut().is_some_and(|main| {
             let at = talia_native_client::usage::iso(captured_at);
-            main.take_snapshot(desktop, at, Arc::clone(&running))
+            main.take_snapshot(desktop, at, Arc::clone(&running), choices.flash)
         });
-        if !asked {
+        if asked {
+            self.snap.play(choices.sound);
+        } else {
             running.store(false, Ordering::Release);
         }
     }
@@ -47,6 +64,7 @@ impl Main {
         desktop: Arc<dyn Desktop>,
         captured_at: String,
         running: Arc<AtomicBool>,
+        flash: bool,
     ) -> bool {
         if desktop.needs_screen_recording()
             && !privacy::status(Permission::ScreenRecording).is_granted()
@@ -73,6 +91,7 @@ impl Main {
             id: self.new_id("window"),
             running,
             not_process: Some(std::process::id()),
+            flash,
         };
         let action = move |number| Action::SnapShot {
             number,
@@ -105,7 +124,12 @@ impl Main {
             Ok(shot) => {
                 // A message sent off before it came does not take it along unseen.
                 self.take_back_held(thread, LATE);
-                self.take_picture(thread, &shot.name, shot.png, Some(shot.source));
+                let took = self.take_picture(thread, &shot.name, shot.png, Some(shot.source));
+                // The draft is behind Settings, where nothing of it shows.
+                if took && self.settings_page().is_some() {
+                    let added = Notice::success("Snapshot added");
+                    self.notify(added.text("It is in the draft of the thread you had open."));
+                }
             }
             Err(why) => {
                 self.notify(Notice::error(FAILED).text(why));
