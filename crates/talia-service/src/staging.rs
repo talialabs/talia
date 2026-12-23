@@ -6,6 +6,7 @@
 //! what was checked. Nothing in the archive may leave the folder: it holds
 //! files and folders below one top folder, no links and nothing else.
 
+use std::collections::BTreeMap;
 use std::fs::{DirBuilder, File, OpenOptions};
 use std::io::{self, Read, Seek as _, SeekFrom, Write as _};
 use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
@@ -109,16 +110,8 @@ impl Staging {
         self.work(move |given_up| {
             let mut file = file;
             file.seek(SeekFrom::Start(0))?;
-            let mut hash = Sha256::new();
-            let mut block = vec![0; 1 << 16];
-            loop {
-                stop_if(given_up)?;
-                let read = file.read(&mut block)?;
-                if read == 0 {
-                    return Ok((file, hex(&hash.finalize())));
-                }
-                hash.update(&block[..read]);
-            }
+            let digest = digest(&mut file, || stop_if(given_up))?;
+            Ok((file, digest))
         })
         .await
     }
@@ -173,6 +166,49 @@ fn stop_if(given_up: &AtomicBool) -> io::Result<()> {
         return Err(io::Error::other("given up"));
     }
     Ok(())
+}
+
+/// The SHA-256 of `file` from where it is read, in hex.
+fn digest(file: &mut File, given_up: impl Fn() -> io::Result<()>) -> io::Result<String> {
+    let mut hash = Sha256::new();
+    let mut block = vec![0; 1 << 16];
+    loop {
+        given_up()?;
+        let read = file.read(&mut block)?;
+        if read == 0 {
+            return Ok(hex(&hash.finalize()));
+        }
+        hash.update(&block[..read]);
+    }
+}
+
+/// The SHA-256 of every file below `folder`, by its path from there. With
+/// `sync` all of it is on the disk afterwards.
+pub(crate) fn digests(folder: &Path, sync: bool) -> io::Result<BTreeMap<String, String>> {
+    let mut found = BTreeMap::new();
+    let mut folders = vec![folder.to_owned()];
+    while let Some(below) = folders.pop() {
+        for entry in std::fs::read_dir(&below)? {
+            let path = entry?.path();
+            let about = path.symlink_metadata()?;
+            if about.is_dir() {
+                folders.push(path);
+                continue;
+            }
+            let name = path.strip_prefix(folder).ok().and_then(Path::to_str);
+            let name = name.filter(|_| about.is_file());
+            let name = name.ok_or_else(|| refused("a package has only files and folders"))?;
+            let mut file = File::open(&path)?;
+            found.insert(name.to_owned(), digest(&mut file, || Ok(()))?);
+            if sync {
+                file.sync_all()?;
+            }
+        }
+        if sync {
+            File::open(&below)?.sync_all()?;
+        }
+    }
+    Ok(found)
 }
 
 pub(crate) fn hex(bytes: &[u8]) -> String {

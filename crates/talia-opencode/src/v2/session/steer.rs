@@ -241,7 +241,8 @@ impl Shared {
     /// them only as long as its process lives.
     pub(super) async fn find_stranded(&self, native: &str) {
         let path = format!("/api/session/{}/inbox", encoded(native));
-        let read = self.api().list(&path, None);
+        let api = self.api();
+        let read = api.list(&path, None);
         let read = timeout(&*self.instance.host.env.clock, INVENTORY, read).await;
         let Some(Ok(waiting)) = read else {
             tracing::warn!("could not read the inbox of an OpenCode session");

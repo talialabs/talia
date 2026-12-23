@@ -246,6 +246,7 @@ mod tools_scenes;
 mod tools_view;
 pub mod trackers_scenes;
 pub mod trackers_view;
+mod trackers_writing_view;
 pub mod turns_scenes;
 pub mod updates_scenes;
 mod updates_view;

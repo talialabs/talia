@@ -39,7 +39,18 @@ pub(crate) struct Connection {
     pub api: Api,
     /// Not talia's to stop.
     pub external: bool,
-    _lease: Option<Lease>,
+    lease: Option<Lease>,
+}
+
+impl Connection {
+    /// Resolves when the process of a server talia started ends. `None` for a
+    /// configured one, whose end nobody tells talia.
+    pub fn exit(&self) -> Option<impl Future<Output = ()> + Send + use<>> {
+        let exit = self.lease.as_ref()?.server.serving.exit();
+        Some(async move {
+            exit.await;
+        })
+    }
 }
 
 impl Server {
@@ -79,7 +90,7 @@ impl Server {
                 Ok(Connection {
                     api: api.clone(),
                     external: true,
-                    _lease: None,
+                    lease: None,
                 })
             }
             Kind::Owned(owner) => {
@@ -105,7 +116,7 @@ impl Server {
                 Ok(Connection {
                     api,
                     external: false,
-                    _lease: Some(lease),
+                    lease: Some(lease),
                 })
             }
         }

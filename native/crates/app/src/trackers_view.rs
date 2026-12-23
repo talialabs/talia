@@ -13,6 +13,7 @@ use crate::look::{Look, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::secret_source_view::{Referenced, reference_field, source_select};
 use crate::settings_page::{card, heading, switch};
 use crate::sign_in_view::{alert, button, over_window, strong, words};
+use crate::trackers_writing_view;
 
 pub fn page(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     col()
@@ -20,6 +21,7 @@ pub fn page(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
         .gap(12.0)
         .child(tools(look, main, layer))
         .child(accounts(look, main))
+        .children(trackers_writing_view::settings(look, main, layer))
 }
 
 fn title(look: &Look, name: &str, actions: Vec<El>) -> El {

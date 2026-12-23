@@ -89,8 +89,20 @@ version: 2.x goes here, 1.x as before (`versionProbe.ts`).
   runs it, the next message fails with upstream's sentence.
 - A prompt to a session somebody else deleted fails, the thread is marked broken
   and forgotten, and the next turn starts a new session.
-- A lost event stream fails the running turns and ends the session's own event
-  stream, so the next message opens a new one.
+- A lost event stream, or one silent for 45 seconds, is opened again
+  (`session/reconnect.rs`): five attempts, 2 seconds apart. A server of talia's
+  own is asked as long as its process lives, with pauses of up to 30 seconds,
+  unless it refuses for good. OpenCode sends an event once, so what was missed
+  is read from it: the running turn from the history since its prompt, its
+  command or its report (`session/turn/missed.rs`), then the goals, shells,
+  scripts, images, permissions and questions. Everything keeps the id it was
+  shown with and shows once. A turn ends as its history says; without a word
+  there, as interrupted, for its server went down with it. A subagent beside
+  the turns whose end was missed has no result to show, and what a report woke
+  in the gap starts no run. A turn that begins meanwhile waits 30 seconds, and
+  its prompt is not sent into the gap. Its counts are `partial` afterwards. If
+  all attempts fail, the running turns fail and the session's own event stream
+  ends, so the next message opens a new one.
 - A session of OpenCode is set up by one request at a time, each by itself
   (`sessionGates`).
 - A subagent that runs in its call's turn (`session/subagents.rs`) has a thread
@@ -137,9 +149,10 @@ version: 2.x goes here, 1.x as before (`versionProbe.ts`).
 - An idle thread can be forgotten (`unload`), with its subagents and the MCP
   servers it registered, unless something runs beside it. A server that OpenCode
   does not remove is tried again when the session closes.
-- After a lost connection the next session finds what the last one left at
-  OpenCode: a revert that failed, and a steer nobody read. Both are taken back
-  before the next prompt; upstream reconnects inside its session and knows.
+- A session finds what the one before it left at OpenCode, when talia was
+  started again or gave a lost server up: a revert that failed, and a steer
+  nobody read. Both are taken back before the next prompt; upstream forgets them
+  with its process.
 - The wakes (`session/wakes.rs`): work that ends beside the turns reports, and
   the report makes OpenCode run by itself. That run is held as a wake, the
   server is asked for a run of its own ("continuation"), and what was held is
@@ -168,9 +181,9 @@ version: 2.x goes here, 1.x as before (`versionProbe.ts`).
 A session of an OpenCode 2 is not recorded in the provider log: upstream logs
 nothing of one.
 
-Missing: the event stream's reconnect inside a session (a lost stream fails the
-session, and with it the images that are still made are looked for again:
-`reconcile` and `recoverImages`, `adapter.ts` 4052-4361).
+The reconnect is upstream's, step by step, with what looks odd in it: a call of
+a subagent or a question in the history shows as a tool's row until its own
+events come, and a shell whose session is given up is shown to run on.
 
 After an update, a configured server that is the registered background service
 (`opencode serve --service`) and another release than the program is replaced
@@ -211,8 +224,8 @@ Proof: `tests/it/service.rs` against what upstream does to real processes
 `parity/scenarios/63-opencode2-providers.mjs`, `64-opencode2-thread.mjs`,
 `72-opencode2-subagents.mjs`, `73-opencode2-undo.mjs`,
 `78-opencode2-steer.mjs`, `79-opencode2-user-tools.mjs`,
-`79-opencode2-wakes.mjs`, `80-opencode2-left.mjs`, `81-opencode2-goals.mjs` and
-`82-opencode2-stop.mjs`
+`79-opencode2-wakes.mjs`, `80-opencode2-left.mjs`, `81-opencode2-goals.mjs`,
+`82-opencode2-stop.mjs` and `83-opencode2-reconnect.mjs`
 (all but the first compare every request OpenCode
 gets) against the scripted server
 `parity/fake-opencode2`; `tests/it/second.rs` and `orphan.rs`; for texts
@@ -276,6 +289,9 @@ OpenCode.
   upstream too: it watches the exit of its own server only, and its SDK opens a
   broken stream again for ever (read in the code, not run). Only a stream the
   server ends in order fails the turn.
+- OpenCode 2's history calls a background shell and an image done when they are
+  launched, and has no text of a block that is still written: the rows that run
+  must not be ended by it, nor the shown text emptied.
 - A turn OpenCode starts by itself has no prompt: its events are held until a
   run takes them, and only then read, in the order they came.
 - In a fork, upstream names OpenCode's thread record in rows and requests, and
