@@ -462,6 +462,13 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         tx.wake_at_unix_key(VISIT, due);
     }
     if let Some(main) = app.main_mut() {
+        let (turned, due) = main.issue_card_tick(now);
+        changed |= turned;
+        if let Some(due) = due {
+            tx.wake_at_unix_key(issue_links::WAKE, due);
+        }
+    }
+    if let Some(main) = app.main_mut() {
         changed |= main.issues_tick(now);
         changed |= main.tick_git(now);
     }

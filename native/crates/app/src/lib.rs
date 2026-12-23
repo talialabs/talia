@@ -198,6 +198,9 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     });
     let mut menus = Vec::new();
     row_menu::view(app, main, dark, &mut menus);
+    if details {
+        issue_links_view::hover_card(app, main, dark, &mut menus);
+    }
     let mut questions = Vec::new();
     delete_dialog::view(app, main, dark, &mut questions);
     row()
