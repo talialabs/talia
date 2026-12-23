@@ -112,6 +112,7 @@ mod read_aloud;
 mod reader;
 mod releases;
 mod requests;
+mod restoring;
 mod rewind;
 mod scheduled;
 mod secrets;

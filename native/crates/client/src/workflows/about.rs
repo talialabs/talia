@@ -104,7 +104,12 @@ mod tests {
         ))
         .unwrap();
         for one in said["issues"].as_array().unwrap() {
-            let text = |key: &str| one["reference"][key].as_str().unwrap_or_default().to_owned();
+            let text = |key: &str| {
+                one["reference"][key]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_owned()
+            };
             let reference = crate::issues::Reference {
                 project_id: text("projectId"),
                 tracker: text("tracker"),

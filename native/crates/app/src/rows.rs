@@ -866,7 +866,11 @@ fn home_widget(look: &Look) -> El {
             col()
                 .min_w(0.0)
                 .grow(1.0)
-                .child(text("Home Screen widget").font(SMALL_MEDIUM).color(look.text))
+                .child(
+                    text("Home Screen widget")
+                        .font(SMALL_MEDIUM)
+                        .color(look.text),
+                )
                 .child(
                     text(
                         "Home Screen widgets aren't supported on this platform. The next version \

@@ -63,8 +63,7 @@ fn pixels(height: f64, most: f64) -> u32 {
 /// (`homeWidgetIdFromToolItem`), which only a phone can place.
 #[must_use]
 pub fn saved_home_widget(name: &str, output: &Value, status: &str) -> bool {
-    let id = (output["widget"].as_object())
-        .map_or(&output["homeWidgetId"], |widget| &widget["id"]);
+    let id = (output["widget"].as_object()).map_or(&output["homeWidgetId"], |widget| &widget["id"]);
     status == "completed"
         && is_tool(name, "t3_widget_set")
         && output["isError"] != true

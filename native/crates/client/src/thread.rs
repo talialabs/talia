@@ -449,9 +449,8 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
             if let Some(page) = name.as_deref().and_then(shows) {
                 return Some(Kind::Page(Box::new(page)));
             }
-            let saved = |name: &str| {
-                crate::html::saved_home_widget(name, &item.output, &item.status)
-            };
+            let saved =
+                |name: &str| crate::html::saved_home_widget(name, &item.output, &item.status);
             if name.as_deref().is_some_and(saved) {
                 return Some(Kind::HomeWidget);
             }

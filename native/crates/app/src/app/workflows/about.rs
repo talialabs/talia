@@ -53,7 +53,11 @@ impl Main {
     /// The runs this server has about what `asked` names, once it has said.
     #[must_use]
     pub fn runs_about(&self, asked: &str) -> &[Node] {
-        self.workflows.about.said.get(asked).map_or(&[], Vec::as_slice)
+        self.workflows
+            .about
+            .said
+            .get(asked)
+            .map_or(&[], Vec::as_slice)
     }
 
     /// What was said before stays until the new answer, also if none comes.
