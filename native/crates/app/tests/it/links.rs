@@ -6,8 +6,9 @@ use rune::{Env, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::links::Followed;
+use talia_native::app::pages::Page;
 use talia_native::app::right::Surface;
-use talia_native::{SIZE, host_with};
+use talia_native::{SIZE, host_with, issues_scenes, pulls_scenes};
 use talia_native_client::client::Event;
 use talia_native_client::{Action, Store, preferences};
 use talia_native_testing::{Home, Server, call};
@@ -457,4 +458,91 @@ fn a_path_in_code_opens_the_file_and_other_code_is_no_link() {
         ))
     );
     assert!(runtime.take_url_requests().is_empty());
+}
+
+/// The page of issues with one beside the list, whose text has links.
+fn issue_page() -> Runtime<App> {
+    let mut runtime = scene("links");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_page(Page::Issues);
+        let mut detail = issues_scenes::detail();
+        detail["body"] = json!(format!(
+            "Seen in [the fix]({PULL}), as in [the first one]({ISSUE}) and on [the page]({PAGE})."
+        ));
+        let entry = issues_scenes::detail();
+        issues_scenes::answer(main, "issues.list", Ok(issues_scenes::listing(vec![entry])));
+        let listing = main.issues.listing().expect("the list");
+        let first = listing.entries[0].clone();
+        main.select_issue(&first);
+        issues_scenes::answer(main, "issues.linkedThreads", Ok(json!({"threads": []})));
+        issues_scenes::answer(main, "issues.detail", Ok(detail));
+    });
+    settle(&mut runtime);
+    runtime
+}
+
+fn chosen_pull(runtime: &Runtime<App>) -> Option<String> {
+    main_of(runtime).pulls.chosen().map(|one| one.key())
+}
+
+/// `IssuesPage` and `PullRequestsPage`: the links of what is open there stay in the app.
+#[test]
+fn a_link_on_a_page_opens_the_page_that_lists_what_it_names() {
+    let mut runtime = issue_page();
+    click(&mut runtime, PAGE);
+    assert_eq!(runtime.take_url_requests(), [PAGE]);
+    assert_eq!(main_of(&runtime).page(), Some(Page::Issues));
+    click(&mut runtime, PULL);
+    assert!(runtime.take_url_requests().is_empty());
+    assert_eq!(main_of(&runtime).page(), Some(Page::Pulls));
+    let harbour = "github.com:harbour/lighthouse#44";
+    assert_eq!(chosen_pull(&runtime).as_deref(), Some(harbour));
+
+    // The pull request's own text names the issue.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut detail = pulls_scenes::detail();
+        detail["body"] = json!(format!("Closes [it]({ISSUE})."));
+        issues_scenes::answer(main, "pullRequests.detail", Ok(detail));
+    });
+    settle(&mut runtime);
+    click(&mut runtime, ISSUE);
+    assert!(runtime.take_url_requests().is_empty());
+    let main = main_of(&runtime);
+    assert_eq!(main.page(), Some(Page::Issues));
+    let selected = main.issues.selected().and_then(|id| main.issues.opened(id));
+    assert_eq!(selected.map(|one| one.reference.key.as_str()), Some("41"));
+}
+
+#[test]
+fn a_pull_request_linked_to_an_issue_opens_on_its_page_and_beside_a_thread_on_its_host() {
+    let linked = "https://github.com/Harbour/Lighthouse/pull/44";
+    let mut runtime = issue_page();
+    click(&mut runtime, "pull:#44");
+    assert!(runtime.take_url_requests().is_empty());
+    assert_eq!(main_of(&runtime).page(), Some(Page::Pulls));
+    let harbour = "github.com:Harbour/Lighthouse#44";
+    assert_eq!(chosen_pull(&runtime).as_deref(), Some(harbour));
+    let mut runtime = scene("issue-beside");
+    click(&mut runtime, "pull:#44");
+    assert_eq!(runtime.take_url_requests(), [linked]);
+}
+
+#[test]
+fn a_right_press_on_a_link_of_a_page_has_a_menu_too() {
+    let press = |runtime: &mut Runtime<App>| {
+        let (x, y) = runtime.find(PULL).expect("the link");
+        runtime.secondary_down(x, y);
+        runtime.secondary_up(x, y);
+        settle(runtime);
+    };
+    let mut runtime = issue_page();
+    press(&mut runtime);
+    // No thread to link it to, and none whose browser could show it.
+    assert_eq!(entries(&runtime), ["Open in system browser", "Copy Link"]);
+    runtime.click_by_role("menuitem", "Open in system browser");
+    settle(&mut runtime);
+    assert_eq!(runtime.take_url_requests(), [PULL]);
+    assert!(main_of(&runtime).link_menu().is_none());
 }
