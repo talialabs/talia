@@ -163,7 +163,7 @@ impl Harness {
                 turn.id.as_str(),
                 thread,
                 turn.provider_thread_id.as_str(),
-                &u64::from(turn.ordinal.clone()).to_string(),
+                &turn.ordinal.to_string(),
                 &stored_form(&turn),
             ],
         )
