@@ -40,12 +40,10 @@ impl Main {
             self.apply_word_wrap(wraps);
         }
         self.take_up_file_views(&store);
-        self.issues
-            .views
-            .take_up(&store, IssueViews::FILE, &self.issues.filter);
-        self.pulls
-            .views
-            .take_up(&store, PullViews::FILE, &self.pulls.filter);
+        let issues = self.issues.filter().clone();
+        self.issues.views.take_up(&store, IssueViews::FILE, &issues);
+        let pulls = self.pulls.filter().clone();
+        self.pulls.views.take_up(&store, PullViews::FILE, &pulls);
         self.take_up_issue_filter(store.issue_filter());
         self.take_up_pull_filter(store.pull_filter());
     }

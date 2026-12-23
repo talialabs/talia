@@ -6,7 +6,6 @@
 //! given, and nothing here shows anything.
 
 use std::collections::{HashMap, HashSet};
-use std::io;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
