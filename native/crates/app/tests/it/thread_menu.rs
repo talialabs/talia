@@ -331,6 +331,13 @@ fn a_new_thread_takes_the_branch_and_worktree() {
     assert!(!draft.from_origin());
     assert_eq!(draft.row.cwd, "/work/fog");
     assert_eq!(draft.mode(), Mode::Checkout);
+    // The next new thread is not that one: what is asked then is not for this worktree.
+    let held = draft.row.id.clone();
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.new_thread_in("p1");
+    let draft = main.new_draft().expect("a new thread");
+    assert_ne!(draft.row.id, held);
+    assert_eq!(draft.held(), None);
 }
 
 #[test]

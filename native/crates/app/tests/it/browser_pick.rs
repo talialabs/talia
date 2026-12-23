@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::browser_mark::MarkTool;
-use talia_native::app::{App, Server, poll};
+use talia_native::app::{App, Main, Server, poll};
 use talia_native::{SIZE, browser_scenes, dictation_scenes, host_with, scenes};
 use talia_native_client::browser::stream::Seen;
 use talia_native_client::dictation::Heard;
@@ -661,4 +661,99 @@ fn the_dictation_keys_on_the_page_are_the_annotations() {
     }
     told(&mut runtime, Heard::Transcript("From the page.".to_owned()));
     assert_eq!(comment(&runtime), "From the page.");
+}
+
+fn in_main(runtime: &mut Runtime<App>, run: impl FnOnce(&mut Main)) {
+    runtime.update(|app, _| run(app.main_mut().expect("the main screen")));
+    settle(runtime);
+}
+
+/// A marked page with a typed comment, and its thread.
+fn noted() -> (Runtime<App>, String) {
+    let mut runtime = marking_scene();
+    start(&mut runtime);
+    say(&mut runtime, selection(1));
+    let main = runtime.state.main().expect("the main screen");
+    let thread = main.thread_id().expect("a thread").to_owned();
+    in_main(&mut runtime, |main| {
+        let comment = main.mark_comment_mut(&thread, "tab-1").expect("a comment");
+        comment.replace_text("Make it bluer.");
+    });
+    (runtime, thread)
+}
+
+#[test]
+fn a_marked_page_that_is_left_ends_the_marking_and_keeps_the_comment() {
+    let (mut runtime, thread) = noted();
+    in_main(&mut runtime, |main| main.open_thread("t2"));
+    // The page is put back, and nothing of the marking holds it.
+    assert_eq!(last(&runtime), json!({"type": "pick", "on": false}));
+    assert!(shows(
+        &runtime,
+        "What you marked is gone; your comment is kept."
+    ));
+    in_main(&mut runtime, |main| main.open_thread(&thread));
+    assert!(!picking(&runtime));
+    runtime.update(|app, _| browser_scenes::painted(app.main_mut().expect("main")));
+    settle(&mut runtime);
+    // The message about the loss lies over the page's buttons here: it is closed first.
+    let close = runtime
+        .elements()
+        .into_iter()
+        .find(|one| one.label.as_deref() == Some("Dismiss notification"))
+        .expect("the message's button");
+    press(&mut runtime, &close.path);
+    start(&mut runtime);
+    say(&mut runtime, selection(1));
+    assert_eq!(comment(&runtime), "Make it bluer.");
+}
+
+#[test]
+fn leaving_a_marked_page_says_only_what_there_was() {
+    // Nothing marked and nothing typed: nothing to say.
+    let mut runtime = marking_scene();
+    start(&mut runtime);
+    in_main(&mut runtime, |main| main.open_thread("t2"));
+    assert!(!shows(&runtime, "What you marked"));
+
+    let mut runtime = marking_scene();
+    start(&mut runtime);
+    say(&mut runtime, selection(1));
+    in_main(&mut runtime, |main| main.open_thread("t2"));
+    assert!(shows(&runtime, "What you marked is gone."));
+    assert!(!shows(&runtime, "your comment is kept"));
+}
+
+/// The answer can come when another thread is shown already and the page not yet let go.
+#[test]
+fn a_picture_on_its_way_does_not_go_to_the_thread_that_is_shown() {
+    let (mut runtime, thread) = noted();
+    press_panel(&mut runtime, "browser-mark-add");
+    let attempt = asked(&runtime).last().map(|one| one["try"].clone());
+    let answer = json!({"type": "picked", "try": attempt, "view": [500, 600],
+        "elements": [element("e0", "button", 10)], "styleChanges": []});
+    let main = runtime.state.main().expect("the main screen");
+    let Server::Scripted(actions) = &main.server else {
+        panic!("a scripted server");
+    };
+    let watched = actions.iter().rev().find_map(|action| match action {
+        Action::Watch { number, .. } => Some(*number),
+        _ => None,
+    });
+    let number = watched.expect("a watched tab");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_thread("t2");
+        main.heard(Event::Seen {
+            number,
+            seen: Seen::Said(answer),
+        });
+    });
+    settle(&mut runtime);
+    for of in ["t2", &thread] {
+        in_main(&mut runtime, |main| main.open_thread(of));
+        assert_eq!(words(&runtime), "", "{of}");
+        let main = runtime.state.main().expect("the main screen");
+        assert_eq!(main.pictures().len(), 0, "{of}");
+    }
 }

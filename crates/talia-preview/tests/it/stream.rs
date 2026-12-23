@@ -1,11 +1,14 @@
 //! The panel's socket: who may watch and drive a tab, what a viewer gets, and
 //! what its input does on the page.
 
+use std::sync::Arc;
 use std::time::Duration;
 
+use futures_util::future::BoxFuture;
 use serde_json::{Value, json};
+use talia_prims::{Clock, SystemClock};
 
-use crate::support::{Server, installed_browser, processes_under, site};
+use crate::support::{PATIENCE, Server, installed_browser, processes_under, site};
 
 fn controller(said: &Value) -> Option<&str> {
     (said["type"] == "control")
@@ -117,6 +120,66 @@ async fn a_small_viewer_does_not_shrink_the_page() -> anyhow::Result<()> {
     server
         .until(|tab| title(tab) == "1280x800 low read")
         .await?;
+    server.stop().await
+}
+
+/// The machine's clock read at a quarter of its pace, so that motion, 4
+/// pictures in 300 ms of it, comes about on a busy machine too: without it no
+/// sharp picture is owed. The half second for shrinking a still, or what is
+/// left of it, is over as soon as it starts, and the two seconds for the still
+/// itself are as long as a test waits.
+struct Hasty(SystemClock);
+
+const SLOW: u32 = 4;
+
+impl Clock for Hasty {
+    fn now_millis(&self) -> i64 {
+        self.0.now_millis()
+    }
+
+    fn monotonic(&self) -> Duration {
+        self.0.monotonic() / SLOW
+    }
+
+    fn sleep(&self, duration: Duration) -> BoxFuture<'static, ()> {
+        self.0.sleep(match duration.as_millis() {
+            // Past what a page's motion is timed by, 200 ms.
+            201..=500 => Duration::ZERO,
+            2000 => PATIENCE,
+            _ => duration * SLOW,
+        })
+    }
+}
+
+/// Moves for a while once somebody has had time to look, and then rests.
+const MOVES: &str = "<!doctype html><p>words</p><script>\
+    setTimeout(() => {\
+      let turns = 0;\
+      const turning = setInterval(() => {\
+        document.body.style.background = turns % 2 ? 'red' : 'blue';\
+        if (++turns === 40) clearInterval(turning);\
+      }, 25);\
+    }, 1000);</script>";
+
+/// The sharp picture of a page that came to rest goes out whole when shrinking
+/// it takes too long, as upstream's. The pictures the screencast sends as it
+/// starts afresh are newer than the first try, which is taken again.
+#[tokio::test]
+async fn a_still_that_cannot_be_shrunk_in_time_is_sent_whole() -> anyhow::Result<()> {
+    let Some(browser) = installed_browser() else {
+        eprintln!("skipped: no headless browser in Playwright's cache");
+        return Ok(());
+    };
+    let site = crate::frames::serve(&[("/", MOVES)]).await?;
+    let clock = Arc::new(Hasty(SystemClock::new()));
+    let server = Server::start_on(clock, tempfile::tempdir()?, Some(&browser)).await?;
+    let tab = server.open_tab(&site).await?;
+    server
+        .until(|tab| tab["navStatus"]["_tag"] == "Success")
+        .await?;
+    let mut viewer = server.watch(&tab, "reader").await?;
+    // The page at twice its size, as it is captured.
+    viewer.until_width(2560).await?;
     server.stop().await
 }
 

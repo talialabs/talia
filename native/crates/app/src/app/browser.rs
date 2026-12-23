@@ -575,7 +575,7 @@ impl Main {
         self.record_left();
         // A page that is left is put back, over its socket while that is still this pane's: a
         // recorded tab keeps it.
-        self.end_element_pick();
+        self.leave_marking();
         if let Some(live) = self.page.live.take() {
             let number = live.number;
             if !self.browser.records.keeps(&live.thread, &live.tab, number) {

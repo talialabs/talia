@@ -415,6 +415,8 @@ impl Main {
                 && !self.holds_content(draft)
                 // One with a checkout, made or on its way, is that pull request's: not for another.
                 && draft.checkout.is_none()
+                // So is one given a branch's worktree: the next asking is not for that folder.
+                && draft.worktree.is_none()
                 && !self.awaits_checkout(&draft.row.id)
         };
         let open = self.thread_id().and_then(|id| self.threads.find(id));
