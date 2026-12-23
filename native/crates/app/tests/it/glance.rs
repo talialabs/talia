@@ -348,7 +348,7 @@ fn the_menu_of_a_draft_throws_it_away() {
     runtime.secondary_up(x + w / 2.0, y + h / 2.0);
     settle(&mut runtime);
     named(&runtime, "Project settings");
-    choose(&mut runtime, "Discard");
+    choose(&mut runtime, "Discard draft");
     assert_eq!(says(&runtime), [first]);
 }
 
@@ -1164,4 +1164,25 @@ fn the_samples_edge_steps_by_the_arrow_keys_and_starts_over_with_the_editor() {
     runtime.click("row-customize");
     settle(&mut runtime);
     assert_eq!(sample_widths(&runtime), [256.0, 256.0]);
+}
+
+#[test]
+fn a_drafts_menu_throws_it_away_in_the_colour_of_danger() {
+    let mut runtime = scene("drafts");
+    let (_, path) = drafts(&runtime).into_iter().next().expect("a draft");
+    let at = runtime.elements().into_iter().find(|one| one.path == path);
+    let [x, y, width, height] = at.expect("its row").rect;
+    let (x, y) = (x + width / 2.0, y + height / 2.0);
+    runtime.secondary_down(x, y);
+    runtime.secondary_up(x, y);
+    settle(&mut runtime);
+    let elements = runtime.elements();
+    // The draft's own bar says the same words, so only what the menu holds counts.
+    let words = |said: &str| {
+        let found = elements
+            .iter()
+            .find(|one| one.path.contains("draft-menu") && one.text.as_deref() == Some(said));
+        found.unwrap_or_else(|| panic!("no {said}")).text_color
+    };
+    assert_ne!(words("Discard draft"), words("Copy"));
 }
