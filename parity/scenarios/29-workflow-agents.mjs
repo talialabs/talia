@@ -1,6 +1,6 @@
-// Agent steps of a workflow: a thread of the step's own, one continued, and a
-// turn that a restart stops, one that a resume starts and a cancel stops. A
-// result asked for is not here: its corrections follow the turn at once, and
+// Agent steps of a workflow: a thread of the step's own, one continued, a turn
+// that a restart stops and the server goes on with, and one that a cancel
+// stops. A result asked for is not here: its corrections follow the turn at once, and
 // whether one queues behind the turn's saving is how fast the server is.
 import { createProject } from "./shared/flows.mjs";
 
@@ -60,14 +60,14 @@ export default {
     await createProject(t, "project", { defaultModelSelection: t.model });
     await t.call("switch on", "server.updateSettings", { patch: { workflowsEnabled: true } });
     await t.call("save", "workflows.saveDefinition", { name: "agents.ts", source: agents(t.project, t.model) });
-    const start = async (workflow) => {
+    const start = async (workflow, key = workflow) => {
       const token = await until(
         () => t.database("SELECT token FROM workflow_hooks WHERE hook_id = ?", `wf-${workflow}.go`)[0]?.token,
         `the hook of ${workflow}`,
       );
       const answer = await t.http(`start ${workflow}`, {
         method: "POST",
-        path: `/api/hooks/wf-${workflow}.go/${token}?${workflow}`,
+        path: `/api/hooks/wf-${workflow}.go/${token}?${key}`,
         body: workflow,
         headers: { "content-type": "text/plain" },
         auth: false,
@@ -80,23 +80,32 @@ export default {
     await t.settle();
     await t.call("the run its agents did", "workflows.get", { runId: helped });
 
-    const held = await start("holder");
-    await reaches(held, "waiting", "agent held");
-    const turns = () =>
+    // The command a held turn waits in: a turn that is only just running has not said
+    // everything yet, and what a stop finds saved would be how fast the server is.
+    const holds = (runId) =>
       t.database(
-        "SELECT r.status FROM orchestration_v2_projection_runs r JOIN workflow_steps s ON s.thread_id = r.thread_id WHERE s.run_id = ? ORDER BY r.ordinal",
-        held,
-      ).map((turn) => turn.status);
-    await until(() => turns()[0] === "running", "the held turn");
-    // A restart stops the turn, which pauses the run; resumed, the step asks again.
+        "SELECT 1 FROM orchestration_v2_projection_turn_items i JOIN workflow_steps s ON s.thread_id = i.thread_id WHERE s.run_id = ? AND i.type = 'command_execution' AND i.status = 'running'",
+        runId,
+      ).length > 0;
+    const hold = async (key) => {
+      const runId = await start("holder", key);
+      await reaches(runId, "waiting", "agent held");
+      await until(() => holds(runId), "the held turn");
+      await t.settle();
+      return runId;
+    };
+
+    // A restart stops the turn and the server goes on with it: the step follows.
+    const restarted = await hold("restarted");
     await t.restart();
     await t.connect();
-    await reaches(held, "paused");
-    await t.call("resume the held", "workflows.resume", { runId: held });
-    await reaches(held, "waiting", "agent held");
-    await until(() => turns().at(-1) === "running", "the turn gone on with");
+    await reaches(restarted, "completed");
+    await t.settle();
+    await t.call("the run a restart went through", "workflows.get", { runId: restarted });
+
+    const held = await hold("cancelled");
     await t.call("cancel the held", "workflows.cancel", { runId: held });
-    await until(() => !["running", "starting", "preparing", "queued"].includes(turns().at(-1)), "the stop");
+    await until(() => !holds(held), "the stop");
     await t.settle();
     await t.call("the cancelled run", "workflows.get", { runId: held });
   },
