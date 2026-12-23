@@ -76,6 +76,30 @@ async fn a_child_takes_the_repositories_its_parent_chose() -> Result<()> {
 }
 
 #[tokio::test]
+async fn a_rename_of_a_task_folder_names_the_checkouts_it_takes_along() -> Result<()> {
+    let (server, _) = plain_folder(2).await?;
+    let wanted = WantedWorktree {
+        base_ref: "HEAD".to_owned(),
+        branch: Some("task".to_owned()),
+        ..WantedWorktree::default()
+    };
+    let project = ProjectId::new(PROJECT)?;
+    let attempt = server
+        .launches
+        .begin(&ThreadId::new("thread:parent")?, &project, wanted);
+    let made = attempt.create().await;
+    let made = made.map_err(|it| anyhow::anyhow!("{it}"))?.path;
+
+    let taken = server.launches.checkouts_renamed_with(&made).await;
+    assert_eq!(taken, [format!("{made}/r1"), format!("{made}/r2")]);
+    // One repository of the folder renames its own branch only.
+    let one = format!("{made}/r1");
+    let taken = server.launches.checkouts_renamed_with(&one).await;
+    assert!(taken.is_empty(), "{taken:?}");
+    Ok(())
+}
+
+#[tokio::test]
 async fn nobody_is_there_to_choose_so_all_repositories_are_taken() -> Result<()> {
     let (server, _) = plain_folder(9).await?;
     let project = ProjectId::new(PROJECT)?;

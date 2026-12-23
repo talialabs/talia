@@ -99,6 +99,7 @@ pub fn talk_detail() -> Value {
     let mut detail = pulls_scenes::detail();
     detail["provider"] = "github".into();
     detail["capabilities"] = json!({"actions": ["merge", "close"], "mergeMethods": ["merge", "squash"],
+        "edit": {"changeRequest": false, "comment": true},
         "comment": true, "reactions": true,
         "review": {"reply": true, "resolve": true,
             "verdicts": ["comment", "approve", "request-changes"]}});
@@ -112,7 +113,8 @@ pub fn talk_activity() -> Value {
     json!({
         "reactions": [{"content": "rocket", "count": 2, "actors": ["mira"],
             "viewerHasReacted": true}],
-        "comments": [{"id": "c1", "kind": "issue-comment", "author": {"login": "oskar"},
+        "comments": [{"id": "c1", "kind": "issue-comment", "canEdit": true,
+            "author": {"login": "oskar"},
             "body": "Seen again tonight.", "createdAt": "2026-12-21T11:40:00.000Z"},
             // The server says a thread's comments here too.
             {"id": "n1", "kind": "review-comment", "author": {"login": "mira"},
