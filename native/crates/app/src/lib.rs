@@ -43,6 +43,8 @@ mod code_blocks_view;
 pub mod compaction;
 pub mod composer;
 mod delete_dialog;
+mod events_scenes;
+mod events_view;
 mod details_card_scenes;
 mod details_card_view;
 pub mod devices_scenes;

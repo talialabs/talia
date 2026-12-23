@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use rune::{Key, KeyEvent, TextEdit};
+use talia_native_client::events::Failure;
 use talia_native_client::Refusal;
 use talia_native_client::attached::{self, Source};
 use talia_native_client::catalog::{Branch, Catalog};
@@ -42,6 +43,7 @@ use crate::issue_links_scenes;
 use crate::issues_scenes;
 use crate::palette_scenes;
 use crate::pulls_scenes;
+use crate::events_scenes;
 use crate::quotes_scenes;
 use crate::scheduled_scenes;
 use crate::settings_scenes;
@@ -309,6 +311,10 @@ const FIRST: &[(&str, Scene)] = &[
     ("lineage-unlisted", |app| {
         forks_scenes::lineage_unlisted(app, false)
     }),
+    ("events", |app| events_scenes::happened(app, false)),
+    ("events-dark", |app| events_scenes::happened(app, true)),
+    ("events-senders", |app| events_scenes::senders(app, false)),
+    ("events-senders-dark", |app| events_scenes::senders(app, true)),
     ("cite", |app| quotes_scenes::cite(app, false)),
     ("cite-dark", |app| quotes_scenes::cite(app, true)),
     ("quoted", |app| quotes_scenes::quoted(app, false)),
@@ -762,6 +768,8 @@ pub(crate) fn user(id: &str, run: &str, text: &str) -> Arc<Item> {
         attachments: Vec::new(),
         context: serde_json::Value::Null,
         retried: false,
+        author: Default::default(),
+        fresh: false,
     };
     item(id, run, Status::Done, kind)
 }
@@ -1245,6 +1253,8 @@ fn sent_pictures(app: &mut App, dark: bool) {
             attachments,
             context: serde_json::Value::Null,
             retried: false,
+            author: Default::default(),
+            fresh: false,
         };
         item(id, run, Status::Done, kind)
     };
@@ -1353,7 +1363,12 @@ fn run_failed(app: &mut App, dark: bool) {
     let items = vec![
         user("ask", "r1", "Import last year's tide log."),
         answer("first-words", "r1", "I'll read the log first."),
-        item("error", "r1", Status::Failed, Kind::Error(error.into())),
+        item("error", "r1", Status::Failed, Kind::Error(Failure {
+            label: "Provider error".into(),
+            detail: error.into(),
+            failed: true,
+            ..Failure::default()
+        })),
     ];
     show(app, dark, thread_of(items, &[("r1", RunStatus::Failed)]));
     if let Some(main) = app.main_mut() {

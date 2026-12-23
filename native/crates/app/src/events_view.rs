@@ -1,0 +1,606 @@
+//! The rows that tell what happened besides the agent's work (`TimelineUserMessageRow`,
+//! `TimelineWakeRow`, `V2LifecycleRow`): who sent a message and what it took along, what woke
+//! the agent, the threads it made, a new session and a move.
+
+use std::collections::HashMap;
+
+use rune::{El, Link, Span, Tx, col, icon, row, text};
+use rune_kit::{Button, ButtonVariant, ControlSize};
+use serde_json::Value;
+use talia_native_client::attached::{self, Attached};
+use talia_native_client::background::{PullNews, Wake};
+use talia_native_client::events::{self, Author, Opens};
+use talia_native_client::thread::{Item, Kind};
+
+use crate::app::conversation::Loaded;
+use crate::app::notices::Notice;
+use crate::app::settings::Page;
+use crate::app::{App, Main};
+use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::rows::{self, Shown};
+use crate::{diff_comments, icons, media, quotes_view};
+
+/// What these rows draw that is not in their item.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Told {
+    /// The name of the thread a message is from.
+    pub sender: Option<String>,
+    /// The thread a row can open is one of this server.
+    pub opens: bool,
+    /// What a message took along is shown under it.
+    pub held: bool,
+    /// This server's name, for a move.
+    pub here: String,
+}
+
+impl Main {
+    pub(crate) fn told_events(&self, item: &Item) -> Told {
+        let known = |thread: &str| self.view.shell.thread(thread);
+        let mut told = Told::default();
+        match &item.kind {
+            Kind::User { author, .. } => {
+                told.held = self.open.contains(&held_key(&item.id));
+                match author {
+                    Author::Agent(sender) => {
+                        let here = self.address.as_ref().map(|(_, id)| id.as_str());
+                        let local = sender.environment.is_none()
+                            || sender.environment.as_deref() == here;
+                        let thread = sender.thread.as_deref().filter(|_| local);
+                        let thread = thread.and_then(known);
+                        told.opens = thread.is_some();
+                        let title = thread.map(|thread| thread.title.trim().to_owned());
+                        told.sender = { title.filter(|title| !title.is_empty()) }
+                            .or_else(|| sender.title.clone());
+                    }
+                    Author::Moved(_) => told.here.clone_from(&self.environment),
+                    _ => {}
+                }
+            }
+            Kind::Created { thread, .. } => told.opens = known(thread).is_some(),
+            Kind::Wake(wake) => told.opens = wake.child.as_deref().and_then(known).is_some(),
+            _ => {}
+        }
+        told
+    }
+}
+
+fn held_key(item: &str) -> String {
+    format!("held:{item}")
+}
+
+/// A line that only tells something: a sign, what happened and to what.
+fn line(look: &Look, sign: &'static rune::Icon, words: &str, detail: &str) -> El {
+    row()
+        .key("event")
+        .h(24.0)
+        .gap(10.0)
+        .items_center()
+        .child(icon(sign, 14.0).color(look.muted))
+        .child(text(words).font(SMALL).color(look.muted))
+        .children((!detail.is_empty()).then(|| {
+            text(detail)
+                .font(SMALL)
+                .color(look.text)
+                .min_w(0.0)
+                .truncate()
+        }))
+}
+
+fn link_button(look: &Look, key: &str, words: &str, label: String) -> El {
+    row()
+        .key(key.to_owned())
+        .role("button")
+        .focusable(true)
+        .label(label)
+        .h(24.0)
+        .px(6.0)
+        .radius(6.0)
+        .items_center()
+        .hover_fill(look.hover)
+        .child(text(words).font(SMALL).color(look.link))
+}
+
+/// A message of the user's side of the conversation, whoever wrote it.
+pub fn user(item: &Item, shown: &Shown) -> El {
+    let look = shown.look;
+    let Kind::User {
+        text: words,
+        attachments,
+        context,
+        author,
+        fresh,
+        ..
+    } = &item.kind
+    else {
+        return col();
+    };
+    let new = fresh.then(|| {
+        col()
+            .pt(16.0)
+            .child(line(look, &icons::ERASER, "New session", ""))
+    });
+    let message = match author {
+        Author::Moved(from) => moved(shown, from.as_deref()),
+        Author::Agent(_) | Author::Automation(_) => folded(item, shown, words, context, author),
+        _ => {
+            let attached = attached::attached(attachments);
+            own(item, shown, words, context, author, &attached, shown.pictures)
+        }
+    };
+    match new {
+        Some(new) => col().child(new).child(message),
+        None => message,
+    }
+}
+
+fn moved(shown: &Shown, from: Option<&str>) -> El {
+    let from = from.and_then(|from| {
+        let machine = shown.machines.iter().find(|one| one.environment_id == from);
+        machine.map(|machine| machine.label.as_str())
+    });
+    let here = &shown.aside.events.here;
+    let (words, detail) = match from {
+        Some(from) if !here.is_empty() && from != here => {
+            ("Thread moved", format!("{from} \u{2192} {here}"))
+        }
+        Some(from) => ("Thread moved from", from.to_owned()),
+        None => ("Thread moved", "from another machine".to_owned()),
+    };
+    col()
+        .py(16.0)
+        .child(line(shown.look, &icons::MONITOR_UP, words, &detail))
+}
+
+/// How many lines of words stay in sight of a long message.
+const FOLDED_LINES: usize = 8;
+
+/// A message is long when it is at least twice as tall as what a fold leaves of it.
+fn is_long(words: &str) -> bool {
+    // About as many letters as a line of the bubble holds.
+    const WIDE: usize = 68;
+    let lines = |line: &str| line.chars().count().div_ceil(WIDE).max(1);
+    words.lines().map(lines).sum::<usize>() >= 2 * FOLDED_LINES
+}
+
+fn own(
+    item: &Item,
+    shown: &Shown,
+    words: &str,
+    context: &Value,
+    author: &Author,
+    attached: &[Attached],
+    pictures: &HashMap<String, Loaded>,
+) -> El {
+    let look = shown.look;
+    let (above, name) = match author {
+        Author::T3Code => (Some("Sent by T3 Code".to_owned()), "T3 Code".to_owned()),
+        Author::Guest(name) => (Some(name.clone()), format!("{name} (guest)")),
+        _ => (None, "You".to_owned()),
+    };
+    let above = above.map(|above| text(above).font(TINY).color(look.muted));
+    let long = is_long(words);
+    // What was sent without words shows alone, without a bubble around it.
+    let bubble = (!words.trim().is_empty()).then(|| {
+        let body = body(look, item, words, context);
+        let body = if long && !shown.open {
+            col()
+                .max_h(FOLDED_LINES as f32 * 22.0)
+                .clip_fade_linear(0.0, 0.0, 0.0, 28.0)
+                .child(body)
+        } else {
+            body
+        };
+        let toggles = item.id.clone();
+        let more = long.then(|| {
+            let words = if shown.open {
+                "Show less"
+            } else {
+                "Show full message"
+            };
+            row().mt(6.0).justify_end().child(
+                link_button(look, "full", words, words.to_owned())
+                    .expanded(shown.open)
+                    .on_press(move |app: &mut App, tx: &mut Tx| {
+                        rows::toggle(app, tx, &toggles);
+                    }),
+            )
+        });
+        col()
+            .role("article")
+            .label(name)
+            .max_w_frac(0.8)
+            .px(14.0)
+            .py(10.0)
+            .radius(14.0)
+            .fill(look.bubble)
+            .child(body)
+            .children(more)
+    });
+    col()
+        .pt(24.0)
+        .pb(28.0)
+        .gap(8.0)
+        .items_end()
+        .children(above)
+        .children(media::above(look, attached, pictures))
+        .children(bubble)
+        .children(held(shown, context))
+        .children(diff_comments::sent(look, context))
+}
+
+/// The words of a message, with its quotes as cards and its context as chips.
+fn body(look: &Look, item: &Item, words: &str, context: &Value) -> El {
+    let part = |part: &str| chipped(look, item, part, context);
+    quotes_view::sent(look, words, &part).unwrap_or_else(|| part(words))
+}
+
+fn chipped(look: &Look, item: &Item, words: &str, context: &Value) -> El {
+    let (words, chips) = events::chips(words, context);
+    let spans = chips.iter().map(|chip| {
+        let span = Span::new(chip.range.start, chip.range.end)
+            .weight(500.0)
+            .bg(look.hover, 2.0);
+        match chip.opens {
+            Opens::Gone => span.color(look.muted),
+            _ => span,
+        }
+    });
+    let spans: Vec<Span> = spans.collect();
+    let mut words = text(words)
+        .font(BODY.lh(22.0))
+        .color(look.text)
+        .wrap_anywhere()
+        .selectable(true)
+        .spans(spans);
+    let mut pressable = false;
+    for chip in chips {
+        let target = match chip.opens {
+            Opens::Nothing | Opens::Gone => continue,
+            Opens::File(path) => format!("file {path}"),
+            Opens::Thread(id) => format!("thread {id}"),
+            Opens::Page(url) => format!("page {url}"),
+            Opens::Details => format!("held {}", item.id),
+        };
+        words = words.link(Link::new(chip.range, target));
+        pressable = true;
+    }
+    if !pressable {
+        return words;
+    }
+    words.on_link(|app: &mut App, target: &str, tx: &mut Tx| {
+        let Some(main) = app.main_mut() else {
+            return;
+        };
+        match target.split_once(' ') {
+            Some(("file", path)) => {
+                if !main.open_link(path) {
+                    main.notify(Notice::error("Unable to open link").text(path.to_owned()));
+                }
+            }
+            Some(("thread", id)) if main.view.shell.thread(id).is_some() => main.open_thread(id),
+            Some(("thread", _)) => {
+                main.notify(Notice::error("Thread not found"));
+            }
+            Some(("page", url)) => {
+                if tx.open_url(url).is_err() {
+                    main.notify(Notice::error("Unable to open link").text(url.to_owned()));
+                }
+            }
+            Some(("held", item)) => main.toggle(&held_key(item)),
+            _ => {}
+        }
+    })
+}
+
+/// The terminal's lines and the parts of pages a message took along, once its chip is pressed.
+fn held(shown: &Shown, context: &Value) -> Vec<El> {
+    if !shown.aside.events.held {
+        return Vec::new();
+    }
+    let look = shown.look;
+    let held = events::held(context).into_iter().enumerate();
+    held.map(|(index, held)| {
+        let note = (!held.note.is_empty())
+            .then(|| text(held.note).font(SMALL).color(look.text).wrap_anywhere());
+        let code = (!held.code.is_empty()).then(|| {
+            text(held.code)
+                .font(SMALL.mono().lh(18.0))
+                .color(look.muted)
+                .wrap_anywhere()
+                .selectable(true)
+        });
+        col()
+            .key(format!("held:{index}"))
+            .role("article")
+            .label(held.title.clone())
+            .max_w_frac(0.8)
+            .px(12.0)
+            .py(8.0)
+            .gap(4.0)
+            .radius(10.0)
+            .border(1.0, look.line)
+            .child(text(held.title).font(TINY).color(look.muted))
+            .children(note)
+            .children(code)
+    })
+    .collect()
+}
+
+/// What an agent or a scheduled task sent is one line until it is opened, so that the user's own
+/// messages stay easy to find.
+fn folded(item: &Item, shown: &Shown, words: &str, context: &Value, author: &Author) -> El {
+    let look = shown.look;
+    let (sign, name) = match author {
+        Author::Automation(_) => (&icons::CLOCK, "Automation".to_owned()),
+        _ => {
+            let title = shown.aside.events.sender.clone();
+            (
+                &icons::MESSAGES,
+                title.unwrap_or_else(|| "Agent".to_owned()),
+            )
+        }
+    };
+    let (plain, _) = events::chips(words, context);
+    let summary = plain.lines().map(str::trim).find(|line| !line.is_empty());
+    let summary = summary.unwrap_or_default().to_owned();
+    let toggles = item.id.clone();
+    let head = row()
+        .key("fold-message")
+        .role("button")
+        .focusable(true)
+        .label(format!("{name}: {summary}"))
+        .expanded(shown.open)
+        .px(14.0)
+        .py(10.0)
+        .gap(8.0)
+        .radius(14.0)
+        .items_center()
+        .hover_fill(look.hover)
+        .on_press(move |app: &mut App, tx: &mut Tx| rows::toggle(app, tx, &toggles))
+        .child(icon(sign, 16.0).color(look.muted))
+        .child(
+            text(name.clone())
+                .font(SMALL)
+                .color(look.muted)
+                .max_w_frac(0.5)
+                .truncate(),
+        )
+        .child(
+            text(summary)
+                .font(SMALL)
+                .color(look.text)
+                .grow(1.0)
+                .min_w(0.0)
+                .truncate(),
+        )
+        .child(
+            icon(
+                if shown.open {
+                    &icons::CHEVRON_UP
+                } else {
+                    &icons::CHEVRON_DOWN
+                },
+                14.0,
+            )
+            .color(look.muted),
+        );
+    let inside = shown.open.then(|| {
+        col()
+            .px(14.0)
+            .pb(12.0)
+            .child(body(look, item, words, context))
+    });
+    let open = shown.open.then(|| match author {
+        Author::Automation(Some(_)) => Some(
+            link_button(
+                look,
+                "open-automation",
+                "Open automation",
+                "Open automation".to_owned(),
+            )
+            .on_press(|app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.open_settings(Page::Scheduled);
+                }
+            }),
+        ),
+        Author::Agent(sender) if shown.aside.events.opens => {
+            let thread = sender.thread.clone().unwrap_or_default();
+            Some(
+                link_button(look, "open-sender", "Open thread", "Open thread".to_owned()).on_press(
+                    move |app: &mut App| {
+                        if let Some(main) = app.main_mut() {
+                            main.open_thread(&thread);
+                        }
+                    },
+                ),
+            )
+        }
+        _ => None,
+    });
+    let bubble = col()
+        .role("article")
+        .label(name)
+        // A truncated line has no width of its own: the bubble takes what it may.
+        .w_frac(0.8)
+        .radius(14.0)
+        .fill(look.bubble)
+        .child(head)
+        .children(inside);
+    col()
+        .pt(12.0)
+        .pb(16.0)
+        .gap(8.0)
+        .items_end()
+        .child(bubble)
+        .children(held(shown, context))
+        .children(diff_comments::sent(look, context))
+        .children(open.flatten())
+}
+
+/// A thread the agent made: a line among its work, and after the turn a card under the answer.
+pub fn created(look: &Look, item: &Item, card: bool, opens: bool) -> El {
+    let Kind::Created { thread, title } = &item.kind else {
+        return col();
+    };
+    let label = match title {
+        Some(title) => format!("Open {title}"),
+        None => "Open created thread".to_owned(),
+    };
+    let thread = thread.clone();
+    let open = move |app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            main.open_thread(&thread);
+        }
+    };
+    if !card {
+        let title = title.as_deref().unwrap_or_default();
+        let button = opens.then(|| {
+            link_button(look, "open-chat", "Open chat", label.clone()).on_press(open.clone())
+        });
+        return row()
+            .key("created")
+            .gap(8.0)
+            .items_center()
+            .child(line(look, &icons::MESSAGES, "Created thread", title).min_w(0.0))
+            .child(col().grow(1.0))
+            .children(button);
+    }
+    let button = opens.then(|| {
+        Button::new("Open chat")
+            .variant(ButtonVariant::Neutral)
+            .control_size(ControlSize::Small)
+            .on_press(open)
+            .build(&look.kit)
+            .key("open-chat")
+            .label(label)
+    });
+    col().pb(12.0).child(
+        row()
+            .key("created-card")
+            .padding(12.0)
+            .gap(12.0)
+            .items_center()
+            .radius(12.0)
+            .fill(look.raised)
+            .border(1.0, look.line)
+            .child(icon(&icons::MESSAGES, 16.0).color(look.muted))
+            .child(
+                text(title.clone().unwrap_or_else(|| "Created thread".to_owned()))
+                    .font(SMALL_MEDIUM)
+                    .color(look.text)
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .truncate(),
+            )
+            .children(button),
+    )
+}
+
+/// The line a turn starts with when something other than the user started it, and what it opens
+/// to.
+pub fn woken(item: &Item, wake: &Wake, shown: &Shown) -> El {
+    let look = shown.look;
+    let sign = if wake.pulls.is_empty() {
+        rows::wake_icon(wake)
+    } else {
+        &icons::BELL
+    };
+    let ink = match wake.failed {
+        true => look.failed.alpha(0.45),
+        false => look.muted,
+    };
+    let toggles = item.id.clone();
+    // Several pull requests read as a count on the line; the name still lists each one.
+    let spoken = match wake.pulls.len() {
+        0 | 1 => wake.words.clone(),
+        _ => {
+            let each = wake.pulls.iter().map(pull_words);
+            let each = each.collect::<Vec<_>>().join("; ");
+            format!("{}; {each}", wake.words)
+        }
+    };
+    let head = row()
+        .key("work")
+        .h(24.0)
+        .gap(10.0)
+        .grow(1.0)
+        .min_w(0.0)
+        .items_center()
+        .radius(6.0)
+        .role("button")
+        .focusable(true)
+        .label(spoken)
+        .expanded(shown.open)
+        .hover_fill(look.hover)
+        .on_press(move |app: &mut App, tx: &mut Tx| rows::toggle(app, tx, &toggles))
+        .child(icon(sign, 14.0).color(ink))
+        .child(
+            text(wake.words.as_str())
+                .font(SMALL)
+                .color(look.muted)
+                .min_w(0.0)
+                .truncate(),
+        );
+    let child = wake.child.clone().filter(|_| shown.aside.events.opens);
+    let child = child.map(|thread| {
+        link_button(
+            look,
+            "open-subagent",
+            "Open subagent",
+            "Open subagent thread".to_owned(),
+        )
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.open_thread(&thread);
+            }
+        })
+    });
+    let detail = shown.open.then(|| {
+        let detail = match wake.pulls.is_empty() {
+            true => rows::prose(look, &wake.body),
+            false => col()
+                .gap(8.0)
+                .children(wake.pulls.iter().map(|pull| pull_news(look, pull))),
+        };
+        col().pl(24.0).pt(6.0).pb(14.0).child(detail)
+    });
+    col()
+        .child(
+            row()
+                .gap(8.0)
+                .items_center()
+                .child(head)
+                .children(child),
+        )
+        .children(detail)
+}
+
+fn pull_words(pull: &PullNews) -> String {
+    let facts = pull.facts.iter().map(|(fact, _)| fact.as_str());
+    format!("#{}: {}", pull.number, facts.collect::<Vec<_>>().join(", "))
+}
+
+/// One pull request in an opened row: its number, then its facts in words.
+fn pull_news(look: &Look, pull: &PullNews) -> El {
+    let words = pull_words(pull);
+    let mut from = words.find(": ").map_or(0, |at| at + 2);
+    let mut spans = Vec::new();
+    for (fact, failed) in &pull.facts {
+        if *failed {
+            spans.push(Span::new(from, from + fact.len()).color(look.failed));
+        }
+        from += fact.len() + 2;
+    }
+    let detail = pull.detail.as_deref();
+    col()
+        .gap(4.0)
+        .child(
+            text(words)
+                .font(SMALL)
+                .color(look.text)
+                .wrap()
+                .spans(spans),
+        )
+        .children(detail.map(|detail| rows::prose(look, detail)))
+}

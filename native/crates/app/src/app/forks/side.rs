@@ -92,6 +92,9 @@ impl Main {
     #[must_use]
     pub fn side_aside(&self, row: &Row) -> Aside {
         let mut aside = Aside::default();
+        if let Row::Item(item) | Row::Member(item) | Row::Card { item, .. } = row {
+            aside.events = self.told_events(item);
+        }
         if let Row::Item(item) | Row::Member(item) = row
             && let Kind::Approval(approval) = &item.kind
             && approval.waiting.pending

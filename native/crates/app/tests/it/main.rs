@@ -24,6 +24,7 @@ mod details_card;
 mod devices;
 mod dictation;
 mod diff_comments;
+mod events;
 mod field;
 mod file_tools;
 mod find;

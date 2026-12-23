@@ -145,6 +145,7 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
                     tight,
                     pictures: main.sent_pictures(),
                     code: &main.code_blocks,
+                    machines: &app.machines.known,
                 };
                 // The row of a running turn counts seconds.
                 let now = (matches!(entry.row, Row::Working { paused: None, .. })
