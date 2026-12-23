@@ -123,6 +123,10 @@ impl Main {
         self.notice = None;
         self.open.clear();
         self.cards.clear();
+        self.secrets.clear();
+        self.mcp.leave();
+        self.handoff_cards.clear();
+        self.link_cards.clear();
         self.advance_at = None;
         self.followed.clear();
         if self.is_front() {

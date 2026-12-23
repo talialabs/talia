@@ -397,6 +397,10 @@ fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str, label: &str)
                     html: &main.html,
                     dark,
                     place: crate::app::html::Place::Side,
+                    pane: main.pane(),
+                    secrets: &main.secrets,
+                    handoffs: &main.handoff_cards,
+                    link_cards: &main.link_cards,
                     machines: &app.machines.known,
                     links: main,
                     beside: Some(&of_row),
@@ -407,6 +411,8 @@ fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str, label: &str)
                     main.code_blocks.version(),
                     main.viewer_version(),
                     main.html.version,
+                    // The pane's revision moves when something of a card does.
+                    main.revision,
                     main.pane(),
                 );
                 let deps = (revision, dark, now, drawn);

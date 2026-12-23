@@ -42,6 +42,7 @@ pub mod forges;
 pub mod forks;
 pub mod glance;
 pub mod handoff;
+pub mod handoff_request;
 pub mod html;
 pub mod http;
 pub mod issues;
@@ -54,11 +55,13 @@ pub mod issues;
 mod js;
 pub mod keyboard;
 pub mod limits;
+pub mod link_request;
 pub mod linking;
 pub mod links;
 pub mod machines;
 pub mod many;
 pub mod mcp_apps;
+pub mod mcp_sign_in;
 pub mod model_list;
 pub mod model_names;
 mod model_search;
@@ -94,6 +97,7 @@ pub mod rpc;
 pub mod saved_views;
 pub mod schedule_form;
 pub mod scheduled;
+pub mod secret;
 pub mod secrets_page;
 pub mod send;
 pub mod settings;
@@ -138,3 +142,8 @@ pub use pairing::Pairing;
 pub use rpc::Refusal;
 pub use store::{Locked, Machine, Opened, Session, Store, Unopened, Vault};
 pub use transport::Trust;
+
+/// `text` with each run of white space as one space, as a web page draws it.
+pub(crate) fn one_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}

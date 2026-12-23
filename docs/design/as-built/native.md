@@ -707,12 +707,77 @@ compared with the web app's functions (`tests/upstream/`: `mentions.mjs`,
 
 ## An agent that waits for something else
 
-An item with no screen here (a card for a secret, a link, a hand-off or feedback, or a kind that is
+An item with no screen here (a card for feedback, or a kind that is
 newer than the app) is a line that says so (`Kind::Unshown`), and one that waits is never folded. The
 rowless kinds are named in `thread.rs`; none of them asks the user anything. The list says "Input"
 for a waiting secret or link because the server lists those as questions; it lists a hand-off no
 more than the web app does. A card's `failure` is words where an error's is an object: reading it as
 an object made the whole thread unreadable.
+
+The four cards below keep their state in the `Pane` (forms, dialogs, lists), because it belongs to
+the thread on the screen: it is made when the pane's rows are (`keep_cards`), and goes when the pane
+leaves the thread. Another server clears it, and showing this one again makes it anew. A side chat
+beside the thread has the same forms. A card in the pane without the keyboard answers for its own
+thread; its dialog or list is drawn for the keyboard's pane only, so opening one takes the keyboard,
+and it closes when the keyboard leaves (the link's dialog stays while a link is under way). Each call
+that carries something typed is marked `Call::private()`, which keeps the payload out of `Debug`.
+
+A refused answer is told in the web app's sentence for the server's reason (`secret::failure`,
+`link_request::failure`); a reason the app does not know is "Could not answer the request."
+
+### The secret card
+
+`client/src/secret.rs`, `app/src/app/secrets.rs`, `app/src/secret_card.rs`. What is typed goes one
+way: a secure `TextInput` → a `TextEdit` in `Secrets` (no history, nothing copied out, wiped when
+dropped) → `Request::save` → `Call::change("secrets.answerRequest").private()` → the socket. It is in
+no draft, notice or log; the call does not print its payload; of a refusal only the server's
+reason is read, never its text. A form goes when its card is answered, and all of them when another
+thread or server is shown. Missing: a value taken from a password manager's reference (the web
+app's `SecretSourceSelect`; it offers it only when the server's config says
+`secretRequestReferences`, which talia's server does not say yet), and pasting into the card from
+the message field.
+
+Rune gives a secure field no name in the element list, so a test finds it by its path; and it asks
+for a field's `TextEdit` when nothing was typed, so typing does not clear the card's error.
+
+### The card of an MCP sign-in
+
+`client/src/mcp_sign_in.rs`, `app/src/app/mcp_sign_in.rs`, `app/src/mcp_sign_in_card.rs`. A notice
+that asks (`mcpSignIn.requested`) is the card and its dialog, as in the web app. The page opens only
+as http(s), its host stands over the button, and Rune keeps the link out of its logs. The address
+pasted back holds a code: it is in a secure field (shown, as in the web app, but with no history)
+and goes only into `provider.mcpSignIn.complete`, which is not printed. The dialog, and it with it,
+goes when another thread or server is shown. A session without `providers:manage` gets a line.
+
+Not built: the server's own icon, the toast "Signed in to …" (the card says it), and the buttons
+on the notices that do not ask (they are plain lines).
+
+### The card of a move to another machine
+
+`client/src/handoff_request.rs`, `app/src/app/handoff_request.rs`, `app/src/handoff_card.rs`. This is
+the card the agent raises; "Continue on another machine" of the thread's menu is `handoff`, whose
+machines, projects and permission check the card reuses. The card asks
+the server which linked machines can take the thread, names the one it is on, and sends nothing
+until "Move" or "Not now". A machine that is not linked is said on the card, and opening the list
+asks the server for the machines again. A lost answer says the server did not answer and leaves the
+card as it was. A session without `orchestration:operate` gets the reason instead of the buttons.
+
+Not built, so hidden: "Link and move" (link from the card), "Add project and move", synced
+projects, and the machines' own icons.
+
+### The card of a link to a machine
+
+`client/src/link_request.rs`, `app/src/app/link.rs`, `app/src/link_card.rs`. It gives another
+machine to the agents, so: the dialog shows the address the pairing code will go to (scheme and
+host) and says this app cannot tell whose it is; the code stands in a masked field with no history
+and no copy, goes only into `peerLinks.answerRequest`, is not printed and is never sent again by
+itself. A code is bound to the address it was typed for: a changed address empties it and says so.
+The machine the agent named is shown and goes back with the answer. The dialog, and the code with
+it, goes on "Cancel", on a link made, when its card goes and when another thread or server is shown.
+A session without `access:write` gets a line.
+
+Not built: picking a machine that is already known, a code minted on a connected machine, and "use
+the existing link". The address and the code are typed by hand.
 
 ## Pages, and usage
 

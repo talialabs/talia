@@ -16,10 +16,12 @@ use crate::changes::{self, Checkpoint};
 use crate::events::{self, Author, Failure};
 use crate::forks;
 use crate::forks::lineage;
+use crate::mcp_sign_in;
 use crate::output::arguments;
 use crate::pictures;
 use crate::requests::{Approval, Asked, Decision, File, Reply, Waiting, given};
 use crate::rewind::{self, Facts, Mark, Scope, ThreadRecord};
+use crate::secret;
 use crate::time::{Millis, optional};
 use crate::turns::banners::{self, Interrupt, RunStop};
 use crate::turns::compact;
@@ -28,6 +30,7 @@ use crate::wire::{
     Run, RuntimeRequest, Sent, TextDelta, ThreadItem, ThreadSnapshot, TurnItem, VisibleItem,
 };
 use crate::workflows::tool::Workflow;
+use crate::{handoff_request, link_request};
 
 /// A thread as it is now. Everything that did not change since the last one is the same `Arc`.
 #[derive(Clone, Debug)]
@@ -154,6 +157,14 @@ pub enum Kind {
     Agent(Box<Agent>),
     Approval(Approval),
     Question(Asked),
+    /// The agent asks for a secret.
+    Secret(Box<secret::Request>),
+    /// A server the agent needs a sign-in for.
+    McpSignIn(Box<mcp_sign_in::Asked>),
+    /// The agent asks to move its thread to another machine.
+    Handoff(Box<handoff_request::Asked>),
+    /// The agent asks for a link to another machine.
+    Link(Box<link_request::Asked>),
     Todo(Vec<(String, Status)>),
     /// The user stopped the turn.
     Stopped(String),
@@ -300,7 +311,7 @@ impl Status {
 }
 
 /// None for items that have no row, all of which ask the user nothing.
-fn kind(item: &mut TurnItem) -> Option<Kind> {
+fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
     let text = |field: &mut Option<String>| field.take().unwrap_or_default();
     let streaming = item.streaming;
     let omitted = item.output_omitted == Some(true) || item.result_omitted == Some(true);
@@ -469,18 +480,21 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
             &item.failure,
             &item.retry,
         ))),
-        "system_notice" => {
-            let server = item.mcp_sign_in["server"].as_str();
-            let words = events::notice_words(&text(&mut item.message), server);
-            let title = item.title.take().map(|title| title.trim().to_owned());
-            Some(Kind::Notice {
-                title: title.filter(|title| !title.is_empty() && *title != words.trim()),
-                sign_in: server.is_some(),
-                info: item.level.as_deref() == Some("info"),
-                words,
-                count: 1,
-            })
-        }
+        "system_notice" => Some(match mcp_sign_in::read(item) {
+            Some(asked) => Kind::McpSignIn(Box::new(asked)),
+            None => {
+                let server = item.mcp_sign_in["server"].as_str();
+                let words = events::notice_words(&text(&mut item.message), server);
+                let title = item.title.take().map(|title| title.trim().to_owned());
+                Kind::Notice {
+                    title: title.filter(|title| !title.is_empty() && *title != words.trim()),
+                    sign_in: server.is_some(),
+                    info: item.level.as_deref() == Some("info"),
+                    words,
+                    count: 1,
+                }
+            }
+        }),
         "thread_created" => Some(Kind::Created {
             thread: item.target_thread_id.take()?,
             title: item.title.take().filter(|title| !title.is_empty()),
@@ -545,7 +559,19 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
             }))
         }
         "checkpoint" | "run_interrupt_request" | "handoff" => None,
-        // A card it has no screen for yet, or a kind that is newer than it.
+        "secret_request" => Some(match secret::read(item, local) {
+            Some(asked) => Kind::Secret(Box::new(asked)),
+            None => Kind::Unshown,
+        }),
+        "handoff_request" => Some(match handoff_request::read(item, local) {
+            Some(asked) => Kind::Handoff(Box::new(asked)),
+            None => Kind::Unshown,
+        }),
+        "link_request" => Some(match link_request::read(item, local) {
+            Some(asked) => Kind::Link(Box::new(asked)),
+            None => Kind::Unshown,
+        }),
+        // A kind that is newer than this app, or a status of a card that is.
         _ => Some(Kind::Unshown),
     }
 }
@@ -660,7 +686,7 @@ impl Entry {
         let (native, files) = (Native::of(&item), files(&item));
         let preparation = Preparation::of(&item);
         let piece = Piece::of(&item).map(Arc::new);
-        let kind = kind(&mut item);
+        let kind = kind(&mut item, local);
         let message = item.message_id.take();
         let interrupt = item.kind == "run_interrupt_request";
         let asked = item.started_at.as_ref().or(item.updated_at.as_ref());

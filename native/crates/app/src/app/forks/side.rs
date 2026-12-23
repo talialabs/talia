@@ -12,7 +12,7 @@ use talia_native_client::output::Detail;
 use talia_native_client::preferences::Val;
 use talia_native_client::send::Outgoing;
 use talia_native_client::thread::agent::Stop;
-use talia_native_client::thread::{Kind, ThreadFold, ThreadView};
+use talia_native_client::thread::{Item, Kind, ThreadFold, ThreadView};
 use talia_native_client::timeline::{Row, rows};
 use talia_native_client::wire::ThreadItem;
 use talia_native_client::{Action, Call, Follow, NOT_REACHED, News};
@@ -151,6 +151,7 @@ impl Main {
             return aside;
         };
         match &item.kind {
+            Kind::McpSignIn(asked) => aside.mcp = Some(self.mcp_card(asked)),
             Kind::Tool(_) if self.open.contains(&item.id) => {
                 aside.details = vec![self.side_step(thread, &item.id)];
                 aside.whole = { self.open.iter() }
@@ -497,6 +498,19 @@ impl Main {
         }
     }
 
+    /// The items whose cards this pane can answer: its thread's, and those of the side chat that
+    /// is beside it. `None` while the thread is not there, which says nothing about a card.
+    pub(crate) fn card_items(&self) -> Option<impl Iterator<Item = &Arc<Item>>> {
+        let thread = self.thread()?;
+        let side = match self.surface() {
+            Some(Surface::Side(side)) if self.has_panel() => self.side_chat(side),
+            _ => None,
+        };
+        let side = side.and_then(|chat| chat.view.as_ref());
+        let side = side.into_iter().flat_map(|view| view.items.iter());
+        Some(thread.items.iter().chain(side))
+    }
+
     fn side_items(&self, thread: &str) -> impl Iterator<Item = &Kind> {
         let view = self.side_chat(thread).and_then(|chat| chat.view.as_ref());
         view.into_iter()
@@ -557,6 +571,8 @@ impl Main {
                 self.follow_side(thread.clone());
             }
         }
+        // A side chat's cards are answered where it is shown; one that went takes what was typed.
+        self.keep_cards();
         let Some(thread) = shown else { return };
         self.settle_side_ask(&thread);
         let asks = { self.view.shell.thread(&thread) }

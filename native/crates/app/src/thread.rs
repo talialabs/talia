@@ -144,7 +144,13 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
     let next = main.rows.get(index + 1).map(|next| &next.row);
     let tight = next.is_some_and(|next| match next {
         // An approval's card brings its own room.
-        Row::Item(item) => rows::is_step(item) || matches!(item.kind, Kind::Approval(_)),
+        Row::Item(item) => {
+            rows::is_step(item)
+                || matches!(
+                    item.kind,
+                    Kind::Approval(_) | Kind::Secret(_) | Kind::Handoff(_) | Kind::Link(_)
+                )
+        }
         Row::Group { .. } | Row::Live { .. } => true,
         _ => false,
     });
@@ -158,6 +164,10 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         pictures: main.sent_pictures(),
         seen: main.seen(),
         code: &main.code_blocks,
+        pane: main.pane(),
+        secrets: &main.secrets,
+        handoffs: &main.handoff_cards,
+        link_cards: &main.link_cards,
         machines: &app.machines.known,
         links: main,
         beside: None,

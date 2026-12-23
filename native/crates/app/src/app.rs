@@ -39,15 +39,18 @@ pub mod forks;
 pub mod glance;
 mod going;
 pub mod handoff;
+pub mod handoff_request;
 pub mod html;
 pub mod issue_links;
 pub mod issues;
 mod keeping;
 pub mod keyboard;
+pub mod link;
 pub mod linking;
 pub mod links;
 pub mod machines;
 pub mod many;
+pub mod mcp_sign_in;
 mod message;
 pub mod model_picker;
 pub mod navigate;
@@ -77,6 +80,7 @@ pub mod right;
 pub mod saved_views;
 pub mod schedule_form;
 pub mod scheduled;
+pub mod secrets;
 pub mod secrets_page;
 pub mod settings;
 pub mod shortcuts;
@@ -422,6 +426,14 @@ pub struct Aside {
     pub agent: Option<subagent::Told>,
     /// Under an answer that can be forked from: whether its fork is under way.
     pub fork: Option<bool>,
+    /// Of a secret card: changes with what is typed into it.
+    pub secret: Option<u64>,
+    /// Of an MCP sign-in card.
+    pub mcp: Option<mcp_sign_in::Card>,
+    /// Of a hand-off card: changes with what is picked and said on it.
+    pub handoff: Option<u64>,
+    /// Of a link card: changes with what is said on it.
+    pub link: Option<u64>,
     /// Of an open tool's row: the thread the call is one of, which its diff is asked of.
     pub call: Option<String>,
     /// Of a message, a made thread or what woke the agent.
@@ -445,6 +457,10 @@ impl PartialEq for Aside {
             && self.rewind == other.rewind
             && self.agent == other.agent
             && self.fork == other.fork
+            && self.secret == other.secret
+            && self.mcp == other.mcp
+            && self.handoff == other.handoff
+            && self.link == other.link
             && self.call == other.call
             && self.events == other.events
             && self.child == other.child
