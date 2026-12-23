@@ -1170,6 +1170,16 @@ impl Main {
         if self.marking_key(down, event) {
             return Pressed::Done;
         }
+        // Escape is for the open list of a `<select>`, and the page gets nothing of it.
+        if event.key == Key::Escape
+            && !event.mods.shift
+            && let Some(live) = &mut self.page.live
+        {
+            let held = live.keys.iter().any(|(name, ..)| name == "Escape");
+            if (down && live.select.take().is_some()) || (!down && !held) {
+                return Pressed::Done;
+            }
+        }
         let (input, (key, code, key_code)) = match page_key(down, event) {
             Ok(sent) => sent,
             Err(pressed) => {
@@ -1292,6 +1302,13 @@ impl Main {
             return;
         };
         self.tell_browser(&Input::Select { id: menu.id, index });
+    }
+
+    /// Nothing was chosen in it.
+    pub(crate) fn close_browser_choices(&mut self) {
+        if let Some(live) = &mut self.page.live {
+            live.select = None;
+        }
     }
 }
 
