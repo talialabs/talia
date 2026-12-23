@@ -81,14 +81,7 @@ fn refused(code: &str, message: impl Into<String>) -> ToolError {
 /// The sentence an agent reads of a refused command
 /// (`userFacingDispatchErrorMessage`).
 fn told(error: &DispatchError) -> String {
-    let mut messages = vec![error.to_string()];
-    let mut cause = std::error::Error::source(error);
-    while let Some(error) = cause {
-        messages.push(error.to_string());
-        cause = error.source();
-    }
-    let sentence = talia_rules::dispatch_error_message(messages.iter().map(String::as_str));
-    sentence.unwrap_or(&messages[0]).to_owned()
+    talia_rules::user_facing_error(error).unwrap_or_else(|| error.to_string())
 }
 
 /// `threadTitle`: the title asked for, the first line of the prompt, or a
