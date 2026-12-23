@@ -224,7 +224,9 @@ fn a_session_that_may_not_write_is_offered_no_change_to_an_issue() {
     press(&mut runtime, "issue-comment");
     comment(&mut runtime, "Seen it too");
     assert!(main_of(&runtime).issues.comment.text.is_empty());
-    assert!(runtime.find("issue-send").expect("the button").disabled);
+    let mut elements = runtime.elements().into_iter();
+    let send = elements.find(|one| one.key.as_deref() == Some("issue-send"));
+    assert!(send.expect("the button").disabled);
 
     // Writing to the forge and linking to a thread are two different rights.
     note_session(&mut runtime, &["source-control:write"]);
