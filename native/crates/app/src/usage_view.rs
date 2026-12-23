@@ -308,10 +308,10 @@ fn header(look: &Look, main: &Main, together: &Together, layer: &mut Vec<El>) ->
     } else {
         refresh.on_press(move |app: &mut App| {
             let now = app.time();
-            if let Some(main) = app.main_mut() {
-                if !limits {
-                    main.refresh_usage(now);
-                }
+            if let Some(main) = app.main_mut()
+                && !limits
+            {
+                main.refresh_usage(now);
             }
             if limits {
                 app.refresh_all_limits(now);
