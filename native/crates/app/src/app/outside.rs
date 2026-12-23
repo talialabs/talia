@@ -31,9 +31,9 @@ use super::{App, Main, Phase, Screen};
 
 const WAKE: WakeKey = WakeKey::new(69);
 /// The wake-up that ends the half second after a link moved the window.
-const MOVED: WakeKey = WakeKey::new(97);
+const MOVED: WakeKey = WakeKey::new(171);
 /// The wake-up that ends the half second after a question came.
-const ASKED: WakeKey = WakeKey::new(98);
+const ASKED: WakeKey = WakeKey::new(172);
 /// How long a target waits for a server that is there, and a page for its folder to be listed.
 const PATIENCE: Millis = 30_000;
 /// How long `talia app` waits for a server: less than it is given to be answered at all.
