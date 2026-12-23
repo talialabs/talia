@@ -164,7 +164,11 @@ fn a_failed_install_and_a_refused_start_are_told() {
     told(&mut runtime, install, failed);
     assert!(says(&runtime, "The download did not match."));
     assert!(calls(&runtime, SIGN_IN).is_empty());
+}
 
+#[test]
+fn a_state_that_cannot_be_read_is_told() {
+    let (mut runtime, install, _) = page();
     let ended = Some(Refusal {
         tag: "ProviderSetupError".to_owned(),
         text: "no".to_owned(),
@@ -176,7 +180,7 @@ fn a_failed_install_and_a_refused_start_are_told() {
             news: News::Ended(ended),
         },
     );
-    assert!(runtime.find("account-sign-in").is_some());
+    assert!(says(&runtime, "Could not read Codex setup status."));
 }
 
 #[test]

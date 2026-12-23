@@ -281,11 +281,12 @@ impl Main {
                 if let Some(then) = &mut self.codex_setup.then {
                     then.started = Some(state.clone());
                 }
-                // The stream may already say more than this answer.
-                let ahead = self.codex_setup.install.as_ref().is_some_and(|install| {
-                    install.operation == state.operation && !install.active()
-                });
-                if !ahead {
+                // The stream may already have said how the install that is answered here ended.
+                let behind = state.active()
+                    && self.codex_setup.install.as_ref().is_some_and(|install| {
+                        install.operation == state.operation && !install.active()
+                    });
+                if !behind {
                     self.codex_setup.install = Some(state);
                 }
                 self.codex_go_on();
