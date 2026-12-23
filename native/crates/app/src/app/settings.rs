@@ -420,6 +420,7 @@ impl Main {
             self.sync_tools();
             self.sync_secrets_page();
             self.trackers_follow_settings();
+            self.warn_of_keybindings();
             if event["type"] == "snapshot" {
                 self.check_move_session();
                 self.check_publish_session();

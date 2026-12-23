@@ -27,6 +27,7 @@
 mod clones;
 mod spoken;
 mod undo;
+mod warnings;
 
 pub(crate) use undo::Undoable;
 
@@ -206,6 +207,8 @@ pub struct State {
     undos: undo::Undos,
     /// Which one was copied, and until when its button says so.
     copied: Option<(u64, Option<Millis>)>,
+    /// The problem with the keybindings file that was warned of last.
+    keybindings: Option<String>,
 }
 
 impl State {

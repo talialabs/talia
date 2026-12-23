@@ -2,7 +2,7 @@
 //! window's title.
 
 use std::cell::Cell;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -37,15 +37,15 @@ fn folder() -> PathBuf {
     std::env::temp_dir().join(name)
 }
 
-fn window(folder: &PathBuf, name: &str) -> Runtime<App> {
+fn window(folder: &Path, name: &str) -> Runtime<App> {
     NOW.set(scenes::NOW);
-    let host = host_with(Store::new(folder.clone()), clock);
+    let host = host_with(Store::new(folder.to_owned()), clock);
     let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
     let (_, fill) = { scenes::ALL.iter() }
         .find(|(scene, _)| *scene == name)
         .expect("a scene");
     fill(&mut runtime.state);
-    let store = Store::new(folder.clone());
+    let store = Store::new(folder.to_owned());
     runtime.update(move |app, _| {
         app.main_mut().expect("a window").load_preferences(store);
     });
@@ -189,7 +189,7 @@ fn messages_and_steps_are_read_once_each_as_far_as_the_setting_says() {
     let first = command("s1", "cargo test");
 
     // Status only, as it is at the start: nothing of the messages.
-    turn(&mut runtime, &open, &[look.clone()], true);
+    turn(&mut runtime, &open, std::slice::from_ref(&look), true);
     turn(
         &mut runtime,
         &open,
@@ -206,7 +206,7 @@ fn messages_and_steps_are_read_once_each_as_far_as_the_setting_says() {
 
     // Raised mid-turn: what was there is not read again.
     choose(&mut runtime, "screenReaderAnnouncements", json!("messages"));
-    turn(&mut runtime, &open, &[look.clone()], true);
+    turn(&mut runtime, &open, std::slice::from_ref(&look), true);
     heard(&mut runtime);
     turn(&mut runtime, &open, &[look.clone(), writing.clone()], true);
     assert_eq!(heard(&mut runtime), Vec::<String>::new());
@@ -347,4 +347,29 @@ fn each_thread_beside_is_read_once_and_a_change_of_pane_replays_nothing() {
     runtime.update(move |app, _| app.main_mut().expect("a window").focus_pane(other));
     pass(&mut runtime, 0);
     assert_eq!(heard(&mut runtime), Vec::<String>::new());
+}
+
+#[test]
+fn a_keybindings_file_that_cannot_be_read_is_warned_of_once() {
+    let folder = folder();
+    let mut runtime = window(&folder, "tools");
+    let broken = |message: &str| {
+        json!({"type": "keybindingsUpdated", "payload": {"keybindings": [],
+            "issues": [{"kind": "keybindings.malformed-config", "message": message}]}})
+    };
+    let told = |runtime: &mut Runtime<App>, event: Value| {
+        runtime.update(move |app, _| app.main_mut().expect("a window").configured(&event));
+        pass(runtime, 0);
+        let elements = runtime.elements().into_iter();
+        elements
+            .filter(|element| element.path.contains("/notices/"))
+            .filter_map(|element| element.label)
+            .filter(|label| label.contains("Invalid keybindings configuration"))
+            .count()
+    };
+    assert_eq!(told(&mut runtime, broken("expected a list")), 1);
+    assert_eq!(told(&mut runtime, broken("expected a list")), 1, "not twice");
+    let fine = json!({"type": "keybindingsUpdated", "payload": {"keybindings": [], "issues": []}});
+    told(&mut runtime, fine);
+    assert_eq!(told(&mut runtime, broken("expected a list")), 2);
 }
