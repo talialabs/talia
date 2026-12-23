@@ -1632,6 +1632,7 @@ impl Shared {
                 Box::new(input.app_thread.clone()),
                 input.model_selection.model.to_string(),
             );
+            turn.provider_thread = thread.record.id.clone();
             if let Ok(plan) = PlanId::try_from(plan) {
                 turn.set_plan(plan);
             }

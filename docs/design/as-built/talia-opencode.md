@@ -129,7 +129,7 @@ service (`OpenCode2Service.ts`), which talia does not do.
 Proof: `tests/fixtures/catalog2.json` (`tests/oracle/catalog2.mjs`) and
 `parity/scenarios/63-opencode2-providers.mjs`, `64-opencode2-thread.mjs`,
 `72-opencode2-subagents.mjs`, `73-opencode2-undo.mjs` and
-`74-opencode2-steer.mjs` (all but the first compare every request OpenCode
+`78-opencode2-steer.mjs` (all but the first compare every request OpenCode
 gets) against the scripted server
 `parity/fake-opencode2`; `tests/it/second.rs` and `orphan.rs`; for texts
 `tests/fixtures/texts2.json` (`tests/oracle/texts2.mjs`, upstream's client and
