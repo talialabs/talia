@@ -542,11 +542,207 @@ fn no_merge_is_offered_where_the_host_merges_by_itself_or_as_a_stack() {
     assert!(runtime.find("pull-merge").is_some());
     click(&mut runtime, "pull-refresh");
     answer_read(&mut runtime, Ok(pull_detail(stacks)));
+    // What the host said before the refresh counts no more.
+    assert!(runtime.find("pull-merge").is_none());
     answer(
         &mut runtime,
         "pullRequests.stack",
         Ok(json!({"id": "s", "layers": []})),
     );
+    assert!(runtime.find("pull-merge").is_none());
+}
+
+fn notice(runtime: &Runtime<App>) -> Option<&str> {
+    let main = runtime.state.main().expect("the main screen");
+    main.notice.as_deref()
+}
+
+fn sent(runtime: &Runtime<App>) -> usize {
+    calls(runtime, "pullRequests.runAction").len()
+}
+
+const CHANGED: &str = "Pull request #12 has changed. Look at it again before merging.";
+
+fn failing() -> Value {
+    json!({"checks": [{"name": "build", "status": "success"},
+        {"name": "test", "status": "failure"}]})
+}
+
+fn passed() -> Value {
+    json!({"checks": [{"name": "build", "status": "success"},
+        {"name": "test", "status": "success"}]})
+}
+
+#[test]
+fn another_base_other_checks_or_a_withdrawn_offer_are_not_merged() {
+    for changes in [
+        json!({"baseBranch": "release"}),
+        failing(),
+        json!({"mergeability": "conflicting"}),
+        json!({"headSha": null}),
+    ] {
+        let mut runtime = timed_pull();
+        confirm(&mut runtime);
+        answer_read(&mut runtime, Ok(pull_detail(changes.clone())));
+        assert_eq!(sent(&runtime), 0, "{changes}");
+        assert_eq!(notice(&runtime), Some(CHANGED), "{changes}");
+        assert!(!says(&runtime, "Merging..."), "{changes}");
+    }
+    // Checks that have since passed only take the warning away.
+    let mut runtime = timed_pull();
+    confirm(&mut runtime);
+    answer_read(&mut runtime, Ok(pull_detail(passed())));
+    assert_eq!(sent(&runtime), 1);
+}
+
+#[test]
+fn a_confirmed_merge_waits_for_the_host_to_say_there_is_no_stack() {
+    let stacks = json!({"capabilities": {"actions": ["merge"], "mergeMethods": ["merge"],
+        "stacks": true, "stackActions": true}});
+    for (answered, merges) in [
+        (Ok(Value::Null), 1),
+        (Ok(json!({"id": "s", "layers": []})), 0),
+        (Err(refusal("PullRequestError", "No such luck.")), 0),
+    ] {
+        let mut runtime = timed_pull();
+        click(&mut runtime, "pull-refresh");
+        answer_read(&mut runtime, Ok(pull_detail(stacks.clone())));
+        answer(&mut runtime, "pullRequests.stack", Ok(Value::Null));
+        confirm(&mut runtime);
+        answer_read(&mut runtime, Ok(pull_detail(stacks.clone())));
+        assert_eq!(sent(&runtime), 0);
+        assert!(says(&runtime, "Merging..."));
+        answer(&mut runtime, "pullRequests.stack", answered);
+        assert_eq!(sent(&runtime), merges);
+        assert_eq!(says(&runtime, "Merging..."), merges == 1);
+    }
+}
+
+#[test]
+fn a_merge_that_was_confirmed_is_not_sent_without_a_fresh_read_in_time() {
+    let lost = || refusal(talia_native_client::NOT_REACHED, "The connection broke.");
+    let could_not = "Could not merge pull request #12. The connection broke.";
+    // The server could not be told to forget: it is not asked again later.
+    let mut runtime = timed_pull();
+    confirm(&mut runtime);
+    let reads = calls(&runtime, "pullRequests.detail").len();
+    answer(&mut runtime, "pullRequests.invalidate", Err(lost()));
+    assert_eq!(calls(&runtime, "pullRequests.detail").len(), reads);
+    assert_eq!((notice(&runtime), sent(&runtime)), (Some(could_not), 0));
+    assert!(!says(&runtime, "Merging..."));
+    // The read fails.
+    let mut runtime = timed_pull();
+    confirm(&mut runtime);
+    answer_read(&mut runtime, Err(lost()));
+    assert_eq!((notice(&runtime), sent(&runtime)), (Some(could_not), 0));
+    assert!(runtime.find("pull-merge").is_none());
+    // The answer comes after the machine has slept.
+    let mut runtime = timed_pull();
+    confirm(&mut runtime);
+    answer(&mut runtime, "pullRequests.invalidate", Ok(Value::Null));
+    pass(&mut runtime, 20_000);
+    answer(
+        &mut runtime,
+        "pullRequests.detail",
+        Ok(pull_detail(json!({}))),
+    );
+    let late = "Could not merge pull request #12. It took too long; confirm it again.";
+    assert_eq!((notice(&runtime), sent(&runtime)), (Some(late), 0));
+}
+
+#[test]
+fn a_confirmed_merge_goes_on_in_another_tab_and_says_what_became_of_it() {
+    let queued = json!({"mergeQueue": {"state": "queued", "position": 1}});
+    let armed = json!({"autoMergeEnabled": true});
+    for (after, words) in [
+        (queued, Some("Not merged yet: pull request #12 is queued.")),
+        (
+            armed,
+            Some("Not merged yet: auto-merge is on for pull request #12."),
+        ),
+        (
+            json!({}),
+            Some("Not merged yet: pull request #12 is still open."),
+        ),
+        (json!({"state": "merged"}), None),
+    ] {
+        let mut runtime = timed_pull();
+        confirm(&mut runtime);
+        runtime.update(|app, _| {
+            app.main_mut()
+                .expect("the main screen")
+                .open_surface(Surface::Diff);
+        });
+        settle(&mut runtime);
+        answer_read(&mut runtime, Ok(pull_detail(json!({}))));
+        assert_eq!(sent(&runtime), 1);
+        answer(&mut runtime, "pullRequests.runAction", Ok(Value::Null));
+        answer_read(&mut runtime, Ok(pull_detail(after)));
+        assert_eq!(notice(&runtime), words);
+    }
+}
+
+#[test]
+fn a_merge_that_never_left_is_not_one_that_may_have_happened() {
+    let mut runtime = timed_pull();
+    confirm(&mut runtime);
+    answer_read(&mut runtime, Ok(pull_detail(json!({}))));
+    let offline = refusal(
+        talia_native_client::NOT_REACHED,
+        talia_native_client::NOT_CONNECTED,
+    );
+    answer(&mut runtime, "pullRequests.runAction", Err(offline));
+    let words = "Could not merge pull request #12. Not connected.";
+    assert_eq!(notice(&runtime), Some(words));
+}
+
+#[test]
+fn the_second_press_sends_what_the_first_named_and_nothing_changes_meanwhile() {
+    let mut runtime = timed_pull();
+    click(&mut runtime, "pull-merge");
+    runtime.update(|app, _| {
+        let config = json!({"settings": {"pullRequestMergeMethod": "squash"}});
+        app.main_mut().expect("the main screen").set_config(&config);
+    });
+    pass(&mut runtime, 500);
+    click(&mut runtime, "pull-merge");
+    runtime.click("pull-method:squash");
+    settle(&mut runtime);
+    answer_read(&mut runtime, Ok(pull_detail(json!({}))));
+    let merge = asked(&runtime, "pullRequests.runAction").expect("the merge");
+    assert_eq!(merge["mergeMethod"], "merge");
+}
+
+#[test]
+fn the_question_ends_on_escape_a_press_elsewhere_and_another_thread() {
+    let mut runtime = timed_pull();
+    click(&mut runtime, "pull-merge");
+    runtime.key(rune::KeyEvent::from(rune::Key::Escape));
+    settle(&mut runtime);
+    assert!(!says(&runtime, QUESTION));
+    click(&mut runtime, "pull-merge");
+    click(&mut runtime, "pull-checks");
+    assert!(!says(&runtime, QUESTION));
+    click(&mut runtime, "pull-merge");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_thread("t2");
+        main.open_thread("t1");
+    });
+    settle(&mut runtime);
+    assert!(!says(&runtime, QUESTION));
+}
+
+#[test]
+fn commits_pushed_between_two_reads_are_said_and_a_page_without_a_head_offers_no_merge() {
+    let mut runtime = timed_pull();
+    let pushed = "New commits were pushed.";
+    assert!(!says(&runtime, pushed));
+    click(&mut runtime, "pull-refresh");
+    answer_read(&mut runtime, Ok(pull_detail(json!({"headSha": "def456"}))));
+    assert!(says(&runtime, pushed));
+    click(&mut runtime, "pull-refresh");
+    answer_read(&mut runtime, Ok(pull_detail(json!({"headSha": null}))));
     assert!(runtime.find("pull-merge").is_none());
 }
 

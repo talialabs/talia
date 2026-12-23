@@ -235,6 +235,13 @@ fn loaded(look: &Look, main: &Main, page: &Page, detail: &Detail) -> El {
         .gap(14.0)
         .children(error)
         .child(head)
+        .children(page.pushed.then(|| {
+            text("New commits were pushed.")
+                .font(SMALL)
+                .color(look.waiting)
+                .wrap()
+                .role("status")
+        }))
         .children(merging(look, main, page, detail))
         .child(checks(look, &detail.checks))
         .child(description)
@@ -263,7 +270,7 @@ fn merging(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El>
     let Some(chosen) = main.merge_method() else {
         return Some(card);
     };
-    if !page.offers_merge() {
+    if !page.offers_merge() && !page.merging {
         // The host is asked about the stack after the pull request is read.
         let asked = match page.stack {
             Stack::Unknown => Some("Checking stack membership…"),
@@ -284,7 +291,7 @@ fn merging(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El>
                     let method = (*method).to_owned();
                     let words = pulls::method_words(&method);
                     let on = method == chosen;
-                    row()
+                    let choice = row()
                         .key(format!("pull-method:{method}"))
                         .role("radio")
                         .checked(on)
@@ -297,12 +304,16 @@ fn merging(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El>
                         .border(1.0, look.line)
                         .hover_fill(look.hover)
                         .children(on.then(|| icon(&icons::CHECK, 12.0).color(look.text).mr(6.0)))
-                        .child(text(words).font(TINY_MEDIUM).color(look.text))
-                        .on_press(move |app: &mut App| {
-                            if let Some(main) = app.main_mut() {
-                                main.choose_merge_method(&method);
-                            }
-                        })
+                        .child(text(words).font(TINY_MEDIUM).color(look.text));
+                    // What was confirmed is what stays chosen while it is sent.
+                    if page.merging {
+                        return choice.aria_disabled(true);
+                    }
+                    choice.on_press(move |app: &mut App| {
+                        if let Some(main) = app.main_mut() {
+                            main.choose_merge_method(&method);
+                        }
+                    })
                 })),
         );
     }
@@ -323,7 +334,14 @@ fn merging(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El>
             }
         })
         .build(&look.kit)
-        .key("pull-merge");
+        .key("pull-merge")
+        // The question ends with a press anywhere else.
+        .on_any_press(|app: &mut App, _, at, _| {
+            let outside = at.x < 0.0 || at.y < 0.0 || at.x > at.w || at.y > at.h;
+            if let Some(main) = app.main_mut().filter(|_| outside) {
+                main.disarm_pulls();
+            }
+        });
     Some(card.child(row().child(merge)))
 }
 
