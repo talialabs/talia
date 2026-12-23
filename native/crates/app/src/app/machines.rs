@@ -223,7 +223,8 @@ impl App {
         };
         if let Some(main) = self.main_mut() {
             // A server put aside is not polled: its microphone would stay open, unseen.
-            main.dictation_leaves();
+            main.dictation_parks();
+            main.stop_reading();
             main.keep_unsent();
             main.drop_link_forms();
             main.write_all_files();
@@ -654,10 +655,11 @@ impl App {
 
 impl Main {
     /// What was written and attached on the screen this one takes the place of.
-    fn take_over(&mut self, mut old: Main) {
+    pub(super) fn take_over(&mut self, mut old: Main) {
         // What its connections have said by now goes over with the rest.
         old.hear_while_away();
         old.hear_closing();
+        old.hear_behind();
         let open = old.selected.clone();
         old.stop_writing();
         old.each_pane(|old| {
@@ -675,6 +677,7 @@ impl Main {
         });
         self.take_over_files(&mut old);
         self.take_over_records(&mut old);
+        let lost = self.take_over_dictation(&mut old);
         self.drafts = old.drafts;
         // What happened in between is told against what was seen.
         self.alerts = old.alerts;
@@ -697,6 +700,9 @@ impl Main {
             self.switch(&open);
         }
         self.take_over_errors(&mut old.notices);
+        if let Some(lost) = lost {
+            self.notify(Notice::error(lost));
+        }
         self.trackers_taken_over(&old.trackers);
         self.return_launches();
         self.publish_lost(old.publish.lost());

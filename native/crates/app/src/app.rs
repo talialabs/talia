@@ -108,6 +108,7 @@ use pane::Panes;
 pub use pane::{Pane, PaneId};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -130,6 +131,7 @@ use crate::events_view;
 use crate::field::Field;
 use crate::look::Look;
 use crate::printed::WHOLE;
+use crate::speaker::Speaker;
 use crate::subagent;
 
 /// The one timer of the window.
@@ -166,6 +168,8 @@ pub struct App {
     pub menu_bar: Option<Box<dyn Fn(bool)>>,
     /// What dictation records with. Tests give their own, or none.
     pub microphone: Option<dictation::Microphone>,
+    /// What reading aloud is heard with. Tests give their own, or none.
+    pub speaker: Option<Rc<dyn Speaker>>,
     store: Store,
     /// Where the store is called when it may wait for the user. None until it first is.
     keeper: Option<keeping::Keeper>,
@@ -415,6 +419,8 @@ pub struct Aside {
     pub agent: Option<subagent::Told>,
     /// Under an answer that can be forked from: whether its fork is under way.
     pub fork: Option<bool>,
+    /// Under an answer that can be read aloud: how far its reading is.
+    pub reading: Option<Option<read_aloud::Status>>,
     /// Of an open tool's row: the thread the call is one of, which its diff is asked of.
     pub call: Option<String>,
     /// Of a message, a made thread or what woke the agent.
@@ -438,6 +444,7 @@ impl PartialEq for Aside {
             && self.rewind == other.rewind
             && self.agent == other.agent
             && self.fork == other.fork
+            && self.reading == other.reading
             && self.call == other.call
             && self.events == other.events
             && self.child == other.child
@@ -469,6 +476,7 @@ impl App {
             downloads: None,
             menu_bar: None,
             microphone: None,
+            speaker: None,
             looks: Look::both(&store.device()),
             dark: store.appearance().dark(),
             nowhere: TextEdit::new(""),
@@ -638,6 +646,8 @@ impl App {
         let chosen = self.store.voice_choice(&session_of.environment_id);
         let microphone = self.microphone.clone();
         main.dictation = dictation::State::of(&session_of, microphone, self.waker.clone(), chosen);
+        let reading = self.store.read_aloud();
+        main.read_aloud = read_aloud::State::of(self.speaker.clone(), self.waker.clone(), reading);
         main.keep_unsent_of(&self.store, &environment_id, restore);
         main.watch_config();
         main.watch_clones();
@@ -993,6 +1003,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     activity::tick(app, now, tx);
     if let Some(main) = app.main_mut() {
         changed |= main.tick_dictation(now, tx);
+        changed |= main.tick_read_aloud();
     }
     changed |= app.next_change().is_some_and(|due| due <= now);
     // After whatever changed: it looks for itself whether there is something to write.
@@ -1152,7 +1163,7 @@ impl Main {
             tx.copy(copied);
         }
         // Once a thread is open: opening the first one clears what was said.
-        let back = self.selected.is_some() && self.hear_closing();
+        let back = self.selected.is_some() && self.hear_closing() | self.hear_behind();
         if let Some(line) = self.take_jump() {
             tx.scroll_center(crate::file_view::line_key(line));
         }
@@ -1296,6 +1307,7 @@ impl Main {
                 self.notify(Notice::error(reason));
             }
             Event::Voice { number, heard } => self.voice_heard(number, heard),
+            Event::ReadAloud { number, heard } => self.read_aloud_heard(number, heard),
             Event::Answered { number, answer } => self.answered(number, answer),
             Event::Access { number, answer } => self.access_answered(number, answer),
             Event::Streamed { number, news } => self.streamed(number, news),

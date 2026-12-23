@@ -212,6 +212,8 @@ impl Main {
         self.sync_scheduled();
         if page == Page::Voice {
             self.ask_voice_again();
+            self.confirm_reader(None);
+            self.ask_reader_catalog();
         }
         self.sync_providers();
         self.sync_tools();

@@ -825,9 +825,36 @@ samples, where the transcript goes, the microphone), `app/src/app/dictation.rs`,
 - talia's server has no speech engine and cannot be pointed at a stand-in
   provider, so a transcript has only come from a stand-in in the client's test.
 - Not tried: a real microphone on either system, macOS's permission question.
+- Settings, Voice lists the server's speech models where the server says it has
+  the engine: download (then chosen, as the web app does), cancel, use and delete
+  after a question. The list is asked again every second while one is coming. A
+  press with no model leads there. A change with no answer may have been done.
+  Tried against a scripted server only.
 - Not built: entering a provider's key, the rest of the web's voice settings
-  (language, dictionary, cleanup, local models), the level line over the field,
-  the shortcut, the button's context menu.
+  (language, dictionary, cleanup), linking a model file, searching and sorting
+  the models, their benchmarks, the web's setup window, the level line over the
+  field, the shortcut, the button's context menu.
+- A waiting send that is dropped says why. Pairing the server again keeps the
+  words still being written: the old connection is held until they are there.
+
+## Reading aloud
+
+`client/src/read_aloud.rs` and `read_aloud/` (the words a voice is given, the
+choice, the requests), `app/src/app/read_aloud.rs`, `app/src/speaker.rs`,
+`app/src/read_aloud_view.rs`. `client/tests/upstream/read_aloud.mjs` records
+the web app's own code.
+
+- One reading in a window. It ends when its thread is in no pane, under the
+  settings or a page, and when the server is put aside.
+- The player takes a whole recording, so a server's speech is asked for in
+  pieces of 2,000 characters, one ahead of the one that is heard. A piece that
+  was fetched ahead and never heard was still paid for.
+- Changing the speed of a recording changes its pitch: Rune's player resamples.
+- Only the app itself has a speaker. No sound has been made by any test, and
+  none has been heard on a real device.
+- Not built: the word being said is not marked in the answer, emoji and formulas
+  are not said as words, no local model, no waveform, no preview of a voice.
+
 
 ## Tabs and panes
 
