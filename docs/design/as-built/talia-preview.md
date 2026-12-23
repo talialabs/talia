@@ -84,6 +84,10 @@ Its file picker, the person's and the agent's, and copy and cut in it work as in
   document. A frame whose content would be in the tree without its hidden values having been read
   fails the snapshot ("didn't answer"), one that answers nothing stays empty, and a frame that came
   after the capture began is not shown.
+  The call that reads a tree, and the one that reads the page's visible text, also return the
+  hidden values, which are masked with the rest: a password filled in and cleared between the two
+  other readings is not shown (upstream shows it). A value of one frame that another frame shows
+  and that is gone before either is read for it is still a gap.
 - Element boxes are each frame's own, not the page's, as upstream's Playwright gives them.
 - To point into a frame, the places of the frames above it are added up (`way_to`), each of them is
   asked whether something lies over the next one, and typing focuses them from the top. A turned or

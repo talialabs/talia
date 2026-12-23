@@ -423,6 +423,60 @@ async fn nothing_is_clicked_in_a_frame_apart_that_is_scaled_or_turned() -> anyho
     Ok(())
 }
 
+/// A password filled in while the picture is taken and cleared before the
+/// frames are read again: only the reading that comes with the tree sees it.
+/// The page fills it as its visible text is read, which is after the first
+/// reading of hidden values, and a second frame, busy for longer than the
+/// field stays filled, puts the last reading after that.
+#[tokio::test]
+async fn a_password_filled_while_the_picture_is_taken_is_not_shown() -> anyhow::Result<()> {
+    let Some(browser) = installed_browser() else {
+        eprintln!("no headless shell of Playwright's: skipped");
+        return Ok(());
+    };
+    let world = World::start(&browser).await?;
+    let address = serve(&[
+        (
+            "/",
+            "<iframe src='http://b.localhost:{port}/apart'></iframe>\
+             <iframe src='http://c.localhost:{port}/apart-busy'></iframe>\
+             <script>Object.defineProperty(document.body, 'innerText', { get() {\
+               frames[0].postMessage('fill', '*'); frames[1].postMessage('busy', '*');\
+               return 'read'; } });</script>",
+        ),
+        (
+            "/apart",
+            "<label>Word <input type=password id=word></label>\
+             <script>onmessage = () => { word.value = 'hunter2';\
+               setTimeout(() => { word.value = ''; }, 500); };</script>",
+        ),
+        (
+            "/apart-busy",
+            "<p>slow</p><script>onmessage = () => {\
+               const until = Date.now() + 800; while (Date.now() < until); };</script>",
+        ),
+    ])
+    .await?;
+    let open = json!({ "url": address, "show": false });
+    let opened = world.agents.call("one", Operation::Open, open, None).await;
+    assert!(opened.is_ok(), "{opened:?}");
+    until_apart(&world, 2).await?;
+    // Until a tree was read with the field filled.
+    let mut masked = false;
+    for _ in 0..10 {
+        let page = snapshot(&world, "textbox \"Word\"").await?;
+        let told = page["accessibilityTree"].to_string() + &page["visibleText"].to_string();
+        assert!(!told.contains("hunter2"), "{told}");
+        masked = told.contains("••••••••");
+        if masked {
+            break;
+        }
+    }
+    assert!(masked, "no tree was read while the field was filled");
+    world.server.shutdown().await;
+    Ok(())
+}
+
 /// Two buttons that change places as a press arrives, as often as the page
 /// was told to: what a page that watches the pointer can do between the last
 /// look at it and the press.
