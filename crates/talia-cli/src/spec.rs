@@ -3,6 +3,8 @@
 
 use std::fmt::Write as _;
 
+use crate::completions::{SHELLS, Shell};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Kind {
     Text,
@@ -14,14 +16,21 @@ pub(crate) enum Kind {
     Duration,
     /// A calendar day, `2026-02-28`.
     Day,
+    /// What a link's agents may do: `AuthMcpClientAccess`.
+    Access,
     Switch,
+    /// An integer from 1 to 500, the size of a page.
+    Page,
+    /// One of these words.
+    Choice(&'static [&'static str]),
 }
 
 impl Kind {
     fn shown(self) -> &'static str {
         match self {
             Self::Text | Self::Duration | Self::Day => " string",
-            Self::Count | Self::Positive => " integer",
+            Self::Count | Self::Positive | Self::Page => " integer",
+            Self::Access | Self::Choice(_) => " choice",
             Self::Switch => "",
         }
     }
@@ -49,6 +58,8 @@ pub(crate) struct Spec {
     pub arguments: &'static [Positional],
     pub flags: &'static [Flag],
     pub commands: &'static [Spec],
+    /// Flags that must be given.
+    pub required: &'static [&'static str],
 }
 
 /// What a line that runs a command said.
@@ -90,6 +101,8 @@ impl Line {
 #[derive(Debug)]
 pub(crate) enum Read {
     Run(Line),
+    /// Print the completion script of a shell (`--completions`).
+    Completions(Shell),
     /// Print this and succeed.
     Help(String),
     /// Print the help to stdout and the error to stderr, and fail.
@@ -102,10 +115,23 @@ pub(crate) enum Read {
 const GLOBAL_FLAGS: &[(&str, &str)] = &[
     ("--help, -h", "Show help information"),
     ("--version, -v", "Show version information"),
+    ("--wizard", "Start wizard mode for a command"),
+    (
+        "--completions <bash|zsh|fish|powershell|sh|pwsh>",
+        "Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)",
+    ),
     (
         "--log-level <all|trace|debug|info|warn|warning|error|fatal|none>",
         "Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)",
     ),
+];
+
+pub(crate) const ACCESS: &[&str] = &[
+    "read-only",
+    "approval-required",
+    "auto-accept-edits",
+    "auto",
+    "full-access",
 ];
 
 const LEVELS: &[&str] = &[
@@ -222,10 +248,20 @@ fn suggestion(wrong: &str, known: impl Iterator<Item = String>) -> String {
 }
 
 /// The flags that may be given more than once. Upstream takes each other once.
-const REPEATED: &[&str] = &["scope", "option", "track"];
+const REPEATED: &[&str] = &["scope", "option", "track", "url"];
+
+pub(crate) fn repeatable(name: &str) -> bool {
+    REPEATED.contains(&name)
+}
+
+/// The other names of a flag.
+pub(crate) fn aliases(name: &str) -> impl Iterator<Item = &'static str> {
+    let other = (name == "log-websocket-events").then_some("log-ws-events");
+    other.into_iter()
+}
 
 /// Effect's words for booleans.
-fn boolean(value: &str) -> Option<&'static str> {
+pub(crate) fn boolean(value: &str) -> Option<&'static str> {
     match value {
         "true" | "yes" | "on" | "1" | "y" => Some("true"),
         "false" | "no" | "off" | "0" | "n" => Some("false"),
@@ -233,7 +269,7 @@ fn boolean(value: &str) -> Option<&'static str> {
     }
 }
 
-fn check(flag: &Flag, value: String) -> Result<String, String> {
+pub(crate) fn check(flag: &Flag, value: String) -> Result<String, String> {
     let wrong = |expected: &str| {
         Err(format!(
             "Invalid value for flag --{}: \"{value}\". {expected}",
@@ -242,6 +278,10 @@ fn check(flag: &Flag, value: String) -> Result<String, String> {
     };
     match flag.kind {
         Kind::Text => Ok(value),
+        Kind::Access => match ACCESS.contains(&value.as_str()) {
+            true => Ok(value),
+            false => wrong(&format!("Expected: \"{}\"", ACCESS.join("\" | \""))),
+        },
         Kind::Day => {
             let shaped = value.len() == 10
                 && value.bytes().enumerate().all(|(at, byte)| match at {
@@ -277,6 +317,18 @@ fn check(flag: &Flag, value: String) -> Result<String, String> {
             ),
             Err(_) => wrong("Expected a string representing a finite number"),
         },
+        Kind::Page => match value.trim().parse::<i64>() {
+            Ok(1..=500) => Ok(value),
+            Ok(_) => {
+                wrong("Expected: Schema validation failed: Expected a value between 1 and 500")
+            }
+            Err(_) => wrong("Expected a string representing a finite number"),
+        },
+        Kind::Choice(words) if words.contains(&value.as_str()) => Ok(value),
+        Kind::Choice(words) => {
+            let words: Vec<_> = words.iter().map(|word| format!("\"{word}\"")).collect();
+            wrong(&format!("Expected: {}", words.join(" | ")))
+        }
         Kind::Switch => match boolean(&value) {
             Some(known) => Ok(known.to_owned()),
             None => wrong(
@@ -293,8 +345,49 @@ fn check(flag: &Flag, value: String) -> Result<String, String> {
     }
 }
 
+/// `--completions <shell>`, wherever it stands before `--`: it goes before
+/// whatever else is on the line, right or wrong.
+fn completions(arguments: &[String]) -> Option<Result<Shell, String>> {
+    let shells: Vec<&str> = SHELLS.iter().map(|(name, _)| *name).collect();
+    let mut words = arguments.iter().take_while(|word| *word != "--");
+    let value = loop {
+        let word = words.next()?;
+        if word == "--completions" {
+            break words.next().map(String::as_str);
+        }
+        if let Some(value) = word.strip_prefix("--completions=") {
+            break Some(value);
+        }
+    };
+    Some(match value {
+        None => Err(format!(
+            "Missing value for flag --completions. Expected: {}",
+            shells.join(" | ")
+        )),
+        Some(value) => SHELLS
+            .iter()
+            .find(|(name, _)| *name == value)
+            .map(|(_, shell)| *shell)
+            .ok_or_else(|| {
+                let shells: Vec<String> = shells.iter().map(|s| format!("\"{s}\"")).collect();
+                format!(
+                    "Invalid value for flag --completions: \"{value}\". Expected: {}",
+                    shells.join(" | ")
+                )
+            }),
+    })
+}
+
 /// Reads `arguments`, the words after the program's name, against `root`.
 pub(crate) fn read(program: &str, root: &'static Spec, arguments: &[String]) -> Read {
+    match completions(arguments) {
+        Some(Ok(shell)) => return Read::Completions(shell),
+        Some(Err(error)) => {
+            let help = help(program, &[root]);
+            return Read::Wrong { help, error };
+        }
+        None => {}
+    }
     let mut path: Vec<&'static Spec> = vec![root];
     let mut line = Line {
         path: Vec::new(),
@@ -312,6 +405,9 @@ pub(crate) fn read(program: &str, root: &'static Spec, arguments: &[String]) -> 
             only_arguments = true;
         } else if !only_arguments && (word == "-h" || word == "--help") {
             wants_help = true;
+        } else if !only_arguments && (word == "--no-wizard" || word.starts_with("--wizard")) {
+            // The program has asked its questions before it reads the line.
+            words.next_if(|next| word == "--wizard" && boolean(next).is_some());
         } else if let Some(option) = word.strip_prefix("--").filter(|_| !only_arguments) {
             let (name, inline) = match option.split_once('=') {
                 Some((name, value)) => (name, Some(value.to_owned())),
@@ -411,10 +507,16 @@ pub(crate) fn read(program: &str, root: &'static Spec, arguments: &[String]) -> 
     {
         errors.push(format!("Missing required argument: {}", missing.name));
     }
+    if errors.is_empty()
+        && let Some(missing) = spec.required.iter().find(|name| line.get(name).is_none())
+    {
+        errors.push(format!("Missing required flag: --{missing}"));
+    }
     if let Some(error) = errors.into_iter().next() {
         return Read::Wrong { help: text, error };
     }
-    if !spec.commands.is_empty() {
+    // A group only has subcommands; one with required flags also runs itself.
+    if !spec.commands.is_empty() && spec.required.is_empty() {
         return Read::Help(text);
     }
     line.path = path.iter().skip(1).map(|spec| spec.name).collect();
@@ -424,6 +526,27 @@ pub(crate) fn read(program: &str, root: &'static Spec, arguments: &[String]) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn completions_go_before_whatever_else_the_line_says() {
+        let words =
+            |typed: &str| -> Vec<String> { typed.split_whitespace().map(str::to_owned).collect() };
+        for typed in ["--completions sh", "nope --wrong --completions=sh --help"] {
+            assert_eq!(completions(&words(typed)), Some(Ok(Shell::Bash)), "{typed}");
+        }
+        assert_eq!(completions(&words("show -- --completions sh")), None);
+        assert_eq!(
+            completions(&words("--completions tcsh")),
+            Some(Err("Invalid value for flag --completions: \"tcsh\". Expected: \"bash\" | \"zsh\" | \"fish\" | \"powershell\" | \"sh\" | \"pwsh\"".to_owned()))
+        );
+        assert_eq!(
+            completions(&words("--completions")),
+            Some(Err(
+                "Missing value for flag --completions. Expected: bash | zsh | fish | powershell | sh | pwsh"
+                    .to_owned()
+            ))
+        );
+    }
 
     const LEAF: Spec = Spec {
         name: "show",
@@ -446,6 +569,7 @@ mod tests {
             },
         ],
         commands: &[],
+        required: &[],
     };
     const ROOT: Spec = Spec {
         name: "",
@@ -453,6 +577,7 @@ mod tests {
         arguments: &[],
         flags: &[],
         commands: &[LEAF],
+        required: &[],
     };
 
     fn line(words: &str) -> Read {

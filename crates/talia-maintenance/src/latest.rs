@@ -249,7 +249,10 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 fn installer_key(install: &Install) -> String {
     match &install.source {
-        Source::Releases { url } | Source::CodexChannel { url } | Source::Fx { url } => url.clone(),
+        Source::Releases { url }
+        | Source::CodexChannel { url }
+        | Source::Fx { url }
+        | Source::Muse { url } => url.clone(),
         Source::Antigravity => "antigravity-cli-manifest".to_owned(),
         _ => {
             let update = install.update();
@@ -340,6 +343,11 @@ impl Latest {
                 let release = json(&self.text(url).await?)?;
                 let number = release["tag_name"].as_str()?.strip_prefix("rust-v")?;
                 three_numbers(number).then(|| number.to_owned())
+            }
+            Source::Muse { url } => {
+                let channel = json(&self.text(url).await?)?;
+                let release = channel["version"].as_str()?;
+                crate::muse::is_release(release).then(|| release.to_owned())
             }
             Source::Releases { url } => {
                 let said = self.text(url).await?;

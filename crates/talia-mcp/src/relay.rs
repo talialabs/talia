@@ -16,7 +16,7 @@ use hyper::header::{
 };
 use hyper::{Method, StatusCode};
 use serde_json::{Value, json};
-use talia_app::{Need, Want};
+use talia_app::{BodyDeadline, Need, Refusals, Sender, Want};
 use talia_contracts::McpServerTransport;
 use talia_kernel::{Env, Reads, SettingsReader};
 use talia_prims::{Clock, timeout};
@@ -39,6 +39,8 @@ pub(crate) struct Relay {
     pub(crate) settings: Want<dyn SettingsReader>,
     pub(crate) sign_ins: Want<dyn McpSignIns>,
     pub(crate) outbound: Outbound,
+    /// Requests without a good credential, for the log.
+    pub(crate) refusals: Refusals,
 }
 
 /// What an agent sent, as far as it goes on.
@@ -124,7 +126,9 @@ impl Relay {
             .unwrap_or_default()
             .to_owned();
         let Some(grant) = self.credentials.registry().resolve(&bearer) else {
-            tracing::warn!(server = %name, "the gateway refused a request without a credential");
+            let from = Sender::of(request.headers(), request.extensions());
+            let clock = &self.env.get().clock;
+            self.refusals.note(clock, "no good credential", from);
             let mut response = refuse(
                 StatusCode::UNAUTHORIZED,
                 "invalid_mcp_credential",
@@ -134,6 +138,7 @@ impl Relay {
             response.headers_mut().insert(WWW_AUTHENTICATE, challenge);
             return response;
         };
+        BodyDeadline::vouch_for(request.extensions());
         let route = (self.gateway).upstream(&grant.thread_id, &grant.credential_id, &name);
         let route = match route {
             Some(route) if self.still_allowed(&grant, &route).await => route,

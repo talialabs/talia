@@ -4,8 +4,8 @@
 use rune::{Key, KeyEvent, Tx};
 use talia_native_client::requests::{Decision, Reply};
 
-use crate::app::App;
-use crate::{ask, composer, git_actions, right_panel, terminal_view};
+use crate::app::{App, shortcuts};
+use crate::{ask, composer, git_actions, right_panel};
 
 /// The one character of a key, in lower case. A keyboard gives a letter typed with ⌘ or Ctrl as a
 /// command and any other as text, so whatever matches a shortcut asks here.
@@ -28,32 +28,22 @@ pub(crate) fn new_thread(app: &mut App, tx: &mut Tx) {
     }
 }
 
+/// What nothing that has the keyboard has taken.
 pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
-    if ask::key(app, event, tx)
-        || terminal_view::toggle_key(app, event, tx)
+    // The command palette has the keyboard to itself.
+    if app.main().is_some_and(|main| main.palette().is_some()) {
+        return shortcuts::press(app, event, tx, false);
+    }
+    ask::key(app, event, tx)
         || right_panel::key(app, event, tx)
         || git_actions::key(app, event)
-    {
-        return true;
-    }
+        || approval(app, event, tx)
+        || shortcuts::press(app, event, tx, false)
+}
+
+/// Return and Escape for the approval that waits.
+fn approval(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let mods = event.mods;
-    // `chat.new`, wherever the keyboard is.
-    let typed = letter(event);
-    let new = typed == Some(if mods.shift { 'o' } else { 'n' });
-    if mods.cmd && !mods.alt && new && app.main().is_some() {
-        new_thread(app, tx);
-        return true;
-    }
-    // `thread.settle` and `thread.pin`, on the open thread.
-    if mods.cmd
-        && mods.shift
-        && !mods.alt
-        && let Some(typed) = typed
-        && let Some(main) = app.main_mut()
-        && main.thread_key(&typed.to_string())
-    {
-        return true;
-    }
     // Only while nothing has the keyboard: in the field and on a button they mean something else.
     if tx.focused().is_some() || mods.cmd || mods.alt || mods.shift {
         return false;
@@ -67,7 +57,7 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     };
     // An approval behind the settings page is not answered by a key pressed on the page.
-    if main.settings_page().is_some() {
+    if main.settings_page().is_some() || main.page().is_some() {
         return false;
     }
     let Some((request, decision)) = main

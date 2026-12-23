@@ -166,6 +166,10 @@ if (flag("--output-format") === "json" && flag("--json-schema")) {
   let asked = "";
   for await (const chunk of process.stdin) asked += chunk;
   if (schema.properties?.stops) output.stops = guideStops(asked);
+  // A title for a message with a link is named after what the link holds, so
+  // that a test sees what the server read of it.
+  const linked = /^Linked source control context[^\n]*\n[^\n]*\n\{"title":("(?:[^"\\]|\\.)*")/m.exec(asked);
+  if (schema.properties?.title && linked) output.title = `About ${JSON.parse(linked[1])}`;
   send({ type: "result", subtype: "success", is_error: false, structured_output: output });
   process.exit(0);
 }
@@ -1002,7 +1006,8 @@ async function control(frame) {
   const given = subtype === "mcp_set_servers" ? frame.request.servers : undefined;
   const users = Object.entries(given ?? {}).filter(([name]) => name !== "t3-code");
   if (given) userConfigs = Object.fromEntries(users);
-  log({ control: subtype, ...(users.length > 0 ? { servers: userConfigs } : {}) });
+  // The redesign asks what fills the window before a result; the pin does not.
+  if (subtype !== "get_context_usage") log({ control: subtype, ...(users.length > 0 ? { servers: userConfigs } : {}) });
   const outcome = refusal ? { subtype: "error", error: refusal } : { subtype: "success", response };
   const answer = () => send({ type: "control_response", response: { ...outcome, request_id: frame.request_id } });
   // The answer to the stop of a held agent comes after the notice of its end, so

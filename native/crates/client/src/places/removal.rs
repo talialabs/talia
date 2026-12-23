@@ -95,9 +95,12 @@ mod tests {
                 title: "Lantern".into(),
                 workspace_root: "/srv/lantern".into(),
                 scripts: Vec::new(),
+                repository_identity: None,
             })],
             threads: rows.collect(),
             loaded: true,
+            copied: false,
+            removals: 0,
             sequence: Some(7),
         }
     }

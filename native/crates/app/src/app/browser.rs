@@ -1,0 +1,1009 @@
+//! The preview browser in the panel: the state, and what changes it.
+//!
+//! The server draws the pages. The panel has one tab for each of the thread's browser tabs, and
+//! only the one that is shown has a socket: it paints into [`Live::picture`] by itself, so that a
+//! new picture draws the image again and nothing else.
+
+use crate::app::notices::Notice;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+
+use rune::{Key, KeyEvent, Pixels, TextEdit};
+use serde_json::Value;
+use talia_native_client::browser::{
+    self, Act, Button, Control, Controller, Input, LocalServer, Mouse, Paint, Said, Seen,
+    SelectMenu, Tab, Tabs, Watch, modifiers,
+};
+use talia_native_client::client::Action;
+use talia_native_client::time::Millis;
+use talia_native_client::{News, Refusal};
+
+use super::Main;
+use super::right::Surface;
+
+/// The address field.
+pub const ADDRESS: &str = "browser-address";
+/// The page, when it has the keyboard.
+pub const PAGE: &str = "browser-page";
+/// The largest picture asked for, as the server caps it.
+const MOST: (f32, f32) = (7680.0, 4320.0);
+/// While the panel is dragged, the page is not sized more often than this.
+const RESIZE_EVERY: Millis = 150;
+/// A JPEG of this size is the largest that is read.
+const DECODE: u32 = 8192;
+
+/// The room for the page, in points, and the window's scale.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Area {
+    pub width: f32,
+    pub height: f32,
+    pub scale: f32,
+}
+
+/// What became of a key pressed on the page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pressed {
+    /// It is the app's.
+    No,
+    Done,
+    /// To the address field.
+    Address,
+    /// Out of the page.
+    Leave,
+    /// The clipboard goes into the page.
+    Paste,
+}
+
+/// The room for the page and the largest picture, as they were said, and when.
+type SaidSize = ((u32, u32), (u32, u32), Millis);
+
+/// The tab that is watched, and what its socket has said.
+pub struct Live {
+    pub thread: String,
+    pub tab: String,
+    number: u64,
+    /// Another for every tab, so that a late picture of the one before lands nowhere.
+    pub picture: Pixels,
+    pub connected: bool,
+    /// The picture's size, once there is one.
+    pub size: Option<(u32, u32)>,
+    /// The page's size in its own points.
+    pub page: Option<(f64, f64)>,
+    pub control: Option<Control>,
+    /// Why there is no picture and will be none.
+    pub over: Option<(u16, String)>,
+    /// Where the agent's pointer went last, and whether it pressed.
+    pub pointer: Option<(f64, f64, bool)>,
+    pub select: Option<SelectMenu>,
+    /// Why the server has no browser, as it says it.
+    pub unavailable: Option<String>,
+    /// The answer typed into the page's question.
+    pub answer: TextEdit,
+    /// The room and the largest picture last said, and when.
+    said: Option<SaidSize>,
+    /// The mouse buttons held down on the page, as their bits, and where the pointer was last.
+    held: u8,
+    at: (f64, f64),
+    /// The keys held down on the page, to be let go when it loses the keyboard.
+    keys: Vec<(String, String, u32)>,
+}
+
+#[derive(Default)]
+pub struct State {
+    /// The events of all threads' tabs are followed.
+    following: bool,
+    threads: HashMap<String, Tabs>,
+    /// Whose list was asked for.
+    asked: HashSet<String>,
+    /// The tabs that have had their place in the panel, with the last request to be shown.
+    seen: HashMap<String, Option<String>>,
+    /// Closed here, and not yet by the server.
+    closing: HashSet<String>,
+    /// Tabs being opened here.
+    opening: u32,
+    servers: Vec<LocalServer>,
+    /// The stream of local servers, while somebody looks at their list.
+    servers_stream: Option<u64>,
+    /// What stands in the address field.
+    pub address: TextEdit,
+    /// The address field has the keyboard.
+    pub typing: bool,
+    pub area: Option<Area>,
+    pub live: Option<Live>,
+    watches: u64,
+    /// An address for a tab whose page cannot be moved yet.
+    waiting: Option<(String, String)>,
+    /// When a size that was held back goes.
+    due: Option<Millis>,
+    /// When the page was last laid out.
+    clock: Millis,
+    /// What the page copied, for the clipboard.
+    copied: Option<String>,
+}
+
+/// Reads a picture of the page and hands it to the image that shows it.
+fn painter(into: Pixels) -> Paint {
+    Arc::new(move |jpeg: &[u8]| {
+        let decoded = super::conversation::decode(jpeg, DECODE, DECODE)?;
+        let (width, height) = decoded.size;
+        into.set(width, height, decoded.rgba);
+        Some((width, height))
+    })
+}
+
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "sizes of a window"
+)]
+fn whole(width: f32, height: f32) -> (u32, u32) {
+    let side = |side: f32, most: f32| side.round().clamp(1.0, most) as u32;
+    (side(width, MOST.0), side(height, MOST.1))
+}
+
+/// `encodeURIComponent`.
+fn component(text: &str) -> String {
+    let mut out = String::new();
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&byte) {
+            out.push(char::from(byte));
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
+
+/// What the address bar opens for what was typed (`resolveAddressBarInput`, with the web app's
+/// default search engine): the address, which the server completes, or a search. `None` for a
+/// scheme that no browser tab opens.
+#[must_use]
+pub fn address_for(typed: &str) -> Option<String> {
+    let typed = typed.trim();
+    let lower = typed.to_ascii_lowercase();
+    if lower.starts_with("http:") || lower.starts_with("https:") || lower.contains("://") {
+        let web = lower.starts_with("http:") || lower.starts_with("https:");
+        return web.then(|| typed.to_owned());
+    }
+    const OTHERS: [&str; 12] = [
+        "about:",
+        "blob:",
+        "chrome:",
+        "data:",
+        "file:",
+        "ftp:",
+        "javascript:",
+        "mailto:",
+        "sms:",
+        "ssh:",
+        "tel:",
+        "view-source:",
+    ];
+    if OTHERS.iter().any(|scheme| lower.starts_with(scheme)) {
+        return None;
+    }
+    let authority = typed.split(['/', '?', '#']).next().unwrap_or_default();
+    let (host, port) = match authority.rsplit_once(':') {
+        Some((host, port)) if port.parse::<u16>().is_ok() => (host, true),
+        _ => (authority, false),
+    };
+    let local = host == "localhost" || host.ends_with(".localhost") || host.starts_with('[');
+    let dotted = host.contains('.') && !host.starts_with('.');
+    let spaced = typed.contains(char::is_whitespace);
+    let address = if spaced {
+        local && typed.len() > authority.len()
+    } else {
+        local || port || dotted
+    };
+    Some(if address {
+        typed.to_owned()
+    } else {
+        format!("https://duckduckgo.com/?q={}", component(typed))
+    })
+}
+
+impl Main {
+    /// The server has a browser to draw pages with.
+    #[must_use]
+    pub fn browser_supported(&self) -> bool {
+        self.server_config().value()["environment"]["capabilities"]["serverBrowser"] == true
+    }
+
+    /// A tab of the open thread's browser.
+    #[must_use]
+    pub fn browser_tab(&self, tab: &str) -> Option<&Tab> {
+        self.browser.threads.get(self.thread_id()?)?.get(tab)
+    }
+
+    #[must_use]
+    pub fn browser_title(&self, tab: &str) -> String {
+        self.browser_tab(tab)
+            .map_or_else(|| "Browser".to_owned(), Tab::label)
+    }
+
+    #[must_use]
+    pub fn local_servers(&self) -> &[LocalServer] {
+        &self.browser.servers
+    }
+
+    /// The tab of the panel that shows a page.
+    fn shown_browser_tab(&self) -> Option<&str> {
+        match self.surface() {
+            Some(Surface::Browser(tab)) => Some(tab),
+            _ => None,
+        }
+    }
+
+    /// Asks for and follows what the panel shows now. Cheap when nothing changed.
+    pub fn sync_browser(&mut self) {
+        if !self.browser_supported() {
+            return;
+        }
+        if !self.browser.following {
+            self.browser.following = true;
+            self.follow(browser::follow_events(), |main, news| {
+                main.browser_news(news)
+            });
+        }
+        self.list_browser_tabs();
+        self.watch_shown_tab();
+        self.follow_local_servers();
+        self.show_address();
+    }
+
+    /// The open thread's tabs, once.
+    fn list_browser_tabs(&mut self) {
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        // A thread that is only begun has none.
+        if self.thread_row().is_none() || !self.browser.asked.insert(thread.clone()) {
+            return;
+        }
+        let call = browser::list(&thread);
+        self.call(call, move |main, answer| match answer {
+            Ok(answer) => {
+                let tabs = main.browser.threads.entry(thread.clone()).or_default();
+                let first = !tabs.listed;
+                tabs.list(&answer);
+                if first {
+                    // What is there when we first look is shown when it is asked for.
+                    for tab in tabs.all() {
+                        main.browser
+                            .seen
+                            .entry(tab.id.clone())
+                            .or_insert_with(|| tab.reveal.clone());
+                    }
+                }
+                main.place_browser_tabs(&thread);
+                main.sync_browser();
+            }
+            Err(_) => {
+                main.browser.asked.remove(&thread);
+            }
+        });
+    }
+
+    fn browser_news(&mut self, news: News) {
+        match news {
+            // The new connection's events start from nothing: the lists are asked for again.
+            News::Again => {
+                self.browser.asked.clear();
+                self.sync_browser();
+            }
+            News::Values(events) => {
+                let mut changed = HashSet::new();
+                for event in &events {
+                    let Some(thread) = event["threadId"].as_str() else {
+                        continue;
+                    };
+                    let tabs = self.browser.threads.entry(thread.to_owned()).or_default();
+                    tabs.apply(event);
+                    if event["type"] == "closed"
+                        && let Some(tab) = event["tabId"].as_str()
+                    {
+                        self.browser.closing.remove(tab);
+                        self.browser.seen.remove(tab);
+                    }
+                    changed.insert(thread.to_owned());
+                }
+                for thread in changed {
+                    self.place_browser_tabs(&thread);
+                }
+                self.sync_browser();
+            }
+            News::Ended(_) => self.browser.following = false,
+        }
+    }
+
+    /// Gives the thread's tabs their places in its panel, and takes away those that are gone. A tab
+    /// that somebody else opens, such as the agent, is shown.
+    fn place_browser_tabs(&mut self, thread: &str) {
+        let Some(tabs) = self.browser.threads.get(thread) else {
+            return;
+        };
+        let mut shown = None;
+        let mut add = Vec::new();
+        let listed = tabs.listed;
+        for tab in tabs.all() {
+            if tab.hidden || self.browser.closing.contains(&tab.id) {
+                continue;
+            }
+            let before = self.browser.seen.insert(tab.id.clone(), tab.reveal.clone());
+            add.push(tab.id.clone());
+            // Ours are shown by the answer that opened them.
+            if self.browser.opening > 0 {
+                continue;
+            }
+            let asked = tab.reveal.is_some() && before.as_ref() != Some(&tab.reveal);
+            if before.is_none() && listed || asked && tab.forced {
+                shown = Some((tab.id.clone(), tab.forced));
+            }
+        }
+        let gone: Vec<String> = { self.surfaces_of(thread).iter() }
+            .filter_map(|surface| match surface {
+                Surface::Browser(tab) if listed && tabs.get(tab).is_none() => Some(surface.id()),
+                _ => None,
+            })
+            .collect();
+        for tab in add {
+            self.add_surface(thread, Surface::Browser(tab));
+        }
+        for id in gone {
+            self.drop_surface(thread, &id);
+        }
+        if let Some((tab, forced)) = shown
+            && self.thread_id() == Some(thread)
+            && (forced || self.panel_tabs().is_none())
+        {
+            self.open_surface(Surface::Browser(tab));
+        }
+    }
+
+    /// Opens a new tab of the open thread's browser, on an address or blank, and shows it.
+    pub fn new_browser_tab(&mut self, url: Option<String>) {
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        self.browser.opening += 1;
+        let call = browser::open(&thread, url.as_deref());
+        self.call(call, move |main, answer| {
+            main.browser.opening = main.browser.opening.saturating_sub(1);
+            match answer {
+                Ok(snapshot) => main.browser_opened(&thread, &snapshot),
+                Err(refusal) => {
+                    main.notify(Notice::error(refused(&refusal)));
+                }
+            }
+        });
+    }
+
+    fn browser_opened(&mut self, thread: &str, snapshot: &Value) {
+        let Some(tab) = snapshot["tabId"].as_str().map(str::to_owned) else {
+            return;
+        };
+        let tabs = self.browser.threads.entry(thread.to_owned()).or_default();
+        tabs.opened(snapshot);
+        self.browser.seen.insert(
+            tab.clone(),
+            snapshot["revealRequest"]["id"].as_str().map(str::to_owned),
+        );
+        if self.thread_id() == Some(thread) {
+            self.open_surface(Surface::Browser(tab));
+        } else {
+            self.add_surface(thread, Surface::Browser(tab));
+        }
+    }
+
+    /// The tab of a thread's panel was closed: the server's tab goes with it.
+    pub(super) fn closed_browser(&mut self, thread: &str, tab: &str) {
+        let known = self.browser.threads.get(thread);
+        if known.and_then(|tabs| tabs.get(tab)).is_none()
+            || !self.browser.closing.insert(tab.into())
+        {
+            return;
+        }
+        let call = browser::close(thread, tab);
+        let (thread, tab) = (thread.to_owned(), tab.to_owned());
+        self.call(call, move |main, answer| {
+            if let Err(refusal) = answer {
+                main.notify(Notice::error(refusal.text));
+                main.browser.closing.remove(&tab);
+                main.place_browser_tabs(&thread);
+                main.sync_browser();
+            }
+        });
+    }
+
+    /// A number for an [`Action::Watch`]: one count for all who watch a socket.
+    pub fn watch_number(&mut self) -> u64 {
+        self.browser.watches += 1;
+        self.browser.watches
+    }
+
+    /// Opens the socket of the tab that is shown, and closes the one before.
+    fn watch_shown_tab(&mut self) {
+        let wanted = self.shown_browser_tab().and_then(|tab| {
+            let thread = self.thread_id()?;
+            self.browser.threads.get(thread)?.get(tab)?;
+            Some((thread.to_owned(), tab.to_owned()))
+        });
+        let watched = self.browser.live.as_ref();
+        let watched = watched.map(|live| (live.thread.clone(), live.tab.clone()));
+        if wanted == watched {
+            return;
+        }
+        if let Some(live) = self.browser.live.take() {
+            self.act(Action::Unwatch {
+                number: live.number,
+            });
+        }
+        let (Some((thread, tab)), Some(area)) = (wanted, self.browser.area) else {
+            return;
+        };
+        self.watch_tab(thread, tab, area);
+    }
+
+    fn watch_tab(&mut self, thread: String, tab: String, area: Area) {
+        let number = self.watch_number();
+        let picture = Pixels::new();
+        let most = whole(area.width * area.scale, area.height * area.scale);
+        let watch = Watch {
+            path: browser::path(&thread, &tab, most),
+            paint: painter(picture.clone()),
+        };
+        self.browser.live = Some(Live {
+            thread,
+            tab,
+            number,
+            picture,
+            connected: false,
+            size: None,
+            page: None,
+            control: None,
+            over: None,
+            pointer: None,
+            select: None,
+            unavailable: None,
+            answer: TextEdit::new(""),
+            said: None,
+            held: 0,
+            at: (0.0, 0.0),
+            keys: Vec::new(),
+        });
+        self.act(Action::Watch { number, watch });
+    }
+
+    /// "Try again" and "Reconnect": a socket from the start.
+    pub fn reconnect_browser(&mut self) {
+        if let Some(live) = self.browser.live.take() {
+            self.act(Action::Unwatch {
+                number: live.number,
+            });
+        }
+        self.sync_browser();
+    }
+
+    fn follow_local_servers(&mut self) {
+        let blank = self
+            .shown_browser_tab()
+            .is_some_and(|tab| self.browser_tab(tab).is_some_and(|tab| tab.url.is_empty()));
+        match (blank, self.browser.servers_stream) {
+            (true, None) => {
+                let number = self.follow(browser::follow_local_servers(), |main, news| {
+                    if let News::Values(items) = news
+                        && let Some(last) = items.last()
+                    {
+                        main.browser.servers = browser::local_servers(last);
+                    }
+                });
+                self.browser.servers_stream = Some(number);
+            }
+            (false, Some(number)) => {
+                self.browser.servers_stream = None;
+                self.unfollow(number);
+            }
+            _ => {}
+        }
+    }
+
+    /// The field says where the shown tab is, unless somebody is writing in it.
+    fn show_address(&mut self) {
+        if self.browser.typing {
+            return;
+        }
+        let url = self
+            .shown_browser_tab()
+            .and_then(|tab| self.browser_tab(tab));
+        let url = url.map(|tab| tab.url.clone()).unwrap_or_default();
+        if *self.browser.address.text != *url {
+            self.browser.address.replace_text(url);
+        }
+    }
+
+    /// The address field got or lost the keyboard.
+    pub fn typing_address(&mut self, typing: bool) {
+        self.browser.typing = typing;
+        if !typing {
+            self.show_address();
+        }
+    }
+
+    /// Return in the address field.
+    pub fn submit_address(&mut self) {
+        let typed = self.browser.address.text.to_string();
+        if typed.trim().is_empty() {
+            return;
+        }
+        match address_for(&typed) {
+            Some(url) => self.browse_to(url),
+            None => {
+                self.notify(Notice::warning(INVALID));
+            }
+        }
+    }
+
+    /// Goes to an address in the tab that is shown.
+    pub fn browse_to(&mut self, url: String) {
+        let Some(tab) = self.shown_browser_tab().map(str::to_owned) else {
+            self.new_browser_tab(Some(url));
+            return;
+        };
+        let control = self
+            .browser
+            .live
+            .as_ref()
+            .and_then(|live| (live.tab == tab).then_some(live.control.as_ref()).flatten());
+        if control.is_some_and(Control::yours) {
+            self.tell_browser(&Input::Navigate(url));
+            return;
+        }
+        if control.is_some_and(|control| control.operate) {
+            self.tell_browser(&Input::TakeControl);
+        }
+        self.browser.waiting = Some((tab, url));
+    }
+
+    /// Sends input to the watched tab. What the page's holder alone may send is dropped while
+    /// somebody else moves it.
+    pub fn tell_browser(&mut self, input: &Input) {
+        let Some(live) = &self.browser.live else {
+            return;
+        };
+        let yours = live.control.as_ref().is_some_and(Control::yours);
+        let operates = live.control.as_ref().is_some_and(|control| control.operate);
+        if !live.connected || !(yours || operates && input.without_control()) {
+            return;
+        }
+        let number = live.number;
+        self.act(Action::Tell {
+            number,
+            message: input.message(),
+        });
+    }
+
+    /// The room for the page was laid out.
+    pub fn browser_area(&mut self, area: Area, now: Millis) {
+        self.browser.clock = now;
+        if self.browser.area == Some(area) || area.width < 1.0 || area.height < 1.0 {
+            return;
+        }
+        self.browser.area = Some(area);
+        if self.browser.live.is_none() {
+            self.sync_browser();
+        }
+        self.size_page(now);
+    }
+
+    /// Says how large the page is to be, and how large its pictures.
+    fn size_page(&mut self, now: Millis) {
+        self.browser.due = None;
+        let (Some(area), Some(live)) = (self.browser.area, &self.browser.live) else {
+            return;
+        };
+        if !live.connected {
+            return;
+        }
+        let room = whole(area.width, area.height);
+        let most = whole(area.width * area.scale, area.height * area.scale);
+        if let Some((said_room, said_most, at)) = live.said {
+            if (said_room, said_most) == (room, most) {
+                return;
+            }
+            if now - at < RESIZE_EVERY {
+                self.browser.due = Some(at + RESIZE_EVERY);
+                return;
+            }
+        }
+        let yours = live.control.as_ref().is_some_and(Control::yours);
+        let operates = live.control.as_ref().is_some_and(|control| control.operate);
+        if !operates {
+            return;
+        }
+        self.tell_browser(&Input::FrameCap(most.0, most.1));
+        // The page takes its size from whoever moves it.
+        if yours {
+            self.tell_browser(&Input::Resize(room.0, room.1));
+        }
+        if let Some(live) = &mut self.browser.live {
+            live.said = yours.then_some((room, most, now));
+        }
+    }
+
+    /// When a size that was held back is to go.
+    pub(super) fn browser_due(&self) -> Option<Millis> {
+        self.browser.due
+    }
+
+    pub(super) fn send_due_size(&mut self, now: Millis) {
+        if self.browser.due.is_some_and(|due| due <= now) {
+            self.size_page(now);
+        }
+    }
+
+    /// What the page copied since the last call.
+    pub(super) fn take_browser_copy(&mut self) -> Option<String> {
+        self.browser.copied.take()
+    }
+
+    /// What the watched socket says.
+    pub(super) fn browser_seen(&mut self, number: u64, seen: Seen) {
+        let Some(live) = &mut self.browser.live else {
+            return;
+        };
+        if live.number != number {
+            return;
+        }
+        match seen {
+            Seen::Open => {
+                live.connected = true;
+                live.over = None;
+                live.said = None;
+            }
+            Seen::Lost => {
+                live.connected = false;
+                live.control = None;
+                live.select = None;
+                live.held = 0;
+            }
+            Seen::Size(width, height) => live.size = Some((width, height)),
+            Seen::Over { code, reason } => {
+                live.connected = false;
+                live.control = None;
+                live.over = Some((code, reason));
+            }
+            Seen::Said(value) => {
+                if let Some(said) = browser::said(&value) {
+                    self.browser_said(said);
+                }
+            }
+        }
+    }
+
+    fn browser_said(&mut self, said: Said) {
+        let Some(live) = &mut self.browser.live else {
+            return;
+        };
+        match said {
+            Said::Viewport(width, height) => live.page = Some((width, height)),
+            Said::Control(control) => {
+                let was = live.control.as_ref().is_some_and(Control::yours);
+                let asked = live.control.as_ref().and_then(|old| old.dialog.as_ref());
+                if control.dialog.is_some() && asked != control.dialog.as_ref() {
+                    let default = control.dialog.as_ref().map(|one| one.default.clone());
+                    live.answer = TextEdit::new(default.unwrap_or_default());
+                }
+                if !control.yours() {
+                    live.held = 0;
+                }
+                if control.controller == Controller::You {
+                    live.pointer = None;
+                }
+                let yours = control.yours();
+                live.control = Some(control);
+                if yours && !was {
+                    live.said = None;
+                    self.size_page(self.browser.clock);
+                }
+                if yours
+                    && let Some((tab, url)) = self.browser.waiting.clone()
+                    && self
+                        .browser
+                        .live
+                        .as_ref()
+                        .is_some_and(|live| live.tab == tab)
+                {
+                    self.browser.waiting = None;
+                    self.tell_browser(&Input::Navigate(url));
+                }
+            }
+            Said::Pointer { x, y, click, .. } => live.pointer = Some((x, y, click)),
+            Said::Popup(tab) => {
+                let thread = live.thread.clone();
+                let known = self.browser.threads.get(&thread);
+                if self.thread_id() == Some(thread.as_str())
+                    && known.is_some_and(|tabs| tabs.get(&tab).is_some())
+                {
+                    self.open_surface(Surface::Browser(tab));
+                }
+            }
+            Said::Clipboard(text) => self.browser.copied = Some(text),
+            Said::Select(menu) => live.select = Some(menu),
+            Said::SelectClosed => live.select = None,
+            // Choosing files from here is not built.
+            Said::Files(_) => {}
+            Said::Unavailable(why) => live.unavailable = Some(why),
+        }
+    }
+
+    /// The pointer on the page, at a point of the room for it. `None` outside the picture.
+    #[must_use]
+    pub fn browser_point(&self, x: f32, y: f32) -> Option<(f64, f64)> {
+        let area = self.browser.area?;
+        let (width, height) = self.browser.live.as_ref()?.page?;
+        let scale = (f64::from(area.width) / width).min(f64::from(area.height) / height);
+        if scale <= 0.0 {
+            return None;
+        }
+        let left = (f64::from(area.width) - width * scale) / 2.0;
+        let top = (f64::from(area.height) - height * scale) / 2.0;
+        let at = ((f64::from(x) - left) / scale, (f64::from(y) - top) / scale);
+        let inside = |value: f64, most: f64| value.clamp(0.0, most - 1.0).max(0.0);
+        Some((inside(at.0, width), inside(at.1, height)))
+    }
+
+    /// Where a point of the page is in the room for it.
+    #[must_use]
+    pub fn browser_place(&self, x: f64, y: f64) -> Option<(f32, f32)> {
+        let area = self.browser.area?;
+        let (width, height) = self.browser.live.as_ref()?.page?;
+        let scale = (f64::from(area.width) / width).min(f64::from(area.height) / height);
+        #[expect(clippy::cast_possible_truncation, reason = "points of a window")]
+        let place = |value: f64, room: f32, side: f64| {
+            ((f64::from(room) - side * scale) / 2.0 + value * scale) as f32
+        };
+        Some((place(x, area.width, width), place(y, area.height, height)))
+    }
+
+    /// A mouse button went down or up, or the pointer moved, at a point of the room for the page.
+    pub fn browser_mouse(
+        &mut self,
+        act: Act,
+        (x, y): (f32, f32),
+        button: Button,
+        clicks: u32,
+        modifiers: u8,
+    ) {
+        let Some(at) = self.browser_point(x, y) else {
+            return;
+        };
+        let Some(live) = &mut self.browser.live else {
+            return;
+        };
+        match act {
+            Act::Down => live.held |= button.bit(),
+            Act::Up => live.held &= !button.bit(),
+            Act::Move => {}
+        }
+        live.at = at;
+        let held = live.held;
+        let button = match act {
+            Act::Move if held & 1 != 0 => Button::Left,
+            Act::Move if held & 2 != 0 => Button::Right,
+            Act::Move if held & 4 != 0 => Button::Middle,
+            Act::Move => Button::None,
+            _ => button,
+        };
+        self.tell_browser(&Input::Mouse(Mouse {
+            act,
+            at,
+            button,
+            held,
+            clicks,
+            modifiers,
+        }));
+    }
+
+    /// The wheel or two fingers moved over the page, down and right for positive numbers.
+    pub fn browser_wheel(&mut self, (x, y): (f32, f32), by: (f32, f32), modifiers: u8) {
+        let Some(at) = self.browser_point(x, y) else {
+            return;
+        };
+        let by = (f64::from(by.0), f64::from(by.1));
+        self.tell_browser(&Input::Wheel { at, by, modifiers });
+    }
+
+    /// The page lost the keyboard: what is still held down is let go.
+    pub fn leave_browser_page(&mut self) {
+        let Some(live) = &mut self.browser.live else {
+            return;
+        };
+        let held = std::mem::take(&mut live.held);
+        let keys = std::mem::take(&mut live.keys);
+        let at = live.at;
+        for (key, code, key_code) in keys {
+            self.tell_browser(&Input::Key {
+                down: false,
+                key,
+                code,
+                key_code,
+                text: None,
+                modifiers: 0,
+            });
+        }
+        for button in [Button::Left, Button::Right, Button::Middle] {
+            if held & button.bit() != 0 {
+                self.tell_browser(&Input::Mouse(Mouse {
+                    act: Act::Up,
+                    at,
+                    button,
+                    held: 0,
+                    clicks: 1,
+                    modifiers: 0,
+                }));
+            }
+        }
+    }
+
+    /// Any message of the protocol, for the parts of the panel that have their own.
+    pub fn send_browser(&mut self, message: &Value) {
+        let Some(live) = &self.browser.live else {
+            return;
+        };
+        let number = live.number;
+        if live.connected {
+            self.act(Action::Tell {
+                number,
+                message: message.to_string(),
+            });
+        }
+    }
+
+    /// Text that is put into the page, such as what was pasted.
+    pub fn browser_type(&mut self, text: String) {
+        if !text.is_empty() {
+            self.tell_browser(&Input::Text(text));
+        }
+    }
+
+    /// A key went down or up on the page.
+    pub fn browser_key(&mut self, down: bool, event: &KeyEvent) -> Pressed {
+        let mods = event.mods;
+        let shortcut = mods.cmd && !mods.shift;
+        let sent = match &event.key {
+            Key::Command(c) => {
+                let c = c.to_ascii_lowercase();
+                match c {
+                    // The app's own.
+                    'w' | 'n' | 'j' if shortcut => return Pressed::No,
+                    'b' if mods.alt => return Pressed::No,
+                    'l' if shortcut => {
+                        return if down {
+                            Pressed::Address
+                        } else {
+                            Pressed::Done
+                        };
+                    }
+                    'r' if shortcut => {
+                        if down {
+                            self.tell_browser(&Input::Reload);
+                        }
+                        return Pressed::Done;
+                    }
+                    'v' if shortcut => return if down { Pressed::Paste } else { Pressed::Done },
+                    _ => typed(&c.to_string(), false),
+                }
+            }
+            Key::Escape if mods.shift => {
+                return if down { Pressed::Leave } else { Pressed::Done };
+            }
+            Key::Text(text) => typed(text, !mods.cmd),
+            Key::Enter => named("Enter", 13, Some("\r")),
+            Key::Backspace => named("Backspace", 8, None),
+            Key::Delete => named("Delete", 46, None),
+            Key::Tab => named("Tab", 9, None),
+            Key::Escape => named("Escape", 27, None),
+            Key::Left => named("ArrowLeft", 37, None),
+            Key::Up => named("ArrowUp", 38, None),
+            Key::Right => named("ArrowRight", 39, None),
+            Key::Down => named("ArrowDown", 40, None),
+            Key::Home => named("Home", 36, None),
+            Key::End => named("End", 35, None),
+            Key::PageUp => named("PageUp", 33, None),
+            Key::PageDown => named("PageDown", 34, None),
+            _ => return Pressed::No,
+        };
+        let Typed {
+            key,
+            code,
+            key_code,
+            text,
+        } = sent;
+        if let Some(live) = &mut self.browser.live {
+            live.keys
+                .retain(|(name, at, _)| *name != key || *at != code);
+            if down {
+                live.keys.push((key.clone(), code.clone(), key_code));
+            }
+        }
+        self.tell_browser(&Input::Key {
+            down,
+            key,
+            code,
+            key_code,
+            text: text.filter(|_| down),
+            modifiers: modifiers(mods.alt, mods.ctrl, mods.logo, mods.shift),
+        });
+        Pressed::Done
+    }
+
+    /// Answers the page's question.
+    pub fn answer_browser_dialog(&mut self, accept: bool) {
+        let text = self.browser.live.as_ref().and_then(|live| {
+            let prompt = live.control.as_ref()?.dialog.as_ref()?.kind == "prompt";
+            (accept && prompt).then(|| live.answer.text.to_string())
+        });
+        self.tell_browser(&Input::Dialog { accept, text });
+    }
+
+    /// Chooses an entry of the page's list.
+    pub fn browser_choose(&mut self, index: usize) {
+        let Some(live) = &mut self.browser.live else {
+            return;
+        };
+        let Some(menu) = live.select.take() else {
+            return;
+        };
+        self.tell_browser(&Input::Select { id: menu.id, index });
+    }
+}
+
+/// A key as the web names it.
+struct Typed {
+    key: String,
+    code: String,
+    key_code: u32,
+    text: Option<String>,
+}
+
+fn named(name: &str, key_code: u32, text: Option<&str>) -> Typed {
+    Typed {
+        key: name.to_owned(),
+        code: name.to_owned(),
+        key_code,
+        text: text.map(str::to_owned),
+    }
+}
+
+/// A key that types `text`. Only letters, digits and the space have a place on the keyboard that
+/// is known from what they type.
+fn typed(text: &str, writes: bool) -> Typed {
+    let mut chars = text.chars();
+    let one = chars.next().filter(|_| chars.next().is_none());
+    let (code, key_code) = match one {
+        Some(c) if c.is_ascii_alphabetic() => {
+            let upper = c.to_ascii_uppercase();
+            (format!("Key{upper}"), u32::from(upper))
+        }
+        Some(c) if c.is_ascii_digit() => (format!("Digit{c}"), u32::from(c)),
+        Some(' ') => ("Space".to_owned(), 32),
+        _ => (String::new(), 0),
+    };
+    Typed {
+        key: text.to_owned(),
+        code,
+        key_code,
+        text: writes.then(|| text.to_owned()),
+    }
+}
+
+/// `Could not open this address`, as the web app says it.
+const INVALID: &str = "Could not open this address. Enter an http or https URL.";
+
+fn refused(refusal: &Refusal) -> String {
+    if refusal.tag == "PreviewInvalidUrlError" {
+        INVALID.to_owned()
+    } else {
+        format!("Unable to open browser. {}", refusal.text)
+    }
+}

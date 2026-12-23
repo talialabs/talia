@@ -1,5 +1,6 @@
 //! Every command, with upstream's names and texts.
 
+use crate::completions;
 use crate::spec::{Flag, Kind, Positional, Spec};
 
 const BASE_DIR: Flag = Flag {
@@ -21,6 +22,7 @@ const fn group(name: &'static str, description: &'static str, commands: &'static
         arguments: &[],
         flags: &[],
         commands,
+        required: &[],
     }
 }
 
@@ -36,6 +38,7 @@ const fn leaf(
         arguments,
         flags,
         commands: &[],
+        required: &[],
     }
 }
 
@@ -229,16 +232,294 @@ const PROJECT_COMMANDS: &[Spec] = &[
     ),
 ];
 
-const BROWSER_COMMANDS: &[Spec] = &[leaf(
-    "open",
-    "Open a URL in the browser of the thread whose terminal runs this, or else in this host's browser.",
-    &[Positional {
-        name: "url",
-        description: "The page to open.",
-        optional: false,
-    }],
-    &[BASE_DIR],
-)];
+const RUN: Positional = Positional {
+    name: "run",
+    description: "Run id.",
+    optional: false,
+};
+const RUN_FLAG: Flag = Flag {
+    name: "run",
+    kind: Kind::Text,
+    description: "Run id.",
+};
+const REASON: Flag = Flag {
+    name: "reason",
+    kind: Kind::Text,
+    description: "Why, kept as the run's detail.",
+};
+const KEY: Positional = Positional {
+    name: "key",
+    description: "The key in the store.",
+    optional: false,
+};
+
+/// The statuses of a run (`WorkflowRunStatus`).
+const RUN_STATUSES: &[&str] = &[
+    "running",
+    "waiting",
+    "paused",
+    "completed",
+    "stopped",
+    "skipped",
+    "cancelled",
+];
+
+const STORE_COMMANDS: &[Spec] = &[
+    leaf(
+        "list",
+        "List what workflows keep in the store.",
+        &[Positional {
+            name: "prefix",
+            description: "Only keys that start with this.",
+            optional: true,
+        }],
+        &[BASE_DIR, JSON],
+    ),
+    leaf(
+        "set",
+        "Set a key of the store, as a person flipping a switch does.",
+        &[
+            KEY,
+            Positional {
+                name: "value",
+                description: "The value, as JSON.",
+                optional: false,
+            },
+        ],
+        &[BASE_DIR],
+    ),
+    leaf("delete", "Delete a key of the store.", &[KEY], &[BASE_DIR]),
+];
+
+const WORKFLOW_COMMANDS: &[Spec] = &[
+    Spec {
+        required: &["key"],
+        ..leaf(
+            "start",
+            "Start a workflow run and print it.",
+            &[Positional {
+                name: "workflow",
+                description: "Workflow name.",
+                optional: false,
+            }],
+            &[
+                BASE_DIR,
+                Flag {
+                    name: "input",
+                    kind: Kind::Text,
+                    description: "The run's payload, as JSON. Defaults to {}.",
+                },
+                Flag {
+                    name: "key",
+                    kind: Kind::Text,
+                    description: "Required. Names this run: starting again with the same key is the same run, not a second one.",
+                },
+                JSON,
+            ],
+        )
+    },
+    leaf(
+        "list",
+        "List workflow runs, newest first.",
+        &[],
+        &[
+            BASE_DIR,
+            Flag {
+                name: "status",
+                kind: Kind::Choice(RUN_STATUSES),
+                description: "Only runs in this state. A skipped run is listed only with `skipped`, unless another run invoked it.",
+            },
+            Flag {
+                name: "tag",
+                kind: Kind::Text,
+                description: "Only runs their workflow tagged with this.",
+            },
+            Flag {
+                name: "subject",
+                kind: Kind::Text,
+                description: "Only runs about this: the web address of their subject, or a thread id.",
+            },
+            Flag {
+                name: "limit",
+                kind: Kind::Page,
+                description: "List at most this many runs, 1 to 500. Says on stderr when more follow.",
+            },
+            Flag {
+                name: "before",
+                kind: Kind::Text,
+                description: "Only runs listed after this run id: pass the last run of a page.",
+            },
+            JSON,
+        ],
+    ),
+    leaf(
+        "show",
+        "Show a run and its steps.",
+        &[RUN],
+        &[BASE_DIR, JSON],
+    ),
+    leaf(
+        "resume",
+        "Run a paused run's failed step again.",
+        &[RUN],
+        &[BASE_DIR, JSON],
+    ),
+    leaf("cancel", "Cancel a run.", &[RUN], &[BASE_DIR, REASON, JSON]),
+    leaf(
+        "signal",
+        "Wake a waiting run, or answer its question.",
+        &[Positional {
+            name: "value",
+            description: "What the wait receives, as JSON. A question takes {\"choice\": ...}.",
+            optional: false,
+        }],
+        &[
+            BASE_DIR,
+            Flag {
+                name: "run",
+                kind: Kind::Text,
+                description: "Run id. Pass with --wait, not with --workflow and --channel.",
+            },
+            Flag {
+                name: "wait",
+                kind: Kind::Text,
+                description: "The wait's or question's name in that run.",
+            },
+            Flag {
+                name: "workflow",
+                kind: Kind::Text,
+                description: "Workflow name. Pass with --channel when the run is not known.",
+            },
+            Flag {
+                name: "channel",
+                kind: Kind::Text,
+                description: "The channel the wait opened with.",
+            },
+            Flag {
+                name: "id",
+                kind: Kind::Text,
+                description: "Names this signal: sending it again with the same id is the same signal.",
+            },
+        ],
+    ),
+    Spec {
+        required: &["run", "wait"],
+        ..leaf(
+            "withdraw",
+            "End a run's open question unanswered. The run goes on as if the question timed out.",
+            &[],
+            &[
+                BASE_DIR,
+                RUN_FLAG,
+                Flag {
+                    name: "wait",
+                    kind: Kind::Text,
+                    description: "The question's name in that run.",
+                },
+                Flag {
+                    name: "reason",
+                    kind: Kind::Text,
+                    description: "Why, kept on the question's step.",
+                },
+                JSON,
+            ],
+        )
+    },
+    leaf(
+        "questions",
+        "List the questions runs are waiting on a person to answer.",
+        &[],
+        &[
+            BASE_DIR,
+            Flag {
+                name: "kind",
+                kind: Kind::Text,
+                description: "Only questions of this kind, as their workflow's `asks` names it.",
+            },
+            JSON,
+        ],
+    ),
+    leaf(
+        "hooks",
+        "List the URL paths that start runs. Each holds its hook's secret; add the server's origin.",
+        &[],
+        &[BASE_DIR, JSON],
+    ),
+    group(
+        "store",
+        "See and change what workflows keep between runs.",
+        STORE_COMMANDS,
+    ),
+];
+
+const BROWSER_COMMANDS: &[Spec] = &[
+    leaf(
+        "open",
+        "Open a URL in the browser of the thread whose terminal runs this, or else in this host's browser.",
+        &[Positional {
+            name: "url",
+            description: "The page to open.",
+            optional: false,
+        }],
+        &[BASE_DIR],
+    ),
+    leaf(
+        "setup",
+        "Set up this Linux host for talia's browser: allow Chrome's sandbox and install its libraries and fonts.",
+        &[],
+        &[BASE_DIR],
+    ),
+];
+
+const FEEDBACK_KINDS: &[&str] = &[
+    "bug",
+    "confusing",
+    "missing_capability",
+    "wrong_docs",
+    "other",
+];
+
+/// Runs without a subcommand too, as its required flags tell the parser.
+const FEEDBACK: Spec = Spec {
+    name: "feedback",
+    description: "Keep a feedback report about talia on this machine. Nothing is sent to anybody; `talia feedback list` shows what was kept.",
+    arguments: &[],
+    flags: &[
+        BASE_DIR,
+        Flag {
+            name: "kind",
+            kind: Kind::Choice(FEEDBACK_KINDS),
+            description: "What went wrong.",
+        },
+        Flag {
+            name: "subject",
+            kind: Kind::Text,
+            description: "The tool's name, a command written as `t3 thread send`, or `general`.",
+        },
+        Flag {
+            name: "expected",
+            kind: Kind::Text,
+            description: "What you expected.",
+        },
+        Flag {
+            name: "actual",
+            kind: Kind::Text,
+            description: "What happened instead.",
+        },
+        Flag {
+            name: "workaround",
+            kind: Kind::Text,
+            description: "What you did instead.",
+        },
+    ],
+    commands: &[leaf(
+        "list",
+        "List the feedback reports kept on this machine, newest first; nothing was sent. --json prints them whole, to send where you like.",
+        &[],
+        &[BASE_DIR, JSON],
+    )],
+    required: &["kind", "subject", "expected", "actual"],
+};
 
 const TRACE_COMMANDS: &[Spec] = &[leaf(
     "summary",
@@ -395,23 +676,73 @@ const THEME_COMMANDS: &[Spec] = &[
     ),
 ];
 
-const ENVIRONMENT_COMMANDS: &[Spec] = &[leaf(
-    "name",
-    "Show or change this environment's name on every device.",
-    &[Positional {
-        name: "name",
-        description: "The new name. Leave it out to show the current one.",
-        optional: true,
-    }],
-    &[
-        BASE_DIR,
-        Flag {
-            name: "reset",
-            kind: Kind::Switch,
-            description: "Use the machine's name again.",
-        },
-    ],
-)];
+const ENVIRONMENT_COMMANDS: &[Spec] = &[
+    leaf(
+        "name",
+        "Show or change this environment's name on every device.",
+        &[Positional {
+            name: "name",
+            description: "The new name. Leave it out to show the current one.",
+            optional: true,
+        }],
+        &[
+            BASE_DIR,
+            Flag {
+                name: "reset",
+                kind: Kind::Switch,
+                description: "Use the machine's name again.",
+            },
+        ],
+    ),
+    leaf(
+        "link",
+        "Link another environment (talia or T3 Code), so agents here can work there. It shows up there under Authorized clients in Settings → Sharing & access, where it can be revoked.",
+        &[Positional {
+            name: "url",
+            description: "Where the other environment answers: its T3 Connect, Tailscale, LAN or loopback address.",
+            optional: true,
+        }],
+        &[
+            BASE_DIR,
+            Flag {
+                name: "url",
+                kind: Kind::Text,
+                description: "Another address for the same environment, tried after the first.",
+            },
+            Flag {
+                name: "pairing-code",
+                kind: Kind::Text,
+                description: "A pairing code from the other environment (`talia pair` there).",
+            },
+            Flag {
+                name: "from",
+                kind: Kind::Text,
+                description: "Link several environments: a file with one `<url> <pairing-code>` per line, or - for stdin. Environments already linked are left as they are.",
+            },
+            Flag {
+                name: "access",
+                kind: Kind::Access,
+                description: "What this environment's agents may do there: read-only, or the broadest runtime mode. (choices: read-only, approval-required, auto-accept-edits, auto, full-access)",
+            },
+        ],
+    ),
+    leaf(
+        "list",
+        "List linked environments and whether each answers now.",
+        &[],
+        &[BASE_DIR, JSON],
+    ),
+    leaf(
+        "unlink",
+        "Forget a linked environment here, and end its session there when that environment answers.",
+        &[Positional {
+            name: "environment-id",
+            description: "The linked environment's id, from `talia environment list`.",
+            optional: false,
+        }],
+        &[BASE_DIR],
+    ),
+];
 
 const SINCE: Flag = Flag {
     name: "since",
@@ -507,10 +838,16 @@ pub(crate) static ROOT: Spec = group(
             THREAD_COMMANDS,
         ),
         group(
+            "workflow",
+            "Start, inspect and steer durable workflow runs on the running server.",
+            WORKFLOW_COMMANDS,
+        ),
+        group(
             "browser",
-            "Open pages in talia's browser.",
+            "Open pages in talia's browser and set it up on this host.",
             BROWSER_COMMANDS,
         ),
+        FEEDBACK,
         group(
             "trace",
             "Inspect the local server trace file.",
@@ -528,7 +865,7 @@ pub(crate) static ROOT: Spec = group(
         ),
         group(
             "environment",
-            "Name this environment.",
+            "Name this environment, or link other environments so agents here can work there.",
             ENVIRONMENT_COMMANDS,
         ),
         group(
@@ -550,3 +887,204 @@ pub(crate) static ROOT: Spec = group(
         ),
     ],
 );
+
+/// The server's own options, for the completions and the wizard: the server
+/// reads them itself (`talia-server/src/options.rs`).
+const SERVER_FLAGS: &[Flag] = &[
+    Flag {
+        name: "mode",
+        kind: Kind::Choice(&["web", "desktop"]),
+        description: "Runtime mode. `desktop` keeps loopback defaults unless overridden.",
+    },
+    Flag {
+        name: "port",
+        kind: Kind::Count,
+        description: "Port for the HTTP/WebSocket server.",
+    },
+    Flag {
+        name: "host",
+        kind: Kind::Text,
+        description: "Host/interface to bind (for example 127.0.0.1, 0.0.0.0, or a Tailnet IP).",
+    },
+    BASE_DIR,
+    Flag {
+        name: "dev-url",
+        kind: Kind::Text,
+        description: "Dev web URL to proxy/redirect to (equivalent to VITE_DEV_SERVER_URL).",
+    },
+    Flag {
+        name: "static-dir",
+        kind: Kind::Text,
+        description: "The built web app. Default: the folder web beside the program.",
+    },
+    Flag {
+        name: "no-browser",
+        kind: Kind::Switch,
+        description: "Disable automatic browser opening.",
+    },
+    Flag {
+        name: "bootstrap-fd",
+        kind: Kind::Count,
+        description: "Read one-time bootstrap secrets from the given file descriptor.",
+    },
+    Flag {
+        name: "auto-bootstrap-project-from-cwd",
+        kind: Kind::Switch,
+        description: "Create a project for the current working directory on startup when missing.",
+    },
+    Flag {
+        name: "log-websocket-events",
+        kind: Kind::Switch,
+        description: "Emit server-side logs for outbound WebSocket push traffic (equivalent to T3CODE_LOG_WS_EVENTS).",
+    },
+    Flag {
+        name: "lan",
+        kind: Kind::Switch,
+        description: "Accept connections from your local network and tailnet, not only this machine (equivalent to T3CODE_LAN).",
+    },
+    Flag {
+        name: "tailscale-serve",
+        kind: Kind::Switch,
+        description: "Configure Tailscale Serve to expose this backend over HTTPS on the Tailnet.",
+    },
+    Flag {
+        name: "tailscale-serve-port",
+        kind: Kind::Positive,
+        description: "HTTPS port for Tailscale Serve when --tailscale-serve is enabled.",
+    },
+];
+
+const CWD: &[Positional] = &[Positional {
+    name: "cwd",
+    description: "Working directory for provider sessions (defaults to the current directory).",
+    optional: true,
+}];
+
+/// `talia` with no command.
+pub(crate) static SERVER_ROOT: Spec = Spec {
+    flags: SERVER_FLAGS,
+    arguments: CWD,
+    ..group(
+        "talia",
+        "Run talia in this terminal and open it in your browser.",
+        &[],
+    )
+};
+
+/// The commands that start and keep the server.
+static SERVE: &[Spec] = &[
+    leaf(
+        "serve",
+        "Run talia in this terminal without opening a browser, and print pairing details.",
+        CWD,
+        SERVER_FLAGS,
+    ),
+    leaf(
+        "start",
+        "Run talia in this terminal and open it in your browser.",
+        CWD,
+        SERVER_FLAGS,
+    ),
+];
+
+static OTHER_SERVER_COMMANDS: &[Spec] = &[
+    leaf(
+        "import",
+        "Copy the projects, threads and settings of an installed app.",
+        &[],
+        &[
+            Flag {
+                name: "from",
+                kind: Kind::Text,
+                description: "The app's data directory. Default: ~/.t3.",
+            },
+            Flag {
+                name: "to",
+                kind: Kind::Text,
+                description: "The new data directory. Default: ~/.talia.",
+            },
+            Flag {
+                name: "replace",
+                kind: Kind::Switch,
+                description: "Keep what is in it as a backup, and import over it.",
+            },
+        ],
+    ),
+    leaf(
+        "methods",
+        "List the calls of the web app and what answers them.",
+        &[],
+        &[
+            Flag {
+                name: "missing",
+                kind: Kind::Switch,
+                description: "Only calls nothing answers.",
+            },
+            Flag {
+                name: "placeholder",
+                kind: Kind::Switch,
+                description: "Only calls with a placeholder's answer.",
+            },
+        ],
+    ),
+    group(
+        "service",
+        "Manage the talia background service.",
+        SERVICE_COMMANDS,
+    ),
+];
+
+const SERVICE_COMMANDS: &[Spec] = &[
+    leaf(
+        "install",
+        "Install talia as a background service for this user.",
+        &[],
+        &[
+            Flag {
+                name: "port",
+                kind: Kind::Positive,
+                description: "Port for the HTTP/WebSocket server.",
+            },
+            Flag {
+                name: "host",
+                kind: Kind::Text,
+                description: "Host/interface to bind.",
+            },
+            Flag {
+                name: "lan",
+                kind: Kind::Switch,
+                description: "Accept connections from your local network and tailnet.",
+            },
+            Flag {
+                name: "static-dir",
+                kind: Kind::Text,
+                description: "The built web app.",
+            },
+            BASE_DIR,
+        ],
+    ),
+    leaf("status", "Show whether the service is installed.", &[], &[]),
+    leaf("restart", "Restart the background service.", &[], &[]),
+    leaf("stop", "Stop the background service.", &[], &[]),
+    leaf(
+        "uninstall",
+        "Stop and remove the background service.",
+        &[],
+        &[],
+    ),
+];
+
+/// Every command `talia` takes, the server's first and last.
+pub(crate) fn top() -> impl Iterator<Item = &'static Spec> {
+    SERVE
+        .iter()
+        .chain(ROOT.commands)
+        .chain(OTHER_SERVER_COMMANDS)
+}
+
+/// The tree a completion script completes.
+pub(crate) fn completed() -> completions::Command {
+    let mut root = completions::command(&SERVER_ROOT);
+    root.subcommands = top().map(completions::command).collect();
+    root
+}

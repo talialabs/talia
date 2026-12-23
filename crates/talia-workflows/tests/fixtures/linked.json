@@ -1,0 +1,79 @@
+{
+ "thread": {
+  "projectId": "p",
+  "pullRequests": [
+   {
+    "host": "github.com",
+    "repository": "acme/app",
+    "number": 1,
+    "url": "https://github.com/acme/app/pull/1",
+    "source": "agent",
+    "linkedAt": "2026-01-02T00:00:00.000Z",
+    "snapshot": null
+   },
+   {
+    "host": "github.com",
+    "repository": "acme/app",
+    "number": 2,
+    "url": "https://github.com/acme/app/pull/2",
+    "source": "created",
+    "linkedAt": "2026-01-02T00:00:00.000Z",
+    "snapshot": {
+     "state": "merged",
+     "title": "Fix it",
+     "headBranch": "fix",
+     "baseBranch": "main",
+     "isDraft": false,
+     "updatedAt": "2026-01-02T00:00:00.000Z",
+     "syncedAt": "2026-01-02T00:00:00.000Z"
+    }
+   },
+   {
+    "host": "github.com",
+    "repository": "acme/app",
+    "number": 3,
+    "url": "https://github.com/acme/app/pull/3",
+    "source": "agent",
+    "linkedAt": "2025-12-31T00:00:00.000Z",
+    "snapshot": null
+   },
+   {
+    "host": "github.com",
+    "repository": "acme/app",
+    "number": 4,
+    "url": "https://github.com/acme/app/pull/4",
+    "source": "stack-dismissed",
+    "linkedAt": "2026-01-02T00:00:00.000Z",
+    "snapshot": null
+   }
+  ]
+ },
+ "since": 1767225600000,
+ "kept": [
+  {
+   "kind": "pullRequest",
+   "key": "[\"github.com\",\"acme/app\",1]",
+   "address": {
+    "projectId": "p",
+    "host": "github.com",
+    "repository": "acme/app",
+    "number": 1
+   },
+   "title": "",
+   "url": "https://github.com/acme/app/pull/1"
+  },
+  {
+   "kind": "pullRequest",
+   "key": "[\"github.com\",\"acme/app\",2]",
+   "address": {
+    "projectId": "p",
+    "host": "github.com",
+    "repository": "acme/app",
+    "number": 2
+   },
+   "title": "Fix it",
+   "url": "https://github.com/acme/app/pull/2",
+   "state": "merged"
+  }
+ ]
+}

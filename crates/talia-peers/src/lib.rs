@@ -11,12 +11,11 @@ mod accept;
 mod calls;
 mod feature;
 mod links;
-mod proxy;
 mod requests;
 mod tasks;
 mod threads;
 mod transport;
 
 pub use feature::PeersFeature;
-pub use links::{PeerLinks, Resolved};
+pub use links::{Failure, PeerLinks, Resolved, There};
 pub use tasks::{TaskServices, Tasks};

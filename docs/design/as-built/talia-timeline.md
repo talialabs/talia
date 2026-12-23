@@ -57,3 +57,9 @@ Compared with upstream through `talia-thread-stream`'s fixtures.
   form: `talia_contracts::stored::with`.
 - Upstream's notification source kind `command` is `background_command` in
   the talia contract types.
+
+## What the redesigned web app reads
+
+- A command's output that is cut for the wire keeps its count of failed tests,
+  and a file change without counts from the agent gets them from its diff or
+  its texts (`counts.rs`, `tests/upstream/record.mjs`).

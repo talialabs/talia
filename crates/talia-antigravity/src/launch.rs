@@ -92,7 +92,8 @@ pub struct Instance {
     gcp_project: String,
     gcp_location: String,
     env: Env,
-    home: PathBuf,
+    /// The home `agy` sees.
+    pub(crate) home: PathBuf,
     pub profile: PathBuf,
     /// The runtime the server installs, where it can.
     runtime: Option<Runtime>,
@@ -144,10 +145,6 @@ impl Instance {
         let home = var(&env, "HOME")
             .filter(|home| !home.is_empty())
             .map_or(home.into(), PathBuf::from);
-        let key: String = Sha256::digest(id.as_bytes())
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect();
         let method = trimmed(config.auth_method);
         Ok(Self {
             enabled: entry.enabled.unwrap_or(false),
@@ -163,7 +160,7 @@ impl Instance {
             gcp_location: trimmed(config.gcp_location),
             env,
             home,
-            profile: state_dir.join("providers/antigravity").join(key),
+            profile: profile_of(state_dir, id),
             runtime: None,
         })
     }
@@ -648,4 +645,13 @@ fn certificates(env: &Env) -> Option<String> {
         .iter()
         .find(|path| path.starts_with('/') && Path::new(path).exists());
     found.map(|path| (*path).to_owned())
+}
+
+/// Where the profile of an instance is (`resolveAntigravityInstanceDirectories`).
+pub(crate) fn profile_of(state_dir: &Path, id: &str) -> PathBuf {
+    let key: String = Sha256::digest(id.as_bytes())
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    state_dir.join("providers/antigravity").join(key)
 }

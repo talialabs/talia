@@ -1,4 +1,698 @@
-//! The servers this app knows, and signing in again: the state, and what changes it.
+//! The servers this app knows: the list at the foot of the sidebar, adding one, switching, removing
+//! one. A server that was opened keeps its connection and what was written there, so that going back
+//! to it is at once and loses nothing.
+
+use std::collections::HashMap;
+
+use crate::app::notices::Notice;
+use rune::Tx;
+use talia_native_client::client::{Action, Event};
+use talia_native_client::offline::sweep_later as sweep_copies;
+use talia_native_client::time::Millis;
+use talia_native_client::{Machine, Session, Store};
+
+use super::{App, Main, Pairing, Phase, Screen, Server};
+use crate::thread::SCROLL;
+
+/// An answer that comes sooner is the second press of a double click, which has not read the
+/// question.
+const READING: Millis = 500;
+
+/// The server and the thread that are shown.
+pub(crate) type Place = (Option<String>, Option<String>);
 
 #[derive(Default)]
-pub struct State {}
+pub struct State {
+    /// Every paired server, without its token. Read from the store when it changes.
+    pub known: Vec<Machine>,
+    /// The list is open.
+    pub open: bool,
+    /// The environment whose removal waits to be confirmed.
+    pub removing: Option<String>,
+    /// The environment of the screen that is shown, unless that is the pairing screen.
+    pub current: Option<String>,
+    /// The other servers that were opened since the start.
+    parked: Vec<(String, Box<Main>)>,
+    /// Counts what was chosen to be shown: an answer that comes after a later choice changes
+    /// nothing on the screen.
+    pub(super) turn: u64,
+    /// A server that was paired and not saved: its code is used up, so its session is held to be
+    /// saved again.
+    unkept: Option<Unkept>,
+    /// How often each server was paired since the start: what was asked of the store for an
+    /// earlier pairing leaves a later one alone.
+    paired: HashMap<String, u64>,
+    /// What went wrong while the pairing screen is shown.
+    pub(crate) said: Option<String>,
+}
+
+struct Unkept {
+    session: Session,
+    /// Why it was not saved.
+    why: String,
+    /// The server on whose screen that was said, and the message's number there.
+    told: Option<(String, u64)>,
+}
+
+impl State {
+    /// A server waits to be saved again.
+    #[must_use]
+    pub fn unsaved(&self) -> bool {
+        self.unkept.is_some()
+    }
+
+    /// What the pairing screen says of the server that waits to be saved again.
+    #[must_use]
+    pub(crate) fn unsaved_words(&self) -> Option<String> {
+        let held = self.unkept.as_ref()?;
+        Some(format!(
+            "“{}” was not saved: {}. Save it again, or you will have to pair it again.",
+            held.session.label, held.why
+        ))
+    }
+
+    fn times_paired(&self, environment_id: &str) -> u64 {
+        self.paired.get(environment_id).copied().unwrap_or(0)
+    }
+
+    /// The servers that are not shown.
+    pub(super) fn every_parked(&mut self) -> impl Iterator<Item = &mut Main> {
+        self.parked.iter_mut().map(|(_, main)| &mut **main)
+    }
+
+    /// The screen of a server that is not shown, for what the list says of it.
+    #[must_use]
+    pub fn parked(&self, environment_id: &str) -> Option<&Main> {
+        let mut parked = self.parked.iter();
+        let found = parked.find(|(id, _)| id == environment_id);
+        found.map(|(_, main)| &**main)
+    }
+
+    /// Takes the screen of a server that is not shown: it was removed, or has another session now.
+    fn take(&mut self, environment_id: &str) -> Option<Box<Main>> {
+        let at = self
+            .parked
+            .iter()
+            .position(|(id, _)| id == environment_id)?;
+        Some(self.parked.remove(at).1)
+    }
+}
+
+impl App {
+    pub(super) fn read_machines(&mut self) {
+        let mut known = self.store.machines();
+        // It is listed also while the store does not have it.
+        if let Some(Unkept { session, .. }) = &self.machines.unkept
+            && !{ known.iter() }.any(|one| one.environment_id == session.environment_id)
+        {
+            known.push(Machine {
+                environment_id: session.environment_id.clone(),
+                label: session.label.clone(),
+                origin: session.origin.clone(),
+                current: false,
+            });
+        }
+        self.machines.known = known;
+    }
+
+    pub fn toggle_machines(&mut self) {
+        self.machines.open = !self.machines.open;
+        self.machines.removing = None;
+        if self.machines.open {
+            self.read_machines();
+        }
+    }
+
+    /// Whether the pairing screen has somewhere to go back to.
+    #[must_use]
+    pub fn can_go_back(&self) -> bool {
+        !self.machines.known.is_empty()
+    }
+
+    /// Puts the shown server aside.
+    fn park(&mut self) {
+        let Some(id) = self.machines.current.take() else {
+            return;
+        };
+        if let Some(main) = self.main_mut() {
+            main.keep_unsent();
+        }
+        match std::mem::replace(&mut self.screen, Screen::Pairing(Box::default())) {
+            Screen::Main(mut main) => {
+                main.forget_runs();
+                self.machines.parked.push((id, main));
+            }
+            screen @ Screen::Pairing(_) => self.screen = screen,
+        }
+    }
+
+    /// Shows the server of this session, as it was left or connecting anew.
+    pub(super) fn show_machine(&mut self, session: Session, tx: Option<&mut Tx>) {
+        if !self.show_parked(&session.environment_id, tx) {
+            self.enter(session, true);
+        }
+    }
+
+    /// Shows a server that was opened before, as it was left. False when it was not: then only its
+    /// session can show it. It needs no token, so none is asked for.
+    fn show_parked(&mut self, environment_id: &str, tx: Option<&mut Tx>) -> bool {
+        let Some(mut main) = self.machines.take(environment_id) else {
+            return false;
+        };
+        // One that waits to try again does so now.
+        main.act(Action::RetryNow);
+        if main.thread_id().is_none()
+            && let Some(first) = main.thread_to_open()
+        {
+            main.open_thread(&first);
+        }
+        self.screen = Screen::Main(main);
+        self.tell_menu_bar();
+        self.machines.current = Some(environment_id.to_owned());
+        // What came in meanwhile is at the end.
+        if let Some(tx) = tx {
+            tx.settle();
+            tx.scroll_to_bottom_instant(SCROLL);
+            crate::composer::focus(tx);
+        }
+        true
+    }
+
+    pub fn switch_machine(&mut self, environment_id: &str, tx: &mut Tx) {
+        self.machines.open = false;
+        self.machines.removing = None;
+        self.machines.said = None;
+        self.machines.turn += 1;
+        let turn = self.machines.turn;
+        let id = environment_id.to_owned();
+        if self.machines.current.as_deref() == Some(environment_id) {
+            // A switch that is not answered yet would else be what is remembered.
+            if self.store.asks() {
+                self.keep(Some(tx), move |store| store.choose(&id), |_, _, _| ());
+            }
+            return;
+        }
+        if self.machines.parked(environment_id).is_some() {
+            self.park();
+            self.show_parked(environment_id, Some(&mut *tx));
+            // Which one is shown is remembered for the next start.
+            self.keep(
+                Some(tx),
+                move |store| store.choose(&id),
+                |app, chosen, _| {
+                    if let Err(error) = chosen {
+                        app.say(format!("Could not switch: {error}"));
+                    }
+                    app.read_machines();
+                },
+            );
+            return;
+        }
+        self.keep(
+            Some(tx),
+            move |store| store.switch(&id),
+            move |app, opened, tx| {
+                if app.machines.turn != turn {
+                    return;
+                }
+                match opened {
+                    Ok(Some(opened)) => {
+                        app.park();
+                        app.show_opened(opened, tx);
+                        app.read_machines();
+                    }
+                    Ok(None) => app.read_machines(),
+                    Err(error) => app.say(format!("Could not switch: {error}")),
+                }
+            },
+        );
+    }
+
+    /// Asks once more for the token of a server that could not be opened.
+    pub fn try_again(&mut self, environment_id: &str, tx: &mut Tx) {
+        if let Screen::Pairing(pairing) = &mut self.screen {
+            pairing.phase = Phase::Opening;
+        }
+        self.machines.said = None;
+        self.machines.turn += 1;
+        let turn = self.machines.turn;
+        let id = environment_id.to_owned();
+        self.keep(
+            Some(tx),
+            move |store| store.open(&id),
+            move |app, opened, tx| {
+                if app.machines.turn != turn {
+                    return;
+                }
+                if let Some(opened) = opened {
+                    app.show_opened(opened, tx);
+                } else if let Screen::Pairing(pairing) = &mut app.screen {
+                    pairing.phase = Phase::default();
+                }
+                app.read_machines();
+            },
+        );
+    }
+
+    /// The pairing screen, from which one can go back: for another server, or for the shown one
+    /// again. Its session stays in the file until a new one is written over it.
+    pub fn add_machine(&mut self) {
+        self.machines.open = false;
+        self.machines.removing = None;
+        self.machines.said = None;
+        self.machines.turn += 1;
+        self.read_machines();
+        self.park();
+        self.screen = Screen::Pairing(Box::default());
+        self.tell_menu_bar();
+    }
+
+    /// From the pairing screen to the server that was shown before it.
+    pub fn leave_pairing(&mut self, tx: &mut Tx) {
+        self.machines.turn += 1;
+        let turn = self.machines.turn;
+        let current = { self.store.machines().into_iter() }.find(|machine| machine.current);
+        let Some(current) = current else {
+            // The store names none: the one that waits to be saved, or the last that was shown.
+            if let Some(held) = &self.machines.unkept {
+                let session = held.session.clone();
+                self.show_machine(session, Some(tx));
+            } else if let Some(id) = { self.machines.parked.last() }.map(|(id, _)| id.clone()) {
+                self.show_parked(&id, Some(tx));
+            }
+            return;
+        };
+        if self.show_parked(&current.environment_id, Some(&mut *tx)) {
+            return;
+        }
+        self.keep(Some(tx), Store::current, move |app, opened, tx| {
+            if let Some(opened) = opened
+                && app.machines.turn == turn
+            {
+                app.show_opened(opened, tx);
+            }
+        });
+    }
+
+    /// Keeps a new session and shows its server, with what was written there before.
+    pub(super) fn take_session(&mut self, session: Session) {
+        let origin = session.origin.clone();
+        // What was shown of it has a connection with the old token.
+        let id = session.environment_id.clone();
+        let mut old = self.machines.take(&id);
+        // It writes what it has and no more, before the new screen reads.
+        if let Some(old) = &mut old {
+            old.stop_keeping();
+        }
+        self.machines.turn += 1;
+        self.machines.said = None;
+        *self.machines.paired.entry(id.clone()).or_default() += 1;
+        self.enter(session.clone(), old.is_none());
+        match (self.main_mut(), old) {
+            (Some(main), Some(old)) => {
+                let moved = old.origin != origin;
+                main.take_over(*old);
+                if moved {
+                    main.hold_launches();
+                }
+            }
+            (None, Some(mut old)) => {
+                old.keep_unsent_of(&self.store, &id, false);
+                self.machines.parked.push((id, old));
+            }
+            (_, None) => {}
+        }
+        self.save(session);
+    }
+
+    /// Keeps a session. One that is not taken is held, to be saved again.
+    fn save(&mut self, session: Session) {
+        let id = session.environment_id.clone();
+        if { self.machines.unkept.as_ref() }.is_some_and(|held| held.session.environment_id == id) {
+            self.let_go_unkept();
+        }
+        let made = self.machines.times_paired(&id);
+        // The one that is shown stays the current one, also when another was saved.
+        let shown = { self.machines.current.clone() }.filter(|id| *id != session.environment_id);
+        let held = session.clone();
+        self.keep(
+            None,
+            move |store| {
+                store.save(&session)?;
+                if let Some(shown) = shown {
+                    store.choose(&shown)?;
+                }
+                Ok::<_, std::io::Error>(())
+            },
+            move |app, kept, _| {
+                if let Err(error) = kept
+                    && app.machines.times_paired(&id) == made
+                {
+                    // The pairing screen says it by itself, for as long as it is so.
+                    let on = app.machines.current.clone();
+                    let told = app.main_mut().zip(on).map(|(main, on)| {
+                        let words =
+                            format!("{error}. Save it again, or you will have to pair it again.");
+                        let notice = Notice::warning(format!("“{}” was not saved", held.label))
+                            .text(words)
+                            .action("Save again", |main| main.save_again = true)
+                            .stays();
+                        (on, main.notify(notice))
+                    });
+                    app.machines.unkept = Some(Unkept {
+                        session: held,
+                        why: error.to_string(),
+                        told,
+                    });
+                }
+                app.read_machines();
+            },
+        );
+    }
+
+    pub fn save_again(&mut self) {
+        if let Some(session) = self.let_go_unkept() {
+            self.save(session);
+        }
+    }
+
+    /// Takes the session that is held, and the message of it where that still stands.
+    fn let_go_unkept(&mut self) -> Option<Session> {
+        let held = self.machines.unkept.take()?;
+        if let Some((on, number)) = held.told {
+            let main = if self.machines.current.as_deref() == Some(on.as_str()) {
+                self.main_mut()
+            } else {
+                let mut parked = self.machines.parked.iter_mut();
+                let found = parked.find(|(id, _)| *id == on);
+                found.map(|(_, main)| &mut **main)
+            };
+            if let Some(main) = main {
+                main.dismiss_notice(number);
+            }
+        }
+        Some(held.session)
+    }
+
+    /// The answer to whether a saved server may have the new address.
+    pub fn answer_replace(&mut self, replace: bool) {
+        let now = self.time();
+        let Screen::Pairing(pairing) = &mut self.screen else {
+            return;
+        };
+        if matches!(pairing.phase, Phase::Replace { asked, .. } if (0..READING).contains(&(now - asked)))
+        {
+            return;
+        }
+        match std::mem::take(&mut pairing.phase) {
+            Phase::Replace { session, .. } if replace => self.take_session(*session),
+            Phase::Replace { .. } => **pairing = Pairing::default(),
+            other => pairing.phase = other,
+        }
+    }
+
+    /// The server and the thread that are shown: an answer that comes later is for these only.
+    #[must_use]
+    pub(crate) fn place(&self) -> Place {
+        let thread = self.main().and_then(Main::thread_id);
+        (self.machines.current.clone(), thread.map(str::to_owned))
+    }
+
+    /// A browser that did not open is told of where it was asked for, not on another server's
+    /// screen.
+    pub(crate) fn browser_did_not_open(&mut self, asked_from: &Place, words: &str) {
+        if self.place() == *asked_from
+            && let Some(main) = self.main_mut()
+        {
+            main.sign_in_failed_to(words);
+        }
+    }
+
+    pub fn ask_to_remove(&mut self, environment_id: Option<&str>) {
+        self.machines.removing = environment_id.map(str::to_owned);
+    }
+
+    /// Forgets the server and its token on this device.
+    pub fn remove_machine(&mut self, environment_id: &str, tx: &mut Tx) {
+        self.machines.removing = None;
+        self.machines.said = None;
+        let id = environment_id.to_owned();
+        let removed = id.clone();
+        let made = self.machines.times_paired(&id);
+        let mut known = self.machines.known.iter();
+        let label = known
+            .find(|one| one.environment_id == id)
+            .map_or_else(|| "it".to_owned(), |one| format!("“{}”", one.label));
+        self.keep(
+            Some(tx),
+            move |store| store.remove(&removed),
+            move |app, result, tx| {
+                // Paired again meanwhile: the removal was of what there was before.
+                if app.machines.times_paired(&id) != made {
+                    app.read_machines();
+                    return;
+                }
+                if let Err(error) = result {
+                    app.say(format!("Could not remove {label}: {error}"));
+                    app.read_machines();
+                    return;
+                }
+                app.forget(&id, tx);
+            },
+        );
+    }
+
+    /// Lets go of a server that was removed.
+    fn forget(&mut self, environment_id: &str, tx: Option<&mut Tx>) {
+        if { self.machines.unkept.as_ref() }
+            .is_some_and(|held| held.session.environment_id == environment_id)
+        {
+            self.let_go_unkept();
+        }
+        drop(self.machines.take(environment_id));
+        sweep_copies(&self.store);
+        let shown = self.machines.current.as_deref() == Some(environment_id);
+        let asked_about = matches!(&self.screen, Screen::Pairing(pairing)
+            if matches!(&pairing.phase, Phase::Unopened { environment_id: id, .. } if id == environment_id));
+        let let_go = shown || asked_about;
+        if let_go {
+            self.machines.current = None;
+            self.screen = Screen::Pairing(Box::default());
+        }
+        // What kept its drafts has ended with its screen, so nothing is written behind this.
+        let forgotten = self.store.forget_unsent(environment_id);
+        if let_go {
+            self.tell_menu_bar();
+            if let Some(tx) = tx {
+                self.leave_pairing(tx);
+            }
+        }
+        if let Err(error) = forgotten {
+            self.say(format!("Its drafts could not be removed: {error}"));
+        }
+        self.read_machines();
+    }
+
+    /// Where something went wrong: a message over the server's screen, or words on the pairing
+    /// screen.
+    pub(super) fn say(&mut self, notice: String) {
+        match &mut self.screen {
+            Screen::Main(main) => {
+                main.notify(Notice::error(notice));
+            }
+            Screen::Pairing(_) => self.machines.said = Some(notice),
+        }
+    }
+
+    /// Writes what the screens that are not shown still have to write.
+    pub(super) fn flush_parked(&mut self) {
+        for (_, main) in &mut self.machines.parked {
+            main.flush_unsent();
+        }
+    }
+
+    /// What the servers that are not shown have said. True when the open list shows other words.
+    pub(super) fn hear_parked(&mut self) -> bool {
+        let mut changed = false;
+        let now = self.time();
+        for (_, main) in &mut self.machines.parked {
+            // A merge that was confirmed there is not sent late either.
+            main.note_time(now);
+            changed |= main.hear_while_away();
+        }
+        changed && self.machines.open
+    }
+}
+
+impl Main {
+    /// What was written and attached on the screen this one takes the place of.
+    fn take_over(&mut self, mut old: Main) {
+        // What its connections have said by now goes over with the rest.
+        old.hear_while_away();
+        old.hear_closing();
+        // An answer in the field stays with its question; the message comes back.
+        old.park();
+        // A queued message being edited gives the field back to the thread's own words.
+        old.end_queued_edit();
+        old.leave_quotes();
+        old.stop_writing();
+        let open = old.selected.take();
+        if let Some(open) = &open
+            && !old.draft.text.is_empty()
+        {
+            let words = old.draft_words();
+            old.drafts.insert(open.clone(), words);
+        }
+        self.drafts = old.drafts;
+        // What the chips of those drafts point at.
+        self.review = old.review;
+        self.field = old.field;
+        self.places.take_over(old.places);
+        self.threads.take_over(old.threads);
+        self.unsent.take_over(old.unsent);
+        self.issues.take_over(old.issues);
+        // Before anything is said here: going to a thread puts away what was said.
+        if let Some(open) = open {
+            self.switch(&open);
+        }
+        self.return_unstored();
+        self.asks = old.asks;
+        for ask in self.asks.values_mut() {
+            ask.responding = false;
+        }
+        if let Server::Live(client) = old.server {
+            client.act(Action::Close);
+            self.closing = Some(client);
+        }
+    }
+
+    /// What a replaced connection gives back. True when there was something.
+    pub(super) fn hear_closing(&mut self) -> bool {
+        let Some(client) = &mut self.closing else {
+            return false;
+        };
+        let events: Vec<_> = std::iter::from_fn(|| client.event()).collect();
+        let back = events.into_iter().filter(|event| {
+            matches!(
+                event,
+                Event::Sent { .. } | Event::NotSent { .. } | Event::NotAnswered { .. }
+            )
+        });
+        // Each goes before what is in the field: the last first keeps their order.
+        let back: Vec<_> = back.collect();
+        let heard = !back.is_empty();
+        for event in back.into_iter().rev() {
+            self.heard(event);
+        }
+        heard
+    }
+
+    /// [`Main::take_news`] of a server that is not on the screen: nothing scrolls or takes the
+    /// keyboard. Without it what it says would pile up.
+    fn hear_while_away(&mut self) -> bool {
+        let Server::Live(client) = &mut self.server else {
+            return false;
+        };
+        let news = client.news();
+        let events: Vec<_> = std::iter::from_fn(|| client.event()).collect();
+        let changed = news.is_some() || !events.is_empty();
+        if let Some(view) = news {
+            self.show_at_once(view);
+        }
+        for event in events {
+            self.heard(event);
+        }
+        if changed {
+            self.keep_unsent();
+        }
+        changed
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use rune::TextEdit;
+    use talia_native_client::Store;
+    use talia_native_client::thread::Queued;
+
+    use super::*;
+    use crate::app::Ask;
+
+    #[test]
+    fn a_typed_answer_goes_over_and_can_be_sent_again() {
+        let mut old = Main::new(Server::Scripted(Vec::new()));
+        let ask = Ask {
+            responding: true,
+            index: 1,
+            ..Ask::default()
+        };
+        old.asks.insert("request".into(), ask);
+        let mut new = Main::new(Server::Scripted(Vec::new()));
+        new.take_over(old);
+        let ask = &new.asks["request"];
+        assert!(!ask.responding);
+        assert_eq!(ask.index, 1);
+    }
+
+    #[test]
+    fn what_was_typed_since_stays_also_where_the_thread_is_closed() {
+        let mut main = Main::new(Server::Scripted(Vec::new()));
+        main.drafts.insert("t".into(), "typed since".into());
+        main.put_back("t", "sent before".into());
+        assert_eq!(main.drafts["t"], "sent before\n\ntyped since");
+    }
+
+    #[test]
+    fn the_threads_own_words_go_over_while_a_queued_message_is_edited() {
+        let mut thread = crate::scenes::thread_of(Vec::new(), &[]);
+        let queued = Queued {
+            run: "run".into(),
+            text: "queued words".into(),
+            attachments: 0,
+            editable: true,
+        };
+        thread.queued = vec![queued].into();
+        let id = thread.id.clone();
+        let mut old = Main::new(Server::Scripted(Vec::new()));
+        old.selected = Some(id);
+        old.view.thread = Some(Arc::new(thread));
+        old.draft.replace_text("my own words");
+        old.edit_queued("run");
+        assert_eq!(&*old.draft.text, "queued words");
+        let mut new = Main::new(Server::Scripted(Vec::new()));
+        new.take_over(old);
+        assert_eq!(new.draft_words(), "my own words");
+    }
+
+    #[test]
+    fn an_unsent_issue_comment_goes_over() {
+        let mut old = Main::new(Server::Scripted(Vec::new()));
+        old.write_comment("issue");
+        old.issues.comment = TextEdit::new("half a comment");
+        let mut new = Main::new(Server::Scripted(Vec::new()));
+        new.take_over(old);
+        new.write_comment("issue");
+        assert_eq!(&*new.issues.comment.text, "half a comment");
+    }
+
+    #[test]
+    fn a_browser_that_did_not_open_is_told_of_only_where_it_was_asked_for() {
+        let folder = std::env::temp_dir().join("talia-native-no-session-here");
+        let mut app = App::new(Store::new(folder), || 0);
+        app.screen = Screen::Main(Box::new(Main::new(Server::Scripted(Vec::new()))));
+        app.machines.current = Some("one".into());
+        let asked_from = app.place();
+        app.machines.current = Some("other".into());
+        app.browser_did_not_open(&asked_from, "no browser");
+        assert!(
+            app.main()
+                .is_some_and(|main| main.sign_in_problem().is_none())
+        );
+        app.machines.current = Some("one".into());
+        app.browser_did_not_open(&asked_from, "no browser");
+        let said = app.main().and_then(Main::sign_in_problem);
+        assert_eq!(said, Some("no browser"));
+    }
+}

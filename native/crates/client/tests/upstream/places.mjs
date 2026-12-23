@@ -21,6 +21,20 @@ const TEXTS = [
   "@a b", "@a\u00a0b", "word", "@@x", "$$x", "@$x", "$@x",
 ];
 
+const PROJECT_FILES = [
+  "{}", "[]", "", "{", "null", '{"scripts": []}', '{"scripts": null}', '{"scripts": {}}',
+  '{"scripts": [{"name": "Test", "command": "cargo test"}]}',
+  '\ufeff{"scripts": [{"name": " padded ", "command": "  c  ", "icon": "lint"}]}',
+  '{// one\n"scripts": [/* two */ {"name": "a", "command": "echo // not a comment /* nor */",},],}',
+  '{"scripts": [{"name": "a", "command": "b"}] /* never closed',
+  '{"scripts": [,]}', '{,}', '{"scripts": [{"name": "a", "command": "b"},,]}', '{"scripts": [{"name": "a,]", "command": "\\\"}"}]}',
+  '{"scripts": [{"name": "a"}]}', '{"scripts": [{"name": "  ", "command": "b"}]}', '{"scripts": [{"name": "a", "command": ""}]}',
+  '{"scripts": [{"name": "a", "command": "b", "icon": "rocket"}]}', '{"scripts": [{"name": "a", "command": "b", "async": "no"}]}',
+  '{"scripts": [{"name": "a", "command": "b", "previewUrl": ""}]}', '{"scripts": [{"name": "a", "command": "b", "extra": 1}]}',
+  '{"extra": true, "scripts": [{"name": "a", "command": "b", "runOnSettle": true}]}',
+  `{"scripts": ${JSON.stringify(Array.from({ length: 51 }, (_, i) => ({ name: `n${i}`, command: "c" })))}}`,
+];
+
 const PATHS = [
   "src/main.rs", "src", "bin", "src/lib", "Makefile", "README", "readme.md", ".gitignore", ".github",
   "docs/My Folder", "docs/My Folder/a file.md", "a b.txt", "me@example.com", "@scope/pkg",
@@ -91,6 +105,34 @@ try {
   writeFileSync(join(shared, "nativeSkillSearch.ts"), local(read("apps/web/src/providerSkillSearch.ts")));
   writeFileSync(join(shared, "nativeSlashSearch.ts"), local(read("apps/web/src/components/chat/composerSlashCommandSearch.ts")));
 
+  // The words of a clone's banner.
+  const labels = read("packages/client-runtime/src/contractLabels.ts");
+  const functionOf = (source, name) => source.match(new RegExp(`^export function ${name}\\b[\\s\\S]*?\\n}\\n`, "m"))[0];
+  writeFileSync(
+    join(shared, "nativeClone.ts"),
+    [
+      'const msg = (given) => typeof given === "string" ? given : (strings) => strings.join("");\n',
+      "const mSource = (words) => words;\n",
+      labels.match(/^const PROJECT_CLONE_STAGE_LABELS\b[\s\S]*?\n};\n/m)[0],
+      functionOf(labels, "projectCloneStageLabel"),
+      functionOf(labels, "projectCloneProgressSummary"),
+      functionOf(read("packages/contracts/src/projectClone.ts"), "projectCloneDisplayName"),
+    ].join(""),
+  );
+  const clone = await import(join(shared, "nativeClone.ts"));
+  const named = [
+    [null, "/home/u/code/beacon"], [{ nameWithOwner: "acme/beacon" }, "/x/y"], [null, "/a/b//"],
+    [null, "C:\\code\\beacon"], [null, "\\\\host\\share\\repo"], [null, "/a/back\\slash"], [null, "/"],
+  ].map(([repository, destinationPath]) => ({ repository, destinationPath }));
+  const progress = ["connecting", "counting", "receiving", "resolving", "checkout"].flatMap((stage) =>
+    [
+      { percent: null, detail: null },
+      { percent: 0, detail: "" },
+      { percent: 42, detail: "1.20 MiB | 3.00 MiB/s" },
+      { percent: 100, detail: "3.00 MiB/s", stalled: true },
+    ].map((rest) => ({ stage, stalled: false, ...rest })),
+  );
+
   const trigger = await import(join(shared, "composerTrigger.ts"));
   const { searchProviderSkills } = await import(join(shared, "nativeSkillSearch.ts"));
   const { searchSlashCommandItems } = await import(join(shared, "nativeSlashSearch.ts"));
@@ -110,6 +152,8 @@ try {
     };
   });
   const answers = {
+    cloneNames: named.map((one) => ({ ...one, name: clone.projectCloneDisplayName(one) })),
+    cloneProgress: progress.map((one) => ({ ...one, summary: clone.projectCloneProgressSummary(one) })),
     triggers,
     links: PATHS.map((path) => ({ path, link: trigger.serializeComposerFileLink(path) })),
     skills: SKILLS,
@@ -122,6 +166,65 @@ try {
       ),
     })),
   };
+  // The actions of a project, from the checkout itself: these files are the same there and in WEB.
+  const { resolveProjectScripts } = await import(join(upstream, "packages/shared/src/projectScripts.ts"));
+  const { parseT3ProjectFile } = await import(join(upstream, "packages/shared/src/t3ProjectFile.ts"));
+  const { buildProjectScript, primaryProjectScript, releaseClaimedRoles } = await import(join(upstream, "apps/web/src/projectScripts.ts"));
+  const { projectScriptMenuLabel } = await import(join(upstream, "packages/shared/src/projectScriptsCopy.ts"));
+  // Its translation library answers in English once it is set up without a translation.
+  const { initializeGT } = await import(join(upstream, "packages/shared/node_modules/gt-i18n/dist/index.mjs"));
+  initializeGT({ defaultLocale: "en-US", locales: ["en-US"] });
+  const action = (id, extra = {}) => ({ id, name: id, command: `run ${id}`, icon: "play", runOnWorktreeCreate: false, ...extra });
+  const lists = { none: undefined, empty: [], one: [action("o")] };
+  answers.scripts = [undefined, [], [action("set")]].flatMap((override) =>
+    [true, false].flatMap((folded) =>
+      [undefined, null, [], [action("legacy")]].flatMap((legacy) =>
+        [lists.empty, lists.one].flatMap((own) =>
+          [[], [action("everyone")]].map((defaults) => {
+            const settings = {
+              defaultProjectScripts: defaults,
+              projectSettingsFolded: folded,
+              projectSettingsOverrides: override === undefined ? {} : { p: { defaultProjectScripts: override } },
+              projectScriptOverrides: legacy === undefined ? {} : { p: legacy },
+            };
+            return { settings, own, shown: resolveProjectScripts(settings, { id: "p", scripts: own }) };
+          }),
+        ),
+      ),
+    ),
+  );
+  answers.projectFiles = PROJECT_FILES.map((text) => {
+    const file = parseT3ProjectFile(text);
+    return { text, scripts: file && (file.scripts ?? []).map((one) => [one.name, one.command, one.icon ?? "play"]) };
+  });
+  const flags = [{}, { runOnWorktreeCreate: true }, { runOnSettle: true }, { runOnWorktreeCreate: true, runOnSettle: true }];
+  answers.claimed = flags.flatMap((mine) =>
+    flags.map((theirs) => {
+      const script = action("there", theirs);
+      const saved = action("saved", mine);
+      return { script, saved, left: releaseClaimedRoles(script, { runOnSettle: false, ...saved }) };
+    }),
+  );
+
+  const kinds = flags.map((flag, at) => action(`k${at}`, flag));
+  const [plain, setup, settle, both] = kinds;
+  answers.menus = [[], [plain], [setup], [settle], [both], [settle, setup, plain], [settle, setup], [setup, settle, both]].map((scripts) => ({
+    scripts,
+    labels: scripts.map((script) => projectScriptMenuLabel(script)),
+    primary: primaryProjectScript(scripts)?.id ?? null,
+  }));
+  const yes = [false, true];
+  answers.built = yes.flatMap((runOnWorktreeCreate) =>
+    yes.flatMap((waitForSetup) =>
+      yes.flatMap((runOnSettle) =>
+        yes.map((stopOnSettle) => {
+          const input = { name: "n", command: "c", icon: "play", runOnWorktreeCreate, waitForSetup, runOnSettle, stopOnSettle, previewUrl: null, autoOpenPreview: false };
+          return { input, script: buildProjectScript("i", input) };
+        }),
+      ),
+    ),
+  );
+
   mkdirSync(new URL("expected/", import.meta.url), { recursive: true });
   writeFileSync(new URL("expected/places.json", import.meta.url), `${JSON.stringify(answers, null, 1)}\n`);
 } finally {
