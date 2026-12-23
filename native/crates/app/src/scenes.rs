@@ -371,6 +371,10 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("events", |app| events_scenes::happened(app, false)),
     ("events-dark", |app| events_scenes::happened(app, true)),
+    ("events-running", |app| events_scenes::running(app, false)),
+    ("events-running-dark", |app| {
+        events_scenes::running(app, true)
+    }),
     ("events-senders", |app| events_scenes::senders(app, false)),
     ("events-senders-dark", |app| {
         events_scenes::senders(app, true)

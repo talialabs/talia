@@ -2,6 +2,8 @@
 //! `TimelineWakeRow`, `V2LifecycleRow`): who sent a message and what it took along, what woke
 //! the agent, the threads it made, a new session and a move.
 
+use std::collections::HashMap;
+
 use rune::{El, Link, Span, Tx, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize};
 use serde_json::Value;
@@ -10,6 +12,7 @@ use talia_native_client::background::{PullNews, Wake};
 use talia_native_client::events::{self, Author, Opens};
 use talia_native_client::thread::{Item, Kind};
 
+use crate::app::conversation::Loaded;
 use crate::app::notices::Notice;
 use crate::app::{App, Main};
 use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY};
@@ -27,6 +30,8 @@ pub struct Told {
     pub opens: bool,
     /// What a message took along is shown under it.
     pub held: bool,
+    /// Of the skills shown there: their name, what they are for, and their file.
+    pub skills: Vec<(String, Option<String>, Option<String>)>,
     /// This server's name, for a move.
     pub here: String,
     /// The run whose workspace can be prepared again, and whether that was asked for.
@@ -40,6 +45,24 @@ impl Main {
         match &item.kind {
             Kind::User { author, .. } => {
                 told.held = self.open.contains(&held_key(&item.id));
+                if let (true, Kind::User { context, .. }) = (told.held, &item.kind) {
+                    let held = events::held(context).into_iter();
+                    told.skills = held
+                        .filter_map(|held| self.skill_named(&held.skill?))
+                        .map(|skill| {
+                            let about = [&skill.description, &skill.short].into_iter().flatten();
+                            let about =
+                                { about.map(|about| about.trim()) }.find(|about| !about.is_empty());
+                            // `providerSkillHasFile`: not an address of something else.
+                            let file = !skill.path.is_empty() && !skill.path.contains("://");
+                            (
+                                skill.name.clone(),
+                                about.map(str::to_owned),
+                                file.then(|| skill.path.clone()),
+                            )
+                        })
+                        .collect();
+                }
                 match author {
                     Author::Agent(sender) => {
                         let here = &self.quotes.environment;
@@ -211,7 +234,7 @@ fn own(
     let long = is_long(words);
     // What was sent without words shows alone, without a bubble around it.
     let bubble = (!words.trim().is_empty()).then(|| {
-        let body = body(look, item, words, context);
+        let body = body(look, item, words, context, shown.pictures);
         let body = if long && !shown.open {
             col()
                 .max_h(FOLDED_LINES as f32 * 22.0)
@@ -261,20 +284,41 @@ fn own(
 }
 
 /// The words of a message, with its quotes as cards and its context as chips.
-fn body(look: &Look, item: &Item, words: &str, context: &Value) -> El {
-    let part = |part: &str| chipped(look, item, part, context);
+fn body(
+    look: &Look,
+    item: &Item,
+    words: &str,
+    context: &Value,
+    pictures: &HashMap<String, Loaded>,
+) -> El {
+    let part = |part: &str| chipped(look, item, part, context, pictures);
     quotes_view::sent(look, words, &part).unwrap_or_else(|| part(words))
 }
 
-fn chipped(look: &Look, item: &Item, words: &str, context: &Value) -> El {
+fn chipped(
+    look: &Look,
+    item: &Item,
+    words: &str,
+    context: &Value,
+    pictures: &HashMap<String, Loaded>,
+) -> El {
     let (words, chips) = events::chips(words, context);
+    let attached = match &item.kind {
+        Kind::User { attachments, .. } => attached::attached(attachments),
+        _ => Vec::new(),
+    };
+    let gone = |opens: &Opens| match opens {
+        Opens::Gone => true,
+        Opens::Picture(id) => !attached.iter().any(|one| one.id == *id),
+        _ => false,
+    };
     let spans = chips.iter().map(|chip| {
         let span = Span::new(chip.range.start, chip.range.end)
             .weight(500.0)
             .bg(look.hover, 2.0);
-        match chip.opens {
-            Opens::Gone => span.color(look.muted),
-            _ => span,
+        match gone(&chip.opens) {
+            true => span.color(look.muted),
+            false => span,
         }
     });
     let spans: Vec<Span> = spans.collect();
@@ -291,6 +335,11 @@ fn chipped(look: &Look, item: &Item, words: &str, context: &Value) -> El {
             Opens::File(path) => format!("file {path}"),
             Opens::Thread(id) => format!("thread {id}"),
             Opens::Page(url) => format!("page {url}"),
+            // It opens once its pixels are here.
+            Opens::Picture(id) => match pictures.get(&id) {
+                Some(Loaded::Ready(_)) => format!("picture {id}"),
+                _ => continue,
+            },
             Opens::Details => format!("held {}", item.id),
         };
         words = words.link(Link::new(chip.range, target));
@@ -318,6 +367,7 @@ fn chipped(look: &Look, item: &Item, words: &str, context: &Value) -> El {
                     main.notify(Notice::error("Unable to open link").text(url.to_owned()));
                 }
             }
+            Some(("picture", id)) => main.preview_picture(id),
             Some(("held", item)) => main.toggle(&held_key(item)),
             _ => {}
         }
@@ -331,7 +381,30 @@ fn held(shown: &Shown, context: &Value) -> Vec<El> {
     }
     let look = shown.look;
     let held = events::held(context).into_iter().enumerate();
-    held.map(|(index, held)| {
+    held.map(|(index, mut held)| {
+        let mut instructions = None;
+        if let Some(name) = &held.skill {
+            let skill = (shown.aside.events.skills.iter()).find(|one| one.0 == *name);
+            let about = skill.and_then(|skill| skill.1.clone());
+            held.note =
+                about.unwrap_or_else(|| "No description is available for this skill.".to_owned());
+            instructions = skill.and_then(|skill| skill.2.clone()).map(|path| {
+                let button = Button::new("View instructions")
+                    .variant(ButtonVariant::Neutral)
+                    .control_size(ControlSize::Small)
+                    .on_press(move |app: &mut App| {
+                        if let Some(main) = app.main_mut()
+                            && !main.open_link(&path)
+                        {
+                            main.notify(Notice::error("Unable to open link").text(path.clone()));
+                        }
+                    })
+                    .build(&look.kit)
+                    .key(format!("instructions:{index}"))
+                    .label("View instructions");
+                rune::row().child(button)
+            });
+        }
         let note = (!held.note.is_empty())
             .then(|| text(held.note).font(SMALL).color(look.text).wrap_anywhere());
         let code = (!held.code.is_empty()).then(|| {
@@ -354,6 +427,7 @@ fn held(shown: &Shown, context: &Value) -> Vec<El> {
             .child(text(held.title).font(TINY).color(look.muted))
             .children(note)
             .children(code)
+            .children(instructions)
     })
     .collect()
 }
@@ -422,7 +496,7 @@ fn folded(item: &Item, shown: &Shown, words: &str, context: &Value, author: &Aut
         col()
             .px(14.0)
             .pb(12.0)
-            .child(body(look, item, words, context))
+            .child(body(look, item, words, context, shown.pictures))
     });
     // What opens where the message came from stands with the buttons under it.
     let origin = match author {

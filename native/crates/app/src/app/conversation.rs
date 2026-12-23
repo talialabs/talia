@@ -159,9 +159,7 @@ impl Main {
     #[must_use]
     pub fn can_prepare_again(&self, run: &str) -> bool {
         let runs = self.thread().map(|thread| &thread.runs);
-        runs.is_some_and(|runs| {
-            { runs.iter() }.any(|one| one.id == run && one.retry_preparation)
-        })
+        runs.is_some_and(|runs| { runs.iter() }.any(|one| one.id == run && one.retry_preparation))
     }
 
     #[must_use]
