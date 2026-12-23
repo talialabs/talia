@@ -14,7 +14,7 @@ use regex::Regex;
 use serde_json::{Value, json};
 use talia_git::{Env, GitDriver, Invoke};
 use talia_kernel::{CloneProgress, CloneSource, RepositoryCloner};
-use talia_prims::{Clock, SystemClock};
+use talia_prims::{Clock, Random, SystemClock, SystemRandom};
 use tokio::sync::mpsc::UnboundedSender;
 use tokio_util::sync::CancellationToken;
 use url::Url;
@@ -46,7 +46,9 @@ pub struct Repositories {
     pub(crate) hosted: Option<Hosted>,
     pub(crate) api: Option<Arc<Api>>,
     /// Waits between looks at what Git LFS has downloaded.
-    clock: Arc<dyn Clock>,
+    pub(crate) clock: Arc<dyn Clock>,
+    /// The key a new `GitCafe` repository is asked for under.
+    pub(crate) random: Arc<dyn Random>,
 }
 
 /// The wire form of the error.
@@ -250,6 +252,7 @@ impl Repositories {
             hosted: None,
             api: None,
             clock: Arc::new(SystemClock::new()),
+            random: Arc::new(SystemRandom),
         }
     }
 
@@ -287,6 +290,12 @@ impl Repositories {
         if let Some(hosted) = &mut self.hosted {
             hosted.origin.set_api(api);
         }
+        self
+    }
+
+    #[must_use]
+    pub fn with_random(mut self, random: Arc<dyn Random>) -> Self {
+        self.random = random;
         self
     }
 

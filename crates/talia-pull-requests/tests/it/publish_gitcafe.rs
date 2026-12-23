@@ -2,20 +2,25 @@
 //! asked (`upstream/gitcafe_publish.mjs`). `cafe` is a script of the test's own
 //! and the requests are answered here; no host is reached.
 
+use std::collections::VecDeque;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
+use talia_prims::ManualClock;
 use talia_pull_requests::{
     Api, Call, Discovery, Failure, Http, HttpRequest, HttpResponse, LoginSettings, Logins, Output,
-    Tools, Unreachable,
+    Repositories, Tools, Unreachable,
 };
 
 use talia_pull_requests::github::HostSettings;
 
+use crate::branch::git;
 use crate::fake::Fake;
 use crate::forgejo::program;
+use crate::publish::{detail, driver, lines};
 
 fn recorded() -> anyhow::Result<Value> {
     let text = include_str!("../upstream/expected/gitcafe_publish.json");
@@ -173,5 +178,191 @@ async fn discovery_tells_of_a_secret_and_never_of_the_token() -> anyhow::Result<
     let said = json!({ "stderr": message.to_string(), "code": 4 });
     let (auth, _) = listed(&fake, folder.path(), json!("saved-token"), &said).await?;
     assert_eq!(auth["detail"]["value"], "[redacted] is refused");
+    Ok(())
+}
+
+/// `CAFE_TOKEN`, and the host it is for.
+struct Environment(&'static str);
+
+#[async_trait]
+impl Tools for Environment {
+    async fn run(&self, _: Call) -> Result<Output, Failure> {
+        Err(Failure::Missing)
+    }
+
+    fn env(&self, name: &str) -> Option<String> {
+        match name {
+            "CAFE_TOKEN" => Some("test-token".to_owned()),
+            "CAFE_HOST" => Some(self.0.to_owned()),
+            _ => None,
+        }
+    }
+}
+
+/// Gives the recorded answers in their order, the last of a repository that is
+/// never admitted for good.
+struct Replay {
+    answers: Mutex<VecDeque<Value>>,
+    seen: Mutex<Vec<Value>>,
+}
+
+#[async_trait]
+impl Http for Replay {
+    async fn send(&self, request: HttpRequest) -> Result<HttpResponse, Unreachable> {
+        let mut asked = json!({
+            "method": request.method,
+            "url": request.url,
+            "authorization": request.authorization.expose(),
+        });
+        if let Some(mut sent) = request.body {
+            let key = sent["requestKey"].as_str().unwrap_or_default();
+            if key.len() == 36 && key.as_bytes()[14] == b'4' {
+                sent["requestKey"] = json!("<uuid>");
+            }
+            asked["sent"] = sent;
+        }
+        self.seen.lock().map_err(|_| Unreachable)?.push(asked);
+        let mut answers = self.answers.lock().map_err(|_| Unreachable)?;
+        let reply = match answers.len() {
+            1 => answers.front().cloned(),
+            _ => answers.pop_front(),
+        };
+        let reply = reply.ok_or(Unreachable)?;
+        let status = u16::try_from(reply["status"].as_u64().unwrap_or(0));
+        let status = status.map_err(|_| Unreachable)?;
+        if status == 0 {
+            return Err(Unreachable);
+        }
+        Ok(HttpResponse {
+            status,
+            headers: Vec::new(),
+            body: reply["body"].as_str().unwrap_or_default().into(),
+        })
+    }
+}
+
+#[tokio::test]
+async fn a_publish_asks_what_upstream_asks() -> anyhow::Result<()> {
+    let fake = Fake::start().await?;
+    let recorded = recorded()?;
+    let cases = recorded["publish"].as_array().into_iter().flatten();
+    // Upstream says one thing of every refusal; talia says when the repository
+    // may be there, and how far GitCafe got with it.
+    let unsure = [
+        "the server fails",
+        "an answer that cannot be read",
+        "a connection that is lost",
+        "a look that fails",
+    ];
+    for (index, case) in cases.enumerate() {
+        let name = case["name"].as_str().unwrap_or_default();
+        let home = fake.dir.path().join(format!("cafe-{index}"));
+        let app = home.join("app");
+        std::fs::create_dir_all(&app)?;
+        git(&app, &["init", "-q", "-b", "main"]);
+        if let Some(remote) = case["remote"].as_str() {
+            git(&app, &["remote", "add", "origin", remote]);
+        }
+        let before = lines(&app, &["remote", "-v"]);
+        let asked = case["asked"].as_array().cloned().unwrap_or_default();
+        let http = Arc::new(Replay {
+            answers: Mutex::new(asked.iter().map(|one| one["reply"].clone()).collect()),
+            seen: Mutex::default(),
+        });
+        let staging = |key: &str| {
+            case[key]
+                .as_str()
+                .is_some_and(|url| url.contains("staging"))
+        };
+        let host = match staging("remote") || staging("repository") {
+            true => "staging.git.cafe",
+            false => "git.cafe",
+        };
+        let clock = ManualClock::default();
+        let logins = Logins::new(
+            Arc::new(Environment(host)),
+            Arc::new(Saved(Value::Null)),
+            Arc::new(clock.clone()),
+            "/server".to_owned(),
+        );
+        let api = Arc::new(Api {
+            http: Arc::clone(&http) as Arc<dyn Http>,
+            logins,
+        });
+        let repositories = Repositories::new(
+            driver(&home, &home),
+            fake.github(),
+            home.clone(),
+            home.clone(),
+            None,
+        )
+        .with_clock(Arc::new(clock.clone()))
+        .with_hosted(api);
+        let input = json!({
+            "cwd": app,
+            "provider": "gitcafe",
+            "repository": case["repository"],
+            "visibility": case["visibility"],
+        });
+
+        let publishing = tokio::spawn(async move { repositories.publish(&input).await });
+        // Two sleeps wait between two looks: the pause and the time limit.
+        while !publishing.is_finished() {
+            match clock.sleepers() {
+                2.. => clock.advance(Duration::from_millis(500)).await,
+                _ => tokio::task::yield_now().await,
+            }
+        }
+        let done = publishing.await?;
+
+        let mut seen = http
+            .seen
+            .lock()
+            .map(|seen| seen.clone())
+            .unwrap_or_default();
+        if let Some(requests) = case["requests"].as_u64() {
+            assert_eq!(seen.len() as u64, requests, "{name}");
+            seen.truncate(asked.len());
+        }
+        let theirs: Vec<Value> = asked
+            .into_iter()
+            .map(|mut one| {
+                if let Some(one) = one.as_object_mut() {
+                    one.remove("reply");
+                }
+                one
+            })
+            .collect();
+        assert_eq!(seen, theirs, "{name}");
+        if let Some(made) = case["published"].get("ok") {
+            let done = done.map_err(|error| anyhow::anyhow!("{name}: {error}"))?;
+            // Nothing is committed, so nothing is pushed.
+            assert_eq!(done["status"], "remote_added", "{name}");
+            assert_eq!(done["remoteUrl"], made["sshUrl"], "{name}");
+            for key in ["nameWithOwner", "url", "sshUrl"] {
+                assert_eq!(done["repository"][key], made[key], "{name}: {key}");
+            }
+            assert!(
+                !lines(&app, &["remote", "-v"])
+                    .join(" ")
+                    .contains("test-token")
+            );
+            continue;
+        }
+        let said = detail(done);
+        let theirs = case["published"]["detail"].as_str().unwrap_or_default();
+        if unsure.contains(&name) {
+            assert!(
+                said.contains("may already have been made"),
+                "{name}: {said}"
+            );
+        } else if theirs.starts_with("GitCafe repository ") {
+            assert_eq!(said, theirs, "{name}");
+        } else {
+            let generic = "The source control operation could not be completed.";
+            assert_eq!(said, generic, "{name}");
+        }
+        assert_eq!(lines(&app, &["remote", "-v"]), before, "{name}");
+    }
     Ok(())
 }

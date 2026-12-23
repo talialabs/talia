@@ -1,6 +1,6 @@
 //! `sourceControl.publishRepository`: a local project becomes a repository on
-//! GitHub, GitLab, Forgejo, Bitbucket, Azure DevOps, Cursor Origin or TanStack
-//! Source, added as a remote and pushed (upstream
+//! GitHub, GitLab, GitCafe, Forgejo, Bitbucket, Azure DevOps, Cursor Origin or
+//! TanStack Source, added as a remote and pushed (upstream
 //! `SourceControlRepositoryService.publishRepository` and those providers'
 //! `createRepository`).
 
@@ -12,6 +12,7 @@ use talia_git::{Error as GitError, GitFailureReason, Invoke, LocalStatusOptions}
 
 use crate::clone::{Failure, Repositories, refused};
 use crate::forgejo::Unpublished;
+use crate::gitcafe_repository;
 use crate::github::{Context, RestRequest};
 use crate::gitlab::Unmade;
 use crate::hosted::bitbucket_slug;
@@ -30,8 +31,6 @@ const UNSHOWN: &str = "Which GitLab you meant could not be told, so nothing was 
 const ELSEWHERE: &str = "Which Forgejo or Gitea server you meant could not be told, so nothing \
      was created. Enter the repository's full server URL.";
 const UNLOCATED: &str = "Bitbucket repositories must be specified as workspace/repository.";
-const NOT_BUILT: &str = "Publishing to this provider is not built yet. Create the repository on \
-     it, then add it as a remote.";
 
 /// The repository the provider made.
 struct Created {
@@ -66,12 +65,16 @@ impl Repositories {
             }
             "forgejo" => self.create_on_forge(cwd, text("repository"), private).await,
             "bitbucket" => self.create_on_bitbucket(text("repository"), private).await,
+            "gitcafe" => {
+                self.create_on_gitcafe(cwd, text("repository"), private)
+                    .await
+            }
             "tanstack-source" => self.create_on_tanstack(text("repository"), private).await,
             "azure-devops" | "cursor-origin" => {
                 self.create_told(provider, cwd, text("repository"), private)
                     .await
             }
-            _ => return Err(failed(NOT_BUILT)),
+            _ => return Err(failed(UNFINISHED)),
         };
         let created = created.map_err(|detail| failed(&detail))?;
         let protocol = input["protocol"].as_str().unwrap_or("auto");
@@ -265,6 +268,48 @@ impl Repositories {
             url: urls.url,
             ssh_url: urls.ssh_url,
         })
+    }
+
+    /// GitCafe's `createRepository`. A name alone says no host, which is then
+    /// that of the checkout's GitCafe remote. An error is what the reader is
+    /// told.
+    async fn create_on_gitcafe(
+        &self,
+        cwd: &Path,
+        asked: &str,
+        private: bool,
+    ) -> Result<Created, String> {
+        let api = self.api.as_ref().ok_or_else(|| UNFINISHED.to_owned())?;
+        let remote = self.primary_remote_url(cwd).await;
+        let at = gitcafe_repository::asked(asked, remote.as_deref())
+            .ok_or_else(|| UNFINISHED.to_owned())?;
+        let key = talia_prims::uuid::v4(self.random.as_ref());
+        let made = gitcafe_repository::create(api, &at, private, &key, self.clock.as_ref());
+        let made = made.await.map_err(|why| match why {
+            gitcafe_repository::Unmade::Refused => UNFINISHED.to_owned(),
+            gitcafe_repository::Unmade::Unsure => "GitCafe gave no clear answer. The repository \
+                 may already have been made; look there before trying again."
+                .to_owned(),
+            gitcafe_repository::Unmade::Unfinished(told) => told,
+        })?;
+        Ok(Created {
+            url: made.url(),
+            ssh_url: made.ssh_url(),
+            name_with_owner: made.repository,
+        })
+    }
+
+    async fn primary_remote_url(&self, cwd: &Path) -> Option<String> {
+        let name = self.git.primary_remote_name(cwd).await.ok()?;
+        let key = format!("remote.{name}.url");
+        let read = Invoke::new(
+            "GitCafeSourceControlProvider.resolveTarget",
+            cwd,
+            ["config", "--get", &key],
+        );
+        let done = self.git.run(read.allow_failure()).await.ok()?;
+        let url = talia_prims::js::trim(&done.stdout);
+        (!url.is_empty()).then(|| url.to_owned())
     }
 
     /// TanStack Source's `createRepository`. An error is what the reader is

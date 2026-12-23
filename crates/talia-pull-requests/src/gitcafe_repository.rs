@@ -98,6 +98,18 @@ pub(crate) fn of_remote(url: &str) -> Option<Target> {
     Some(Target { host, repository })
 }
 
+/// The repository somebody asks to be made (`resolveTarget`): by its address,
+/// or by `owner/name` on the host of the `GitCafe` remote `remote`, the public
+/// one without such a remote.
+pub(crate) fn asked(repository: &str, remote: Option<&str>) -> Option<Target> {
+    if let Some(named) = of_remote(repository) {
+        return Some(named);
+    }
+    let host = remote.and_then(of_remote).map_or(HOST, |found| found.host);
+    let repository = path(repository)?;
+    Some(Target { host, repository })
+}
+
 /// What a pull request's page names (`parsePullRequestUrl`): `None` for what is
 /// no such page of `GitCafe`'s, and no repository where its path names none.
 pub(crate) fn of_pull_url(reference: &str) -> Option<(Option<Target>, u64)> {
@@ -193,7 +205,7 @@ impl Admission {
 
 /// Why no repository can be said to have been made.
 pub(crate) enum Unmade {
-    Refused(ApiError),
+    Refused,
     /// It may have been made.
     Unsure,
     /// `GitCafe` has it, but not ready: what the reader is told.
@@ -235,10 +247,7 @@ pub(crate) async fn create(
     request_key: &str,
     clock: &dyn Clock,
 ) -> Result<Target, Unmade> {
-    let (owner, name) = at
-        .repository
-        .split_once('/')
-        .ok_or_else(|| Unmade::Refused(ApiError::failed(NAMED)))?;
+    let (owner, name) = at.repository.split_once('/').ok_or(Unmade::Refused)?;
     let new = json!({
         "name": name,
         "requestKey": request_key,
@@ -246,11 +255,14 @@ pub(crate) async fn create(
         "defaultBranch": "main",
     });
     let api = GitCafe::new(Arc::clone(api));
-    let path = format!("/orgs/{}/repos", segment(owner).map_err(Unmade::Refused)?);
+    let path = format!(
+        "/orgs/{}/repos",
+        segment(owner).map_err(|_| Unmade::Refused)?
+    );
     let answer = api.send(at.host, "POST", &path, Some(&new)).await;
     let answer = answer.map_err(|error| match error.unclear {
         true => Unmade::Unsure,
-        false => Unmade::Refused(error),
+        false => Unmade::Refused,
     })?;
     // From here on it was asked for.
     let pending: Admission = read(answer).map_err(|_| Unmade::Unsure)?;

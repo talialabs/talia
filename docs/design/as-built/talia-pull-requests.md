@@ -38,8 +38,8 @@ requests and pages that read and write; on Azure DevOps the reads, opening one a
 - Also here: `cloneRepository`, discovery, the pull request
   of a branch for thread status and settling, checking one out as a thread, link commands.
 - `sourceControl.publishRepository` (`publish.rs`: the repository is made at GitHub, GitLab,
-  Forgejo, Bitbucket, Azure DevOps or Cursor Origin, added as a remote and pushed to, HTTPS tried
-  after a refused SSH key; for GitCafe and TanStack Source it says that this is not built),
+  GitCafe, Forgejo, Bitbucket, Azure DevOps, Cursor Origin or TanStack Source, added as a remote
+  and pushed to, HTTPS tried after a refused SSH key),
   `publishHost`, `star` and `starred`
   (`account.rs`). `pingdotgg/t3code` always counts as starred, so the app never asks talia's
   users to star upstream.
@@ -508,10 +508,6 @@ Not as upstream:
 
 When the lookup of a branch's pull request fails, storage clean-up shows why in upstream's words for GitHub and GitLab (`branch/words.rs`, `BranchPullRequest::failure`); for Forgejo, Bitbucket, Azure DevOps and Cursor Origin it says only that the pull request could not be read, since their words were not compared.
 
-## Next on these forges, not begun
-
-- Publishing: GitCafe (`GitCafeSourceControlProvider.ts`).
-
 ## GitCafe and TanStack Source: login and requests
 
 `src/hosted/{login,api,http,cli,token,forge}.rs`, shared with talia-issues: `Logins` finds the token,
@@ -530,7 +526,12 @@ the network. No real host was asked.
 - Upstream reads no checks alone for this host: `pullRequests.checks` answers null and the watch does
   not poll running checks.
 - No viewed ticks (upstream's provider has none). A linked pull request's stack is not synced.
-- Missing: publishing (`createRepository`) and discovery's account name, a branch's own pull
+- Publishing (`gitcafe_repository.rs`): one request to make the repository, then its admission is
+  asked every half second for 30 seconds. Unlike upstream the reader is told when it may have been
+  made, and that GitCafe has it but it is blocked or still being made. Discovery asks `cafe` with
+  the token saved in Settings (`discovery/gitcafe.rs`). Expectations:
+  `tests/upstream/gitcafe_publish.mjs`.
+- Missing: a branch's own pull
   request, one opened as a thread ("Check out" says so), acting (merge, review, close and the rest),
   `ci_logs` and `ci_rerun`, and the label and author menus, though the filters work.
 - A host that answers "too many requests" is not left alone afterwards, as upstream leaves it.
