@@ -135,6 +135,9 @@ when the rewrite comes, as upstream:
 - a person looking at one of its threads no longer keeps its process
   (`SessionRuntime::viewed_idle_invalidated`, followed by `talia-sessions`).
 
+Where no watcher can be made (a user's watchers are limited, and shared by all
+programs), `auth.json` is looked at every two seconds instead.
+
 The watch starts with the first check of an enabled instance. An account whose
 login the server keeps has none. One difference: the folder around a home that
 could not be watched at first is tried again when the home turns up.
