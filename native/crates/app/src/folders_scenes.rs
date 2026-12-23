@@ -22,6 +22,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("folders-dragged-dark", |app| dragged(app, true)),
     ("folders-servers", |app| servers(app, false)),
     ("folders-servers-dark", |app| servers(app, true)),
+    ("folders-menu", |app| menu(app, false)),
+    ("folders-menu-dark", |app| menu(app, true)),
     ("folders-off", |app| threads_of(app, false)),
 ];
 
@@ -64,7 +66,8 @@ fn threads() -> Vec<Value> {
     pinned["pinnedAt"] = json!("2026-12-21T10:00:00Z");
     all.push(pinned);
     let mut asks = thread("h1", "p2", "Renew the mooring lines", 20);
-    asks["status"] = json!("needs_approval");
+    asks["status"] = json!("waiting");
+    asks["pendingRuntimeRequest"] = json!({"id": "q1", "kind": "command"});
     all.push(asks);
     all.push(thread("h2", "p2", "Log the night arrivals", 18));
     all.push(thread("b1", "p4", "Retire the old buoy", 10));
@@ -156,6 +159,13 @@ fn dragged(app: &mut App, dark: bool) {
     let harbour = key(app, "/work/harbour");
     app.lift_folder(&harbour);
     app.folder_over(Some(&lighthouse));
+}
+
+/// The menu of Lighthouse's folder.
+fn menu(app: &mut App, dark: bool) {
+    listed(app, dark);
+    let lighthouse = key(app, "/work/lighthouse");
+    app.open_folder_menu(&lighthouse, rune::PointerPress { x: 130.0, y: 240.0 });
 }
 
 /// A second server, whose Lighthouse is a folder of its own and whose kelp farm is new.
