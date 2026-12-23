@@ -399,6 +399,19 @@ impl Page {
         Ok(())
     }
 
+    /// After [`Page::watched`]: `script` runs before the page's own in the page's world, which
+    /// has the function `tell`. Everything that runs there can call it.
+    pub async fn bound(&mut self, script: &str, tell: &str) -> Result<(), PageError> {
+        self.call("Runtime.addBinding", json!({ "name": tell }))
+            .await?;
+        self.call(
+            "Page.addScriptToEvaluateOnNewDocument",
+            json!({ "source": script, "runImmediately": true }),
+        )
+        .await?;
+        Ok(())
+    }
+
     /// Waits for the page to say something and attends to it. False when the browser is gone.
     /// Safe to drop while it waits.
     pub async fn attend(&mut self) -> bool {

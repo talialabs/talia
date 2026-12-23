@@ -10,11 +10,18 @@
 //!
 //! `?thread=..&page=..&width=..&height=..&scale=1|2&appearance=light|dark[&background=rrggbb]`
 //!
+//! With `&app=1` the page is the document of an MCP app. It is served as the web app's server
+//! serves it (the theme and cookie scripts; the policy the server declared is already in the
+//! document), and `window.parent` is a host of this route's: an `app` message carries what the app
+//! posted there to the viewer, and one from the viewer is dispatched to the app as its parent's.
+//! What the app may ask for is decided by the viewer, and by the server where it is asked.
+//!
 //! The protocol is the preview stream's: a binary message is a JPEG, which the viewer answers
 //! with `{"type":"ack"}`; `mouse`, `wheel`, `key`, `text` and `selectMenu` messages come in. Out go
 //! `viewport`, `selectMenu`, `selectMenuClosed`, `clipboard` and `unavailable`, and three of this
 //! route's own: `link` (a person pressed a link to the web), `chain` (a scroll nothing in the
-//! page took) and `cursor`.
+//! page took) and `cursor`. A `size` message from the viewer (`width`, `height`) gives the page
+//! another size.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -33,7 +40,7 @@ use talia_prims::timeout;
 use tokio::sync::Semaphore;
 
 use super::page::{self, Page, PageError};
-use super::picture_route::{Unread, Wanted, read, wanted};
+use super::picture_route::{Unread, WIDTHS, Wanted, read, wanted};
 use super::{Drawing, Renderer};
 use crate::browser::viewer::{
     CHOOSE_SELECT_OPTION, GUARD_SELECT, OFFER_SELECT_MENU, SELECT_LABEL_LIMIT, SELECT_OPTION_LIMIT,
@@ -46,6 +53,16 @@ pub(crate) const PATH: &str = "/api/talia/page-live";
 
 const SCRIPT: &str = include_str!("../../data/live_page.js");
 const BINDING: &str = "taliaLive";
+const APP_SCRIPT: &str = include_str!("../../data/live_app.js");
+const APP_BINDING: &str = "taliaApp";
+/// The longest message of an app's that is passed on; the viewer's own limit is lower.
+const MOST_SAID: usize = 1 << 20;
+/// An app that says more than this in [`SAYING`] is closed.
+const MOST_SAYINGS: u32 = 600;
+const MOST_SAID_BYTES: usize = 8 << 20;
+const SAYING: Duration = Duration::from_secs(10);
+/// What the viewer may send: a page's input is small, a tool's result for an app is not.
+const MOST_HEARD: (usize, usize) = (1 << 20, 8 << 20);
 /// The tallest page that is run. A taller one stays a picture.
 const HEIGHTS: (u32, u32) = (80, 4000);
 /// How many pages are run at once, for everybody.
@@ -74,10 +91,11 @@ pub(crate) struct LivePages {
     sessions: Arc<Semaphore>,
 }
 
-fn asked(query: &str) -> Option<(Wanted, u32)> {
+fn asked(query: &str) -> Option<(Wanted, u32, bool)> {
     let values: HashMap<_, _> = url::form_urlencoded::parse(query.as_bytes()).collect();
     let height = values.get("height")?.parse::<u32>().ok()?;
-    Some((wanted(query)?, height.clamp(HEIGHTS.0, HEIGHTS.1)))
+    let app = values.get("app").is_some_and(|app| app == "1");
+    Some((wanted(query)?, height.clamp(HEIGHTS.0, HEIGHTS.1), app))
 }
 
 impl LivePages {
@@ -108,7 +126,10 @@ impl LivePages {
         };
         let connection = services.auth.watched(&session).await;
         let upgrade = match WebSocketUpgrade::from_request_parts(&mut parts, &()).await {
-            Ok(upgrade) => upgrade.max_message_size(1 << 20),
+            Ok(upgrade) => upgrade.max_message_size(match asked.2 {
+                false => MOST_HEARD.0,
+                true => MOST_HEARD.1,
+            }),
             Err(refusal) => return refusal.into_response(),
         };
         upgrade.on_upgrade(move |socket| async move {
@@ -149,7 +170,7 @@ impl LivePages {
         &self,
         services: &Services,
         socket: &mut WebSocket,
-        (wanted, height): (Wanted, u32),
+        (wanted, height, app): (Wanted, u32, bool),
     ) -> End {
         let Ok(_place) = self.sessions.try_acquire() else {
             return End::Over("This server is busy with other pages somebody looks at.".to_owned());
@@ -164,7 +185,13 @@ impl LivePages {
         let Some(executable) = services.browser.installer().installed() else {
             return End::Over("This server has no browser to run pages with yet.".to_owned());
         };
-        if let Some(hex) = &wanted.background {
+        let secret = app.then(|| services.uuids.v4().to_string());
+        if app {
+            if html.len() as u64 > talia_web::mcp_app::MAX_STORED {
+                return End::Over("The app is too large.".to_owned());
+            }
+            html = talia_web::mcp_app::page(html.strip_prefix('\u{feff}').unwrap_or(&html));
+        } else if let Some(hex) = &wanted.background {
             html.push_str("<style>:root{--background:#");
             html.push_str(hex);
             html.push_str("!important}</style>");
@@ -175,7 +202,7 @@ impl LivePages {
         };
         let size = (wanted.width, height, wanted.scale, wanted.light);
         let opened = timeout(&*services.clock, super::CAPTURE_LIMIT, async {
-            open(&drawing, &html, size).await
+            open(&drawing, &html, size, secret.as_deref()).await
         });
         let end = match opened.await {
             Some(Ok(page)) => {
@@ -185,6 +212,8 @@ impl LivePages {
                     socket,
                     page,
                     size,
+                    secret,
+                    said: (Duration::ZERO, 0, 0),
                     pending: None,
                     unanswered: false,
                     last: Vec::new(),
@@ -208,6 +237,7 @@ async fn open(
     drawing: &Drawing,
     html: &str,
     (width, height, scale, light): Size,
+    app: Option<&str>,
 ) -> Result<Page, PageError> {
     let connection = &drawing.browser.connection;
     let context = page::context(connection).await?;
@@ -215,6 +245,10 @@ async fn open(
     let appearance = if light { "light" } else { "dark" };
     let mut shown = Page::open(connection, &context, body, width, scale, appearance).await?;
     shown.watched(SCRIPT, BINDING).await?;
+    if let Some(secret) = app {
+        let script = APP_SCRIPT.replacen("__SECRET__", secret, 1);
+        shown.bound(&script, APP_BINDING).await?;
+    }
     let metrics = json!({
         "width": width, "height": height, "deviceScaleFactor": scale, "mobile": false,
     });
@@ -247,6 +281,10 @@ struct Viewer<'a> {
     socket: &'a mut WebSocket,
     page: Page,
     size: Size,
+    /// For an app: what its host's messages begin with.
+    secret: Option<String>,
+    /// Since when, how many messages the app has posted, and of how many bytes.
+    said: (Duration, u32, usize),
     /// The newest picture, while the viewer has not answered the one before.
     pending: Option<Vec<u8>>,
     unanswered: bool,
@@ -260,7 +298,7 @@ struct Viewer<'a> {
 
 impl Viewer<'_> {
     async fn watch(&mut self) -> End {
-        let (width, height, scale, _) = self.size;
+        let (width, height, _, _) = self.size;
         let shown = json!({ "type": "viewport", "width": width, "height": height });
         if !say(self.services, self.socket, &shown).await {
             return End::Closed;
@@ -279,20 +317,17 @@ impl Viewer<'_> {
         {
             self.pending = Some(data);
         }
-        let cast = json!({
-            "format": "jpeg",
-            "quality": QUALITY,
-            "maxWidth": width * scale,
-            "maxHeight": height * scale,
-        });
-        if self.page.call("Page.startScreencast", cast).await.is_err() {
+        if self.cast().await.is_err() {
             return End::Over("The page could not be shown.".to_owned());
         }
         let clock = Arc::clone(&self.services.clock);
         let begun = clock.monotonic();
         let mut touched = begun;
         loop {
-            if !self.heard().await || !self.flush().await {
+            if let Some(end) = self.heard().await {
+                return end;
+            }
+            if !self.flush().await {
                 return End::Closed;
             }
             let now = clock.monotonic();
@@ -345,8 +380,64 @@ impl Viewer<'_> {
         }
     }
 
-    /// Takes what the page and the browser said. False when the viewer cannot be told.
-    async fn heard(&mut self) -> bool {
+    async fn cast(&mut self) -> Result<(), PageError> {
+        let (width, height, scale, _) = self.size;
+        let cast = json!({
+            "format": "jpeg",
+            "quality": QUALITY,
+            "maxWidth": width * scale,
+            "maxHeight": height * scale,
+        });
+        self.page.call("Page.startScreencast", cast).await?;
+        Ok(())
+    }
+
+    async fn resize(&mut self, message: &Value) -> Result<(), PageError> {
+        let side = |key: &str, (least, most): (u32, u32)| {
+            let said = message[key].as_u64().and_then(|n| u32::try_from(n).ok());
+            said.map(|n| n.clamp(least, most))
+        };
+        let (width, height, scale, light) = self.size;
+        let new = (
+            side("width", WIDTHS).unwrap_or(width),
+            side("height", HEIGHTS).unwrap_or(height),
+        );
+        if new == (width, height) {
+            return Ok(());
+        }
+        self.size = (new.0, new.1, scale, light);
+        let metrics = json!({
+            "width": new.0, "height": new.1, "deviceScaleFactor": scale, "mobile": false,
+        });
+        self.page
+            .call("Emulation.setDeviceMetricsOverride", metrics)
+            .await?;
+        self.page.call("Page.stopScreencast", json!({})).await?;
+        self.cast().await
+    }
+
+    /// What an app posted to its parent, if it is its host's to pass on.
+    fn posted(&mut self, payload: &str) -> Result<Option<Value>, End> {
+        let now = self.services.clock.monotonic();
+        if now.saturating_sub(self.said.0) >= SAYING {
+            self.said = (now, 0, 0);
+        }
+        self.said.1 += 1;
+        self.said.2 = self.said.2.saturating_add(payload.len());
+        if self.said.1 > MOST_SAYINGS || self.said.2 > MOST_SAID_BYTES {
+            return Err(End::Over("The app sends too much.".to_owned()));
+        }
+        let secret = self.secret.as_deref();
+        let data = secret
+            .and_then(|secret| payload.strip_prefix(secret))
+            .filter(|data| data.len() <= MOST_SAID)
+            .and_then(|data| serde_json::from_str::<Value>(data).ok());
+        Ok(data.map(|data| json!({ "type": "app", "data": data })))
+    }
+
+    /// Takes what the page and the browser said. An end when that was too much, or the viewer
+    /// cannot be told.
+    async fn heard(&mut self) -> Option<End> {
         for Event { method, params } in self.page.said_to_viewer() {
             match method.as_str() {
                 "Page.screencastFrame" => {
@@ -366,13 +457,25 @@ impl Viewer<'_> {
                         continue;
                     };
                     if !say(self.services, self.socket, &said).await {
-                        return false;
+                        return Some(End::Closed);
+                    }
+                }
+                "Runtime.bindingCalled" if params["name"] == APP_BINDING => {
+                    let payload = params["payload"].as_str().unwrap_or_default();
+                    match self.posted(payload) {
+                        Ok(Some(said)) => {
+                            if !say(self.services, self.socket, &said).await {
+                                return Some(End::Closed);
+                            }
+                        }
+                        Ok(None) => {}
+                        Err(end) => return Some(end),
                     }
                 }
                 _ => {}
             }
         }
-        true
+        None
     }
 
     async fn flush(&mut self) -> bool {
@@ -417,6 +520,20 @@ impl Viewer<'_> {
                 Ok(())
             }
             "selectMenu" => self.choose(message).await,
+            "size" => self.resize(message).await,
+            "app" if self.secret.is_some() => {
+                // Text into text: nothing of the message is read as script.
+                let data = talia_json::stringify(&message["data"]);
+                let data = talia_json::stringify(&Value::String(data));
+                let expression = format!(
+                    "(()=>{{const said=new MessageEvent('message',{{data:JSON.parse({data})}});\
+                     Object.defineProperty(said,'source',{{value:window.parent}});\
+                     window.dispatchEvent(said)}})()"
+                );
+                let told = json!({ "expression": expression });
+                self.page.call("Runtime.evaluate", told).await?;
+                Ok(())
+            }
             _ => Ok(()),
         }
     }
@@ -596,7 +713,7 @@ mod tests {
         let query = |more: &str| {
             let all =
                 format!("thread=t&page=t-{UUID}-html&width=500&scale=2&appearance=dark{more}");
-            asked(&all).map(|(_, height)| height)
+            asked(&all).map(|(_, height, _)| height)
         };
         assert_eq!(query("&height=300"), Some(300));
         assert_eq!(query("&height=1"), Some(80));

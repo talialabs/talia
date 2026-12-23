@@ -204,3 +204,56 @@ async fn only_so_many_pages_run_at_once_and_a_stuck_one_is_closed() -> anyhow::R
     until("the browsers to go", || drawing().is_empty()).await?;
     server.stop().await
 }
+
+/// An app that posts to its parent what it was told, and by whom.
+const APP: &str = r#"<!doctype html><meta charset="utf-8"><body>app<script>
+const post = (kind, more) => window.parent.postMessage({ kind, ...more }, '*');
+window.addEventListener('message', (event) => {
+  if (event.data === 'flood') { for (let i = 0; i < 700; i++) post('again'); return; }
+  post('heard', { data: event.data, fromParent: event.source === window.parent });
+});
+window.addEventListener('resize', () => post('size', { width: innerWidth, height: innerHeight }));
+window.taliaApp('forged{"kind":"forged"}');
+post('hello', { framed: window.parent !== window, cookie: document.cookie });
+</script>"#;
+
+#[tokio::test]
+async fn an_apps_messages_go_to_the_viewer_and_back() -> anyhow::Result<()> {
+    let Some(browser) = installed_browser() else {
+        return Ok(());
+    };
+    let server = Server::start(Some(&browser)).await?;
+    keep(&server, APP)?;
+    let address = format!(
+        "ws://{}/api/talia/page-live?thread=t&page={ID}&width=400&height=300&scale=1&appearance=dark&app=1&wsTicket=reader",
+        server.address
+    );
+    let mut socket = tokio_tungstenite::connect_async(address).await?.0;
+    let hello = said(&mut socket, "app").await?;
+    // The forged one, which has no secret, was not passed on.
+    assert_eq!(
+        hello["data"],
+        json!({ "kind": "hello", "framed": true, "cookie": "" })
+    );
+    // Whatever stands in the message is data, not script.
+    let data = json!({ "text": "'\"`</script>${x}\u{2028}\\", "n": [1, null] });
+    let message = json!({ "type": "app", "data": data });
+    socket.send(Message::text(message.to_string())).await?;
+    let heard = said(&mut socket, "app").await?;
+    assert_eq!(
+        heard["data"],
+        json!({ "kind": "heard", "data": data, "fromParent": true })
+    );
+    let size = json!({ "type": "size", "width": 500, "height": 200 });
+    socket.send(Message::text(size.to_string())).await?;
+    let sized = said(&mut socket, "app").await?;
+    assert_eq!(
+        sized["data"],
+        json!({ "kind": "size", "width": 500, "height": 200 })
+    );
+    let flood = json!({ "type": "app", "data": "flood" });
+    socket.send(Message::text(flood.to_string())).await?;
+    let why = said(&mut socket, "unavailable").await?;
+    assert_eq!(why["message"], "The app sends too much.");
+    server.stop().await
+}

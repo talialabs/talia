@@ -8,12 +8,12 @@ use serde_json::{Value, json};
 use talia_native_client::mcp_apps::{self, App, Ask, Download, Host, Out, Refusal};
 
 fn expected() -> Value {
-    serde_json::from_str(include_str!("../upstream/expected/mcp_apps.json")).unwrap()
+    serde_json::from_str(include_str!("../upstream/expected/mcp_apps.json")).expect("the script wrote it")
 }
 
 fn app(value: &Value) -> App {
     let output = json!({ "t3McpApp": value });
-    mcp_apps::of("harbour.tides", &output).unwrap()
+    mcp_apps::of("harbour.tides", &output).expect("the script's app")
 }
 
 /// One thing the host did, as the script writes down what the web's does.

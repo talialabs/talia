@@ -253,4 +253,12 @@ throwaway browser and proxy. Needs `orchestration:read`. The protocol is the pre
 - 3 pages at once for everybody, a viewport of 4000 pixels at most, 5 minutes without input, 30
   minutes in all, 5 s for the page to take one input. The browser ends with the socket.
 - Nothing is kept on the server; the client keeps what it shows, within a budget.
+- `&app=1` runs the document of an MCP app: the theme and cookie scripts of `talia-web`'s
+  `mcp_app` (now public), the policy the server declared already in the document, and
+  `data/live_app.js` as `window.parent`. What the app posts goes out as `app` messages (only with
+  the secret of this session, so a frame inside the app says nothing), 1 MiB a message, 600 or
+  8 MiB in 10 s; an `app` message in is dispatched as the parent's, as data, never as script. The
+  route checks nothing of what an app asks: that is the viewer's, and `mcpApps.*`'s. A `size`
+  message changes the viewport. Upstream's document bootstrap and proof are not used: the page
+  has no frame, and its main frame goes nowhere.
 - A fork's inherited page is named by the thread its item is of.
