@@ -1282,6 +1282,31 @@ fn after_a_lost_answer_the_rules_wait_for_the_settings_as_they_are_now() {
 }
 
 #[test]
+fn settings_that_could_not_be_read_are_offered_to_be_read_again() {
+    let mut runtime = scene("source-control-accounts");
+    reach(&mut runtime, "use:github.com");
+    answer(&mut runtime, "server.updateSettings", Err(broke()));
+    answer(
+        &mut runtime,
+        trackers::DISCOVER,
+        Ok(trackers_scenes::two_logins()),
+    );
+    answer(
+        &mut runtime,
+        trackers::LIST,
+        Ok(trackers_scenes::accounts()),
+    );
+    answer(&mut runtime, "server.getSettings", Err(broke()));
+    assert!(says(&runtime, "The settings could not be read."));
+    reach(&mut runtime, "read-settings-again");
+    assert!(says(&runtime, "Reading the settings again…"));
+    let settings = main_of(&runtime).server_config().settings().clone();
+    answer(&mut runtime, "server.getSettings", Ok(settings));
+    reach(&mut runtime, "use:github.com");
+    assert_eq!(sent(&runtime, "server.updateSettings").len(), 2);
+}
+
+#[test]
 fn a_managed_policy_leaves_the_rules_and_tokens_as_they_are() {
     let mut runtime = scene("source-control-accounts");
     let main = main_of_mut(&mut runtime);
