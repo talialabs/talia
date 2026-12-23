@@ -853,6 +853,7 @@ impl App {
                 .chain(main.turn_stop_due(self.now))
                 .chain(background)
                 .chain(main.workflows_changes_at(self.now))
+                .chain(main.subagents_change_at(self.now))
                 .min()
         });
         let pages = main.of_all_panes(|main| main.browser_due());
@@ -1490,6 +1491,7 @@ impl Main {
         self.each_pane(|main| {
             main.name_relatives();
             main.load_card_pull();
+            main.see_workflow_rows();
         });
         self.every_pane(Self::follow_checkout);
         self.close_gone_tabs(&before);
