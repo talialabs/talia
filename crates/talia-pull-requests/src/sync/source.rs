@@ -6,7 +6,7 @@ use std::sync::{Arc, OnceLock};
 use async_trait::async_trait;
 use talia_kernel::{Cause, EventFilter, Reactor};
 use talia_model::{EventBody, RunStatus, StoredEvent, Thread, ThreadId, TurnItem};
-use talia_rules::TurnItemFields;
+use talia_rules::{TurnItemFields, WorkStatus};
 use talia_settlement::closes_a_pull_request;
 use talia_store::{Error, Store};
 
