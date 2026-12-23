@@ -530,6 +530,9 @@ fn pressed(one: &Attached, box_: El) -> El {
 /// A sent file's card: a press previews it, the button beside saves it. A video or a sound is
 /// opened in the system's player instead.
 fn sent(look: &Look, file: &Attached, seen: &viewer::Seen) -> El {
+    if file.sending {
+        return card(look, file, face(look, file).disabled(true));
+    }
     let said = match pictures::media(&file.name) {
         Some(Media::Video) => "video",
         Some(Media::Audio) => "audio",
@@ -616,6 +619,18 @@ fn face(look: &Look, file: &Attached) -> El {
 fn card(look: &Look, file: &Attached, face: El) -> El {
     let label = file.label();
     let (id, name, shown) = (file.id.clone(), file.name.clone(), label.to_owned());
+    // Nothing of a message on its way is got from the server yet.
+    if file.sending {
+        let wait = el()
+            .key("download")
+            .role("button")
+            .label("Sending attachment")
+            .size(26.0, 26.0)
+            .center()
+            .disabled(true)
+            .child(icon(&icons::DOWNLOAD, 14.0).color(look.faint));
+        return framed(look, file, face, wait);
+    }
     let save = el()
         .key("download")
         .role("button")
@@ -636,6 +651,10 @@ fn card(look: &Look, file: &Attached, face: El) -> El {
             }
         })
         .child(icon(&icons::DOWNLOAD, 14.0).color(look.muted));
+    framed(look, file, face, save)
+}
+
+fn framed(look: &Look, file: &Attached, face: El, save: El) -> El {
     row()
         .key(format!("file-card:{}", file.id))
         .w(WIDTH)

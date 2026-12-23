@@ -220,6 +220,7 @@ fn terminal_output_added_while_a_queued_message_is_edited_goes_to_the_message() 
         let thread = Arc::make_mut(main.view.thread.as_mut().expect("a thread"));
         thread.queued = vec![Queued {
             run: "queued".into(),
+            message: String::new(),
             text: "Later.".into(),
             attachments: 0,
             editable: true,

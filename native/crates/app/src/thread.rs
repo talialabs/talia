@@ -80,16 +80,19 @@ fn under(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> El 
 
 fn conversation(app: &App, main: &Main, dark: bool) -> El {
     let look = app.look(dark);
-    let Some(thread) = main.thread() else {
+    let thread = main.thread();
+    // A message on its way is shown in a thread that is still loading.
+    if thread.is_none() && main.rows.is_empty() {
         // Nothing for the moment in which a thread loads: a spinner would only flash.
         let words = match main.thread_id() {
             None if main.view.shell.loaded => "Choose a thread.",
             _ => "",
         };
         return hint(look, words);
-    };
+    }
     // Without its messages only what went wrong can be shown.
-    if let Some(problem) = thread.problem.as_ref().filter(|_| !thread.loaded) {
+    let problem = thread.filter(|thread| !thread.loaded);
+    if let Some(problem) = problem.and_then(|thread| thread.problem.as_ref()) {
         return hint(look, problem);
     }
     if main.rows.is_empty() {
@@ -148,7 +151,13 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
 }
 
 /// One row, when it is scrolled to.
-fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<usize>) -> El {
+pub(crate) fn row_at(
+    app: &App,
+    main: &Main,
+    dark: bool,
+    index: usize,
+    first_sent: Option<usize>,
+) -> El {
     let Some(entry) = main.rows.get(index) else {
         return el();
     };

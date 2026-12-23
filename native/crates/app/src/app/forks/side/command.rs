@@ -119,6 +119,7 @@ impl Main {
                 prompt
             };
             let message = Outgoing {
+                id: self.new_id("command"),
                 text,
                 context,
                 pictures,
@@ -159,6 +160,7 @@ impl Main {
         (message.model, message.access) = self.take_changes(row.as_deref());
         message.leave_plan = row.is_some_and(|row| row.plan_mode);
         self.sending(child, &message);
+        self.show_sent(child, &message);
         let thread = child.to_owned();
         self.act(talia_native_client::Action::Send { thread, message });
     }

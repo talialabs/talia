@@ -84,6 +84,8 @@ pub struct ThreadView {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Queued {
     pub run: String,
+    /// The id of the message that waits.
+    pub message: String,
     pub text: String,
     pub attachments: usize,
     /// A guest's message the owner can take away, not rewrite.
@@ -1547,6 +1549,7 @@ impl ThreadFold {
             let said = self.said.get(run.user_message_id.as_ref()?)?;
             Some(Queued {
                 run: run.id.clone(),
+                message: run.user_message_id.clone().unwrap_or_default(),
                 text: said.text.clone(),
                 attachments: said.attachments,
                 editable: said.editable,

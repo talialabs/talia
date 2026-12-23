@@ -4038,3 +4038,23 @@ failed setup or a waiting request.
 Labs, under "Workflows" while that is on: how many skipped runs a workflow keeps
 (`workflowSkippedRunsKept`, the server's, 500 by default, at most 10,000). The web app's "Mixed"
 is for several environments chosen at once, which this app's settings do not do.
+
+## A message before the server answers (293)
+
+`app/on_its_way.rs`: a sent message stands in its thread at once (the web app's
+`optimisticUserMessages`). It is drawn only, held in memory and by nothing else; what a refusal or
+a quit keeps is the field's and `unsent.rs`'s, as before.
+
+- The id is made where the message is sent (`Outgoing::id`; empty: the client makes one), so the
+  server's item (`Item::message`) and its queue entry (`Queued::message`) tell that they took it
+  over. It also goes once the thread was read to the sequence of the answer, on `NotSent`, on a
+  refused launch and with a forgotten thread.
+- A path that sends a person's message calls `show_sent` before `Action::Send`: the field, a
+  waiting send, the side field, `/side <words>`, a new thread's launch. A new one must too, or it
+  shows nothing until the server does. "Try again" of an old message and what an app of an MCP
+  server sends have no such row.
+- A queued one stands in the queue panel, not in the conversation, with nothing to press. A steer
+  has its mark and "waiting to be read".
+- Its pictures are decoded under ids of their own (`sending:`) and handed to the server's ids, so
+  none blinks. A file's card says "Sending…" and cannot be saved.
+- `Main::hear` gives the row its time: a key's handler knows none.

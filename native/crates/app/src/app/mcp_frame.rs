@@ -1002,6 +1002,7 @@ impl Main {
             let row = main.view.shell.thread(&thread).cloned();
             // Queued, and with no records attached, whatever the words say.
             let message = Outgoing {
+                id: String::new(),
                 context: None,
                 leave_plan: row.is_some_and(|row| row.plan_mode),
                 queue: true,

@@ -15,10 +15,10 @@ const PROJECTS: f32 = 440.0;
 pub fn view(app: &App, main: &Main, draft: &Draft, dark: bool, narrow: bool) -> El {
     let look = app.look(dark);
     let above = match &draft.stage {
-        Stage::Sending(words) => sending(look, words, "Starting…"),
+        Stage::Sending(words) => sending(look, message(app, main, dark, words), "Starting…"),
         Stage::Asked(words) => sending(
             look,
-            words,
+            said(look, words),
             "Waiting for the server to say whether this was started.",
         ),
         _ => projects(look, main, draft),
@@ -53,9 +53,21 @@ pub fn view(app: &App, main: &Main, draft: &Draft, dark: bool, narrow: bool) -> 
         )
 }
 
-/// The first message, until the server has the thread.
-fn sending(look: &Look, words: &str, status: &'static str) -> El {
-    let message = row().justify_end().child(
+/// The first message as its row shows it, with its pictures and chips.
+fn message(app: &App, main: &Main, dark: bool, words: &str) -> El {
+    if main.rows.is_empty() {
+        return said(app.look(dark), words);
+    }
+    let rows = (0..main.rows.len()).map(|at| {
+        let row = crate::thread::row_at(app, main, dark, at, None);
+        col().key(main.rows[at].row.key().to_owned()).child(row)
+    });
+    col().key("sent-message").children(rows)
+}
+
+/// Only its words: what was asked for before the app was closed.
+fn said(look: &Look, words: &str) -> El {
+    row().justify_end().child(
         col()
             .key("sent-message")
             .max_w(look.column * 0.8)
@@ -65,7 +77,11 @@ fn sending(look: &Look, words: &str, status: &'static str) -> El {
             .fill(look.raised)
             .box_shadow(look.raised_shadow)
             .child(text(words.to_owned()).font(SMALL).color(look.text).wrap()),
-    );
+    )
+}
+
+/// The first message, until the server has the thread.
+fn sending(look: &Look, message: El, status: &'static str) -> El {
     col().items_center().px(COLUMN_PAD).child(
         col()
             .w_full()

@@ -248,10 +248,12 @@ impl Main {
         let Some(thread) = self.own_thread().cloned() else {
             return;
         };
-        // Those of the thread before are forgotten: they are large.
+        // Those of the thread before are forgotten: they are large. Those of messages on their way
+        // are here only.
         if self.conversation.pictures_of.as_ref() != Some(&thread.id) {
             self.conversation.pictures_of = Some(thread.id.clone());
-            self.conversation.pictures.clear();
+            let ours = super::on_its_way::PICTURE;
+            (self.conversation.pictures).retain(|id, _| id.starts_with(ours));
             self.forget_viewed();
         }
         // Also those of the side chats, which hang on this thread.
@@ -268,6 +270,33 @@ impl Main {
         for id in wanted {
             self.load_picture(id);
         }
+    }
+
+    /// Shows a picture of a message on its way, from what was attached.
+    pub(super) fn show_own_picture(&mut self, id: String, bytes: Arc<[u8]>) {
+        self.conversation
+            .pictures
+            .insert(id.clone(), Loaded::Loading);
+        self.get_file(Source::File(bytes), small, move |main, file| {
+            main.keep_picture(&id, file.ok());
+        });
+    }
+
+    /// The server's picture of a message is shown with what this app has of it, so that it is
+    /// neither asked for nor blank for a moment.
+    pub(super) fn hand_picture_on(&mut self, from: &str, to: String) {
+        let pictures = &mut self.conversation.pictures;
+        match pictures.remove(from) {
+            Some(Loaded::Ready(picture)) => {
+                pictures.insert(to, Loaded::Ready(picture));
+                self.conversation.arrived += 1;
+            }
+            _ => (),
+        }
+    }
+
+    pub(super) fn forget_picture(&mut self, id: &str) {
+        self.conversation.pictures.remove(id);
     }
 
     fn load_picture(&mut self, id: String) {

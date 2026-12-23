@@ -276,6 +276,7 @@ impl Main {
         let text = writing::as_sent(&text).trim().to_owned();
         let typed = text.clone();
         let message = Outgoing {
+            id: self.new_id("command"),
             context: self.with_thread_context(self.message_context(thread, &text), &text),
             leave_plan: row.plan_mode,
             text,
@@ -289,6 +290,7 @@ impl Main {
         self.doubts.remove(thread);
         self.message_sent_off(thread);
         self.sending(thread, &message);
+        self.show_sent(thread, &message);
         let thread = thread.to_owned();
         self.act(Action::Send { thread, message });
     }

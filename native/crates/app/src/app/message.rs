@@ -267,6 +267,7 @@ impl Main {
         // The comments of the diff and the side chats that the words point at.
         let context = self.with_thread_context(self.message_context(&thread, &text), &text);
         let message = Outgoing {
+            id: self.new_id("command"),
             context,
             leave_plan: row.as_ref().is_some_and(|row| row.plan_mode),
             text,
@@ -279,6 +280,7 @@ impl Main {
         };
         self.message_sent_off(&thread);
         self.sending(&thread, &message);
+        self.show_sent(&thread, &message);
         self.act(Action::Send { thread, message });
         self.take_step(step);
         true
