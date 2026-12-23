@@ -59,6 +59,7 @@ mod glance;
 mod handoff;
 mod handoff_link;
 mod handoff_request;
+mod held_keys;
 mod html;
 mod idle_compaction;
 mod issue_links;
