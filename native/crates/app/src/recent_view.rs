@@ -27,7 +27,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool) -> Option<El> {
         };
         let lit = at == switcher.highlight;
         let current = at == 0 && !switcher.covered;
-        let line = line(app, main, &look, stop, thread, current);
+        let line = line(app, main, look, stop, thread, current);
         let spoken = format!("{}, {} of {count}", line.1, at + 1);
         if lit {
             read.clone_from(&spoken);
@@ -49,7 +49,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool) -> Option<El> {
         row()
             .gap(6.0)
             .items_center()
-            .child(palette_view::keycap(&look, key))
+            .child(palette_view::keycap(look, key))
             .child(text(words.to_owned()).font(TINY).color(look.muted))
     };
     let panel = col()
@@ -64,7 +64,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool) -> Option<El> {
         .border(1.0, look.line)
         .box_shadow(look.raised_shadow)
         // A press on the list is not one outside it.
-        .on_press(|_: &mut App| {})
+        .hit()
         .child(
             row()
                 .px(16.0)
@@ -95,6 +95,15 @@ pub fn overlay(app: &App, main: &Main, dark: bool) -> Option<El> {
                 .child(hint(ctrl, "Release to open"))
                 .child(hint("Esc", "Cancel")),
         );
+    // A press beside the list leaves it.
+    let scrim = el()
+        .key("recent-threads-scrim")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .fill(Color::BLACK.alpha(if dark { 0.45 } else { 0.2 }))
+        .label("Close recent threads")
+        .on_press(|app: &mut App, tx: &mut Tx| app.recent_event(Event::Cancel, tx));
     Some(
         col()
             .key("recent-threads-backdrop")
@@ -104,9 +113,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool) -> Option<El> {
             .items_center()
             .px(16.0)
             .py(96.0)
-            .fill(Color::BLACK.alpha(if dark { 0.45 } else { 0.2 }))
-            .hit()
-            .on_press(|app: &mut App, tx: &mut Tx| app.recent_event(Event::Cancel, tx))
+            .child(scrim)
             .child(panel),
     )
 }

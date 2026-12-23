@@ -84,7 +84,7 @@ pub fn category(word: &str) -> &'static str {
         "electron-gpu" => "GPU",
         "electron-utility" => "Electron utility",
         "resource-monitor" => "Monitor",
-        _ => "T3 process",
+        _ => "talia process",
     }
 }
 
