@@ -9,6 +9,7 @@ use talia_native_client::pull_code::comments::{self, Held, Position};
 use talia_native_client::pull_talk::{self, Item, Thread};
 use talia_native_client::review::{self, Change, Excerpt, Hunk, Spot};
 
+use super::comment_help::Field;
 use super::notices::Notice;
 use super::pull_code::Withheld;
 use super::{Main, PaneId};
@@ -243,6 +244,7 @@ impl Main {
         if let Some(diff) = self.pull_diff_mut() {
             diff.set_selection(None);
         }
+        self.pull_field_appears(Field::Line);
         self.mark_pull_lines();
     }
 

@@ -43,7 +43,14 @@ impl Main {
                 // Read again meanwhile: what was asked for is of the list before.
                 let added = pull_talk::add_comments(&mut activity, &thread, &cursor, &answer);
                 if added {
+                    if let Some(loaded) = main.pull_loaded(&key) {
+                        loaded.keep(&thread, &answer);
+                    }
                     main.retalk_pull(&key, &activity);
+                    // A host that gives the same place again is not asked for ever.
+                    if answer["nextCursor"] != cursor.as_str() {
+                        main.reach_pull_rewrite(&key);
+                    }
                 }
                 comments.then_some(())
             });

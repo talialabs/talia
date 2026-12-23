@@ -45,6 +45,8 @@ pub struct State {
     paired: HashMap<String, u64>,
     /// What went wrong while the pairing screen is shown.
     pub(crate) said: Option<String>,
+    /// What a server said as it was put aside, until another is shown.
+    pub(super) unsaid: Option<String>,
     /// The server and the thread last looked at for whether another server's filter hides them.
     pub(super) revealed: Option<(String, String)>,
 }
@@ -149,6 +151,10 @@ impl State {
     pub(super) fn at(&self, at: usize) -> Option<(&str, &Main)> {
         let (id, main) = self.parked.get(at)?;
         Some((id, main))
+    }
+
+    pub(super) fn keep_unsaid(&mut self, said: Option<String>) {
+        self.unsaid = said.or_else(|| self.unsaid.take());
     }
 
     /// The shown server and one that is not change places. False when there is no such one.
@@ -287,7 +293,8 @@ impl App {
         self.end_recordings();
         match std::mem::replace(&mut self.screen, Screen::Pairing(Box::default())) {
             Screen::Main(mut main) => {
-                main.put_aside();
+                let said = main.put_aside();
+                self.machines.keep_unsaid(said);
                 self.window_left(&id);
                 self.machines.parked.push((id, main));
                 self.sync_forwards();
@@ -319,6 +326,9 @@ impl App {
         let Some(mut main) = self.machines.take(environment_id) else {
             return false;
         };
+        if let Some(width) = self.window.width {
+            main.drawn_in(width);
+        }
         main.take_up(!self.away, self.time());
         self.screen = Screen::Main(main);
         self.tell_menu_bar();
@@ -838,6 +848,8 @@ impl Main {
     pub(super) fn take_over(&mut self, mut old: Main) {
         // What its connections have said by now goes over with the rest.
         old.hear_while_away();
+        // A recording that still runs ends here, so that its words come with the rest.
+        old.close_microphones();
         old.hear_closing();
         old.hear_behind();
         old.hear_pictures();
