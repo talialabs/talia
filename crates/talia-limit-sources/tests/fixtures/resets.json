@@ -1,0 +1,670 @@
+{
+ "now": 1797897600000,
+ "cases": [
+  {
+   "name": "no hub",
+   "sources": [],
+   "driver": "claudeAgent",
+   "model": "claude-haiku-5-5",
+   "expected": null
+  },
+  {
+   "name": "a hub with no accounts",
+   "sources": [
+    {
+     "accounts": []
+    }
+   ],
+   "driver": "claudeAgent",
+   "model": "claude-haiku-5-5",
+   "expected": null
+  },
+  {
+   "name": "one account, spent",
+   "sources": [
+    {
+     "accounts": [
+      {
+       "id": "account-0",
+       "driver": "claudeAgent",
+       "usageLimits": {
+        "windows": [
+         {
+          "id": "five_hour",
+          "usedPercent": 100,
+          "resetsAt": "2026-12-22T02:00:00.000Z"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "driver": "claudeAgent",
+   "model": "claude-haiku-5-5",
+   "expected": "2026-12-22T02:00:00.000Z"
+  },
+  {
+   "name": "all of an account's spent windows have to open",
+   "sources": [
+    {
+     "accounts": [
+      {
+       "id": "account-0",
+       "driver": "claudeAgent",
+       "usageLimits": {
+        "windows": [
+         {
+          "id": "five_hour",
+          "usedPercent": 100,
+          "resetsAt": "2026-12-22T02:00:00.000Z"
+         },
+         {
+          "id": "seven_day",
+          "usedPercent": 100,
+          "resetsAt": "2026-12-23T06:00:00.000Z"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "driver": "claudeAgent",
+   "model": null,
+   "expected": "2026-12-23T06:00:00.000Z"
+  },
+  {
+   "name": "the first of two accounts",
+   "sources": [
+    {
+     "accounts": [
+      {
+       "id": "account-0",
+       "driver": "claudeAgent",
+       "usageLimits": {
+        "windows": [
+         {
+          "id": "five_hour",
+          "usedPercent": 100,
+          "resetsAt": "2026-12-22T03:00:00.000Z"
+         }
+        ]
+       }
+      },
+      {
+       "id": "account-1",
+       "driver": "claudeAgent",
+       "usageLimits": {
+        "windows": [
+         {
+          "id": "five_hour",
+          "usedPercent": 100,
+          "resetsAt": "2026-12-22T01:00:00.000Z"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "driver": "claudeAgent",
+   "model": null,
+   "expected": "2026-12-22T01:00:00.000Z"
+  },
+  {
+   "name": "one of two has room",
+   "sources": [
+    {
+     "accounts": [
+      {
+       "id": "account-0",
+       "driver": "claudeAgent",
+       "usageLimits": {
+        "windows": [
+         {
+          "id": "five_hour",
+          "usedPercent": 100,
+          "resetsAt": "2026-12-22T03:00:00.000Z"
+         }
+        ]
+       }
+      },
+      {
+       "id": "account-1",
+       "driver": "claudeAgent",
+       "usageLimits": {
+        "windows": [
+         {
+          "id": "five_hour",
+          "usedPercent": 99.5,
+          "resetsAt": "2026-12-22T01:00:00.000Z"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "driver": "claudeAgent",
+   "model": null,
+   "expected": null
+  },
+  {
+   "name": "one of two could not be read",
+   "sources": [
+    {
+     "accounts": [
+      {
+       "id": "account-0",
+       "driver": "claudeAgent",
+       "usageLimits": {
+        "windows": [
+         {
+          "id": "five_hour",
+          "usedPercent": 100,
+          "resetsAt": "2026-12-22T03:00:00.000Z"
+         }
+        ]
+       }
+      },
+      {
+       "id": "account-1",
+       "driver": "claudeAgent",
+       "usageLimits": {
+        "windows": [],
+        "unavailable": {
+         "reason": "probeFailed"
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "driver": "claudeAgent",
+   "model": null,
+   "expected": null
+  },
+  {
+   "name": "a reset that has passed",
+   "sources": [
+    {
+     "accounts": [
+      {
+       "id": "account-0",
+       "driver": "claudeAgent",
+       "usageLimits": {
+        "windows": [
+         {
+          "id": "five_hour",
+          "usedPercent": 100,
+          "resetsAt": "2026-12-21T23:00:00.000Z"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "driver": "claudeAgent",
+   "model": null,
+   "expected": null
+  },
+  {
+   "name": "a reset of this very moment",
+   "sources": [
+    {
+     "accounts": [
+      {
+       "id": "account-0",
+       "driver": "claudeAgent",
+       "usageLimits": {
+        "windows": [
+         {
+          "id": "five_hour",
+          "usedPercent": 100,
+          "resetsAt": "2026-12-22T00:00:00.000Z"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "driver": "claudeAgent",
+   "model": null,
+   "expected": null
+  },
+  {
+   "name": "a spent window without a reset",
+   "sources": [
+    {
+     "accounts": [
+      {
+       "id": "account-0",
+       "driver": "claudeAgent",
+       "usageLimits": {
+        "windows": [
+         {
+          "id": "five_hour",
+          "usedPercent": 100
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "driver": "claudeAgent",
+   "model": null,
+   "expected": null
+  },
+  {
+   "name": "a reset that is no time",
+   "sources": [
+    {
+     "accounts": [
+      {
+       "id": "account-0",
+       "driver": "claudeAgent",
+       "usageLimits": {
+        "windows": [
+         {
+          "id": "five_hour",
+          "usedPercent": 100,
+          "resetsAt": "soon"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "driver": "claudeAgent",
+   "model": null,
+   "expected": null
+  },
+  {
+   "name": "more than all of it",
+   "sources": [
+    {
+     "accounts": [
+      {
+       "id": "account-0",
+       "driver": "claudeAgent",
+       "usageLimits": {
+        "windows": [
+         {
+          "id": "five_hour",
+          "usedPercent": 120,
+          "resetsAt": "2026-12-22T04:00:00.000Z"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "driver": "claudeAgent",
+   "model": null,
+   "expected": "2026-12-22T04:00:00.000Z"
+  },
+  {
+   "name": "another model's weekly window",
+   "sources": [
+    {
+     "accounts": [
+      {
+       "id": "account-0",
+       "driver": "claudeAgent",
+       "usageLimits": {
+        "windows": [
+         {
+          "id": "seven_day_fable",
+          "usedPercent": 100,
+          "resetsAt": "2026-12-22T05:00:00.000Z"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "driver": "claudeAgent",
+   "model": "claude-haiku-5-5",
+   "expected": null
+  },
+  {
+   "name": "the model's weekly window",
+   "sources": [
+    {
+     "accounts": [
+      {
+       "id": "account-0",
+       "driver": "claudeAgent",
+       "usageLimits": {
+        "windows": [
+         {
+          "id": "seven_day_fable",
+          "usedPercent": 100,
+          "resetsAt": "2026-12-22T05:00:00.000Z"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "driver": "claudeAgent",
+   "model": "claude-fable-5-2",
+   "expected": "2026-12-22T05:00:00.000Z"
+  },
+  {
+   "name": "a model's window and no model",
+   "sources": [
+    {
+     "accounts": [
+      {
+       "id": "account-0",
+       "driver": "claudeAgent",
+       "usageLimits": {
+        "windows": [
+         {
+          "id": "seven_day_fable",
+          "usedPercent": 100,
+          "resetsAt": "2026-12-22T05:00:00.000Z"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "driver": "claudeAgent",
+   "model": null,
+   "expected": null
+  },
+  {
+   "name": "another driver's accounts only",
+   "sources": [
+    {
+     "accounts": [
+      {
+       "id": "account-0",
+       "driver": "codex",
+       "usageLimits": {
+        "windows": [
+         {
+          "id": "five_hour",
+          "usedPercent": 100,
+          "resetsAt": "2026-12-22T03:00:00.000Z"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "driver": "claudeAgent",
+   "model": "claude-haiku-5-5",
+   "expected": null
+  },
+  {
+   "name": "another driver's account the hub gives the model to",
+   "sources": [
+    {
+     "accounts": [
+      {
+       "id": "account-0",
+       "driver": "codex",
+       "models": [
+        "gpt-5.6-sol"
+       ],
+       "usageLimits": {
+        "windows": [
+         {
+          "id": "five_hour",
+          "usedPercent": 100,
+          "resetsAt": "2026-12-22T03:00:00.000Z"
+         }
+        ]
+       }
+      },
+      {
+       "id": "account-1",
+       "driver": "claudeAgent",
+       "models": [
+        "claude-sonnet-4-6"
+       ],
+       "usageLimits": {
+        "windows": []
+       }
+      }
+     ]
+    }
+   ],
+   "driver": "claudeAgent",
+   "model": "gpt-5.6-sol",
+   "expected": "2026-12-22T03:00:00.000Z"
+  },
+  {
+   "name": "an account that lists no model at all",
+   "sources": [
+    {
+     "accounts": [
+      {
+       "id": "account-0",
+       "driver": "claudeAgent",
+       "models": [],
+       "usageLimits": {
+        "windows": [
+         {
+          "id": "five_hour",
+          "usedPercent": 100,
+          "resetsAt": "2026-12-22T03:00:00.000Z"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "driver": "claudeAgent",
+   "model": "opus",
+   "expected": null
+  },
+  {
+   "name": "an alias no account lists",
+   "sources": [
+    {
+     "accounts": [
+      {
+       "id": "account-0",
+       "driver": "claudeAgent",
+       "models": [
+        "claude-opus-5-5"
+       ],
+       "usageLimits": {
+        "windows": [
+         {
+          "id": "five_hour",
+          "usedPercent": 100,
+          "resetsAt": "2026-12-22T03:00:00.000Z"
+         }
+        ]
+       }
+      },
+      {
+       "id": "account-1",
+       "driver": "codex",
+       "models": [
+        "gpt-5"
+       ],
+       "usageLimits": {
+        "windows": []
+       }
+      }
+     ]
+    }
+   ],
+   "driver": "claudeAgent",
+   "model": "opus",
+   "expected": "2026-12-22T03:00:00.000Z"
+  },
+  {
+   "name": "an account whose models are unknown serves too",
+   "sources": [
+    {
+     "accounts": [
+      {
+       "id": "account-0",
+       "driver": "claudeAgent",
+       "models": [
+        "claude-opus-5-5"
+       ],
+       "usageLimits": {
+        "windows": [
+         {
+          "id": "five_hour",
+          "usedPercent": 100,
+          "resetsAt": "2026-12-22T03:00:00.000Z"
+         }
+        ]
+       }
+      },
+      {
+       "id": "account-1",
+       "driver": "claudeAgent",
+       "usageLimits": {
+        "windows": [
+         {
+          "id": "five_hour",
+          "usedPercent": 100,
+          "resetsAt": "2026-12-22T01:00:00.000Z"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "driver": "claudeAgent",
+   "model": "claude-opus-5-5",
+   "expected": "2026-12-22T01:00:00.000Z"
+  },
+  {
+   "name": "the long-context suffix",
+   "sources": [
+    {
+     "accounts": [
+      {
+       "id": "account-0",
+       "driver": "claudeAgent",
+       "models": [
+        "claude-opus-5-5"
+       ],
+       "usageLimits": {
+        "windows": [
+         {
+          "id": "five_hour",
+          "usedPercent": 100,
+          "resetsAt": "2026-12-22T03:00:00.000Z"
+         }
+        ]
+       }
+      },
+      {
+       "id": "account-1",
+       "driver": "claudeAgent",
+       "models": [
+        "other"
+       ],
+       "usageLimits": {
+        "windows": []
+       }
+      }
+     ]
+    }
+   ],
+   "driver": "claudeAgent",
+   "model": "claude-opus-5-5[1M]",
+   "expected": "2026-12-22T03:00:00.000Z"
+  },
+  {
+   "name": "a thinking suffix the hub routes by its base",
+   "sources": [
+    {
+     "accounts": [
+      {
+       "id": "account-0",
+       "driver": "codex",
+       "models": [
+        "gpt-5.2"
+       ],
+       "usageLimits": {
+        "windows": [
+         {
+          "id": "primary",
+          "usedPercent": 100,
+          "resetsAt": "2026-12-22T03:00:00.000Z"
+         }
+        ]
+       }
+      },
+      {
+       "id": "account-1",
+       "driver": "claudeAgent",
+       "models": [
+        "other"
+       ],
+       "usageLimits": {
+        "windows": []
+       }
+      }
+     ]
+    }
+   ],
+   "driver": "claudeAgent",
+   "model": "gpt-5.2(high)",
+   "expected": "2026-12-22T03:00:00.000Z"
+  },
+  {
+   "name": "a suffix that is part of the listed name",
+   "sources": [
+    {
+     "accounts": [
+      {
+       "id": "account-0",
+       "driver": "codex",
+       "models": [
+        "gpt-5.2(high)"
+       ],
+       "usageLimits": {
+        "windows": [
+         {
+          "id": "primary",
+          "usedPercent": 100,
+          "resetsAt": "2026-12-22T03:00:00.000Z"
+         }
+        ]
+       }
+      },
+      {
+       "id": "account-1",
+       "driver": "claudeAgent",
+       "models": [
+        "other"
+       ],
+       "usageLimits": {
+        "windows": []
+       }
+      }
+     ]
+    }
+   ],
+   "driver": "claudeAgent",
+   "model": "gpt-5.2(high)",
+   "expected": "2026-12-22T03:00:00.000Z"
+  }
+ ]
+}
