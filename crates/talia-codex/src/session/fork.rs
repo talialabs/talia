@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 use talia_model::*;
 use talia_provider::ForkThread;
 
@@ -73,7 +73,9 @@ impl Shared {
         if let Some(last) = &boundary.last {
             params.insert("lastTurnId".into(), json!(last));
         }
-        let mut answer = self.load("thread/fork", native, &params).await?;
+        let mut answer = self
+            .load("thread/fork", native, &params, config.as_ref())
+            .await?;
         if boundary.too_many > 0 {
             let copy = answer["thread"]["id"].as_str().unwrap_or_default();
             if !self.metadata(copy).await?.paginated {
@@ -104,8 +106,7 @@ impl Shared {
         cwd: Option<&str>,
     ) -> Result<String, Failed> {
         let native = required_native_id(thread)?;
-        let params = self.saved_params(thread, cwd).await?;
-        let answer = self.load("thread/fork", native, &params).await?;
+        let answer = self.load_as_saved("thread/fork", thread, cwd).await?;
         match answer["thread"]["id"].as_str() {
             Some(id) if id != native => Ok(id.to_owned()),
             _ => Err(Failed::Refused(format!(
@@ -116,11 +117,12 @@ impl Shared {
 
     /// Loads a thread with the model and folder Codex saved for it: the
     /// session's are those of whichever thread came first.
-    pub(super) async fn saved_params(
+    pub(super) async fn load_as_saved(
         &self,
+        method: &'static str,
         thread: &ProviderThread,
         cwd: Option<&str>,
-    ) -> Result<Map<String, Value>, Failed> {
+    ) -> Result<Value, Failed> {
         let native = required_native_id(thread)?;
         let config = self.config(cwd, false).await?;
         let app_thread = thread.app_thread_id.as_ref();
@@ -136,6 +138,6 @@ impl Shared {
         });
         params.insert("threadId".into(), json!(native));
         params.insert("excludeTurns".into(), json!(true));
-        Ok(params)
+        self.load(method, native, &params, config.as_ref()).await
     }
 }

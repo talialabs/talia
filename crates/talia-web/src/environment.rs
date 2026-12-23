@@ -360,6 +360,16 @@ impl Descriptor {
         // Through the contract's type: it checks the values and fixes the order.
         Ok(serde_json::from_value(descriptor)?)
     }
+
+    /// The descriptor as this server tells it: with how it was installed, a
+    /// kind of talia's own. The contract's type knows upstream's kinds only and
+    /// reads any other as absent, as upstream's web app does, so it is added
+    /// after. talia's own apps read it and offer no `npx t3@…` as its update.
+    pub(crate) async fn told(&self) -> Result<Value, HookError> {
+        let mut told = serde_json::to_value(self.read().await?)?;
+        told["capabilities"]["serverInstallation"] = json!({ "kind": "talia" });
+        Ok(told)
+    }
 }
 
 /// A descriptor that does not change, for [`environment_beside`].
@@ -397,6 +407,6 @@ pub async fn environment_beside(
 #[async_trait]
 impl Environment for Descriptor {
     async fn descriptor(&self) -> Result<Value, HookError> {
-        Ok(serde_json::to_value(self.read().await?)?)
+        self.told().await
     }
 }

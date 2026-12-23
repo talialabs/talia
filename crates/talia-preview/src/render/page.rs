@@ -380,10 +380,15 @@ impl Page {
         Ok(height.max(0.0).ceil() as u32)
     }
 
-    /// The top `height` pixels of the page, as PNG in base64.
-    pub async fn screenshot(&mut self, width: u32, height: u32) -> Result<String, PageError> {
+    /// `height` pixels of the page from `y` down, as PNG in base64.
+    pub async fn screenshot(
+        &mut self,
+        width: u32,
+        y: u32,
+        height: u32,
+    ) -> Result<String, PageError> {
         let method = "Page.captureScreenshot";
-        let clip = json!({ "x": 0, "y": 0, "width": width, "height": height, "scale": 1 });
+        let clip = json!({ "x": 0, "y": y, "width": width, "height": height, "scale": 1 });
         let asked = json!({ "format": "png", "captureBeyondViewport": true, "clip": clip });
         let taken = self.call(method, asked).await?;
         text(&taken, "data", method)

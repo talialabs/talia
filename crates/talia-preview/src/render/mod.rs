@@ -197,7 +197,8 @@ impl Renderer {
         let browser = match browser {
             Ok(browser) => browser,
             Err(LaunchError::Died { output }) => {
-                return Err(match chrome::diagnose(executable, &output).await {
+                let setup = services.browser.setup_command();
+                return Err(match chrome::diagnose(executable, &output, setup).await {
                     BrowserError::Failed(_) => because("the browser exited unexpectedly"),
                     host => Failure::Host(host),
                 });
@@ -211,12 +212,14 @@ impl Renderer {
         })
     }
 
+    /// The picture is of the page from `from` down, `most` pixels of it at most.
     async fn draw(
         drawing: &Drawing,
         page: &PageToDraw,
         width: u32,
         scale: u32,
         light: bool,
+        (from, most): (u32, u32),
     ) -> Result<PagePicture, Failure> {
         let connection = &drawing.browser.connection;
         let context = page::context(connection).await?;
@@ -224,8 +227,8 @@ impl Renderer {
         let appearance = if light { "light" } else { "dark" };
         let mut shown = Page::open(connection, &context, body, width, scale, appearance).await?;
         let content_height = shown.load(&page.fragment).await?;
-        let captured_height = content_height.clamp(1, MAX_CAPTURE_HEIGHT);
-        let png = shown.screenshot(width, captured_height).await?;
+        let captured_height = content_height.saturating_sub(from).clamp(1, most);
+        let png = shown.screenshot(width, from, captured_height).await?;
         let mut console = shown.console();
         for (host, address) in drawing.proxy.fake_ip_hosts() {
             console.push(page::warning(format!(
@@ -269,20 +272,20 @@ impl Renderer {
 
     async fn pictured(
         &self,
+        executable: &Path,
         page: PageToDraw,
         width: u32,
         scale: u32,
         light: bool,
+        part: (u32, u32),
     ) -> Result<PagePicture, Failure> {
-        let installer = self.shared.get().browser.installer();
-        let executable = installer.executable(WAIT).await.map_err(Failure::Host)?;
         let _turn = self.browsers.acquire().await;
         // Kept outside the limit, so that a picture that is there is not lost
         // to a browser that is slow to close.
         let mut started = None;
         let drawn = tokio::time::timeout(CAPTURE_LIMIT, async {
-            let drawing = started.insert(self.start(&executable).await?);
-            Self::draw(drawing, &page, width, scale, light).await
+            let drawing = started.insert(self.start(executable).await?);
+            Self::draw(drawing, &page, width, scale, light, part).await
         });
         let drawn = drawn.await;
         if let Some(drawing) = started {
@@ -316,17 +319,21 @@ impl Renderer {
 }
 
 impl Renderer {
-    /// [`PageRenderer::picture`] with `scale` pixels to each CSS pixel. Dropping the call kills
-    /// its browser.
+    /// [`PageRenderer::picture`] with `scale` pixels to each CSS pixel, of the `part` of the
+    /// page that begins so far down and is so tall at most, by a browser that is there already.
+    /// Dropping the call kills its browser.
     async fn picture_at(
         &self,
+        executable: &Path,
         page: PageToDraw,
         width: u32,
         scale: u32,
         light: bool,
+        part: (u32, u32),
     ) -> Result<PagePicture, PageNotDrawn> {
         let stopping = self.shared.get().stopping.clone();
-        let drawn = stopping.run_until_cancelled(self.pictured(page, width, scale, light));
+        let drawn = self.pictured(executable, page, width, scale, light, part);
+        let drawn = stopping.run_until_cancelled(drawn);
         let drawn = drawn.await;
         drawn
             .unwrap_or_else(|| Err(because("the server is stopping")))
@@ -342,7 +349,18 @@ impl PageRenderer for Renderer {
         width: u32,
         light: bool,
     ) -> Result<PagePicture, PageNotDrawn> {
-        self.picture_at(page, width, 1, light).await
+        let services = self.shared.get();
+        let installer = services.browser.installer();
+        let found = services
+            .stopping
+            .run_until_cancelled(installer.executable(WAIT));
+        let executable = found
+            .await
+            .unwrap_or_else(|| Err(BrowserError::Failed("the server is stopping".to_owned())))
+            .map_err(|error| PageNotDrawn(Failure::Host(error).to_string()))?;
+        let part = (0, MAX_CAPTURE_HEIGHT);
+        self.picture_at(&executable, page, width, 1, light, part)
+            .await
     }
 
     async fn heights(&self, page: PageToDraw, widths: &[u32]) -> Option<Vec<(u32, u32)>> {

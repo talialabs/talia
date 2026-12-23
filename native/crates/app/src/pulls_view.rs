@@ -130,6 +130,7 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
         .child(list)
         .children(beside);
     match main.pulls.menu() {
+        Some(Dropdown::Host) => page = page.children(crate::pull_review_view::hosts(look, main)),
         Some(Dropdown::Sort) => page = page.children(sorts(look, main)),
         Some(Dropdown::Filters) => page = page.children(filters(look, main)),
         Some(Dropdown::Views) => {
@@ -199,6 +200,7 @@ fn controls(look: &Look, main: &Main) -> El {
         .gap(8.0)
         .items_center()
         .child(col().grow(1.0).min_w(0.0).child(search))
+        .child(crate::pull_review_view::host_button(look, main))
         .child(dropper(
             button(look, "pull-sort", &icons::SORT, "Sort").child(chevron(look)),
             Dropdown::Sort,
@@ -209,7 +211,7 @@ fn controls(look: &Look, main: &Main) -> El {
         .child(refresh)
 }
 
-fn dropper(element: El, menu: Dropdown, open: Option<Dropdown>) -> El {
+pub(crate) fn dropper(element: El, menu: Dropdown, open: Option<Dropdown>) -> El {
     element
         .expanded(open == Some(menu))
         .on_press(move |app: &mut App| act(app, |main| main.toggle_pull_menu(menu)))
@@ -239,7 +241,7 @@ fn list(look: &Look, key: &str, label: &str, rows: Vec<El>) -> El {
 }
 
 /// A list under the button of this key, and what closes it on a press beside it.
-fn dropdown(look: &Look, anchor: &'static str, label: &str, rows: Vec<El>) -> [El; 2] {
+pub(crate) fn dropdown(look: &Look, anchor: &'static str, label: &str, rows: Vec<El>) -> [El; 2] {
     let scrim = el()
         .key("pull-scrim")
         .absolute(0.0, 0.0)
@@ -704,7 +706,8 @@ fn listed(look: &Look, main: &Main, now: i64) -> Vec<El> {
         rows.extend(head(look, group));
         let chosen = main.pulls.chosen();
         rows.extend(group.entries.iter().map(|one| {
-            let line = line(look, one, now);
+            let line =
+                line(look, one, now).children(crate::pull_review_view::quick(look, main, one));
             if chosen.is_some_and(|chosen| chosen.is(one)) {
                 line.a11y_selected(true).fill(look.hover)
             } else {

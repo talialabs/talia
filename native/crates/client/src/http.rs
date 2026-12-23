@@ -60,6 +60,23 @@ async fn ask_within(
     request: hyper::http::request::Builder,
     body: Bytes,
 ) -> Result<Bytes, HttpError> {
+    let (status, body) = transfer(patience, origin, trust, request, body).await?;
+    match status {
+        _ if status.is_success() => Ok(body),
+        StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => Err(HttpError::SignInRefused),
+        _ => Err(HttpError::Status(status)),
+    }
+}
+
+/// The answer whatever its status, for a caller that reads what a refusal says. No redirect is
+/// followed.
+pub(crate) async fn transfer(
+    patience: Duration,
+    origin: &str,
+    trust: &Trust,
+    request: hyper::http::request::Builder,
+    body: Bytes,
+) -> Result<(StatusCode, Bytes), HttpError> {
     let failed = |error: &dyn std::fmt::Display| {
         HttpError::Unreachable(origin.to_owned(), error.to_string())
     };
@@ -89,11 +106,7 @@ async fn ask_within(
             .await
             .map_err(|error| HttpError::Unreadable(error.to_string()))?
             .to_bytes();
-        match status {
-            _ if status.is_success() => Ok(body),
-            StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => Err(HttpError::SignInRefused),
-            _ => Err(HttpError::Status(status)),
-        }
+        Ok((status, body))
     };
     tokio::time::timeout(patience, answer)
         .await

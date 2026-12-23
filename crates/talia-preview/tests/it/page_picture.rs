@@ -71,8 +71,55 @@ async fn a_page_comes_back_as_a_picture_at_the_asked_scale() -> anyhow::Result<(
     )?;
     let (status, kind, png) = ask(server.address, Some("reader"), &query("t", 400, 2)).await?;
     assert_eq!((status, kind.as_str()), (200, "image/png"));
+    assert_eq!(size(&png), (800, 600));
+    assert_eq!(page_height(&png), 300);
+    server.stop().await
+}
+
+/// The picture's own width and height.
+fn size(png: &[u8]) -> (u32, u32) {
     let number = |at: usize| u32::from_be_bytes([png[at], png[at + 1], png[at + 2], png[at + 3]]);
-    assert_eq!((number(16), number(20)), (800, 600));
+    (number(16), number(20))
+}
+
+/// What the chunk after the header says of the whole page.
+fn page_height(png: &[u8]) -> u32 {
+    assert_eq!(&png[37..41], b"taHt");
+    u32::from_be_bytes([png[41], png[42], png[43], png[44]])
+}
+
+#[tokio::test]
+async fn a_long_page_comes_in_strips_to_its_end() -> anyhow::Result<()> {
+    let Some(browser) = installed_browser() else {
+        return Ok(());
+    };
+    let server = Server::start(Some(&browser)).await?;
+    keep(
+        &server,
+        "<!doctype html><style>html,body{margin:0}</style><div style='height:5000px'></div>",
+    )?;
+    for (from, tall) in [(0, 1600), (3200, 1600), (4800, 200)] {
+        let one = format!("{}&from={from}", query("t", 400, 1));
+        let (status, _, png) = ask(server.address, Some("reader"), &one).await?;
+        assert_eq!(status, 200, "from {from}");
+        assert_eq!((size(&png), page_height(&png)), ((400, tall), 5000));
+    }
+    let past = format!("{}&from=6400", query("t", 400, 1));
+    assert_eq!(ask(server.address, Some("reader"), &past).await?.0, 416);
+    server.stop().await
+}
+
+#[tokio::test]
+async fn reading_downloads_no_browser_and_says_what_to_do() -> anyhow::Result<()> {
+    let server = Server::start(None).await?;
+    keep(&server, "<!doctype html>x")?;
+    let answer = ask(server.address, Some("reader"), &query("t", 400, 1));
+    let (status, _, body) = tokio::time::timeout(crate::support::PATIENCE, answer).await??;
+    assert_eq!(status, 503);
+    let words = String::from_utf8(body)?;
+    assert!(words.contains("no browser to draw pages with"), "{words}");
+    assert!(!server.home.path().join("userdata/tools").exists());
+    assert!(!server.home.path().join("tools").exists());
     server.stop().await
 }
 
@@ -93,9 +140,11 @@ async fn the_browser_ends_when_the_caller_leaves_and_only_so_many_wait() -> anyh
             drawing().into_iter().map(|(_, folder)| folder).collect();
         folders.len()
     };
-    until("two browsers", || browsers() >= 2).await?;
-    // Two draw, however many wait.
-    assert_eq!(browsers(), 2);
+    until("a browser", || browsers() >= 1).await?;
+    // However many a reader asks for, one of the server's two browsers draws them: the other
+    // is left to the agents. There is time for a second to have started.
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert_eq!(browsers(), 1);
     // The places are full once all eight have arrived.
     tokio::time::timeout(crate::support::PATIENCE, async {
         loop {
