@@ -128,28 +128,21 @@ pub(crate) struct Counted {
 }
 
 /// Reads each as the conversion does, and writes nothing.
-pub(crate) async fn preview(store: &Store, now: Timestamp) -> Result<Counted, Error> {
-    let counted = store.read(move |conn| -> Result<Counted, Error> {
-        let pending = rows(
-            conn,
-            "SELECT rowid FROM projection_threads
-             WHERE deleted_at IS NULL AND thread_id NOT IN
-               (SELECT thread_id FROM orchestration_v2_projection_threads)",
-            [],
-            |row| row.get::<_, i64>(0),
-        )?;
-        let mut counted = Counted::default();
-        for rowid in pending {
-            match converts(conn, rowid, now) {
-                Ok(true) => counted.listed += 1,
-                Ok(false) => counted.left_out += 1,
-                Err(error) if error.of_one_row() => counted.left_out += 1,
-                Err(error) => return Err(error),
-            }
+pub(crate) fn unconverted(conn: &Connection, now: Timestamp) -> Result<Counted, Error> {
+    let sql = format!(
+        "SELECT thread.rowid FROM projection_threads AS thread
+         WHERE thread.deleted_at IS NULL AND {UNSHELLED}"
+    );
+    let mut counted = Counted::default();
+    for rowid in rows(conn, &sql, [], |row| row.get::<_, i64>(0))? {
+        match converts(conn, rowid, now) {
+            Ok(true) => counted.listed += 1,
+            Ok(false) => counted.left_out += 1,
+            Err(error) if error.of_one_row() => counted.left_out += 1,
+            Err(error) => return Err(error),
         }
-        Ok(counted)
-    });
-    counted.await
+    }
+    Ok(counted)
 }
 
 /// Whether a shell can be made of this row and its latest messages.

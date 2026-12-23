@@ -365,7 +365,7 @@ async fn threads_that_will_not_be_listed_are_not_counted() {
         )
         .unwrap();
     let report = home.import().await.unwrap();
-    assert_eq!((report.threads, report.unreadable_threads), (1, 1));
+    assert_eq!((report.threads, report.unreadable_old_threads), (1, 1));
     let said = report.to_string();
     assert!(said.contains("1 threads"), "{said}");
     assert!(said.contains("will not be listed: 1."), "{said}");
