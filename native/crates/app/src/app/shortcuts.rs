@@ -38,7 +38,7 @@ use crate::app::{App, Main};
 use crate::field::Menu;
 use crate::{
     browse_view, composer, model_picker_view, navigate_view, palette_view, pane_view, quotes_view,
-    surfaces, tabs_view, terminal_view,
+    sign_in_terminal_view, surfaces, tabs_view, terminal_view,
 };
 
 #[derive(Default)]
@@ -730,7 +730,8 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     // whatever is open.
     let kept = tx.focused().is_some_and(|key| {
         let terminal = key.starts_with(&terminal_view::key(""));
-        (terminal || key == PAGE) && !taken_from_program(&command, terminal)
+        let program = terminal || key == PAGE || key == sign_in_terminal_view::KEY;
+        program && !taken_from_program(&command, terminal)
     });
     if first && (kept || command == "thread.stop") {
         return false;

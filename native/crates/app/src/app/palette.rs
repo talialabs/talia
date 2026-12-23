@@ -1475,8 +1475,7 @@ fn setting_offers(pages: &[Offer]) -> Vec<Offer> {
     built
         .filter_map(|id| preferences::item(id))
         .filter(|item| page_of(&item.page).is_some())
-        .filter(|item| !item.mac || cfg!(target_os = "macos"))
-        .filter(|item| !item.windows || cfg!(windows))
+        .filter(|item| preferences::fits(item))
         .filter(|item| !pages.iter().any(|page| page.entry.title == item.title))
         .map(|item| {
             let page = preferences::page_name(&item.page);
@@ -1529,7 +1528,8 @@ impl App {
             over.as_ref(),
             self.appearance(),
             now,
-            self.snapshots.is_some(),
+            self.snapshots.is_some()
+                && self.snapshot_device().on(super::snapshot_settings::ENABLED),
         )
     }
 }
