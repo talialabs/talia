@@ -1,0 +1,169 @@
+//! Without scopes agents start exactly as they do without this crate.
+
+use std::ffi::OsString;
+use std::sync::Arc;
+
+use talia_agent_scope::{AgentScopes, Launched};
+use talia_prims::{SystemClock, SystemRandom, Uuids};
+
+use crate::support::{World, launch};
+
+fn as_asked() -> Launched {
+    Launched {
+        command: "agent".to_owned(),
+        args: vec!["-p".to_owned()],
+        unit: None,
+    }
+}
+
+async fn start(scopes: &AgentScopes, world: &World) -> Launched {
+    let (env, args) = (world.systemd.env(), ["-p".to_owned()]);
+    let mut launch = launch(&env, "a");
+    launch.args = &args;
+    scopes.wrap(launch).await
+}
+
+#[tokio::test]
+async fn turned_off_nothing_is_touched() {
+    let world = World::new();
+    let scopes = AgentScopes::default();
+    scopes.start().await;
+    assert_eq!(start(&scopes, &world).await, as_asked());
+    assert!(!scopes.oom_killed("a").await);
+    assert!(!scopes.kill("a").await);
+    scopes.stop("talia-claude-0a1b2c3d.scope").await;
+    scopes.clear("a").await;
+    assert_eq!(scopes.groups().await, None);
+    scopes.close().await;
+    assert_eq!(world.systemd.calls().unwrap(), Vec::<Vec<String>>::new());
+    assert!(!world.systemd.state_dir().exists());
+}
+
+#[tokio::test]
+async fn without_systemd_agents_start_as_asked() {
+    type Change = fn(&World, &mut talia_agent_scope::Env);
+    let cases: [(&str, Change); 6] = [
+        ("no runtime directory", |_, env| {
+            env.remove(&OsString::from("XDG_RUNTIME_DIR"));
+        }),
+        ("no PATH", |_, env| {
+            env.remove(&OsString::from("PATH"));
+        }),
+        ("no systemctl", |world, _| {
+            std::fs::remove_file(world.systemd.bin().join("systemctl")).unwrap();
+        }),
+        ("no systemd-run", |world, _| {
+            std::fs::remove_file(world.systemd.bin().join("systemd-run")).unwrap();
+        }),
+        ("no manager", |world, _| world.systemd.fail("run").unwrap()),
+        ("no meminfo", |world, _| {
+            std::fs::remove_file(world.systemd.proc().join("meminfo")).unwrap();
+        }),
+    ];
+    for (name, change) in cases {
+        let world = World::new();
+        let clock = Arc::new(SystemClock::new());
+        let uuids = Arc::new(Uuids::new(Arc::new(SystemRandom), clock.clone()));
+        let mut host = world.systemd.host(clock, uuids);
+        change(&world, &mut host.env);
+        let scopes = AgentScopes::on(move || host.clone());
+        assert_eq!(start(&scopes, &world).await, as_asked(), "{name}");
+        assert_eq!(world.ends(), Vec::<Vec<String>>::new(), "{name}");
+    }
+}
+
+/// The user's systemd ends with the last session of the user, while a server in
+/// tmux goes on.
+#[tokio::test]
+async fn an_agent_starts_also_when_systemd_has_gone_meanwhile() {
+    let world = World::new();
+    let first = world.agent("a").await.unit.unwrap();
+    world.systemd.fail("run").unwrap();
+    assert_eq!(start(&world.scopes, &world).await, as_asked());
+    // The thread's agent is no longer the one in the scope.
+    assert!(!world.scopes.kill("a").await);
+    world.systemd.works("run").unwrap();
+    let again = world.agent("a").await.unit.unwrap();
+    assert_ne!(first, again);
+}
+
+/// The whole chain with real processes: the agent has the id of the process that
+/// was started, its arguments, and no switch of its own.
+#[tokio::test]
+async fn the_agent_replaces_what_starts_it() {
+    let world = World::new();
+    let agent = "#!/bin/sh\nread -r score </proc/self/oom_score_adj\n\
+        printf '%s|' \"$$\" \"$XDG_RUNTIME_DIR\" \"${TALIA_AGENT_SCOPES-unset}\" \"$score\" \"$@\"\n";
+    world.systemd.program("agent", agent).unwrap();
+    let env = world.systemd.env();
+    let args = ["a b".to_owned(), "".to_owned(), "it's $HOME".to_owned()];
+    let mut launch = launch(&env, "a");
+    launch.args = &args;
+    let launched = world.scopes.wrap(launch).await;
+    let child = tokio::process::Command::new(&launched.command)
+        .args(&launched.args)
+        .env_clear()
+        .env("TALIA_AGENT_SCOPES", "1")
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let pid = child.id().unwrap();
+    let output = child.wait_with_output().await.unwrap();
+    let said = String::from_utf8(output.stdout).unwrap();
+    assert_eq!(
+        said,
+        format!("{pid}|/run/user/1|unset|300|a b||it's $HOME|")
+    );
+}
+
+#[tokio::test]
+async fn the_end_of_the_server_waits_for_the_last_stop() {
+    use talia_agent_scope::scripted::Unit;
+    let world = World::new();
+    let unit = world.agent("a").await.unit.unwrap();
+    let state = Unit {
+        populated: Some(1),
+        oom_kills: Some(0),
+        ..Unit::default()
+    };
+    world.systemd.unit(&unit, &state).unwrap();
+    let (ended, end) = tokio::sync::oneshot::channel::<()>();
+    world.scopes.stop_after(unit.clone(), async {
+        let _ = end.await;
+    });
+    tokio::task::yield_now().await;
+    assert_eq!(world.verbs("stop"), Vec::<Vec<String>>::new());
+    ended.send(()).unwrap();
+    world.scopes.close().await;
+    let stop = ["systemctl", "--user", "stop", "--no-block", &unit];
+    assert_eq!(world.verbs("stop"), [stop.map(str::to_owned)]);
+}
+
+/// systemd-run would otherwise have the whole command line written into the
+/// journal, and Claude's holds the settings of the user.
+#[tokio::test]
+async fn systemd_is_told_nothing_of_the_command() {
+    let world = World::new();
+    let env = world.systemd.env();
+    let args = ["--settings={\"env\":{\"KEY\":\"secret\"}}".to_owned()];
+    let mut launch = launch(&env, "a");
+    launch.args = &args;
+    let launched = world.scopes.wrap(launch).await;
+    let (to_systemd, agent) = launched
+        .args
+        .split_at(launched.args.iter().position(|word| word == "--").unwrap());
+    let program = world.systemd.bin().join("agent").display().to_string();
+    assert_eq!(agent, ["--", &program, &args[0]]);
+    for word in agent.iter().skip(1) {
+        assert!(
+            !to_systemd.iter().any(|told| told.contains(word)),
+            "{to_systemd:?}"
+        );
+    }
+    assert!(to_systemd.contains(&"--description=talia-claude".to_owned()));
+    // The short scopes that only try it have one too.
+    let calls = world.systemd.calls().unwrap();
+    let mut runs = calls.iter().filter(|call| call[0] == "systemd-run");
+    let described = "--description=talia-check".to_owned();
+    assert!(runs.all(|call| call.contains(&described)), "{calls:?}");
+}

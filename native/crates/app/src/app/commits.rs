@@ -122,6 +122,11 @@ impl Start {
 }
 
 impl Main {
+    /// The folder whose status is followed.
+    pub(super) fn status_folder(&self) -> Option<&str> {
+        self.commits.checkout.as_ref().map(|one| one.cwd.as_str())
+    }
+
     /// Follows the status of the open thread's folder. Called whenever the view changes.
     pub(super) fn follow_checkout(&mut self) {
         let cwd = self.thread_row().map(|row| row.cwd.as_str());

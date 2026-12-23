@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
 use serde_json::Value;
+use talia_agent_scope::AgentScopes;
 use talia_app::{Feature, Need, Registry, ServerOptions, Want};
 use talia_kernel::{
     Cause, ClaudeWorkflows, Dispatcher, DriverFactory, DriverList, Env, ImportedWork,
@@ -42,6 +43,7 @@ impl Feature for ClaudeFeature {
             imported: app.wants::<dyn ImportedWork>(),
             rate_limits: app.wants::<dyn RateLimitReports>(),
             settings: app.wants::<dyn SettingsReader>(),
+            scopes: app.wants::<AgentScopes>(),
             reads: app.wants::<dyn Reads>(),
             factory: OnceLock::new(),
         };
@@ -90,6 +92,7 @@ struct Driver {
     imported: Want<dyn ImportedWork>,
     rate_limits: Want<dyn RateLimitReports>,
     settings: Want<dyn SettingsReader>,
+    scopes: Want<AgentScopes>,
     reads: Want<dyn Reads>,
     factory: OnceLock<ClaudeFactory>,
 }
@@ -113,6 +116,11 @@ impl Driver {
                 imported: self.imported.get().cloned(),
                 rate_limits: self.rate_limits.get().cloned(),
                 settings: self.settings.get().cloned(),
+                scopes: self
+                    .scopes
+                    .get()
+                    .map(|it| (**it).clone())
+                    .unwrap_or_default(),
                 reads: self.reads.get().cloned(),
                 models: Arc::clone(&self.models),
                 ..host

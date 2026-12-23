@@ -620,6 +620,35 @@ async fn a_switch_beside_the_thread_waits_for_a_turn_that_starts() -> Result<()>
     Ok(())
 }
 
+/// The undo can make every checkout of the task folder again. That a commit
+/// waits too is tested with the leases.
+#[tokio::test]
+async fn a_switch_and_a_pull_beside_the_thread_wait_for_an_undo() -> Result<()> {
+    let shop = shop(false, &[]).await?;
+    let (server, api) = (&shop.server, format!("{}/api", shop.made));
+    server.sh("git -C shop/api branch other")?;
+    for (branch, restores_files) in [("other", true), ("task", false)] {
+        let undo = server.leases.undo(&shop.made, restores_files).await;
+        let payload = json!({ "cwd": api, "refName": branch });
+        let mut switch = std::pin::pin!(server.call("vcs.switchRef", payload));
+        let mut pull = std::pin::pin!(server.call("vcs.pull", json!({ "cwd": api })));
+        tokio::select! {
+            biased;
+            early = switch.as_mut() => panic!("{early}"),
+            early = pull.as_mut() => panic!("{early}"),
+            waited = let_the_others_wait(server) => waited?,
+        }
+        drop(undo);
+        let (switched, _pulled) = tokio::join!(switch, pull);
+        assert_eq!(switched["_tag"], "Success", "{switched}");
+        assert_eq!(
+            server.output(&format!("git -C {api} branch --show-current"))?,
+            format!("{branch}\n")
+        );
+    }
+    Ok(())
+}
+
 /// A command that waits until the test says to go on.
 const WAIT: &str = "echo > \"$T3_PROJECT_ROOT/../started\"; \
     read line < \"$T3_PROJECT_ROOT/../go\"";

@@ -278,6 +278,33 @@ const TASK_COMMITS = [
   task("new-in-api-too", "echo 1 > api/new"), task("gone-nothing", "", { deleted: true }),
 ].map((it) => ({ ...it, settled: 2 }));
 
+// What no thread has. `late` runs when the threads' own are there.
+const UNUSED = [
+  worktree("used", "$BASE/worktrees/repo/used", { days: 1 }),
+  worktree("used-inside", "$BASE/worktrees/repo/holds-used/one", { days: 1 }),
+  worktree("used-flat", "$HOME/now/used-flat", { days: 1 }),
+  worktree("gone-by-hand", "$BASE/worktrees/repo/gone-by-hand", { deleted: true, branch: null }),
+  scratch("used-scratch", "", { days: 1 }),
+];
+const UNUSED_LATE = `
+  tree() { git -C repo worktree add -q --detach "$1"; }
+  for it in $BASE/worktrees $HOME/now $HOME/before; do
+    tree $it/repo/free; mkdir -p $it/repo/plain $it/empty; echo x > $it/repo/plain/x
+  done
+  cd $BASE/worktrees; w=$PWD; cd $ROOT
+  tree $w/flat; tree "$w/repo/two words"; tree $w/repo/young-tree; mkdir $w/repo/young
+  mkdir -p $w/repo/.replaced-free-a1b2c3; echo x > $w/repo/.replaced-free-a1b2c3/x
+  git init -q $w/cloned; tree $w/cloned/inside; git init -q $w/repo/cloned; echo x > $w/a-file
+  tree $w/repo/nested/replay/1; tree $w/repo/nested/replay/2; mkdir $w/repo/nested/replay/3
+  tree $w/repo/holds-used/two
+  tree $w/repo/was-moved/one; git -C repo worktree lock $w/repo/was-moved/one; mv $w/repo/was-moved/one $w/repo/was-moved/other
+  tree $w/repo/by-link/one; git -C repo worktree lock $w/repo/by-link/one; mv $w/repo/by-link/one elsewhere; ln -s $ROOT/elsewhere $w/repo/by-link/one
+  ln -s $ROOT/elsewhere $w/repo/link; ln -s $ROOT/elsewhere $w/link
+  git init -q $w/repo/project; tree $w/repo/project/inside; mkdir -p $w/around/deep $w/around/other
+  mkdir -p $BASE/scratch/none/out $BASE/scratch/cloned; git init -q $BASE/scratch/cloned; tree $BASE/scratch/tree; echo x > $BASE/scratch/a-file
+  mkdir $BASE/scratch/young
+  find $BASE $HOME/now $HOME/before -depth -type d -not -name 'young*' -exec touch -d '2 days ago' {} +`;
+
 const GROUPS = [
   { name: "folders without a project, any local file keeps", rules: { worktreeKeepWhen: "any-local-files" }, threads: FOLDERS },
   { name: "folders without a project, tracked changes keep", rules: { worktreeKeepWhen: "tracked-changes" }, threads: FOLDERS },
@@ -290,6 +317,14 @@ const GROUPS = [
     name: "folders for worktrees that the settings name",
     settings: { worktreesDirectory: "~/now", previousWorktreesDirectories: ["~/before"] },
     threads: CUSTOM,
+  },
+  {
+    name: "unused folders",
+    settings: { worktreesDirectory: "~/now", previousWorktreesDirectories: ["~/before"] },
+    // One of them holds a project two levels down, and one is a project.
+    setup: "mkdir -p $BASE/worktrees/around/deep/project $BASE/worktrees/repo/project",
+    projects: ["$BASE/worktrees/around/deep/project", "$BASE/worktrees/repo/project"],
+    threads: UNUSED, late: UNUSED_LATE,
   },
   { name: "commits, both rules", rules: { ...COMMIT_RULES, worktreeOnMerge: true, worktreeUnchanged: true }, setup: ORIGIN, threads: COMMITS },
   { name: "commits, merged", rules: { ...COMMIT_RULES, worktreeOnMerge: true }, setup: ORIGIN, threads: COMMITS },
@@ -383,6 +418,8 @@ const run = (group) => {
   };
   const live = group.threads.filter((thread) => !thread.deleted).map(shell);
   const project = { id: "repo", title: "repo", workspaceRoot: join(root, "repo"), trackedFolders: [] };
+  const projects = [project, ...(group.projects ?? []).map((path, index) =>
+    ({ ...project, id: `more-${index}`, title: `more-${index}`, workspaceRoot: real(path) }))];
   const give = (service, own) => Effect.provideService(service, own);
 
   const program = Effect.gen(function* () {
@@ -400,8 +437,8 @@ const run = (group) => {
         given.map((name) => values[name]),
       );
     });
-    yield* insert("projection_projects", {
-      project_id: "repo", title: "repo", workspace_root: project.workspaceRoot, scripts_json: "[]",
+    for (const it of projects) yield* insert("projection_projects", {
+      project_id: it.id, title: it.title, workspace_root: it.workspaceRoot, scripts_json: "[]",
       created_at: at(99), updated_at: at(99),
     });
     for (const thread of group.threads) {
@@ -436,8 +473,8 @@ const run = (group) => {
       subscribeChanges: Effect.succeed(Stream.empty),
     };
     const projectStore = {
-      list: () => Effect.succeed([project]),
-      listShells: () => Effect.succeed([project]),
+      list: () => Effect.succeed(projects),
+      listShells: () => Effect.succeed(projects),
     };
     // Its own code, over the same database and git.
     const taskFolders = yield* Layer.build(TaskFolders.layer.pipe(
@@ -489,7 +526,7 @@ const run = (group) => {
       const thread = group.threads.find((it) => it.id === entry.threadId);
       // Of a task there is one for each checkout.
       const within = thread?.task && entry.path ? entry.path.slice(real(thread.path).length) : "";
-      const name = thread ? thread.id + within : entry.path.replaceAll(root, "$ROOT").replaceAll(base, "$BASE");
+      const name = thread ? thread.id + within : entry.path.replaceAll(root, "$ROOT").replaceAll(base, "$BASE").replaceAll(home, "$HOME");
       outcomes[name] = `${entry.outcome}: ${entry.reason}`;
     }
     const left = group.threads.filter((thread) => existsSync(real(thread.path))).map((thread) => thread.id);

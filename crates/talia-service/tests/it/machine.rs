@@ -19,12 +19,31 @@ here=$(dirname "$0")
 echo "$*" >> "$here/calls"
 if [ -e "$here/no-bus" ]; then echo "Failed to connect to bus: No medium found" >&2; exit 1; fi
 if [ -e "$here/fail-$2" ]; then echo "it is too busy" >&2; exit 1; fi
+if [ "$2 $3" = "show talia.service" ] && [ -s "$here/silent" ]; then
+  # As often as there are signs in the file.
+  left=$(sed 's/.//' "$here/silent"); echo "$left" > "$here/silent"
+  if [ -n "$left" ]; then echo "Connection timed out" >&2; exit 1; fi
+fi
 case "$2 $3" in
   "show --property=UnitPath") echo "UnitPath=$here/systemd/user.control /run/x $here/systemd/user" ;;
   "show talia.service") cat "$here/state" ;;
   "restart talia.service")
     cp "$here/next" "$here/state"
+    if [ -e "$here/silent-after-restart" ]; then cp "$here/silent-after-restart" "$here/silent"; fi
     if [ -e "$here/bad" ] && grep -q -f "$here/bad" "$here/systemd/user/talia.service"; then
+      echo "SubState=auto-restart" > "$here/state"; exit 0
+    fi
+    if [ -e "$here/bad-version" ] && grep -q -f "$here/bad-version" "$(cat "$here/app")/VERSION"; then
+      # As a version that copies the database, migrates it and fails.
+      if [ -d "$here/migrated" ]; then
+        state=$(dirname "$(cat "$here/record-at")")
+        cp "$state/statev2.sqlite" "$state/statev2.sqlite.before-$(cat "$here/migrated/number")"
+        if [ -e "$here/migrated/statev2.sqlite" ]; then
+          cp "$here/migrated/statev2.sqlite" "$state/statev2.sqlite"
+        fi
+      fi
+      if [ -e "$here/was-ready" ]; then cat "$here/was-ready" > "$(cat "$here/record-at")"; fi
+      if [ -e "$here/last-ready" ]; then cp "$here/last-ready" "$(dirname "$(cat "$here/record-at")")"; fi
       echo "SubState=auto-restart" > "$here/state"; exit 0
     fi
     if [ -s "$here/record" ]; then
@@ -35,7 +54,9 @@ case "$2 $3" in
       sed "s/\"host\":\"[^\"]*\",\"privateNetworkOnly\":false/\"host\":\"$host\",\"privateNetworkOnly\":$lan/" \
         "$here/record" > "$(cat "$here/record-at")"
     fi ;;
-  "stop talia.service" | "disable --now") echo "ActiveState=inactive" > "$here/state" ;;
+  "stop talia.service" | "disable --now")
+    if [ -e "$here/ready-at-stop" ]; then mv "$here/ready-at-stop" "$(dirname "$(cat "$here/record-at")")/last-ready"; fi
+    echo "ActiveState=inactive" > "$here/state" ;;
 esac
 "#;
 
@@ -47,6 +68,11 @@ if [ -e "$here/journal" ]; then cat "$here/journal"; fi
 "#;
 
 const LOGINCTL: &str = r#"#!/bin/sh
+here=$(dirname "$0")
+if [ "$1" = enable-linger ]; then
+  if [ ! -e "$here/may-linger" ]; then echo "Could not enable linger: Access denied" >&2; exit 1; fi
+  echo yes > "$here/linger"; rm -f "$here/no-bus"; exit
+fi
 echo "Linger=$(cat "$(dirname "$0")/linger")"
 "#;
 
@@ -120,7 +146,7 @@ impl Machine {
             std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
         // The scripts need a few programs, and no real `systemctl` may be found.
-        for name in ["dirname", "cat", "cp", "grep", "sed"] {
+        for name in ["dirname", "cat", "cp", "mv", "rm", "grep", "sed", "python3"] {
             let real = [Path::new("/usr/bin"), Path::new("/bin")]
                 .map(|folder| folder.join(name))
                 .into_iter()
@@ -152,6 +178,7 @@ impl Machine {
             port: free_port(),
             dir,
         };
+        machine.set("app", &app.display().to_string());
         machine.set("linger", "yes");
         machine.set("state", "ActiveState=inactive\n");
         let own = std::process::id();
