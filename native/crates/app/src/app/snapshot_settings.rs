@@ -159,8 +159,9 @@ pub fn unfit(chord: &Shortcut, rules: &[Rule]) -> Option<String> {
         };
         key.strip_prefix("arrow").unwrap_or(key).to_owned()
     };
-    // The menu bar's own entries are no bindings, and the Mac's menus have theirs.
-    if meta && !held.alt && !held.shift {
+    // The menu bar's own entries are no bindings, and the Mac's menus have theirs. On Linux there
+    // is no such menu, and Super belongs to the desktop.
+    if cfg!(target_os = "macos") && meta && !held.alt && !held.shift {
         let entry = match (held.ctrl, plain(key).as_str()) {
             (false, ",") => "Settings",
             (false, "0") => "Actual Size",
@@ -175,11 +176,13 @@ pub fn unfit(chord: &Shortcut, rules: &[Rule]) -> Option<String> {
             return Some(format!("talia already uses this for \"{entry}\"."));
         }
     }
-    // ⌘ is the Mac's `mod`, and this page is the Mac's alone.
+    // `mod` is ⌘ on the Mac; elsewhere it is Ctrl, and Super is kept clear as well.
+    let elsewhere = !cfg!(target_os = "macos");
     let taken = rules.iter().find(|rule| {
         let binding = &rule.shortcut;
-        (binding.meta || binding.primary) == meta
-            && binding.ctrl == held.ctrl
+        let as_super = (binding.meta || binding.primary) == meta && binding.ctrl == held.ctrl;
+        let as_ctrl = binding.meta == meta && (binding.ctrl || binding.primary) == held.ctrl;
+        (as_super || elsewhere && as_ctrl)
             && binding.alt == held.alt
             && binding.shift == held.shift
             && plain(&binding.key) == plain(key)
@@ -196,6 +199,12 @@ pub trait Hotkeys: Send + Sync {
     /// Takes `chord` and only then lets go of the one held; a refused one leaves that one. None
     /// lets go. In the order asked.
     fn bind(&self, chord: Option<Shortcut>);
+
+    /// The system refused the shortcut, or took it back, and the page says that none is set: none
+    /// is to be held. One who keeps a refused one so that its permissions can be opened keeps it.
+    fn give_up(&self) {
+        self.bind(None);
+    }
 }
 
 /// How the global shortcut stands.
@@ -272,6 +281,8 @@ pub struct State {
     players: [Option<AudioClipPlayer>; 2],
     /// The sound last played, or that would have been with no device to play it.
     pub played: Option<Sound>,
+    /// What only Linux has.
+    pub linux: super::snapshot_linux::State,
     /// The permissions whose "Allow" was pressed in this set-up and that the Mac has not said
     /// yes to since: whether System Settings could be opened for each.
     pub(crate) asked: BTreeMap<Permission, bool>,
@@ -395,7 +406,7 @@ impl App {
                     if self.snap.held.take().is_some()
                         && let Some(hotkeys) = &self.hotkeys
                     {
-                        hotkeys.bind(None);
+                        hotkeys.give_up();
                     }
                     // Recording the same chord again tries it again.
                     self.snap.recorder.mark_unregistered();
@@ -426,6 +437,9 @@ impl App {
     /// for, at once.
     pub fn set_snapshot_shortcut(&mut self, chord: Option<&Shortcut>) {
         self.forget_snapshot_refusal();
+        // A change shown for other keys is not the one to save.
+        self.snap.linux.preview = None;
+        self.snap.linux.applied = None;
         self.snap.choosing = chord.cloned();
         self.sync_snapshot_shortcut();
         // Not asked for: SnapShots are off, or may not look, or it is cleared.
@@ -454,6 +468,7 @@ impl App {
     }
 
     pub fn open_snapshot_setup(&mut self, step: Step, was_on: bool) {
+        self.forget_snapshot_setup();
         self.snap.step = Some(step);
         self.snap.shown += 1;
         self.snap.was_on = was_on;
@@ -463,6 +478,7 @@ impl App {
     /// Closes the set-up. Left unfinished, a first one turns SnapShots off again
     /// (`captureSetupShouldDisableOnClose`).
     pub fn close_snapshot_setup(&mut self, finished: bool) {
+        self.forget_snapshot_setup();
         self.snap.step = None;
         self.snap.shown += 1;
         self.keep_snapshot(RESUME, Value::Null);

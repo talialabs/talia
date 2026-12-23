@@ -140,8 +140,8 @@ fn first(look: &Look, main: &Main, detail: &Detail) -> El {
                 .key("pull-browser"),
         )
         .children(
-            main.pull_maintainer_edits()
-                .map(|_| more_button(look, main, detail)),
+            (main.pull_maintainer_edits().is_some() || main.pull_guide_menu().is_some())
+                .then(|| more_button(look, main, detail)),
         )
 }
 
@@ -230,7 +230,14 @@ fn more_button(look: &Look, main: &Main, detail: &Detail) -> El {
         .trigger(button)
         .open(main.pull_more_open())
         .on_toggle(|app: &mut App| {
-            act(app, |main| main.show_pull_more(!main.pull_more_open()));
+            act(app, |main| {
+                let open = !main.pull_more_open();
+                main.show_pull_more(open);
+                if open {
+                    // What the guide's line says is read, whichever tab is shown.
+                    main.load_pull_guide_menu();
+                }
+            });
         })
         .build_trigger(&look.kit)
 }
@@ -242,6 +249,20 @@ fn more(main: &Main) -> Option<Menu> {
         .label("More actions")
         .open(true)
         .on_toggle(|app: &mut App| act(app, |main| main.show_pull_more(false)));
+    let guide = main.pull_guide_menu();
+    if let Some((words, running)) = guide {
+        let page = page.clone();
+        menu = menu.item(
+            MenuItem::new(words)
+                .key("pull-write-guide")
+                .icon(&icons::SCROLL_TEXT)
+                .aria_disabled(running)
+                .on_select(does(move |main| {
+                    main.show_pull_more(false);
+                    main.choose_pull_guide_menu(&page);
+                })),
+        );
+    }
     if let Some((on, saving)) = main.pull_maintainer_edits() {
         let words = if saving {
             "Saving…"
@@ -250,6 +271,9 @@ fn more(main: &Main) -> Option<Menu> {
              give access to its secrets."
         };
         let page = page.clone();
+        if guide.is_some() {
+            menu = menu.separator();
+        }
         menu = menu.item(
             MenuItem::new("Allow edits from maintainers")
                 .key("pull-maintainer-edits")
@@ -375,7 +399,6 @@ fn branches(look: &Look, key: &str, detail: &Detail) -> Vec<El> {
             .px(6.0)
             .radius(5.0)
             .items_center()
-            .fill(look.section)
             .hover_fill(look.hover)
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 tx.copy(copied.clone());

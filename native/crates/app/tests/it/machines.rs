@@ -176,6 +176,51 @@ fn the_list_offers_every_server_and_asks_before_it_forgets_one() {
     assert!(runtime.find("remove-confirm").is_some());
 }
 
+/// Tab, until the control with this key has the keyboard.
+fn tab_to(runtime: &mut Runtime<App>, key: &str) {
+    for _ in 0..200 {
+        runtime.key(KeyEvent::from(Key::Tab));
+        settle(runtime);
+        let focused = runtime.elements().into_iter().find(|one| one.focused);
+        if focused.is_some_and(|one| one.path.ends_with(&format!("/{key}"))) {
+            return;
+        }
+    }
+    panic!("Tab does not reach {key}");
+}
+
+fn hit(runtime: &mut Runtime<App>, key: Key) {
+    runtime.key(KeyEvent::from(key));
+    settle(runtime);
+}
+
+#[test]
+fn the_keyboard_reaches_and_presses_the_plain_buttons_of_the_sidebar() {
+    for press in [Key::Enter, Key::Text(" ".to_owned())] {
+        let mut runtime = scene("environments");
+        runtime.click("remove-environment:laptop");
+        tab_to(&mut runtime, "remove-cancel");
+        hit(&mut runtime, press.clone());
+        assert!(runtime.find("remove-confirm").is_none(), "{press:?}");
+
+        tab_to(&mut runtime, "add-environment");
+        hit(&mut runtime, press.clone());
+        assert!(
+            matches!(runtime.state.screen, Screen::Pairing(_)),
+            "{press:?}"
+        );
+
+        let mut runtime = scene("offline-banner");
+        tab_to(&mut runtime, "retry");
+        tab_to(&mut runtime, "pair-again");
+        hit(&mut runtime, press.clone());
+        assert!(
+            matches!(runtime.state.screen, Screen::Pairing(_)),
+            "{press:?}"
+        );
+    }
+}
+
 thread_local! {
     static LATER: Cell<Millis> = const { Cell::new(0) };
 }

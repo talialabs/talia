@@ -231,8 +231,6 @@ mod pull_media_view;
 pub mod pull_review_scenes;
 pub mod pull_review_view;
 mod pull_sharing_view;
-pub mod pull_stack_list_scenes;
-mod pull_stack_list_view;
 pub mod pull_stack_scenes;
 mod pull_stack_view;
 pub mod pull_talk_list_scenes;
@@ -243,6 +241,7 @@ mod pull_timeline_view;
 pub mod pulls_empty_scenes;
 mod pulls_empty_view;
 pub mod pulls_scenes;
+mod pulls_stack_view;
 pub mod pulls_view;
 mod pullwork_scenes;
 mod pullwork_view;
@@ -290,6 +289,7 @@ pub mod sign_in_scenes;
 mod sign_in_terminal_view;
 mod sign_in_view;
 mod small_menu_view;
+mod snapshot_linux_view;
 mod snapshot_settings_scenes;
 mod snapshot_settings_view;
 mod snooze_dialog;
@@ -495,6 +495,11 @@ fn host_in(
     .on_power(|app: &mut App, event, _| match event {
         PowerEvent::DidWake { .. } => app.woke(Wake::Slept),
         PowerEvent::ScreenUnlocked | PowerEvent::SessionActive => app.woke(Wake::Seen),
+        PowerEvent::ScreenLocked | PowerEvent::SessionInactive | PowerEvent::WillSleep => {
+            if let Some(main) = app.main_mut() {
+                main.close_microphones();
+            }
+        }
         _ => {}
     })
     // A wake is told this way where the above is not (Linux): the client's clocks know it.
@@ -549,7 +554,7 @@ fn host_in(
                 let now = std::time::SystemTime::now();
                 talia_native_client::snapshot::sweep(&std::env::temp_dir(), now);
             }
-            app.hotkeys = Some(app::snapshot_keys::system(keys));
+            app.hotkeys = Some(app::snapshot_linux::hotkeys(app, keys));
             if cfg!(target_os = "macos") {
                 app.menu_bar = Some(Box::new(move |paired, rules| {
                     // Where the menu bar cannot be changed it stays as it is.
@@ -834,6 +839,8 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
                 app.window_focus(focused);
                 tx.wake_at_unix_key(terminal_view::WAKE, app.time());
             })
+            // The microphone is as open here as anywhere.
+            .children(dictation_view::away(app.look(dark), main))
             .children(updater_view::question(app, dark))
             .children(file_tools_view::quit_dialog(app, dark))
             .children(workflows_view::parting(app, look, cx.window_size()))
@@ -887,6 +894,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         let mut browser = Vec::new();
         main.with_pane(pane, |main| {
             browser_extras_more::menus(app, main, dark, &mut browser);
+            pages_view::panel_menu(app, main, dark, &mut browser);
             pull_head_view::menus(app, main, dark, &mut browser);
             browser_style_view::menus(app, main, dark, &mut browser);
         });
@@ -998,6 +1006,11 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .children(notices_view::all(app, main, dark, width))
         .children(recent_view::overlay(app, main, dark))
         .children(ssh_view::question(app, look, cx.window_size()))
+        // Over every page: the microphone is never open without a way to see and stop it.
+        .children(
+            app.main()
+                .and_then(|main| dictation_view::away(app.look(dark), main)),
+        )
         // Last, so that it renames nothing when it comes and goes.
         .children(code_blocks_view::picture(look, main))
         .children(window_frame_view::quit_hint(app, dark))

@@ -8,7 +8,7 @@ use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::browser_mark::MarkTool;
 use talia_native::app::{App, Server, poll};
-use talia_native::{SIZE, dictation_scenes, host_with, scenes};
+use talia_native::{SIZE, browser_scenes, dictation_scenes, host_with, scenes};
 use talia_native_client::browser::stream::Seen;
 use talia_native_client::dictation::Heard;
 use talia_native_client::{Action, Event, Store};
@@ -167,6 +167,31 @@ fn several_elements_go_into_one_chip_with_what_is_said_of_them() {
         words.starts_with("[Bigger](t3-context://v1/preview-annotation/"),
         "{words}"
     );
+}
+
+#[test]
+fn added_where_the_page_lies_over_the_conversation_it_waits_in_its_field() {
+    let mut runtime = marking_scene();
+    let page = beside::tabs(&runtime).remove(0);
+    beside::lay_over_conversation(&mut runtime, &page);
+    assert_eq!(runtime.state.main().expect("main").panes().len(), 1);
+    // In its new pane the page is watched again, and its picture comes anew.
+    runtime.update(|app, _| browser_scenes::painted(app.main_mut().expect("main")));
+    settle(&mut runtime);
+    start(&mut runtime);
+    say(&mut runtime, selection(1));
+    press(&mut runtime, "browser-mark-comment");
+    enter_comment(&mut runtime, "Bigger");
+    press_panel(&mut runtime, "browser-mark-add");
+    let attempt = asked(&runtime).last().map(|one| one["try"].clone());
+    let answer = json!({"type": "picked", "try": attempt, "view": [500, 600],
+        "elements": [element("e0", "button", 10)], "styleChanges": []});
+    say(&mut runtime, answer);
+    assert!(!picking(&runtime));
+    beside::open_conversation(&mut runtime);
+    let words = words(&runtime);
+    assert!(words.starts_with("[Bigger](t3-context://"), "{words}");
+    assert_eq!(runtime.state.main().expect("main").pictures().len(), 1);
 }
 
 /// Types into the comment, which has the keyboard.
@@ -484,10 +509,13 @@ fn an_element_is_picked_on_a_real_servers_page() {
     });
     once_live(&mut runtime);
     runtime.click("browser-mark-add");
-    until(&mut runtime, "the chip", |runtime| {
-        words(runtime).contains("preview-annotation")
+    until(&mut runtime, "the panel to go", |runtime| {
+        runtime.find("browser-mark-add").is_none()
     });
+    // In one pane the page lies over the conversation, whose field has the chip and the picture.
+    beside::open_conversation(&mut runtime);
     assert!(words(&runtime).starts_with("[Small page]"));
+    assert_eq!(runtime.state.main().expect("main").pictures().len(), 1);
     drop(runtime);
     tokio.block_on(server.kill());
 }
@@ -616,15 +644,21 @@ fn escape_drops_the_words_first_and_a_lost_page_says_they_are_gone() {
 fn the_dictation_keys_on_the_page_are_the_annotations() {
     let mut runtime = speaking();
     drag(&mut runtime, (0.8, 0.8), (0.8, 0.8));
-    runtime.key(KeyEvent {
-        key: Key::Text("d".to_owned()),
-        mods: Mods {
-            ctrl: true,
-            shift: true,
-            ..Mods::default()
-        },
-    });
-    settle(&mut runtime);
+    // `mod+shift+d`, the default of `composer.dictation`: once to record, once to write down.
+    let mac = cfg!(target_os = "macos");
+    for _ in 0..2 {
+        runtime.key(KeyEvent {
+            key: Key::Command('d'),
+            mods: Mods {
+                cmd: true,
+                ctrl: !mac,
+                logo: mac,
+                shift: true,
+                ..Mods::default()
+            },
+        });
+        settle(&mut runtime);
+    }
     told(&mut runtime, Heard::Transcript("From the page.".to_owned()));
     assert_eq!(comment(&runtime), "From the page.");
 }

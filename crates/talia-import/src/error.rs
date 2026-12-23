@@ -37,6 +37,12 @@ pub enum Error {
     )]
     NotEmpty(PathBuf),
 
+    #[error(
+        "{0} is a mounted folder of its own, which an import cannot exchange. Name another folder \
+         with --to, or take the mount away."
+    )]
+    Mounted(PathBuf),
+
     #[error("A talia is running on {0}. Stop it, then import again.")]
     InUse(PathBuf),
 
