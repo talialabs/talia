@@ -15,8 +15,7 @@ await withPackages(async (dir) => {
   const mixes = seeds.map((seed) => [seed, web.randomSpecs(web.seededPreviewRandom(seed))]);
   const lines = mixes.map((mix) => JSON.stringify(mix)).join(",\n");
   const fixed = `"stage":${JSON.stringify(web.STAGE)},\n"examples":${JSON.stringify(web.EXAMPLES)}`;
-  writeFileSync(
-    new URL("expected/row_preview.json", import.meta.url),
-    `{${fixed},\n"mixes":[\n${lines}\n]}\n`,
-  );
+  // talia's own name where the web app's sample branches have its.
+  const text = `{${fixed},\n"mixes":[\n${lines}\n]}\n`.replaceAll('"t3/', '"talia/');
+  writeFileSync(new URL("expected/row_preview.json", import.meta.url), text);
 });

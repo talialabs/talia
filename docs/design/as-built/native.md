@@ -500,8 +500,11 @@ task).
   threads hide what it hides, and a layout an agent set on a server is taken
   once. Settings, Appearance, "Sidebar thread rows": press an item for what can be
   done with it, where the web app drags. A title of two lines is measured, so a
-  card grows with it. Missing: the sample cards of the web app's editor, and
-  draft cards do not follow the layout.
+  card grows with it. The editor draws the card being arranged and the web app's
+  sample threads (`client/src/glance/preview.rs`, the same mixes by seed as
+  upstream, with talia's own name in them; `row_samples_view.rs`), with
+  "Multiple environments" and "Randomize". Missing: the samples' width cannot be
+  dragged, and draft cards do not follow the layout.
 - Drafts (`app/src/app/threads/drafts.rs`, `drafts_view.rs`; the upstream file is
   `sidebar/SidebarDraftBlock.tsx`): a row for each new thread that something is
   written in, above the threads and not while searching; the latest begun first,

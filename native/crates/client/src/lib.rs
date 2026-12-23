@@ -124,7 +124,6 @@ pub mod retry;
 pub mod review;
 pub mod rewind;
 pub mod row_layout;
-pub mod row_preview;
 pub mod rpc;
 pub mod saved_views;
 pub mod schedule_form;

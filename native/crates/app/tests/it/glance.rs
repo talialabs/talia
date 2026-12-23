@@ -923,6 +923,36 @@ fn an_item_of_a_row_says_its_looks_and_the_layout_goes_back() {
     assert!(layout(&runtime).is_default());
 }
 
+/// What the sample rows of the editor say of themselves, in their order.
+fn samples(runtime: &Runtime<App>) -> Vec<String> {
+    let elements = runtime.elements();
+    let rows = elements.iter().filter(|one| {
+        let last = one.path.rsplit('/').next().unwrap_or_default();
+        one.path.contains("row-samples") && last.starts_with("preview-thread-")
+    });
+    rows.filter_map(|one| one.accessible_name.as_deref().map(str::to_owned))
+        .collect()
+}
+
+#[test]
+fn the_editor_draws_sample_threads_and_a_new_mix_of_them_when_asked() {
+    let mut runtime = editor();
+    let fixed = samples(&runtime);
+    assert_eq!(fixed.len(), 8);
+    assert_eq!(fixed[0], "Add dynamic workflows to mobile, working");
+    assert_eq!(fixed[5], "Speed up the build cache, waiting");
+    // One server: the samples are on it, until a second machine is asked for.
+    assert!(runtime.find("Studio Mac").is_none());
+    runtime.click("row-several");
+    settle(&mut runtime);
+    assert!(runtime.find("Studio Mac").is_some());
+    runtime.click("row-shuffle");
+    settle(&mut runtime);
+    let mixed = samples(&runtime);
+    assert_eq!(mixed.len(), 8);
+    assert_ne!(mixed, fixed);
+}
+
 #[test]
 fn a_layout_an_agent_set_is_taken_once_and_an_edit_here_wins_over_it() {
     let mut runtime = scene("marks");

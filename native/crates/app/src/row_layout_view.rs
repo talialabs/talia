@@ -11,6 +11,7 @@ use crate::app::{App, Main};
 use crate::appearance_view::back;
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
+use crate::row_samples_view;
 use crate::settings_page::{card, heading, setting, switch};
 
 /// So far a press may go before it is a drag, as in the web app's editor.
@@ -522,7 +523,45 @@ fn shelf(look: &Look, main: &Main, layout: &Layout) -> El {
         )
 }
 
-fn editor(look: &Look, main: &Main, layout: &Layout) -> El {
+/// "Multiple environments" of the samples, with "Randomize" beside it.
+fn machines(look: &Look, app: &App, main: &Main) -> El {
+    let several = main.row_samples_several(app.projects_span_machines(main));
+    let toggle = switch(look, several)
+        .key("row-several")
+        .focusable(true)
+        .label("Multiple environments")
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.set_row_samples_several(!several);
+            }
+        });
+    let shuffle = row()
+        .key("row-shuffle")
+        .role("button")
+        .focusable(true)
+        .label("Randomize")
+        .help("Randomize")
+        .w(24.0)
+        .h(24.0)
+        .center()
+        .radius(6.0)
+        .hover_fill(look.hover)
+        .child(icon(&icons::SHUFFLE, 14.0).color(look.muted))
+        .on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.shuffle_row_samples();
+            }
+        });
+    row()
+        .key("row-machines")
+        .gap(8.0)
+        .items_center()
+        .child(toggle)
+        .child(text("Multiple environments").font(SMALL).color(look.title))
+        .child(shuffle)
+}
+
+fn editor(look: &Look, app: &App, main: &Main, layout: &Layout) -> El {
     let kept = layout.keep[0];
     let same = switch(look, kept)
         .key("row-same-height")
@@ -535,6 +574,7 @@ fn editor(look: &Look, main: &Main, layout: &Layout) -> El {
     let lines = col()
         .key("row-card")
         .children(Line::SHOWN.map(|line| group(look, main, layout, line)));
+    let [stage, samples] = row_samples_view::views(look, app, main, layout);
     let editor = col()
         .key("row-editor")
         .px(16.0)
@@ -545,18 +585,22 @@ fn editor(look: &Look, main: &Main, layout: &Layout) -> El {
                 .font(SMALL)
                 .color(look.muted),
         )
+        .child(stage)
         .child(lines)
         .child(shelf(look, main, layout))
+        .child(samples)
         .child(
             row()
                 .gap(8.0)
                 .items_center()
+                .flex_wrap()
                 .child(same)
                 .child(
                     text("Same height for every card")
                         .font(SMALL)
                         .color(look.title),
                 )
+                .child(machines(look, app, main))
                 .child(el().grow(1.0))
                 .child(reset),
         )
@@ -566,7 +610,7 @@ fn editor(look: &Look, main: &Main, layout: &Layout) -> El {
 }
 
 /// "Sidebar thread rows" of the Appearance settings (`SidebarRowLayoutRow`).
-pub(crate) fn settings(look: &Look, main: &Main) -> El {
+pub(crate) fn settings(look: &Look, app: &App, main: &Main) -> El {
     let layout = main.row_layout();
     let open = main.row_editor_open();
     let reset = (!layout.is_default()).then(|| {
@@ -602,7 +646,7 @@ pub(crate) fn settings(look: &Look, main: &Main) -> El {
         reset,
         vec![customize],
     );
-    let editor = open.then(|| editor(look, main, &layout));
+    let editor = open.then(|| editor(look, app, main, &layout));
     col()
         .key("appearance-rows")
         .gap(10.0)

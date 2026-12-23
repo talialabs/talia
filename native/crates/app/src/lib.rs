@@ -211,6 +211,7 @@ pub mod rewind_scenes;
 mod rewind_view;
 mod row_layout_view;
 mod row_menu;
+mod row_samples_view;
 pub mod rows;
 mod saved_views_view;
 pub mod scenes;
