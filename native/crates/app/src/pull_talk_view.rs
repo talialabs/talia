@@ -12,6 +12,7 @@ use crate::app::{App, Main, Screen};
 use crate::git_actions::pull::{card, heading, quiet, waiting};
 use crate::issues_view::{Reacting, reaction_bar};
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
+use crate::opened::opened;
 use crate::{comment_help_view, icons};
 
 /// The key of the composer's field.
@@ -90,6 +91,7 @@ fn rewriting(look: &Look, main: &Main, one: &Remark, field: &rune::TextEdit) -> 
             }
         });
     let input = comment_help_view::field(look, main, Field::Rewrite, REWRITE, input);
+    let input = opened(input, REWRITE);
     let words = if busy {
         "Saving..."
     } else if main.pull_rewrite_changed().is_some() {
@@ -360,6 +362,7 @@ pub(crate) fn thread(look: &Look, main: &Main, detail: &Detail, one: &Thread) ->
             .on_edit(reply_field)
             .on_submit(reply(page.clone(), id.clone()));
         let field = comment_help_view::field(look, main, Field::Reply, REPLY, field);
+        let field = opened(field, REPLY);
         let send = Button::new(if busy { "Sending..." } else { "Send reply" })
             .variant(ButtonVariant::Contrast)
             .disabled(busy || main.pull_reply().text.trim().is_empty())
