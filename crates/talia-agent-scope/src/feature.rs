@@ -1,0 +1,88 @@
+//! The switch, and what the server does at its start and its end.
+
+use std::ffi::OsStr;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use talia_app::{Feature, Phase, Registry, ServerOptions};
+use talia_kernel::Env;
+
+use crate::{AgentScopes, Host};
+
+/// The environment variable that turns scopes on, with the value `1`. The
+/// agents do not get it.
+pub const SWITCH: &str = "TALIA_AGENT_SCOPES";
+
+/// Provides [`AgentScopes`]. First in the list of features: it then starts
+/// before any agent and ends after all of them.
+pub struct AgentScopeFeature;
+
+/// Whether the switch is on. Only Linux has systemd.
+fn is_on(value: Option<&OsStr>) -> bool {
+    let is_on = value.is_some_and(|it| it == "1");
+    if !is_on && value.is_some_and(|it| !it.is_empty() && it != "0") {
+        tracing::warn!("Agent scopes are off: only {SWITCH}=1 turns them on");
+    }
+    is_on && cfg!(target_os = "linux")
+}
+
+impl Feature for AgentScopeFeature {
+    fn name(&self) -> &'static str {
+        "agent-scope"
+    }
+
+    fn register(&self, app: &mut Registry) {
+        if !is_on(std::env::var_os(SWITCH).as_deref()) {
+            app.provides(Arc::new(AgentScopes::default()));
+            return;
+        }
+        let options = app.needs::<ServerOptions>();
+        let env = app.needs::<Env>();
+        let scopes = AgentScopes::on(move || Host {
+            env: std::env::vars_os().collect(),
+            state_dir: options.get().state_dir.clone(),
+            cgroups: PathBuf::from("/sys/fs/cgroup"),
+            proc: PathBuf::from("/proc"),
+            pid: std::process::id(),
+            clock: Arc::clone(&env.get().clock),
+            uuids: Arc::clone(&env.get().uuids),
+        });
+        app.provides(Arc::new(scopes.clone()));
+        let starting = scopes.clone();
+        // Before anything recovers the threads that the agents worked for.
+        app.on_start(Phase::Configure, move |_| {
+            let scopes = starting.clone();
+            async move {
+                scopes.start().await;
+                Ok(())
+            }
+        });
+        app.on_stop(move || {
+            let scopes = scopes.clone();
+            async move {
+                scopes.close().await;
+                Ok(())
+            }
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_one_value_turns_it_on() {
+        for value in [
+            None,
+            Some(""),
+            Some("0"),
+            Some("true"),
+            Some("yes"),
+            Some("1 "),
+        ] {
+            assert!(!is_on(value.map(OsStr::new)), "{value:?}");
+        }
+        assert_eq!(is_on(Some(OsStr::new("1"))), cfg!(target_os = "linux"));
+    }
+}

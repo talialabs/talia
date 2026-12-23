@@ -33,7 +33,7 @@ pub struct State {
     pub menu: Option<Menu>,
     visits: Visits,
     /// The window is not the one the user is at.
-    away: bool,
+    pub(super) away: bool,
     setup: Option<setup::Watch>,
     row_menu: Option<(String, PointerPress)>,
     rename: Option<menu::Rename>,
@@ -157,9 +157,15 @@ impl State {
 }
 
 impl Main {
+    #[must_use]
+    pub fn viewing(&self) -> bool {
+        !self.threads.away
+    }
+
     /// Whether the window has the user's eyes: nothing counts as seen while it has not.
     pub fn set_viewing(&mut self, viewing: bool) {
         self.threads.away = !viewing;
+        self.sync_devices();
     }
 
     /// Tells the server that the open thread has been seen. Returns when to be asked again.
@@ -422,7 +428,7 @@ impl Main {
             thread: id.clone(),
             message: self.new_id("message"),
             project,
-            text: self.draft.text.trim().to_owned(),
+            text: self.draft_words().trim().to_owned(),
             model,
             access: access.to_owned(),
             workspace,

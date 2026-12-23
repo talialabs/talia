@@ -8,8 +8,13 @@ use talia_native_client::thread::Item;
 
 use super::*;
 
+mod lineage;
+
+pub use lineage::{Line, Merge, Section};
+
 #[derive(Default)]
 pub struct State {
+    lineage: lineage::State,
     /// The answers whose fork the server is making.
     under_way: HashSet<String>,
     /// A fork the server has made: the thread it was asked for in, and the new one, which the list

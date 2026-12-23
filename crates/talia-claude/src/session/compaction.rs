@@ -626,7 +626,7 @@ impl Shared {
             mut messages,
             ..
         } = self
-            .launch(options, servers, None, &mut made.query)
+            .launch(None, options, servers, None, &mut made.query)
             .await
             .map_err(not_run)?;
         query
