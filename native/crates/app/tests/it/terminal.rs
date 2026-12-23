@@ -22,7 +22,7 @@ use crate::{FRAME, enter, scene, settle};
 const SCREEN: &str = "screen:term-1";
 
 /// The payloads of the calls of one method that the app has asked for.
-fn calls(runtime: &Runtime<App>, method: &str) -> Vec<Value> {
+pub(crate) fn calls(runtime: &Runtime<App>, method: &str) -> Vec<Value> {
     let main = runtime.state.main().expect("the main screen");
     let Server::Scripted(actions) = &main.server else {
         panic!("a scripted server");

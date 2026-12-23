@@ -94,6 +94,7 @@ pub mod project_setup;
 pub mod provider_models;
 pub mod providers;
 pub mod publish;
+pub mod pull_ask;
 pub mod pull_branch;
 pub mod pull_code;
 pub mod pull_edit;
@@ -108,6 +109,7 @@ pub mod quotes;
 pub mod read_aloud;
 pub mod recent;
 pub mod releases;
+pub mod restore;
 pub mod resume;
 pub mod review;
 pub mod rewind;
@@ -1360,6 +1362,7 @@ impl Main {
                 beside: Arc::default(),
                 run: None,
                 changes: None,
+                no_repository: false,
                 details: Arc::default(),
                 catalog: Arc::default(),
                 branches: Arc::default(),
