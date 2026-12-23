@@ -160,7 +160,7 @@ fn address(look: &Look, main: &Main, editor: &Editor, now: Millis) -> El {
             "webhook-rotate",
             "Rotate",
             ButtonVariant::Neutral,
-            editor.hook.rotating(),
+            editor.hook.rotating() || !main.may_operate(),
             Main::ask_rotate_webhook,
         ));
     let shown = col()

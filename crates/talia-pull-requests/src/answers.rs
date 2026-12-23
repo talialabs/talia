@@ -48,7 +48,10 @@ impl About {
 
 /// An answer and when it was read.
 pub(crate) struct Answered {
+    /// When it was kept, which its time to live counts from.
     pub at: i64,
+    /// When the host was asked, for an answer that others are built from.
+    pub read_at: i64,
     pub value: Value,
     pub about: Option<About>,
 }
