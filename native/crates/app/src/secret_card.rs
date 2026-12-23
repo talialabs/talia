@@ -65,7 +65,7 @@ fn card(pane: PaneId, item: &str, asked: &Request, form: &Form, look: &Look) -> 
     let fields = (asked.inputs.iter().enumerate())
         .map(|(index, input)| field(pane, item, asked, form, index, input, look));
     let error = form.error.as_ref().map(|error| {
-        row()
+        col()
             .key("error")
             .role("alert")
             .child(text(error.as_str()).font(SMALL).color(look.failed).wrap())
