@@ -3,15 +3,16 @@
 use std::collections::{HashMap, HashSet};
 
 use rune::TextEdit;
-use talia_native_client::Refusal;
 use talia_native_client::issues::{
     self, Candidates, Comment, CommentsPage, Detail, Entry, Filter, Link, LinkedThread, Listing,
     Order, Part, Picks, Reference, Scope, Status, Who,
 };
 use talia_native_client::time::Millis;
+use talia_native_client::{Refusal, Store};
 
 use super::Main;
 use super::right::Surface;
+use super::saved_views::{SavedViews, ViewsPage, Words};
 
 /// The wait after the last letter of a search (the web app's).
 const SEARCH_AFTER: Millis = 300;
@@ -30,6 +31,8 @@ pub enum Dropdown {
     Linked,
     /// The picker of the shown issue's labels or assignees.
     Picker(Part),
+    /// The saved views.
+    Views,
 }
 
 /// A list that stands beside one line of the menu "Filters".
@@ -94,6 +97,9 @@ pub struct State {
     /// Links of threads whose issue was asked for.
     read_links: HashSet<String>,
     sub: Option<Sub>,
+    pub views: SavedViews<Filter>,
+    /// Where the last filter is kept.
+    store: Option<Store>,
     /// The search field of a list of labels or people.
     pub pick_search: TextEdit,
     pick_due: Option<Millis>,
@@ -192,6 +198,12 @@ pub fn id(issue: &Reference) -> String {
 }
 
 impl State {
+    /// The unsent comments of a screen this one takes the place of.
+    pub(super) fn take_over(&mut self, old: Self) {
+        self.drafts = old.drafts;
+        self.public = old.public;
+    }
+
     #[must_use]
     pub fn filter(&self) -> &Filter {
         &self.filter
@@ -293,9 +305,18 @@ impl State {
 }
 
 impl Main {
+    /// Takes up the saved views and the filter of the last time.
+    pub fn load_issue_views(&mut self, store: Store) {
+        self.issues.filter = store.issue_filter();
+        self.issues.search = TextEdit::new(&self.issues.filter.query);
+        self.issues.store = Some(store.clone());
+        let filter = &self.issues.filter;
+        self.issues.views.load(store, IssueViews::FILE, filter);
+    }
+
     /// The page was opened: what it shows is read again.
     pub(super) fn issues_opened(&mut self) {
-        self.drop_issue_menu();
+        self.close_issue_menu();
         self.load_issues(false);
         if let Some(id) = self.issues.selected.clone() {
             self.load_issue(&id, false);
@@ -338,6 +359,11 @@ impl Main {
             return;
         }
         self.issues.filter = filter;
+        self.issues.views.follow(&self.issues.filter);
+        if let Some(store) = &self.issues.store {
+            // As the web app: a filter that cannot be remembered is only not there next time.
+            let _ = store.keep_issue_filter(&self.issues.filter);
+        }
         // What the filters offer comes from the listing, so it stays up until the next one.
         if self.issues.sub.is_none() {
             self.issues.listing = None;
@@ -355,12 +381,12 @@ impl Main {
     }
 
     pub fn set_issue_order(&mut self, order: Order) {
-        self.drop_issue_menu();
+        self.close_issue_menu();
         self.filter_issues(|filter| filter.order = order);
     }
 
     pub fn set_issue_tracker(&mut self, host: Option<String>) {
-        self.drop_issue_menu();
+        self.close_issue_menu();
         self.filter_issues(|filter| filter.host = host);
     }
 
@@ -596,15 +622,12 @@ impl Main {
         self.issues.menu = open.then_some(menu);
     }
 
-    /// Closes what is open. A picker of labels or assignees then writes its picks.
+    /// Closes what is open. A picker of labels or assignees then writes its picks, whatever
+    /// closed it: a press beside it, Escape, another issue, a thread or another page.
     pub fn close_issue_menu(&mut self) {
         if let Some(Dropdown::Picker(part)) = self.issues.menu {
             self.write_issue_picks(part);
         }
-        self.drop_issue_menu();
-    }
-
-    fn drop_issue_menu(&mut self) {
         self.issues.menu = None;
         self.issues.sub = None;
         self.issues.picking = None;
@@ -697,7 +720,7 @@ impl Main {
         opened.seed = Some(entry.clone());
         opened.url.clone_from(&entry.url);
         self.issues.selected = Some(id.clone());
-        self.drop_issue_menu();
+        self.close_issue_menu();
         self.load_issue(&id, false);
     }
 
@@ -705,7 +728,7 @@ impl Main {
     pub fn close_issue(&mut self) {
         self.stop_writing();
         self.issues.selected = None;
-        self.drop_issue_menu();
+        self.close_issue_menu();
     }
 
     /// Opens the issue a thread is linked to in the panel beside the thread.
@@ -818,7 +841,7 @@ impl Main {
         let draft = self.issues.drafts.get(id).map_or("", String::as_str);
         self.issues.comment = TextEdit::new(draft);
         self.issues.writing = Some(id.to_owned());
-        self.drop_issue_menu();
+        self.close_issue_menu();
     }
 
     /// Puts the field away. What was written stays.
@@ -884,7 +907,7 @@ impl Main {
 
     /// Closes, reopens or otherwise moves an issue to the state of this name.
     pub fn move_issue(&mut self, id: &str, state: &str) {
-        self.drop_issue_menu();
+        self.close_issue_menu();
         let Some(opened) = self.issues.opened.get_mut(id) else {
             return;
         };
@@ -922,7 +945,7 @@ impl Main {
 
     /// Links the shown issue to a thread, or takes the link away.
     pub fn link_issue(&mut self, id: &str, thread: &str, remove: bool) {
-        self.drop_issue_menu();
+        self.close_issue_menu();
         let Some(opened) = self.issues.opened.get_mut(id) else {
             return;
         };
@@ -982,4 +1005,56 @@ impl Main {
 fn read_candidates(answer: Result<serde_json::Value, Refusal>) -> Result<Candidates, String> {
     let answer = answer.map_err(|refusal| issues::why(&refusal))?;
     serde_json::from_value(answer).map_err(|error| error.to_string())
+}
+
+/// The saved views of the issues page.
+pub struct IssueViews;
+
+impl ViewsPage for IssueViews {
+    type Filter = Filter;
+    const WORDS: Words = Words {
+        saved: "Saved issue views",
+        save: "Save issue view",
+        rename: "Rename issue view",
+        failed: "Could not save issue views",
+        placeholder: "Issues Assigned to Me",
+    };
+    const FILE: &'static str = "issue-views.json";
+
+    fn saved(main: &Main) -> &SavedViews<Filter> {
+        &main.issues.views
+    }
+
+    fn saved_mut(main: &mut Main) -> &mut SavedViews<Filter> {
+        &mut main.issues.views
+    }
+
+    fn current(main: &Main) -> &Filter {
+        &main.issues.filter
+    }
+
+    fn apply(main: &mut Main, filter: Filter) {
+        main.issues.search = TextEdit::new(&filter.query);
+        main.issues.search_due = None;
+        main.filter_issues(|current| *current = filter);
+    }
+
+    fn suggested_name(main: &Main) -> &'static str {
+        match main.issues.filter.who {
+            Who::Assigned => Self::WORDS.placeholder,
+            _ => "",
+        }
+    }
+
+    fn menu_open(main: &Main) -> bool {
+        main.issues.menu == Some(Dropdown::Views)
+    }
+
+    fn toggle_menu(main: &mut Main) {
+        main.toggle_issue_menu(Dropdown::Views);
+    }
+
+    fn close_menu(main: &mut Main) {
+        main.close_issue_menu();
+    }
 }
