@@ -3,7 +3,7 @@
 //! what they do; a feature reaches a client by being in that list.
 
 mod access;
-mod bootstrap;
+pub mod bootstrap;
 pub mod commands;
 mod core;
 mod deadline;

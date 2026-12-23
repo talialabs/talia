@@ -85,7 +85,11 @@ fn start_log(options: &Options, version: &str) {
 
 fn main() -> ExitCode {
     // Before anything that takes time: a desktop app may be gone by then.
-    let launcher = std::os::unix::process::parent_id();
+    let launcher = launcher::at_start(
+        std::env::var(launcher::NOTED).ok().as_deref(),
+        std::process::id(),
+        std::os::unix::process::parent_id(),
+    );
     // `codex` runs this program for its tokens, in an environment of its own.
     let mut args = std::env::args_os().skip(1);
     match args.next() {
@@ -126,17 +130,6 @@ fn main() -> ExitCode {
              Start talia from a terminal of your own."
         );
         return ExitCode::from(1);
-    }
-    // The line of `--bootstrap-fd` can be read once: the program has to run
-    // again for the login shell's PATH before that, not after.
-    if wants_bootstrap() {
-        let read = tracing::subscriber::with_default(
-            log(Level::INFO, None, None, false),
-            login_path::take_up,
-        );
-        if let Err(error) = read {
-            eprintln!("The login shell's PATH was not taken up: {error}");
-        }
     }
     // Looked up once, with its links resolved: the files beside it are those of
     // this build, whatever a link points to later.
@@ -187,10 +180,15 @@ fn main() -> ExitCode {
     talia_memory::give_back_freed();
     // Before anything looks for a program: the program runs again with what the
     // login shell adds to `PATH`.
-    let read = tracing::subscriber::with_default(
-        log(options.log_level, None, None, false),
-        login_path::take_up,
-    );
+    let read = tracing::subscriber::with_default(log(options.log_level, None, None, false), || {
+        login_path::take_up(|again| {
+            launcher::hand_to(again, launcher);
+            match &options.envelope {
+                Some(line) => line.hand_to(again),
+                None => Ok(()),
+            }
+        })
+    });
     start_log(&options, &version);
     if let Err(error) = read {
         tracing::warn!(%error, "the login shell's PATH was not taken up");
@@ -260,15 +258,6 @@ fn run_import(import: talia_import::Import) -> ExitCode {
             ExitCode::from(1)
         }
     }
-}
-
-/// Whether this start has an envelope to read.
-fn wants_bootstrap() -> bool {
-    std::env::args_os().any(|argument| {
-        argument
-            .to_str()
-            .is_some_and(|argument| argument.starts_with("--bootstrap-fd"))
-    }) || std::env::var_os("T3CODE_BOOTSTRAP_FD").is_some_and(|value| !value.is_empty())
 }
 
 /// `launcher` is the parent's id at start.

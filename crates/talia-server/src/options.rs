@@ -12,6 +12,8 @@ use talia_store::StateDir;
 use tracing::Level;
 use url::Url;
 
+use talia_prims::SystemClock;
+
 use crate::bootstrap;
 use crate::tracefile::Recorder;
 
@@ -160,6 +162,8 @@ pub struct Options {
     /// A desktop app started this server with `--bootstrap-fd`: it goes when
     /// the app does.
     pub watch_parent: bool,
+    /// The line of `--bootstrap-fd`, for the program's next run.
+    pub envelope: Option<bootstrap::Line>,
     pub log_level: Level,
     /// The secret of [`TEST_SESSION`].
     pub test_session: Option<String>,
@@ -791,10 +795,12 @@ pub fn parse(
             let fd = value
                 .parse()
                 .map_err(|_| UsageError(format!("{name}: {value} is not a file descriptor")))?;
-            bootstrap::read(fd, bootstrap::WAIT).map_err(UsageError)?
+            let fd = bootstrap::descriptor(fd, around.env);
+            bootstrap::read(fd, bootstrap::WAIT, &SystemClock::new()).map_err(UsageError)?
         }
         None => None,
     };
+    let (envelope, line) = envelope.unzip();
     let envelope = envelope.as_ref();
     let desktop = match given("mode", "T3CODE_MODE") {
         Some((name, mode)) => match mode.as_str() {
@@ -946,6 +952,7 @@ pub fn parse(
         dev,
         desktop: app,
         watch_parent,
+        envelope: line,
         recorder: Recorder::default(),
         log_level: match given("log-level", "T3CODE_LOG_LEVEL") {
             Some((name, value)) => level(&name, &value)?,
@@ -1455,14 +1462,15 @@ mod tests {
     #[test]
     fn the_app_that_starts_the_server_says_how() {
         use std::io::Write as _;
-        use std::os::fd::AsRawFd as _;
+        use std::os::fd::{IntoRawFd as _, OwnedFd};
 
         let line = r#"{"mode":"desktop","noBrowser":false,"port":3999,"host":"localhost","t3Home":"/home/u/app","desktopBootstrapToken":"seed","desktopReadinessSecret":"ready","tailscaleServeEnabled":true,"tailscaleServePort":8443}"#;
         let read_with = |arguments: &str| {
             let (from, mut to) = std::io::pipe().unwrap();
             writeln!(to, "{line}").unwrap();
             drop(to);
-            let fd = from.as_raw_fd();
+            // Given away: reading it closes it.
+            let fd = OwnedFd::from(from).into_raw_fd();
             read(&format!("--bootstrap-fd {fd} {arguments}"), &[])
         };
         let options = read_with("").unwrap();
