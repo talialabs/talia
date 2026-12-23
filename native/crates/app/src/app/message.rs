@@ -17,6 +17,9 @@ impl Main {
         if self.thread_id() != Some(thread) {
             let kept = self.drafts.entry(thread.to_owned()).or_default();
             *kept = before(kept);
+        } else if let Some(kept) = self.kept_while_editing() {
+            // The field holds a queued message's words: it goes back with the thread's own.
+            *kept = before(kept);
         } else {
             let both = before(&self.draft_words());
             self.set_draft_words(&both);
@@ -35,6 +38,10 @@ impl Main {
         }
         // Nothing goes into a thread that is being rewound; the text stays.
         if self.rewinding() {
+            return;
+        }
+        if self.editing_queued().is_some() {
+            self.save_queued_edit();
             return;
         }
         let text = self.draft_words().trim().to_owned();

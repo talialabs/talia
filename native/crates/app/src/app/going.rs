@@ -67,6 +67,8 @@ impl Main {
     pub(super) fn switch(&mut self, id: &str) {
         // The field holds an answer: keep it with its question and take the message back.
         self.park();
+        // A queued message being edited leaves the field with its thread.
+        self.swap_queued_edit();
         self.leave_quotes();
         let draft = self.draft_words();
         if let Some(old) = self.selected.take()
@@ -82,6 +84,7 @@ impl Main {
         self.rewind.confirm = None;
         self.advance_at = None;
         self.selected = Some(id.to_owned());
+        self.swap_queued_edit();
         self.settle_requests();
         self.refold();
         self.threads.menu = None;

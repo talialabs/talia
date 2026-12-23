@@ -424,3 +424,38 @@ fn a_turn_that_a_notification_woke_counts_for_going_back() {
         assert_eq!(facts.sequence, 10);
     }
 }
+
+#[test]
+fn a_card_and_a_kind_of_tomorrow_have_a_row_and_a_failed_card_keeps_the_thread_readable() {
+    let kinds = [
+        (
+            "secret_request",
+            json!({"secretStatus": "pending", "status": "waiting"}),
+        ),
+        (
+            "link_request",
+            json!({"linkStatus": "failed", "failure": "No answer there."}),
+        ),
+        (
+            "handoff_request",
+            json!({"handoffStatus": "accepted", "failure": "Gone."}),
+        ),
+        ("feedback_request", json!({"preview": {}})),
+        ("something_of_tomorrow", json!({"status": "waiting"})),
+        ("checkpoint", json!({"files": []})),
+    ];
+    let items: Vec<Value> = { kinds.iter().zip(1..) }
+        .map(|((kind, more), ordinal)| turn_item(kind, ordinal, kind, more.clone()))
+        .collect();
+    let mut fold = ThreadFold::new("t");
+    fold.apply(snapshot(&items, "running", json!({}))).unwrap();
+    let view = fold.view();
+    let shown: Vec<(String, bool)> = { view.items.iter() }
+        .map(|item| (item.id.clone(), item.kind == Kind::Unshown))
+        .collect();
+    let expected = kinds
+        .iter()
+        .take(5)
+        .map(|(kind, _)| ((*kind).to_owned(), true));
+    assert_eq!(shown, expected.collect::<Vec<_>>());
+}

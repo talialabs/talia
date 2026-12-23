@@ -65,12 +65,15 @@ pub mod menu;
 pub mod new_thread;
 pub mod pages_view;
 pub mod pairing;
+mod palette_scenes;
+pub mod palette_view;
 pub mod panel;
 pub mod plan;
 pub mod printed;
 pub mod project_menu;
 pub mod pulls_scenes;
 pub mod pulls_view;
+mod queue_view;
 mod quotes_scenes;
 pub mod quotes_view;
 pub mod rewind_scenes;
@@ -105,6 +108,7 @@ mod usage_limits_view;
 mod usage_model_view;
 pub mod usage_scenes;
 pub mod usage_view;
+mod waits_scenes;
 
 use app::{App, Screen};
 
@@ -286,6 +290,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(thread_pulls_view::dialog(app, main, dark))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))
         .children(pages_view::overlay(app, main, dark, cx.window_size()))
+        .children(palette_view::overlay(app, main, dark))
         .children(menus)
         .children(terminal_view::layers(app, main, dark))
         .children(git_actions::layers(app, main, dark))

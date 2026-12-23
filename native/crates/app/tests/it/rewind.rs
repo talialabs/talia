@@ -10,7 +10,7 @@ use talia_native::app::App;
 use talia_native::{SIZE, host_with, rewind_scenes, scenes};
 use talia_native_client::attached::File;
 use talia_native_client::rewind::{self, Failure};
-use talia_native_client::thread::{Item, Kind, ThreadView};
+use talia_native_client::thread::{Item, Kind, Queued, ThreadView};
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, PROJECT, Server, call};
 
@@ -853,4 +853,33 @@ fn a_quote_in_the_message_comes_back_as_its_chip() {
     show(&mut runtime, rewound);
     let main = runtime.state.main().expect("main");
     assert_eq!(main.draft_words(), format!("{before}\n\n{AGAIN}"));
+}
+
+#[test]
+fn a_message_that_comes_back_does_not_go_into_a_queued_one_being_edited() {
+    let mut runtime = scene("rewind");
+    // Held in the queue, as after Stop: no turn runs.
+    show(&mut runtime, |thread| {
+        thread.queued = vec![Queued {
+            run: "r3".into(),
+            text: "And the lamp?".into(),
+            attachments: 0,
+            editable: true,
+        }]
+        .into();
+    });
+    runtime.update(|app, _| app.main_mut().expect("main").edit_queued("r3"));
+    settle(&mut runtime);
+    assert_eq!(draft(&runtime), "And the lamp?");
+    let (number, _) = rewind_second(&mut runtime);
+    answer(&mut runtime, number, Ok(json!({"sequence": 1})));
+    show(&mut runtime, rewound);
+    assert_eq!(draft(&runtime), "And the lamp?");
+    runtime.update(|app, _| app.main_mut().expect("main").cancel_queued_edit());
+    settle(&mut runtime);
+    assert_eq!(
+        draft(&runtime),
+        AGAIN,
+        "it waited with the thread's own words"
+    );
 }

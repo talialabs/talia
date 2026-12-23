@@ -496,10 +496,15 @@ impl Main {
             match &mut self.asking {
                 // The field answers a question: the message waits with what was written before.
                 Some(asking) if open => asking.kept = rewind::joined(&asking.kept, &restored),
+                // The field holds a queued message's words: it waits with the thread's own.
                 _ if open => {
-                    // A quote in the message is a chip in the field again.
-                    let words = rewind::joined(&self.draft_words(), &restored);
-                    self.set_draft_words(&words);
+                    if let Some(kept) = self.kept_while_editing() {
+                        *kept = rewind::joined(kept, &restored);
+                    } else {
+                        // A quote in the message is a chip in the field again.
+                        let words = rewind::joined(&self.draft_words(), &restored);
+                        self.set_draft_words(&words);
+                    }
                 }
                 _ => {
                     let draft = self.drafts.entry(thread.to_owned()).or_default();
