@@ -990,8 +990,18 @@ until "Move" or "Not now". A machine that is not linked is said on the card, and
 asks the server for the machines again. A lost answer says the server did not answer and leaves the
 card as it was. A session without `orchestration:operate` gets the reason instead of the buttons.
 
-Not built, so hidden: "Link and move" (link from the card), "Add project and move", synced
-projects, and the machines' own icons.
+"Link and move" (`client/src/handoff_link.rs`, `app/src/app/handoff_link.rs`,
+`app/src/handoff_link_view.rs`; these three are the files to read, with `Ask::PeerCode` in
+`client/src/access.rs`): the list also has the other connected servers this session may link, which
+the server did not offer and has no link to. The code is made on that server's own connection at the
+level the card shows, goes into one `peerLinks.link` naming the machine it must reach, and the
+move is sent only after the link was confirmed. A lost answer ends it with the web app's sentence
+and asks the lists again; nothing is sent twice. The window carries the code between the two
+screens (`relay_handoff_links`), and the move goes on if the user looks at something else.
+
+Not built, so hidden: "Add project and move", synced projects of a linked machine, and the
+machines' own icons. A connected server that offers no links itself is not listed to be linked
+(the web app lists it).
 
 ### The card of a link to a machine
 
@@ -1403,6 +1413,15 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `changes`, `termina
   never in it (`put_back`, `append_to_draft`). A side chat's field does not do
   that yet.
 
+## A side chat's field
+
+`/side` and `/btw` (`client/src/side.rs`, `app/forks/side/command.rs`) start a side
+chat with the rest of the message and its attachments. The side field takes files,
+keeps its draft (`app/forks/side/keep.rs`), and has under it the composer's own
+line of model, effort and access, with its lists (`Main::menu_of` says whose they
+are). No branch is picked there: a side chat works where its thread does. The
+output of an open, running command is followed (`app/forks/side/steps.rs`).
+
 ## A thread's linked pull requests
 
 - `client/src/thread_pulls*`: the links as the shell says them, the web app's
@@ -1733,6 +1752,70 @@ Only tried with scripted answers, not against a server with a fake GitHub: react
 - The rows carry the web app's setting ids (`preferences_view::marked`); the search finds them once
   `preferences::BUILT` has `color-scheme`, `default-model`, `fallback-model`, `default-permissions`, `new-threads`.
 
+## Browsing the project's files
+
+`client/src/browse.rs` and `client/src/file_look.rs`, `app/src/app/browse.rs` (and `browse/`),
+`app/src/browse_view.rs` (and `browse_view/`). The web app's `FileBrowserPanel.tsx`,
+`ProjectFilePicker.tsx`, `ProjectContentSearchDialog.tsx` and `FilePreviewPanel.tsx`.
+
+- "Files" is a tab of the panel and the tree beside an open file: filter, git's marks, ignored
+  files, the entry menu. ⌘P goes to a file, ⌘⇧F searches in all files and opens at the line.
+  A folder is listed when it is opened; only the rows in sight are made, and the rows are worked
+  out when the tree changes (5,100 of them took 8 ms in a release build).
+- Over a file: ⌘F with Match Case, Whole Word and Regexp, word wrap, copy, download, "Open in".
+- Comments on lines: a press or a drag over the editor's line numbers. The record is the diff
+  comment's (`client/src/review.rs`), under `file:<path>`, and it moves with its lines as the
+  file is typed in (`tests/upstream/review.mjs`).
+- Different from the web app: comments stand beneath the file, not under their lines (Rune's
+  `CodeEditor` has no room between lines). A regex with lookaround finds nothing (`regex`).
+  There is no "go to line" field, as the web app has none: links and search results do it.
+- Not built: "Quote" and "Comment" over a text selection (only the line numbers start one),
+  comments on a file that is only shown (cut off, outside the project). A file starts as the
+  setting "Word wrap" says; its own switch is not kept.
+- Surprises: `virtual_rows`' key replaces the row element's own; scene names are one flat list,
+  and a second scene of a name is silently never drawn.
+
+## A PDF in the file view
+
+`client/src/pdf.rs` (layout and search, the web app's `pdfLayout.ts`; `tests/upstream/pdf.mjs`
+runs its code), `app/src/pdf/` (the process that reads it), `app/src/app/pdf.rs`,
+`app/src/pdf_view.rs`. The web app's `PdfViewer.tsx`.
+
+- Drawn by `hayro` 0.10 (MIT or Apache-2.0, pure Rust, no system library; about 7 MB of a
+  stripped binary, the standard fonts and CMaps in it).
+- A document is its pane's, as the file and the table are: its own worker, search, zoom and
+  place, so PDFs stand beside each other and beside their conversation. Places kept for later are
+  common to all panes. What comes back (the worker's words, the address, the bytes) goes to the
+  pane whose document has that number, not to the one with the keyboard.
+- A PDF is a file anyone may have made: the app runs itself as `--pdf-worker`, one for the open
+  document, and gives it the bytes and the password through its standard input. The worker gets
+  none of the app's environment and starts in `/` (Unix). It is killed when the view closes and
+  when an answer takes too long (30 s to open, 20 s a page, 10 s for a page's text), and it ends
+  itself when the app does.
+- A separate process protects the app against a crash, a hang and a file that wants all the
+  memory. It is no sandbox: it has the person's rights, so a parser that a file had taken over
+  could read their files and use the network.
+- Memory: on Linux the worker holds itself to 2 GB of address space (`setrlimit`, through
+  `rustix`) and puts itself first for the out-of-memory killer. On a Mac count on no limit:
+  Apple's `setrlimit` page does not list `RLIMIT_AS` (it lists `RLIMIT_RSS`, which XNU's header
+  makes the same number), and XNU refuses a limit below what is already mapped, which there is
+  often more than 2 GB. Not tried on a Mac. Windows has no limit.
+- A page over which the worker is lost is given up, and a new worker takes the rest; a document
+  that has lost 8 is given up, and so is one lost while opening, with "Try again".
+- The worker is started from `/proc/self/exe` on Linux, so a replaced program file does not
+  matter. Elsewhere a program file that changed since the app began is not started, with words.
+- Limits: 64 MB (the most the app reads of a server), 2,000 pages, 8 million pixels and 8,192 a
+  side for a page, 200,000 characters and 20,000 pieces of a page's text, 4 MB of text searched.
+- The bytes come from `assets.createUrl` `media-file`, so another machine's file works.
+- Page number, previous and next, zoom and fit width, ⌘F by matching pages, text marked by
+  dragging and copied with ⌘C, the password prompt, "Save file".
+- Different from the web app: links in a page do nothing; no double or triple click marks a word
+  or a line; no pinch zoom; the zoom and the place are kept only while the app runs; a file that
+  changes while shown is read again when it is opened again. No "Load anyway" above 50 MB: up to
+  the limit it is opened. Text cannot be marked over a page break. A page whose text cannot be
+  read is left out of a search, where the web app says it could not search.
+- Surprise: `hayro` draws only a whole page, so a large zoom is a large picture.
+
 ## Letting other devices in
 
 Settings → Sharing & access: `client/src/access.rs` (the plain `/api/auth/…`
@@ -1968,6 +2051,12 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   not reached it is lost, with the refusal said; the web app is the same (its command fails with
   "… is not connected." and nothing is kept).
 
+Threads also has the snooze choices (`snooze_options.rs` in the client, `app/snooze_options.rs`,
+`snooze_options_view.rs`; the list every snooze menu reads), "Clone into host folders" (the clone
+path of "Add project" and of a looked-up repository, `places/clone_layout.rs`) and "Suggest next
+prompt". A snooze row keeps its place while it is edited and is sorted when the focus leaves the
+list. "Custom snooze" leads to the choices only for the shown server.
+
 A setting is offered only when what it sets exists here. Missing, with whose row it is:
 
 - General: project grouping, project order, navigation entries (52). Join requests (T3 Connect).
@@ -1976,8 +2065,7 @@ A setting is offered only when what it sets exists here. Missing, with whose row
 - Chat: rich text (51), image resizing, side chats' place (64), opening at your last message,
   tool calls in chat, screen reader announcements and window title (58).
 - Diffs: opening panels by itself, pull requests opened here.
-- Threads: project defaults (73), prompt suggestions (43), snooze presets, clone into host
-  folders.
+- Threads: project defaults (73).
 - Appearance but light/dark and word wrap: 55; thread details: 65.
 - Providers, also compact idle threads, usage providers, text generators, automatic CLI updates,
   health check interval: 72. Source control, all rows: 74. Access, all rows: 75. Secrets: 76.

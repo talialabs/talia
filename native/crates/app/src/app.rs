@@ -42,6 +42,7 @@ pub mod forwards;
 pub mod glance;
 mod going;
 pub mod handoff;
+pub mod handoff_link;
 pub mod handoff_request;
 pub mod html;
 pub mod issue_links;
@@ -67,6 +68,7 @@ pub mod palette;
 mod palette_rest;
 mod pane;
 pub mod pasted;
+pub mod pdf;
 pub mod places;
 pub mod preferences;
 pub mod project;
@@ -99,7 +101,9 @@ pub mod shortcuts;
 pub use shortcuts::MenuBar;
 pub mod group_icon;
 pub mod sign_in;
+pub mod snooze_options;
 pub mod spread;
+pub mod ssh;
 pub mod starts;
 pub mod tabs;
 pub mod terminal;
@@ -236,6 +240,7 @@ pub struct App {
     pub second: second_machine::State,
     /// New threads spread by load.
     spread: spread::State,
+    pub ssh: ssh::State,
 }
 
 pub enum Screen {
@@ -360,6 +365,8 @@ pub struct Main {
     pub links: links::State,
     pub thread_pulls: thread_pulls::State,
     pub handoff: handoff::State,
+    /// Moves that link a machine first.
+    pub handoff_link: handoff_link::State,
     pub browser: browser::State,
     pub browser_draw: browser_draw::State,
     pub browser_extras: browser_extras::Kept,
@@ -395,10 +402,12 @@ pub struct Main {
     pub starts: starts::State,
     pub browse: browse::State,
     pub file_tools: file_tools::State,
+    pub pdf: pdf::State,
     pub details_card: details_card::State,
     pub publish: publish::State,
     pub pullwork: pullwork::State,
     pub preferences: preferences::State,
+    pub snooze_options: snooze_options::State,
     pub providers: providers::State,
     pub generators: text_generators::State,
     pub project_setup: project_setup::State,
@@ -542,6 +551,7 @@ impl App {
             quitting: None,
             groups: thread_groups::Groups::default(),
             spread: spread::State::default(),
+            ssh: ssh::State::default(),
             screen: Screen::Pairing(Box::default()),
             clipboard: crate::clipboard::picture,
             downloads: None,
@@ -699,11 +709,17 @@ impl App {
     }
 
     /// A screen for this session, connecting.
-    fn connected(&self, session: Session, restore: bool) -> std::io::Result<Box<Main>> {
+    fn connected(&mut self, mut session: Session, restore: bool) -> std::io::Result<Box<Main>> {
         let waker = self.waker.clone();
         let environment = session.label.clone();
+        // One saved over SSH is reached through its door here, and is no server of this computer.
+        let saved = session.clone();
+        if talia_native_client::ssh::over_ssh(&session.origin) {
+            session.origin = self.ssh_door(&session.environment_id)?;
+        } else {
+            self.ssh_unlink(&session.environment_id);
+        }
         let origin = session.origin.clone();
-        let session_of = session.clone();
         let environment_id = session.environment_id.clone();
         let client = Client::start_keeping(session, self.store.clone(), move || {
             if let Some(waker) = &waker {
@@ -713,22 +729,23 @@ impl App {
         let mut main = Main::new(Server::Live(client));
         main.environment = environment;
         main.origin.clone_from(&origin);
-        main.sign_in = sign_in::State::at(&origin);
+        main.sign_in = sign_in::State::at(&saved.origin);
         main.quotes.environment.clone_from(&environment_id);
         main.load_scope(self.store.clone(), environment_id.clone());
         main.load_tidy(self.store.clone(), Arc::clone(&self.tidy));
         main.load_tabs(self.store.clone(), environment_id.clone());
         main.load_file_views(self.store.clone());
         main.set_file_waker(self.waker.clone());
+        main.set_pdf_waker(self.waker.clone());
         main.load_preferences(self.store.clone());
         main.apply_word_wrap(self.store.word_wrap());
         main.load_issue_views(self.store.clone());
         main.load_pull_views(self.store.clone());
         main.load_pull_drafts(self.store.clone(), environment_id.clone());
-        let chosen = self.store.voice_choice(&session_of.environment_id);
+        let chosen = self.store.voice_choice(&saved.environment_id);
         let microphone = self.microphone.clone();
         main.dictation = dictation::State::of(
-            &session_of,
+            &saved,
             microphone,
             self.waker.clone(),
             chosen,
@@ -972,6 +989,7 @@ pub fn quit(app: &mut App, tx: &mut Tx) {
     }
     app.flush_parked();
     app.keep_before_quit();
+    app.ssh.shut();
     app.stop_here();
 }
 
@@ -1011,6 +1029,8 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         changed |= main.send_approved(tx);
         main.each_pane(|main| changed |= main.follow_suggestion());
     }
+    // After the servers, shown or not, were heard.
+    changed |= app.relay_handoff_links();
     changed |= app.tend_welcome();
     app.follow_menu_keys();
     app.note_visit();
@@ -1019,6 +1039,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= crate::sign_in_view::open_waiting(app, tx);
     changed |= crate::media::open_checked(app, tx);
     changed |= app.spread_tick(tx);
+    changed |= app.ssh_tick(tx);
     let now = (app.clock)();
     changed |= app.follow_pull_timeline(now);
     changed |= app.machines.wake_parked(now);
@@ -1119,6 +1140,21 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         changed |= main.code_blocks.expire(now);
         changed |= main.browse.file.expire(now);
         changed |= main.file_pictures_arrived();
+        changed |= main.hear_pdf();
+        let mut search_due = None;
+        main.every_pane(|main| {
+            let (searched, due) = main.pdf_tick(now);
+            changed |= searched;
+            search_due = search_due.into_iter().chain(due).min();
+            // A search that found its first page goes there, whenever the page's text came.
+            if let Some(top) = main.pdf_jump() {
+                tx.scroll_to_y(crate::pdf_view::pages_key(main), top);
+                changed = true;
+            }
+        });
+        if let Some(due) = search_due {
+            tx.wake_at_unix_key(pdf::WAKE, due);
+        }
         main.each_pane(|main| changed |= main.answer_pictures_arrived());
         changed |= main.issues_tick(now);
         changed |= main.registry_tick(now);
@@ -1235,6 +1271,7 @@ impl Main {
             links: links::State::default(),
             thread_pulls: thread_pulls::State::default(),
             handoff: handoff::State::default(),
+            handoff_link: handoff_link::State::default(),
             browser: browser::State::default(),
             browser_draw: browser_draw::State::default(),
             browser_extras: browser_extras::Kept::default(),
@@ -1270,10 +1307,12 @@ impl Main {
             starts: starts::State::default(),
             browse: browse::State::default(),
             file_tools: file_tools::State::default(),
+            pdf: pdf::State::default(),
             details_card: details_card::State::default(),
             publish: publish::State::default(),
             pullwork: pullwork::State::default(),
             preferences: preferences::State::default(),
+            snooze_options: snooze_options::State::default(),
             providers: providers::State::default(),
             generators: text_generators::State::default(),
             project_setup: project_setup::State::default(),

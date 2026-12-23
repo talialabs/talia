@@ -14,7 +14,8 @@ use async_trait::async_trait;
 use serde_json::json;
 use talia_app::{Need, Phase, Registry, Want};
 use talia_kernel::{
-    Cause, Env, EventSink, KeyedLocks, LegacyTranscripts, LifecycleNotices, Write, cause,
+    Cause, Env, EventSink, FirstSweep, KeyedLocks, LegacyTranscripts, LifecycleNotices, Write,
+    cause,
 };
 use talia_model::*;
 use talia_store::rusqlite::{self, Connection, ErrorCode, Row, params};
@@ -643,6 +644,17 @@ impl LegacyImporter {
         converted
     }
 
+    /// [`pending_transcripts`](Self::pending_transcripts) once settlement's
+    /// first sweep is over, where there is one. As upstream's server has it:
+    /// what settles at a start settles first, and its transcript then puts its
+    /// old time back.
+    pub async fn transcripts_after(&self, first_sweep: Option<&Arc<dyn FirstSweep>>) -> Converted {
+        if let Some(first_sweep) = first_sweep {
+            first_sweep.swept().await;
+        }
+        self.pending_transcripts().await
+    }
+
     async fn failed(&self, thread_id: &ThreadId) {
         let id = thread_id.clone();
         let noted = self
@@ -678,7 +690,8 @@ impl LegacyTranscripts for LegacyImporter {
 }
 
 /// Provides [`LegacyTranscripts`], makes the shells before anything can ask for
-/// a thread, and converts the transcripts once the server is up.
+/// a thread, and converts the transcripts once the server is up and settlement
+/// has had its first look.
 pub(crate) fn register(app: &mut Registry) {
     let importer = Arc::new(LegacyImporter::new(
         app.needs::<Store>(),
@@ -707,13 +720,15 @@ pub(crate) fn register(app: &mut Registry) {
             Ok(())
         }
     });
+    let first_sweep = app.wants::<dyn FirstSweep>();
     app.on_start(Phase::Background, move |stop| {
         let (importer, notices, found) =
             (Arc::clone(&importer), notices.clone(), Arc::clone(&found));
+        let first_sweep = first_sweep.clone();
         tokio::spawn(async move {
             let converted = tokio::select! {
                 () = stop.cancelled() => return,
-                converted = importer.pending_transcripts() => converted,
+                converted = importer.transcripts_after(first_sweep.get()) => converted,
             };
             if converted.threads > 0 {
                 tracing::info!(
