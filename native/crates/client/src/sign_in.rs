@@ -546,55 +546,216 @@ pub fn sign_out_question(provider: &str, environment: &str) -> String {
     )
 }
 
-/// The notice over the message field for a provider whose login is gone.
+/// What kind of trouble, which picks the sign beside the words.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sign {
+    /// It can be set up from here.
+    Setup,
+    SignedOut,
+    NoModels,
+    Warning,
+    Error,
+}
+
+/// The button that leads on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Way {
+    /// "Set up …", which leaves no "Refresh" beside it.
+    SetUp(String),
+    /// "Provider setup".
+    ProviderSetup,
+    /// "Open terminal": its sign-in runs in its own command.
+    Terminal,
+}
+
+/// The notice over the message field for a provider that cannot be used as it stands
+/// (`providerStatusBannerItem`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Notice {
     pub instance: String,
     /// What was put away stays away until one of its parts changes.
     pub key: String,
+    pub sign: Sign,
     pub title: String,
     pub words: String,
-    /// The button "Set up …", when the provider can be signed in from here; else "Refresh".
-    pub set_up: Option<String>,
+    pub way: Option<Way>,
+    /// What the button that puts it away is called.
+    pub dismiss: String,
+}
+
+/// The driver's name as the notice writes it (`formatProviderDriverKindLabel`).
+fn spelled(driver: &str) -> String {
+    let mut words = String::new();
+    let mut lower = false;
+    for letter in driver.chars() {
+        if lower && letter.is_ascii_uppercase() {
+            words.push(' ');
+        }
+        lower = letter.is_ascii_lowercase();
+        words.push(if matches!(letter, '_' | '-') {
+            ' '
+        } else {
+            letter
+        });
+    }
+    let mut before = ' ';
+    let capital = words.trim().chars().map(|letter| {
+        let first = !(before.is_ascii_alphanumeric() || before == '_');
+        before = letter;
+        if first {
+            letter.to_ascii_uppercase()
+        } else {
+            letter
+        }
+    });
+    // Runs of `_` and `-` are one blank.
+    let mut name = String::new();
+    for letter in capital {
+        if !(letter == ' ' && name.ends_with(' ')) {
+            name.push(letter);
+        }
+    }
+    name
 }
 
 #[must_use]
 pub fn notice(config: &Config, id: &str, environment: &str) -> Option<Notice> {
-    let one = subject(config, id)?;
-    if one.auth != "unauthenticated" || matches!(one.status.as_str(), "ready" | "disabled") {
+    let one = config.value()["providers"]
+        .as_array()?
+        .iter()
+        .find(|one| one["instanceId"] == id)?;
+    let of = |value: &Value| value.as_str().unwrap_or_default().to_owned();
+    let (driver, status) = (of(&one["driver"]), of(&one["status"]));
+    if status == "disabled" {
         return None;
     }
-    let set_up = (one.installed && one.can_authenticate == Some(true))
-        .then(|| format!("Set up {}", one.name));
-    let computer = match environment.trim() {
-        "" => "this computer",
-        computer => computer,
-    };
-    let (title, words) = if set_up.is_some() {
-        (
-            format!("{} is not signed in on {computer}", one.name),
-            "Sign in to use it here.".to_owned(),
-        )
+    let auth = of(&one["auth"]["status"]);
+    let installed = one["installed"] == json!(true);
+    let unauthenticated = auth == "unauthenticated";
+    let advisory = &one["compatibilityAdvisory"];
+    let broken = advisory["status"] == "broken";
+    let incompatible = !(status == "error" && unauthenticated)
+        && (broken || status == "ready" && advisory["status"] == "unsupported");
+    let version = of(&one["version"]);
+    let message = of(&one["message"]);
+    let parts = if incompatible {
+        let advised = [of(&advisory["status"]), of(&advisory["message"])];
+        [
+            id.to_owned(),
+            advised[0].clone(),
+            version.clone(),
+            advised[1].clone(),
+        ]
     } else {
-        (
-            format!("{} signed out", one.name),
-            one.message
-                .clone()
-                .unwrap_or_else(|| "Sign in via the CLI to authenticate again.".to_owned()),
-        )
+        let unknown = driver == "antigravity" && installed && status == "warning";
+        if status == "ready" || unknown && auth == "unknown" {
+            return None;
+        }
+        [id.to_owned(), status.clone(), auth.clone(), message.clone()]
     };
-    let key = format!(
-        "{id}\0{}\0{}",
-        one.status,
-        one.message.as_deref().unwrap_or_default()
-    );
-    Some(Notice {
-        instance: id.to_owned(),
-        key,
-        title,
-        words,
-        set_up,
-    })
+    let name = match one["displayName"].as_str().map(str::trim) {
+        Some(name) if !name.is_empty() => name.to_owned(),
+        _ => spelled(&driver),
+    };
+    let notice = |sign, title, words, way, dismiss| {
+        Some(Notice {
+            instance: id.to_owned(),
+            key: parts.join("\0"),
+            sign,
+            title,
+            words,
+            way,
+            dismiss,
+        })
+    };
+    let can = |what: &str| one["setup"][what] == json!(true);
+    let missing = !installed && can("canInstall");
+    if missing || installed && unauthenticated && can("canAuthenticate") {
+        let computer = match environment.trim() {
+            "" => "this computer",
+            computer => computer,
+        };
+        let (title, words) = if missing {
+            (
+                format!("{name} is not set up on {computer}"),
+                "Install it and sign in. It takes about a minute.",
+            )
+        } else {
+            (
+                format!("{name} is not signed in on {computer}"),
+                "Sign in to use it here.",
+            )
+        };
+        let way = Way::SetUp(format!("Set up {name}"));
+        let dismiss = format!("Dismiss {name} setup");
+        return notice(Sign::Setup, title, words.to_owned(), Some(way), dismiss);
+    }
+    let signed_out = status == "error" && unauthenticated;
+    let no_models = status == "warning"
+        && installed
+        && !unauthenticated
+        && one["models"].as_array().is_none_or(Vec::is_empty);
+    let has_setup = driver == "antigravity" || can("canAuthenticate") || can("canInstall");
+    let title = if signed_out {
+        format!("{name} signed out")
+    } else if incompatible && broken {
+        format!("{name} {version} is known to be broken")
+    } else if incompatible {
+        format!("{name} {version} is unsupported")
+    } else if no_models {
+        format!("{name} has no models")
+    } else if status == "error" {
+        format!("{name} unavailable")
+    } else {
+        format!("{name} limited")
+    };
+    let advised = advisory["message"].as_str();
+    let words = if let Some(words) = advised.filter(|_| incompatible) {
+        words.to_owned()
+    } else if let Some(words) =
+        advised.filter(|words| !unauthenticated && broken && !words.is_empty())
+    {
+        words.to_owned()
+    } else if !message.is_empty() {
+        message.clone()
+    } else if !installed && has_setup {
+        let provider = spelled(&driver);
+        format!("Open provider setup to install {provider} on this environment.")
+    } else if unauthenticated && driver == "antigravity" {
+        "Open provider setup to sign in with Google.".to_owned()
+    } else if unauthenticated && has_setup {
+        "Open provider setup to sign in.".to_owned()
+    } else if unauthenticated {
+        "Sign in via the CLI to authenticate again.".to_owned()
+    } else if status == "ready" {
+        "No models are available for this provider.".to_owned()
+    } else if status == "error" {
+        format!("{name} provider is unavailable.")
+    } else {
+        format!("{name} provider has limited availability.")
+    };
+    let sign = if signed_out {
+        Sign::SignedOut
+    } else if no_models {
+        Sign::NoModels
+    } else if !(incompatible && broken) && (status == "warning" || incompatible) {
+        Sign::Warning
+    } else {
+        Sign::Error
+    };
+    let way = if has_setup {
+        Some(Way::ProviderSetup)
+    } else {
+        signed_out.then_some(Way::Terminal)
+    };
+    let kind = match status.as_str() {
+        "error" => "error",
+        "warning" => "warning",
+        "ready" => "ready",
+        _ => "disabled",
+    };
+    let dismiss = format!("Dismiss {name} provider {kind}");
+    notice(sign, title, words, way, dismiss)
 }
 
 #[cfg(test)]
@@ -721,18 +882,49 @@ mod tests {
 
     #[test]
     fn a_signed_out_provider_is_said_over_the_message_field() {
-        let notice = notice(&config(&signed_out()), "work", "devbox").expect("a notice");
-        assert_eq!(notice.title, "Claude Work is not signed in on devbox");
-        assert_eq!(notice.set_up.as_deref(), Some("Set up Claude Work"));
-        let mut other = signed_out();
-        other["setup"] = json!({"canAuthenticate": false});
-        let other = super::notice(&config(&other), "work", "devbox").expect("a notice");
-        assert_eq!(other.title, "Claude Work signed out");
-        assert_eq!(other.words, "Claude is signed out.");
-        assert_eq!(other.set_up, None);
+        let said = notice(&config(&signed_out()), "work", "devbox").expect("a notice");
+        assert_eq!(said.title, "Claude Work is not signed in on devbox");
+        assert_eq!(said.way, Some(Way::SetUp("Set up Claude Work".to_owned())));
         let mut fine = signed_out();
         fine["status"] = "ready".into();
         fine["auth"]["status"] = "authenticated".into();
-        assert_eq!(super::notice(&config(&fine), "work", "devbox"), None);
+        assert_eq!(notice(&config(&fine), "work", "devbox"), None);
+    }
+
+    #[test]
+    fn a_provider_is_said_of_as_the_web_app_says_of_it() {
+        let cases = include_str!("../tests/upstream/expected/provider_banner.json");
+        let cases: Vec<Value> = serde_json::from_str(cases).expect("the recorded providers");
+        for case in cases {
+            let said = notice(
+                &config(&case["provider"]),
+                "work",
+                case["environment"].as_str().expect("a name"),
+            );
+            let said = said.map(|said| {
+                let (icon, variant) = match said.sign {
+                    Sign::Setup => ("info", "info"),
+                    Sign::SignedOut => ("key", "warning"),
+                    Sign::NoModels => ("bot-off", "warning"),
+                    Sign::Warning => ("triangle", "warning"),
+                    Sign::Error => ("circle", "error"),
+                };
+                let buttons: Vec<String> = match said.way {
+                    Some(Way::SetUp(label)) => vec![label],
+                    way => way
+                        .map(|way| match way {
+                            Way::Terminal => "Open terminal".to_owned(),
+                            _ => "Provider setup".to_owned(),
+                        })
+                        .into_iter()
+                        .chain(["Refresh".to_owned()])
+                        .collect(),
+                };
+                json!({"key": said.key, "variant": variant, "icon": icon, "title": said.title,
+                    "words": said.words, "buttons": buttons, "dismiss": said.dismiss})
+            });
+            let expected = Some(&case["expected"]).filter(|value| !value.is_null());
+            assert_eq!(said.as_ref(), expected, "{}", case["provider"]);
+        }
     }
 }
