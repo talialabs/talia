@@ -88,6 +88,8 @@ pub struct Live {
     pub unavailable: Option<String>,
     /// The answer typed into the page's question.
     pub answer: TextEdit,
+    /// What the server calls the question that is open, to tell it from one in the same words.
+    question_id: String,
     /// The room and the largest picture last said, and when.
     said: Option<SaidSize>,
     /// The mouse buttons held down on the page, as their bits, and where the pointer was last.
@@ -125,6 +127,15 @@ pub struct State {
     /// What the page copied, for the clipboard.
     pub(super) copied: Option<String>,
     pub(super) records: super::browser_record::State,
+    /// What was half typed into a question of a page that is not watched now, by thread and tab.
+    half: HashMap<(String, String), Half>,
+}
+
+/// Words for a page's question that was not answered when the page was left: a prompt's answer
+/// or a sign-in's name, never its password.
+struct Half {
+    question: [String; 5],
+    words: String,
 }
 
 /// The page in a pane.
@@ -605,6 +616,7 @@ impl Main {
     pub(super) fn leave_watched_page(&mut self) -> Option<String> {
         self.record_left();
         let said = self.leave_marking();
+        self.keep_half_answer();
         let watched = self.page.live.as_ref();
         let watched = watched.map(|live| (live.thread.clone(), live.tab.clone(), live.number));
         if let Some((thread, tab, number)) = watched {
@@ -648,6 +660,7 @@ impl Main {
             select: None,
             unavailable: None,
             answer: TextEdit::new(""),
+            question_id: String::new(),
             said: None,
             held: 0,
             at: (0.0, 0.0),
@@ -931,6 +944,10 @@ impl Main {
                 self.marking_lost("The page is gone.");
             }
             Seen::Said(value) => {
+                if value["type"] == "control" {
+                    let id = value["dialog"]["dialogId"].as_str();
+                    id.unwrap_or_default().clone_into(&mut live.question_id);
+                }
                 self.browser_extras_said(value);
                 if let Some(said) = browser::said(value) {
                     self.browser_said(said);
@@ -972,6 +989,7 @@ impl Main {
                     self.tell_browser(&Input::Navigate(url));
                 }
                 self.marking_needs_control();
+                self.bring_back_half_answer();
             }
             Said::Pointer { x, y, click, .. } => live.pointer = Some((x, y, click)),
             Said::Popup(tab) => {
@@ -1171,6 +1189,72 @@ impl Main {
         }
         self.tell_browser(&input);
         Pressed::Done
+    }
+
+    /// What tells the open question of the watched tab from any other: its kind, the server's
+    /// name for it, its words, what it offers and the page that asks.
+    fn open_question(&self) -> Option<[String; 5]> {
+        let live = self.page.live.as_ref()?;
+        let dialog = live.control.as_ref()?.dialog.as_ref()?;
+        let tabs = self.browser.threads.get(&live.thread);
+        let tab = tabs.and_then(|tabs| tabs.get(&live.tab));
+        Some([
+            dialog.kind.clone(),
+            live.question_id.clone(),
+            dialog.message.clone(),
+            dialog.default.clone(),
+            tab.map(|tab| tab.url.clone()).unwrap_or_default(),
+        ])
+    }
+
+    /// The page is left: what is half typed into its question waits for that question, in memory
+    /// alone.
+    fn keep_half_answer(&mut self) {
+        // With nothing heard of the page since it was watched, what waits, waits on.
+        let Some(live) = self
+            .page
+            .live
+            .as_ref()
+            .filter(|live| live.control.is_some())
+        else {
+            return;
+        };
+        let key = (live.thread.clone(), live.tab.clone());
+        let half = self.open_question().and_then(|question| {
+            let words = match question[0].as_str() {
+                "prompt" if self.answers_page() => self.page.live.as_ref()?.answer.text.to_string(),
+                "auth" => self.browser_sign_in()?.username.text.to_string(),
+                _ => return None,
+            };
+            (!words.is_empty() || question[0] == "prompt").then_some(Half { question, words })
+        });
+        match half {
+            Some(half) => self.browser.half.insert(key, half),
+            None => self.browser.half.remove(&key),
+        };
+    }
+
+    /// The page has said what it asks: words that waited for this very question come back, and
+    /// anything else drops them.
+    fn bring_back_half_answer(&mut self) {
+        let Some(live) = &self.page.live else {
+            return;
+        };
+        let key = (live.thread.clone(), live.tab.clone());
+        let Some(half) = self.browser.half.remove(&key) else {
+            return;
+        };
+        if self.open_question().as_ref() != Some(&half.question) {
+            return;
+        }
+        let words = TextEdit::new(half.words);
+        if half.question[0] == "auth" {
+            if let Some(asked) = self.extras.sign_in_mut() {
+                asked.username = words;
+            }
+        } else if let Some(live) = &mut self.page.live {
+            live.answer = words;
+        }
     }
 
     /// Whether the answer to the page's prompt was written over.

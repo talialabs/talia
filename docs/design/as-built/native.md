@@ -3975,6 +3975,9 @@ over the window leave the page as it is. Words still being spoken into the comme
 are cancelled with it, and that is said; those of a server that lost the keyboard or
 was put aside are written down all the same, and come in a message that holds them
 once the field is gone.
+What is half typed into a page's prompt, or into a sign-in's name, waits in memory
+for the same question of the same tab (kind, the server's id for the dialog, words,
+default and page address) and comes back with it; a password is never kept.
 
 
 ## The review guide of a pull request

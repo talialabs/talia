@@ -868,6 +868,95 @@ fn a_page_a_narrow_window_does_not_draw_is_not_watched() {
     assert_eq!(sockets(&runtime), 0);
 }
 
+/// The page asks for a word, with one of its own already in the field.
+fn prompts(runtime: &mut Runtime<App>, message: &str, id: &str) {
+    let dialog = json!({"type": "prompt", "message": message, "defaultValue": "Brass",
+        "dialogId": id});
+    let control = json!({"type": "control", "controller": "you", "canOperate": true,
+        "dialog": dialog});
+    say(runtime, control);
+}
+
+fn types(runtime: &mut Runtime<App>, key: &str, words: &str) {
+    runtime.click(key);
+    for letter in words.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(runtime);
+}
+
+#[test]
+fn a_half_typed_answer_comes_back_to_its_own_question_alone() {
+    let mut runtime = crate::scene("browser");
+    let away_and_back = |runtime: &mut Runtime<App>| {
+        fill_conversation(runtime, true);
+        assert_eq!(sockets(runtime), 0);
+        fill_conversation(runtime, false);
+        assert_eq!(sockets(runtime), 1);
+    };
+    prompts(&mut runtime, "Name the lamp", "one");
+    types(&mut runtime, "browser-dialog-answer", "xq");
+    // Twice: what came back waits again.
+    for _ in 0..2 {
+        away_and_back(&mut runtime);
+        prompts(&mut runtime, "Name the lamp", "one");
+        assert!(shows(&runtime, "xq"));
+    }
+    // Another question has its own words, and the first one's are gone with it.
+    away_and_back(&mut runtime);
+    prompts(&mut runtime, "Name the ship", "two");
+    assert!(shows(&runtime, "Brass") && !shows(&runtime, "xq"));
+    away_and_back(&mut runtime);
+    prompts(&mut runtime, "Name the lamp", "one");
+    assert!(!shows(&runtime, "xq"));
+    // The same words asked a second time are a second question.
+    types(&mut runtime, "browser-dialog-answer", "xq");
+    away_and_back(&mut runtime);
+    prompts(&mut runtime, "Name the lamp", "three");
+    assert!(shows(&runtime, "Brass") && !shows(&runtime, "xq"));
+}
+
+#[test]
+fn a_narrow_window_keeps_an_answer_and_a_name_and_no_password() {
+    let mut runtime = crate::scene_in("browser", (700.0, 640.0), || scenes::NOW);
+    let front = |runtime: &mut Runtime<App>, page: bool| {
+        in_main(runtime, |main| {
+            let talk = main.talk_pane();
+            let other = main.panes().into_iter().find(|one| *one != talk);
+            main.focus_pane(if page {
+                other.expect("the page's")
+            } else {
+                talk
+            });
+        });
+    };
+    let away_and_back = |runtime: &mut Runtime<App>| {
+        front(runtime, false);
+        assert_eq!(sockets(runtime), 0);
+        front(runtime, true);
+        assert_eq!(sockets(runtime), 1);
+    };
+    front(&mut runtime, true);
+    prompts(&mut runtime, "Name the lamp", "one");
+    types(&mut runtime, "browser-dialog-answer", "xq");
+    away_and_back(&mut runtime);
+    prompts(&mut runtime, "Name the lamp", "one");
+    assert!(shows(&runtime, "xq"));
+
+    let sign_in = json!({"type": "control", "controller": "you", "canOperate": true,
+        "dialog": {"type": "auth", "message": "Sign in", "defaultValue": "",
+            "authChallengeId": "who", "dialogId": "two"}});
+    say(&mut runtime, sign_in.clone());
+    types(&mut runtime, "browser-username:who", "ann");
+    types(&mut runtime, "browser-password:who", "tide");
+    away_and_back(&mut runtime);
+    say(&mut runtime, sign_in);
+    let main = runtime.state.main().expect("the main screen");
+    let asked = main.browser_sign_in().expect("the sign-in");
+    assert_eq!(asked.username.text.to_string(), "ann");
+    assert_eq!(asked.password.text.to_string(), "");
+}
+
 /// The answer can come when another thread is shown already and the page not yet let go.
 #[test]
 fn a_picture_on_its_way_does_not_go_to_the_thread_that_is_shown() {
