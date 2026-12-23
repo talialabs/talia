@@ -865,9 +865,20 @@ fn add_and_move(below: &str) {
         main.open_project_page(talia_native_testing::PROJECT);
     });
     settle(&mut runtime);
-    runtime.update(|_, tx| tx.scroll_into_view("project-add-elsewhere"));
+    // The server's answers still make the page longer, so scroll until the button is there.
+    let button = "project-add-elsewhere";
+    let mut tries = 0;
+    loop {
+        runtime.update(|_, tx| tx.scroll_into_view(button));
+        settle(&mut runtime);
+        let Err(why) = runtime.try_click(button) else {
+            break;
+        };
+        tries += 1;
+        assert!(tries < 400, "{why}");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
     settle(&mut runtime);
-    press(&mut runtime, "project-add-elsewhere");
     press(&mut runtime, "add-cancel");
     assert!(runtime.find("add-cancel").is_none(), "over the settings");
     runtime.update(|app, _| app.main_mut().expect("the screen").close_settings());

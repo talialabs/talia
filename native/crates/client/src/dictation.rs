@@ -9,6 +9,7 @@
 mod desk;
 mod device;
 mod insert;
+mod keys;
 mod models;
 mod pcm;
 mod upload;
@@ -21,6 +22,7 @@ pub use device::{
     AUTO, CLOUD_LANGUAGES, ChosenMicrophone, VoiceDevice, effective_language, language_name,
 };
 pub use insert::{Change, Draft, change, commit};
+pub use keys::{ApiKey, KeyFailure};
 pub use models::{Change as ModelChange, Model, Models, NO_ANSWER};
 pub use pcm::{Capture, Heard as Captured, RATE, Resampler};
 use serde::{Deserialize, Serialize};
@@ -164,6 +166,13 @@ pub enum Ask {
         /// The server reads uploads of 16-bit samples.
         pcm16: bool,
     },
+    /// Saves the provider's key on the server, or with none removes it. Answered by
+    /// [`Heard::Keyed`].
+    Key {
+        number: u64,
+        provider: Provider,
+        key: Option<ApiKey>,
+    },
     /// What the microphone heard next, one channel at [`RATE`].
     Audio { number: u64, samples: Arc<[f32]> },
     /// The server's speech models; said again while one is on its way.
@@ -189,6 +198,7 @@ pub enum Heard {
     Offer(Result<Offer, String>),
     Models(Result<Models, String>),
     Changed(Result<(), String>),
+    Keyed(Result<(), KeyFailure>),
     /// What a live transcription has so far.
     Partial {
         committed: String,

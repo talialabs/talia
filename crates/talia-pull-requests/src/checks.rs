@@ -60,6 +60,10 @@ impl Listing {
             let number = input["number"].as_u64().unwrap_or_default();
             return self.azure_asked_checks(pages, &repository, number).await;
         }
+        if let Some((pages, repository)) = self.on_origin(input).await {
+            let number = input["number"].as_u64().unwrap_or_default();
+            return waited_for(self.origin_asked_checks(pages, &repository, number)).await;
+        }
         if let Some((glab, repository)) = self.on_gitlab(input).await {
             let number = input["number"].as_u64().unwrap_or_default();
             let checks = self.gitlab_checks(glab, &repository, number).await;
@@ -126,6 +130,10 @@ impl Listing {
         if let Some((pages, repository)) = self.on_azure(input).await {
             let number = input["number"].as_u64().unwrap_or_default();
             return self.azure_preview(pages, &repository, number).await;
+        }
+        if let Some((pages, repository)) = self.on_origin(input).await {
+            let number = input["number"].as_u64().unwrap_or_default();
+            return self.origin_preview(pages, &repository, number).await;
         }
         let repository = self.addressed(input).await?;
         let number = input["number"].as_u64().unwrap_or_default();

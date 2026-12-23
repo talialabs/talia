@@ -63,7 +63,10 @@ fn machine() -> [String; 3] {
     let home = std::env::home_dir().unwrap_or_default();
     let home = home.to_string_lossy().into_owned();
     let user = std::env::var("USER").unwrap_or_default();
-    let host = std::fs::read_to_string("/proc/sys/kernel/hostname").unwrap_or_default();
+    let host = std::fs::read_to_string("/proc/sys/kernel/hostname");
+    #[cfg(target_os = "macos")]
+    let host = host.or_else(|_| talia_mac::host_name());
+    let host = host.unwrap_or_default();
     [home, user, host.trim().to_owned()]
 }
 

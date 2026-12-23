@@ -140,9 +140,7 @@ pub fn self_update(serves: bool) -> SelfUpdateFeature {
 
 /// `program` is this one's file, links resolved.
 pub fn run(command: Command, program: Option<PathBuf>) -> ExitCode {
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build();
+    let runtime = talia_prims::stack::runtime(tokio::runtime::Builder::new_current_thread());
     let (runtime, home) = match (runtime, std::env::home_dir()) {
         (Ok(runtime), Some(home)) if home.is_absolute() => (runtime, home),
         (Err(error), _) => {

@@ -81,8 +81,12 @@ struct Part {
 
 /// The machine's load and processors now.
 fn sample(stalls: &Stalls, env: &Env) {
-    let load = std::fs::read_to_string("/proc/loadavg").ok();
-    let load = load.and_then(|text| text.split(' ').next()?.parse().ok());
+    let load = match cfg!(target_os = "macos") {
+        true => Some(sysinfo::System::load_average().one),
+        false => std::fs::read_to_string("/proc/loadavg")
+            .ok()
+            .and_then(|text| text.split(' ').next()?.parse().ok()),
+    };
     let cpus = std::thread::available_parallelism().map_or(1, usize::from);
     stalls.sample(env.clock.monotonic(), env.clock.now_millis(), load, cpus);
 }

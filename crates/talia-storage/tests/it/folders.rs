@@ -206,7 +206,12 @@ async fn compare(group: &Group) -> Result<()> {
     for thread in &group.threads {
         server.sh(&real(&thread.setup))?;
     }
-    server.sh(&real(group.late.as_deref().unwrap_or(":")))?;
+    // GNU's `touch` reads words for a time, a Mac's does not.
+    let late = real(group.late.as_deref().unwrap_or(":")).replace(
+        "touch -d '2 days ago'",
+        "touch -t $(date -v-2d +%Y%m%d%H%M 2>/dev/null || date -d '2 days ago' +%Y%m%d%H%M)",
+    );
+    server.sh(&late)?;
     for thread in &group.threads {
         if let (Some(pr), Some(branch)) = (&thread.pr, &thread.branch) {
             let head = pr.head.as_ref().unwrap_or(branch);

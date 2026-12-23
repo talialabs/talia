@@ -502,7 +502,7 @@ impl Main {
         self.in_message_of(&parent, |main| main.add_side_link(&link));
     }
 
-    fn add_side_link(&mut self, link: &str) {
+    pub(crate) fn add_side_link(&mut self, link: &str) {
         let words = self.own_draft_words();
         // One chip for a thread, however often it is added.
         if words.contains(link) {
@@ -534,7 +534,14 @@ impl Main {
             context["records"].as_array_mut(),
             threads["records"].as_array(),
         ) {
-            records.extend(more.iter().cloned());
+            // A thread that moved has a record of the machine it is on now: one for a chip.
+            let held = |one: &Value| {
+                records
+                    .iter()
+                    .any(|held| held["contextId"] == one["contextId"])
+            };
+            let more: Vec<Value> = more.iter().filter(|one| !held(one)).cloned().collect();
+            records.extend(more);
         }
         Some(context)
     }

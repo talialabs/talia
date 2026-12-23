@@ -124,6 +124,7 @@ pub enum Choice {
     Workspace,
     TextModel,
     TextModelEffort,
+    MachineIcon,
     /// The model for commit and pull request text, and the one for review guides.
     WriterModel,
     WriterEffort,
@@ -407,6 +408,9 @@ impl Main {
 
     /// Takes one item of the configuration's stream. Scenes and tests give their own.
     pub fn configured(&mut self, event: &Value) {
+        if event["type"] == "snapshot" {
+            self.access_extras_heard();
+        }
         if self.settings.config.apply(event) {
             self.settings.reread();
             // The made-up configurations of scenes may have no providers; a server's always has.
