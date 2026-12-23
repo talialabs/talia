@@ -314,21 +314,21 @@ fn an_answer_is_read_aloud_by_the_servers_speech() {
     // The key, typed on the Voice page and kept by the server.
     press(&mut runtime, "open-settings");
     press_named(&mut runtime, "Voice");
-    press(&mut runtime, "key-add-elevenlabs");
+    reach(&mut runtime, "key-add-elevenlabs");
     until(&mut runtime, "the form", |runtime| {
         runtime.find("voice-key-field").is_some()
     });
     typed(&mut runtime, "voice-key-field", KEY);
-    press(&mut runtime, "voice-key-save");
+    reach(&mut runtime, "voice-key-save");
     until(&mut runtime, "the saved key", |runtime| {
         runtime.find("key-change-elevenlabs").is_some() && runtime.find("voice-key-field").is_none()
     });
 
     // The provider, after its consent; its models and voices come from the service.
-    press(&mut runtime, "reader-elevenlabs");
-    press(&mut runtime, "reader-use");
-    press(&mut runtime, "model-eleven_flash_v2_5");
-    press(&mut runtime, "voice-voice-bo");
+    reach(&mut runtime, "reader-elevenlabs");
+    reach(&mut runtime, "reader-use");
+    reach(&mut runtime, "model-eleven_flash_v2_5");
+    reach(&mut runtime, "voice-voice-bo");
     let settings = runtime.state.main().expect("main").read_aloud_settings();
     assert_eq!(
         (settings.model.as_str(), settings.voice.as_str()),
