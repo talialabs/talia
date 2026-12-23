@@ -89,7 +89,7 @@ pub fn serve_at(main: &mut Main, revision: &str) {
                     main.heard(Event::Answered {
                         number,
                         answer: Ok(json!({
-                            "relativeUrl": format!("/{name}"),
+                            "relativeUrl": format!("/api/assets/t/{name}"),
                             "fileRevision": revision,
                         })),
                     });

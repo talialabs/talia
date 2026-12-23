@@ -468,7 +468,7 @@ fn attachments_are_in_hand_before_anything_is_thrown_away() {
     answer(
         &mut runtime,
         number,
-        Ok(json!({"relativeUrl": "/assets/a1"})),
+        Ok(json!({"relativeUrl": "/api/assets/t/a1.png"})),
     );
     arrives(&mut runtime, Err(()));
     assert_eq!(rollbacks(&runtime), []);
@@ -484,7 +484,7 @@ fn attachments_are_in_hand_before_anything_is_thrown_away() {
     answer(
         &mut runtime,
         number,
-        Ok(json!({"relativeUrl": "/assets/a1"})),
+        Ok(json!({"relativeUrl": "/api/assets/t/a1.png"})),
     );
     assert_eq!(rollbacks(&runtime), []);
     arrives(&mut runtime, Ok(PNG));
@@ -635,7 +635,7 @@ fn a_try_that_was_given_up_still_gives_its_message_back() {
     };
     ask(&mut runtime);
     let (number, _) = urls(&runtime).pop().expect("asked");
-    answer(&mut runtime, number, Ok(json!({"relativeUrl": "/a/1"})));
+    answer(&mut runtime, number, Ok(json!({"relativeUrl": "/api/assets/t/1.png"})));
     arrives(&mut runtime, Ok(PNG));
     let (number, _) = rollbacks(&runtime).pop().expect("a command");
     answer(&mut runtime, number, Ok(json!({"sequence": 1})));
@@ -688,7 +688,7 @@ fn what_arrives_for_a_try_that_failed_is_not_the_next_ones() {
         press(runtime, "rewind-keep");
         let asked = urls(runtime);
         for (at, (number, _)) in asked[asked.len() - 2..].iter().enumerate() {
-            let address = json!({"relativeUrl": format!("/a/{at}")});
+            let address = json!({"relativeUrl": format!("/api/assets/t/{at}.png")});
             answer(runtime, *number, Ok(address));
         }
         fetches(runtime).split_off(before)
