@@ -2,14 +2,14 @@
 //! The worker knows only their numbers, so that a new request of the app needs nothing new here.
 
 use std::fmt;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use serde_json::value::RawValue;
 use serde_json::{Value, json};
 use tokio::time::Instant;
 
 use super::opened::{ask_again_after, denied};
-use super::{COMMAND_TIMEOUT, Ended, Event, Link, Worker, random};
+use super::{COMMAND_TIMEOUT, Ended, Event, Link, UPLOAD, Worker, random};
 use crate::commands;
 use crate::rpc::{Refusal, RequestId};
 
@@ -286,6 +286,11 @@ impl Worker {
         let commands = std::mem::take(&mut self.commands);
         for mut command in commands {
             command.request = None;
+            // Pictures that are sent again are sent within a message's minute, or not at all.
+            if command.method == UPLOAD {
+                command.deadline = Instant::now() + COMMAND_TIMEOUT;
+                command.until = Some(SystemTime::now() + COMMAND_TIMEOUT);
+            }
             // One that may not be asked twice is not kept either, even if it was never written:
             // sent later, it could overwrite what has changed in between.
             if command.again {

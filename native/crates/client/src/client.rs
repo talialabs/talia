@@ -9,6 +9,7 @@ mod calls;
 mod details;
 mod kept;
 mod opened;
+mod outbox;
 mod receive;
 mod run;
 mod wake;
@@ -17,6 +18,7 @@ use calls::Followed;
 pub use calls::{Call, Follow, NOT_CONNECTED, NOT_REACHED, News, STALLED};
 pub use opened::Beside;
 use opened::Opened;
+use outbox::{Outbox, Wrote};
 use run::Run;
 pub use run::{RunView, Script};
 pub use wake::Wake;
@@ -27,7 +29,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use futures_util::{SinkExt as _, StreamExt as _};
+use futures_util::stream::SplitStream;
+use futures_util::{FutureExt as _, StreamExt as _};
 use serde_json::value::RawValue;
 use serde_json::{Map, Value, json};
 use tokio::sync::{mpsc, watch};
@@ -65,6 +68,10 @@ const PING_AFTER: Duration = Duration::from_secs(10);
 const PING_TIMEOUT: Duration = Duration::from_secs(15);
 /// As long as upstream waits for a message to be taken.
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(60);
+/// Upstream gives the pictures of a message no time limit: a slow link takes what it takes, and a
+/// lost connection ends the wait.
+const UPLOAD_TIMEOUT: Duration = Duration::from_secs(24 * 60 * 60);
+const UPLOAD: &str = "assets.persistChatAttachments";
 
 /// The words of an [`Action::Tell`]. They may be a sign-in: `Debug` never shows a password.
 #[derive(Clone)]
@@ -559,7 +566,8 @@ struct Closed;
 
 /// An open socket and the requests on it.
 struct Link {
-    socket: Socket,
+    socket: SplitStream<Socket>,
+    out: Outbox,
     conversation: Conversation,
     shell: RequestId,
     heard: Instant,
@@ -849,16 +857,9 @@ impl Worker {
         step(&mut self.state, connection::Event::Opened, 0.0);
         self.publish_connection(Duration::ZERO);
         let (pages, mut incoming) = mpsc::unbounded_channel();
-        let mut link = Link {
-            socket,
-            conversation: Conversation::new(capabilities.ws_ack_window),
-            shell: 0,
-            heard: since,
-            answer_by: None,
-            woken: false,
-            follows_output: capabilities.command_output_streaming == Some(true),
-            pages,
-        };
+        let conversation = Conversation::new(capabilities.ws_ack_window);
+        let mut link = Link::new(socket, conversation, pages);
+        link.follows_output = capabilities.command_output_streaming == Some(true);
         let ended = self.converse(&mut link, &mut incoming).await;
         if let Some(kept) = &mut self.kept {
             kept.flush();
@@ -876,7 +877,7 @@ impl Worker {
         }
         match ended {
             Ended::Closed => {
-                let _ = link.socket.close(None).await;
+                link.out.close().await;
                 Err(Closed)
             }
             Ended::Lost(reason) => Ok(connection::Event::Failed {
@@ -901,7 +902,9 @@ impl Worker {
             {
                 return ended;
             }
+            // While a long message goes out, what was pressed since has not left yet.
             let deadline = self.commands.iter().map(|command| command.deadline).min();
+            let deadline = deadline.filter(|_| !link.out.busy());
             let silence = link.answer_by.unwrap_or(link.heard + PING_AFTER);
             let write = self.kept.as_ref().and_then(Keeper::due);
             let settling = self.settling();
@@ -909,19 +912,14 @@ impl Worker {
             let again = [self.threads_again_at(), self.follows_again_at()];
             let again = again.into_iter().flatten().min();
             let step = tokio::select! {
-                frame = link.socket.next() => {
-                    link.heard = Instant::now();
-                    link.answer_by = None;
-                    link.woken = false;
-                    match frame {
-                        Some(Ok(Frame::Text(text))) => self.receive(link, &text).await,
-                        Some(Ok(Frame::Close(_))) | None => {
-                            Err(Ended::Lost("The server closed the connection.".to_owned()))
-                        }
-                        Some(Ok(_)) => Ok(()),
-                        Some(Err(error)) => Err(Ended::Lost(error.to_string())),
+                frame = link.socket.next() => self.hear(link, frame).await,
+                Some(wrote) = link.out.wrote.recv() => match wrote {
+                    Wrote::Long => {
+                        self.start_over();
+                        Ok(())
                     }
-                }
+                    Wrote::Broke(reason) => Err(Ended::Lost(reason)),
+                },
                 action = self.inbox.recv() => match action {
                     Some(action) => self.act(link, action).await,
                     None => Err(Ended::Closed),
@@ -931,13 +929,19 @@ impl Worker {
                     Ok(())
                 }
                 () = tokio::time::sleep_until(silence) => {
-                    if link.answer_by.is_some() && link.woken {
-                        Err(Ended::Stale)
-                    } else if link.answer_by.is_some() {
-                        Err(Ended::Lost("The server stopped answering.".to_owned()))
-                    } else {
+                    // What has arrived meanwhile counts first.
+                    if let Some(frame) = link.socket.next().now_or_never() {
+                        self.hear(link, frame).await
+                    } else if link.answer_by.is_none() {
                         link.answer_by = Some(Instant::now() + PING_TIMEOUT);
                         link.send(Conversation::ping()).await
+                    } else if link.out.holds() > Instant::now() {
+                        link.answer_by = Some(link.out.holds());
+                        Ok(())
+                    } else if link.woken {
+                        Err(Ended::Stale)
+                    } else {
+                        Err(Ended::Lost("The server stopped answering.".to_owned()))
                     }
                 }
                 () = at(deadline) => {
@@ -965,6 +969,33 @@ impl Worker {
         }
     }
 
+    /// What came from the server.
+    async fn hear(
+        &mut self,
+        link: &mut Link,
+        frame: Option<Result<Frame, SocketError>>,
+    ) -> Result<(), Ended> {
+        link.heard = Instant::now();
+        link.answer_by = None;
+        link.woken = false;
+        match frame {
+            Some(Ok(Frame::Text(text))) => self.receive(link, &text).await,
+            Some(Ok(Frame::Close(_))) | None => {
+                Err(Ended::Lost("The server closed the connection.".to_owned()))
+            }
+            Some(Ok(_)) => Ok(()),
+            Some(Err(error)) => Err(Ended::Lost(error.to_string())),
+        }
+    }
+
+    /// A long message has left: what waited behind it has its minute from now.
+    fn start_over(&mut self) {
+        let again = Instant::now() + COMMAND_TIMEOUT;
+        for command in &mut self.commands {
+            command.deadline = command.deadline.max(again);
+        }
+    }
+
     async fn begin(&mut self, link: &mut Link) -> Result<(), Ended> {
         self.subscribe_shell(link).await?;
         self.subscribe_threads(link).await?;
@@ -976,6 +1007,10 @@ impl Worker {
         // Not what has waited too long, say while the machine slept.
         self.expire();
         for command in &mut self.commands {
+            if command.method == UPLOAD {
+                command.deadline = Instant::now() + UPLOAD_TIMEOUT;
+                command.until = None;
+            }
             command.send(link).await?;
         }
         self.follow_again(link).await
@@ -1164,9 +1199,30 @@ enum Ended {
 }
 
 impl Link {
+    fn new(socket: Socket, conversation: Conversation, pages: mpsc::UnboundedSender<Page>) -> Self {
+        let (sink, socket) = socket.split();
+        Self {
+            socket,
+            out: Outbox::new(sink),
+            conversation,
+            shell: 0,
+            heard: Instant::now(),
+            answer_by: None,
+            woken: false,
+            follows_output: false,
+            pages,
+        }
+    }
+
     async fn send(&mut self, text: String) -> Result<(), Ended> {
-        let sent = self.socket.send(Frame::text(text)).await;
-        sent.map_err(|error| Ended::Lost(error.to_string()))
+        if self.out.send(text) {
+            return Ok(());
+        }
+        let why = match self.out.wrote.try_recv() {
+            Ok(Wrote::Broke(reason)) => reason,
+            _ => "The server closed the connection.".to_owned(),
+        };
+        Err(Ended::Lost(why))
     }
 
     async fn request(&mut self, method: &str, payload: &Value) -> Result<RequestId, Ended> {

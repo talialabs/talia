@@ -86,8 +86,15 @@ async fn a_thread_the_server_ends_is_read_on_from_where_it_stopped() {
         // What was missed comes as events, without a snapshot.
         let event = json!({"kind": "event", "sequence": 11, "event": {
             "type": "turn-item.updated", "payload": answer("second", 2, "Two")}});
-        chunk(&mut server, &request, json!([event, {"kind": "synchronized"}])).await;
-        view.wait_for(|view| shown(view) == (2, None)).await.unwrap();
+        chunk(
+            &mut server,
+            &request,
+            json!([event, {"kind": "synchronized"}]),
+        )
+        .await;
+        view.wait_for(|view| shown(view) == (2, None))
+            .await
+            .unwrap();
         // The waits start over.
         fail(&mut server, &request, "OrchestrationV2Error", FULL).await;
         let began = Instant::now();
@@ -96,7 +103,9 @@ async fn a_thread_the_server_ends_is_read_on_from_where_it_stopped() {
         assert_eq!(payload["afterSequence"], 11);
         // A marker alone says that it is back.
         chunk(&mut server, &request, json!([{"kind": "synchronized"}])).await;
-        view.wait_for(|view| shown(view) == (2, None)).await.unwrap();
+        view.wait_for(|view| shown(view) == (2, None))
+            .await
+            .unwrap();
         actions.send(Action::Close).unwrap();
         while server.next().await.is_some_and(|frame| frame.is_ok()) {}
     });
@@ -109,9 +118,7 @@ async fn a_stream_of_a_side_chat_is_asked_again_unless_it_is_refused_for_good() 
     let (mut link, mut server) = link().await;
     let (_pages, mut incoming) = mpsc::unbounded_channel();
     let follow = Follow::retrying(THREAD, json!({"threadId": "side"}));
-    actions
-        .send(Action::Follow { number: 1, follow })
-        .unwrap();
+    actions.send(Action::Follow { number: 1, follow }).unwrap();
     let (ended, ()) = tokio::join!(worker.converse(&mut link, &mut incoming), async {
         let (request, _) = asked(&mut server, THREAD).await;
         fail(&mut server, &request, "OrchestrationV2Error", FULL).await;
@@ -119,7 +126,13 @@ async fn a_stream_of_a_side_chat_is_asked_again_unless_it_is_refused_for_good() 
         let (request, payload) = asked(&mut server, THREAD).await;
         assert_eq!(began.elapsed(), Duration::from_millis(250));
         assert_eq!(payload["threadId"], "side");
-        fail(&mut server, &request, "EnvironmentAuthorizationError", "No.").await;
+        fail(
+            &mut server,
+            &request,
+            "EnvironmentAuthorizationError",
+            "No.",
+        )
+        .await;
         let again = tokio::time::timeout(Duration::from_secs(8), asked(&mut server, THREAD));
         assert!(again.await.is_err());
         actions.send(Action::Close).unwrap();

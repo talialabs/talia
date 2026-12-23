@@ -18,9 +18,8 @@ use crate::connection::Event as Connection;
 fn wall(worker: &mut Worker) -> Arc<AtomicU64> {
     let ahead = Arc::new(AtomicU64::new(0));
     let (by, start, from) = (Arc::clone(&ahead), SystemTime::now(), Instant::now());
-    worker.wakes.wall = Box::new(move || {
-        start + from.elapsed() + Duration::from_secs(by.load(Ordering::Relaxed))
-    });
+    worker.wakes.wall =
+        Box::new(move || start + from.elapsed() + Duration::from_secs(by.load(Ordering::Relaxed)));
     worker.wakes.slept();
     ahead
 }
@@ -28,7 +27,10 @@ fn wall(worker: &mut Worker) -> Arc<AtomicU64> {
 /// Reads until a ping arrives.
 async fn pinged(server: &mut Server) {
     while let Some(Ok(frame)) = server.next().await {
-        if frame.into_text().is_ok_and(|text| text == Conversation::ping()) {
+        if frame
+            .into_text()
+            .is_ok_and(|text| text == Conversation::ping())
+        {
             return;
         }
     }

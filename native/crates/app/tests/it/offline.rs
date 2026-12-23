@@ -6,9 +6,9 @@ use std::path::{Path, PathBuf};
 use rune::{Env, Key, KeyEvent, NetworkKind, NetworkStatus, Runtime};
 use talia_native::app::{App, Server as Screen};
 use talia_native::{SIZE, host_with};
-use talia_native_client::{Action, Store, Wake};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::thread::Kind;
+use talia_native_client::{Action, Store, Wake};
 use talia_native_testing::{Home, Server, call};
 
 use crate::server::{now, until};

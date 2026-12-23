@@ -10,12 +10,10 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use rune::{
-    App as Host, AppSpec, ClockChangeKind, Cx, El, PowerEvent, Titlebar, Tx, col, row,
-};
-use talia_native_client::{Store, Wake};
+use rune::{App as Host, AppSpec, ClockChangeKind, Cx, El, PowerEvent, Titlebar, Tx, col, row};
 use talia_native_client::first_run::{self, Local};
 use talia_native_client::time::Millis;
+use talia_native_client::{Store, Wake};
 
 mod access_scenes;
 mod access_view;

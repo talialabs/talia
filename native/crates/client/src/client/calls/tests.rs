@@ -77,16 +77,7 @@ pub(in crate::client) async fn link() -> (Link, Server) {
     let near: Box<dyn transport::Stream> = Box::new(near);
     let socket = WebSocketStream::from_raw_socket(near, Role::Client, None).await;
     let server = WebSocketStream::from_raw_socket(far, Role::Server, None).await;
-    let link = Link {
-        socket,
-        conversation: Conversation::new(None),
-        shell: 0,
-        heard: Instant::now(),
-        answer_by: None,
-        woken: false,
-        follows_output: false,
-        pages: mpsc::unbounded_channel().0,
-    };
+    let link = Link::new(socket, Conversation::new(None), mpsc::unbounded_channel().0);
     (link, server)
 }
 
