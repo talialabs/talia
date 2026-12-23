@@ -96,14 +96,12 @@ fn projects(conn: &Connection) -> Result<Vec<Project>, talia_store::Error> {
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
-/// Rows that let a client or another machine in, or name an account whose
-/// token is not copied.
+/// Rows that let a client or another machine in.
 const DROPPED: &[&str] = &[
     "auth_sessions",
     "auth_pairing_links",
     "auth_connect_devices",
     "peer_environment_links",
-    "issue_tracker_accounts",
     // What waits for a server to act on it.
     "pending_settle_scripts",
     "scheduled_task_webhook_pending",

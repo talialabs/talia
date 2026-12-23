@@ -63,7 +63,7 @@ impl Main {
             return aside;
         };
         aside.events = self.told_events(item);
-        let detail = |item: &str| self.view.details.get(item).cloned();
+        let detail = |item: &str| self.own_detail(item).cloned();
         match &item.kind {
             Kind::User { .. } => aside.rewind = self.rewind_button(&item.id),
             Kind::Agent(agent) => aside.agent = Some(self.told(agent)),
@@ -136,12 +136,13 @@ impl Main {
         };
         if self.rows.iter().any(is_tool) {
             let item = key.to_owned();
-            self.act(Action::Details { item, open });
+            self.act_details(item, open);
         }
         self.refold();
         // A tool's row is the same row, drawn in another way.
+        let version = self.revision;
         if let Some(entry) = { self.rows.iter_mut() }.find(|entry| entry.row.key() == key) {
-            entry.version = self.revision;
+            entry.version = version;
         }
     }
 
@@ -150,7 +151,10 @@ impl Main {
         let older = self.thread().map(|thread| thread.older);
         let asks = matches!(older, Some(Older::More | Older::Failed));
         if asks {
-            self.act(Action::LoadOlder);
+            match self.selected.clone() {
+                Some(thread) if !self.is_front() => self.act(Action::LoadOlderOf(thread)),
+                _ => self.act(Action::LoadOlder),
+            }
         }
         asks
     }

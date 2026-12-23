@@ -21,7 +21,32 @@ pub fn items(paired: bool) -> Vec<MenuItem<App>> {
         item("Toggle Diff", "mod+d", diff).menu("View"),
         item("Toggle Terminal", "mod+j", terminal).menu("View"),
     ];
-    items.map(|item| item.enabled(paired)).into()
+    // The window's own entries work without a server.
+    let window = [
+        item("Actual Size", "mod+0", actual_size).menu("View"),
+        item("Zoom In", "mod+=", zoom_in).menu("View"),
+        item("Zoom Out", "mod+-", zoom_out).menu("View"),
+        item("Toggle Full Screen", "ctrl+mod+f", full_screen).menu("View"),
+    ];
+    { items.map(|item| item.enabled(paired)).into_iter() }
+        .chain(window)
+        .collect()
+}
+
+fn actual_size(app: &mut App, _: &mut Tx) {
+    app.zoom_reset();
+}
+
+fn zoom_in(app: &mut App, _: &mut Tx) {
+    app.zoom_in();
+}
+
+fn zoom_out(app: &mut App, _: &mut Tx) {
+    app.zoom_out();
+}
+
+fn full_screen(_: &mut App, tx: &mut Tx) {
+    tx.toggle_full_screen();
 }
 
 fn item(title: &str, key: &str, run: fn(&mut App, &mut Tx)) -> MenuItem<App> {
