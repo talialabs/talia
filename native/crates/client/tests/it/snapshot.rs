@@ -450,7 +450,8 @@ fn a_mac_reads_the_window_s_words_only_when_asked() {
             "format": "element-tree", "coordinateSpace": "captured-image",
             "imageSize": {"width": 800, "height": 500}, "truncated": false,
             "root": {"role": "window", "name": "Shopping",
-                "bounds": {"x": 0, "y": 0, "width": 800, "height": 500}, "children": [
+                "bounds": {"x": 0, "y": 0, "width": 800, "height": 500},
+                "state": {"active": true}, "children": [
                     {"role": "group", "bounds": null, "children": [
                         {"role": "check_box", "name": "Done", "bounds": pixels(10, 40),
                          "state": {"checked": "on"}, "actions": ["press"], "children": []},
