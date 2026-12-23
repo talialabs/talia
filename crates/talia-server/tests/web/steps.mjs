@@ -5406,10 +5406,14 @@ async function stackRebase(walk) {
   writeNoSsh(sandbox.bin);
   if (git(sandbox.project, "remote").includes("origin")) git(sandbox.project, "remote", "remove", "origin");
   git(sandbox.project, "remote", "add", "origin", "git@github.com:Acme/App.git");
-  // The repository the branches are fetched from and pushed to is a folder.
+  // The repository the branches are fetched from and pushed to is a folder. An
+  // address of the configuration's own is refused, so a `git` in front of the
+  // real one says it.
   const remote = join(github, "app.git");
   const work = join(github, "work");
-  const instead = `url.file://${remote}.insteadOf`;
+  const real = execFileSync("sh", ["-c", "command -v git"], { env: sandbox.env, encoding: "utf8" }).trim();
+  const front = join(sandbox.bin, "git");
+  assert.notEqual(real, front, "no step before this one left a git of its own");
   git(github, "init", "-q", "--bare", "-b", "main", remote);
   git(github, "init", "-q", "-b", "main", work);
   const commit = (branch, file, text) => {
@@ -5425,7 +5429,21 @@ async function stackRebase(walk) {
   commit("step-8", "eight.txt", "eight\n");
   commit("main", "ahead.txt", "ahead\n");
   git(work, "push", "-q", remote, "main", "step-7", "step-8");
-  git(sandbox.project, "config", "--global", instead, "https://github.com/Acme/App.git");
+  writeFileSync(
+    front,
+    `#!/bin/sh
+case " $* " in
+*/talia-stack-rebase-*' fetch '* | */talia-stack-rebase-*' push '* | */talia-stack-rebase-*' ls-remote '*)
+  for word; do
+    shift
+    [ "$word" != origin ] || word='file://${remote}'
+    set -- "$@" "$word"
+  done ;;
+esac
+exec '${real}' "$@"
+`,
+    { mode: 0o755 },
+  );
   const at = (name) => git(remote, "rev-parse", name);
   const layer = (number, title) => ({
     number, title, state: "open", draft: false, merged_at: null, head: { ref: `step-${number}`, sha: at(`step-${number}`) },
@@ -5440,7 +5458,7 @@ async function stackRebase(walk) {
     if (name !== "PullRequestBranchAccess") return undefined;
     const access = { maintainerCanModify: false, headRepository: { nameWithOwner: "Acme/App", viewerPermission: "WRITE" } };
     const asked = [...body.query.matchAll(/(\w+)\s*:\s*repository\s*\(/g)].map(([, alias]) => alias);
-    return { data: Object.fromEntries(asked.map((alias) => [alias, { pullRequest: access }])) };
+    return { data: Object.fromEntries(asked.map((alias) => [alias, { defaultBranchRef: { name: "main" }, pullRequest: access }])) };
   });
   const rebase = async () => {
     await page.getByRole("button", { name: /^Stack 3, layer 1 of 2/ }).click();
@@ -5474,7 +5492,7 @@ async function stackRebase(walk) {
     await page.keyboard.press("Escape");
     await newThread(walk);
   } finally {
-    git(sandbox.project, "config", "--global", "--unset", instead);
+    rmSync(front);
     fake.close();
   }
 }

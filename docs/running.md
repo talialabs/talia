@@ -398,6 +398,13 @@ installs of the development tools.)
   task's folder is gone, as in T3 Code, but not while the rest of the folder holds work that is
   saved nowhere else: a command that begins with an empty folder would delete it. What is gone
   then comes back as plain checkouts.
+- **Rebase stack** stops at a pull request whose rebase would lose or undo some of its changes: a
+  commit that brings back what a lower one had taken back, or a change made while merging.
+- **Rebase stack** goes to GitHub itself where your git configuration sends its addresses elsewhere
+  (`insteadOf`), and does nothing when that cannot be switched off.
+- **Rebase stack** refuses a stack with a pull request from the default branch, or from the branch
+  the stack is based on: it would overwrite that branch.
+- **Rebase stack** runs none of your git hooks.
 
 ## What does not work yet
 

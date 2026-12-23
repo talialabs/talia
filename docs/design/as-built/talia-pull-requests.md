@@ -138,18 +138,36 @@ pull requests rebased` presses the button.
 Unlike upstream:
 
 - No hook runs in that repository (a relative `core.hooksPath` of the person's configuration would
-  take hooks from the branch that is checked out, with the token in the environment).
-- A layer whose head is a fork's is refused before anything is fetched.
+  take hooks from the branch that is checked out). Those the configuration defines are listed after
+  `remote add`, since some may hold for that remote alone (`includeIf "hasconfig:…"`).
+- Only `fetch`, `push` and `ls-remote` are given the token, and they run in `.git`, away from the
+  branch's files (with `GIT_DIR`, because the driver sets `safe.bareRepository`). A merge driver
+  that the configuration names by a relative path still runs the branch's file, without the token.
+- `insteadOf` and `pushInsteadOf` of the configuration are switched off by a rule for the whole
+  address. When `git remote get-url` still gives another one (`remote.origin.pushurl`,
+  `remote.origin.url`, a rule as long) nothing is fetched. The tests and the walk therefore put a
+  `git` in front of the real one that goes to a folder instead.
+- A layer whose head is a fork's, or whose branch is the default one or the stack's base, is refused
+  before anything is fetched.
+- The checks and the push are one login's (`kept_credential`, `keeping`): the one Settings choose
+  for the repository, and the app's sign-in only where it reaches it.
+- Before a layer is pushed, the rebased tree is compared with a three-way merge of the same
+  (`keeps_everything`), and a difference stops the rebase there. `git rebase` drops what was changed
+  in a merge commit, and each commit whose patch the layer below has, also one that makes a change
+  again after it was taken back; upstream pushes the result. The base of that merge is where the
+  layer left the old one below it, not that one's head: "a lower layer that got more commits" would
+  be refused. When the merge conflicts, or Git is older than 2.40, it stops only when a merge commit
+  has changes of its own or more commits are dropped than the layer below has of them.
 - After upstream's words the message names the branches that moved ("Pushed: #1."), or says that none
   did: upstream counts the layers, also those that needed no push.
 - After a push that failed the branch is looked up. When it arrived all the same the rebase goes on;
-  otherwise the message says that someone else changed the branch, or that nobody can tell.
+  otherwise the message says that someone else changed the branch, or, unless the remote refused the
+  push, that nobody can tell (it may still land), and then not that no branch moved.
 
-A rebase that the server stopped in leaves the layers below moved and the others as they were; asked
-again it goes on, since git drops what the new lower layer already has. As upstream's, it loses what
-only a merge commit inside a layer holds (a change made while merging), because `git rebase` leaves
-merge commits out. A server that ends may leave its folder in the temporary directory (a clone, no
-token in it). Not seen against GitHub itself.
+A rebase that the server stopped in leaves the layers below moved and the others as they were. Asked
+again it goes on, or stops at the layer that would lose a commit now; that one is for the person to
+rebase. The clone is readable to its user alone. One that a killed server left is removed when the
+next rebase begins, an hour after it was last used. Not seen against GitHub itself.
 
 ## Missing, against `PullRequestService.ts`
 

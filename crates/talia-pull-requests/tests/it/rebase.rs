@@ -803,9 +803,7 @@ fn would_lose(number: u64, rebased: u64) -> String {
 /// brought and took back, once that layer was moved.
 #[tokio::test]
 async fn a_change_that_was_taken_back_and_made_again_is_not_lost() -> anyhow::Result<()> {
-    let commit = |branch: &str, file: &str, text: &str| {
-        json!({ "branch": branch, "file": file, "text": text, "message": format!("{file} {text}") })
-    };
+    let commit = |branch: &str, file: &str, text: &str| json!({ "branch": branch, "file": file, "text": text, "message": format!("{file} {text}") });
     let from = |from: &str, mut step: Value| {
         step["from"] = json!(from);
         step
@@ -860,9 +858,13 @@ async fn a_change_made_in_a_merge_commit_is_not_lost() -> anyhow::Result<()> {
             build.push(json!({ "branch": "feat/a", "file": "own.md", "text": "own\n", "message": "Merge main", "amend": true }));
         }
         build.push(json!({ "branch": "feat/a", "file": "a.md", "text": "3\n", "message": "A2" }));
-        build.push(json!({ "branch": "main", "file": "later.md", "text": "later\n", "message": "Later" }));
+        build.push(
+            json!({ "branch": "main", "file": "later.md", "text": "later\n", "message": "Later" }),
+        );
         if taken {
-            build.push(json!({ "branch": "main", "file": "a.md", "text": "2\n", "message": "A, taken" }));
+            build.push(
+                json!({ "branch": "main", "file": "a.md", "text": "2\n", "message": "A, taken" }),
+            );
         }
         json!(build)
     };

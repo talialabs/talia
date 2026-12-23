@@ -7,10 +7,12 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use crate::act::{Refused, Target, is_head_sha, moved, refused};
+use crate::act::{Refused, Target, access_refusal, is_head_sha, moved, refused};
 use crate::around::{failure, stack_of};
 use crate::detail::can_write;
-use crate::github::{Context, GitHubError, GraphQlRequest, Method, RestRequest};
+use crate::github::{
+    Context, Credential, GitHubError, GraphQlRequest, Method, RestRequest, keeping,
+};
 use crate::list::{Listing, Repository};
 use crate::rebase::{Cascade, Layer};
 use crate::remote::encode_component;
@@ -256,13 +258,15 @@ impl Listing {
         repository: &Repository,
         request: RestRequest,
     ) -> Result<Value, Unlinked> {
-        let context = Context::new(&repository.host, "linkPullRequestStack").interactive(true);
+        let context = Context::new(&repository.host, "linkPullRequestStack")
+            .repository(&repository.name)
+            .interactive(true);
         let response = self.github.rest(&context, request).await?;
         response.json().ok_or_else(unreadable_link)
     }
 
-    /// `runAction` on a whole stack: `merge`, `enable-auto-merge`,
-    /// `disable-auto-merge` or `update-branch`, which rebases it.
+    /// `runAction` on a whole stack: `merge`, `enable-auto-merge` or
+    /// `disable-auto-merge`; `update-branch` is [`Self::rebase_stack`].
     pub(crate) async fn run_stack(
         &self,
         target: &Target<'_>,
@@ -280,7 +284,6 @@ impl Listing {
                     .map(drop)
             }
             "enable-auto-merge" => self.arm_stack(target, input).await,
-            "update-branch" => self.rebase_stack(target, input).await,
             _ => self.merge_stack(target, input).await,
         }
     }
@@ -380,9 +383,37 @@ impl Listing {
 
     /// Rebases every open layer onto the one below it and pushes each, only
     /// while its branch is still at the head the caller read.
-    async fn rebase_stack(&self, target: &Target<'_>, input: &Value) -> Result<(), Refused> {
+    ///
+    /// A push takes one credential up front, so it is one that reaches the
+    /// repository, and all that is checked before is checked under it: Settings
+    /// may choose a login for this repository, whose rights are its own.
+    pub(crate) async fn rebase_stack(
+        &self,
+        target: &Target<'_>,
+        input: &Value,
+    ) -> Result<(), Refused> {
+        let repository = &target.repository;
+        let credential = self
+            .kept_credential(&repository.host, Some(&repository.name))
+            .await
+            .map_err(refused("runAction"))?;
+        let work = self.rebase_as(target, input, &credential);
+        keeping(&repository.host, credential.clone(), work).await
+    }
+
+    async fn rebase_as(
+        &self,
+        target: &Target<'_>,
+        input: &Value,
+        credential: &Credential,
+    ) -> Result<(), Refused> {
+        // Rebasing a stack takes write access, whatever its top layer can.
+        if !self.access(target).await?.writes {
+            return Err(Refused::say("runAction", access_refusal("update-branch")));
+        }
+        self.pinned(target, input).await?;
         let held = self.held_stack(target, input, true).await?;
-        self.may_push_every_layer(target, &held.open).await?;
+        self.may_push_every_layer(target, &held).await?;
         let layer = |layer: &Value| {
             Some(Layer {
                 number: layer["number"].as_u64()?,
@@ -393,13 +424,6 @@ impl Listing {
         let layers: Option<Vec<Layer>> = held.open.iter().map(layer).collect();
         let layers = layers.ok_or_else(|| Refused::say("runAction", UNREADABLE))?;
         let repository = &target.repository;
-        // A push takes one credential up front, so it is one that reaches the
-        // repository.
-        let credential = self
-            .github
-            .credential(&repository.host, Some(&repository.name))
-            .await
-            .map_err(refused("runAction"))?;
         let cascade = Cascade {
             git: &self.git,
             remote: format!(
@@ -411,6 +435,7 @@ impl Listing {
             base: &held.base,
             layers: &layers,
             merged_head: held.below.as_deref(),
+            now: self.clock.now_millis(),
         };
         cascade.run().await.map_err(|stopped| {
             if let Some(cause) = stopped.cause() {
@@ -422,18 +447,17 @@ impl Listing {
 
     /// Asked of each branch: GitHub says of a layer that is up to date that it
     /// cannot be updated, though rebasing those below would leave it behind.
-    async fn may_push_every_layer(
-        &self,
-        target: &Target<'_>,
-        open: &[Value],
-    ) -> Result<(), Refused> {
+    /// A pull request can also be from the default branch or from the one the
+    /// stack is based on, which upstream overwrites as well.
+    async fn may_push_every_layer(&self, target: &Target<'_>, held: &Held) -> Result<(), Refused> {
+        let open = &held.open;
         let mut asked = String::new();
         for (index, layer) in open.iter().enumerate() {
             let number = layer["number"]
                 .as_u64()
                 .ok_or_else(|| Refused::say("runAction", UNREADABLE))?;
             asked.push_str(&format!(
-                " layer{index}: repository(owner: $owner, name: $name) {{ pullRequest(number: {number}) {{ headRepository {{ nameWithOwner viewerPermission }} maintainerCanModify }} }}"
+                " layer{index}: repository(owner: $owner, name: $name) {{ defaultBranchRef {{ name }} pullRequest(number: {number}) {{ headRepository {{ nameWithOwner viewerPermission }} maintainerCanModify }} }}"
             ));
         }
         let query =
@@ -453,9 +477,23 @@ impl Listing {
                 .is_some_and(|name| name.eq_ignore_ascii_case(&target.repository.name));
             here && (pr["maintainerCanModify"] == true || can_write(&head["viewerPermission"], &[]))
         };
-        match (0..open.len()).all(may) {
-            true => Ok(()),
-            false => Err(Refused::say("runAction", NOT_EVERY_BRANCH)),
+        if !(0..open.len()).all(may) {
+            return Err(Refused::say("runAction", NOT_EVERY_BRANCH));
+        }
+        let default = found["layer0"]["defaultBranchRef"]["name"].as_str();
+        let default = default.ok_or_else(|| Refused::say("runAction", UNREADABLE))?;
+        let under_others = open.iter().find_map(|layer| {
+            let branch = layer["headBranch"].as_str()?;
+            (branch == default || branch == held.base).then_some((&layer["number"], branch))
+        });
+        match under_others {
+            None => Ok(()),
+            Some((number, branch)) => Err(Refused::say(
+                "runAction",
+                format!(
+                    "PR #{number} is from `{branch}`, which other work is based on. Rebasing the stack would overwrite that branch, so nothing was changed."
+                ),
+            )),
         }
     }
 
@@ -555,7 +593,7 @@ impl Listing {
             max_bytes: None,
             timeout: None,
         };
-        let context = Context::new(&target.repository.host, target.operation).interactive(true);
+        let context = target.context(target.operation);
         let answer = self.github.graphql(&context, request).await;
         match answer.and_then(|answer| answer.strict()) {
             Ok(_) => Ok(()),
@@ -572,7 +610,7 @@ impl Listing {
 }
 
 fn stack_context<'a>(target: &'a Target<'_>) -> Context<'a> {
-    Context::new(&target.repository.host, "runGitHubStackAction").interactive(true)
+    target.context("runGitHubStackAction")
 }
 
 /// `{status, details: {uuid?, message?}}` of a merge that was asked for.
