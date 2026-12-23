@@ -238,7 +238,7 @@ impl Main {
                 None => {
                     if let Err(refusal) = answer {
                         let why = refusal_words(&refusal);
-                        main.notice = Some(format!("Could not link #{named}: {why}"));
+                        main.say(None, format!("Could not link #{named}: {why}"));
                     }
                 }
             }
@@ -260,7 +260,7 @@ impl Main {
         self.call(Call::command(command), move |main, answer| {
             if let Err(refusal) = answer {
                 let why = refusal_words(&refusal);
-                main.notice = Some(format!("Could not unlink #{number}: {why}"));
+                main.say(None, format!("Could not unlink #{number}: {why}"));
             }
         });
     }

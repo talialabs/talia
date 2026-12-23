@@ -35,8 +35,8 @@ use talia_claude_cli::{Command, Spawner};
 use talia_model::*;
 use talia_prims::Random;
 use talia_provider::{
-    AdapterError, AdapterEvent, Continuations, McpSessions, OpenAdapterSession, OpenSession,
-    ProviderAdapter, SelectionTransition,
+    AdapterError, AdapterEvent, Continuations, McpSessions, NativeLog, OpenAdapterSession,
+    OpenSession, ProviderAdapter, SelectionTransition,
 };
 use tokio::sync::{Notify, mpsc};
 use tokio_util::sync::CancellationToken;
@@ -222,6 +222,8 @@ struct Shared {
     /// The timer has to look again.
     changed: Arc<Notify>,
     ended: CancellationToken,
+    /// Where what passes to and from the agent is recorded.
+    native: NativeLog,
 }
 
 /// Runs its closure when dropped, unless that was called off: for what has to

@@ -55,6 +55,7 @@ fn input(look: &Look, server: &Arc<str>, form: &Form, field: Field) -> El {
 }
 
 pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
+    crate::thread_menu_view::dialog(app, main, dark, layer);
     // The form is of the server whose thread it snoozes, shown or not.
     let Some((server, main)) = app.screen_with(main, |screen| screen.snooze_form().is_some())
     else {

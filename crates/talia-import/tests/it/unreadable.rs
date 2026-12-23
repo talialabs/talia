@@ -68,7 +68,7 @@ fn open_rows(db: &Connection, thread: &str) -> Vec<&'static str> {
 }
 
 /// The ids that the thread list shows.
-async fn listed(home: &Home) -> Vec<String> {
+pub(crate) async fn listed(home: &Home) -> Vec<String> {
     let state = StateDir::new(home.to().join("userdata"));
     let store = Store::open(Options::new(state)).await.unwrap();
     let clock = Arc::new(ManualClock::at(NOW));

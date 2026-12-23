@@ -16,7 +16,7 @@ pub mod pulls;
 pub use offers::{
     Confirmation, Item, Items, confirmation, feature_branch_unavailable, needs_confirmation,
 };
-pub use progress::{Done, Progress, elapsed, failure_words};
+pub use progress::{Done, Next, Progress, elapsed, failure_words};
 
 /// What `subscribeVcsStatus` says of a checkout, the two halves of it put together
 /// (`mergeGitStatusParts`).
@@ -234,6 +234,20 @@ impl Stacked {
             Self::CommitPush => "commit_push",
             Self::CommitPushPr => "commit_push_pr",
         }
+    }
+
+    /// The one the server names so.
+    #[must_use]
+    pub fn read(wire: &str) -> Option<Self> {
+        [
+            Self::Commit,
+            Self::Push,
+            Self::CreatePr,
+            Self::CommitPush,
+            Self::CommitPushPr,
+        ]
+        .into_iter()
+        .find(|one| one.wire() == wire)
     }
 
     /// What the notice of a failure calls it (`gitStackedActionTitle`).
