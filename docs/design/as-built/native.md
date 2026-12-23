@@ -2913,9 +2913,28 @@ has no surface style and animates no panel, so neither setting is shown, and no
 "HTML preview width": a page is drawn in the column.
 
 Missing against the web app: `lab()`, `lch()` and `color()` in a file; a theme's
-style sheet and code colours; the themes a server publishes (`t3 theme set`);
+style sheet and code colours;
 editing a theme's name into another installed one does not merge them; black
 chrome; the search of Open VSX and VS Code theme files.
+
+### The themes of a server
+
+As in the web app, one server speaks for the themes: the one on this computer
+(the one the app looks after, else another saved at a loopback address),
+whichever server is shown. A server elsewhere is not asked for its themes.
+
+- What it publishes is kept in the device's settings (`environmentThemes`), so
+  the chosen theme is still worn while it is not there. A theme that does not
+  read is left out; all together stay within 2 MiB. One installed under the same
+  id stands for the server's.
+- Its default theme and mode are applied once for each time they were set
+  (`defaultThemeApplied`, `defaultAppearanceApplied`, by server). A default that
+  names a theme that is not there yet waits for it.
+- `client/src/themes/published.rs`, `app/src/app/appearance/server_themes.rs`;
+  what the web app's code makes of both is recorded by
+  `tests/upstream/environment_themes.mjs`. The image published beside a theme
+  is not fetched: the web app shows it only where the theme's style sheet asks,
+  and that sheet is not applied here.
 
 ## Compacting idle threads
 
