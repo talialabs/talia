@@ -125,6 +125,7 @@ mod settings;
 mod settings_chat;
 mod shortcuts;
 mod sign_in;
+mod sign_in_terminal;
 mod snapshot;
 mod split;
 mod spread;
