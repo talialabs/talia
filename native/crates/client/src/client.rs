@@ -1431,6 +1431,26 @@ async fn fetch(keys: &Keys, source: Source, decode: Decoder) -> Result<File, Ref
         // As a browser's broken picture, whatever went wrong: it is not asked again by itself.
         Source::Web(address) => taken(http::foreign(&address, keys.trust()).await)?,
         Source::AgentIcon(address) => taken(http::agent_icon(&address, keys.trust()).await)?,
+        Source::Media {
+            address,
+            served,
+            kind,
+        } => {
+            let got = if served {
+                http::served_media(keys, &address, kind).await
+            } else {
+                http::foreign_media(&address, keys.trust(), kind).await
+            };
+            got.map(Arc::from).map_err(|error| Refusal {
+                // The server has no login for that host: whoever asks gets it there.
+                tag: if http::moved(served, &error) {
+                    crate::attached::MOVED.to_owned()
+                } else {
+                    String::new()
+                },
+                text: error.to_string(),
+            })?
+        }
         Source::Own(path) => match http::own_file(keys, &path).await {
             Ok(bytes) => bytes.into(),
             Err(error) => return Err(calls::not_reached(&error.to_string())),
