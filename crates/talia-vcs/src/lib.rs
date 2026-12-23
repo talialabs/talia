@@ -10,6 +10,7 @@ mod cleanup;
 mod error;
 mod feature;
 mod guard;
+mod half;
 mod handoff;
 mod launches;
 mod leases;

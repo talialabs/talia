@@ -543,10 +543,14 @@ struct Place {
     worktree: PathBuf,
 }
 
-/// What git has beside its record while it fills or changes a checkout.
+/// What git has beside its record while it fills a checkout: the lock on the
+/// index, or one on the worktree with the reason that git or this server gives
+/// while making it. A person's lock says something else.
 fn has_lock(record: &Path) -> bool {
-    let locks = ["locked", "index.lock"];
-    locks.iter().any(|it| !is_gone(record.join(it)))
+    let making =
+        |reason: String| reason.trim_end() == "initializing" || reason.starts_with("t3-create-");
+    !is_gone(record.join("index.lock"))
+        || std::fs::read_to_string(record.join("locked")).is_ok_and(making)
 }
 
 /// git writes the index of a new worktree once all its files are there, and

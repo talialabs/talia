@@ -1,0 +1,285 @@
+//! A worktree of a thread, outside task folders, that git did not finish. Upstream
+//! takes it for whole.
+
+use std::path::Path;
+
+use anyhow::{Context as _, Result, anyhow, ensure};
+use serde_json::json;
+use talia_kernel::{MissingWorktree, WantedWorktree};
+use talia_model::{ProjectId, Thread, ThreadId};
+
+use crate::fixture::Server;
+use crate::restore::thread_at;
+
+const UNFINISHED: &str = "git did not finish checking out this worktree. Move what is yours";
+const HELD: &str = "git still holds the unfinished worktree of this thread";
+
+/// A project whose repository has a file that git writes through the filter
+/// `slow`, which does nothing until a test says what.
+async fn server() -> Result<Server> {
+    let server = Server::new(json!({})).await?;
+    server.sh(
+        "git init -q repo; cd repo; echo 'z.txt filter=slow' > .gitattributes; \
+         echo first > a.txt; echo last > z.txt; git add .; git commit -qm one",
+    )?;
+    server.project("project", "repo", &json!([])).await?;
+    Ok(server)
+}
+
+fn folder(name: &str) -> String {
+    format!("other/worktrees/repo/{name}")
+}
+
+fn thread(server: &Server, name: &str) -> Result<Thread> {
+    let worktree = format!("{}/{}", server.root, folder(name));
+    thread_at("project", Some(name), &worktree)
+}
+
+/// Adds a worktree as this server does, and kills git while it fills it.
+fn killed(server: &Server, name: &str) -> Result<()> {
+    server.sh(&format!("git -C repo branch {name}"))?;
+    // The checkout and the git that waits for it.
+    let kill = "kill -9 $(ps -o ppid= -p $PPID) $PPID";
+    server.sh(&format!("git -C repo config filter.slow.smudge '{kill}'"))?;
+    let added = server.sh(&format!(
+        "git -C repo worktree add -q --lock --reason t3-create-test ../{} {name}",
+        folder(name)
+    ));
+    ensure!(added.is_err(), "git was not killed");
+    server.sh("git -C repo config --unset filter.slow.smudge")?;
+    let at = Path::new(&server.root).join(folder(name));
+    ensure!(at.join(".git").is_file() && at.join("a.txt").is_file());
+    ensure!(!at.join("z.txt").exists(), "a whole checkout");
+    Ok(())
+}
+
+async fn refusal(server: &Server, thread: &Thread) -> Result<String> {
+    match server.restores.restore(thread).await {
+        Ok(()) => Err(anyhow!("it is not refused")),
+        Err(error) => Ok(error.to_string()),
+    }
+}
+
+async fn restore(server: &Server, thread: &Thread) -> Result<()> {
+    let restored = server.restores.restore(thread).await;
+    restored.map_err(|error| anyhow!("{error}"))
+}
+
+/// Does what the sentence says.
+fn run_the_command(server: &Server, sentence: &str) -> Result<()> {
+    let command = sentence.split('`').nth(1).context("a command")?;
+    server.sh(command)
+}
+
+fn files(server: &Server, folder: &str) -> Result<String> {
+    server.output(&format!(
+        "cd {folder}; find . -type f | sort | xargs cat 2>/dev/null; find . | sort"
+    ))
+}
+
+fn is_whole(server: &Server, name: &str) -> Result<()> {
+    server.sh(&format!(
+        "cd {}; [ $(git branch --show-current) = {name} ]; [ $(cat z.txt) = last ]; \
+         [ -z \"$(git status --porcelain)\" ]",
+        folder(name)
+    ))
+}
+
+#[tokio::test]
+async fn a_half_worktree_is_left_to_a_person() -> Result<()> {
+    let server = server().await?;
+    killed(&server, "one")?;
+    let thread = thread(&server, "one")?;
+    let at = Path::new(&server.root).join(folder("one"));
+    let kept = files(&server, &folder("one"))?;
+
+    let said = refusal(&server, &thread).await?;
+    assert!(said.starts_with(UNFINISHED), "{said}");
+    let command = format!(
+        "`git -C '{}/repo' worktree remove -f -f '{}'` removes it, and the next message",
+        server.root,
+        at.display()
+    );
+    assert!(said.contains(&command), "{said}");
+    server.sh(&format!("mkdir {}/sub", folder("one")))?;
+    for inside in [at.clone(), at.join("sub")] {
+        let why = server.restores.unfinished(&inside).await;
+        assert!(why.is_some_and(|it| it.starts_with(UNFINISHED)));
+    }
+    let missing = server.restores.missing_for_undo(&thread, true).await;
+    assert!(
+        matches!(missing, Some(MissingWorktree::SetAside)),
+        "{missing:?}"
+    );
+    let undone = server.restores.make_again_for_undo(
+        &thread,
+        MissingWorktree::SetAside,
+        None,
+        crate::undo::only_attempt(),
+    );
+    let why = undone.await.map(|_| ()).expect_err("no undo").to_string();
+    assert!(why.contains("worktree remove -f -f"), "{why}");
+    server.sh(&format!("rmdir {}/sub", folder("one")))?;
+    assert_eq!(files(&server, &folder("one"))?, kept);
+
+    run_the_command(&server, &said)?;
+    assert!(!at.exists());
+    restore(&server, &thread).await?;
+    is_whole(&server, "one")
+}
+
+/// The folder is gone, or has nothing of a checkout, and git still has the record.
+#[tokio::test]
+async fn so_is_what_git_still_holds() -> Result<()> {
+    let server = server().await?;
+    killed(&server, "one")?;
+    let thread = thread(&server, "one")?;
+    let at = Path::new(&server.root).join(folder("one"));
+    server.sh(&format!("mv {} moved", folder("one")))?;
+    let kept = files(&server, "moved")?;
+
+    let said = refusal(&server, &thread).await?;
+    assert!(said.starts_with(HELD), "{said}");
+    assert!(!said.contains("Move that folder"), "{said}");
+    assert!(!at.exists());
+
+    // As a git that was killed before it wrote `.git` leaves it.
+    std::fs::create_dir(&at)?;
+    let with_folder = refusal(&server, &thread).await?;
+    assert!(
+        with_folder.contains("Move that folder away, then "),
+        "{with_folder}"
+    );
+    assert!(at.is_dir());
+    std::fs::remove_dir(&at)?;
+
+    run_the_command(&server, &said)?;
+    restore(&server, &thread).await?;
+    is_whole(&server, "one")?;
+    assert_eq!(files(&server, "moved")?, kept);
+    Ok(())
+}
+
+/// A person's lock on a worktree that is gone is git's to tell of.
+#[tokio::test]
+async fn a_persons_lock_on_a_gone_worktree_is_told_as_git_does() -> Result<()> {
+    let server = server().await?;
+    server.sh(&format!(
+        "git -C repo worktree add -q -b one ../{0}; git -C repo worktree lock --reason mine ../{0}; \
+         rm -rf {0}",
+        folder("one")
+    ))?;
+    let said = refusal(&server, &thread(&server, "one")?).await?;
+    let start = "Could not recreate the worktree for branch 'one' at ";
+    assert!(said.starts_with(start), "{said}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn whole_worktrees_are_not_refused() -> Result<()> {
+    let server = server().await?;
+    let cases = [
+        ("locked", "", "git worktree lock --reason mine ."),
+        (
+            "locked-bare",
+            "--no-checkout",
+            "git worktree lock --reason mine .",
+        ),
+        (
+            "at-work",
+            "",
+            "touch \"$(git rev-parse --git-dir)/index.lock\"",
+        ),
+        ("unfilled", "--no-checkout", "true"),
+        ("not-unlocked", "--lock --reason t3-create-test", "true"),
+        ("new-lock", "", "git worktree lock ."),
+    ];
+    for (name, how, then) in cases {
+        server.sh(&format!(
+            "git -C repo worktree add -q {how} -b {name} ../{0}; cd {0}; {then}",
+            folder(name)
+        ))?;
+        let at = Path::new(&server.root).join(folder(name));
+        let kept = files(&server, &folder(name))?;
+        assert_eq!(server.restores.unfinished(&at).await, None, "{name}");
+        restore(&server, &thread(&server, name)?).await?;
+        assert_eq!(files(&server, &folder(name))?, kept, "{name}");
+    }
+    // One that this server did not make and would not make again, as an imported
+    // thread has it, and a folder of no repository.
+    server.sh("git -C repo worktree add -q -b elsewhere ../mine/elsewhere; mkdir plain")?;
+    for folder in ["mine/elsewhere", "repo", "plain", "nothing/here"] {
+        let at = Path::new(&server.root).join(folder);
+        assert_eq!(server.restores.unfinished(&at).await, None, "{folder}");
+    }
+    Ok(())
+}
+
+/// Outside the folders for worktrees nothing makes it again, and the sentence
+/// does not say so.
+#[tokio::test]
+async fn a_half_worktree_of_a_persons_own_is_not_promised_back() -> Result<()> {
+    let server = server().await?;
+    server.sh(
+        "git -C repo branch one; git -C repo config filter.slow.smudge \
+               'kill -9 $(ps -o ppid= -p $PPID) $PPID'",
+    )?;
+    assert!(
+        server
+            .sh("git -C repo worktree add -q --lock --reason t3-create-x ../mine one")
+            .is_err()
+    );
+    let at = Path::new(&server.root).join("mine");
+    let said = server.restores.unfinished(&at).await.context("refused")?;
+    assert!(
+        said.contains("removes it. If git is still at work"),
+        "{said}"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_worktree_that_is_being_made_is_waited_for() -> Result<()> {
+    let server = server().await?;
+    server.sh("mkfifo up go")?;
+    let hang = format!("echo up > {0}/up; read x < {0}/go; cat", server.root);
+    server.sh(&format!("git -C repo config filter.slow.smudge '{hang}'"))?;
+    let wanted = WantedWorktree {
+        base_ref: "main".to_owned(),
+        branch: Some("made".to_owned()),
+        ..WantedWorktree::default()
+    };
+    let project = ProjectId::new("project")?;
+    let launches = &server.launches;
+    let attempt = launches.begin(&ThreadId::new("thread:one")?, &project, wanted);
+    let up = format!("{}/up", server.root);
+    let is_up = tokio::task::spawn_blocking(move || std::fs::read_to_string(up));
+    let making = attempt.create();
+    tokio::pin!(making);
+    tokio::select! {
+        _ = &mut making => return Err(anyhow!("it did not wait")),
+        up = is_up => up??,
+    };
+    let list = server.output("git -C repo worktree list --porcelain")?;
+    let last = list
+        .lines()
+        .rev()
+        .find_map(|it| it.strip_prefix("worktree "));
+    let at = Path::new(last.context("a worktree")?).to_owned();
+
+    let restores = server.restores.clone();
+    let asked = at.clone();
+    let asked = tokio::spawn(async move { restores.unfinished(&asked).await });
+    // Longer than it takes to look when nothing makes it wait.
+    for _ in 0..20 {
+        server.restores.unfinished(&server.root.as_ref()).await;
+    }
+    assert!(!asked.is_finished(), "it did not wait");
+    let go = format!("{}/go", server.root);
+    let go = tokio::task::spawn_blocking(move || std::fs::write(go, "\n"));
+    let (made, go) = tokio::join!(making, go);
+    go??;
+    made.map_err(|error| anyhow!("{error}"))?;
+    assert_eq!(asked.await?, None);
+    Ok(())
+}

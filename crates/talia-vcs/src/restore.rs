@@ -56,6 +56,9 @@ pub(crate) enum RestoreError {
         blocked(.folder)
     )]
     Blocked { folder: String },
+    /// git did not finish the worktree: the sentence says what a person does.
+    #[error("{0}")]
+    Unfinished(String),
 }
 
 /// The folder as the user knows it: relative to the thread's own, empty for
@@ -355,12 +358,19 @@ impl Services {
         let Some(path) = &thread.worktree_path else {
             return Ok(false);
         };
+        // A task folder says of each of its checkouts.
+        let folder = self.task_over(path.as_str()).await;
+        if folder.is_none()
+            && let Some(why) = self.unfinished_in(Path::new(path.as_str())).await
+        {
+            return Err(RestoreError::Unfinished(why));
+        }
         let Some(branch) = &thread.branch else {
             self.restore_scratch_folder(thread, path.as_str()).await;
             return Ok(false);
         };
         let (path, branch) = (path.to_string(), branch.to_string());
-        if let Some(folder) = self.task_over(&path).await {
+        if let Some(folder) = folder {
             let commands = commands_for_link(thread);
             let restored = self.restore_task(&folder, &path, &branch, commands, git);
             return restored.await;
@@ -426,6 +436,9 @@ impl Services {
             path: path.to_string(),
             source,
         };
+        if let Some(why) = self.unfinished_gone(cwd, worktree).await {
+            return Err(RestoreError::Unfinished(why));
+        }
         // The prune drops each registration of the repository whose folder is
         // out of reach, with what is staged there, so it runs only when git can
         // then add this one. A disk that is away has no parent to make.
@@ -510,7 +523,11 @@ impl Shared {
             }
             Ok::<_, RestoreError>(())
         });
-        restored.await.map_err(cause)?.map_err(cause)
+        restored.await.map_err(cause)?.map_err(|error| match error {
+            // As a type the callers know: its message is all a person needs.
+            RestoreError::Unfinished(why) => cause(WorktreeLocked(why)),
+            error => cause(error),
+        })
     }
 }
 
@@ -591,6 +608,10 @@ impl WorktreeRestore for Shared {
         attempt: UndoAttempt,
     ) -> Result<Option<Box<dyn ReplacedFolder>>, Cause> {
         self.make_again(thread, missing, lease, attempt).await
+    }
+
+    async fn unfinished(&self, folder: &Path) -> Option<String> {
+        self.get().unfinished_in(folder).await
     }
 
     async fn needs_set_up(&self, thread: &Thread) -> bool {
