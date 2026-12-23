@@ -56,6 +56,41 @@ const calls = [
   call({ status: "pending", kind: "edit", data: { content: [diff], rawInput: chunk("a\n", "b") } }),
   call({ status: "pending", kind: "edit", data: { content: [{ ...diff, patch: { text: "kept" } }] } }),
   call({ status: "pending", kind: "edit", data: { content: [diff] } }),
+  // The swarm tools, as a release that only names them sends them.
+  ...[
+    { action: "add", name: " @reviewer " },
+    { action: " ADD ", name: "w", n: 3 },
+    { action: "add", tasks: ["a", "b"] },
+    { action: "add", n: 1.9 },
+    { action: "add" },
+    { action: "kill", name: "@w" },
+    { action: "kill" },
+    { action: "status" },
+    { action: "models" },
+    { action: "model", name: "w", model: " m-2 " },
+    { action: "model", name: "w" },
+    { action: "model", model: "m-2" },
+    { action: "model" },
+    { action: "title", title: " Review " },
+    { action: "title" },
+    { action: "channel", op: "open", channel: "#notes" },
+    { action: "channel", op: "list" },
+    { action: "channel" },
+    { action: "join", swarm: "s-1" },
+    { action: "join" },
+    { action: "" },
+    {},
+  ].map((rawInput) => call({ title: "Running swarm", kind: "other", status: "in_progress", data: { rawInput } })),
+  ...[{}, { channel: "main" }, { channel: " #notes " }, { status: true }, { channel: "*" }].flatMap((rawInput) =>
+    ["Run post_message?", "Run read_board"].map((title) => call({ title, data: { rawInput } })),
+  ),
+  call({ title: " Running swarm_wait ", kind: "think", data: {} }),
+  call({ title: "Running swarm", kind: "read", data: { rawInput: { action: "status" } } }),
+  call({ title: "Running read_board", kind: "read", data: { rawInput: {}, meta: { other: 1, antigravity: { kept: 2 } } } }),
+  call({ title: "Add a worker", data: { meta: { antigravity: { swarm: { tool: "swarm", action: "add" } } } } }),
+  call({ title: "Run swarm?", data: { meta: { antigravity: { swarm: { tool: "post_message" } } }, rawInput: { action: "add" } } }),
+  call({ title: "Run swarm", data: { meta: { is_mcp_tool_call: true }, rawInput: { action: "status" } } }),
+  call({ title: "Running swarm", data: { _meta: { antigravity: { swarm: { action: "kill" } } }, rawInput: { action: "status", name: "w" } } }),
 ];
 
 const request = (toolCall, more) => ({ sessionId: S, options: [], toolCall: { toolCallId: "c1", ...toolCall }, ...more });
@@ -114,6 +149,13 @@ const initialized = (version, append) => ({
 const omitted = (value) => (typeof value === "symbol" ? { omitted: true } : value);
 const fixture = {
   updates: updates.map((input) => ({ input, output: Protocol.normalizeAntigravitySessionUpdate(input) })),
+  signIns: ["oauth-personal", "oauth-business", "api-key"].flatMap((method) =>
+    [undefined, [], [{ id: "oauth-personal" }], [{ id: "oauth-business" }, { id: "oauth-personal" }]].map((authMethods) => ({
+      method,
+      initialized: { protocolVersion: 1, authMethods },
+      output: Support.antigravityAuthMethodId(method, { protocolVersion: 1, authMethods }),
+    })),
+  ),
   calls: calls.map((input) => ({ input, output: Protocol.normalizeAntigravityToolCall(input, () => undefined) })),
   cards: cards.map(({ request, tracked }) => ({
     request,

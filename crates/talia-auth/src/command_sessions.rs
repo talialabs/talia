@@ -81,7 +81,7 @@ impl CommandSessions {
         }
         let store = Store::beside(StateDir::new(&options.state_dir)).await?;
         // No cookie is made here, so the environment's id is not needed.
-        let core = feature::core(env, random, options, "", &key)
+        let core = feature::core(env, random, options, feature::Setup::default(), "", &key)
             .map_err(|error| CommandError::Auth(error.to_string()))?;
         Ok(Self(Auth {
             store,

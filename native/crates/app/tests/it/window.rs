@@ -11,6 +11,17 @@ pub(crate) fn main_of(runtime: &Runtime<App>) -> &Main {
     runtime.state.main().expect("the main screen")
 }
 
+/// The title and the text of the newest message over the window.
+pub(crate) fn toasted(runtime: &Runtime<App>) -> Option<(String, String)> {
+    let newest = main_of(runtime).notices_said().into_iter().next();
+    newest.map(|(_, title, text)| (title, text.unwrap_or_default()))
+}
+
+/// What [`toasted`] answers for a message of this title and text.
+pub(crate) fn toast(title: &str, text: &str) -> Option<(String, String)> {
+    Some((title.to_owned(), text.to_owned()))
+}
+
 pub(crate) fn actions(runtime: &Runtime<App>) -> &[Action] {
     match &main_of(runtime).server {
         Server::Scripted(actions) => actions,
@@ -135,6 +146,11 @@ fn the_answer_of_a_finished_turn_has_a_button_to_copy_it() {
 #[test]
 fn a_new_project_action_is_written_and_saved() {
     let mut runtime = scene("tools");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_config(&serde_json::json!({"settings": {}}));
+    });
+    settle(&mut runtime);
     runtime.click("add-first-action");
     settle(&mut runtime);
     for letter in "Test".chars() {
@@ -142,17 +158,25 @@ fn a_new_project_action_is_written_and_saved() {
     }
     settle(&mut runtime);
     runtime.click("action-command");
-    enter(&mut runtime, "cargo test");
+    for letter in "cargo test".chars() {
+        runtime.key(rune::KeyEvent::from(rune::Key::Text(letter.to_string())));
+    }
+    settle(&mut runtime);
+    runtime.click("save-action");
     settle(&mut runtime);
     let last = actions(&runtime).last();
-    let Some(Action::SaveScripts { project, scripts }) = last else {
+    let Some(Action::Call { call, .. }) = last else {
         panic!("{last:?}");
     };
-    assert_eq!(project, "p1");
-    assert_eq!(scripts.len(), 1);
+    assert_eq!(call.method, "server.updateSettings");
+    let payload = &call.payload;
+    let entry = &payload["patch"]["projectSettingsOverrides"]["p1"];
+    let scripts = &entry["defaultProjectScripts"];
+    assert_eq!(scripts.as_array().map(Vec::len), Some(1));
     assert_eq!(scripts[0]["name"], "Test");
     assert_eq!(scripts[0]["command"], "cargo test");
-    assert!(runtime.find("action-form").is_none());
+    // The form stays until the server has taken it.
+    assert!(runtime.find("action-form").is_some());
 }
 
 #[test]

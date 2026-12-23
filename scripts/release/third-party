@@ -1,0 +1,161 @@
+#!/usr/bin/env python3
+"""Write the THIRD-PARTY file of a package: the licences of the Rust crates that are compiled into a
+program, and of the libraries that are in the web app.
+
+  third-party <out file> --package <crate> --target <triple> [--workspace <dir>] [--web <manifest>]
+              [--also <licence file>]...
+
+The crates are those the package needs to run (no dev- or build-dependencies), as `cargo metadata`
+names them for that system, with every licence and notice file their sources carry. `--web` is the
+`third-party-licenses.json` that upstream's build of the web app puts into it. A crate kept in the
+workspace's `vendor` folder counts as another's. `--also` is the licence of a file of another that is
+compiled in without being a crate. A text that several use stands once, under all their names.
+"""
+import argparse, json, os, re, subprocess, sys
+
+FILE = re.compile(r"^(licen[cs]e|copying|copyright|notice|unlicense|third[-_]party)", re.I)
+NOT_TEXT = (".rs", ".toml", ".json", ".py", ".sh", ".c", ".h")
+SKIPPED = {"target", "tests", "benches", "examples", "testdata", "node_modules"}
+
+MIT = """Permission is hereby granted, free of charge, to any person obtaining a copy of this software
+and associated documentation files (the "Software"), to deal in the Software without restriction,
+including without limitation the rights to use, copy, modify, merge, publish, distribute,
+sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or
+substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING
+BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."""
+
+
+def linked(workspace, package, target):
+    """The packages from elsewhere that `package` needs at run time on `target`."""
+    meta = json.loads(subprocess.run(
+        ["cargo", "metadata", "--format-version", "1", "--locked", "--filter-platform", target],
+        cwd=workspace, check=True, capture_output=True, text=True).stdout)
+    packages = {p["id"]: p for p in meta["packages"]}
+    nodes = {n["id"]: n for n in meta["resolve"]["nodes"]}
+    start = [i for i in meta["workspace_members"] if packages[i]["name"] == package]
+    if not start:
+        sys.exit(f"third-party: no package {package} in {workspace}")
+    seen, todo = set(), start
+    while todo:
+        at = todo.pop()
+        if at in seen:
+            continue
+        seen.add(at)
+        for dep in nodes[at]["deps"]:
+            if any(kind["kind"] is None for kind in dep["dep_kinds"]):
+                todo.append(dep["pkg"])
+    # A package without a source is one of this repository's own, unless it is kept in `vendor`.
+    for i in seen:
+        kept = os.path.relpath(packages[i]["manifest_path"], os.path.realpath(workspace)).split(os.sep)
+        packages[i]["vendored"] = not packages[i]["source"] and kept[0] == "vendor"
+    return sorted((packages[i] for i in seen if packages[i]["source"] or packages[i]["vendored"]),
+                  key=lambda p: (p["name"], p["version"]))
+
+
+def licence_files(package):
+    root = os.path.dirname(package["manifest_path"])
+    found = []
+    for at, folders, files in os.walk(root):
+        folders[:] = sorted(f for f in folders if f not in SKIPPED and at.count(os.sep) - root.count(os.sep) < 3)
+        inside = os.path.basename(at).lower() in ("licenses", "license")
+        found += [os.path.join(at, f) for f in sorted(files)
+                  if (inside or FILE.match(f)) and not f.lower().endswith(NOT_TEXT)]
+    # A crate from a git repository often has its licence at the top of the repository only, and a
+    # vendored one above it in `vendor`.
+    at = root
+    while (not found and ((package["source"] or "").startswith("git+") or package["vendored"])
+           and not os.path.exists(os.path.join(at, ".git")) and os.path.basename(at) != "vendor"):
+        at = os.path.dirname(at)
+        if at == os.path.dirname(at):
+            break
+        found = [os.path.join(at, f) for f in sorted(os.listdir(at))
+                 if FILE.match(f) and os.path.isfile(os.path.join(at, f)) and not f.lower().endswith(NOT_TEXT)]
+    return found
+
+
+def read(path):
+    with open(path, encoding="utf-8", errors="replace") as file:
+        return file.read().replace("\r\n", "\n").strip()
+
+
+def blocks(texts):
+    """`texts`: (who, text) pairs, to (names, text) with each text once."""
+    by_text = {}
+    for who, text in texts:
+        by_text.setdefault(text, []).append(who)
+    for text, names in sorted(by_text.items(), key=lambda item: item[1][0]):
+        yield f"---- {', '.join(dict.fromkeys(names))}\n\n{text}\n"
+
+
+def main():
+    arguments = argparse.ArgumentParser()
+    arguments.add_argument("out")
+    arguments.add_argument("--package", required=True)
+    arguments.add_argument("--target", required=True)
+    arguments.add_argument("--workspace", default=".")
+    arguments.add_argument("--web")
+    arguments.add_argument("--note")
+    arguments.add_argument("--also", action="append", default=[])
+    args = arguments.parse_args()
+
+    packages = linked(args.workspace, args.package, args.target)
+    index, texts, bare = [], [], []
+    for package in packages:
+        name = f"{package['name']} {package['version']}"
+        licence = package["license"] or "see the text below"
+        index.append(f"{name}: {licence}" + (f", {package['repository']}" if package["repository"] else ""))
+        files = licence_files(package)
+        if not files and package["vendored"]:
+            sys.exit(f"third-party: the vendored {name} has no licence file")
+        if not files:
+            authors = ", ".join(package["authors"]) or "its authors"
+            bare.append(f"{name} ({licence}), by {authors}")
+        texts += [(name, read(path)) for path in files]
+
+    out = ["THIRD-PARTY SOFTWARE", "",
+           "What is in this package and is not talia's own. talia's licence is in LICENSE, that of",
+           "T3 Code, whose server talia rewrites and whose web app it serves, in LICENSE-upstream.",
+           *([args.note] if args.note else []), "",
+           f"== Rust crates in the program ({len(packages)})", "", *index,
+           "The Rust standard library: MIT OR Apache-2.0, https://github.com/rust-lang/rust", ""]
+    out += ["== Their licence and notice files", "", *blocks(texts)]
+    if bare:
+        apache = next((t for _, t in texts if "Apache License" in t and "TERMS AND CONDITIONS" in t), None)
+        if apache is None:
+            sys.exit("third-party: no text of the Apache licence among the crates")
+        out += ["== Crates whose sources carry no licence file", "", *bare, "",
+                "The MIT License, for those under it:", "", MIT, "",
+                "For those under the Apache License 2.0:", "", apache, ""]
+
+    if args.also:
+        # A file that is missing stops the package: what it was the licence of may still be inside.
+        out += ["== Files of others that are compiled into the program", "",
+                *blocks([(os.path.relpath(path, args.workspace), read(path)) for path in args.also])]
+
+    if args.web:
+        entries = [e for e in json.load(open(args.web, encoding="utf-8"))["entries"]
+                   if {"web", "assets"} & set(e["bundles"])]
+        if not entries:
+            sys.exit(f"third-party: nothing of the web app in {args.web}")
+        entries.sort(key=lambda e: (e["name"].lower(), e.get("version") or ""))
+        label = lambda e: f"{e['name']} {e.get('version') or ''}".strip()
+        out += [f"== Libraries and files in the web app ({len(entries)})", "",
+                *[f"{label(e)}: {e['license']}, {e.get('sourceUrl') or ''}".rstrip(", ") for e in entries], "",
+                "== Their notices", "",
+                *blocks([(label(e), e["noticeText"].strip()) for e in entries if e.get("noticeText")])]
+
+    with open(args.out, "w", encoding="utf-8") as file:
+        file.write("\n".join(out))
+    print(f"{args.out}: {len(packages)} crates, {len(bare)} without a licence file")
+
+
+if __name__ == "__main__":
+    main()

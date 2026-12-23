@@ -1,0 +1,5109 @@
+{
+ "selectors": [
+  {
+   "text": "The signal waits for two readings below the limit.",
+   "from": 0,
+   "to": 50,
+   "selector": {
+    "text": "The signal waits for two readings below the limit.",
+    "start": 0,
+    "end": 50,
+    "prefix": "",
+    "suffix": ""
+   }
+  },
+  {
+   "text": "The signal waits for two readings below the limit.",
+   "from": 0,
+   "to": 3,
+   "selector": {
+    "text": "The",
+    "start": 0,
+    "end": 3,
+    "prefix": "",
+    "suffix": " signal waits for two readings b"
+   }
+  },
+  {
+   "text": "The signal waits for two readings below the limit.",
+   "from": 4,
+   "to": 10,
+   "selector": {
+    "text": "signal",
+    "start": 4,
+    "end": 10,
+    "prefix": "The ",
+    "suffix": " waits for two readings below th"
+   }
+  },
+  {
+   "text": "The signal waits for two readings below the limit.",
+   "from": 3,
+   "to": 8,
+   "selector": {
+    "text": " sign",
+    "start": 3,
+    "end": 8,
+    "prefix": "The",
+    "suffix": "al waits for two readings below "
+   }
+  },
+  {
+   "text": "The signal waits for two readings below the limit.",
+   "from": 5,
+   "to": 9,
+   "selector": {
+    "text": "igna",
+    "start": 5,
+    "end": 9,
+    "prefix": "The s",
+    "suffix": "l waits for two readings below t"
+   }
+  },
+  {
+   "text": "The signal waits for two readings below the limit.",
+   "from": 31,
+   "to": 33,
+   "selector": {
+    "text": "gs",
+    "start": 31,
+    "end": 33,
+    "prefix": "The signal waits for two readin",
+    "suffix": " below the limit."
+   }
+  },
+  {
+   "text": "The signal waits for two readings below the limit.",
+   "from": 33,
+   "to": 35,
+   "selector": {
+    "text": " b",
+    "start": 33,
+    "end": 35,
+    "prefix": "he signal waits for two readings",
+    "suffix": "elow the limit."
+   }
+  },
+  {
+   "text": "The signal waits for two readings below the limit.",
+   "from": 2,
+   "to": 8,
+   "selector": {
+    "text": "e sign",
+    "start": 2,
+    "end": 8,
+    "prefix": "Th",
+    "suffix": "al waits for two readings below "
+   }
+  },
+  {
+   "text": "One.\n\nTwo  three\tfour.\n",
+   "from": 0,
+   "to": 23,
+   "selector": {
+    "text": "One.\n\nTwo  three\tfour.\n",
+    "start": 0,
+    "end": 21,
+    "prefix": "",
+    "suffix": ""
+   }
+  },
+  {
+   "text": "One.\n\nTwo  three\tfour.\n",
+   "from": 0,
+   "to": 3,
+   "selector": {
+    "text": "One",
+    "start": 0,
+    "end": 3,
+    "prefix": "",
+    "suffix": ". Two three four. "
+   }
+  },
+  {
+   "text": "One.\n\nTwo  three\tfour.\n",
+   "from": 4,
+   "to": 10,
+   "selector": {
+    "text": "\n\nTwo ",
+    "start": 4,
+    "end": 9,
+    "prefix": "One.",
+    "suffix": "three four. "
+   }
+  },
+  {
+   "text": "One.\n\nTwo  three\tfour.\n",
+   "from": 3,
+   "to": 8,
+   "selector": {
+    "text": ".\n\nTw",
+    "start": 3,
+    "end": 7,
+    "prefix": "One",
+    "suffix": "o three four. "
+   }
+  },
+  {
+   "text": "One.\n\nTwo  three\tfour.\n",
+   "from": 5,
+   "to": 9,
+   "selector": {
+    "text": "\nTwo",
+    "start": 4,
+    "end": 8,
+    "prefix": "One.",
+    "suffix": " three four. "
+   }
+  },
+  {
+   "text": "One.\n\nTwo  three\tfour.\n",
+   "from": 2,
+   "to": 8,
+   "selector": {
+    "text": "e.\n\nTw",
+    "start": 2,
+    "end": 7,
+    "prefix": "On",
+    "suffix": "o three four. "
+   }
+  },
+  {
+   "text": "  padded  ",
+   "from": 0,
+   "to": 10,
+   "selector": {
+    "text": "  padded  ",
+    "start": 0,
+    "end": 8,
+    "prefix": "",
+    "suffix": ""
+   }
+  },
+  {
+   "text": "  padded  ",
+   "from": 0,
+   "to": 3,
+   "selector": {
+    "text": "  p",
+    "start": 0,
+    "end": 2,
+    "prefix": "",
+    "suffix": "added "
+   }
+  },
+  {
+   "text": "  padded  ",
+   "from": 4,
+   "to": 10,
+   "selector": {
+    "text": "dded  ",
+    "start": 3,
+    "end": 8,
+    "prefix": " pa",
+    "suffix": ""
+   }
+  },
+  {
+   "text": "  padded  ",
+   "from": 3,
+   "to": 8,
+   "selector": {
+    "text": "added",
+    "start": 2,
+    "end": 7,
+    "prefix": " p",
+    "suffix": " "
+   }
+  },
+  {
+   "text": "  padded  ",
+   "from": 5,
+   "to": 9,
+   "selector": {
+    "text": "ded ",
+    "start": 4,
+    "end": 8,
+    "prefix": " pad",
+    "suffix": ""
+   }
+  },
+  {
+   "text": "  padded  ",
+   "from": 2,
+   "to": 8,
+   "selector": {
+    "text": "padded",
+    "start": 1,
+    "end": 7,
+    "prefix": " ",
+    "suffix": " "
+   }
+  },
+  {
+   "text": "nur ein　Leer﻿zeichen und ein  keines",
+   "from": 0,
+   "to": 43,
+   "selector": {
+    "text": "nur ein　Leer﻿zeichen und ein  keines",
+    "start": 0,
+    "end": 37,
+    "prefix": "",
+    "suffix": ""
+   }
+  },
+  {
+   "text": "nur ein　Leer﻿zeichen und ein  keines",
+   "from": 0,
+   "to": 3,
+   "selector": {
+    "text": "nur",
+    "start": 0,
+    "end": 3,
+    "prefix": "",
+    "suffix": " ein Leer zeichen und ein  kein"
+   }
+  },
+  {
+   "text": "nur ein　Leer﻿zeichen und ein  keines",
+   "from": 5,
+   "to": 13,
+   "selector": {
+    "text": "ein　Le",
+    "start": 4,
+    "end": 10,
+    "prefix": "nur ",
+    "suffix": "er zeichen und ein  keines"
+   }
+  },
+  {
+   "text": "nur ein　Leer﻿zeichen und ein  keines",
+   "from": 3,
+   "to": 11,
+   "selector": {
+    "text": " ein　",
+    "start": 3,
+    "end": 8,
+    "prefix": "nur",
+    "suffix": "Leer zeichen und ein  keines"
+   }
+  },
+  {
+   "text": "nur ein　Leer﻿zeichen und ein  keines",
+   "from": 6,
+   "to": 12,
+   "selector": {
+    "text": "in　L",
+    "start": 5,
+    "end": 9,
+    "prefix": "nur e",
+    "suffix": "eer zeichen und ein  keines"
+   }
+  },
+  {
+   "text": "nur ein　Leer﻿zeichen und ein  keines",
+   "from": 37,
+   "to": 39,
+   "selector": {
+    "text": "ke",
+    "start": 31,
+    "end": 33,
+    "prefix": "nur ein Leer zeichen und ein  ",
+    "suffix": "ines"
+   }
+  },
+  {
+   "text": "nur ein　Leer﻿zeichen und ein  keines",
+   "from": 39,
+   "to": 41,
+   "selector": {
+    "text": "in",
+    "start": 33,
+    "end": 35,
+    "prefix": "ur ein Leer zeichen und ein  ke",
+    "suffix": "es"
+   }
+  },
+  {
+   "text": "nur ein　Leer﻿zeichen und ein  keines",
+   "from": 2,
+   "to": 11,
+   "selector": {
+    "text": "r ein　",
+    "start": 2,
+    "end": 8,
+    "prefix": "nu",
+    "suffix": "Leer zeichen und ein  keines"
+   }
+  },
+  {
+   "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bc😀ddddddddddddddddddddddddddddddd",
+   "from": 0,
+   "to": 72,
+   "selector": {
+    "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bc😀ddddddddddddddddddddddddddddddd",
+    "start": 0,
+    "end": 68,
+    "prefix": "",
+    "suffix": ""
+   }
+  },
+  {
+   "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bc😀ddddddddddddddddddddddddddddddd",
+   "from": 0,
+   "to": 3,
+   "selector": {
+    "text": "aaa",
+    "start": 0,
+    "end": 3,
+    "prefix": "",
+    "suffix": "aaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bc"
+   }
+  },
+  {
+   "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bc😀ddddddddddddddddddddddddddddddd",
+   "from": 4,
+   "to": 10,
+   "selector": {
+    "text": "aaaaaa",
+    "start": 4,
+    "end": 10,
+    "prefix": "aaaa",
+    "suffix": "aaaaaaaaaaaaaaaaaaaaa😀bc😀ddddd"
+   }
+  },
+  {
+   "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bc😀ddddddddddddddddddddddddddddddd",
+   "from": 3,
+   "to": 8,
+   "selector": {
+    "text": "aaaaa",
+    "start": 3,
+    "end": 8,
+    "prefix": "aaa",
+    "suffix": "aaaaaaaaaaaaaaaaaaaaaaa😀bc😀ddd"
+   }
+  },
+  {
+   "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bc😀ddddddddddddddddddddddddddddddd",
+   "from": 5,
+   "to": 9,
+   "selector": {
+    "text": "aaaa",
+    "start": 5,
+    "end": 9,
+    "prefix": "aaaaa",
+    "suffix": "aaaaaaaaaaaaaaaaaaaaaa😀bc😀dddd"
+   }
+  },
+  {
+   "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bc😀ddddddddddddddddddddddddddddddd",
+   "from": 31,
+   "to": 35,
+   "selector": {
+    "text": "😀",
+    "start": 31,
+    "end": 33,
+    "prefix": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "suffix": "bc😀dddddddddddddddddddddddddddd"
+   }
+  },
+  {
+   "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bc😀ddddddddddddddddddddddddddddddd",
+   "from": 35,
+   "to": 37,
+   "selector": {
+    "text": "bc",
+    "start": 33,
+    "end": 35,
+    "prefix": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀",
+    "suffix": "😀dddddddddddddddddddddddddddddd"
+   }
+  },
+  {
+   "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bc😀ddddddddddddddddddddddddddddddd",
+   "from": 2,
+   "to": 8,
+   "selector": {
+    "text": "aaaaaa",
+    "start": 2,
+    "end": 8,
+    "prefix": "aa",
+    "suffix": "aaaaaaaaaaaaaaaaaaaaaaa😀bc😀ddd"
+   }
+  },
+  {
+   "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 x 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "from": 0,
+   "to": 323,
+   "selector": {
+    "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 x 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+    "start": 0,
+    "end": 163,
+    "prefix": "",
+    "suffix": ""
+   }
+  },
+  {
+   "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 x 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "from": 0,
+   "to": 8,
+   "selector": {
+    "text": "😀😀",
+    "start": 0,
+    "end": 4,
+    "prefix": "",
+    "suffix": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+   }
+  },
+  {
+   "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 x 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "from": 8,
+   "to": 20,
+   "selector": {
+    "text": "😀😀😀",
+    "start": 4,
+    "end": 10,
+    "prefix": "😀😀",
+    "suffix": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+   }
+  },
+  {
+   "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 x 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "from": 8,
+   "to": 16,
+   "selector": {
+    "text": "😀😀",
+    "start": 4,
+    "end": 8,
+    "prefix": "😀😀",
+    "suffix": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+   }
+  },
+  {
+   "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 x 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "from": 12,
+   "to": 20,
+   "selector": {
+    "text": "😀😀",
+    "start": 6,
+    "end": 10,
+    "prefix": "😀😀😀",
+    "suffix": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+   }
+  },
+  {
+   "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 x 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "from": 64,
+   "to": 68,
+   "selector": {
+    "text": "😀",
+    "start": 32,
+    "end": 34,
+    "prefix": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+    "suffix": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+   }
+  },
+  {
+   "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 x 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "from": 68,
+   "to": 72,
+   "selector": {
+    "text": "😀",
+    "start": 34,
+    "end": 36,
+    "prefix": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+    "suffix": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+   }
+  },
+  {
+   "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 x 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "from": 160,
+   "to": 163,
+   "selector": {
+    "text": " x ",
+    "start": 80,
+    "end": 83,
+    "prefix": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+    "suffix": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+   }
+  },
+  {
+   "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 x 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "from": 4,
+   "to": 16,
+   "selector": {
+    "text": "😀😀😀",
+    "start": 2,
+    "end": 8,
+    "prefix": "😀",
+    "suffix": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+   }
+  },
+  {
+   "text": "線性代數的考試 (part 2) & [more] + 100% ~ done! 'quoted' *bold* a=b?c#d/e\\f",
+   "from": 0,
+   "to": 82,
+   "selector": {
+    "text": "線性代數的考試 (part 2) & [more] + 100% ~ done! 'quoted' *bold* a=b?c#d/e\\f",
+    "start": 0,
+    "end": 68,
+    "prefix": "",
+    "suffix": ""
+   }
+  },
+  {
+   "text": "線性代數的考試 (part 2) & [more] + 100% ~ done! 'quoted' *bold* a=b?c#d/e\\f",
+   "from": 0,
+   "to": 9,
+   "selector": {
+    "text": "線性代",
+    "start": 0,
+    "end": 3,
+    "prefix": "",
+    "suffix": "數的考試 (part 2) & [more] + 100% ~ "
+   }
+  },
+  {
+   "text": "線性代數的考試 (part 2) & [more] + 100% ~ done! 'quoted' *bold* a=b?c#d/e\\f",
+   "from": 12,
+   "to": 24,
+   "selector": {
+    "text": "的考試 (p",
+    "start": 4,
+    "end": 10,
+    "prefix": "線性代數",
+    "suffix": "art 2) & [more] + 100% ~ done! '"
+   }
+  },
+  {
+   "text": "線性代數的考試 (part 2) & [more] + 100% ~ done! 'quoted' *bold* a=b?c#d/e\\f",
+   "from": 9,
+   "to": 22,
+   "selector": {
+    "text": "數的考試 ",
+    "start": 3,
+    "end": 8,
+    "prefix": "線性代",
+    "suffix": "(part 2) & [more] + 100% ~ done!"
+   }
+  },
+  {
+   "text": "線性代數的考試 (part 2) & [more] + 100% ~ done! 'quoted' *bold* a=b?c#d/e\\f",
+   "from": 15,
+   "to": 23,
+   "selector": {
+    "text": "考試 (",
+    "start": 5,
+    "end": 9,
+    "prefix": "線性代數的",
+    "suffix": "part 2) & [more] + 100% ~ done! "
+   }
+  },
+  {
+   "text": "線性代數的考試 (part 2) & [more] + 100% ~ done! 'quoted' *bold* a=b?c#d/e\\f",
+   "from": 45,
+   "to": 47,
+   "selector": {
+    "text": "% ",
+    "start": 31,
+    "end": 33,
+    "prefix": "線性代數的考試 (part 2) & [more] + 100",
+    "suffix": "~ done! 'quoted' *bold* a=b?c#d/"
+   }
+  },
+  {
+   "text": "線性代數的考試 (part 2) & [more] + 100% ~ done! 'quoted' *bold* a=b?c#d/e\\f",
+   "from": 47,
+   "to": 49,
+   "selector": {
+    "text": "~ ",
+    "start": 33,
+    "end": 35,
+    "prefix": "性代數的考試 (part 2) & [more] + 100% ",
+    "suffix": "done! 'quoted' *bold* a=b?c#d/e\\"
+   }
+  },
+  {
+   "text": "線性代數的考試 (part 2) & [more] + 100% ~ done! 'quoted' *bold* a=b?c#d/e\\f",
+   "from": 6,
+   "to": 22,
+   "selector": {
+    "text": "代數的考試 ",
+    "start": 2,
+    "end": 8,
+    "prefix": "線性",
+    "suffix": "(part 2) & [more] + 100% ~ done!"
+   }
+  }
+ ],
+ "links": [
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "The signal waits for two readings below the limit.",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=The+signal+waits+for+two+readings+below+the+limit.&start=0&end=50&prefix=&suffix=)",
+   "label": "The signal waits for two readings below the limit."
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "The signal waits for two readings below the limit.",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=The+signal+waits+for+two+readings+below+the+limit.&start=0&end=50&prefix=&suffix=)",
+   "label": "The signal waits for two readings below the limit."
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "The signal waits for two readings below the limit.",
+   "comment": "Why two?\nAnd not one & one?",
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=The+signal+waits+for+two+readings+below+the+limit.&start=0&end=50&prefix=&suffix=&comment=Why+two%3F%0AAnd+not+one+%26+one%3F)",
+   "label": "Why two? And not one & one?"
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "The signal waits for two readings below the limit.",
+   "comment": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=The+signal+waits+for+two+readings+below+the+limit.&start=0&end=50&prefix=&suffix=&comment=cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc)",
+   "label": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc…"
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "The signal waits for two readings below the limit.",
+   "comment": "spaced   comment",
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=The+signal+waits+for+two+readings+below+the+limit.&start=0&end=50&prefix=&suffix=&comment=spaced+%C2%A0+comment)",
+   "label": "spaced comment"
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "One.\n\nTwo  three\tfour.\n",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=One.%0A%0ATwo++three%09four.%0A&start=0&end=21&prefix=&suffix=)",
+   "label": "One. Two three four. "
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "One.\n\nTwo  three\tfour.\n",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=One.%0A%0ATwo++three%09four.%0A&start=0&end=21&prefix=&suffix=)",
+   "label": "One. Two three four. "
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "One.\n\nTwo  three\tfour.\n",
+   "comment": "Why two?\nAnd not one & one?",
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=One.%0A%0ATwo++three%09four.%0A&start=0&end=21&prefix=&suffix=&comment=Why+two%3F%0AAnd+not+one+%26+one%3F)",
+   "label": "Why two? And not one & one?"
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "One.\n\nTwo  three\tfour.\n",
+   "comment": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=One.%0A%0ATwo++three%09four.%0A&start=0&end=21&prefix=&suffix=&comment=cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc)",
+   "label": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc…"
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "One.\n\nTwo  three\tfour.\n",
+   "comment": "spaced   comment",
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=One.%0A%0ATwo++three%09four.%0A&start=0&end=21&prefix=&suffix=&comment=spaced+%C2%A0+comment)",
+   "label": "spaced comment"
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "  padded  ",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=++padded++&start=0&end=8&prefix=&suffix=)",
+   "label": " padded "
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "  padded  ",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=++padded++&start=0&end=8&prefix=&suffix=)",
+   "label": " padded "
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "  padded  ",
+   "comment": "Why two?\nAnd not one & one?",
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=++padded++&start=0&end=8&prefix=&suffix=&comment=Why+two%3F%0AAnd+not+one+%26+one%3F)",
+   "label": "Why two? And not one & one?"
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "  padded  ",
+   "comment": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=++padded++&start=0&end=8&prefix=&suffix=&comment=cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc)",
+   "label": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc…"
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "  padded  ",
+   "comment": "spaced   comment",
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=++padded++&start=0&end=8&prefix=&suffix=&comment=spaced+%C2%A0+comment)",
+   "label": "spaced comment"
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "nur ein　Leer﻿zeichen und ein  keines",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=nur%C2%A0ein%E3%80%80Leer%EF%BB%BFzeichen+und+ein+%C2%85+keines&start=0&end=37&prefix=&suffix=)",
+   "label": "nur ein Leer zeichen und ein  keines"
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "nur ein　Leer﻿zeichen und ein  keines",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=nur%C2%A0ein%E3%80%80Leer%EF%BB%BFzeichen+und+ein+%C2%85+keines&start=0&end=37&prefix=&suffix=)",
+   "label": "nur ein Leer zeichen und ein  keines"
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "nur ein　Leer﻿zeichen und ein  keines",
+   "comment": "Why two?\nAnd not one & one?",
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=nur%C2%A0ein%E3%80%80Leer%EF%BB%BFzeichen+und+ein+%C2%85+keines&start=0&end=37&prefix=&suffix=&comment=Why+two%3F%0AAnd+not+one+%26+one%3F)",
+   "label": "Why two? And not one & one?"
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "nur ein　Leer﻿zeichen und ein  keines",
+   "comment": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=nur%C2%A0ein%E3%80%80Leer%EF%BB%BFzeichen+und+ein+%C2%85+keines&start=0&end=37&prefix=&suffix=&comment=cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc)",
+   "label": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc…"
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "nur ein　Leer﻿zeichen und ein  keines",
+   "comment": "spaced   comment",
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=nur%C2%A0ein%E3%80%80Leer%EF%BB%BFzeichen+und+ein+%C2%85+keines&start=0&end=37&prefix=&suffix=&comment=spaced+%C2%A0+comment)",
+   "label": "spaced comment"
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bc😀ddddddddddddddddddddddddddddddd",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa%F0%9F%98%80bc%F0%9F%98%80ddddddddddddddddddddddddddddddd&start=0&end=68&prefix=&suffix=)",
+   "label": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bc😀ddddddddddddddddddddddddddd…"
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bc😀ddddddddddddddddddddddddddddddd",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa%F0%9F%98%80bc%F0%9F%98%80ddddddddddddddddddddddddddddddd&start=0&end=68&prefix=&suffix=)",
+   "label": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bc😀ddddddddddddddddddddddddddd…"
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bc😀ddddddddddddddddddddddddddddddd",
+   "comment": "Why two?\nAnd not one & one?",
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa%F0%9F%98%80bc%F0%9F%98%80ddddddddddddddddddddddddddddddd&start=0&end=68&prefix=&suffix=&comment=Why+two%3F%0AAnd+not+one+%26+one%3F)",
+   "label": "Why two? And not one & one?"
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bc😀ddddddddddddddddddddddddddddddd",
+   "comment": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa%F0%9F%98%80bc%F0%9F%98%80ddddddddddddddddddddddddddddddd&start=0&end=68&prefix=&suffix=&comment=cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc)",
+   "label": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc…"
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bc😀ddddddddddddddddddddddddddddddd",
+   "comment": "spaced   comment",
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa%F0%9F%98%80bc%F0%9F%98%80ddddddddddddddddddddddddddddddd&start=0&end=68&prefix=&suffix=&comment=spaced+%C2%A0+comment)",
+   "label": "spaced comment"
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 x 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80+x+%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80&start=0&end=163&prefix=&suffix=)",
+   "label": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀…"
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 x 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80+x+%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80&start=0&end=163&prefix=&suffix=)",
+   "label": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀…"
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 x 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "comment": "Why two?\nAnd not one & one?",
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80+x+%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80&start=0&end=163&prefix=&suffix=&comment=Why+two%3F%0AAnd+not+one+%26+one%3F)",
+   "label": "Why two? And not one & one?"
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 x 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "comment": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80+x+%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80&start=0&end=163&prefix=&suffix=&comment=cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc)",
+   "label": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc…"
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 x 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "comment": "spaced   comment",
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80+x+%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80&start=0&end=163&prefix=&suffix=&comment=spaced+%C2%A0+comment)",
+   "label": "spaced comment"
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "線性代數的考試 (part 2) & [more] + 100% ~ done! 'quoted' *bold* a=b?c#d/e\\f",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=%E7%B7%9A%E6%80%A7%E4%BB%A3%E6%95%B8%E7%9A%84%E8%80%83%E8%A9%A6+%28part+2%29+%26+%5Bmore%5D+%2B+100%25+%7E+done%21+%27quoted%27+*bold*+a%3Db%3Fc%23d%2Fe%5Cf&start=0&end=68&prefix=&suffix=)",
+   "label": "線性代數的考試 (part 2) & [more] + 100% ~ done! 'quoted' *bold* a=b?c#d…"
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "線性代數的考試 (part 2) & [more] + 100% ~ done! 'quoted' *bold* a=b?c#d/e\\f",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=%E7%B7%9A%E6%80%A7%E4%BB%A3%E6%95%B8%E7%9A%84%E8%80%83%E8%A9%A6+%28part+2%29+%26+%5Bmore%5D+%2B+100%25+%7E+done%21+%27quoted%27+*bold*+a%3Db%3Fc%23d%2Fe%5Cf&start=0&end=68&prefix=&suffix=)",
+   "label": "線性代數的考試 (part 2) & [more] + 100% ~ done! 'quoted' *bold* a=b?c#d…"
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "線性代數的考試 (part 2) & [more] + 100% ~ done! 'quoted' *bold* a=b?c#d/e\\f",
+   "comment": "Why two?\nAnd not one & one?",
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=%E7%B7%9A%E6%80%A7%E4%BB%A3%E6%95%B8%E7%9A%84%E8%80%83%E8%A9%A6+%28part+2%29+%26+%5Bmore%5D+%2B+100%25+%7E+done%21+%27quoted%27+*bold*+a%3Db%3Fc%23d%2Fe%5Cf&start=0&end=68&prefix=&suffix=&comment=Why+two%3F%0AAnd+not+one+%26+one%3F)",
+   "label": "Why two? And not one & one?"
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "線性代數的考試 (part 2) & [more] + 100% ~ done! 'quoted' *bold* a=b?c#d/e\\f",
+   "comment": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=%E7%B7%9A%E6%80%A7%E4%BB%A3%E6%95%B8%E7%9A%84%E8%80%83%E8%A9%A6+%28part+2%29+%26+%5Bmore%5D+%2B+100%25+%7E+done%21+%27quoted%27+*bold*+a%3Db%3Fc%23d%2Fe%5Cf&start=0&end=68&prefix=&suffix=&comment=cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc)",
+   "label": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc…"
+  },
+  {
+   "environment": "env-1",
+   "thread": "thread:mcp:a/b",
+   "message": "msg_01",
+   "text": "線性代數的考試 (part 2) & [more] + 100% ~ done! 'quoted' *bold* a=b?c#d/e\\f",
+   "comment": "spaced   comment",
+   "link": "[Assistant quote](t3-citation://v1/env-1/thread%3Amcp%3Aa%2Fb/msg_01?text=%E7%B7%9A%E6%80%A7%E4%BB%A3%E6%95%B8%E7%9A%84%E8%80%83%E8%A9%A6+%28part+2%29+%26+%5Bmore%5D+%2B+100%25+%7E+done%21+%27quoted%27+*bold*+a%3Db%3Fc%23d%2Fe%5Cf&start=0&end=68&prefix=&suffix=&comment=spaced+%C2%A0+comment)",
+   "label": "spaced comment"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "The signal waits for two readings below the limit.",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=The+signal+waits+for+two+readings+below+the+limit.&start=0&end=50&prefix=&suffix=)",
+   "label": "The signal waits for two readings below the limit."
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "The signal waits for two readings below the limit.",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=The+signal+waits+for+two+readings+below+the+limit.&start=0&end=50&prefix=&suffix=)",
+   "label": "The signal waits for two readings below the limit."
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "The signal waits for two readings below the limit.",
+   "comment": "Why two?\nAnd not one & one?",
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=The+signal+waits+for+two+readings+below+the+limit.&start=0&end=50&prefix=&suffix=&comment=Why+two%3F%0AAnd+not+one+%26+one%3F)",
+   "label": "Why two? And not one & one?"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "The signal waits for two readings below the limit.",
+   "comment": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=The+signal+waits+for+two+readings+below+the+limit.&start=0&end=50&prefix=&suffix=&comment=cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc)",
+   "label": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc…"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "The signal waits for two readings below the limit.",
+   "comment": "spaced   comment",
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=The+signal+waits+for+two+readings+below+the+limit.&start=0&end=50&prefix=&suffix=&comment=spaced+%C2%A0+comment)",
+   "label": "spaced comment"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "One.\n\nTwo  three\tfour.\n",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=One.%0A%0ATwo++three%09four.%0A&start=0&end=21&prefix=&suffix=)",
+   "label": "One. Two three four. "
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "One.\n\nTwo  three\tfour.\n",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=One.%0A%0ATwo++three%09four.%0A&start=0&end=21&prefix=&suffix=)",
+   "label": "One. Two three four. "
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "One.\n\nTwo  three\tfour.\n",
+   "comment": "Why two?\nAnd not one & one?",
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=One.%0A%0ATwo++three%09four.%0A&start=0&end=21&prefix=&suffix=&comment=Why+two%3F%0AAnd+not+one+%26+one%3F)",
+   "label": "Why two? And not one & one?"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "One.\n\nTwo  three\tfour.\n",
+   "comment": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=One.%0A%0ATwo++three%09four.%0A&start=0&end=21&prefix=&suffix=&comment=cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc)",
+   "label": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc…"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "One.\n\nTwo  three\tfour.\n",
+   "comment": "spaced   comment",
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=One.%0A%0ATwo++three%09four.%0A&start=0&end=21&prefix=&suffix=&comment=spaced+%C2%A0+comment)",
+   "label": "spaced comment"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "  padded  ",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=++padded++&start=0&end=8&prefix=&suffix=)",
+   "label": " padded "
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "  padded  ",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=++padded++&start=0&end=8&prefix=&suffix=)",
+   "label": " padded "
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "  padded  ",
+   "comment": "Why two?\nAnd not one & one?",
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=++padded++&start=0&end=8&prefix=&suffix=&comment=Why+two%3F%0AAnd+not+one+%26+one%3F)",
+   "label": "Why two? And not one & one?"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "  padded  ",
+   "comment": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=++padded++&start=0&end=8&prefix=&suffix=&comment=cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc)",
+   "label": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc…"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "  padded  ",
+   "comment": "spaced   comment",
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=++padded++&start=0&end=8&prefix=&suffix=&comment=spaced+%C2%A0+comment)",
+   "label": "spaced comment"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "nur ein　Leer﻿zeichen und ein  keines",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=nur%C2%A0ein%E3%80%80Leer%EF%BB%BFzeichen+und+ein+%C2%85+keines&start=0&end=37&prefix=&suffix=)",
+   "label": "nur ein Leer zeichen und ein  keines"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "nur ein　Leer﻿zeichen und ein  keines",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=nur%C2%A0ein%E3%80%80Leer%EF%BB%BFzeichen+und+ein+%C2%85+keines&start=0&end=37&prefix=&suffix=)",
+   "label": "nur ein Leer zeichen und ein  keines"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "nur ein　Leer﻿zeichen und ein  keines",
+   "comment": "Why two?\nAnd not one & one?",
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=nur%C2%A0ein%E3%80%80Leer%EF%BB%BFzeichen+und+ein+%C2%85+keines&start=0&end=37&prefix=&suffix=&comment=Why+two%3F%0AAnd+not+one+%26+one%3F)",
+   "label": "Why two? And not one & one?"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "nur ein　Leer﻿zeichen und ein  keines",
+   "comment": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=nur%C2%A0ein%E3%80%80Leer%EF%BB%BFzeichen+und+ein+%C2%85+keines&start=0&end=37&prefix=&suffix=&comment=cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc)",
+   "label": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc…"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "nur ein　Leer﻿zeichen und ein  keines",
+   "comment": "spaced   comment",
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=nur%C2%A0ein%E3%80%80Leer%EF%BB%BFzeichen+und+ein+%C2%85+keines&start=0&end=37&prefix=&suffix=&comment=spaced+%C2%A0+comment)",
+   "label": "spaced comment"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bc😀ddddddddddddddddddddddddddddddd",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa%F0%9F%98%80bc%F0%9F%98%80ddddddddddddddddddddddddddddddd&start=0&end=68&prefix=&suffix=)",
+   "label": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bc😀ddddddddddddddddddddddddddd…"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bc😀ddddddddddddddddddddddddddddddd",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa%F0%9F%98%80bc%F0%9F%98%80ddddddddddddddddddddddddddddddd&start=0&end=68&prefix=&suffix=)",
+   "label": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bc😀ddddddddddddddddddddddddddd…"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bc😀ddddddddddddddddddddddddddddddd",
+   "comment": "Why two?\nAnd not one & one?",
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa%F0%9F%98%80bc%F0%9F%98%80ddddddddddddddddddddddddddddddd&start=0&end=68&prefix=&suffix=&comment=Why+two%3F%0AAnd+not+one+%26+one%3F)",
+   "label": "Why two? And not one & one?"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bc😀ddddddddddddddddddddddddddddddd",
+   "comment": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa%F0%9F%98%80bc%F0%9F%98%80ddddddddddddddddddddddddddddddd&start=0&end=68&prefix=&suffix=&comment=cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc)",
+   "label": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc…"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bc😀ddddddddddddddddddddddddddddddd",
+   "comment": "spaced   comment",
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa%F0%9F%98%80bc%F0%9F%98%80ddddddddddddddddddddddddddddddd&start=0&end=68&prefix=&suffix=&comment=spaced+%C2%A0+comment)",
+   "label": "spaced comment"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 x 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80+x+%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80&start=0&end=163&prefix=&suffix=)",
+   "label": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀…"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 x 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80+x+%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80&start=0&end=163&prefix=&suffix=)",
+   "label": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀…"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 x 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "comment": "Why two?\nAnd not one & one?",
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80+x+%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80&start=0&end=163&prefix=&suffix=&comment=Why+two%3F%0AAnd+not+one+%26+one%3F)",
+   "label": "Why two? And not one & one?"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 x 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "comment": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80+x+%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80&start=0&end=163&prefix=&suffix=&comment=cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc)",
+   "label": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc…"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 x 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "comment": "spaced   comment",
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80+x+%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80&start=0&end=163&prefix=&suffix=&comment=spaced+%C2%A0+comment)",
+   "label": "spaced comment"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "線性代數的考試 (part 2) & [more] + 100% ~ done! 'quoted' *bold* a=b?c#d/e\\f",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=%E7%B7%9A%E6%80%A7%E4%BB%A3%E6%95%B8%E7%9A%84%E8%80%83%E8%A9%A6+%28part+2%29+%26+%5Bmore%5D+%2B+100%25+%7E+done%21+%27quoted%27+*bold*+a%3Db%3Fc%23d%2Fe%5Cf&start=0&end=68&prefix=&suffix=)",
+   "label": "線性代數的考試 (part 2) & [more] + 100% ~ done! 'quoted' *bold* a=b?c#d…"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "線性代數的考試 (part 2) & [more] + 100% ~ done! 'quoted' *bold* a=b?c#d/e\\f",
+   "comment": null,
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=%E7%B7%9A%E6%80%A7%E4%BB%A3%E6%95%B8%E7%9A%84%E8%80%83%E8%A9%A6+%28part+2%29+%26+%5Bmore%5D+%2B+100%25+%7E+done%21+%27quoted%27+*bold*+a%3Db%3Fc%23d%2Fe%5Cf&start=0&end=68&prefix=&suffix=)",
+   "label": "線性代數的考試 (part 2) & [more] + 100% ~ done! 'quoted' *bold* a=b?c#d…"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "線性代數的考試 (part 2) & [more] + 100% ~ done! 'quoted' *bold* a=b?c#d/e\\f",
+   "comment": "Why two?\nAnd not one & one?",
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=%E7%B7%9A%E6%80%A7%E4%BB%A3%E6%95%B8%E7%9A%84%E8%80%83%E8%A9%A6+%28part+2%29+%26+%5Bmore%5D+%2B+100%25+%7E+done%21+%27quoted%27+*bold*+a%3Db%3Fc%23d%2Fe%5Cf&start=0&end=68&prefix=&suffix=&comment=Why+two%3F%0AAnd+not+one+%26+one%3F)",
+   "label": "Why two? And not one & one?"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "線性代數的考試 (part 2) & [more] + 100% ~ done! 'quoted' *bold* a=b?c#d/e\\f",
+   "comment": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=%E7%B7%9A%E6%80%A7%E4%BB%A3%E6%95%B8%E7%9A%84%E8%80%83%E8%A9%A6+%28part+2%29+%26+%5Bmore%5D+%2B+100%25+%7E+done%21+%27quoted%27+*bold*+a%3Db%3Fc%23d%2Fe%5Cf&start=0&end=68&prefix=&suffix=&comment=cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc)",
+   "label": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc…"
+  },
+  {
+   "environment": "env (2)",
+   "thread": "t!'*~.-_",
+   "message": "claude:msg:%3A é",
+   "text": "線性代數的考試 (part 2) & [more] + 100% ~ done! 'quoted' *bold* a=b?c#d/e\\f",
+   "comment": "spaced   comment",
+   "link": "[Assistant quote](t3-citation://v1/env%20%282%29/t%21%27%2A~.-_/claude%3Amsg%3A%253A%20%C3%A9?text=%E7%B7%9A%E6%80%A7%E4%BB%A3%E6%95%B8%E7%9A%84%E8%80%83%E8%A9%A6+%28part+2%29+%26+%5Bmore%5D+%2B+100%25+%7E+done%21+%27quoted%27+*bold*+a%3Db%3Fc%23d%2Fe%5Cf&start=0&end=68&prefix=&suffix=&comment=spaced+%C2%A0+comment)",
+   "label": "spaced comment"
+  }
+ ],
+ "messages": [
+  {
+   "text": "no link",
+   "found": [],
+   "plain": "no link"
+  },
+  {
+   "text": "[Assistant quote](t3-citation://v1/e/t/m?text=a+quote&start=2&end=9&prefix=I+&suffix=+ok)",
+   "found": [
+    {
+     "start": 0,
+     "end": 89,
+     "environment": "e",
+     "thread": "t",
+     "message": "m",
+     "quote": "a quote",
+     "from": 2,
+     "to": 9,
+     "prefix": "I ",
+     "suffix": " ok",
+     "comment": null
+    }
+   ],
+   "plain": "a quote"
+  },
+  {
+   "text": "[Assistant quote](t3-citation://v1/e/t/m?text=a+quote&start=2&end=9&prefix=I+&suffix=+ok) and then?",
+   "found": [
+    {
+     "start": 0,
+     "end": 89,
+     "environment": "e",
+     "thread": "t",
+     "message": "m",
+     "quote": "a quote",
+     "from": 2,
+     "to": 9,
+     "prefix": "I ",
+     "suffix": " ok",
+     "comment": null
+    }
+   ],
+   "plain": "a quote and then?"
+  },
+  {
+   "text": "[Assistant quote](t3-citation://v1/e/t/m?text=a+quote&start=2&end=9&prefix=&suffix=&comment=why%3F)\n\nSee [Assistant quote](t3-citation://v1/e/t/m?text=a+quote&start=2&end=9&prefix=I+&suffix=+ok).",
+   "found": [
+    {
+     "start": 0,
+     "end": 99,
+     "environment": "e",
+     "thread": "t",
+     "message": "m",
+     "quote": "a quote",
+     "from": 2,
+     "to": 9,
+     "prefix": "",
+     "suffix": "",
+     "comment": "why?"
+    },
+    {
+     "start": 105,
+     "end": 194,
+     "environment": "e",
+     "thread": "t",
+     "message": "m",
+     "quote": "a quote",
+     "from": 2,
+     "to": 9,
+     "prefix": "I ",
+     "suffix": " ok",
+     "comment": null
+    }
+   ],
+   "plain": "a quote\nComment: why?\n\nSee a quote."
+  },
+  {
+   "text": "a [Assistant quote](t3-citation://v1/e/t/m?text=a+quote&start=2&end=9&prefix=I+&suffix=+ok)[Assistant quote](t3-citation://v1/e/t/m?text=a+quote&start=2&end=9&prefix=&suffix=&comment=why%3F) b",
+   "found": [
+    {
+     "start": 2,
+     "end": 91,
+     "environment": "e",
+     "thread": "t",
+     "message": "m",
+     "quote": "a quote",
+     "from": 2,
+     "to": 9,
+     "prefix": "I ",
+     "suffix": " ok",
+     "comment": null
+    },
+    {
+     "start": 91,
+     "end": 190,
+     "environment": "e",
+     "thread": "t",
+     "message": "m",
+     "quote": "a quote",
+     "from": 2,
+     "to": 9,
+     "prefix": "",
+     "suffix": "",
+     "comment": "why?"
+    }
+   ],
+   "plain": "a a quotea quote\nComment: why? b"
+  },
+  {
+   "text": "before [Assistant quote](t3-citation://v1/e/t/m?text=a+quote&start=-2&end=9&prefix=I+&suffix=+ok) after [Assistant quote](t3-citation://v1/e/t/m?text=a+quote&start=2&end=9&prefix=&suffix=&comment=why%3F)",
+   "found": [
+    {
+     "start": 104,
+     "end": 203,
+     "environment": "e",
+     "thread": "t",
+     "message": "m",
+     "quote": "a quote",
+     "from": 2,
+     "to": 9,
+     "prefix": "",
+     "suffix": "",
+     "comment": "why?"
+    }
+   ],
+   "plain": "before [Assistant quote](t3-citation://v1/e/t/m?text=a+quote&start=-2&end=9&prefix=I+&suffix=+ok) after a quote\nComment: why?"
+  },
+  {
+   "text": "before [Assistant quote](t3-citation://v1/e/t/m?text=a+quote&start=2&end=2&prefix=I+&suffix=+ok) after [Assistant quote](t3-citation://v1/e/t/m?text=a+quote&start=2&end=9&prefix=&suffix=&comment=why%3F)",
+   "found": [
+    {
+     "start": 103,
+     "end": 202,
+     "environment": "e",
+     "thread": "t",
+     "message": "m",
+     "quote": "a quote",
+     "from": 2,
+     "to": 9,
+     "prefix": "",
+     "suffix": "",
+     "comment": "why?"
+    }
+   ],
+   "plain": "before [Assistant quote](t3-citation://v1/e/t/m?text=a+quote&start=2&end=2&prefix=I+&suffix=+ok) after a quote\nComment: why?"
+  },
+  {
+   "text": "before [Assistant quote](t3-citation://v1/e/t/m?text=a+quote&start=2&end=1e3&prefix=I+&suffix=+ok) after [Assistant quote](t3-citation://v1/e/t/m?text=a+quote&start=2&end=9&prefix=&suffix=&comment=why%3F)",
+   "found": [
+    {
+     "start": 105,
+     "end": 204,
+     "environment": "e",
+     "thread": "t",
+     "message": "m",
+     "quote": "a quote",
+     "from": 2,
+     "to": 9,
+     "prefix": "",
+     "suffix": "",
+     "comment": "why?"
+    }
+   ],
+   "plain": "before [Assistant quote](t3-citation://v1/e/t/m?text=a+quote&start=2&end=1e3&prefix=I+&suffix=+ok) after a quote\nComment: why?"
+  },
+  {
+   "text": "before [Assistant quote](t3-citation://v1/e/t/m?text=+&start=2&end=9&prefix=I+&suffix=+ok) after [Assistant quote](t3-citation://v1/e/t/m?text=a+quote&start=2&end=9&prefix=&suffix=&comment=why%3F)",
+   "found": [
+    {
+     "start": 97,
+     "end": 196,
+     "environment": "e",
+     "thread": "t",
+     "message": "m",
+     "quote": "a quote",
+     "from": 2,
+     "to": 9,
+     "prefix": "",
+     "suffix": "",
+     "comment": "why?"
+    }
+   ],
+   "plain": "before [Assistant quote](t3-citation://v1/e/t/m?text=+&start=2&end=9&prefix=I+&suffix=+ok) after a quote\nComment: why?"
+  },
+  {
+   "text": "before [Assistant quote](t3-citation://v1/e/t/m?text=a+quote&start=2&end=9&prefix=I+) after [Assistant quote](t3-citation://v1/e/t/m?text=a+quote&start=2&end=9&prefix=&suffix=&comment=why%3F)",
+   "found": [
+    {
+     "start": 92,
+     "end": 191,
+     "environment": "e",
+     "thread": "t",
+     "message": "m",
+     "quote": "a quote",
+     "from": 2,
+     "to": 9,
+     "prefix": "",
+     "suffix": "",
+     "comment": "why?"
+    }
+   ],
+   "plain": "before [Assistant quote](t3-citation://v1/e/t/m?text=a+quote&start=2&end=9&prefix=I+) after a quote\nComment: why?"
+  },
+  {
+   "text": "before [Assistant quote](t3-citation://v1/e/t/m?text=a+quote&start=2&end=9&prefix=I+&suffix=+ok&extra=1) after [Assistant quote](t3-citation://v1/e/t/m?text=a+quote&start=2&end=9&prefix=&suffix=&comment=why%3F)",
+   "found": [
+    {
+     "start": 111,
+     "end": 210,
+     "environment": "e",
+     "thread": "t",
+     "message": "m",
+     "quote": "a quote",
+     "from": 2,
+     "to": 9,
+     "prefix": "",
+     "suffix": "",
+     "comment": "why?"
+    }
+   ],
+   "plain": "before [Assistant quote](t3-citation://v1/e/t/m?text=a+quote&start=2&end=9&prefix=I+&suffix=+ok&extra=1) after a quote\nComment: why?"
+  },
+  {
+   "text": "before [Assistant quote](t3-citation://v1/e/t/m?text=a+quote&start=2&end=9&prefix=I+&suffix=+ok&end=9) after [Assistant quote](t3-citation://v1/e/t/m?text=a+quote&start=2&end=9&prefix=&suffix=&comment=why%3F)",
+   "found": [
+    {
+     "start": 109,
+     "end": 208,
+     "environment": "e",
+     "thread": "t",
+     "message": "m",
+     "quote": "a quote",
+     "from": 2,
+     "to": 9,
+     "prefix": "",
+     "suffix": "",
+     "comment": "why?"
+    }
+   ],
+   "plain": "before [Assistant quote](t3-citation://v1/e/t/m?text=a+quote&start=2&end=9&prefix=I+&suffix=+ok&end=9) after a quote\nComment: why?"
+  },
+  {
+   "text": "before [Assistant quote](t3-citation://v1/e/t?text=a+quote&start=2&end=9&prefix=I+&suffix=+ok) after [Assistant quote](t3-citation://v1/e/t/m?text=a+quote&start=2&end=9&prefix=&suffix=&comment=why%3F)",
+   "found": [
+    {
+     "start": 101,
+     "end": 200,
+     "environment": "e",
+     "thread": "t",
+     "message": "m",
+     "quote": "a quote",
+     "from": 2,
+     "to": 9,
+     "prefix": "",
+     "suffix": "",
+     "comment": "why?"
+    }
+   ],
+   "plain": "before [Assistant quote](t3-citation://v1/e/t?text=a+quote&start=2&end=9&prefix=I+&suffix=+ok) after a quote\nComment: why?"
+  },
+  {
+   "text": "before [Assistant quote](t3-citation://v1/e/t/m/n?text=a+quote&start=2&end=9&prefix=I+&suffix=+ok) after [Assistant quote](t3-citation://v1/e/t/m?text=a+quote&start=2&end=9&prefix=&suffix=&comment=why%3F)",
+   "found": [
+    {
+     "start": 105,
+     "end": 204,
+     "environment": "e",
+     "thread": "t",
+     "message": "m",
+     "quote": "a quote",
+     "from": 2,
+     "to": 9,
+     "prefix": "",
+     "suffix": "",
+     "comment": "why?"
+    }
+   ],
+   "plain": "before [Assistant quote](t3-citation://v1/e/t/m/n?text=a+quote&start=2&end=9&prefix=I+&suffix=+ok) after a quote\nComment: why?"
+  },
+  {
+   "text": "before [Assistant quote](t3-citation://v1/e/t/%zz?text=a+quote&start=2&end=9&prefix=I+&suffix=+ok) after [Assistant quote](t3-citation://v1/e/t/m?text=a+quote&start=2&end=9&prefix=&suffix=&comment=why%3F)",
+   "found": [
+    {
+     "start": 105,
+     "end": 204,
+     "environment": "e",
+     "thread": "t",
+     "message": "m",
+     "quote": "a quote",
+     "from": 2,
+     "to": 9,
+     "prefix": "",
+     "suffix": "",
+     "comment": "why?"
+    }
+   ],
+   "plain": "before [Assistant quote](t3-citation://v1/e/t/%zz?text=a+quote&start=2&end=9&prefix=I+&suffix=+ok) after a quote\nComment: why?"
+  },
+  {
+   "text": "before [Assistant quote](t3-citation://v1/e/t/%FF?text=a+quote&start=2&end=9&prefix=I+&suffix=+ok) after [Assistant quote](t3-citation://v1/e/t/m?text=a+quote&start=2&end=9&prefix=&suffix=&comment=why%3F)",
+   "found": [
+    {
+     "start": 105,
+     "end": 204,
+     "environment": "e",
+     "thread": "t",
+     "message": "m",
+     "quote": "a quote",
+     "from": 2,
+     "to": 9,
+     "prefix": "",
+     "suffix": "",
+     "comment": "why?"
+    }
+   ],
+   "plain": "before [Assistant quote](t3-citation://v1/e/t/%FF?text=a+quote&start=2&end=9&prefix=I+&suffix=+ok) after a quote\nComment: why?"
+  },
+  {
+   "text": "before [Assistant quote](t3-citation://v1/e/t/%20?text=a+quote&start=2&end=9&prefix=I+&suffix=+ok) after [Assistant quote](t3-citation://v1/e/t/m?text=a+quote&start=2&end=9&prefix=&suffix=&comment=why%3F)",
+   "found": [
+    {
+     "start": 105,
+     "end": 204,
+     "environment": "e",
+     "thread": "t",
+     "message": "m",
+     "quote": "a quote",
+     "from": 2,
+     "to": 9,
+     "prefix": "",
+     "suffix": "",
+     "comment": "why?"
+    }
+   ],
+   "plain": "before [Assistant quote](t3-citation://v1/e/t/%20?text=a+quote&start=2&end=9&prefix=I+&suffix=+ok) after a quote\nComment: why?"
+  },
+  {
+   "text": "before [Assistant quote](t3-citation://v1/e/t/%20m%20?text=a+quote&start=2&end=9&prefix=I+&suffix=+ok) after [Assistant quote](t3-citation://v1/e/t/m?text=a+quote&start=2&end=9&prefix=&suffix=&comment=why%3F)",
+   "found": [
+    {
+     "start": 7,
+     "end": 102,
+     "environment": "e",
+     "thread": "t",
+     "message": "m",
+     "quote": "a quote",
+     "from": 2,
+     "to": 9,
+     "prefix": "I ",
+     "suffix": " ok",
+     "comment": null
+    },
+    {
+     "start": 109,
+     "end": 208,
+     "environment": "e",
+     "thread": "t",
+     "message": "m",
+     "quote": "a quote",
+     "from": 2,
+     "to": 9,
+     "prefix": "",
+     "suffix": "",
+     "comment": "why?"
+    }
+   ],
+   "plain": "before a quote after a quote\nComment: why?"
+  },
+  {
+   "text": "before [Assistant quote](t3-citation://v1/e/t/m?text=a+quote&start=2&end=9&prefix=I+&suffix=+ok#x) after [Assistant quote](t3-citation://v1/e/t/m?text=a+quote&start=2&end=9&prefix=&suffix=&comment=why%3F)",
+   "found": [
+    {
+     "start": 105,
+     "end": 204,
+     "environment": "e",
+     "thread": "t",
+     "message": "m",
+     "quote": "a quote",
+     "from": 2,
+     "to": 9,
+     "prefix": "",
+     "suffix": "",
+     "comment": "why?"
+    }
+   ],
+   "plain": "before [Assistant quote](t3-citation://v1/e/t/m?text=a+quote&start=2&end=9&prefix=I+&suffix=+ok#x) after a quote\nComment: why?"
+  },
+  {
+   "text": "before [Assistant quote](t3-citation://v1/e/t/m?text=%zz%FF&start=2&end=9&prefix=I+&suffix=+ok) after [Assistant quote](t3-citation://v1/e/t/m?text=a+quote&start=2&end=9&prefix=&suffix=&comment=why%3F)",
+   "found": [
+    {
+     "start": 7,
+     "end": 95,
+     "environment": "e",
+     "thread": "t",
+     "message": "m",
+     "quote": "%zz�",
+     "from": 2,
+     "to": 9,
+     "prefix": "I ",
+     "suffix": " ok",
+     "comment": null
+    },
+    {
+     "start": 102,
+     "end": 201,
+     "environment": "e",
+     "thread": "t",
+     "message": "m",
+     "quote": "a quote",
+     "from": 2,
+     "to": 9,
+     "prefix": "",
+     "suffix": "",
+     "comment": "why?"
+    }
+   ],
+   "plain": "before %zz� after a quote\nComment: why?"
+  },
+  {
+   "text": "before [Assistant quote](t3-citation://v1/e/t/m?text=a+quote&start=2&end=9&prefix=ppppppppppppppppppppppppppppppppp&suffix=+ok) after [Assistant quote](t3-citation://v1/e/t/m?text=a+quote&start=2&end=9&prefix=&suffix=&comment=why%3F)",
+   "found": [
+    {
+     "start": 134,
+     "end": 233,
+     "environment": "e",
+     "thread": "t",
+     "message": "m",
+     "quote": "a quote",
+     "from": 2,
+     "to": 9,
+     "prefix": "",
+     "suffix": "",
+     "comment": "why?"
+    }
+   ],
+   "plain": "before [Assistant quote](t3-citation://v1/e/t/m?text=a+quote&start=2&end=9&prefix=ppppppppppppppppppppppppppppppppp&suffix=+ok) after a quote\nComment: why?"
+  },
+  {
+   "text": "before [Assistant quote](t3-citation://v1/e/t/m?text=a+quote&start=2&end=9007199254740993&prefix=I+&suffix=+ok) after [Assistant quote](t3-citation://v1/e/t/m?text=a+quote&start=2&end=9&prefix=&suffix=&comment=why%3F)",
+   "found": [
+    {
+     "start": 118,
+     "end": 217,
+     "environment": "e",
+     "thread": "t",
+     "message": "m",
+     "quote": "a quote",
+     "from": 2,
+     "to": 9,
+     "prefix": "",
+     "suffix": "",
+     "comment": "why?"
+    }
+   ],
+   "plain": "before [Assistant quote](t3-citation://v1/e/t/m?text=a+quote&start=2&end=9007199254740993&prefix=I+&suffix=+ok) after a quote\nComment: why?"
+  },
+  {
+   "text": "before [Assistant quote](t3-citation://v1/) after [Assistant quote](t3-citation://v1/e/t/m?text=a+quote&start=2&end=9&prefix=&suffix=&comment=why%3F)",
+   "found": [
+    {
+     "start": 50,
+     "end": 149,
+     "environment": "e",
+     "thread": "t",
+     "message": "m",
+     "quote": "a quote",
+     "from": 2,
+     "to": 9,
+     "prefix": "",
+     "suffix": "",
+     "comment": "why?"
+    }
+   ],
+   "plain": "before [Assistant quote](t3-citation://v1/) after a quote\nComment: why?"
+  },
+  {
+   "text": "before [Assistant quote](t3-citation://v2/e/t/m?x=1) after [Assistant quote](t3-citation://v1/e/t/m?text=a+quote&start=2&end=9&prefix=&suffix=&comment=why%3F)",
+   "found": [
+    {
+     "start": 59,
+     "end": 158,
+     "environment": "e",
+     "thread": "t",
+     "message": "m",
+     "quote": "a quote",
+     "from": 2,
+     "to": 9,
+     "prefix": "",
+     "suffix": "",
+     "comment": "why?"
+    }
+   ],
+   "plain": "before [Assistant quote](t3-citation://v2/e/t/m?x=1) after a quote\nComment: why?"
+  },
+  {
+   "text": "before [Other](t3-citation://v1/e/t/m) after [Assistant quote](t3-citation://v1/e/t/m?text=a+quote&start=2&end=9&prefix=&suffix=&comment=why%3F)",
+   "found": [
+    {
+     "start": 45,
+     "end": 144,
+     "environment": "e",
+     "thread": "t",
+     "message": "m",
+     "quote": "a quote",
+     "from": 2,
+     "to": 9,
+     "prefix": "",
+     "suffix": "",
+     "comment": "why?"
+    }
+   ],
+   "plain": "before [Other](t3-citation://v1/e/t/m) after a quote\nComment: why?"
+  },
+  {
+   "text": "before [Assistant quote](https://example.com) after [Assistant quote](t3-citation://v1/e/t/m?text=a+quote&start=2&end=9&prefix=&suffix=&comment=why%3F)",
+   "found": [
+    {
+     "start": 52,
+     "end": 151,
+     "environment": "e",
+     "thread": "t",
+     "message": "m",
+     "quote": "a quote",
+     "from": 2,
+     "to": 9,
+     "prefix": "",
+     "suffix": "",
+     "comment": "why?"
+    }
+   ],
+   "plain": "before [Assistant quote](https://example.com) after a quote\nComment: why?"
+  },
+  {
+   "text": "before [Assistant quote](t3-citation://v1/e/t/m?text=a+quote&start=2&end=9&prefix=I+&suffix=+ok after [Assistant quote](t3-citation://v1/e/t/m?text=a+quote&start=2&end=9&prefix=&suffix=&comment=why%3F)",
+   "found": [
+    {
+     "start": 102,
+     "end": 201,
+     "environment": "e",
+     "thread": "t",
+     "message": "m",
+     "quote": "a quote",
+     "from": 2,
+     "to": 9,
+     "prefix": "",
+     "suffix": "",
+     "comment": "why?"
+    }
+   ],
+   "plain": "before [Assistant quote](t3-citation://v1/e/t/m?text=a+quote&start=2&end=9&prefix=I+&suffix=+ok after a quote\nComment: why?"
+  },
+  {
+   "text": "before [Assistant quote](t3-citation://v1/x [Assistant quote](t3-citation://v1/e/t/m?text=a+quote&start=2&end=9&prefix=I+&suffix=+ok) after [Assistant quote](t3-citation://v1/e/t/m?text=a+quote&start=2&end=9&prefix=&suffix=&comment=why%3F)",
+   "found": [
+    {
+     "start": 44,
+     "end": 133,
+     "environment": "e",
+     "thread": "t",
+     "message": "m",
+     "quote": "a quote",
+     "from": 2,
+     "to": 9,
+     "prefix": "I ",
+     "suffix": " ok",
+     "comment": null
+    },
+    {
+     "start": 140,
+     "end": 239,
+     "environment": "e",
+     "thread": "t",
+     "message": "m",
+     "quote": "a quote",
+     "from": 2,
+     "to": 9,
+     "prefix": "",
+     "suffix": "",
+     "comment": "why?"
+    }
+   ],
+   "plain": "before [Assistant quote](t3-citation://v1/x a quote after a quote\nComment: why?"
+  }
+ ],
+ "fields": [
+  {
+   "prompt": "",
+   "at": 0,
+   "result": "[Assistant quote](t3-citation://v1/e/t/m?text=q&start=0&end=1&prefix=&suffix=) "
+  },
+  {
+   "prompt": "Hello",
+   "at": 5,
+   "result": "Hello [Assistant quote](t3-citation://v1/e/t/m?text=q&start=0&end=1&prefix=&suffix=) "
+  },
+  {
+   "prompt": "Hello ",
+   "at": 6,
+   "result": "Hello [Assistant quote](t3-citation://v1/e/t/m?text=q&start=0&end=1&prefix=&suffix=) "
+  },
+  {
+   "prompt": "Hello world",
+   "at": 6,
+   "result": "Hello [Assistant quote](t3-citation://v1/e/t/m?text=q&start=0&end=1&prefix=&suffix=) world"
+  },
+  {
+   "prompt": "Hello world",
+   "at": 5,
+   "result": "Hello [Assistant quote](t3-citation://v1/e/t/m?text=q&start=0&end=1&prefix=&suffix=) world"
+  },
+  {
+   "prompt": "Hello",
+   "at": 0,
+   "result": "[Assistant quote](t3-citation://v1/e/t/m?text=q&start=0&end=1&prefix=&suffix=) Hello"
+  },
+  {
+   "prompt": "line\n",
+   "at": 5,
+   "result": "line\n[Assistant quote](t3-citation://v1/e/t/m?text=q&start=0&end=1&prefix=&suffix=) "
+  },
+  {
+   "prompt": "a\tb",
+   "at": 2,
+   "result": "a\t[Assistant quote](t3-citation://v1/e/t/m?text=q&start=0&end=1&prefix=&suffix=) b"
+  },
+  {
+   "prompt": "```",
+   "at": 3,
+   "result": "``` [Assistant quote](t3-citation://v1/e/t/m?text=q&start=0&end=1&prefix=&suffix=) "
+  },
+  {
+   "prompt": "```\ncode\n```",
+   "at": 12,
+   "result": "```\ncode\n```\n[Assistant quote](t3-citation://v1/e/t/m?text=q&start=0&end=1&prefix=&suffix=) "
+  },
+  {
+   "prompt": "```\ncode\n``` ",
+   "at": 13,
+   "result": "```\ncode\n``` \n[Assistant quote](t3-citation://v1/e/t/m?text=q&start=0&end=1&prefix=&suffix=) "
+  },
+  {
+   "prompt": "```\ncode\n```\nmore",
+   "at": 12,
+   "result": "```\ncode\n```\n[Assistant quote](t3-citation://v1/e/t/m?text=q&start=0&end=1&prefix=&suffix=) \nmore"
+  },
+  {
+   "prompt": "~~~\nx\n~~~",
+   "at": 9,
+   "result": "~~~\nx\n~~~\n[Assistant quote](t3-citation://v1/e/t/m?text=q&start=0&end=1&prefix=&suffix=) "
+  },
+  {
+   "prompt": "> ```\n> x\n> ```",
+   "at": 15,
+   "result": "> ```\n> x\n> ```\n[Assistant quote](t3-citation://v1/e/t/m?text=q&start=0&end=1&prefix=&suffix=) "
+  },
+  {
+   "prompt": "```\nopen\n``",
+   "at": 11,
+   "result": "```\nopen\n`` [Assistant quote](t3-citation://v1/e/t/m?text=q&start=0&end=1&prefix=&suffix=) "
+  },
+  {
+   "prompt": "text ```",
+   "at": 8,
+   "result": "text ``` [Assistant quote](t3-citation://v1/e/t/m?text=q&start=0&end=1&prefix=&suffix=) "
+  },
+  {
+   "prompt": "word*",
+   "at": 5,
+   "result": "word* [Assistant quote](t3-citation://v1/e/t/m?text=q&start=0&end=1&prefix=&suffix=) "
+  },
+  {
+   "prompt": "`code`",
+   "at": 6,
+   "result": "`code` [Assistant quote](t3-citation://v1/e/t/m?text=q&start=0&end=1&prefix=&suffix=) "
+  },
+  {
+   "prompt": "snake_",
+   "at": 6,
+   "result": "snake_ [Assistant quote](t3-citation://v1/e/t/m?text=q&start=0&end=1&prefix=&suffix=) "
+  },
+  {
+   "prompt": "()",
+   "at": 1,
+   "result": "( [Assistant quote](t3-citation://v1/e/t/m?text=q&start=0&end=1&prefix=&suffix=) )"
+  },
+  {
+   "prompt": "😀",
+   "at": 4,
+   "result": "😀 [Assistant quote](t3-citation://v1/e/t/m?text=q&start=0&end=1&prefix=&suffix=) "
+  },
+  {
+   "prompt": "a    b",
+   "at": 3,
+   "result": "a  [Assistant quote](t3-citation://v1/e/t/m?text=q&start=0&end=1&prefix=&suffix=)  b"
+  }
+ ],
+ "inserted": "[Assistant quote](t3-citation://v1/e/t/m?text=q&start=0&end=1&prefix=&suffix=)",
+ "contexts": [
+  {
+   "text": "see [a.ts L3](t3-context://v1/review-comment/abc_1) now",
+   "found": [
+    {
+     "start": 4,
+     "end": 51,
+     "kind": "review-comment",
+     "id": "abc_1",
+     "label": "a.ts L3"
+    }
+   ]
+  },
+  {
+   "text": "![shot](t3-context://v1/image/x-1) and [](t3-context://v1/file/f)",
+   "found": [
+    {
+     "start": 0,
+     "end": 34,
+     "kind": "image",
+     "id": "x-1",
+     "label": "shot"
+    },
+    {
+     "start": 39,
+     "end": 65,
+     "kind": "file",
+     "id": "f",
+     "label": "file"
+    }
+   ]
+  },
+  {
+   "text": "[a](t3-context://v1/File/x) [b](t3-context://v1/file/x/y) [c](t3-context://v1/file/x y) [d](t3-context://v1/file/é)",
+   "found": []
+  },
+  {
+   "text": "[[nested]](t3-context://v1/file/a) [two\nlines](t3-context://v1/file/a) [ok](t3-context://v1/file/a)[next](t3-context://v1/file/b)",
+   "found": [
+    {
+     "start": 71,
+     "end": 99,
+     "kind": "file",
+     "id": "a",
+     "label": "ok"
+    },
+    {
+     "start": 99,
+     "end": 129,
+     "kind": "file",
+     "id": "b",
+     "label": "next"
+    }
+   ]
+  },
+  {
+   "text": "```\n[in](t3-context://v1/file/a)\n```\n[out](t3-context://v1/file/b)",
+   "found": [
+    {
+     "start": 37,
+     "end": 66,
+     "kind": "file",
+     "id": "b",
+     "label": "out"
+    }
+   ]
+  },
+  {
+   "text": "[  many \\ blanks ](t3-context://v1/thread/a) [x](t3-context://v1/file/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)",
+   "found": [
+    {
+     "start": 0,
+     "end": 44,
+     "kind": "thread",
+     "id": "a",
+     "label": "many blanks"
+    }
+   ]
+  },
+  {
+   "text": "~~~\nopen [in](t3-context://v1/file/a)",
+   "found": [
+    {
+     "start": 9,
+     "end": 37,
+     "kind": "file",
+     "id": "a",
+     "label": "in"
+    }
+   ]
+  },
+  {
+   "text": "線 [線性](t3-context://v1/terminal/t1) 😀",
+   "found": [
+    {
+     "start": 4,
+     "end": 41,
+     "kind": "terminal",
+     "id": "t1",
+     "label": "線性"
+    }
+   ]
+  }
+ ],
+ "answers": [
+  {
+   "markdown": "The signal waits for two readings below the limit. One is not enough.",
+   "read": "The signal waits for two readings below the limit. One is not enough.",
+   "selections": [
+    {
+     "parts": [
+      {
+       "text": "The signal waits for two readings below the limit. One is not enough.",
+       "from": 0,
+       "len": 69,
+       "place": [
+        0
+       ]
+      }
+     ],
+     "selector": {
+      "text": "The signal waits for two readings below the limit. One is not enough.",
+      "start": 0,
+      "end": 69,
+      "prefix": "",
+      "suffix": ""
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "e signa",
+       "from": 2,
+       "len": 69,
+       "place": [
+        0
+       ]
+      }
+     ],
+     "selector": {
+      "text": "e signa",
+      "start": 2,
+      "end": 9,
+      "prefix": "Th",
+      "suffix": "l waits for two readings below t"
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "he signal waits for two readings below the limit. One is not enough.",
+       "from": 1,
+       "len": 69,
+       "place": [
+        0
+       ]
+      }
+     ],
+     "selector": {
+      "text": "he signal waits for two readings below the limit. One is not enough.",
+      "start": 1,
+      "end": 69,
+      "prefix": "T",
+      "suffix": ""
+     }
+    }
+   ]
+  },
+  {
+   "markdown": "## Why **it** waits\n\nThe `delay` is *200 ms*, see [the notes](https://example.com/a).\nA second line.",
+   "read": "Why it waits\n\n\nThe delay is 200 ms, see the notes.\nA second line.",
+   "selections": [
+    {
+     "parts": [
+      {
+       "text": "Why it waits",
+       "from": 0,
+       "len": 12,
+       "place": [
+        0
+       ]
+      }
+     ],
+     "selector": {
+      "text": "Why it waits",
+      "start": 0,
+      "end": 12,
+      "prefix": "",
+      "suffix": " The delay is 200 ms, see the no"
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "y it wa",
+       "from": 2,
+       "len": 12,
+       "place": [
+        0
+       ]
+      }
+     ],
+     "selector": {
+      "text": "y it wa",
+      "start": 2,
+      "end": 9,
+      "prefix": "Wh",
+      "suffix": "its The delay is 200 ms, see the"
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "it waits",
+       "from": 4,
+       "len": 12,
+       "place": [
+        0
+       ]
+      },
+      {
+       "text": "The d",
+       "from": 0,
+       "len": 50,
+       "place": [
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "it waits\n\n\nThe d",
+      "start": 4,
+      "end": 18,
+      "prefix": "Why ",
+      "suffix": "elay is 200 ms, see the notes. A"
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "The delay is 200 ms, see the notes.\nA second line.",
+       "from": 0,
+       "len": 50,
+       "place": [
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "The delay is 200 ms, see the notes.\nA second line.",
+      "start": 13,
+      "end": 63,
+      "prefix": "Why it waits ",
+      "suffix": ""
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "e delay",
+       "from": 2,
+       "len": 50,
+       "place": [
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "e delay",
+      "start": 15,
+      "end": 22,
+      "prefix": "Why it waits Th",
+      "suffix": " is 200 ms, see the notes. A sec"
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "hy it waits",
+       "from": 1,
+       "len": 12,
+       "place": [
+        0
+       ]
+      },
+      {
+       "text": "The delay is 200 ms, see the notes.\nA second line.",
+       "from": 0,
+       "len": 50,
+       "place": [
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "hy it waits\n\n\nThe delay is 200 ms, see the notes.\nA second line.",
+      "start": 1,
+      "end": 63,
+      "prefix": "W",
+      "suffix": ""
+     }
+    }
+   ]
+  },
+  {
+   "markdown": "First paragraph.\n\nSecond paragraph, with more.\n\nThird.",
+   "read": "First paragraph.\n\n\nSecond paragraph, with more.\n\n\nThird.",
+   "selections": [
+    {
+     "parts": [
+      {
+       "text": "First paragraph.",
+       "from": 0,
+       "len": 16,
+       "place": [
+        0
+       ]
+      }
+     ],
+     "selector": {
+      "text": "First paragraph.",
+      "start": 0,
+      "end": 16,
+      "prefix": "",
+      "suffix": " Second paragraph, with more. Th"
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "rst par",
+       "from": 2,
+       "len": 16,
+       "place": [
+        0
+       ]
+      }
+     ],
+     "selector": {
+      "text": "rst par",
+      "start": 2,
+      "end": 9,
+      "prefix": "Fi",
+      "suffix": "agraph. Second paragraph, with m"
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "t paragraph.",
+       "from": 4,
+       "len": 16,
+       "place": [
+        0
+       ]
+      },
+      {
+       "text": "Secon",
+       "from": 0,
+       "len": 28,
+       "place": [
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "t paragraph.\n\n\nSecon",
+      "start": 4,
+      "end": 22,
+      "prefix": "Firs",
+      "suffix": "d paragraph, with more. Third."
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "First paragraph.",
+       "from": 0,
+       "len": 16,
+       "place": [
+        0
+       ]
+      },
+      {
+       "text": "Second paragraph, with more.",
+       "from": 0,
+       "len": 28,
+       "place": [
+        1
+       ]
+      },
+      {
+       "text": "Third.",
+       "from": 0,
+       "len": 6,
+       "place": [
+        2
+       ]
+      }
+     ],
+     "selector": {
+      "text": "First paragraph.\n\n\nSecond paragraph, with more.\n\n\nThird.",
+      "start": 0,
+      "end": 52,
+      "prefix": "",
+      "suffix": ""
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "Second paragraph, with more.",
+       "from": 0,
+       "len": 28,
+       "place": [
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "Second paragraph, with more.",
+      "start": 17,
+      "end": 45,
+      "prefix": "First paragraph. ",
+      "suffix": " Third."
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "cond pa",
+       "from": 2,
+       "len": 28,
+       "place": [
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "cond pa",
+      "start": 19,
+      "end": 26,
+      "prefix": "First paragraph. Se",
+      "suffix": "ragraph, with more. Third."
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "nd paragraph, with more.",
+       "from": 4,
+       "len": 28,
+       "place": [
+        1
+       ]
+      },
+      {
+       "text": "Third",
+       "from": 0,
+       "len": 6,
+       "place": [
+        2
+       ]
+      }
+     ],
+     "selector": {
+      "text": "nd paragraph, with more.\n\n\nThird",
+      "start": 21,
+      "end": 51,
+      "prefix": "First paragraph. Seco",
+      "suffix": "."
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "Third.",
+       "from": 0,
+       "len": 6,
+       "place": [
+        2
+       ]
+      }
+     ],
+     "selector": {
+      "text": "Third.",
+      "start": 46,
+      "end": 52,
+      "prefix": "h. Second paragraph, with more. ",
+      "suffix": ""
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "ird.",
+       "from": 2,
+       "len": 6,
+       "place": [
+        2
+       ]
+      }
+     ],
+     "selector": {
+      "text": "ird.",
+      "start": 48,
+      "end": 52,
+      "prefix": " Second paragraph, with more. Th",
+      "suffix": ""
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "irst paragraph.",
+       "from": 1,
+       "len": 16,
+       "place": [
+        0
+       ]
+      },
+      {
+       "text": "Second paragraph, with more.",
+       "from": 0,
+       "len": 28,
+       "place": [
+        1
+       ]
+      },
+      {
+       "text": "Third.",
+       "from": 0,
+       "len": 6,
+       "place": [
+        2
+       ]
+      }
+     ],
+     "selector": {
+      "text": "irst paragraph.\n\n\nSecond paragraph, with more.\n\n\nThird.",
+      "start": 1,
+      "end": 52,
+      "prefix": "F",
+      "suffix": ""
+     }
+    }
+   ]
+  },
+  {
+   "markdown": "Steps:\n\n- one reading\n- one reading\n  - nested inside\n- last reading\n\nAfter the list.",
+   "read": "Steps:\n\n\n\n\none reading\n\n\none reading\n\n\n\nnested inside\n\n\n\n\n\n\nlast reading\n\n\n\n\nAfter the list.",
+   "selections": [
+    {
+     "parts": [
+      {
+       "text": "Steps:",
+       "from": 0,
+       "len": 6,
+       "place": [
+        0
+       ]
+      }
+     ],
+     "selector": {
+      "text": "Steps:",
+      "start": 0,
+      "end": 6,
+      "prefix": "",
+      "suffix": " one reading one reading nested "
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "eps:",
+       "from": 2,
+       "len": 6,
+       "place": [
+        0
+       ]
+      }
+     ],
+     "selector": {
+      "text": "eps:",
+      "start": 2,
+      "end": 6,
+      "prefix": "St",
+      "suffix": " one reading one reading nested "
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "s:",
+       "from": 4,
+       "len": 6,
+       "place": [
+        0
+       ]
+      },
+      {
+       "text": "one r",
+       "from": 0,
+       "len": 11,
+       "place": [
+        1,
+        0
+       ]
+      }
+     ],
+     "selector": {
+      "text": "s:\n\n\n\n\none r",
+      "start": 4,
+      "end": 12,
+      "prefix": "Step",
+      "suffix": "eading one reading nested inside"
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "Steps:",
+       "from": 0,
+       "len": 6,
+       "place": [
+        0
+       ]
+      },
+      {
+       "text": "one reading",
+       "from": 0,
+       "len": 11,
+       "place": [
+        1,
+        0
+       ]
+      },
+      {
+       "text": "one reading",
+       "from": 0,
+       "len": 11,
+       "place": [
+        1,
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "Steps:\n\n\n\n\none reading\n\n\none reading",
+      "start": 0,
+      "end": 30,
+      "prefix": "",
+      "suffix": " nested inside last reading Afte"
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "one reading",
+       "from": 0,
+       "len": 11,
+       "place": [
+        1,
+        0
+       ]
+      }
+     ],
+     "selector": {
+      "text": "one reading",
+      "start": 7,
+      "end": 18,
+      "prefix": "Steps: ",
+      "suffix": " one reading nested inside last "
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "e readi",
+       "from": 2,
+       "len": 11,
+       "place": [
+        1,
+        0
+       ]
+      }
+     ],
+     "selector": {
+      "text": "e readi",
+      "start": 9,
+      "end": 16,
+      "prefix": "Steps: on",
+      "suffix": "ng one reading nested inside las"
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "reading",
+       "from": 4,
+       "len": 11,
+       "place": [
+        1,
+        0
+       ]
+      },
+      {
+       "text": "one r",
+       "from": 0,
+       "len": 11,
+       "place": [
+        1,
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "reading\n\n\none r",
+      "start": 11,
+      "end": 24,
+      "prefix": "Steps: one ",
+      "suffix": "eading nested inside last readin"
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "one reading",
+       "from": 0,
+       "len": 11,
+       "place": [
+        1,
+        0
+       ]
+      },
+      {
+       "text": "one reading",
+       "from": 0,
+       "len": 11,
+       "place": [
+        1,
+        1
+       ]
+      },
+      {
+       "text": "nested inside",
+       "from": 0,
+       "len": 13,
+       "place": [
+        1,
+        1,
+        0
+       ]
+      }
+     ],
+     "selector": {
+      "text": "one reading\n\n\none reading\n\n\n\nnested inside",
+      "start": 7,
+      "end": 44,
+      "prefix": "Steps: ",
+      "suffix": " last reading After the list."
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "one reading",
+       "from": 0,
+       "len": 11,
+       "place": [
+        1,
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "one reading",
+      "start": 19,
+      "end": 30,
+      "prefix": "Steps: one reading ",
+      "suffix": " nested inside last reading Afte"
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "e readi",
+       "from": 2,
+       "len": 11,
+       "place": [
+        1,
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "e readi",
+      "start": 21,
+      "end": 28,
+      "prefix": "Steps: one reading on",
+      "suffix": "ng nested inside last reading Af"
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "reading",
+       "from": 4,
+       "len": 11,
+       "place": [
+        1,
+        1
+       ]
+      },
+      {
+       "text": "neste",
+       "from": 0,
+       "len": 13,
+       "place": [
+        1,
+        1,
+        0
+       ]
+      }
+     ],
+     "selector": {
+      "text": "reading\n\n\n\nneste",
+      "start": 23,
+      "end": 36,
+      "prefix": "Steps: one reading one ",
+      "suffix": "d inside last reading After the "
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "one reading",
+       "from": 0,
+       "len": 11,
+       "place": [
+        1,
+        1
+       ]
+      },
+      {
+       "text": "nested inside",
+       "from": 0,
+       "len": 13,
+       "place": [
+        1,
+        1,
+        0
+       ]
+      },
+      {
+       "text": "last reading",
+       "from": 0,
+       "len": 12,
+       "place": [
+        1,
+        2
+       ]
+      }
+     ],
+     "selector": {
+      "text": "one reading\n\n\n\nnested inside\n\n\n\n\n\n\nlast reading",
+      "start": 19,
+      "end": 57,
+      "prefix": "Steps: one reading ",
+      "suffix": " After the list."
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "nested inside",
+       "from": 0,
+       "len": 13,
+       "place": [
+        1,
+        1,
+        0
+       ]
+      }
+     ],
+     "selector": {
+      "text": "nested inside",
+      "start": 31,
+      "end": 44,
+      "prefix": "Steps: one reading one reading ",
+      "suffix": " last reading After the list."
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "sted in",
+       "from": 2,
+       "len": 13,
+       "place": [
+        1,
+        1,
+        0
+       ]
+      }
+     ],
+     "selector": {
+      "text": "sted in",
+      "start": 33,
+      "end": 40,
+      "prefix": "teps: one reading one reading ne",
+      "suffix": "side last reading After the list"
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "ed inside",
+       "from": 4,
+       "len": 13,
+       "place": [
+        1,
+        1,
+        0
+       ]
+      },
+      {
+       "text": "last ",
+       "from": 0,
+       "len": 12,
+       "place": [
+        1,
+        2
+       ]
+      }
+     ],
+     "selector": {
+      "text": "ed inside\n\n\n\n\n\n\nlast ",
+      "start": 35,
+      "end": 50,
+      "prefix": "ps: one reading one reading nest",
+      "suffix": "reading After the list."
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "nested inside",
+       "from": 0,
+       "len": 13,
+       "place": [
+        1,
+        1,
+        0
+       ]
+      },
+      {
+       "text": "last reading",
+       "from": 0,
+       "len": 12,
+       "place": [
+        1,
+        2
+       ]
+      },
+      {
+       "text": "After the list.",
+       "from": 0,
+       "len": 15,
+       "place": [
+        2
+       ]
+      }
+     ],
+     "selector": {
+      "text": "nested inside\n\n\n\n\n\n\nlast reading\n\n\n\n\nAfter the list.",
+      "start": 31,
+      "end": 73,
+      "prefix": "Steps: one reading one reading ",
+      "suffix": ""
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "last reading",
+       "from": 0,
+       "len": 12,
+       "place": [
+        1,
+        2
+       ]
+      }
+     ],
+     "selector": {
+      "text": "last reading",
+      "start": 45,
+      "end": 57,
+      "prefix": "ading one reading nested inside ",
+      "suffix": " After the list."
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "st read",
+       "from": 2,
+       "len": 12,
+       "place": [
+        1,
+        2
+       ]
+      }
+     ],
+     "selector": {
+      "text": "st read",
+      "start": 47,
+      "end": 54,
+      "prefix": "ing one reading nested inside la",
+      "suffix": "ing After the list."
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": " reading",
+       "from": 4,
+       "len": 12,
+       "place": [
+        1,
+        2
+       ]
+      },
+      {
+       "text": "After",
+       "from": 0,
+       "len": 15,
+       "place": [
+        2
+       ]
+      }
+     ],
+     "selector": {
+      "text": " reading\n\n\n\n\nAfter",
+      "start": 49,
+      "end": 63,
+      "prefix": "g one reading nested inside last",
+      "suffix": " the list."
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "After the list.",
+       "from": 0,
+       "len": 15,
+       "place": [
+        2
+       ]
+      }
+     ],
+     "selector": {
+      "text": "After the list.",
+      "start": 58,
+      "end": 73,
+      "prefix": "ding nested inside last reading ",
+      "suffix": ""
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "ter the",
+       "from": 2,
+       "len": 15,
+       "place": [
+        2
+       ]
+      }
+     ],
+     "selector": {
+      "text": "ter the",
+      "start": 60,
+      "end": 67,
+      "prefix": "ng nested inside last reading Af",
+      "suffix": " list."
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "teps:",
+       "from": 1,
+       "len": 6,
+       "place": [
+        0
+       ]
+      },
+      {
+       "text": "one reading",
+       "from": 0,
+       "len": 11,
+       "place": [
+        1,
+        0
+       ]
+      },
+      {
+       "text": "one reading",
+       "from": 0,
+       "len": 11,
+       "place": [
+        1,
+        1
+       ]
+      },
+      {
+       "text": "nested inside",
+       "from": 0,
+       "len": 13,
+       "place": [
+        1,
+        1,
+        0
+       ]
+      },
+      {
+       "text": "last reading",
+       "from": 0,
+       "len": 12,
+       "place": [
+        1,
+        2
+       ]
+      },
+      {
+       "text": "After the list.",
+       "from": 0,
+       "len": 15,
+       "place": [
+        2
+       ]
+      }
+     ],
+     "selector": {
+      "text": "teps:\n\n\n\n\none reading\n\n\none reading\n\n\n\nnested inside\n\n\n\n\n\n\nlast reading\n\n\n\n\nAfter the list.",
+      "start": 1,
+      "end": 73,
+      "prefix": "S",
+      "suffix": ""
+     }
+    }
+   ]
+  },
+  {
+   "markdown": "1. loose one\n\n2. loose two\n\n   with a second paragraph",
+   "read": "\n\n\n\nloose one\n\n\n\n\n\n\nloose two\n\n\nwith a second paragraph\n\n\n\n",
+   "selections": [
+    {
+     "parts": [
+      {
+       "text": "loose one",
+       "from": 0,
+       "len": 9,
+       "place": [
+        0,
+        0
+       ]
+      }
+     ],
+     "selector": {
+      "text": "loose one",
+      "start": 1,
+      "end": 10,
+      "prefix": " ",
+      "suffix": " loose two with a second paragra"
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "ose one",
+       "from": 2,
+       "len": 9,
+       "place": [
+        0,
+        0
+       ]
+      }
+     ],
+     "selector": {
+      "text": "ose one",
+      "start": 3,
+      "end": 10,
+      "prefix": " lo",
+      "suffix": " loose two with a second paragra"
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "e one",
+       "from": 4,
+       "len": 9,
+       "place": [
+        0,
+        0
+       ]
+      },
+      {
+       "text": "loose",
+       "from": 0,
+       "len": 9,
+       "place": [
+        0,
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "e one\n\n\n\n\n\n\nloose",
+      "start": 5,
+      "end": 16,
+      "prefix": " loos",
+      "suffix": " two with a second paragraph "
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "loose one",
+       "from": 0,
+       "len": 9,
+       "place": [
+        0,
+        0
+       ]
+      },
+      {
+       "text": "loose two",
+       "from": 0,
+       "len": 9,
+       "place": [
+        0,
+        1
+       ]
+      },
+      {
+       "text": "with a second paragraph",
+       "from": 0,
+       "len": 23,
+       "place": [
+        0,
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "loose one\n\n\n\n\n\n\nloose two\n\n\nwith a second paragraph",
+      "start": 1,
+      "end": 44,
+      "prefix": " ",
+      "suffix": " "
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "loose two",
+       "from": 0,
+       "len": 9,
+       "place": [
+        0,
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "loose two",
+      "start": 11,
+      "end": 20,
+      "prefix": " loose one ",
+      "suffix": " with a second paragraph "
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "ose two",
+       "from": 2,
+       "len": 9,
+       "place": [
+        0,
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "ose two",
+      "start": 13,
+      "end": 20,
+      "prefix": " loose one lo",
+      "suffix": " with a second paragraph "
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "e two",
+       "from": 4,
+       "len": 9,
+       "place": [
+        0,
+        1
+       ]
+      },
+      {
+       "text": "with ",
+       "from": 0,
+       "len": 23,
+       "place": [
+        0,
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "e two\n\n\nwith ",
+      "start": 15,
+      "end": 26,
+      "prefix": " loose one loos",
+      "suffix": "a second paragraph "
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "with a second paragraph",
+       "from": 0,
+       "len": 23,
+       "place": [
+        0,
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "with a second paragraph",
+      "start": 21,
+      "end": 44,
+      "prefix": " loose one loose two ",
+      "suffix": " "
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "th a se",
+       "from": 2,
+       "len": 23,
+       "place": [
+        0,
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "th a se",
+      "start": 23,
+      "end": 30,
+      "prefix": " loose one loose two wi",
+      "suffix": "cond paragraph "
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "oose one",
+       "from": 1,
+       "len": 9,
+       "place": [
+        0,
+        0
+       ]
+      },
+      {
+       "text": "loose two",
+       "from": 0,
+       "len": 9,
+       "place": [
+        0,
+        1
+       ]
+      },
+      {
+       "text": "with a second paragraph",
+       "from": 0,
+       "len": 23,
+       "place": [
+        0,
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "oose one\n\n\n\n\n\n\nloose two\n\n\nwith a second paragraph",
+      "start": 2,
+      "end": 44,
+      "prefix": " l",
+      "suffix": " "
+     }
+    }
+   ]
+  },
+  {
+   "markdown": "> quoted words\n> more of them\n\nplain words",
+   "read": "\n\nquoted words\nmore of them\n\n\n\n\nplain words",
+   "selections": [
+    {
+     "parts": [
+      {
+       "text": "quoted words\nmore of them",
+       "from": 0,
+       "len": 25,
+       "place": [
+        0
+       ]
+      }
+     ],
+     "selector": {
+      "text": "quoted words\nmore of them",
+      "start": 1,
+      "end": 26,
+      "prefix": " ",
+      "suffix": " plain words"
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "oted wo",
+       "from": 2,
+       "len": 25,
+       "place": [
+        0
+       ]
+      }
+     ],
+     "selector": {
+      "text": "oted wo",
+      "start": 3,
+      "end": 10,
+      "prefix": " qu",
+      "suffix": "rds more of them plain words"
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "ed words\nmore of them",
+       "from": 4,
+       "len": 25,
+       "place": [
+        0
+       ]
+      },
+      {
+       "text": "plain",
+       "from": 0,
+       "len": 11,
+       "place": [
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "ed words\nmore of them\n\n\n\n\nplain",
+      "start": 5,
+      "end": 32,
+      "prefix": " quot",
+      "suffix": " words"
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "plain words",
+       "from": 0,
+       "len": 11,
+       "place": [
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "plain words",
+      "start": 27,
+      "end": 38,
+      "prefix": " quoted words more of them ",
+      "suffix": ""
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "ain wor",
+       "from": 2,
+       "len": 11,
+       "place": [
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "ain wor",
+      "start": 29,
+      "end": 36,
+      "prefix": " quoted words more of them pl",
+      "suffix": "ds"
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "uoted words\nmore of them",
+       "from": 1,
+       "len": 25,
+       "place": [
+        0
+       ]
+      },
+      {
+       "text": "plain words",
+       "from": 0,
+       "len": 11,
+       "place": [
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "uoted words\nmore of them\n\n\n\n\nplain words",
+      "start": 2,
+      "end": 38,
+      "prefix": " q",
+      "suffix": ""
+     }
+    }
+   ]
+  },
+  {
+   "markdown": "| Now | Then |\n| --- | --- |\n| 180 m | **200** m |\n\nUnder the table.",
+   "read": "Now\nThen\n180 m\n200 m\n\n\nUnder the table.",
+   "selections": [
+    {
+     "parts": [
+      {
+       "text": "Now",
+       "from": 0,
+       "len": 3,
+       "place": [
+        0,
+        0,
+        0
+       ]
+      }
+     ],
+     "selector": {
+      "text": "Now",
+      "start": 0,
+      "end": 3,
+      "prefix": "",
+      "suffix": " Then 180 m 200 m Under the tabl"
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "w",
+       "from": 2,
+       "len": 3,
+       "place": [
+        0,
+        0,
+        0
+       ]
+      }
+     ],
+     "selector": {
+      "text": "w",
+      "start": 2,
+      "end": 3,
+      "prefix": "No",
+      "suffix": " Then 180 m 200 m Under the tabl"
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "Then",
+       "from": 0,
+       "len": 4,
+       "place": [
+        0,
+        0,
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "Then",
+      "start": 4,
+      "end": 8,
+      "prefix": "Now ",
+      "suffix": " 180 m 200 m Under the table."
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "Now",
+       "from": 0,
+       "len": 3,
+       "place": [
+        0,
+        0,
+        0
+       ]
+      },
+      {
+       "text": "Then",
+       "from": 0,
+       "len": 4,
+       "place": [
+        0,
+        0,
+        1
+       ]
+      },
+      {
+       "text": "180 m",
+       "from": 0,
+       "len": 5,
+       "place": [
+        0,
+        1,
+        0
+       ]
+      }
+     ],
+     "selector": {
+      "text": "Now\nThen\n180 m",
+      "start": 0,
+      "end": 14,
+      "prefix": "",
+      "suffix": " 200 m Under the table."
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "Then",
+       "from": 0,
+       "len": 4,
+       "place": [
+        0,
+        0,
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "Then",
+      "start": 4,
+      "end": 8,
+      "prefix": "Now ",
+      "suffix": " 180 m 200 m Under the table."
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "en",
+       "from": 2,
+       "len": 4,
+       "place": [
+        0,
+        0,
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "en",
+      "start": 6,
+      "end": 8,
+      "prefix": "Now Th",
+      "suffix": " 180 m 200 m Under the table."
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "180 m",
+       "from": 0,
+       "len": 5,
+       "place": [
+        0,
+        1,
+        0
+       ]
+      }
+     ],
+     "selector": {
+      "text": "180 m",
+      "start": 9,
+      "end": 14,
+      "prefix": "Now Then ",
+      "suffix": " 200 m Under the table."
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "Then",
+       "from": 0,
+       "len": 4,
+       "place": [
+        0,
+        0,
+        1
+       ]
+      },
+      {
+       "text": "180 m",
+       "from": 0,
+       "len": 5,
+       "place": [
+        0,
+        1,
+        0
+       ]
+      },
+      {
+       "text": "200 m",
+       "from": 0,
+       "len": 5,
+       "place": [
+        0,
+        1,
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "Then\n180 m\n200 m",
+      "start": 4,
+      "end": 20,
+      "prefix": "Now ",
+      "suffix": " Under the table."
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "180 m",
+       "from": 0,
+       "len": 5,
+       "place": [
+        0,
+        1,
+        0
+       ]
+      }
+     ],
+     "selector": {
+      "text": "180 m",
+      "start": 9,
+      "end": 14,
+      "prefix": "Now Then ",
+      "suffix": " 200 m Under the table."
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "0 m",
+       "from": 2,
+       "len": 5,
+       "place": [
+        0,
+        1,
+        0
+       ]
+      }
+     ],
+     "selector": {
+      "text": "0 m",
+      "start": 11,
+      "end": 14,
+      "prefix": "Now Then 18",
+      "suffix": " 200 m Under the table."
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "m",
+       "from": 4,
+       "len": 5,
+       "place": [
+        0,
+        1,
+        0
+       ]
+      },
+      {
+       "text": "200 m",
+       "from": 0,
+       "len": 5,
+       "place": [
+        0,
+        1,
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "m\n200 m",
+      "start": 13,
+      "end": 20,
+      "prefix": "Now Then 180 ",
+      "suffix": " Under the table."
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "180 m",
+       "from": 0,
+       "len": 5,
+       "place": [
+        0,
+        1,
+        0
+       ]
+      },
+      {
+       "text": "200 m",
+       "from": 0,
+       "len": 5,
+       "place": [
+        0,
+        1,
+        1
+       ]
+      },
+      {
+       "text": "Under the table.",
+       "from": 0,
+       "len": 16,
+       "place": [
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "180 m\n200 m\n\n\nUnder the table.",
+      "start": 9,
+      "end": 37,
+      "prefix": "Now Then ",
+      "suffix": ""
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "200 m",
+       "from": 0,
+       "len": 5,
+       "place": [
+        0,
+        1,
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "200 m",
+      "start": 15,
+      "end": 20,
+      "prefix": "Now Then 180 m ",
+      "suffix": " Under the table."
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "0 m",
+       "from": 2,
+       "len": 5,
+       "place": [
+        0,
+        1,
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "0 m",
+      "start": 17,
+      "end": 20,
+      "prefix": "Now Then 180 m 20",
+      "suffix": " Under the table."
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "m",
+       "from": 4,
+       "len": 5,
+       "place": [
+        0,
+        1,
+        1
+       ]
+      },
+      {
+       "text": "Under",
+       "from": 0,
+       "len": 16,
+       "place": [
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "m\n\n\nUnder",
+      "start": 19,
+      "end": 26,
+      "prefix": "Now Then 180 m 200 ",
+      "suffix": " the table."
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "Under the table.",
+       "from": 0,
+       "len": 16,
+       "place": [
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "Under the table.",
+      "start": 21,
+      "end": 37,
+      "prefix": "Now Then 180 m 200 m ",
+      "suffix": ""
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "der the",
+       "from": 2,
+       "len": 16,
+       "place": [
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "der the",
+      "start": 23,
+      "end": 30,
+      "prefix": "Now Then 180 m 200 m Un",
+      "suffix": " table."
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "ow",
+       "from": 1,
+       "len": 3,
+       "place": [
+        0,
+        0,
+        0
+       ]
+      },
+      {
+       "text": "Then",
+       "from": 0,
+       "len": 4,
+       "place": [
+        0,
+        0,
+        1
+       ]
+      },
+      {
+       "text": "180 m",
+       "from": 0,
+       "len": 5,
+       "place": [
+        0,
+        1,
+        0
+       ]
+      },
+      {
+       "text": "200 m",
+       "from": 0,
+       "len": 5,
+       "place": [
+        0,
+        1,
+        1
+       ]
+      },
+      {
+       "text": "Under the table.",
+       "from": 0,
+       "len": 16,
+       "place": [
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "ow\nThen\n180 m\n200 m\n\n\nUnder the table.",
+      "start": 1,
+      "end": 37,
+      "prefix": "N",
+      "suffix": ""
+     }
+    }
+   ]
+  },
+  {
+   "markdown": "Run this:\n\n```sh\nmake test\nmake run\n```\n\nThen wait.",
+   "read": "Run this:\n\n\nmake test\nmake run\n\n\n\nThen wait.",
+   "selections": [
+    {
+     "parts": [
+      {
+       "text": "Run this:",
+       "from": 0,
+       "len": 9,
+       "place": [
+        0
+       ]
+      }
+     ],
+     "selector": {
+      "text": "Run this:",
+      "start": 0,
+      "end": 9,
+      "prefix": "",
+      "suffix": " make test make run Then wait."
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "n this:",
+       "from": 2,
+       "len": 9,
+       "place": [
+        0
+       ]
+      }
+     ],
+     "selector": {
+      "text": "n this:",
+      "start": 2,
+      "end": 9,
+      "prefix": "Ru",
+      "suffix": " make test make run Then wait."
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "this:",
+       "from": 4,
+       "len": 9,
+       "place": [
+        0
+       ]
+      },
+      {
+       "text": "make ",
+       "from": 0,
+       "len": 19,
+       "place": [
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "this:\n\n\nmake ",
+      "start": 4,
+      "end": 15,
+      "prefix": "Run ",
+      "suffix": "test make run Then wait."
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "Run this:",
+       "from": 0,
+       "len": 9,
+       "place": [
+        0
+       ]
+      },
+      {
+       "text": "make test\nmake run\n",
+       "from": 0,
+       "len": 19,
+       "place": [
+        1
+       ]
+      },
+      {
+       "text": "Then wait.",
+       "from": 0,
+       "len": 10,
+       "place": [
+        2
+       ]
+      }
+     ],
+     "selector": {
+      "text": "Run this:\n\n\nmake test\nmake run\n\n\n\nThen wait.",
+      "start": 0,
+      "end": 39,
+      "prefix": "",
+      "suffix": ""
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "make test\nmake run\n",
+       "from": 0,
+       "len": 19,
+       "place": [
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "make test\nmake run\n",
+      "start": 10,
+      "end": 29,
+      "prefix": "Run this: ",
+      "suffix": "Then wait."
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "ke test",
+       "from": 2,
+       "len": 19,
+       "place": [
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "ke test",
+      "start": 12,
+      "end": 19,
+      "prefix": "Run this: ma",
+      "suffix": " make run Then wait."
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": " test\nmake run\n",
+       "from": 4,
+       "len": 19,
+       "place": [
+        1
+       ]
+      },
+      {
+       "text": "Then ",
+       "from": 0,
+       "len": 10,
+       "place": [
+        2
+       ]
+      }
+     ],
+     "selector": {
+      "text": " test\nmake run\n\n\n\nThen ",
+      "start": 14,
+      "end": 34,
+      "prefix": "Run this: make",
+      "suffix": "wait."
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "Then wait.",
+       "from": 0,
+       "len": 10,
+       "place": [
+        2
+       ]
+      }
+     ],
+     "selector": {
+      "text": "Then wait.",
+      "start": 29,
+      "end": 39,
+      "prefix": "Run this: make test make run ",
+      "suffix": ""
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "en wait",
+       "from": 2,
+       "len": 10,
+       "place": [
+        2
+       ]
+      }
+     ],
+     "selector": {
+      "text": "en wait",
+      "start": 31,
+      "end": 38,
+      "prefix": "Run this: make test make run Th",
+      "suffix": "."
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "un this:",
+       "from": 1,
+       "len": 9,
+       "place": [
+        0
+       ]
+      },
+      {
+       "text": "make test\nmake run\n",
+       "from": 0,
+       "len": 19,
+       "place": [
+        1
+       ]
+      },
+      {
+       "text": "Then wait.",
+       "from": 0,
+       "len": 10,
+       "place": [
+        2
+       ]
+      }
+     ],
+     "selector": {
+      "text": "un this:\n\n\nmake test\nmake run\n\n\n\nThen wait.",
+      "start": 1,
+      "end": 39,
+      "prefix": "R",
+      "suffix": ""
+     }
+    }
+   ]
+  },
+  {
+   "markdown": "- [x] done thing\n- [ ] open thing",
+   "read": "\n\n done thing\n\n\n open thing\n\n",
+   "selections": [
+    {
+     "parts": [
+      {
+       "text": "done thing",
+       "from": 0,
+       "len": 10,
+       "place": [
+        0,
+        0
+       ]
+      }
+     ],
+     "selector": {
+      "text": "done thing",
+      "start": 1,
+      "end": 11,
+      "prefix": " ",
+      "suffix": " open thing "
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "ne thin",
+       "from": 2,
+       "len": 10,
+       "place": [
+        0,
+        0
+       ]
+      }
+     ],
+     "selector": {
+      "text": "ne thin",
+      "start": 3,
+      "end": 10,
+      "prefix": " do",
+      "suffix": "g open thing "
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": " thing",
+       "from": 4,
+       "len": 10,
+       "place": [
+        0,
+        0
+       ]
+      },
+      {
+       "text": "open ",
+       "from": 0,
+       "len": 10,
+       "place": [
+        0,
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": " thing\n\n\n open ",
+      "start": 5,
+      "end": 17,
+      "prefix": " done",
+      "suffix": "thing "
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "open thing",
+       "from": 0,
+       "len": 10,
+       "place": [
+        0,
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "open thing",
+      "start": 12,
+      "end": 22,
+      "prefix": " done thing ",
+      "suffix": " "
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "en thin",
+       "from": 2,
+       "len": 10,
+       "place": [
+        0,
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "en thin",
+      "start": 14,
+      "end": 21,
+      "prefix": " done thing op",
+      "suffix": "g "
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "one thing",
+       "from": 1,
+       "len": 10,
+       "place": [
+        0,
+        0
+       ]
+      },
+      {
+       "text": "open thing",
+       "from": 0,
+       "len": 10,
+       "place": [
+        0,
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "one thing\n\n\n open thing",
+      "start": 2,
+      "end": 22,
+      "prefix": " d",
+      "suffix": " "
+     }
+    }
+   ]
+  },
+  {
+   "markdown": "a hard\\\nbreak and ~~gone~~ words",
+   "read": "a hard\n\nbreak and gone words",
+   "selections": [
+    {
+     "parts": [
+      {
+       "text": "a hard\nbreak and gone words",
+       "from": 0,
+       "len": 27,
+       "place": [
+        0
+       ]
+      }
+     ],
+     "selector": {
+      "text": "a hard\n\nbreak and gone words",
+      "start": 0,
+      "end": 27,
+      "prefix": "",
+      "suffix": ""
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "hard\nbr",
+       "from": 2,
+       "len": 27,
+       "place": [
+        0
+       ]
+      }
+     ],
+     "selector": {
+      "text": "hard\n\nbr",
+      "start": 2,
+      "end": 9,
+      "prefix": "a ",
+      "suffix": "eak and gone words"
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": " hard\nbreak and gone words",
+       "from": 1,
+       "len": 27,
+       "place": [
+        0
+       ]
+      }
+     ],
+     "selector": {
+      "text": " hard\n\nbreak and gone words",
+      "start": 1,
+      "end": 27,
+      "prefix": "a",
+      "suffix": ""
+     }
+    }
+   ]
+  },
+  {
+   "markdown": "線性代數 😀 考試  with   blanks\n\nand 😀 more",
+   "read": "線性代數 😀 考試  with   blanks\n\n\nand 😀 more",
+   "selections": [
+    {
+     "parts": [
+      {
+       "text": "線性代數 😀 考試  with   blanks",
+       "from": 0,
+       "len": 39,
+       "place": [
+        0
+       ]
+      }
+     ],
+     "selector": {
+      "text": "線性代數 😀 考試  with   blanks",
+      "start": 0,
+      "end": 22,
+      "prefix": "",
+      "suffix": " and 😀 more"
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "代數 😀 考",
+       "from": 6,
+       "len": 39,
+       "place": [
+        0
+       ]
+      }
+     ],
+     "selector": {
+      "text": "代數 😀 考",
+      "start": 2,
+      "end": 9,
+      "prefix": "線性",
+      "suffix": "試 with blanks and 😀 more"
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": " 😀 考試  with   blanks",
+       "from": 12,
+       "len": 39,
+       "place": [
+        0
+       ]
+      },
+      {
+       "text": "and 😀",
+       "from": 0,
+       "len": 13,
+       "place": [
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": " 😀 考試  with   blanks\n\n\nand 😀",
+      "start": 4,
+      "end": 29,
+      "prefix": "線性代數",
+      "suffix": " more"
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "and 😀 more",
+       "from": 0,
+       "len": 13,
+       "place": [
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "and 😀 more",
+      "start": 23,
+      "end": 34,
+      "prefix": "線性代數 😀 考試 with blanks ",
+      "suffix": ""
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "d 😀 mo",
+       "from": 2,
+       "len": 13,
+       "place": [
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "d 😀 mo",
+      "start": 25,
+      "end": 32,
+      "prefix": "線性代數 😀 考試 with blanks an",
+      "suffix": "re"
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "性代數 😀 考試  with   blanks",
+       "from": 3,
+       "len": 39,
+       "place": [
+        0
+       ]
+      },
+      {
+       "text": "and 😀 more",
+       "from": 0,
+       "len": 13,
+       "place": [
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "性代數 😀 考試  with   blanks\n\n\nand 😀 more",
+      "start": 1,
+      "end": 34,
+      "prefix": "線",
+      "suffix": ""
+     }
+    }
+   ]
+  },
+  {
+   "markdown": "![a picture](x.png) after it\n\n---\n\nbelow the rule",
+   "read": " after it\n\n\n\n\nbelow the rule",
+   "selections": [
+    {
+     "parts": [
+      {
+       "text": " after it",
+       "from": 0,
+       "len": 9,
+       "place": [
+        0
+       ]
+      }
+     ],
+     "selector": {
+      "text": " after it",
+      "start": 0,
+      "end": 9,
+      "prefix": "",
+      "suffix": " below the rule"
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "fter it",
+       "from": 2,
+       "len": 9,
+       "place": [
+        0
+       ]
+      }
+     ],
+     "selector": {
+      "text": "fter it",
+      "start": 2,
+      "end": 9,
+      "prefix": " a",
+      "suffix": " below the rule"
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "er it",
+       "from": 4,
+       "len": 9,
+       "place": [
+        0
+       ]
+      },
+      {
+       "text": "below",
+       "from": 0,
+       "len": 14,
+       "place": [
+        2
+       ]
+      }
+     ],
+     "selector": {
+      "text": "er it\n\n\n\n\nbelow",
+      "start": 4,
+      "end": 15,
+      "prefix": " aft",
+      "suffix": " the rule"
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "below the rule",
+       "from": 0,
+       "len": 14,
+       "place": [
+        2
+       ]
+      }
+     ],
+     "selector": {
+      "text": "below the rule",
+      "start": 10,
+      "end": 24,
+      "prefix": " after it ",
+      "suffix": ""
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "low the",
+       "from": 2,
+       "len": 14,
+       "place": [
+        2
+       ]
+      }
+     ],
+     "selector": {
+      "text": "low the",
+      "start": 12,
+      "end": 19,
+      "prefix": " after it be",
+      "suffix": " rule"
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "after it",
+       "from": 1,
+       "len": 9,
+       "place": [
+        0
+       ]
+      },
+      {
+       "text": "below the rule",
+       "from": 0,
+       "len": 14,
+       "place": [
+        2
+       ]
+      }
+     ],
+     "selector": {
+      "text": "after it\n\n\n\n\nbelow the rule",
+      "start": 1,
+      "end": 24,
+      "prefix": " ",
+      "suffix": ""
+     }
+    }
+   ]
+  },
+  {
+   "markdown": "Tight\n- item then code\n\n  ```\n  inside\n  ```\n- next",
+   "read": "Tight\n\n\n\n\n\n\nitem then code\n\n\ninside\n\n\n\n\n\n\n\nnext\n\n\n\n",
+   "selections": [
+    {
+     "parts": [
+      {
+       "text": "Tight",
+       "from": 0,
+       "len": 5,
+       "place": [
+        0
+       ]
+      }
+     ],
+     "selector": {
+      "text": "Tight",
+      "start": 0,
+      "end": 5,
+      "prefix": "",
+      "suffix": " item then code inside next "
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "ght",
+       "from": 2,
+       "len": 5,
+       "place": [
+        0
+       ]
+      }
+     ],
+     "selector": {
+      "text": "ght",
+      "start": 2,
+      "end": 5,
+      "prefix": "Ti",
+      "suffix": " item then code inside next "
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "t",
+       "from": 4,
+       "len": 5,
+       "place": [
+        0
+       ]
+      },
+      {
+       "text": "item ",
+       "from": 0,
+       "len": 14,
+       "place": [
+        1,
+        0
+       ]
+      }
+     ],
+     "selector": {
+      "text": "t\n\n\n\n\n\n\nitem ",
+      "start": 4,
+      "end": 11,
+      "prefix": "Tigh",
+      "suffix": "then code inside next "
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "Tight",
+       "from": 0,
+       "len": 5,
+       "place": [
+        0
+       ]
+      },
+      {
+       "text": "item then code",
+       "from": 0,
+       "len": 14,
+       "place": [
+        1,
+        0
+       ]
+      },
+      {
+       "text": "inside\n",
+       "from": 0,
+       "len": 7,
+       "place": [
+        1,
+        0
+       ]
+      }
+     ],
+     "selector": {
+      "text": "Tight\n\n\n\n\n\n\nitem then code\n\n\ninside\n",
+      "start": 0,
+      "end": 28,
+      "prefix": "",
+      "suffix": "next "
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "item then code",
+       "from": 0,
+       "len": 14,
+       "place": [
+        1,
+        0
+       ]
+      }
+     ],
+     "selector": {
+      "text": "item then code",
+      "start": 6,
+      "end": 20,
+      "prefix": "Tight ",
+      "suffix": " inside next "
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "em then",
+       "from": 2,
+       "len": 14,
+       "place": [
+        1,
+        0
+       ]
+      }
+     ],
+     "selector": {
+      "text": "em then",
+      "start": 8,
+      "end": 15,
+      "prefix": "Tight it",
+      "suffix": " code inside next "
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": " then code",
+       "from": 4,
+       "len": 14,
+       "place": [
+        1,
+        0
+       ]
+      },
+      {
+       "text": "insid",
+       "from": 0,
+       "len": 7,
+       "place": [
+        1,
+        0
+       ]
+      }
+     ],
+     "selector": {
+      "text": " then code\n\n\ninsid",
+      "start": 10,
+      "end": 26,
+      "prefix": "Tight item",
+      "suffix": "e next "
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "item then code",
+       "from": 0,
+       "len": 14,
+       "place": [
+        1,
+        0
+       ]
+      },
+      {
+       "text": "inside\n",
+       "from": 0,
+       "len": 7,
+       "place": [
+        1,
+        0
+       ]
+      },
+      {
+       "text": "next",
+       "from": 0,
+       "len": 4,
+       "place": [
+        1,
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "item then code\n\n\ninside\n\n\n\n\n\n\n\nnext",
+      "start": 6,
+      "end": 32,
+      "prefix": "Tight ",
+      "suffix": " "
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "inside\n",
+       "from": 0,
+       "len": 7,
+       "place": [
+        1,
+        0
+       ]
+      }
+     ],
+     "selector": {
+      "text": "inside\n",
+      "start": 21,
+      "end": 28,
+      "prefix": "Tight item then code ",
+      "suffix": "next "
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "side\n",
+       "from": 2,
+       "len": 7,
+       "place": [
+        1,
+        0
+       ]
+      }
+     ],
+     "selector": {
+      "text": "side\n",
+      "start": 23,
+      "end": 28,
+      "prefix": "Tight item then code in",
+      "suffix": "next "
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "de\n",
+       "from": 4,
+       "len": 7,
+       "place": [
+        1,
+        0
+       ]
+      },
+      {
+       "text": "next",
+       "from": 0,
+       "len": 4,
+       "place": [
+        1,
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "de\n\n\n\n\n\n\n\nnext",
+      "start": 25,
+      "end": 32,
+      "prefix": "Tight item then code insi",
+      "suffix": " "
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "next",
+       "from": 0,
+       "len": 4,
+       "place": [
+        1,
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "next",
+      "start": 28,
+      "end": 32,
+      "prefix": "Tight item then code inside ",
+      "suffix": " "
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "xt",
+       "from": 2,
+       "len": 4,
+       "place": [
+        1,
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "xt",
+      "start": 30,
+      "end": 32,
+      "prefix": "Tight item then code inside ne",
+      "suffix": " "
+     }
+    },
+    {
+     "parts": [
+      {
+       "text": "ight",
+       "from": 1,
+       "len": 5,
+       "place": [
+        0
+       ]
+      },
+      {
+       "text": "item then code",
+       "from": 0,
+       "len": 14,
+       "place": [
+        1,
+        0
+       ]
+      },
+      {
+       "text": "inside\n",
+       "from": 0,
+       "len": 7,
+       "place": [
+        1,
+        0
+       ]
+      },
+      {
+       "text": "next",
+       "from": 0,
+       "len": 4,
+       "place": [
+        1,
+        1
+       ]
+      }
+     ],
+     "selector": {
+      "text": "ight\n\n\n\n\n\n\nitem then code\n\n\ninside\n\n\n\n\n\n\n\nnext",
+      "start": 1,
+      "end": 32,
+      "prefix": "T",
+      "suffix": " "
+     }
+    }
+   ]
+  }
+ ]
+}

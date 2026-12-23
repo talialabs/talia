@@ -703,6 +703,35 @@ async fn doctor_does_not_rewrite_under_a_running_server() {
 }
 
 #[tokio::test]
+async fn feedback_commands_print_what_upstreams_print() {
+    for (mode, name) in [
+        ("auto", "feedback"),
+        ("on-request", "feedback-asks"),
+        ("off", "feedback-off"),
+    ] {
+        let home = Home::new();
+        folders(&home);
+        let settings = json!({ "agentFeedback": { "mode": mode } });
+        let server = server_with(&home, settings).await;
+        let scenario = format!("{name}.json");
+        let expected = format!("{name}.expected.json");
+        compare(&home, Some(&server), &scenario, &expected).await;
+        // Unlike upstream's: the web app hides the setting while agents are
+        // offered no feedback, so the kept reports are listed whatever it says.
+        if mode == "off" {
+            let listed = talia(&home, &["feedback", "list"]).await;
+            assert_eq!(listed.code, 0, "{}", listed.stderr);
+            assert!(
+                listed.stdout.contains("\n  expected: a\n"),
+                "{}",
+                listed.stdout
+            );
+        }
+        server.0.stop().await;
+    }
+}
+
+#[tokio::test]
 async fn theme_commands_print_and_write_what_upstreams_do() {
     let home = Home::new();
     folders(&home);

@@ -10,7 +10,7 @@ use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::pages::Page;
 use talia_native::app::{App, Screen};
-use talia_native::{SIZE, host_with, issues_scenes};
+use talia_native::{SIZE, host_with, issues_scenes, scenes};
 use talia_native_client::{Action, Refusal, Store};
 use talia_native_testing::{Home, Server};
 
@@ -52,6 +52,20 @@ fn says(runtime: &Runtime<App>, words: &str) -> bool {
 }
 
 const FIRST: &str = "issue:github github.com harbour/lighthouse 41";
+
+/// Writes a comment and posts it, which takes the command key: Return is a new line.
+fn comment(runtime: &mut Runtime<App>, words: &str) {
+    for letter in words.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    command_enter(runtime);
+}
+
+fn command_enter(runtime: &mut Runtime<App>) {
+    let mut key = KeyEvent::from(Key::Enter);
+    key.mods.cmd = true;
+    runtime.key(key);
+}
 
 #[test]
 fn the_sidebar_opens_the_list_and_an_issue_opens_beside_it() {
@@ -128,7 +142,7 @@ fn a_filter_and_a_search_ask_the_server_again() {
 fn a_comment_is_sent_and_a_refusal_is_said() {
     let mut runtime = scene("issue");
     press(&mut runtime, "issue-comment");
-    enter(&mut runtime, "Fixed now");
+    comment(&mut runtime, "Fixed now");
     settle(&mut runtime);
     let sent = asked(&runtime, "issues.comment");
     assert_eq!(sent["body"], "Fixed now");
@@ -249,13 +263,182 @@ fn picked_labels_and_people_are_written_when_the_picker_closes() {
     assert_eq!(written["assignees"], json!(["juno", "mira"]));
 }
 
+#[test]
+fn a_refusal_that_comes_after_the_issue_was_closed_is_said_on_the_page() {
+    let mut runtime = scene("issue-labels");
+    press(&mut runtime, "label:harbour");
+    press(&mut runtime, "issue-close");
+    let refused = Refusal {
+        tag: "IssueOperationError".to_owned(),
+        text: r#"{"_tag":"IssueOperationError","operation":"update","detail":"Not yours."}"#
+            .to_owned(),
+    };
+    answer(&mut runtime, "issues.update", Err(refused));
+    assert!(says(&runtime, "#41: Could not change labels: Not yours."));
+    press(&mut runtime, "issues-notice-close");
+    assert!(runtime.find("issues-notice").is_none());
+}
+
+#[test]
+fn a_view_is_saved_applied_renamed_and_deleted() {
+    let mut runtime = scene("issues");
+    press(&mut runtime, "saved-views");
+    assert!(runtime.find("view-rename").is_none());
+    press(&mut runtime, "view-save");
+    assert!(runtime.find("view-dialog").is_some());
+    // Nothing is said of a name not yet written, and nothing is kept without one.
+    assert!(runtime.find("view-error").is_none());
+    press(&mut runtime, "view-keep");
+    assert!(runtime.find("view-dialog").is_some());
+    enter(&mut runtime, "Open ones");
+    settle(&mut runtime);
+    assert!(runtime.find("view-dialog").is_none());
+    assert!(says(&runtime, "Saved issue views: Open ones"));
+    press(&mut runtime, "issue-filters");
+    press(&mut runtime, "filter-state");
+    press(&mut runtime, "state:Closed");
+    press(&mut runtime, "issue-filters");
+    assert!(says(
+        &runtime,
+        "Saved issue views: Open ones, modified view"
+    ));
+    // The same name twice is refused in the web app's words.
+    press(&mut runtime, "saved-views");
+    press(&mut runtime, "view-save");
+    for letter in "open ONES".chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(&mut runtime);
+    assert!(says(&runtime, "A view with this name already exists."));
+    press(&mut runtime, "view-cancel");
+    press(&mut runtime, "saved-views");
+    press(&mut runtime, "view:Open ones");
+    assert_eq!(asked(&runtime, "issues.list")["state"], "open");
+    assert!(!says(&runtime, "modified view"));
+    press(&mut runtime, "saved-views");
+    press(&mut runtime, "view-rename");
+    enter(&mut runtime, " now");
+    settle(&mut runtime);
+    assert!(says(&runtime, "Saved issue views: Open ones now"));
+    press(&mut runtime, "saved-views");
+    press(&mut runtime, "view-delete");
+    assert!(main_of(&runtime).issues.views.list().is_empty());
+    assert!(says(&runtime, "Saved issue views: Views"));
+}
+
+#[test]
+fn picks_are_written_when_the_person_leaves_with_the_picker_open() {
+    // Another thread, as a shortcut or back and forth opens it, and the panel's close button.
+    for leave in ["thread", "issue"] {
+        let mut runtime = scene("issue-labels");
+        press(&mut runtime, "label:harbour");
+        let main = runtime.state.main_mut().expect("the main screen");
+        match leave {
+            "thread" => main.open_thread("t1"),
+            _ => main.close_issue(),
+        }
+        settle(&mut runtime);
+        let written = asked(&runtime, "issues.update");
+        assert_eq!(
+            written["labels"],
+            json!(["bug", "lamp", "harbour"]),
+            "{leave}"
+        );
+    }
+}
+
+#[test]
+fn a_reaction_counts_at_once_and_is_taken_back_when_refused() {
+    let mut runtime = scene("issue");
+    press(&mut runtime, "reaction::rocket");
+    let sent = asked(&runtime, "issues.react");
+    assert_eq!(
+        (&sent["content"], &sent["reacted"]),
+        (&json!("rocket"), &json!(false))
+    );
+    assert!(sent.get("subjectId").is_none());
+    assert!(says(&runtime, "rocket, 1"));
+    press(&mut runtime, "react-add:c1");
+    press(&mut runtime, "react:eyes");
+    let sent = asked(&runtime, "issues.react");
+    assert_eq!(
+        (&sent["subjectId"], &sent["reacted"]),
+        (&json!("c1"), &json!(true))
+    );
+    assert!(runtime.find("issue-menu").is_none());
+    assert!(says(&runtime, "eyes, 2"));
+    let refused = Refusal {
+        tag: "IssueOperationError".to_owned(),
+        text: r#"{"_tag":"IssueOperationError","operation":"react","detail":"No."}"#.to_owned(),
+    };
+    answer(&mut runtime, "issues.react", Err(refused));
+    assert!(says(&runtime, "eyes, 1"));
+    assert!(says(&runtime, "The reaction could not be saved"));
+}
+
+#[test]
+fn a_title_and_a_text_are_rewritten_and_stay_when_refused() {
+    let mut runtime = scene("issue");
+    press(&mut runtime, "issue-edit-title");
+    enter(&mut runtime, " again");
+    settle(&mut runtime);
+    let sent = asked(&runtime, "issues.update");
+    assert_eq!(sent["title"], "The lamp stays dark after a power cut again");
+    assert!(sent.get("body").is_none());
+    let refused = Refusal {
+        tag: "IssueOperationError".to_owned(),
+        text: r#"{"_tag":"IssueOperationError","operation":"update","detail":"Too late."}"#
+            .to_owned(),
+    };
+    answer(&mut runtime, "issues.update", Err(refused));
+    assert!(says(&runtime, "The issue could not be updated: Too late."));
+    // What was written is still there to send again.
+    assert!(runtime.find("issue-title-field").is_some());
+    press(&mut runtime, "title-save");
+    answer(&mut runtime, "issues.update", Ok(json!({})));
+    assert!(runtime.find("issue-title-field").is_none());
+    assert!(says(&runtime, "power cut again"));
+    press(&mut runtime, "issue-edit-body");
+    enter(&mut runtime, "");
+    settle(&mut runtime);
+    // Enter alone is a new line; with the command key it saves.
+    assert!(runtime.find("issue-body-field").is_some());
+    command_enter(&mut runtime);
+    settle(&mut runtime);
+    let sent = asked(&runtime, "issues.update");
+    assert!(sent.get("title").is_none());
+    let body = sent["body"].as_str().unwrap_or_default();
+    assert!(body.ends_with('\n'), "{body:?}");
+}
+
+#[test]
+fn a_narrow_window_shows_the_issue_alone_with_a_way_back() {
+    let folder = std::env::temp_dir().join("talia-native-no-session-here");
+    let host = host_with(Store::new(folder), || scenes::NOW);
+    let mut runtime = host.headless_runtime((900.0, 800.0), Env::new(false, 1.0));
+    let (_, fill) = { scenes::ALL.iter() }
+        .find(|(scene, _)| *scene == "issue")
+        .expect("a scene");
+    fill(&mut runtime.state);
+    settle(&mut runtime);
+    assert!(runtime.find("issues-beside").is_some());
+    assert!(runtime.find("issues-column").is_none());
+    assert!(says(&runtime, "Back to issues"));
+    press(&mut runtime, "issue-close");
+    assert!(runtime.find("issues-column").is_some());
+    assert!(runtime.find("issues-beside").is_none());
+}
+
 /// The invented GitHub on a socket: the answers of the server's issue tests, and what was asked.
-struct GitHub {
+pub(crate) struct GitHub {
     asked: Arc<Mutex<Vec<(String, Value)>>>,
 }
 
+/// What the invented GitHub answers to the request of this name, after those asked before.
+pub(crate) type Says = fn(&str, &[(String, Value)]) -> Option<Value>;
+
 impl GitHub {
-    fn start(socket: &Path) -> Self {
+    fn start(socket: &Path, says: Says) -> Self {
         let listener = UnixListener::bind(socket).expect("a socket");
         let asked = Arc::new(Mutex::new(Vec::new()));
         let record = Arc::clone(&asked);
@@ -263,13 +446,13 @@ impl GitHub {
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
                 let record = Arc::clone(&record);
-                std::thread::spawn(move || serve(&stream, &record));
+                std::thread::spawn(move || serve(&stream, &record, says));
             }
         });
         Self { asked }
     }
 
-    fn sent(&self, name: &str) -> Option<Value> {
+    pub(crate) fn sent(&self, name: &str) -> Option<Value> {
         let asked = self.asked.lock().expect("no test panicked holding it");
         let mut asked = asked.iter().rev();
         asked.find(|one| one.0 == name).map(|one| one.1.clone())
@@ -277,7 +460,7 @@ impl GitHub {
 }
 
 /// One request and its answer; the connection ends with it.
-fn serve(stream: &UnixStream, record: &Mutex<Vec<(String, Value)>>) -> Option<()> {
+fn serve(stream: &UnixStream, record: &Mutex<Vec<(String, Value)>>, says: Says) -> Option<()> {
     let mut from = BufReader::new(stream);
     let mut first = String::new();
     from.read_line(&mut first).ok()?;
@@ -304,7 +487,7 @@ fn serve(stream: &UnixStream, record: &Mutex<Vec<(String, Value)>>) -> Option<()
     let answer = {
         let mut asked = record.lock().ok()?;
         asked.push((name.clone(), body));
-        github_says(&name, &asked)
+        says(&name, &asked)
     };
     let (status, answer) = match answer {
         Some(answer) => ("200 OK", answer),
@@ -370,7 +553,7 @@ fn script(path: &Path, words: &str) {
 
 /// A `gh` that is signed in as `octo` and talks to the socket, an `ssh` that reaches nothing, and
 /// the project as a clone of the invented `Acme/App`.
-fn scripted_gh(home: &Home) -> GitHub {
+pub(crate) fn scripted_gh(home: &Home, says: Says) -> GitHub {
     let bin = home.path().join("bin");
     std::fs::create_dir_all(&bin).expect("a folder");
     let socket = home.path().join("gh.sock");
@@ -400,14 +583,14 @@ fn scripted_gh(home: &Home) -> GitHub {
             .status();
         assert!(done.is_ok_and(|status| status.success()), "git {args:?}");
     }
-    GitHub::start(&socket)
+    GitHub::start(&socket, says)
 }
 
 #[test]
 fn an_issue_is_read_commented_closed_and_linked_on_a_real_server() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
     let home = Home::new();
-    let github = scripted_gh(&home);
+    let github = scripted_gh(&home, github_says);
     let (server, link) = tokio.block_on(async {
         let server = Server::start(&home, 0).await;
         let session = server.pair().await;
@@ -449,7 +632,7 @@ fn an_issue_is_read_commented_closed_and_linked_on_a_real_server() {
     until(&mut runtime, "the comment button", shows("issue-comment"));
     runtime.click("issue-comment");
     runtime.frame(FRAME);
-    enter(&mut runtime, "Seen it too");
+    comment(&mut runtime, "Seen it too");
     until(&mut runtime, "the comment", shows("comment:IC_said"));
     let sent = github.sent("POST /repos/Acme/App/issues/7/comments");
     assert_eq!(sent, Some(json!({"body": "Seen it too"})));

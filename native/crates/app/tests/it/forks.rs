@@ -13,6 +13,7 @@ use crate::window::{actions, main_of};
 use crate::{FRAME, enter, scene, settle};
 
 mod lineage;
+mod side;
 
 /// The newest request of the app, by its number.
 fn asked(runtime: &Runtime<App>) -> (u64, Value) {
@@ -177,7 +178,10 @@ fn a_thread_is_forked_on_the_real_server() {
     // Back through the card, and what the fork did goes to the source.
     runtime.click(&format!("relative-{fork}"));
     until(&mut runtime, "the fork and its button", |runtime| {
-        open(runtime, &fork) && answers(runtime).len() == 2 && runtime.find("merge-back").is_some()
+        // Off until the fork's run has ended, which is told after its answer.
+        let ready = { runtime.elements().into_iter() }
+            .any(|one| one.key.as_deref() == Some("merge-back") && !one.disabled);
+        open(runtime, &fork) && answers(runtime).len() == 2 && ready
     });
     runtime.click("merge-back");
     until(&mut runtime, "merged back", |runtime| open(runtime, "one"));

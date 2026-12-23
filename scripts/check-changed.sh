@@ -111,4 +111,19 @@ fi
 if grep -qE '^crates/[^/]+/src/.*\.rs$' <<<"$changed"; then
   "$root/scripts/heavy" cargo test -q -p talia-source-rules --test it
 fi
+# These crates compare whole answers with upstream's, so what another crate puts into them shows only in their tests.
+if [ "$packages" != "WORKSPACE" ]; then
+  while read -r crate readers; do
+    grep -q "^crates/$crate/src/" <<<"$changed" || continue
+    for reader in $readers; do [[ " $packages " == *" $reader "* ]] || { scope+=(-p "$reader"); packages="$packages $reader"; }; done
+  done <<'READERS'
+talia-git talia-vcs talia-checkpoints
+talia-pull-requests talia-mcp
+talia-issues talia-mcp
+talia-git-actions talia-mcp
+talia-fold talia-timeline talia-reads
+talia-timeline talia-thread-stream talia-reads talia-peers
+talia-run talia-thread-stream
+READERS
+fi
 "$root/scripts/heavy" cargo nextest run "${scope[@]}" --no-tests=pass "$@"

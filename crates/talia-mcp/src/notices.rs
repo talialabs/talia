@@ -4,40 +4,28 @@
 
 use std::sync::Arc;
 
-use async_trait::async_trait;
 use talia_app::{Need, Want};
 use talia_contracts::{
     OrchestrationV2TurnItemStatus as ItemStatus, OrchestrationV2TurnItemSystemNotice as Card,
     OrchestrationV2TurnItemSystemNoticeMcpSignIn as SignIn,
 };
-use talia_kernel::{
-    CommandHandler, Decide, DispatchError, DispatchOptions, Dispatcher, Reads, RecordFilter,
-    SettingsReader, cause,
-};
-use talia_model::{
-    Command, CommandId, EventBody, EventDraft, InternalCommand, RecordField, RunStatus, ThreadId,
-    TurnItem, derive,
-};
-
-pub(crate) const COMMAND: &str = "mcp_sign_in.notice.record";
-
-fn kind(requested: bool) -> &'static str {
-    match requested {
-        true => "requested-sign-in",
-        false => "sign-in",
-    }
-}
+use talia_kernel::{Env, EventSink, Reads, RecordFilter, SettingsReader, Write};
+use talia_model::{EventBody, EventDraft, RecordField, RunStatus, ThreadId, TurnItem, derive};
 
 pub(crate) struct Notices {
     pub(crate) reads: Need<dyn Reads>,
     pub(crate) settings: Want<dyn SettingsReader>,
-    pub(crate) dispatcher: Want<dyn Dispatcher>,
+    pub(crate) sink: Want<dyn EventSink>,
+    pub(crate) env: Need<Env>,
 }
 
 impl Notices {
     /// Shows the thread a Sign in card for the server, once per run, and never
     /// for a server whose card the user turned off. `requested` marks the
     /// sign-in that finishes a server an agent just added, which always shows.
+    ///
+    /// The card is written as upstream writes it, past the commands: a second
+    /// call in the same run writes the same item again.
     pub(crate) async fn announce(&self, thread_id: &ThreadId, server: &str, requested: bool) {
         let dismissed = |settings: &Arc<dyn SettingsReader>| {
             let settings = settings.current();
@@ -46,7 +34,7 @@ impl Notices {
         if !requested && self.settings.get().is_some_and(dismissed) {
             return;
         }
-        let Some(dispatcher) = self.dispatcher.get() else {
+        let Some(sink) = self.sink.get() else {
             return;
         };
         let fields = [RecordField::Runs];
@@ -66,57 +54,14 @@ impl Notices {
         let Some(run) = run else {
             return;
         };
-        let id = format!(
-            "command:mcp-gateway:{}:{}:{server}",
-            kind(requested),
-            run.id
-        );
-        let Ok(command_id) = CommandId::new(id) else {
-            return;
+        let env = self.env.get();
+        let now = env.now();
+        let kind = if requested {
+            "requested-sign-in"
+        } else {
+            "sign-in"
         };
-        let command = InternalCommand::McpSignInNoticeRecord {
-            command_id,
-            thread_id: thread_id.clone(),
-            run_id: run.id.clone(),
-            server: server.to_owned(),
-            requested,
-        };
-        let command = Command::Internal(Box::new(command));
-        let done = dispatcher.dispatch(command, DispatchOptions::default());
-        if let Err(error) = done.await {
-            tracing::warn!(%thread_id, %error, "could not ask a thread for an MCP sign-in");
-        }
-    }
-}
-
-pub(crate) struct Record;
-
-#[async_trait]
-impl CommandHandler for Record {
-    async fn decide(&self, cx: &mut Decide<'_>, command: &Command) -> Result<(), DispatchError> {
-        let record = match command {
-            Command::Internal(internal) => internal.as_ref(),
-            _ => return Err(cx.reject(command, "Not a sign-in notice.")),
-        };
-        let InternalCommand::McpSignInNoticeRecord {
-            thread_id,
-            run_id,
-            server,
-            requested,
-            ..
-        } = record
-        else {
-            return Err(cx.reject(command, "Not a sign-in notice."));
-        };
-        let wanted = [RecordField::Runs];
-        let records = cx
-            .records(thread_id, &wanted, RecordFilter::default())
-            .await?;
-        let Some(run) = records.runs.iter().find(|run| &run.id == run_id) else {
-            return Err(cx.fail(command, cause(format!("Run {run_id} was not found."))));
-        };
-        let now = cx.now();
-        let signal = format!("mcp-gateway-{}:{server}", kind(*requested));
+        let signal = format!("mcp-gateway-{kind}:{server}");
         let (title, message) = match requested {
             true => (
                 format!("Sign in to {server}"),
@@ -152,7 +97,7 @@ impl CommandHandler for Record {
             message,
             level: None,
             mcp_sign_in: Some(Some(SignIn {
-                server: server.clone(),
+                server: server.to_owned(),
                 requested: requested.then(Default::default),
             })),
         };
@@ -163,7 +108,12 @@ impl CommandHandler for Record {
         if let Some(node) = &run.root_node_id {
             draft = draft.node(node.clone());
         }
-        cx.emit(draft);
-        Ok(())
+        let write = Write {
+            events: vec![draft.with_id(env.event_id())],
+            ..Write::default()
+        };
+        if let Err(error) = sink.write(write).await {
+            tracing::warn!(%thread_id, %error, "could not ask a thread for an MCP sign-in");
+        }
     }
 }

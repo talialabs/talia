@@ -48,8 +48,29 @@ With `Options::backup` set, as the server sets it, a database that exists and ha
 migrations pending is first copied to `statev2.sqlite.before-<first pending>` with
 SQLite's backup in one step, mode 0600, under the ownership lock. It asks for one
 and a half times the database's size, as `talia import` does, and fails the start
-if that is not there. The newest two copies are kept. `talia import` does not set
-it: its copy is the app's own database. Upstream makes no such copy.
+if that is not there. `talia import` does not set it: its copy is the app's own
+database. Upstream's server makes no such copy; its service does, for an update.
+
+Where the file system can share blocks (btrfs, XFS, APFS), the copy is a clone by
+`cp`, made after the log is emptied and while a transaction keeps writers out; then
+a tenth of the size free is enough, and at least 1 GiB. Not looked at: btrfs can
+run out of room for metadata first (upstream reads that from sysfs); then the full
+copy is tried.
+
+Two copies are kept, from before the last two updates. A version that fails after one
+of several migrations is started again by systemd and copies again, so nothing is
+removed before all migrations are through, and then the first copy of that run stays
+and the later ones go, but for the last: when an update ended half way and another comes
+weeks later, that is the one from before it. Which ones those are is written down as they are made
+(`statev2.sqlite.update`), because neither the events in them (none may have been
+written between two updates) nor their times (the clock may have been wrong) say it.
+
+`put_back` is for `talia service update`: the copy at the migration from before takes
+the place of the database, which stays as `statev2.sqlite.failed-update` (or `-2`,
+…: none is written over). A database behind a link has its copies beside the file.
+Under the ownership lock, and only when SQLite gives the database alone to it. The
+database is there, whole, at each moment: it gets its second name first, then the
+copy is renamed over the first.
 
 ## Migrations
 
@@ -64,17 +85,17 @@ moves. Upstream writes some in JavaScript:
 | 133 | strips image bytes from tool results | ported |
 | 134 | `search_text` for link labels | ported |
 | 163 | CJK letter pairs | ported |
-| 50 | linked pull requests of V1 threads (before 10-02) | refused if there are rows |
-| 64 | pull request links of V2 threads (10-18) | refused if there are rows |
-| 66 | times of swept settlements (before 09-05) | refused if there are any |
+| 50 | linked pull requests of V1 threads (before 10-02) | ported |
+| 64 | pull request links of V2 threads (10-18) | ported |
+| 66 | times of swept settlements (before 09-05) | ported |
 
-A refusal writes nothing and says to start upstream's server once. A V1 user who
-still has rows for 50 or 66 gets it.
+50, 64 and 66 are in `migrations/repairs.rs`. 50 and 64 keep the rule for pull
+request addresses as it was when they were written, not the one of today.
 
 ## Proof
 
 `cargo test` compares with what upstream recorded: schema, ledger, every row and
-the search index words, for a fresh database and for databases stopped at thirteen
+the search index words, for a fresh database and for databases stopped at sixteen
 earlier migrations with rows in them (`upstream/make-fixtures.mjs`), and the text
 ports on about 3,500 inputs (`upstream/make-text-fixtures.mjs`).
 `upstream/check-interop.mjs` needs Node: each side opens the other's files, and

@@ -510,6 +510,7 @@ fn tokens(used_tokens: u64) -> ContextUsage {
         compacts_automatically: None,
         auto_compact_threshold: None,
         cost: None,
+        breakdown: None,
     }
 }
 

@@ -4,10 +4,10 @@
 use std::rc::Rc;
 
 use rune::{Color, El, LineCap, Shape, TextCase, col, el, row, text};
-use talia_native_client::usage::{self, Period, Provider, Window};
+use talia_native_client::usage::{self, Period, Provider, Usage, Window};
 
 use crate::app::App;
-use crate::app::usage::{Metric, Shown};
+use crate::app::usage::{ChartOf, Metric};
 use crate::look::{Look, TINY};
 
 const HEIGHT: f32 = 224.0;
@@ -38,7 +38,7 @@ pub(crate) fn color(look: &Look, provider: Provider) -> Color {
 
 pub(crate) fn written(metric: Metric, value: f64) -> String {
     match metric {
-        Metric::Cost => usage::usd(value),
+        Metric::Cost | Metric::Limits => usage::usd(value),
         Metric::Tokens => usage::tokens(value),
     }
 }
@@ -152,12 +152,18 @@ fn curve(points: &[[f32; 2]]) -> String {
 #[expect(clippy::cast_possible_truncation, reason = "a place in points")]
 pub fn chart(
     look: &Look,
-    shown: &Shown,
+    of: ChartOf,
+    window: &Window,
+    data: &Usage,
     providers: &[Provider],
     metric: Metric,
     hovered: Option<usize>,
 ) -> El {
-    let window = &shown.window;
+    // The two charts stand over each other: each names its parts.
+    let prefix = match of {
+        ChartOf::Page => "usage",
+        ChartOf::Model => "usage-model",
+    };
     let periods = window.periods();
     let columns = periods.len();
     let mut series: Vec<Series> = providers
@@ -168,10 +174,10 @@ pub fn chart(
             values: periods
                 .iter()
                 .map(|period| {
-                    let totals = shown.usage.periods.iter().find(|one| one.period == *period);
+                    let totals = data.periods.iter().find(|one| one.period == *period);
                     let amount = totals.and_then(|one| one.by_provider.get(&provider));
                     amount.map_or(0.0, |one| match metric {
-                        Metric::Cost => one.cost,
+                        Metric::Cost | Metric::Limits => one.cost,
                         Metric::Tokens => one.tokens,
                     })
                 })
@@ -186,7 +192,7 @@ pub fn chart(
     let peak = { series.iter().flat_map(|one| &one.values) }.fold(0.0_f64, |a, &b| a.max(b));
     // Labels show whole tokens or whole cents, so finer steps would repeat one.
     let smallest = match metric {
-        Metric::Cost => 0.01,
+        Metric::Cost | Metric::Limits => 0.01,
         Metric::Tokens => 1.0,
     };
     let (max, ticks) = scale(peak, smallest);
@@ -223,7 +229,7 @@ pub fn chart(
     let (line, pointer) = (look.line, look.muted);
     let lines = Rc::clone(&drawn);
     let plot = el()
-        .key("usage-plot")
+        .key(format!("{prefix}-plot"))
         .grow(1.0)
         .min_w(0.0)
         .h(HEIGHT)
@@ -269,7 +275,7 @@ pub fn chart(
             .children(periods.iter().enumerate().map(|(at, period)| {
                 let total: f64 = drawn.iter().map(|one| one.values[at]).sum();
                 let half = columns > 1 && (at == 0 || at == columns - 1);
-                el().key(format!("usage-column-{at}"))
+                el().key(format!("{prefix}-column-{at}"))
                     .grow(if half { 0.5 } else { 1.0 })
                     .h_full()
                     .role("img")
@@ -280,10 +286,14 @@ pub fn chart(
                     ))
                     .on_hover_change(move |app: &mut App, over: bool, _| {
                         if let Some(main) = app.main_mut() {
+                            let hovered = match of {
+                                ChartOf::Page => &mut main.usage.hovered,
+                                ChartOf::Model => &mut main.usage.model_hovered,
+                            };
                             if over {
-                                main.usage.hovered = Some(at);
-                            } else if main.usage.hovered == Some(at) {
-                                main.usage.hovered = None;
+                                *hovered = Some(at);
+                            } else if *hovered == Some(at) {
+                                *hovered = None;
                             }
                         }
                     })
@@ -300,7 +310,7 @@ pub fn chart(
         };
         let total: f64 = drawn.iter().map(|one| one.values[at]).sum();
         let body = col()
-            .key("usage-tooltip")
+            .key(format!("{prefix}-tooltip"))
             .role("tooltip")
             .w(180.0)
             .px(10.0)
@@ -342,7 +352,7 @@ pub fn chart(
         });
 
     col()
-        .key("usage-chart")
+        .key(format!("{prefix}-chart"))
         .w_full()
         .gap(4.0)
         .child(

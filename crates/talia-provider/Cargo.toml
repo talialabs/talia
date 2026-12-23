@@ -16,6 +16,7 @@ regex.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 talia-contracts = { path = "../talia-contracts" }
+talia-json = { path = "../talia-json" }
 talia-model = { path = "../talia-model" }
 talia-prims = { path = "../talia-prims" }
 thiserror.workspace = true

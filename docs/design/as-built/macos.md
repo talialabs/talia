@@ -24,8 +24,6 @@ What a person would meet:
 - `talia-terminal` (9): what runs in a terminal is read from `/proc`.
 - `talia-host` (2): the resource and process diagnostics say they are Linux only.
 - `talia-store`, `talia-server` (2): no file says which server owns a home.
-- `scripts/install` (4 tests in `talia-server`): it needs GNU `realpath -m`, and
-  cannot see whether something runs from a folder.
 
 Not looked into:
 
@@ -37,6 +35,12 @@ Not looked into:
 The tests' own reasons that are left: BSD `wc` pads its numbers and the runner's
 shell prints a banner (`talia-server`, `launches`, 4), and four cases of
 `talia-git-actions` use GNU tools.
+
+## Installing and the service
+
+`scripts/package.sh` and `scripts/install` work on a Mac: they use no GNU tool,
+and `lsof` says what runs from a folder. `talia service` uses launchd, see
+`talia-service.md`, "On a Mac".
 
 ## Memory
 

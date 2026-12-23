@@ -145,6 +145,33 @@ fn a_model_is_chosen_for_new_threads() {
 }
 
 #[test]
+fn start_from_remote_is_switched_off_and_put_back() {
+    let mut runtime = scene("settings-threads");
+    // On unless somebody switched it off, so there is nothing to put back.
+    assert!(runtime.find("reset-start-from-origin").is_none());
+    runtime.click("start-from-origin");
+    settle(&mut runtime);
+    let (number, payload) = asked(&runtime);
+    assert_eq!(
+        payload,
+        json!({"patch": {"newWorktreesStartFromOrigin": false}})
+    );
+    answer(
+        &mut runtime,
+        number,
+        json!({"newWorktreesStartFromOrigin": false}),
+    );
+    assert!(!defaults(main_of(&runtime).server_config()).from_origin);
+    runtime.click("reset-start-from-origin");
+    settle(&mut runtime);
+    let (_, payload) = asked(&runtime);
+    assert_eq!(
+        payload,
+        json!({"patch": {"newWorktreesStartFromOrigin": true}})
+    );
+}
+
+#[test]
 fn a_provider_is_switched_off_and_a_refusal_is_said() {
     let mut runtime = scene("settings-providers");
     runtime.click("enable-claudeAgent");
@@ -198,6 +225,7 @@ fn until(runtime: &mut Runtime<App>, what: &str, done: impl Fn(&Runtime<App>) ->
     while !done(runtime) {
         assert!(start.elapsed() < PATIENCE, "{what} did not happen");
         runtime.frame(FRAME);
+        crate::still::watch(runtime);
         std::thread::sleep(Duration::from_millis(5));
     }
 }
@@ -257,6 +285,78 @@ fn settings_are_the_servers() {
     runtime.click("enable-claudeAgent");
     until(&mut runtime, "the provider going off", |runtime| {
         claude_is_on(runtime) == Some(false)
+    });
+    assert_eq!(main_of(&runtime).settings_problem(), None);
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+/// What the server keeps, which is what the web app reads.
+fn kept(home: &Home) -> Value {
+    let settings = home.path().join("base/userdata/settings.json");
+    let written = std::fs::read_to_string(settings).unwrap_or_default();
+    serde_json::from_str(&written).unwrap_or_default()
+}
+
+/// The defaults set on the page are the server's, and a thread begun afterwards takes them.
+#[test]
+fn a_new_thread_takes_the_model_that_was_set_here() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&home.path().join("home"));
+    let host = host_with(store, talia_native::clock);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the models", |runtime| {
+        claude_is_on(runtime) == Some(true)
+    });
+    // The server looks at its providers after the app is connected.
+    until(&mut runtime, "two models", |runtime| {
+        let config = main_of(runtime).server_config();
+        let catalog = config.catalog();
+        let claude = catalog.provider("claudeAgent");
+        defaults(config).effective.is_some() && claude.is_some_and(|one| one.models.len() > 1)
+    });
+    // A model the server would not pick by itself.
+    let other = {
+        let config = main_of(&runtime).server_config();
+        let picked = defaults(config).effective.expect("a model").model;
+        let catalog = config.catalog();
+        let claude = catalog.provider("claudeAgent").expect("claude");
+        let mut models = claude.models.iter().map(|model| model.slug.clone());
+        models.find(|slug| *slug != picked).expect("a second model")
+    };
+    runtime.click("open-settings");
+    runtime.frame(FRAME);
+    runtime.click("nav-threads");
+    runtime.frame(FRAME);
+    runtime.click("default-model-trigger");
+    runtime.frame(FRAME);
+    runtime.click(&format!("default-model-option-claudeAgent\n{other}"));
+    until(&mut runtime, "the default model", |_| {
+        kept(&home)["defaultModelSelection"]["model"] == json!(other)
+    });
+    runtime.click("start-from-origin");
+    until(&mut runtime, "the start from the local branch", |_| {
+        kept(&home)["newWorktreesStartFromOrigin"] == json!(false)
+    });
+    runtime.click("close-settings");
+    until(&mut runtime, "a new thread", |runtime| {
+        runtime.find("new-thread").is_some()
+    });
+    runtime.click("new-thread");
+    until(&mut runtime, "its model", |runtime| {
+        let selection = main_of(runtime).selection();
+        selection.is_some_and(|selection| selection.model == other)
     });
     assert_eq!(main_of(&runtime).settings_problem(), None);
     drop(runtime);

@@ -13,7 +13,7 @@ use talia_acp::wire::Later;
 use talia_claude_cli::Command;
 
 use crate::catalog::Catalog;
-use crate::flavor::client_info;
+use crate::flavor::{client_capabilities, client_info, sign_in_method};
 use crate::launch::Instance;
 use crate::normalize::Reports;
 
@@ -28,6 +28,10 @@ impl Look {
 }
 
 impl Listener for Look {
+    fn sign_in_method(&self, configured: &str, initialized: &Value) -> String {
+        sign_in_method(configured, initialized)
+    }
+
     fn update(&self, _runtime: &Arc<Runtime>, mut params: Object) -> Option<Later> {
         self.0
             .lock()
@@ -55,11 +59,7 @@ pub fn launch(
     Launch {
         command,
         client_info: client_info(),
-        client_capabilities: json!({
-            "fs": {"readTextFile": false, "writeTextFile": false},
-            "terminal": false,
-            "session": {"notices": {}, "compaction": {}},
-        }),
+        client_capabilities: client_capabilities(false),
         auth_method: Some(instance.auth_method.clone()),
         authenticate_eagerly,
         prefer_resume: true,

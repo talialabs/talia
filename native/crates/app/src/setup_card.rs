@@ -34,7 +34,7 @@ pub fn view(look: &Look, setup: &Setup, open: &HashSet<String>, now: Millis) -> 
             .children(body)
     });
     let cancel = setup.cancellable().then(|| {
-        row().child(
+        row().key("setup-foot").child(
             row()
                 .key("setup-cancel")
                 .role("button")

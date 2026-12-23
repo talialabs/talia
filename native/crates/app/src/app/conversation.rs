@@ -7,6 +7,7 @@ use rune::Pixels;
 use rune::image::ImageLimits;
 use serde_json::Value;
 use talia_native_client::attached::{Decoded, File, Source};
+use talia_native_client::file_link::Target;
 use talia_native_client::retry::{self, Failed};
 use talia_native_client::thread::Kind;
 use talia_native_client::{Call, NOT_REACHED, Refusal, attached, commands, file_link};
@@ -33,6 +34,8 @@ pub enum Opened {
     Loading,
     Ready {
         lines: Arc<[String]>,
+        /// The same as it came.
+        text: Arc<str>,
         /// Only the beginning of a large file came.
         truncated: bool,
     },
@@ -150,23 +153,39 @@ impl Main {
             return;
         };
         let (model, access) = self.take_changes(Some(&row));
-        if let Some(access) = access {
-            let id = self.new_id("command");
-            let set = commands::access(&id, &row.id, access);
-            self.call(Call::command(set), |main, answer| {
-                if let Err(refusal) = answer {
-                    main.notice = Some(refusal.text);
-                }
-            });
-        }
         let id = self.new_id("command");
         let message = retry::payload(&id, &row.id, &failed, model.as_ref());
         self.notice = None;
         self.conversation.retrying = Some(failed.run);
-        self.call(Call::command(message), |main, answer| {
+        let thread = row.id.clone();
+        // On its way from here on, so that nobody goes back in the thread between the two calls.
+        self.message_sent_off(&thread);
+        let Some(access) = access else {
+            self.send_again(thread, message);
+            return;
+        };
+        // The message goes only once the thread has the access: never with more than was chosen.
+        let id = self.new_id("command");
+        let set = commands::access(&id, &row.id, access);
+        self.call(Call::command(set), |main, answer| match answer {
+            Ok(_) => main.send_again(thread, message),
+            Err(refusal) => {
+                main.conversation.retrying = None;
+                main.message_answered(&thread, None);
+                main.say_not_sent(&thread, &refusal.text, false);
+            }
+        });
+    }
+
+    fn send_again(&mut self, thread: String, message: Value) {
+        self.call(Call::command(message), move |main, answer| {
+            let taken = answer.as_ref().ok();
+            let sequence = taken.and_then(|answer| answer["sequence"].as_i64());
+            main.message_answered(&thread, sequence);
             if let Err(refusal) = answer {
                 main.conversation.retrying = None;
-                main.notice = Some(format!("Not sent. {}", refusal.text));
+                let maybe = refusal.tag == NOT_REACHED && !refusal.never_sent();
+                main.say_not_sent(&thread, &refusal.text, maybe);
             }
         });
     }
@@ -310,19 +329,38 @@ impl Main {
         let Some(target) = file_link::target(href, &cwd) else {
             return false;
         };
-        // Read again: the agent may have changed it since.
-        self.conversation.files.remove(&(cwd, target.path.clone()));
-        match target.line {
-            Some(line) => self.conversation.lines.insert(target.path.clone(), line),
-            None => self.conversation.lines.remove(&target.path),
-        };
-        self.conversation.jump = target.line;
-        self.open_surface(Surface::File(target.path));
+        self.open_file(cwd, target);
         true
+    }
+
+    /// Shows a file of the folder `cwd` in the panel, at the line it is named with.
+    pub(super) fn open_file(&mut self, cwd: String, target: Target) {
+        self.reread_in(Some(cwd), &target.path, target.line);
+        self.open_surface(Surface::File(target.path));
+    }
+
+    /// Before a file is opened: it is read again (the agent may have changed it), and shown at
+    /// `line`.
+    pub(super) fn reread_at(&mut self, path: &str, line: Option<u32>) {
+        self.reread_in(self.folder(), path, line);
+    }
+
+    fn reread_in(&mut self, cwd: Option<String>, path: &str, line: Option<u32>) {
+        if let Some(cwd) = cwd {
+            self.conversation.files.remove(&(cwd, path.to_owned()));
+        }
+        match line {
+            Some(line) => self.conversation.lines.insert(path.to_owned(), line),
+            None => self.conversation.lines.remove(path),
+        };
+        self.conversation.jump = line;
     }
 
     /// Reads the file of the tab that is shown, if it is not here.
     pub(super) fn load_shown_file(&mut self) {
+        if self.follow_file_tools() {
+            return;
+        }
         let Some(Surface::File(path)) = self.surface() else {
             return;
         };
@@ -354,11 +392,15 @@ impl Main {
         let opened = match file_link::contents(answer) {
             Some((contents, truncated)) => Opened::Ready {
                 lines: contents.lines().map(str::to_owned).collect(),
+                text: contents.into(),
                 truncated,
             },
             None => Opened::Failed("The file cannot be read.".to_owned()),
         };
+        let path = key.1.clone();
         self.conversation.files.insert(key, opened);
+        self.file_read_again(&path);
+        self.load_markdown_pictures();
     }
 
     pub(super) fn forget_file(&mut self, path: &str) {

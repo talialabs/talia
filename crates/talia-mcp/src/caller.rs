@@ -10,6 +10,7 @@ use talia_model::{ProviderInteractionMode, RuntimeMode, ThreadId};
 use talia_provider::McpCapability;
 
 use crate::catalogue::ListedTo;
+use crate::client_input::ClientInput;
 use crate::exposure::Exposure;
 use crate::registry::Grant;
 use crate::tool::ToolError;
@@ -97,21 +98,26 @@ pub enum Who {
     Outside(Arc<OutsideClient>),
 }
 
+/// The label `talia feedback` signs in with (`FEEDBACK_CLI_CLIENT_LABEL`).
+pub(crate) const FEEDBACK_COMMAND: &str = "t3 feedback cli";
+
 /// The caller of one request (`McpInvocationScope`).
 #[derive(Clone, Debug)]
 pub struct Caller {
     pub who: Who,
     /// Labs → Thread groups is on.
     pub thread_groups: bool,
-    /// Agents may report feedback.
+    /// `t3_feedback` is listed to this caller.
     pub agent_feedback: bool,
+    /// Agents are offered feedback at all (`AGENT_FEEDBACK_OFFERED`).
+    pub feedback_offered: bool,
     /// The origin the request reached, for links the caller has to fetch.
     pub origin: Option<String>,
     /// Which tools its client wants listed.
     pub(crate) exposure: Exposure,
-    /// Its client declared that it can put a question to a person (MCP
-    /// elicitation with a form).
-    pub asks_people: bool,
+    /// Where a tool asks the person behind the client. `None` for a client
+    /// with a session that declared no way to.
+    pub(crate) input: Option<Arc<ClientInput>>,
 }
 
 impl Caller {

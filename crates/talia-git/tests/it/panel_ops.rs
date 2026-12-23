@@ -112,7 +112,7 @@ async fn hooks_off_turns_off_the_configured_ones_too() {
     let hooks = driver.configured_hooks(repo).await.unwrap();
     let hooks: Vec<_> = hooks
         .iter()
-        .map(|hook| (hook.name.as_str(), hook.runs_on_push))
+        .map(|hook| (hook.name.as_str(), !hook.push_events.is_empty()))
         .collect();
     assert_eq!(hooks, [("check", true), ("lint", false)]);
 
