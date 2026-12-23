@@ -179,6 +179,26 @@ fn gitlab(hash: &str, file: Option<&str>) -> Option<Anchor> {
         .map(|(digest, range)| Anchor::File { digest, range })
 }
 
+fn comment(hash: &str, merge_request: bool) -> bool {
+    let hash = hash.to_ascii_lowercase();
+    let numbered = |prefix: &str| hash.strip_prefix(prefix).and_then(number).is_some();
+    let flat = hash
+        .strip_prefix("discussion-diff-")
+        .is_some_and(|rest| rest.bytes().next().is_some_and(|b| b.is_ascii_digit()));
+    flat || (merge_request && numbered("note_"))
+        || [
+            "issuecomment-",
+            "pullrequestreview-",
+            "discussion_r",
+            "r",
+            "commitcomment-",
+            "event-",
+            "comment-",
+        ]
+        .iter()
+        .any(|prefix| numbered(prefix))
+}
+
 /// Where in the diff a link points; none for one that points elsewhere.
 #[must_use]
 pub fn parse(url: &str) -> Option<Anchor> {
@@ -201,6 +221,10 @@ pub fn parse(url: &str) -> Option<Anchor> {
     }
     if let Some(found) = github(hash) {
         return Some(found);
+    }
+    // A comment's link points at the conversation.
+    if comment(hash, merge_request) {
+        return None;
     }
     fallback()
 }
