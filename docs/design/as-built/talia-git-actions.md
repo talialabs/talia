@@ -22,11 +22,12 @@ What a user does with git in the web app, beside following the branch.
   As upstream, a Claude writer that cannot write and is stood in for still sends it to the stand-in.
 - The description's template is the forge's own: GitHub's places, or for GitLab
   `.gitlab/merge_request_templates/default.md`, or for Azure DevOps the first
-  `pull_request_template` of `.azuredevops/`, `.vsts/`, `docs/` or the root (`template.rs`,
-  compared by `tests/upstream/templates.sh`).
-- A pull request on GitHub: its base, the one already open, the repository's template, the
+  `pull_request_template` of `.azuredevops/`, `.vsts/`, `docs/` or the root, or Forgejo's paths
+  (`template.rs`, compared by `tests/upstream/templates.sh`).
+- A pull request on GitHub, GitLab, Bitbucket, Azure DevOps, Cursor Origin, Forgejo and TanStack
+  Source, from the git menu and from `pull_request_create`: its base, the one already open, the repository's template, the
   digest of the thread's messages and the models that ran, title and body from the model, and the
-  link to the thread (`pull_request.rs`, `template.rs`, `thread_context.rs`). GitHub itself is
+  link to the thread (`pull_request.rs`, `template.rs`, `thread_context.rs`). The host itself is
   asked through the kernel's `PullRequestCreation`, which `talia-pull-requests` provides.
 - `git.resolvePullRequest` and `git.preparePullRequestThread` (`prepare.rs`): "Check out", "Fix
   in a thread" and the dialog behind the composer's branch list. A pull request opens in the
@@ -73,6 +74,12 @@ As upstream, by its recorded answers (`cases/pr_*.json`), but for the last two p
   it, and a worktree that the other server made outside its home after the import is not known.
 - **Not as upstream:** a client that leaves does not stop a checkout that has begun.
 
+**Not as upstream:** a branch in a private companion of TanStack Source (`owner/name.private`, as
+the head or as where a push goes) gets no new pull request: its title and description would be
+written from private commits into the public repository, where upstream opens it. One that is
+open already is still found (the list is asked by the branch's name). Upstream's own way there is
+`private: true`, which is not built; `pull_request_create` says so and does not advise a public one.
+
 ## For agents
 
 `agent.rs` is `createPullRequest` of `GitManager.ts` (`talia_kernel::AgentPullRequests`), behind the MCP tool `pull_request_create`: push where it is needed and open with the agent's title, description, base and draft, for the branch of this or another worktree. A caller below full access pushes either with git's hooks off, the configured ones too (`hook.<name>.enabled=false`), or with only the hooks a person approved (`talia_git`'s `pushing_approved`): it is told which before the push, and again if they changed by the time the push starts. Git 2.43 here runs no configured hooks, so only the arguments are tested, not their effect. `it::agent` proves it over real repositories; its refusals were read in upstream's source, not recorded.
@@ -87,8 +94,8 @@ Upstream has no such check.
 
 - `sourceControl.publishRepository`.
   (Lookup, clone and discovery are `talia-pull-requests`'.)
-- Pull requests on forges other than GitHub, GitLab and Azure DevOps. Upstream's template for
-  Forgejo comes with them.
+- Opening a pull request on GitCafe, and a `private` one on TanStack Source: upstream does
+  both, here they are refused.
 - Forges other than GitHub without a login answer with a sentence of our own, not compared.
 - Upstream keeps a copy of the index with fresh stats between reads. That only saves time.
 - `branchChanges` of the status (`readBranchChangeTotals`) is `talia-git`'s (`status/branch.rs`).

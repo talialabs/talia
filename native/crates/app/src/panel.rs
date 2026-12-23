@@ -409,6 +409,34 @@ pub(crate) fn compacts(look: &Look, main: &Main) -> El {
         })
 }
 
+/// The card over the window, under the button, where it has no place beside the conversation. A
+/// press beside it closes it.
+pub fn floating(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> [El; 2] {
+    let look = app.look(dark);
+    let behind = el()
+        .key("details-behind")
+        .absolute(0.0, 0.0)
+        .size(window.0, window.1)
+        .on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.close_floating_card();
+            }
+        });
+    let shown = col()
+        .key("details")
+        .role("region")
+        .label("Thread details")
+        .absolute(window.0 - WIDTH - 4.0, 46.0)
+        .w(WIDTH - 4.0)
+        .max_h((window.1 - 56.0).max(0.0))
+        .radius(14.0)
+        .fill(look.panel)
+        .box_shadow(look.raised_shadow)
+        .scroll(crate::issues_view::scrolls())
+        .child(card(look, main, app.now));
+    [behind, shown]
+}
+
 /// The button at the window's top right that puts the card away and brings it back.
 pub fn toggle(look: &Look, width: f32, shown: bool) -> El {
     el().key("details-toggle")
@@ -422,8 +450,7 @@ pub fn toggle(look: &Look, width: f32, shown: bool) -> El {
         .hover_fill(look.hover)
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
-                main.details_hidden = !main.details_hidden;
-                main.sync_card();
+                main.toggle_card();
             }
         })
         .child(icon(&icons::FILTER, 14.0).color(look.muted))
