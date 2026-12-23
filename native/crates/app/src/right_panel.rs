@@ -148,6 +148,7 @@ fn sign(surface: &Surface) -> &'static Icon {
         Surface::PullRequest { .. } => &icons::PULL_REQUEST,
         Surface::Issue { .. } => &icons::CIRCLE_DOT,
         Surface::Browser(_) => &icons::GLOBE,
+        Surface::Device(_) => &icons::PHONE,
     }
 }
 
@@ -220,6 +221,7 @@ fn body(app: &App, main: &Main, dark: bool, surface: &Surface, wide: f32) -> El 
         Surface::Terminal(terminal) => terminal_view::body(app, main, dark, terminal),
         Surface::File(path) => crate::file_view::view(look, app, path, dark),
         Surface::Browser(tab) => crate::browser_view::view(look, main, tab),
+        Surface::Device(tab) => crate::devices_view::view(look, main, tab.as_ref()),
         Surface::Issue { id, .. } => crate::issues_view::issue(app, main, dark, id, true),
         Surface::PullRequest { .. } => crate::git_actions::pull::view(look, main),
     }
@@ -291,6 +293,7 @@ fn launcher_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         Some('b') if main.browser_supported() => Surface::Browser(String::new()),
         Some('t') if main.terminal_place().is_some() => Surface::Terminal(String::new()),
         Some('d') if main.view.changes.is_some() => Surface::Diff,
+        Some('m') => Surface::Device(None),
         Some('p') if main.thread_pull().is_some() => {
             main.open_pull();
             return true;
@@ -329,10 +332,16 @@ fn launcher(look: &Look, main: &Main) -> El {
         letter: "P",
         unavailable: None,
     });
+    let devices = Opens {
+        surface: Surface::Device(None),
+        letter: "M",
+        unavailable: None,
+    };
     let offered = (browser.into_iter())
         .chain(terminal)
         .chain([diff])
-        .chain(pull);
+        .chain(pull)
+        .chain([devices]);
     let rows = offered.map(|one| {
         let title = match &one.surface {
             Surface::PullRequest { number, .. } => format!("Pull request #{number}"),

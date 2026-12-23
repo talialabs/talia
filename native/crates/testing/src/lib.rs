@@ -5,6 +5,8 @@
     reason = "a test fails here with what the server said"
 )]
 
+mod devices;
+
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
@@ -167,6 +169,7 @@ impl Server {
             // Nothing of the shell: it may belong to an agent of a live server.
             .env_clear()
             .env("PATH", path_with(&home.path().join("bin")))
+            .envs(devices::environment(home))
             .env("HOME", home.path().join("home"))
             // Test machines forbid the browser's sandbox.
             .env("T3CODE_SERVER_BROWSER_SANDBOX", "0")

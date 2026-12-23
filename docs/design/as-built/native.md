@@ -104,6 +104,28 @@ with a real page in `app/tests/it/browser.rs`.
   floating small player, its zoom and device sizes, screenshots and picking an
   element for the agent.
 
+## Devices
+
+A tab of the panel: "+" → Device, as the web app's `components/device`: the
+setup, the list, and one device's screen with its buttons, in a flat frame.
+`client/src/devices.rs` and `devices/` (what the server says, the words, the
+input messages, the screen's sockets), `app/src/app/devices.rs`,
+`app/src/devices_view.rs`; `testing/src/devices.py` is a stand-in device hub.
+
+- Pictures: an iOS simulator's `stream.mjpeg` through `/api/device-hub`. An
+  Android emulator's only stream is H.264, which the app does not decode, so it
+  takes screenshots while the tab is shown (up to four a second after a press,
+  one a second at rest, none while the window is behind others). A Simlock pool
+  is taken the same way. A picture
+  equal to the last one draws nothing.
+- Only the tab that is shown watches. A device that an agent opens gets a tab; a
+  tab you closed stays closed.
+- Tried only against made-up pictures: the iOS stream and turning it, Simlock
+  and EAS hosts.
+- Missing: the 3D phones and foldables, the floating player, device tools
+  (appearance, text size and the rest), the accessibility overlay, renaming a
+  tab, sound.
+
 ## The frame around it
 
 `look.rs` has the web app's colours, taken from its pictures; `sidebar.rs` its

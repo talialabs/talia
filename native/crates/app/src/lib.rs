@@ -30,6 +30,8 @@ mod code_blocks_scenes;
 mod code_blocks_view;
 pub mod composer;
 mod delete_dialog;
+pub mod devices_scenes;
+mod devices_view;
 mod diff_base;
 mod diff_panel;
 pub mod diff_scenes;

@@ -661,6 +661,7 @@ impl Main {
         self.name_relatives();
         self.follow_checkout();
         self.sync_browser();
+        self.sync_devices();
     }
 
     /// The chosen thread, once it is loaded or known to be unreadable.
@@ -688,6 +689,9 @@ impl Main {
             Event::Answered { number, answer } => self.answered(number, answer),
             Event::Streamed { number, news } => self.streamed(number, news),
             Event::Fetched { number, file } => self.fetched(number, file),
+            Event::Seen { number, seen } if number >= devices::WATCHES => {
+                self.device_seen(number, seen);
+            }
             Event::Seen { number, seen } => self.browser_seen(number, seen),
             Event::NotAnswered {
                 thread,
