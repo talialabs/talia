@@ -1829,6 +1829,12 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `changes`, `termina
   the right button), and before a key the pane with the caret becomes the front one
   (`follow_caret`). `tx.blur()` in `on_any_press` is wrong: it is done after the press has given
   a field the focus. A test of a right click moves the pointer there first.
+- With panes beside each other what has the focus and goes away leaves it nowhere
+  (`pane_view::loses_focus`, asked in every run of `view`). Rune's rescue gives it to the next
+  control of the window, which was a button of the pane beside, and `follow_caret` then gave
+  that pane the keys (finding 224). What closes a menu or a dialog still gives the focus back
+  (`focus_return`, `modal`); whatever else takes a control away and wants the keyboard to go on
+  says `pane_view::focus` itself. A single pane keeps the rescue.
 - A list hangs on the first of its key too: `.anchored("issue-actions", …)` in the right pane
   opened over the left one, or was cut away. Wrap the button in `pane_view::opens(main, key,
   button)` and hang the list on `pane_view::way_back(main, key)`; a `Menu` gets its name the
