@@ -210,6 +210,7 @@ pub struct Abilities {
     pub edit_change_request: Option<bool>,
     /// What a markdown field completes: logins after `@`, and after which other signs.
     pub mentions: Option<bool>,
+    #[serde(deserialize_with = "lenient::rows")]
     pub reference_sigils: Vec<String>,
 }
 

@@ -225,7 +225,9 @@ pub struct Reference {
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct Options {
+    #[serde(deserialize_with = "crate::lenient::rows")]
     pub authors: Vec<User>,
+    #[serde(deserialize_with = "crate::lenient::rows")]
     pub references: Vec<Reference>,
 }
 
