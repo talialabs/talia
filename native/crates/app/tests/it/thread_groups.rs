@@ -439,10 +439,13 @@ fn drag(runtime: &mut Runtime<App>, from: &str, onto: &str) {
         found.unwrap_or_else(|| panic!("no {key}")).rect
     };
     let [x, y, _, h] = rect(runtime, from);
-    let [_, to, _, height] = rect(runtime, onto);
-    let to = to + height / 2.0;
     runtime.pointer_down(x + 40.0, y + h / 2.0);
     runtime.frame(1.0 / 60.0);
+    // The list may make room for places once a row is lifted.
+    runtime.pointer_move(x + 60.0, y + h / 2.0);
+    settle(runtime);
+    let [_, to, _, height] = rect(runtime, onto);
+    let to = to + height / 2.0;
     runtime.pointer_move(x + 40.0, to);
     settle(runtime);
     assert!(runtime.find("drop-line").is_some(), "no line over {onto}");
@@ -514,4 +517,55 @@ fn a_heading_takes_its_group_along() {
         .map(|(_, thread, _)| thread.as_str())
         .collect();
     assert_eq!(moved, ["t2", "t3"], "{all:?}");
+}
+
+fn kinds(runtime: &Runtime<App>, thread: &str) -> Vec<String> {
+    let told = told(runtime).into_iter();
+    told.filter(|it| it.1 == thread).map(|it| it.0).collect()
+}
+
+#[test]
+fn a_thread_dragged_to_the_settled_ones_is_settled() {
+    let (mut runtime, _folder) = apart("thread-groups");
+    let shelf = |runtime: &Runtime<App>| {
+        let named = runtime.elements().into_iter();
+        let mut named = named.filter_map(|one| one.accessible_name);
+        named.find(|name| name.starts_with("Settled, "))
+    };
+    let before = shelf(&runtime);
+    drag(&mut runtime, "t4/card", "Settled");
+    assert_eq!(kinds(&runtime, "t4"), ["thread.settle"]);
+    // It is among them at once.
+    let after = shelf(&runtime);
+    assert_ne!(before, after, "{after:?}");
+}
+
+#[test]
+fn a_thread_dragged_to_where_nothing_is_pinned_is_pinned() {
+    let (mut runtime, _folder) = apart("thread-groups");
+    drag(&mut runtime, "t4/card", "Drop to pin");
+    assert_eq!(kinds(&runtime, "t4"), ["thread.pin"]);
+    assert!(runtime.find("Drop to pin").is_none(), "the drag is over");
+}
+
+#[test]
+fn a_settled_thread_dragged_among_the_active_comes_back() {
+    let (mut runtime, _folder) = apart("thread-groups");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut shell = (*main.view.shell).clone();
+        for row in &mut shell.threads {
+            if row.id == "t4" {
+                let row = std::sync::Arc::make_mut(row);
+                row.settled = true;
+                row.section = talia_native_client::shell::Section::Settled;
+            }
+        }
+        main.view.shell = std::sync::Arc::new(shell);
+    });
+    settle(&mut runtime);
+    runtime.click("Settled");
+    settle(&mut runtime);
+    drag(&mut runtime, "t4/card", "Drop to pin");
+    assert_eq!(kinds(&runtime, "t4"), ["thread.pin"]);
 }

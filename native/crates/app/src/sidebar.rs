@@ -140,7 +140,15 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         .role("navigation")
         .label("Threads")
         .child(header(look, main))
-        .child(search(app, look, main))
+        // The place to pin lies over the search field: nothing under the pointer moves.
+        .child(
+            col()
+                .child(search(app, look, main))
+                .children(empty(Marker::PinnedHeader).map(|place| {
+                    let over = col().absolute(8.0, 0.0).w(width(main, window) - 16.0);
+                    over.fill(look.raised).radius(8.0).child(place)
+                })),
+        )
         .child(
             col()
                 .key("thread-list")
@@ -154,7 +162,6 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
                 .children(drafts_view::rows(look, main, &drafts, |thread| {
                     app.row_hint(app.shown_server(), thread)
                 }))
-                .children(empty(Marker::PinnedHeader))
                 .child(list)
                 .children(empty(Marker::ActivePlaceholder)),
         )
