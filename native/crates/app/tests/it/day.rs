@@ -2,6 +2,7 @@
 //! can see, by role and name, and type on the keyboard; nothing here calls the app's methods.
 
 use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use rune::{ElementInfo, Env, Key, KeyEvent, Mods, Runtime};
@@ -585,25 +586,140 @@ impl Day {
     }
 }
 
-/// A checkout with a change in it, so that there is a diff.
-fn repository(home: &Home) {
+/// What git prints in `folder`, run as the person who keeps the project.
+fn git(home: &Home, folder: &Path, args: &[&str]) -> String {
+    let done = std::process::Command::new("git")
+        .args(args)
+        .current_dir(folder)
+        .env("HOME", home.path().join("home"))
+        .output()
+        .expect("git runs");
+    assert!(done.status.success(), "git {args:?}: {done:?}");
+    String::from_utf8_lossy(&done.stdout).trim().to_owned()
+}
+
+/// Makes the project's folder a checkout with one commit, pushed to a remote of its own, and gives
+/// that remote's folder.
+fn repository(home: &Home) -> PathBuf {
     let folder = home.path().join("project");
-    let git = |args: &[&str]| {
-        let done = std::process::Command::new("git")
-            .args(args)
-            .current_dir(&folder)
-            .env("HOME", home.path().join("home"))
-            .output()
-            .expect("git runs");
-        assert!(done.status.success(), "git {args:?}: {done:?}");
-    };
-    git(&["init", "-b", "main"]);
-    git(&["config", "user.name", "Keeper"]);
-    git(&["config", "user.email", "keeper@example.invalid"]);
+    let remote = home.path().join("remote.git");
+    let identity = "[user]\n\tname = Keeper\n\temail = keeper@example.invalid\n";
+    std::fs::write(home.path().join("home/.gitconfig"), identity).expect("who commits");
+    let bare = remote.to_str().expect("a path");
+    git(home, home.path(), &["init", "--quiet", "--bare", bare]);
+    git(home, &folder, &["init", "--quiet", "--initial-branch=main"]);
     std::fs::write(folder.join("tides.txt"), "high at six\n").expect("a file");
-    git(&["add", "."]);
-    git(&["commit", "-m", "The tides"]);
-    std::fs::write(folder.join("tides.txt"), "high at seven\n").expect("a file");
+    git(home, &folder, &["add", "-A"]);
+    git(home, &folder, &["commit", "--quiet", "--message=The tides"]);
+    git(home, &folder, &["remote", "add", "origin", bare]);
+    git(
+        home,
+        &folder,
+        &["push", "--quiet", "--set-upstream", "origin", "main"],
+    );
+    remote
+}
+
+/// A turn writes a file; its diff is read, and the change is committed and pushed.
+#[test]
+fn a_turns_changes_are_read_committed_and_pushed() {
+    let home = Home::new();
+    let remote = repository(&home);
+    let mut day = Day::start(home, &[("one", "First thread", "full-access")]);
+    day.pair();
+    day.say("write lamp.txt");
+    day.sees("You said: write lamp.txt");
+    day.rests();
+
+    day.press("button", "Changes");
+    day.sees("lamp.txt");
+    day.press("button", "Diff scope");
+    day.press("menuitem", "Turn");
+    day.press("menuitemradio", "Latest turn");
+    day.sees("a line");
+
+    day.press("button", "Git action options");
+    day.press("menuitem", "Commit");
+    day.press("textbox", "Commit message (optional)");
+    day.type_in("Light the lamp");
+    day.press("button", "Commit");
+    day.sees("Committed ");
+    let folder = day.home.path().join("project");
+    assert_eq!(
+        git(&day.home, &folder, &["log", "-1", "--format=%s"]),
+        "Light the lamp"
+    );
+    day.press("button", "Push");
+    // The default branch is pushed only after a yes.
+    day.linger(Duration::from_millis(400));
+    day.press("button", "Push to");
+    day.until("the push", |day| {
+        git(&day.home, &remote, &["log", "-1", "--format=%s", "main"]) == "Light the lamp"
+    });
+    day.end();
+}
+
+/// A thread started in a worktree of its own is deleted, and its worktree with it.
+#[test]
+fn a_thread_in_its_own_worktree_is_deleted_with_it() {
+    let home = Home::new();
+    repository(&home);
+    let mut day = Day::start(home, &THREADS[..1]);
+    day.pair();
+    day.press("button", "New thread");
+    day.press("button", "Work in");
+    day.press("menuitemradio", "New worktree");
+    day.say("Count the lamps");
+    day.sees("You said: Count the lamps");
+    day.rests();
+    let folder = day.home.path().join("project");
+    let trees = |day: &Day| {
+        git(&day.home, &folder, &["worktree", "list", "--porcelain"])
+            .lines()
+            .filter(|line| line.starts_with("worktree "))
+            .count()
+    };
+    assert_eq!(trees(&day), 2, "a worktree was made");
+
+    // A right click on its row, which is the first, opens its menu.
+    let row = day.control("listitem", "").expect("the newest row");
+    let [x, y, w, h] = row.rect;
+    day.runtime.secondary_down(x + w / 2.0, y + h / 2.0);
+    day.runtime.secondary_up(x + w / 2.0, y + h / 2.0);
+    day.press("menuitem", "Delete");
+    // A question takes no answer at once, so that a double click cannot give it.
+    day.linger(Duration::from_millis(400));
+    day.press("button", "Delete thread");
+    day.linger(Duration::from_millis(400));
+    day.press("button", "Delete worktree");
+    day.until("the worktree gone", |day| trees(day) == 1);
+    day.until("the row gone", |day| {
+        day.count("button", "Delete thread") == 0
+    });
+    day.open("First thread");
+    day.end();
+}
+
+/// A task is written in the settings and run once; its thread holds the answer.
+#[test]
+fn a_scheduled_task_is_written_and_run() {
+    let mut day = Day::start(Home::new(), &THREADS[..1]);
+    day.pair();
+    day.press("button", "Settings");
+    day.press("button", "Scheduled");
+    day.press("button", "New task");
+    day.press("textbox", "Name");
+    day.type_in("Count");
+    day.press("textbox", "Prompt");
+    day.type_in("Count the lamps.");
+    day.press("button", "Create task");
+    day.press("button", "Actions for Count");
+    day.press("menuitem", "Run now");
+    day.press("button", "Close settings");
+    day.press("listitem", "Count");
+    day.sees("You said: Count the lamps.");
+    day.rests();
+    day.end();
 }
 
 #[test]
@@ -611,6 +727,7 @@ fn repository(home: &Home) {
 fn every_control_of_the_main_path_does_something() {
     let home = Home::new().streaming();
     repository(&home);
+    std::fs::write(home.path().join("project/tides.txt"), "high at seven\n").expect("a file");
     let mut day = Day::start(home, &THREADS);
     day.pair();
     let mut dead = Vec::new();
