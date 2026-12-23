@@ -3,11 +3,8 @@
 //! Each answers false when there is nothing to do, so the key goes on to whoever else wants it.
 
 use rune::Tx;
-use talia_native_client::browser::Input;
 use talia_native_client::keyboard;
-use talia_native_client::threads::actions;
 
-use crate::app::browser::ADDRESS;
 use crate::app::notices::Notice;
 use crate::app::pages::Page;
 use crate::app::right::Surface;
