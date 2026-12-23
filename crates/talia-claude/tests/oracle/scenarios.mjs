@@ -764,7 +764,82 @@ const serverAsks = (name, asks, during, more = {}) => ({
 });
 const says = (...decisions) => decisions.map((decision) => ({ after: pending, respond: { decision } }));
 
+/** The server stops while the person is still asked, and the conversation goes on. */
+const openAtRestart = (name, request) => ({
+  ...base,
+  policy: supervised,
+  name: `${name} open at a restart`,
+  steps: [
+    { turn: { text: "Hello", leave: pending } },
+    {
+      restart: {
+        transcript: [
+          row(1, "user", "Hello"),
+          row(2, "assistant", [{ type: "tool_use", id: "toolu_1", name: request.tool_name, input: request.input }]),
+        ],
+      },
+    },
+    again(),
+  ],
+  play: [[[...uses(request.tool_name, request.input), { ask: request }]], [answer(11, "Hi again.")]],
+});
+
+/**
+ * Claude goes on by itself when the command has ended, and asks before it does
+ * more: `after` so many milliseconds, by when the server may have its turn.
+ */
+const wakesAsking = (after) => [
+  ...wakes.slice(0, 4),
+  ...(after > 0 ? [{ sleep: after }] : []),
+  assistant(30, [{ type: "tool_use", id: "toolu_2", name: "Bash", input: bash }]),
+  { ask: wants("Bash", bash, { tool_use_id: "toolu_2" }) },
+  {
+    type: "user",
+    uuid: "00000000-0000-4000-8000-000000000302",
+    parent_tool_use_id: null,
+    message: { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_2", content: "ok" }] },
+  },
+  ...wakes.slice(4),
+];
+const asksOnWaking = (name, after, during) => ({
+  ...base,
+  policy: supervised,
+  name,
+  steps: [hello, { turn: { text: "Build completed", wakes: true, during } }],
+  play: [[[...inBackground("Started."), ...wakesAsking(after)]]],
+});
+
 export const scenarios = [
+  openAtRestart("a permission", wants("Bash", bash)),
+  openAtRestart("questions", wants("AskUserQuestion", question)),
+  asksOnWaking("a permission asked in a turn Claude started", 1500, [
+    { after: pending, respond: { decision: "accept" } },
+  ]),
+  // Nobody is asked: the server has no turn yet.
+  asksOnWaking("a permission asked before the server has Claude's own turn", 0, []),
+  // Claude has named a prompt before, so the answer is held until it names this
+  // one, which it does only after the permission.
+  {
+    ...base,
+    policy: supervised,
+    name: "a permission asked before Claude names the prompt",
+    steps: [hello, again({ during: [{ after: pending, respond: { decision: "accept" } }] })],
+    play: [
+      [
+        [init, { ...say(10, "One."), user_message_uuid: "{{prompt}}" }, { ...result(10, "One."), user_message_uuid: "{{prompt}}" }],
+        [...uses("Bash", bash).slice(1), { ask: wants("Bash", bash) }, ...outcomeOf("ok")],
+      ],
+    ],
+  },
+  {
+    ...base,
+    name: "a path at the start of a message",
+    steps: [
+      { turn: { text: "/review /private/traces", appContext: noon } },
+      { turn: { text: "/private/traces", appContext: noon } },
+    ],
+    play: twice,
+  },
   { ...base, name: "text" },
   { ...base, name: "tool", play: [[tool]] },
   { ...base, name: "two turns", steps: [hello, again()], play: twice },
@@ -2159,6 +2234,33 @@ export const scenarios = [
             ...compactsWell,
           ],
         ],
+      ],
+    },
+  ),
+  // The conversation is the copy now: what a terminal adds to the copy counts.
+  prepares(
+    "a warm process on a compacted copy that missed what a terminal added",
+    [
+      hello,
+      { prepare: { transcript: copiedTurn } },
+      { apply: {} },
+      { restart: {} },
+      { turn: { text: "Go on" } },
+      {
+        transcript: [
+          asked,
+          replied(11, asked.uuid, "Hi again."),
+          line("user", "00000000-0000-4000-8000-000000000c03", say(11, "").uuid, "Typed in terminal"),
+        ],
+      },
+      again(),
+    ],
+    {
+      play: [
+        [answer(10, "Hi.")],
+        [[{ rows: summaryRows }, ...compactsWell]],
+        [answer(11, "Hi again.")],
+        [answer(13, "And again.")],
       ],
     },
   ),
