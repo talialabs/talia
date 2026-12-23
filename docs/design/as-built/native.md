@@ -1059,6 +1059,13 @@ From a pull request into a thread (`pull-ask`): `client/src/pull_ask.rs`,
   Markdown reader says is raw HTML, as on the web, so one in code, after `\`, or
   left open inside a line is seen. A record's words are cut to 16,000 UTF-16
   units.
+- A host's raw HTML in descriptions, remarks, reviews, the guide's words and
+  issue bodies is written as Markdown before it is drawn (`client/pull_html.rs`),
+  and a chip is made of the same: scripts, styles, comments and tags go from
+  both, and a fold is drawn open. Of that Markdown a chip sends only what is
+  drawn: what no drawn part covers is dropped (link definitions, uncited
+  footnotes, extra cells, words after a fence's language, a link's title, a
+  picture's words), and the invisible, bidi and tag letters.
 - "Add to agent" beside "Add to review" in the Code tab: what was written and
   the chosen lines into the thread beside, else a new one. Not built: the same
   where the person may not comment on lines, which has no "+" here.

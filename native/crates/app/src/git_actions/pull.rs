@@ -83,7 +83,9 @@ pub(crate) fn button(
 
 /// The words of this pull request as they are drawn: on GitHub its `:emoji:` names are pictures.
 pub(crate) fn pulled(look: &Look, key: String, words: &str, provider: &str) -> El {
-    built(look, pulled_markdown(look, key, words, provider))
+    // The Markdown drops raw HTML with its words, which the web app draws.
+    let words = talia_native_client::pull_html::readable(words);
+    built(look, pulled_markdown(look, key, &words, provider))
 }
 
 /// The same before it is built, so that a text can be given its pictures.

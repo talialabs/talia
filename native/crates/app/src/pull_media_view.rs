@@ -8,8 +8,8 @@ use std::sync::Arc;
 use rune::{El, Image, IntersectionEntry, IntersectionSpec, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize};
 use talia_native_client::commits::pulls::Detail;
-use talia_native_client::pull_media;
 use talia_native_client::pull_shelf::{MOST_PER_PAGE, Miss};
+use talia_native_client::{pull_html, pull_media};
 
 use crate::app::pull_code::{Code, File};
 use crate::app::pull_media::Key;
@@ -116,6 +116,7 @@ fn missed(look: &Look, main: &Main, keys: &[Key], over: usize) -> Vec<El> {
 
 /// A text of the page, as `git_actions::pull::pulled` draws it, with its pictures.
 pub(crate) fn pulled(look: &Look, main: &Main, detail: &Detail, key: String, words: &str) -> El {
+    let words = &*pull_html::readable(words);
     let mut sources = if words.contains("![") || words.contains('<') || words.contains("http") {
         pull_media::sources(words)
     } else {
