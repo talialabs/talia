@@ -2157,12 +2157,14 @@ server, that server's panes come to the window: `[all panes of A][all panes of B
   nothing while its server has not got the keyboard (`pane_view::edited_in`); it does not
   write into the other server.
 - What is drawn: `drawn_in(server, ..)` makes `App::main()` and `shown_server()` those of
-  the server that is drawn; `drawn_pane(pane, ..)` for a row that is drawn later.
+  the server that is drawn; `drawn_pane(pane, ..)` for a row that is drawn later. The
+  closures of `virtual_rows` (key, row, height) are such, and `own` does not reach them.
   `App::front_main()` is the one with the keyboard also then. `composer::focus`,
   `tabs_view::focus` and `pane_view::focus` do nothing for a server behind: it must not take
   the keyboard by itself.
 - Menus, dialogs, pages, the palette and the list are those of the server with the keyboard.
-  A server that loses it closes what was only up (`leave_front`). Its messages (toasts)
+  A server that loses it closes what was only up (`leave_front`): a new menu or a new card under
+  the pointer goes into `put_away_what_hangs`, or it is there again when the keyboard comes back. Its messages (toasts)
   stand left of the others', and their buttons run on it (`notices_view::all`).
   A commit dialog, the question before a push and the list of repositories stay: they are not
   drawn while another server has the keyboard, and are there again with what was written when
