@@ -229,6 +229,7 @@ impl Main {
                 .map(|message| message.text.as_str())
                 .collect();
             one.comments = self.linked_line_comments(thread, &texts);
+            one.drawings = self.linked_drawings(thread, &texts);
         }
         for one in &self.unsent.waiting {
             all.insert(one.thread.clone(), one.clone());
@@ -240,6 +241,7 @@ impl Main {
     fn bring_back(&mut self, one: Unsent) {
         let thread = one.thread;
         self.restore_line_comments(&thread, one.comments);
+        self.restore_drawings(&thread, one.drawings);
         let unsent = !one.sending.is_empty();
         // What was on its way when the app ended is taken as not arrived: it goes back into the
         // field, before what was written since.

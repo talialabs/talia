@@ -567,6 +567,7 @@ impl Main {
         self.doubts = old.doubts;
         // What the chips of those drafts point at.
         self.review = old.review;
+        self.browser_draw = old.browser_draw;
         self.field = old.field;
         self.places.take_over(old.places);
         self.threads.take_over(old.threads);

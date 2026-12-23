@@ -247,7 +247,7 @@ fn clamped(text: &str, max: usize) -> String {
 }
 
 /// `sanitizeComposerContextLabel`: one line, without what would end a Markdown link's words.
-fn one_line(label: &str, otherwise: &str) -> String {
+pub(crate) fn one_line(label: &str, otherwise: &str) -> String {
     let plain: String = label
         .chars()
         .map(|c| {

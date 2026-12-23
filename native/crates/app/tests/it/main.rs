@@ -14,6 +14,7 @@ mod archive;
 mod background;
 mod browse;
 mod browser;
+mod browser_draw;
 mod calls;
 mod changes;
 mod code_blocks;

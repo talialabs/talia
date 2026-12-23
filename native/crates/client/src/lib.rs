@@ -17,6 +17,7 @@ pub mod attached;
 pub mod background;
 pub mod browse;
 pub mod browser;
+pub mod browser_draw;
 pub mod catalog;
 pub mod changes;
 pub mod client;

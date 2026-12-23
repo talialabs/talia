@@ -1,0 +1,84 @@
+use serde_json::{Value, json};
+
+use super::*;
+
+/// `tests/upstream/browser_draw.mjs`.
+#[test]
+fn a_drawing_is_said_as_the_web_app_says_an_annotation() {
+    let recorded = include_str!("../../tests/upstream/expected/browser_draw.json");
+    let cases: Vec<Value> = serde_json::from_str(recorded).expect("recorded");
+    for case in &cases {
+        let text = |name: &str| case[name].as_str().map(str::to_owned);
+        let count = |name: &str| case[name].as_u64().expect("a count") as usize;
+        let long = text("url");
+        let annotation = Annotation {
+            id: if long.is_some() {
+                "annotation-2".into()
+            } else {
+                "annotation-1".into()
+            },
+            page_url: long.unwrap_or_else(|| "http://localhost:5173/a?b=1".into()),
+            page_title: text("title"),
+            comment: text("comment").expect("a comment"),
+            regions: count("regions"),
+            strokes: count("strokes"),
+        };
+        let made = record(&annotation);
+        assert_eq!(made, case["record"], "{}", case["comment"]);
+        assert_eq!(link(&made), case["link"].as_str().expect("a link"));
+    }
+}
+
+#[test]
+fn a_message_takes_the_drawings_its_words_link_to() {
+    let drawing = record(&Annotation {
+        id: "a1".into(),
+        page_url: "http://localhost/".into(),
+        page_title: None,
+        comment: "Higher".into(),
+        regions: 1,
+        strokes: 0,
+    });
+    assert_eq!(context(None, "Higher", [&drawing]), None);
+    let words = format!("See {}", link(&drawing));
+    let review = json!({"version": 1, "records": [{"contextId": "review-comment_1"}]});
+    let taken = context(Some(review), &words, [&drawing]).expect("a context");
+    assert_eq!(taken["records"].as_array().map(Vec::len), Some(2));
+
+    // Once the server has the picture, both records name it.
+    let mut taken = context(None, &words, [&drawing]).expect("a context");
+    let picture = Picture::new(&picture_name("a1"), vec![0x89, b'P', b'N', b'G']).expect("a png");
+    let other = Picture::new("other.png", vec![0x89, b'P', b'N', b'G']).expect("a png");
+    let stored = json!([{"id": "stored-other"}, {"id": "stored-a1"}]);
+    bind_pictures(&mut taken, &[other, picture], &stored);
+    let records = &taken["records"];
+    assert_eq!(records[0]["screenshotContextId"], "image_a1");
+    assert_eq!(records[1]["contextId"], "image_a1");
+    assert_eq!(records[1]["attachmentId"], "stored-a1");
+    assert_eq!(records[1]["sizeBytes"], 4);
+}
+
+#[test]
+fn the_ink_is_where_it_was_drawn() {
+    let size = (40, 30);
+    let mut rgba = vec![255; 40 * 30 * 4];
+    let marks = [
+        Mark::Region((5.0, 5.0), (30.0, 20.0)),
+        Mark::Stroke(vec![(2.0, 27.0), (38.0, 27.0)]),
+    ];
+    paint(&mut rgba, size, &marks, 4.0);
+    let at = |x: usize, y: usize| &rgba[(y * 40 + x) * 4..(y * 40 + x) * 4 + 3];
+    assert_eq!(at(17, 5), INK);
+    assert_eq!(at(5, 12), INK);
+    assert_eq!(at(20, 27), INK);
+    // Inside the box and away from the line it is as it was.
+    assert_eq!(at(17, 12), [255, 255, 255]);
+    assert_eq!(at(20, 23), [255, 255, 255]);
+    // What is drawn past the edge does nothing.
+    paint(
+        &mut rgba,
+        size,
+        &[Mark::Stroke(vec![(-50.0, -50.0), (90.0, 90.0)])],
+        4.0,
+    );
+}

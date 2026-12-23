@@ -152,6 +152,17 @@ with a real page in `app/tests/it/browser.rs`.
   floating small player, its zoom and device sizes, screenshots and picking an
   element for the agent, and the empty tab's list of pages used before.
 
+**Drawing on a page** (`browser_draw*`). The pencil beside the address takes the
+page as it looks; lines and boxes are drawn on it, a comment is written, and "Add
+to message" or "Send" puts a `preview-annotation` record, its chip and the
+painted picture (`preview-annotation-<id>.png`) into the message. The web app
+marks pages only in its desktop app, so the record is its own and the tools are
+the drawing part: no picking of elements, no style changes, no voice, one colour.
+The picture is the whole page as the panel showed it, not a crop. A drawing
+stays with its thread's tab until it is added or thrown away, and goes into
+the message of that thread's pane; a chip taken out of the
+words leaves the picture among the attachments.
+
 ## Devices
 
 A tab of the panel: "+" → Device, as the web app's `components/device`: the

@@ -43,6 +43,8 @@ pub struct Unsent {
     pub sending: Vec<Message>,
     /// The comments on a diff that the words of these messages link to.
     pub comments: Vec<Record>,
+    /// The records of the drawings on pages that the words link to.
+    pub drawings: Vec<Value>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -338,6 +340,9 @@ impl Shelf {
             let comments = serde_json::to_value(&draft.comments)?;
             value.insert("comments".into(), comments);
         }
+        if !draft.drawings.is_empty() {
+            value.insert("drawings".into(), draft.drawings.clone().into());
+        }
         Ok(value.into())
     }
 
@@ -410,6 +415,7 @@ impl Shelf {
             comments: { value["comments"].as_array().into_iter().flatten() }
                 .filter_map(|one| Record::deserialize(one).ok())
                 .collect(),
+            drawings: value["drawings"].as_array().cloned().unwrap_or_default(),
         })
     }
 
@@ -564,6 +570,8 @@ mod tests {
         one.written.files.push(file);
         one.model = Some(json!({"instanceId": "claude", "model": "opus"}));
         one.access = Some("full-access".into());
+        one.drawings
+            .push(json!({"contextId": "preview-annotation_a1", "comment": "Higher"}));
         one.comments.push(Record {
             context_id: "review-comment_c1".into(),
             text: "Why here?".into(),
