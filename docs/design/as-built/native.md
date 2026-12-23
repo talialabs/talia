@@ -29,6 +29,11 @@ What `native/` does with a thread. The layout of the workspace is in
 
 ## What surprised
 
+- What the server sends may hold a row newer than the app, or a `null` where
+  upstream writes `undefined`. The lists of the thread list and of a
+  conversation are read row by row (`client/src/wire.rs`): a row that cannot
+  be read is left out, never the list. An update of one such row of the thread
+  list keeps what was read of it before.
 - The server leaves the output of commands and tools, and every diff of an
   edit, out of a thread. A row asks for it when it is opened and stops when it
   is closed.
