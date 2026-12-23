@@ -42,7 +42,7 @@ fn a_card_beside_answers_for_its_own_thread() {
     let right = main_of(&runtime).pane_of("t3").expect("the right pane");
     assert_ne!(left, right);
 
-    // Typed where the keyboard is not.
+    // Typed in the pane that did not have the keyboard: the press gives it.
     let field = path_in(&runtime, right, "/secret/fields/field-0/", "/input");
     runtime.click(&field);
     settle(&mut runtime);
@@ -59,10 +59,19 @@ fn a_card_beside_answers_for_its_own_thread() {
             "answer": {"type": "save", "secret": "hush-9"}})]
     );
     let main = main_of(&runtime);
-    assert!(main.secrets.form("secret-beside").is_none(), "left pane");
+    assert_eq!(main.pane(), right);
     assert_eq!(&*main.draft.text, "");
+    let other = main.pane_ref(left).expect("the left pane");
+    assert!(other.secrets.form("secret-beside").is_none(), "left pane");
+    assert_eq!(&*other.draft.text, "");
 
     // Its dialog is drawn for the pane with the keyboard, so opening it takes that.
+    runtime
+        .state
+        .main_mut()
+        .expect("the main screen")
+        .focus_pane(left);
+    settle(&mut runtime);
     let review = path_in(&runtime, right, "/link", "review");
     runtime.click(&review);
     settle(&mut runtime);
@@ -110,8 +119,8 @@ fn every_card_that_waits_can_be_answered_after_another_server_was_shown() {
 /// A side chat's own agent asks: its cards are answered there, for its thread.
 #[test]
 fn a_card_of_a_side_chat_is_answered_in_the_side_chat() {
-    let mut runtime = side_scene("conversation");
-    let items = [
+    let mut runtime = side_scene("tools");
+    let mut items = [
         item(
             "token",
             "secret_request",
@@ -135,6 +144,9 @@ fn a_card_of_a_side_chat_is_answered_in_the_side_chat() {
                 "mcpSignIn": {"server": "logs", "requested": true}}),
         ),
     ];
+    for item in &mut items {
+        item["threadId"] = json!("thread-aside");
+    }
     hear(&mut runtime, &items, &json!([]));
 
     press(&mut runtime, "Decline");
