@@ -64,7 +64,7 @@ impl App {
             Err(why) => {
                 main.notify(Notice::error(title).text(why));
             }
-            Ok(Target::Folder(path)) => main.open_folder(&path),
+            Ok(Target::Folder(path)) => main.open_folder_from_outside(&path),
             Ok(Target::Page(path)) => main.open_page_file(&path),
             Ok(Target::Thread(link)) => match &link.environment {
                 Some(other) if current.as_ref() != Some(other) => {
@@ -144,7 +144,7 @@ impl Main {
     }
 
     /// The new thread of the folder's project, which is added if it is not there.
-    fn open_folder(&mut self, path: &str) {
+    fn open_folder_from_outside(&mut self, path: &str) {
         if !self.has_these_files("folder") {
             return;
         }

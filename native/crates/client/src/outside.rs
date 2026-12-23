@@ -135,7 +135,7 @@ pub fn target(text: &str, origins: &[String]) -> Result<Target, &'static str> {
         .metadata()
         .map_err(|_| "There is no such file or folder.")?;
     if found.is_dir() {
-        Ok(Target::Folder(projects::normalized(text)))
+        Ok(Target::Folder(projects::normalized(text).to_owned()))
     } else if found.is_file() && is_page(path) {
         Ok(Target::Page(text.to_owned()))
     } else {
@@ -339,7 +339,7 @@ mod tests {
         let whole = folder.path().display().to_string();
         assert_eq!(
             read(folder.path()),
-            Ok(Target::Folder(projects::normalized(&whole)))
+            Ok(Target::Folder(projects::normalized(&whole).to_owned()))
         );
         assert_eq!(read(&page), Ok(Target::Page(page.display().to_string())));
         assert!(read(&other).is_err());
