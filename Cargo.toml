@@ -90,6 +90,7 @@ serde = { version = "1.0.229", features = ["derive"] }
 # preserve_order: free-form JSON that passes through talia keeps the key order
 # upstream wrote it in, on the wire and in the database.
 serde_json = { version = "1.0.157", features = ["preserve_order", "float_roundtrip"] }
+sha1 = "0.10.7"
 sha2 = "0.11.3"
 socket2 = "0.6.7"
 subtle = "2.6.1"
