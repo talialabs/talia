@@ -1,5 +1,9 @@
 //! The list of threads: upstream's `state/shellReducer.ts`, and the rows of the sidebar.
 
+mod asking;
+
+pub use self::asking::Asking;
+
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -111,6 +115,11 @@ pub struct ThreadRow {
     pub project_id: String,
     /// The lists show it: not a subagent, a side chat or a workflow's step.
     pub listed: bool,
+    /// The thread that started it, for a subagent run by its provider's own program. Such a one
+    /// takes no messages (`isProviderNativeSubagentThread`).
+    pub runs_under: Option<String>,
+    /// A subagent or a side chat of it waits for the user.
+    pub asking: Option<Asking>,
     /// The project's folder.
     pub root: String,
     /// The project's actions.
@@ -172,6 +181,8 @@ impl ThreadRow {
             worktree: false,
             project_id: "p".to_owned(),
             listed: true,
+            runs_under: None,
+            asking: None,
             root: String::new(),
             actions: Arc::default(),
             issues: Arc::default(),
@@ -192,6 +203,32 @@ impl ThreadRow {
             unadopted: None,
             pin_key: None,
             order: at,
+        }
+    }
+
+    /// What the lists say of it: a subagent that asks counts as the thread asking
+    /// (`resolveThreadStatusPill`).
+    #[must_use]
+    pub fn shown_state(&self) -> ThreadState {
+        let asked = self.asking.as_ref().map(|asking| asking.approval);
+        match (self.state, asked) {
+            (ThreadState::NeedsApproval, _) | (_, Some(true)) => ThreadState::NeedsApproval,
+            (ThreadState::NeedsInput, _) | (_, Some(false)) => ThreadState::NeedsInput,
+            (state, None) => state,
+        }
+    }
+
+    /// A subagent or a side chat of it waits for the user. That is the thread's own raised hand:
+    /// no snooze holds it, and it cannot be snoozed (`threadRaisedHandWhileSnoozed`, `canSnooze`).
+    fn ask(&mut self, asking: Asking) {
+        self.asking = Some(asking);
+        self.may_be_snoozed = false;
+        if let Some(snooze) = self.snooze.take() {
+            (self.section, self.order) = snooze.awake;
+        }
+        // What waits for the user is not among those that only work.
+        if self.section == Section::Working {
+            self.section = Section::Active;
         }
     }
 
@@ -382,9 +419,10 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
     let settled = thread.settled_override.as_deref() == Some("settled")
         || (thread.settled_at.is_some() && thread.settled_override.is_none());
     let pinned = thread.pinned_at.is_some() && !settled;
-    // One that waits for the user has a row all the same, or nobody could answer it.
+    // A workflow's step has no thread above that would say it asks, so it has a row while it does.
     let waits = matches!(state, ThreadState::NeedsApproval | ThreadState::NeedsInput);
-    let listed = thread.lineage.is_listed() || waits;
+    let step = thread.lineage.workflow_step == Some(true);
+    let listed = thread.lineage.is_listed() || (waits && step);
     let awake = if listed {
         Section::of(state, settled, pinned)
     } else {
@@ -461,6 +499,11 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         }),
         worktree: thread.worktree_path.is_some(),
         listed: thread.lineage.is_listed(),
+        runs_under: (thread.lineage.relationship_to_parent.as_deref() == Some("subagent")
+            && thread.creation_source == "provider")
+            .then(|| thread.lineage.parent_thread_id.clone())
+            .flatten(),
+        asking: None,
         project_id: thread.project_id.clone(),
         root: project.map_or_else(String::new, |project| project.workspace_root.clone()),
         actions: project.map_or_else(Arc::default, |project| {
@@ -665,7 +708,16 @@ impl ShellFold {
 
     #[must_use]
     pub fn view(&self) -> ShellView {
-        let mut threads: Vec<Arc<ThreadRow>> = self.rows.values().cloned().collect();
+        let asking = asking::rolled_up(&self.threads);
+        let marked = |row: &Arc<ThreadRow>| {
+            let Some(one) = asking.get(&row.id) else {
+                return Arc::clone(row);
+            };
+            let mut row = ThreadRow::clone(row);
+            row.ask(one.clone());
+            Arc::new(row)
+        };
+        let mut threads: Vec<Arc<ThreadRow>> = self.rows.values().map(marked).collect();
         sort(&mut threads);
         ShellView {
             projects: self.projects.clone(),
@@ -743,7 +795,7 @@ mod tests {
     }
 
     #[test]
-    fn one_that_waits_for_the_user_is_in_the_list_until_it_is_answered() {
+    fn a_side_chat_that_waits_marks_the_thread_above_instead_of_having_a_row() {
         let aside = |waits: Option<&str>| {
             let mut aside = thread("aside", 1, "running");
             aside["lineage"] = json!({"parentThreadId": "a", "sideChat": true});
@@ -753,16 +805,20 @@ mod tests {
             serde_json::from_value::<Thread>(aside).expect("a thread")
         };
         let mut fold = ShellFold::default();
-        for (waits, section) in [
-            (None, Section::Unlisted),
-            (Some("command"), Section::Active),
-            (Some("user_input"), Section::Active),
-            (None, Section::Unlisted),
+        fold.keep(serde_json::from_value(thread("a", 2, "idle")).expect("a thread"));
+        for (waits, shown) in [
+            (None, ThreadState::Idle),
+            (Some("command"), ThreadState::NeedsApproval),
+            (Some("user_input"), ThreadState::NeedsInput),
+            (None, ThreadState::Idle),
         ] {
             fold.keep(aside(waits));
             let view = fold.view();
-            assert_eq!(view.threads[0].section, section, "{waits:?}");
-            assert!(!view.threads[0].listed, "it is still no thread of its own");
+            let row = |id| view.thread(id).expect("a row");
+            assert_eq!(row("aside").section, Section::Unlisted, "{waits:?}");
+            assert_eq!(row("a").shown_state(), shown, "{waits:?}");
+            // Its own thread is not at work, so nothing there is offered to be stopped.
+            assert_eq!(row("a").state, ThreadState::Idle);
         }
     }
 
@@ -821,6 +877,40 @@ mod tests {
         );
         assert_eq!(view.threads[0].marks.updated, "2026-12-22T09:00:00.000Z");
         assert!(!view.wakes_due(now));
+    }
+
+    #[test]
+    fn a_snooze_does_not_hold_a_thread_whose_subagent_asks() {
+        let now = crate::time::millis("2026-12-22T09:00:00.000Z").expect("a time");
+        let mut parent = thread("parent", 1, "idle");
+        parent["snoozedUntil"] = "2026-12-23T09:00:00.000Z".into();
+        parent["snoozedAt"] = "2026-12-21T10:30:00.000Z".into();
+        let child = |request: serde_json::Value| {
+            let mut child = thread("child", 2, "running");
+            child["lineage"] =
+                json!({"parentThreadId": "parent", "relationshipToParent": "subagent"});
+            child["pendingRuntimeRequest"] = request;
+            serde_json::from_value::<Thread>(child).expect("a thread")
+        };
+        let mut fold = ShellFold::default();
+        fold.keep(serde_json::from_value::<Thread>(parent).expect("a thread"));
+        fold.keep(serde_json::from_value::<Thread>(thread("new", 40, "idle")).expect("a thread"));
+        let parent = |fold: &ShellFold| {
+            let view = fold.view();
+            let row = view.thread("parent").expect("the parent");
+            (row.section, row.shown_state(), row.can_snooze(now))
+        };
+
+        fold.keep(child(serde_json::Value::Null));
+        assert_eq!(parent(&fold), (Section::Snoozed, ThreadState::Idle, true));
+        fold.keep(child(json!({"kind": "command_approval"})));
+        assert_eq!(
+            parent(&fold),
+            (Section::Active, ThreadState::NeedsApproval, false)
+        );
+        // Answered: the snooze holds again.
+        fold.keep(child(serde_json::Value::Null));
+        assert_eq!(parent(&fold), (Section::Snoozed, ThreadState::Idle, true));
     }
 
     #[test]

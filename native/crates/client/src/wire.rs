@@ -97,6 +97,12 @@ pub struct Thread {
     pub branch: Option<String>,
     pub worktree_path: Option<String>,
     pub lineage: Lineage,
+    /// `provider` for what an agent's own program started.
+    pub creation_source: String,
+    /// The run that works now; `null` for none, and left out by older servers.
+    #[serde(deserialize_with = "said")]
+    pub activity_run_status: Option<Option<String>>,
+    pub pending_background_tasks: Option<Vec<BackgroundTask>>,
     pub active_run_id: Option<String>,
     pub last_error: Option<String>,
     pub pending_runtime_request: Option<PendingRequest>,
@@ -167,8 +173,21 @@ impl Lineage {
 #[serde(default)]
 pub struct PendingRequest {
     pub kind: String,
+    #[serde(rename = "userOnly")]
+    pub user_only: Option<bool>,
     #[serde(rename = "createdAt")]
     pub created_at: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct BackgroundTask {
+    pub needs_user_action: Option<bool>,
+}
+
+/// A field that says `null` is not one that is left out.
+fn said<'de, D: serde::Deserializer<'de>>(value: D) -> Result<Option<Option<String>>, D::Error> {
+    Option::deserialize(value).map(Some)
 }
 
 #[derive(Debug, Deserialize)]
@@ -254,6 +273,8 @@ pub struct Projection {
     pub checkpoints: Vec<crate::changes::Checkpoint>,
     #[serde(default)]
     pub runtime_requests: Vec<RuntimeRequest>,
+    #[serde(default)]
+    pub subagents: Vec<crate::thread::agent::Record>,
 }
 
 /// A message of the conversation, as far as the queue needs it.
@@ -344,6 +365,9 @@ pub struct HistoryPage {
     pub items: Vec<VisibleItem>,
     pub next_cursor: Option<String>,
     pub has_more_history: bool,
+    /// Of the page's subagent rows.
+    #[serde(default)]
+    pub subagents: Vec<crate::thread::agent::Record>,
 }
 
 /// An event of a thread. The payload is read once the type is known.
@@ -467,6 +491,12 @@ pub struct TurnItem {
     pub prompt: Option<String>,
     pub result: Option<String>,
 
+    // Subagents, with `result` above.
+    pub subagent_id: Option<String>,
+    pub child_thread_id: Option<String>,
+    pub progress: Option<String>,
+    pub provider_instance_id: Option<String>,
+    pub driver: Option<String>,
     // Where a fork came from.
     pub source: Option<ForkSource>,
     pub target_thread_id: Option<String>,

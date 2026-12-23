@@ -40,6 +40,8 @@ mod forks_scenes;
 mod forks_view;
 pub mod git_actions;
 pub mod icons;
+mod issue_links_scenes;
+pub mod issue_links_view;
 pub mod issues_scenes;
 pub mod issues_view;
 pub mod keyboard_view;
@@ -71,12 +73,17 @@ pub mod sidebar;
 pub mod sign_in_scenes;
 mod sign_in_view;
 mod snooze_dialog;
+pub mod subagent;
+mod subagent_scenes;
 mod tables;
 pub mod terminal_scenes;
 pub mod terminal_view;
 pub mod thread;
 mod threads_scenes;
 pub mod turns_scenes;
+mod usage_chart;
+pub mod usage_scenes;
+pub mod usage_view;
 
 use app::{App, Screen};
 
@@ -225,7 +232,9 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(add_project::overlay(look, main))
         .children(find_view::scope_menu(app, main, dark))
         .children(project_menu::dialog(look, main))
+        .children(issue_links_view::picker(app, main, dark))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))
+        .children(pages_view::overlay(app, main, dark, cx.window_size()))
         .children(menus)
         .children(terminal_view::layers(app, main, dark))
         .children(git_actions::layers(app, main, dark))

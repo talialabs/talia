@@ -25,19 +25,23 @@ use talia_native_client::{Action, Event, RunView, View, wire};
 use crate::app::places::Step;
 use crate::app::right::Surface;
 use crate::app::settings::Page;
+use crate::app::usage::{Breakdown, Metric};
 use crate::app::{App, Main, Pairing, Screen, Server};
 use crate::code_blocks_scenes;
 use crate::diff_scenes;
 use crate::field::Menu;
 use crate::find_scenes;
 use crate::forks_scenes;
+use crate::issue_links_scenes;
 use crate::issues_scenes;
 use crate::scheduled_scenes;
 use crate::settings_scenes;
 use crate::sign_in_scenes;
+use crate::subagent_scenes;
 use crate::terminal_scenes;
 use crate::threads_scenes;
 use crate::turns_scenes;
+use crate::usage_scenes;
 
 /// 2026-12-21 12:00 UTC.
 pub const NOW: Millis = 1_797_854_400_000;
@@ -110,6 +114,16 @@ pub const ALL: &[(&str, Scene)] = &[
     ("settings-threads-dark", |app| {
         settings_scenes::page(app, true, Page::Threads)
     }),
+    ("usage", |app| {
+        usage_scenes::page(app, false, Metric::Cost, Breakdown::Model)
+    }),
+    ("usage-dark", |app| {
+        usage_scenes::page(app, true, Metric::Cost, Breakdown::Model)
+    }),
+    ("usage-tokens", |app| {
+        usage_scenes::page(app, false, Metric::Tokens, Breakdown::Time)
+    }),
+    ("usage-access", |app| usage_scenes::access(app, false)),
     ("issues", |app| issues_scenes::page(app, false)),
     ("issues-dark", |app| issues_scenes::page(app, true)),
     ("issue", |app| issues_scenes::open(app, false)),
@@ -118,6 +132,14 @@ pub const ALL: &[(&str, Scene)] = &[
     ("issue-linked", |app| issues_scenes::linked(app, false)),
     ("issue-beside", |app| issues_scenes::beside(app, false)),
     ("issue-beside-dark", |app| issues_scenes::beside(app, true)),
+    ("issue-cards", |app| issue_links_scenes::cards(app, false)),
+    ("issue-cards-dark", |app| {
+        issue_links_scenes::cards(app, true)
+    }),
+    ("issue-picker", |app| issue_links_scenes::picker(app, false)),
+    ("issue-picker-dark", |app| {
+        issue_links_scenes::picker(app, true)
+    }),
     ("limits-low", |app| settings_scenes::limits(app, false, 86)),
     ("limits-low-dark", |app| {
         settings_scenes::limits(app, true, 86)
@@ -154,6 +176,10 @@ pub const ALL: &[(&str, Scene)] = &[
     }),
     ("diff-more", |app| diff(app, false, diff_scenes::more)),
     ("diff-more-dark", |app| diff(app, true, diff_scenes::more)),
+    ("subagents", |app| subagent_scenes::rows(app, false)),
+    ("subagents-dark", |app| subagent_scenes::rows(app, true)),
+    ("subagent-asks", |app| subagent_scenes::asking(app, false)),
+    ("subagent-thread", |app| subagent_scenes::child(app, false)),
     ("tools", |app| {
         let mut items = work("r1");
         items.push(answer(

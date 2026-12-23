@@ -293,7 +293,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                         &main.environment,
                     ),
                     (
-                        thread.state as u8,
+                        thread.shown_state() as u8,
                         thread.section as u8,
                         thread.pinned,
                         (thread.settled, thread.retitling, snoozable),
@@ -439,7 +439,11 @@ fn surface(look: &Look, row: El, thread: &ThreadRow, chosen: bool) -> El {
     let row = row
         .key("card")
         .role("listitem")
-        .label(format!("{}, {}", thread.title, spoken(thread.state)))
+        .label(format!(
+            "{}, {}",
+            thread.title,
+            spoken(thread.shown_state())
+        ))
         .focus_selected(chosen)
         .hover_group()
         .radius(8.0)
@@ -521,8 +525,11 @@ fn card(
 ) -> El {
     // A title the user need not look at now is lighter (`shouldRecedeThreadListRow`).
     let receded = !chosen
-        && !matches!(thread.state, ThreadState::NeedsInput)
-        && !matches!(thread.state, ThreadState::Completed | ThreadState::Failed);
+        && !matches!(thread.shown_state(), ThreadState::NeedsInput)
+        && !matches!(
+            thread.shown_state(),
+            ThreadState::Completed | ThreadState::Failed
+        );
     let (font, ink) = if receded {
         (BODY, look.title.alpha(0.75))
     } else {
@@ -550,7 +557,7 @@ fn card(
                 if when == DELETING {
                     ThreadState::Idle
                 } else {
-                    thread.state
+                    thread.shown_state()
                 },
                 when,
             )

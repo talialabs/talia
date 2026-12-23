@@ -94,11 +94,11 @@ on the right (where the thread runs, its changed lines, the filled context).
 - "Copy link" copies `{server}/threads/{environment}/{thread}`, the form the web
   app takes back as a link to the thread; the web app copies the same path under
   its hosted address.
-- A parent's snooze does not end when a subagent of it asks: the child has a
-  row of its own then.
+- A thread whose subagent or side chat asks is not held by its snooze and
+  cannot be snoozed, for as long as it asks (`threadRaisedHandWhileSnoozed`).
 - Side chats, subagents and workflow steps are in no list
-  (`Section::Unlisted`), except while one waits for an approval or an answer:
-  the parent's row does not say it yet, as it does in the web app. A deletion
+  (`Section::Unlisted`), except a workflow's step while it waits for an approval
+  or an answer: for the others the parent's row says it. A deletion
   takes side chats and subagents along (`orchestration.getThreadFamily`, which
   does not name archived ones), and the question says so.
 - A worktree is removed only after its own question, and only if
@@ -147,6 +147,19 @@ reading only).
 - Not built: HEIC and TIFF pictures, pictures over 10 MB, the web's clone toasts
   (a clone is only shown while its project is open), filtering the list by
   project.
+
+## Pages, and usage
+
+`app/src/app/pages.rs` and `pages_view.rs`: a page is opened from the foot of
+the sidebar. `client/src/usage.rs` sums one environment's answer and words the
+numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
+`app/src/usage_view.rs` and `usage_chart.rs` draw the sheet and its chart.
+
+- The web asks which agents may be read before it shows anything; the answer is
+  saved on the server as each provider's `usageAccess`.
+- The web opens on its Limits tab; the native app has none yet and opens on Cost.
+- Not built: Limits, the filter of providers, a model's dialog, model prices,
+  several environments, keeping the chosen period and metric across starts.
 
 ## What is missing
 

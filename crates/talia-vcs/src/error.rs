@@ -21,8 +21,11 @@ pub enum VcsError {
 
 pub type Result<T, E = VcsError> = std::result::Result<T, E>;
 
-/// An error as Effect's `Schema.Defect` writes it.
+/// An error as Effect's `Schema.Defect` writes it. Without a name it is a text.
 pub(crate) fn defect(name: &str, message: impl std::fmt::Display) -> Value {
+    if name.is_empty() {
+        return Value::String(message.to_string());
+    }
     json!({ "name": name, "message": message.to_string() })
 }
 
@@ -215,6 +218,7 @@ impl From<talia_git::Error> for VcsError {
                 wire.exit_code = error.exit_code.map(|code| Some(number(code.into())));
                 wire.stdout_length = count(error.stdout_length);
                 wire.stderr_length = count(error.stderr_length);
+                wire.cause = { error.cause }.map(|cause| Some(defect(cause.0, &cause.1)));
                 Self::Command(wire)
             }
             // The driver below the commands has errors of its own, which
