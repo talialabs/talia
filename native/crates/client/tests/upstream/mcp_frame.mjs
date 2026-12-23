@@ -196,6 +196,8 @@ const outputs = [
   ["mcp__a_b__t_o", { t3McpApp: { ...good, server: "a.b", tool: "t o" } }],
   ["harbour.tides", { t3McpApp: { ...good, prefersBorder: false, permissions: {},
     csp: { connectDomains: ["https://a.example", "*", "https://*.b.example:8", "ftp://c", "https://d.example/path", "'self'", "WSS://E"], frameDomains: [] } } }],
+  ...[{ clipboardWrite: {}, camera: {} }, { clipboardWrite: true }, { camera: {} }, "clipboardWrite", null]
+    .map((permissions) => ["harbour.tides", { t3McpApp: { ...good, permissions } }]),
 ].map(([name, value]) => ({ name, output: value, app: output.mcpAppFromToolItem({ toolName: name, output: value }) ?? null }));
 
 const theme = { "--background": "#000", "--card": "#111", "--info": "", "--radius": "8px", "--font-mono": "m", "--unknown": "x" };

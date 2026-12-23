@@ -27,6 +27,8 @@ const MOST_SAVED: usize = 25 * 1024 * 1024;
 /// How many files one "Allow" saves; for more the person is asked again. Together they are no
 /// larger than [`MOST_SAVED`].
 pub const MOST_FILES: usize = 5;
+/// The longest text an app writes to the clipboard.
+const MOST_COPIED: usize = 200_000;
 /// The box of a question's arguments or message is so high before all of it is asked for.
 const LINES: usize = 7;
 const COLUMNS: usize = 30;
@@ -273,7 +275,11 @@ impl Main {
             size.scale,
             size.dark,
             size.background,
-        ) + "&app=1";
+        ) + if app.app.copies {
+            "&app=1&copy=1"
+        } else {
+            "&app=1"
+        };
         let run = Run {
             host: Host::new(&app.app, env!("CARGO_PKG_VERSION")),
             app: app.clone(),
@@ -620,7 +626,20 @@ impl Main {
 
     /// What the app posted.
     pub(super) fn app_said(&mut self, number: u64, data: &Value) {
+        if let Some(text) = data["talia/clipboard"].as_str() {
+            self.app_copies(number, text);
+            return;
+        }
         self.app_host(number, |host, context| host.receive(data, &context));
+    }
+
+    /// Text the app writes to the person's clipboard: only if its server declared that, and just
+    /// after a press in it. The app can say this itself, so nothing else is taken for granted.
+    fn app_copies(&mut self, number: u64, text: &str) {
+        let copies = self.app_run(number).is_some_and(|run| run.app.app.copies);
+        if copies && text.len() <= MOST_COPIED && self.html.live.pressed(number) {
+            self.html.live.copy(text.to_owned());
+        }
     }
 
     fn perform(&mut self, number: u64, out: Vec<Out>) {

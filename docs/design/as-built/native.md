@@ -2257,8 +2257,12 @@ too), brings it back, as do Escape, the app's own wish to be closed and another 
 tab. No shortcut acts on what lies behind it. The server draws at most 1144 points wide, so a wider window has a margin. An app with something unanswered is not closed
 to make room, and one that asks for its document again is stopped.
 
-Missing, against the web: no camera, microphone, place or clipboard permission whatever the server
-declared; an app stops after five minutes without input (the server's limit) and when its row is
+An app whose server declared `clipboardWrite` may put text on the viewer's clipboard, only just
+after a press in it (the server's page lets it only from a click, the window takes it only after a
+press the person made there).
+
+Missing, against the web: no camera, microphone or place whatever the server declared (the app runs
+on the server, so they would be the server's devices); no reading of the clipboard; an app stops after five minutes without input (the server's limit) and when its row is
 gone, and starts afresh; the app is not told locale or time zone; an approval is shown under the
 app, not as a dialog. Tried only with a scripted server and a made-up document: no real MCP
 server.

@@ -138,6 +138,10 @@ fn a_call_shows_an_app_where_the_web_shows_one() {
             said
         });
         let mut web = case["app"].clone();
+        // Of the permissions only the clipboard is given here.
+        let copies = web["permissions"].get("clipboardWrite").is_some();
+        let ours = mcp_frame::of(name, &case["output"]).is_some_and(|app| app.copies);
+        assert_eq!(ours, copies, "{case}");
         if let Some(web) = web.as_object_mut() {
             web.remove("permissions");
         }

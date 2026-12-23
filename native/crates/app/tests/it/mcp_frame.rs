@@ -823,3 +823,14 @@ fn one_press_fills_the_window_once_and_the_full_app_gets_its_own_keys() {
     };
     assert!(told("z") && told("k"), "the app's keys are its own");
 }
+
+#[test]
+fn an_app_that_did_not_declare_it_writes_no_clipboard() {
+    let mut runtime = scene_timed("mcp-app", clock);
+    let mut asked = Asked::default();
+    let number = run(&mut runtime, &mut asked);
+    press(&mut runtime, &format!("live-page-{number}"));
+    posts(&mut runtime, number, json!({ "talia/clipboard": "words" }));
+    let main = runtime.state.main_mut().expect("the main screen");
+    assert_eq!(main.take_page_copy(), None);
+}

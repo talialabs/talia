@@ -32,6 +32,10 @@ pub struct App {
     /// The origins the server declared, which its document may reach. Told back to the app.
     pub csp: Option<Value>,
     pub border: Option<bool>,
+    /// The server declared that it writes the clipboard (`permissions.clipboardWrite`). A camera,
+    /// a microphone and a place are not given whatever it declared: the app runs on the server,
+    /// whose devices they would be.
+    pub copies: bool,
 }
 
 fn bounded(value: &Value) -> Option<String> {
@@ -92,6 +96,7 @@ pub fn of(name: &str, output: &Value) -> Option<App> {
     Some(App {
         csp: csp(&said["csp"]),
         border: said["prefersBorder"].as_bool(),
+        copies: said["permissions"]["clipboardWrite"].is_object(),
         uri: uri.to_owned(),
         attachment,
         server,
@@ -401,6 +406,7 @@ struct ToolCall {
 /// One document of an app and its conversation with this host.
 pub struct Host {
     csp: Option<Value>,
+    copies: bool,
     version: String,
     initialized: bool,
     tool_call: Option<ToolCall>,
@@ -435,6 +441,7 @@ impl Host {
     pub fn new(app: &App, version: &str) -> Self {
         Self {
             csp: app.csp.clone(),
+            copies: app.copies,
             version: version.to_owned(),
             initialized: false,
             tool_call: None,
@@ -505,12 +512,15 @@ impl Host {
                     modes.map(str::to_owned).collect()
                 });
                 self.sent_context = Some(context.clone());
-                let sandbox = match &self.csp {
-                    Some(csp) => json!({ "csp": csp }),
-                    None => json!({}),
-                };
-                // Nothing of a camera, a place or a clipboard is given here, whatever the server
-                // declared, and none is said.
+                let mut sandbox = Map::new();
+                if let Some(csp) = &self.csp {
+                    sandbox.insert("csp".to_owned(), csp.clone());
+                }
+                if self.copies {
+                    let permissions = json!({ "clipboardWrite": {} });
+                    sandbox.insert("permissions".to_owned(), permissions);
+                }
+                // A camera, a microphone and a place are not given, and not said to be.
                 let capabilities = json!({
                     "openLinks": {},
                     "serverTools": {},

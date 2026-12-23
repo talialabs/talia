@@ -14,6 +14,7 @@
 //! serves it (the theme and cookie scripts; the policy the server declared is already in the
 //! document), and `window.parent` is a host of this route's: an `app` message carries what the app
 //! posted there to the viewer, and one from the viewer is dispatched to the app as its parent's.
+//! With `&copy=1` too, what a click of the app's writes to the clipboard goes to the viewer.
 //! What the app may ask for is decided by the viewer, and by the server where it is asked.
 //!
 //! The protocol is the preview stream's: a binary message is a JPEG, which the viewer answers
@@ -98,10 +99,13 @@ pub(crate) struct LivePages {
     sessions: Arc<Semaphore>,
 }
 
-fn asked(query: &str) -> Option<(Wanted, u32, bool)> {
+/// What is asked for. For an MCP app, whether the server of its tool declared that it copies
+/// (`&copy=1`).
+fn asked(query: &str) -> Option<(Wanted, u32, Option<bool>)> {
     let values: HashMap<_, _> = url::form_urlencoded::parse(query.as_bytes()).collect();
     let height = values.get("height")?.parse::<u32>().ok()?;
     let app = values.get("app").is_some_and(|app| app == "1");
+    let app = app.then(|| values.get("copy").is_some_and(|copy| copy == "1"));
     Some((wanted(query)?, height.clamp(HEIGHTS.0, HEIGHTS.1), app))
 }
 
@@ -133,7 +137,7 @@ impl LivePages {
         };
         let connection = services.auth.watched(&session).await;
         let upgrade = match WebSocketUpgrade::from_request_parts(&mut parts, &()).await {
-            Ok(upgrade) => upgrade.max_message_size(match asked.2 {
+            Ok(upgrade) => upgrade.max_message_size(match asked.2.is_some() {
                 false => MOST_HEARD.0,
                 true => MOST_HEARD.1,
             }),
@@ -181,7 +185,7 @@ impl LivePages {
         &self,
         services: &Services,
         socket: &mut WebSocket,
-        (wanted, height, app): (Wanted, u32, bool),
+        (wanted, height, app): (Wanted, u32, Option<bool>),
         quit: &Quit,
     ) -> End {
         let begun = services.clock.monotonic();
@@ -198,8 +202,9 @@ impl LivePages {
         let Some(executable) = services.browser.installer().installed() else {
             return End::Over("This server has no browser to run pages with yet.".to_owned());
         };
-        let secret = app.then(|| services.uuids.v4().to_string());
-        if app {
+        let secret = app.map(|_| services.uuids.v4().to_string());
+        let copies = app == Some(true);
+        if app.is_some() {
             if html.len() as u64 > talia_web::mcp_app::MAX_STORED {
                 return End::Over("The app is too large.".to_owned());
             }
@@ -222,7 +227,13 @@ impl LivePages {
         let size = (wanted.width, height, wanted.scale, wanted.light);
         let opened = tokio::select! {
             opened = timeout(&*services.clock, super::CAPTURE_LIMIT, async {
-                let mut page = open(&drawing, &html, size, secret.as_deref()).await?;
+                let mut page = open(
+                    &drawing,
+                    &html,
+                    size,
+                    secret.as_deref().map(|it| (it, copies)),
+                )
+                .await?;
                 let first = first_picture(&mut page).await?;
                 // In here too: a page may hang between its first picture and the screencast.
                 cast(&mut page, size).await?;
@@ -268,7 +279,7 @@ async fn open(
     drawing: &Drawing,
     html: &str,
     (width, height, scale, light): Size,
-    app: Option<&str>,
+    app: Option<(&str, bool)>,
 ) -> Result<Page, PageError> {
     let connection = &drawing.browser.connection;
     let context = page::context(connection).await?;
@@ -276,8 +287,9 @@ async fn open(
     let appearance = if light { "light" } else { "dark" };
     let mut shown = Page::open(connection, &context, body, width, scale, appearance).await?;
     shown.watched(SCRIPT, BINDING).await?;
-    if let Some(secret) = app {
+    if let Some((secret, copies)) = app {
         let script = APP_SCRIPT.replacen("__SECRET__", secret, 1);
+        let script = script.replacen("__COPIES__", if copies { "1" } else { "0" }, 1);
         shown.bound(&script, APP_BINDING).await?;
     }
     let metrics = json!({

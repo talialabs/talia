@@ -139,6 +139,10 @@ impl State {
         self.pages.push(live);
     }
 
+    pub(super) fn copy(&mut self, text: String) {
+        self.copied = Some(text);
+    }
+
     pub(super) fn open_link(&mut self, spot: Spot, url: String) {
         self.links.push((spot, url, false));
     }

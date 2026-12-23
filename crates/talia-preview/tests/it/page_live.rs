@@ -386,3 +386,48 @@ async fn a_click_the_page_makes_itself_opens_nothing() -> anyhow::Result<()> {
     assert_eq!(links, 0);
     server.stop().await
 }
+
+/// Writes the clipboard on a click and by itself, and says what came of it.
+const COPIER: &str = r#"<!doctype html><meta charset="utf-8"><body style="height:100vh"><script>
+const write = (how) => navigator.clipboard.writeText(how + " words")
+  .then(() => "written", (error) => error.name)
+  .then((came) => window.parent.postMessage({ how, came }));
+document.addEventListener("click", () => write("clicked"));
+write("unasked");
+</script>"#;
+
+#[tokio::test]
+async fn an_app_writes_the_viewers_clipboard_only_when_declared_and_clicked() -> anyhow::Result<()>
+{
+    let Some(browser) = installed_browser() else {
+        return Ok(());
+    };
+    let server = Server::start(Some(&browser)).await?;
+    keep(&server, COPIER)?;
+    for copy in ["", "&copy=1"] {
+        let address = format!(
+            "ws://{}/api/talia/page-live?thread=t&page={ID}&width=400&height=300&scale=1&appearance=dark&app=1{copy}&wsTicket=reader",
+            server.address
+        );
+        let mut socket = tokio_tungstenite::connect_async(address).await?.0;
+        let unasked = said(&mut socket, "app").await?;
+        assert_eq!(
+            unasked["data"],
+            json!({ "how": "unasked", "came": "NotAllowedError" })
+        );
+        click(&mut socket, 50, 50).await?;
+        let first = said(&mut socket, "app").await?["data"].clone();
+        if copy.is_empty() {
+            assert_eq!(
+                first,
+                json!({ "how": "clicked", "came": "NotAllowedError" })
+            );
+        } else {
+            assert_eq!(first, json!({ "talia/clipboard": "clicked words" }));
+            let came = said(&mut socket, "app").await?;
+            assert_eq!(came["data"], json!({ "how": "clicked", "came": "written" }));
+        }
+        socket.close(None).await?;
+    }
+    server.stop().await
+}

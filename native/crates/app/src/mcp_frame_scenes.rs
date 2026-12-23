@@ -23,6 +23,7 @@ fn shown() -> Shown {
             uri: "ui://harbour/tides".to_owned(),
             csp: None,
             border: None,
+            copies: false,
         },
         thread: "scene".to_owned(),
         item: "call".to_owned(),

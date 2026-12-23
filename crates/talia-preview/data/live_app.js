@@ -13,4 +13,27 @@
     },
   });
   Object.defineProperty(window, "parent", { value: host, configurable: false });
+  // The web app lets an app write the clipboard if the server of its tool declared that. Here the
+  // clipboard is the viewer's, so what is written goes to them; the browser's own is nobody's.
+  if (!window.Clipboard) return;
+  const copies = "__COPIES__" === "1";
+  const copy = async (text) => {
+    if (!copies || !navigator.userActivation?.isActive || text.length > 100000) {
+      throw new DOMException("Write permission denied.", "NotAllowedError");
+    }
+    host.postMessage({ "talia/clipboard": text });
+  };
+  const fixed = (value) => ({ value, writable: false, configurable: false });
+  Object.defineProperties(window.Clipboard.prototype, {
+    writeText: fixed((text) => copy(String(text))),
+    // Only words reach the viewer.
+    write: fixed(async (items) => {
+      for (const item of items) {
+        if (item.types.includes("text/plain")) {
+          return copy(await (await item.getType("text/plain")).text());
+        }
+      }
+      throw new DOMException("Write permission denied.", "NotAllowedError");
+    }),
+  });
 })();
