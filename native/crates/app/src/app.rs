@@ -98,6 +98,8 @@ use crate::thread::SCROLL;
 const TIME: WakeKey = WakeKey::new(1);
 /// When the server is next to hear that the open thread is looked at.
 const VISIT: WakeKey = WakeKey::new(2);
+/// When an answer about a row's pull request is old.
+const MARKS: WakeKey = WakeKey::new(90);
 /// How long a chosen answer is shown before the next question, as in the web app.
 const ADVANCE_AFTER: Millis = 200;
 
@@ -580,6 +582,11 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     }
     if let Some(main) = app.main_mut() {
         main.offline_tick(now);
+    }
+    if let Some(main) = app.main_mut()
+        && let Some(due) = main.glance_tick(now)
+    {
+        tx.wake_at_unix_key(MARKS, due);
     }
     if let Some(main) = app.main_mut()
         && main.advance_at.is_some_and(|due| due <= now)

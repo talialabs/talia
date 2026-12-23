@@ -32,6 +32,22 @@ pub struct Link {
     pub source: String,
     pub linked_at: String,
     pub snapshot: Option<Snapshot>,
+    /// The stack the host has it in.
+    pub stack: Option<Stack>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct Stack {
+    pub id: String,
+    /// From the base up.
+    pub layers: Vec<Layer>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct Layer {
+    pub number: u64,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
@@ -41,6 +57,10 @@ pub struct Snapshot {
     pub state: String,
     pub is_draft: bool,
     pub updated_at: Option<String>,
+    pub head_branch: String,
+    pub base_branch: String,
+    pub merged_at: Option<String>,
+    pub closed_at: Option<String>,
 }
 
 /// The pull request a thread's card names.

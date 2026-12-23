@@ -224,13 +224,20 @@ task).
   status itself is `alerts::list_status`, which the notifications use too: keep
   one. The word is not stored in the row, because it depends on the connection
   and on what a subagent asks (`glance::shown` at drawing time).
-  Missing: "Monitoring" (the web app has no such word in the row), pull
-  request, linked issue, terminal, worktree and machine marks, drafts.
-  Where the web app draws them, at 6deba9acf3 under `apps/web/src/components/`:
-  `ThreadStatusIndicators.tsx:451`, `sidebar/SidebarThreadRow.tsx`,
-  `sidebar/SidebarDraftBlock.tsx:209`. Pull request states also come from
-  `pullRequests.summary` and `subscribeLinkedThreadRefreshes`, terminals from
-  the terminal metadata stream. Take drafts from where the app keeps them.
+- A row's marks, where the web app's default layout has them: a running
+  terminal, the subagents, the pull request (state colour, number, stack) and
+  the linked issues. Which pull request: `client/src/glance/marks.rs`, the
+  same cases. A press opens the thread with the terminal, the pull request's
+  page or the first issue. `app/src/app/glance.rs` asks what nobody else
+  does: `pullRequests.summary` every minute for a pull request known only from
+  the branch, until it is merged, and `issues.detail` once for a drawn issue
+  (closed shelves' rows are not asked about). The worktree is not on the row
+  by default there either: only in its hover card.
+  Missing: the pull request list of a thread (the web app opens it for a stack,
+  several links and issues), the hover lists and hover card, the machine's own
+  icon (always a cloud here), a configured row layout, `issues.summaries` for
+  GitLab, issue states read again, drafts (`sidebar/SidebarDraftBlock.tsx`
+  under `apps/web/src/components/`, at 6deba9acf3).
 - Side chats, subagents and workflow steps are in no list
   (`Section::Unlisted`), except a workflow's step while it waits for an approval
   or an answer: for the others the parent's row says it. A deletion
