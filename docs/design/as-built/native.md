@@ -866,8 +866,8 @@ checked against upstream's answers from `tests/upstream/review.mjs`),
   that allows it a `null` or an unknown word. A new answer of git, pull requests or issues gets one line there.
 - 97 of the contract's error classes carry no `message` on the wire: upstream's classes make it of their fields.
   `client/src/refusals.rs` has those sentences, and `Refusal::text` is made of them where the answer comes in
-  (`rpc.rs said`). Only the five of `refusals::READ`, whose fields the app reads, stay JSON there: show them with
-  `commits::refusal_words` or the words of their page. `tests/upstream/refusals.mjs` records what upstream says.
+  (`rpc.rs said`). Only what `refusals::read` names stays JSON there, because the app reads its fields: show it with
+  `commits::refusal_words` or the words of its page. `tests/upstream/refusals.mjs` records what upstream says.
 
 ## The pull requests page and its page of one (rows 62, 63)
 

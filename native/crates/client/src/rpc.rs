@@ -51,7 +51,7 @@ pub enum Message {
 pub struct Refusal {
     /// `_tag` of the contract's error, or empty for a defect.
     pub tag: String,
-    /// What it says. Of the errors in [`refusals::READ`] the JSON of their fields, which
+    /// What it says. Of the errors that [`refusals::read`] names the JSON of their fields, which
     /// `commits::refusal_words` and the pages of their own put into words.
     pub text: String,
 }
@@ -191,13 +191,13 @@ impl Conversation {
 }
 
 /// What an error says: its own `message`, or the words for its fields. Only of the few whose
-/// fields are read elsewhere ([`refusals::READ`]) it is their JSON.
+/// fields are read elsewhere ([`refusals::read`]) it is their JSON.
 pub(crate) fn said(value: &Value) -> String {
     if let Some(text) = value.as_str().or_else(|| value["message"].as_str()) {
         return text.to_owned();
     }
     let tag = value["_tag"].as_str().unwrap_or_default();
-    if refusals::READ.contains(&tag) {
+    if refusals::read(value) {
         talia_json::stringify(value)
     } else {
         refusals::words(tag, value)

@@ -7,18 +7,19 @@ use serde_json::Value;
 use crate::rpc::Refusal;
 use crate::{browser, link_request, secret, trackers};
 
-/// The errors whose fields this app reads itself. They stay the JSON of their fields in
-/// [`Refusal::text`]; whoever shows one takes [`said`] or the words of its own page.
-pub(crate) const READ: [&str; 5] = [
-    // `issues::said`, `issues::why`
-    "IssueOperationError",
-    // `pull_sharing`
-    "PullRequestOperationError",
-    "PullRequestUnavailableError",
-    // The cards of a secret and of a link, which say no other words than their own.
-    "SecretRequestError",
-    "PeerLinkRequestError",
-];
+/// Whether this app reads the fields of an error itself. Such a one stays the JSON of its fields
+/// in [`Refusal::text`]; whoever shows it takes [`said`] or the words of its own page.
+pub(crate) fn read(error: &Value) -> bool {
+    match error["_tag"].as_str().unwrap_or_default() {
+        // `issues::said`, `issues::why`; the cards of a secret and of a link, which say no other
+        // words than their own.
+        "IssueOperationError" | "SecretRequestError" | "PeerLinkRequestError" => true,
+        // By these two `pull_sharing::route` knows where a call may go.
+        "PullRequestOperationError" => error["operation"] == "routeIdentity",
+        "PullRequestUnavailableError" => error["reason"] == "provider-unsupported",
+        _ => false,
+    }
+}
 
 /// An error, what its `reason` is (or the kind of its `resource`; empty: any), and what is said.
 /// A `{field}` that is not there makes the next line of the same error count.
@@ -302,7 +303,7 @@ mod tests {
             tags.insert(tag);
             let refusal = refused(error);
             assert_eq!(refusal.tag, tag);
-            if refusal.text.starts_with('{') != READ.contains(&tag) {
+            if refusal.text.starts_with('{') != read(error) {
                 wrong.push(format!("{tag}: {}", refusal.text));
             }
             let words = refusal_words(&refusal);
@@ -315,7 +316,25 @@ mod tests {
         }
         assert!(wrong.is_empty(), "{}", wrong.join("\n"));
         assert_eq!(tags.len(), 97);
-        assert!(READ.iter().all(|tag| tags.contains(tag)));
+    }
+
+    /// What the router of shared pull requests asks a refusal for (`pull_sharing::route`).
+    #[test]
+    fn the_two_fields_that_route_a_pull_request_are_still_there() {
+        for (tag, name, value) in [
+            ("PullRequestOperationError", "operation", "routeIdentity"),
+            (
+                "PullRequestUnavailableError",
+                "reason",
+                "provider-unsupported",
+            ),
+        ] {
+            let refusal = refused(&serde_json::json!({"_tag": tag, name: value, "detail": "No."}));
+            let error: Value = serde_json::from_str(&refusal.text).expect("its fields");
+            assert_eq!(error[name], value);
+            let other = refused(&serde_json::json!({"_tag": tag, name: "else", "detail": "No."}));
+            assert!(!other.text.contains('{'), "{}", other.text);
+        }
     }
 
     /// Two that testers met as JSON. What is shown is the text itself: `client/receive.rs` for a
