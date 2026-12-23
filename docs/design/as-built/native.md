@@ -989,13 +989,21 @@ compared with the web app's functions (`tests/upstream/`: `mentions.mjs`,
   of a file (with Shift and a line number the comment being written reaches to
   that line), a file or folder from the tree.
 - Another thread: offered by `@` and `#`, "Add to message" on its row, or
-  dragged from the list into the message (also a settled one). A row of another
-  server says that it cannot be added.
-- `@` also offers machines: paired ones and those this server links.
+  dragged from the list into the message (also a settled one). Where the server
+  links other machines, `@` and `#` also offer the threads of those this app is
+  connected to.
+- A thread of another server dragged into the message goes as a chip where this
+  server links that one, else as a file with its transcript (`thread_drop.rs`,
+  `thread_file.rs`; `thread_file.mjs`). The message waits for the file.
+- `@` offers the provider's models first (`model_mentions.mjs`), then threads,
+  machines (paired ones and those this server links), files and projects.
 - `#` offers the project's pull requests (`places/pulls.rs`), then threads.
-- Missing: threads of other machines; copying in the transcript of a thread
-  dragged from another server; `@` rows for models and projects. `#` asks the
-  server once at a time where the web app waits for typing to pause.
+- Differs from the web app: a model is written as words, with no chip; a model
+  that is chosen but hidden is not offered; a transcript's items are written as
+  the server sent them (the web app writes them again from its schema); a new
+  thread whose words name threads stays on this server, with no choice among
+  those that can read them all. `#` asks the server once at a time where the web
+  app waits for typing to pause.
 
 ## An agent that waits for something else
 
