@@ -392,8 +392,9 @@ impl Instance {
     /// The version installed here, which a server elsewhere says nothing of.
     async fn installed_version(&self, checked: &Found) -> Option<String> {
         if !self.external() {
-            // Only of a check that got as far as asking for the inventory.
-            return checked.version.clone();
+            // Only of a check that got as far as asking for the inventory, and
+            // upstream says none of an OpenCode 2 it runs itself.
+            return checked.version.clone().filter(|_| !checked.second);
         }
         if !is_local(&self.settings.server_url) {
             return None;
