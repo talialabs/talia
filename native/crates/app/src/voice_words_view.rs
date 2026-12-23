@@ -421,7 +421,7 @@ fn cue(look: &Look, main: &Main) -> El {
     setting(
         look,
         "Correction cue",
-        "A word you say to mark a correction.",
+        "The phrase you say to fix a mistake, like “scratch that”.",
         None,
         vec![col().w(180.0).child(entry)],
     )
