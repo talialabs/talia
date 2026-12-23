@@ -1,7 +1,7 @@
 //! What helps with writing in a markdown field of a pull request's page: the list after `@`,
 //! `#` and `!`, the same for every such field (`PullRequestMarkdownTextarea`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use rune::{Key, KeyEvent, TextEdit, WakeKey};
 use serde_json::{Value, json};
@@ -9,8 +9,8 @@ use talia_native_client::Call;
 use talia_native_client::comment_help::{self, Completion, Options, Support, Trigger};
 use talia_native_client::time::Millis;
 
-use super::Main;
 use super::pull_edit::Part;
+use super::{Main, PaneId};
 
 pub const WAKE: WakeKey = WakeKey::new(195);
 /// How long the typing rests before the host is searched.
@@ -45,10 +45,12 @@ type Asked = (String, char, Option<String>);
 
 #[derive(Default)]
 pub struct State {
-    /// The field the caret is in, and the page it is on.
-    focused: Option<(Field, String)>,
+    /// The field the caret is in, the page it is on and the pane: two panes can show one page.
+    focused: Option<(Field, String, PaneId)>,
     /// What its open list hangs on.
     hung: String,
+    /// The fields that are scrolled out of sight, by what a list would hang on.
+    unseen: HashSet<String>,
     /// Its text when it was last looked at.
     seen: String,
     /// Escape closed the list of the trigger that starts here.
@@ -103,13 +105,23 @@ impl Main {
 
     fn help_focused(&self, field: Field) -> bool {
         let page = self.pull_key();
-        (self.comment_help.focused.as_ref())
-            .is_some_and(|(one, of)| *one == field && Some(of) == page.as_ref())
+        (self.comment_help.focused.as_ref()).is_some_and(|(one, of, pane)| {
+            *one == field && Some(of) == page.as_ref() && *pane == self.pane()
+        })
     }
 
     /// Keeps what the open list hangs on: the field that took the caret.
     pub(crate) fn help_hang(&mut self, on: &str) {
         on.clone_into(&mut self.comment_help.hung);
+    }
+
+    /// A field came into sight or left it.
+    pub(crate) fn help_seen(&mut self, on: &str, seen: bool) {
+        if seen {
+            self.comment_help.unseen.remove(on);
+        } else {
+            self.comment_help.unseen.insert(on.to_owned());
+        }
     }
 
     pub(crate) fn help_hung_on(&self) -> &str {
@@ -119,7 +131,7 @@ impl Main {
     /// The field the caret is in.
     #[must_use]
     pub fn help_focused_field(&self) -> Option<Field> {
-        let (field, _) = self.comment_help.focused.as_ref()?;
+        let (field, ..) = self.comment_help.focused.as_ref()?;
         self.help_focused(*field).then_some(*field)
     }
 
@@ -169,7 +181,7 @@ impl Main {
             .map(|edit| edit.text.to_string())
             .unwrap_or_default();
         self.comment_help.dismissed = None;
-        self.comment_help.focused = Some((field, page));
+        self.comment_help.focused = Some((field, page, self.pane()));
         self.help_look(now);
     }
 
@@ -186,7 +198,7 @@ impl Main {
     }
 
     fn help_open(&self) -> Option<Trigger> {
-        let (field, _) = self.comment_help.focused.as_ref()?;
+        let (field, ..) = self.comment_help.focused.as_ref()?;
         self.help_trigger(*field)
     }
 
@@ -253,6 +265,11 @@ impl Main {
         if due > now {
             return Some(due);
         }
+        // Every pane runs the timers: the one with the field asks.
+        let focused = self.comment_help.focused.as_ref();
+        if focused.is_some_and(|(.., pane)| *pane != self.pane()) {
+            return None;
+        }
         let (_, key) = self.comment_help.due.take()?;
         self.comment_help.rested = Some(key);
         if let Some(trigger) = self.help_open() {
@@ -264,6 +281,10 @@ impl Main {
     /// The open list of the field.
     #[must_use]
     pub fn help_list(&self, field: Field) -> Option<List> {
+        // A list does not lie over other content while its field is out of sight.
+        if self.comment_help.unseen.contains(&self.comment_help.hung) {
+            return None;
+        }
         let trigger = self.help_trigger(field)?;
         let asked = self.help_asked(&trigger)?;
         let answer = self.comment_help.answers.get(&asked);

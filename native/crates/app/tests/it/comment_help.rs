@@ -532,3 +532,31 @@ fn a_click_on_a_row_puts_the_word_into_a_comment_on_a_line() {
         }
     }
 }
+
+#[test]
+fn the_list_is_drawn_only_while_its_field_is() {
+    let mut runtime = scene("pull-help");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.toggle_pull_reply("t1");
+    settle(&mut runtime);
+    typed(&mut runtime, "pull-reply", "See @");
+    answered(&mut runtime, comment_help_scenes::options());
+    assert!(open(&runtime, "oskar"));
+
+    // Scrolled out of sight and back.
+    let from = runtime.find("pull-reply").expect("the reply").1;
+    runtime.wheel(1100.0, 150.0, 3000.0);
+    settle(&mut runtime);
+    let away = runtime.find("pull-reply").map(|at| at.1);
+    assert!(!open(&runtime, "oskar"), "over other content, {away:?}");
+    let back = away.map_or(-3000.0, |away| from - away);
+    runtime.wheel(1100.0, 150.0, back);
+    settle(&mut runtime);
+    assert!(open(&runtime, "oskar"), "back in sight");
+
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.toggle_pull_reply("t1");
+    settle(&mut runtime);
+    assert!(runtime.find("pull-reply").is_none());
+    assert!(!open(&runtime, "oskar"), "the reply is closed");
+}
