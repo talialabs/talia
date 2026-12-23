@@ -24,6 +24,7 @@ use crate::app::browser::{ADDRESS, PAGE};
 use talia_native_client::tabs::Direction;
 
 use crate::app::pages::Page;
+use crate::app::right::Surface;
 use crate::app::ways::Then;
 use crate::app::{App, Main};
 use crate::field::Menu;
