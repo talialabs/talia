@@ -115,6 +115,7 @@ fn card(look: &Look, main: &Main, now: Millis) -> El {
                         .children(crate::issue_links_view::card(look, main)),
                 ),
         )
+        .children(crate::workflows_view::in_thread::section(look, main, now))
         .children(limits::section(look, main, now))
         .children(context.map(|context| filled(look, main, context)))
         .children(crate::forks_view::lineage(look, main))
