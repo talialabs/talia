@@ -559,7 +559,7 @@ impl Viewer<'_> {
         if self.page.dropped().as_deref() == Some(APP_BINDING) {
             return Some(End::Over("The app sends too much.".to_owned()));
         }
-        for Event { method, params } in self.page.said_to_viewer() {
+        for Event { method, params, .. } in self.page.said_to_viewer() {
             match method.as_str() {
                 "Page.screencastFrame" => {
                     if let Some(ack) = params["sessionId"].as_i64() {

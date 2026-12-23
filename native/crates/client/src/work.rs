@@ -4,8 +4,10 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
+use crate::other_tools::{self, Source};
 use crate::thread::{Item, Kind, Status, Tool, ToolKind};
 use crate::titles;
+use crate::tool_sentences::{self, Icon};
 use crate::wire::FileOperation;
 
 /// What a step was, for its words and its sign.
@@ -17,6 +19,8 @@ pub enum Action {
     Search,
     Web,
     Other,
+    /// A tool of the server itself, by its sign.
+    Own(Icon),
 }
 
 /// What stands before a line of steps.
@@ -30,6 +34,9 @@ pub enum Sign {
 
 #[must_use]
 pub fn action(tool: &Tool) -> Action {
+    if let Some(call) = &tool.own {
+        return Action::Own(call.icon());
+    }
     match tool.kind {
         ToolKind::Command => Action::Command,
         ToolKind::Edit => Action::Edit,
@@ -131,6 +138,12 @@ pub fn line(item: &Item, root: Option<&str>) -> String {
 }
 
 fn tool_line(tool: &Tool, status: Status, root: Option<&str>) -> String {
+    if let Some(call) = &tool.own {
+        return call.sentence();
+    }
+    if let Some(words) = tool.other.as_ref().and_then(|other| other.heading.clone()) {
+        return words;
+    }
     let (words, subject) = titles::heading(tool, status);
     let with_subject = || match subject.is_empty() {
         true => words.to_string(),
@@ -224,7 +237,8 @@ pub fn names_file(label: &str, path: &str) -> bool {
 #[must_use]
 pub fn failed(item: &Item) -> bool {
     item.status == Status::Failed
-        || matches!(&item.kind, Kind::Tool(tool) if tool.exit_code.is_some_and(|code| code != 0))
+        || matches!(&item.kind, Kind::Tool(tool) if tool.exit_code.is_some_and(|code| code != 0)
+            || tool.own.as_ref().is_some_and(|call| call.failed()))
 }
 
 #[must_use]
@@ -234,6 +248,14 @@ pub fn sign(item: &Item) -> Sign {
         Kind::Tool(tool) => Sign::One(action(tool)),
         _ => Sign::Mixed,
     }
+}
+
+fn source(tool: &Tool) -> Option<&Source> {
+    tool.other.as_ref()?.source.as_ref()
+}
+
+fn another(item: &Item) -> bool {
+    matches!(&item.kind, Kind::Tool(tool) if source(tool).is_some())
 }
 
 /// The sign of a line that stands for all of `items`.
@@ -247,6 +269,11 @@ pub fn group_sign(items: &[Arc<Item>]) -> Sign {
         return Sign::Thought;
     };
     match tools.all(|sign| sign == first) {
+        // The web app has its own mark on one call, and the sign of several tools on several.
+        true if first == Sign::One(Action::Own(Icon::Own)) => Sign::Mixed,
+        true if first == Sign::One(Action::Other) && items.iter().any(|item| another(item)) => {
+            Sign::Mixed
+        }
         true => first,
         false => Sign::Mixed,
     }
@@ -261,7 +288,7 @@ fn counted(action: Action, count: usize) -> String {
         Action::Read => format!("Read {count} file{s}"),
         Action::Search => format!("Searched code {count} {times}"),
         Action::Web => format!("Searched the web {count} {times}"),
-        Action::Other => format!("Used {count} tool{s}"),
+        Action::Own(_) | Action::Other => format!("Used {count} tool{s}"),
     }
 }
 
@@ -270,8 +297,15 @@ fn rank(action: Action) -> u8 {
     match action {
         Action::Command | Action::Edit => 0,
         Action::Read | Action::Search | Action::Web => 1,
-        Action::Other => 2,
+        Action::Own(_) | Action::Other => 2,
     }
+}
+
+/// Which steps one part of a line tells: those of one sort, or one action of the server's tools.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Group {
+    Sort(Action),
+    Own(&'static str),
 }
 
 /// Several steps in one line: the two that matter most, and how many more there were.
@@ -294,24 +328,39 @@ pub fn summary(items: &[Arc<Item>]) -> String {
             many => format!("Thought (×{many})"),
         };
     }
-    let mut groups: Vec<(Action, Vec<&Tool>)> = Vec::new();
-    for tool in tools() {
-        let action = action(tool);
-        match groups.iter_mut().find(|(of, _)| *of == action) {
-            Some((_, group)) => group.push(tool),
-            None => groups.push((action, vec![tool])),
+    let mut groups: Vec<(Group, u8, Vec<&Tool>)> = Vec::new();
+    // Steps that say whose they are, are told by those names alone.
+    let used = other_tools::used(tools().filter_map(source));
+    let sourced = tools().filter(|tool| source(tool).is_some()).count();
+    for tool in tools().filter(|tool| source(tool).is_none()) {
+        let (of, rank) = match &tool.own {
+            Some(call) => (Group::Own(call.action()), call.rank()),
+            None => (Group::Sort(action(tool)), rank(action(tool))),
+        };
+        match groups.iter_mut().find(|(group, ..)| *group == of) {
+            Some((.., group)) => group.push(tool),
+            None => groups.push((of, rank, vec![tool])),
         }
     }
     let mut picked: Vec<usize> = (0..groups.len()).collect();
-    picked.sort_by_key(|&index| (rank(groups[index].0), index));
+    picked.sort_by_key(|&index| (groups[index].1, index));
     picked.truncate(2);
     picked.sort_unstable();
     let mut told = 0;
     let mut labels: Vec<String> = picked
         .iter()
         .map(|&index| {
-            let (action, group) = &groups[index];
+            let (of, _, group) = &groups[index];
             told += group.len();
+            let action = match of {
+                Group::Own(action) => {
+                    let calls: Vec<_> = { group.iter() }
+                        .filter_map(|tool| tool.own.as_deref())
+                        .collect();
+                    return tool_sentences::summary(action, &calls).0;
+                }
+                Group::Sort(action) => action,
+            };
             // A file changed twice is one file.
             let count = match action {
                 Action::Edit | Action::Read => {
@@ -329,10 +378,13 @@ pub fn summary(items: &[Arc<Item>]) -> String {
             counted(*action, count)
         })
         .collect();
-    let rest = steps - told;
+    let rest = steps - sourced - told;
     if rest > 0 {
         let s = if rest == 1 { "" } else { "s" };
         labels.push(format!("Performed {rest} other action{s}"));
+    }
+    if let Some(used) = used {
+        labels.insert(0, used);
     }
     for label in labels.iter_mut().skip(1) {
         let mut letters = label.chars();
@@ -370,6 +422,8 @@ mod tests {
             pictures: 0,
             viewed: None,
             changes: Vec::new(),
+            own: None,
+            other: None,
         };
         Arc::new(Item {
             id: subject.into(),
@@ -446,6 +500,8 @@ mod tests {
                 pictures: 0,
                 viewed: None,
                 changes: serde_json::from_value(case["changes"].clone()).unwrap(),
+                own: None,
+                other: None,
             };
             let (path, lines) = changed(&tool, case["root"].as_str());
             assert_eq!(path.as_deref(), case["filePath"].as_str(), "{case}");

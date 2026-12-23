@@ -1,0 +1,2069 @@
+{
+ "cases": [
+  {
+   "name": "close",
+   "method": "runAction",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "action": "close"
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "POST",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/close",
+     "sent": "{\"expectedVersion\":3}",
+     "reply": {
+      "status": 200,
+      "body": "{}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "reopen",
+   "method": "runAction",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 6,
+    "action": "reopen"
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/6",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-6\",\"number\":6,\"title\":\"Change 6\",\"description\":\"What it does.\",\"state\":\"closed\",\"draft\":false,\"sourceBranch\":\"feature/6\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":\"2026-01-16T00:00:00.000Z\",\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/6",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-6\",\"number\":6,\"title\":\"Change 6\",\"description\":\"What it does.\",\"state\":\"closed\",\"draft\":false,\"sourceBranch\":\"feature/6\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":\"2026-01-16T00:00:00.000Z\",\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "POST",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/6/reopen",
+     "sent": "{\"expectedVersion\":3}",
+     "reply": {
+      "status": 200,
+      "body": "{}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "to a draft",
+   "method": "runAction",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "action": "draft"
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "POST",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/draft",
+     "sent": "{\"expectedVersion\":3}",
+     "reply": {
+      "status": 200,
+      "body": "{}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "ready for review",
+   "method": "runAction",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 3,
+    "action": "ready"
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/3",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-3\",\"number\":3,\"title\":\"Change 3\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":true,\"sourceBranch\":\"feature/3\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/3",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-3\",\"number\":3,\"title\":\"Change 3\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":true,\"sourceBranch\":\"feature/3\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "POST",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/3/ready",
+     "sent": "{\"expectedVersion\":3}",
+     "reply": {
+      "status": 200,
+      "body": "{}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "reopening an open one",
+   "method": "runAction",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "action": "reopen"
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "runAction",
+     "detail": "You need write access on this repository, or to have opened this change request, to reopen it."
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "readying one that is no draft",
+   "method": "runAction",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "action": "ready"
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "runAction",
+     "detail": "You need write access on this repository, or to have opened this change request, to mark it ready for review."
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "closing without the right",
+   "method": "runAction",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "action": "close"
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "runAction",
+     "detail": "You need write access on this repository, or to have opened this change request, to close it."
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":false,\"edit\":false,\"moderate\":false}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "merge",
+   "method": "runAction",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "action": "merge"
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/commit?ref=refs%2Fheads%2Fmain",
+     "reply": {
+      "status": 200,
+      "body": "{\"oid\":\"cccccccccccccccccccccccccccccccccccccccc\"}"
+     }
+    },
+    {
+     "method": "POST",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/merge",
+     "sent": "{\"requestId\":\"00000000-0000-4000-8000-000000000001\",\"expectedVersion\":3,\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseOid\":\"cccccccccccccccccccccccccccccccccccccccc\",\"strategy\":\"merge\"}",
+     "reply": {
+      "status": 202,
+      "body": "{\"id\":\"m1\",\"state\":\"accepted\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/changes?expectedVersion=3&limit=500",
+     "reply": {
+      "status": 200,
+      "body": "{\"version\":3,\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"comparisonBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"items\":[],\"next\":null}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "squash at the head seen",
+   "method": "runAction",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "action": "merge",
+    "mergeMethod": "squash",
+    "expectedHeadSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/status",
+     "reply": {
+      "status": 200,
+      "body": "{\"merge\":{\"conflicts\":\"none\",\"fastForward\":true,\"strategies\":[\"merge\",\"squash\",\"rebase\"],\"permitted\":true,\"reasons\":[],\"blockers\":[]},\"checks\":{\"pending\":0,\"failing\":0,\"total\":0}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/commits/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/checks?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/changes?expectedVersion=3&limit=500",
+     "reply": {
+      "status": 200,
+      "body": "{\"version\":3,\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"comparisonBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/reviewers?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/labels?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/commit?ref=refs%2Fheads%2Fmain",
+     "reply": {
+      "status": 200,
+      "body": "{\"oid\":\"cccccccccccccccccccccccccccccccccccccccc\"}"
+     }
+    },
+    {
+     "method": "POST",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/merge",
+     "sent": "{\"requestId\":\"00000000-0000-4000-8000-000000000001\",\"expectedVersion\":3,\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseOid\":\"cccccccccccccccccccccccccccccccccccccccc\",\"strategy\":\"squash\"}",
+     "reply": {
+      "status": 202,
+      "body": "{\"id\":\"m1\",\"state\":\"accepted\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "merge through a provider",
+   "method": "runAction",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "action": "merge"
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"provider\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"provider\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "POST",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/merge",
+     "sent": "{\"requestId\":\"00000000-0000-4000-8000-000000000001\",\"expectedVersion\":3,\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"strategy\":\"merge\"}",
+     "reply": {
+      "status": 202,
+      "body": "{\"id\":\"m1\",\"state\":\"accepted\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"provider\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/changes?expectedVersion=3&limit=500",
+     "reply": {
+      "status": 200,
+      "body": "{\"version\":3,\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"comparisonBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"items\":[],\"next\":null}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "no merge route",
+   "method": "runAction",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "action": "merge"
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "runAction",
+     "detail": "This GitCafe pull request has no supported merge route."
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"unsupported\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"unsupported\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "no head reported",
+   "method": "runAction",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "action": "merge"
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "runAction",
+     "detail": "GitCafe has not reported the pull request's head and base yet. Refresh and try again."
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":null,\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":null,\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/commit?ref=refs%2Fheads%2Fmain",
+     "reply": {
+      "status": 200,
+      "body": "{\"oid\":\"cccccccccccccccccccccccccccccccccccccccc\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "the head moved",
+   "method": "runAction",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "action": "merge",
+    "expectedHeadSha": "dddddddddddddddddddddddddddddddddddddddd"
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "runAction",
+     "detail": "The head is now bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, not dddddddddddddddddddddddddddddddddddddddd. Review the new commits first."
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/status",
+     "reply": {
+      "status": 200,
+      "body": "{\"merge\":{\"conflicts\":\"none\",\"fastForward\":true,\"strategies\":[\"merge\",\"squash\",\"rebase\"],\"permitted\":true,\"reasons\":[],\"blockers\":[]},\"checks\":{\"pending\":0,\"failing\":0,\"total\":0}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/commits/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/checks?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/changes?expectedVersion=3&limit=500",
+     "reply": {
+      "status": 200,
+      "body": "{\"version\":3,\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"comparisonBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/reviewers?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/labels?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a merge that failed",
+   "method": "runAction",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "action": "merge"
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "runAction",
+     "detail": "The base moved."
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/commit?ref=refs%2Fheads%2Fmain",
+     "reply": {
+      "status": 200,
+      "body": "{\"oid\":\"cccccccccccccccccccccccccccccccccccccccc\"}"
+     }
+    },
+    {
+     "method": "POST",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/merge",
+     "sent": "{\"requestId\":\"00000000-0000-4000-8000-000000000001\",\"expectedVersion\":3,\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseOid\":\"cccccccccccccccccccccccccccccccccccccccc\",\"strategy\":\"merge\"}",
+     "reply": {
+      "status": 202,
+      "body": "{\"id\":\"m1\",\"state\":\"failed\",\"reason\":\"The base moved.\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a merge that failed without a word",
+   "method": "runAction",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "action": "merge"
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "runAction",
+     "detail": "GitCafe could not merge the pull request."
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/commit?ref=refs%2Fheads%2Fmain",
+     "reply": {
+      "status": 200,
+      "body": "{\"oid\":\"cccccccccccccccccccccccccccccccccccccccc\"}"
+     }
+    },
+    {
+     "method": "POST",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/merge",
+     "sent": "{\"requestId\":\"00000000-0000-4000-8000-000000000001\",\"expectedVersion\":3,\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseOid\":\"cccccccccccccccccccccccccccccccccccccccc\",\"strategy\":\"merge\"}",
+     "reply": {
+      "status": 202,
+      "body": "{\"id\":\"m1\",\"state\":\"failed\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "merging a draft",
+   "method": "runAction",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 3,
+    "action": "merge"
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "runAction",
+     "detail": "You need write access on this repository to merge."
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/3",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-3\",\"number\":3,\"title\":\"Change 3\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":true,\"sourceBranch\":\"feature/3\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "merging a merged one",
+   "method": "runAction",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 5,
+    "action": "merge"
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "runAction",
+     "detail": "You need write access on this repository to merge."
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/5",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-5\",\"number\":5,\"title\":\"Change 5\",\"description\":\"What it does.\",\"state\":\"merged\",\"draft\":false,\"sourceBranch\":\"feature/5\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":\"2026-01-15T00:00:00.000Z\",\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a stale version",
+   "method": "runAction",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "action": "merge"
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "runAction",
+     "detail": "The pull request changed."
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/commit?ref=refs%2Fheads%2Fmain",
+     "reply": {
+      "status": 200,
+      "body": "{\"oid\":\"cccccccccccccccccccccccccccccccccccccccc\"}"
+     }
+    },
+    {
+     "method": "POST",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/merge",
+     "sent": "{\"requestId\":\"00000000-0000-4000-8000-000000000001\",\"expectedVersion\":3,\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseOid\":\"cccccccccccccccccccccccccccccccccccccccc\",\"strategy\":\"merge\"}",
+     "reply": {
+      "status": 409,
+      "body": "{\"title\":\"Conflict\",\"detail\":\"The pull request changed.\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "updating a branch alone",
+   "method": "runAction",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "action": "update-branch",
+    "updateMethod": "rebase"
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "runAction",
+     "detail": "You need write access on this repository, or to have opened this change request, to update its branch."
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "auto merge",
+   "method": "runAction",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "action": "enable-auto-merge"
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "runAction",
+     "detail": "This host cannot enable-auto-merge a change request."
+    }
+   },
+   "asked": []
+  },
+  {
+   "name": "deleting the branch",
+   "method": "runAction",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 5,
+    "action": "delete-branch"
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "runAction",
+     "detail": "This host cannot delete a change request's source branch."
+    }
+   },
+   "asked": []
+  },
+  {
+   "name": "landing the stack",
+   "method": "runAction",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "action": "merge",
+    "stackNumber": 2,
+    "expectedStackHeads": [
+     {
+      "number": 4,
+      "headSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+     }
+    ],
+    "mergeMethod": "rebase"
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/stack",
+     "reply": {
+      "status": 200,
+      "body": "{\"stack\":{\"id\":\"st1\",\"number\":2,\"revision\":7,\"landingBase\":\"main\",\"members\":[{\"pullRequestNumber\":4,\"position\":2,\"title\":\"Change 4\",\"sourceBranch\":\"feature/4\",\"state\":\"open\",\"draft\":false},{\"pullRequestNumber\":5,\"position\":1,\"title\":\"Change 5\",\"sourceBranch\":\"feature/5\",\"state\":\"merged\",\"draft\":false},{\"pullRequestNumber\":6,\"position\":3,\"title\":\"Change 6\",\"sourceBranch\":\"feature/6\",\"state\":\"open\",\"draft\":false}]}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/6",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-6\",\"number\":6,\"title\":\"Change 6\",\"description\":\"What it does.\",\"state\":\"closed\",\"draft\":false,\"sourceBranch\":\"feature/6\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":\"2026-01-16T00:00:00.000Z\",\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "POST",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/stacks/2/land-through",
+     "sent": "{\"expectedRevision\":7,\"requestId\":\"00000000-0000-4000-8000-000000000001\",\"throughPullRequestNumber\":4,\"strategy\":\"rebase\"}",
+     "reply": {
+      "status": 202,
+      "body": "{\"id\":\"op1\",\"state\":\"running\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/changes?expectedVersion=3&limit=500",
+     "reply": {
+      "status": 200,
+      "body": "{\"version\":3,\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"comparisonBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"items\":[],\"next\":null}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "restacking",
+   "method": "runAction",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "action": "update-branch",
+    "stackNumber": 2,
+    "expectedStackHeads": [
+     {
+      "number": 4,
+      "headSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+     },
+     {
+      "number": 6,
+      "headSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+     }
+    ],
+    "updateMethod": "rebase"
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/stack",
+     "reply": {
+      "status": 200,
+      "body": "{\"stack\":{\"id\":\"st1\",\"number\":2,\"revision\":7,\"landingBase\":\"main\",\"members\":[{\"pullRequestNumber\":4,\"position\":2,\"title\":\"Change 4\",\"sourceBranch\":\"feature/4\",\"state\":\"open\",\"draft\":false},{\"pullRequestNumber\":5,\"position\":1,\"title\":\"Change 5\",\"sourceBranch\":\"feature/5\",\"state\":\"merged\",\"draft\":false},{\"pullRequestNumber\":6,\"position\":3,\"title\":\"Change 6\",\"sourceBranch\":\"feature/6\",\"state\":\"open\",\"draft\":false}]}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/6",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-6\",\"number\":6,\"title\":\"Change 6\",\"description\":\"What it does.\",\"state\":\"closed\",\"draft\":false,\"sourceBranch\":\"feature/6\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":\"2026-01-16T00:00:00.000Z\",\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "POST",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/stacks/2/restack",
+     "sent": "{\"expectedRevision\":7,\"requestId\":\"00000000-0000-4000-8000-000000000001\"}",
+     "reply": {
+      "status": 202,
+      "body": "{\"id\":\"op1\",\"state\":\"running\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a layer moved",
+   "method": "runAction",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "action": "merge",
+    "stackNumber": 2,
+    "expectedStackHeads": [
+     {
+      "number": 4,
+      "headSha": "dddddddddddddddddddddddddddddddddddddddd"
+     }
+    ]
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "runAction",
+     "detail": "The stack changed since it was read. Refresh it and try again."
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/stack",
+     "reply": {
+      "status": 200,
+      "body": "{\"stack\":{\"id\":\"st1\",\"number\":2,\"revision\":7,\"landingBase\":\"main\",\"members\":[{\"pullRequestNumber\":4,\"position\":2,\"title\":\"Change 4\",\"sourceBranch\":\"feature/4\",\"state\":\"open\",\"draft\":false},{\"pullRequestNumber\":5,\"position\":1,\"title\":\"Change 5\",\"sourceBranch\":\"feature/5\",\"state\":\"merged\",\"draft\":false},{\"pullRequestNumber\":6,\"position\":3,\"title\":\"Change 6\",\"sourceBranch\":\"feature/6\",\"state\":\"open\",\"draft\":false}]}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/6",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-6\",\"number\":6,\"title\":\"Change 6\",\"description\":\"What it does.\",\"state\":\"closed\",\"draft\":false,\"sourceBranch\":\"feature/6\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":\"2026-01-16T00:00:00.000Z\",\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a layer more than seen",
+   "method": "runAction",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "action": "update-branch",
+    "stackNumber": 2,
+    "expectedStackHeads": [
+     {
+      "number": 4,
+      "headSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+     }
+    ],
+    "updateMethod": "rebase"
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "runAction",
+     "detail": "The stack changed since it was read. Refresh it and try again."
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/stack",
+     "reply": {
+      "status": 200,
+      "body": "{\"stack\":{\"id\":\"st1\",\"number\":2,\"revision\":7,\"landingBase\":\"main\",\"members\":[{\"pullRequestNumber\":4,\"position\":2,\"title\":\"Change 4\",\"sourceBranch\":\"feature/4\",\"state\":\"open\",\"draft\":false},{\"pullRequestNumber\":5,\"position\":1,\"title\":\"Change 5\",\"sourceBranch\":\"feature/5\",\"state\":\"merged\",\"draft\":false},{\"pullRequestNumber\":6,\"position\":3,\"title\":\"Change 6\",\"sourceBranch\":\"feature/6\",\"state\":\"open\",\"draft\":false}]}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/6",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-6\",\"number\":6,\"title\":\"Change 6\",\"description\":\"What it does.\",\"state\":\"closed\",\"draft\":false,\"sourceBranch\":\"feature/6\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":\"2026-01-16T00:00:00.000Z\",\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "another stack",
+   "method": "runAction",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "action": "merge",
+    "stackNumber": 3,
+    "expectedStackHeads": [
+     {
+      "number": 4,
+      "headSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+     }
+    ]
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "runAction",
+     "detail": "The stack changed since it was read. Refresh it and try again."
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/stack",
+     "reply": {
+      "status": 200,
+      "body": "{\"stack\":{\"id\":\"st1\",\"number\":2,\"revision\":7,\"landingBase\":\"main\",\"members\":[{\"pullRequestNumber\":4,\"position\":2,\"title\":\"Change 4\",\"sourceBranch\":\"feature/4\",\"state\":\"open\",\"draft\":false},{\"pullRequestNumber\":5,\"position\":1,\"title\":\"Change 5\",\"sourceBranch\":\"feature/5\",\"state\":\"merged\",\"draft\":false},{\"pullRequestNumber\":6,\"position\":3,\"title\":\"Change 6\",\"sourceBranch\":\"feature/6\",\"state\":\"open\",\"draft\":false}]}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/6",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-6\",\"number\":6,\"title\":\"Change 6\",\"description\":\"What it does.\",\"state\":\"closed\",\"draft\":false,\"sourceBranch\":\"feature/6\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":\"2026-01-16T00:00:00.000Z\",\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a stack without heads",
+   "method": "runAction",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "action": "merge",
+    "stackNumber": 2
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "runAction",
+     "detail": "This stack action is not supported or has no expected head revision."
+    }
+   },
+   "asked": []
+  },
+  {
+   "name": "closing a stack",
+   "method": "runAction",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "action": "close",
+    "stackNumber": 2,
+    "expectedStackHeads": [
+     {
+      "number": 4,
+      "headSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+     }
+    ]
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "runAction",
+     "detail": "This stack action is not supported or has no expected head revision."
+    }
+   },
+   "asked": []
+  },
+  {
+   "name": "merging a stack by merge",
+   "method": "runAction",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "action": "update-branch",
+    "stackNumber": 2,
+    "expectedStackHeads": [
+     {
+      "number": 4,
+      "headSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+     },
+     {
+      "number": 6,
+      "headSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+     }
+    ],
+    "updateMethod": "merge"
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "runAction",
+     "detail": "This stack action is not supported or has no expected head revision."
+    }
+   },
+   "asked": []
+  },
+  {
+   "name": "a stack that stopped",
+   "method": "runAction",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "action": "merge",
+    "stackNumber": 2,
+    "expectedStackHeads": [
+     {
+      "number": 4,
+      "headSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+     }
+    ]
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "runAction",
+     "detail": "GitCafe's stack operation stopped."
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/stack",
+     "reply": {
+      "status": 200,
+      "body": "{\"stack\":{\"id\":\"st1\",\"number\":2,\"revision\":7,\"landingBase\":\"main\",\"members\":[{\"pullRequestNumber\":4,\"position\":2,\"title\":\"Change 4\",\"sourceBranch\":\"feature/4\",\"state\":\"open\",\"draft\":false},{\"pullRequestNumber\":5,\"position\":1,\"title\":\"Change 5\",\"sourceBranch\":\"feature/5\",\"state\":\"merged\",\"draft\":false},{\"pullRequestNumber\":6,\"position\":3,\"title\":\"Change 6\",\"sourceBranch\":\"feature/6\",\"state\":\"open\",\"draft\":false}]}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/6",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-6\",\"number\":6,\"title\":\"Change 6\",\"description\":\"What it does.\",\"state\":\"closed\",\"draft\":false,\"sourceBranch\":\"feature/6\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":\"2026-01-16T00:00:00.000Z\",\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "POST",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/stacks/2/land-through",
+     "sent": "{\"expectedRevision\":7,\"requestId\":\"00000000-0000-4000-8000-000000000001\",\"throughPullRequestNumber\":4,\"strategy\":\"merge\"}",
+     "reply": {
+      "status": 202,
+      "body": "{\"id\":\"op1\",\"state\":\"stopped\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "approving",
+   "method": "submitReview",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "verdict": "approve",
+    "body": "",
+    "comments": [],
+    "expectedHeadSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/status",
+     "reply": {
+      "status": 200,
+      "body": "{\"merge\":{\"conflicts\":\"none\",\"fastForward\":true,\"strategies\":[\"merge\",\"squash\",\"rebase\"],\"permitted\":true,\"reasons\":[],\"blockers\":[]},\"checks\":{\"pending\":0,\"failing\":0,\"total\":0}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/commits/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/checks?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/changes?expectedVersion=3&limit=500",
+     "reply": {
+      "status": 200,
+      "body": "{\"version\":3,\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"comparisonBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/reviewers?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/labels?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "POST",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/reviews",
+     "sent": "{\"verdict\":\"approve\",\"commitOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"expectedVersion\":3,\"requestId\":\"00000000-0000-4000-8000-000000000001\"}",
+     "reply": {
+      "status": 201,
+      "body": "{\"id\":\"r9\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "requesting changes",
+   "method": "submitReview",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "verdict": "request-changes",
+    "body": "Not yet.",
+    "comments": []
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "POST",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/reviews",
+     "sent": "{\"verdict\":\"request_changes\",\"body\":\"Not yet.\",\"commitOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"expectedVersion\":3,\"requestId\":\"00000000-0000-4000-8000-000000000001\"}",
+     "reply": {
+      "status": 201,
+      "body": "{\"id\":\"r9\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a comment",
+   "method": "submitReview",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "verdict": "comment",
+    "body": "One thought.",
+    "comments": []
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "POST",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/reviews",
+     "sent": "{\"verdict\":\"comment\",\"body\":\"One thought.\",\"commitOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"expectedVersion\":3,\"requestId\":\"00000000-0000-4000-8000-000000000001\"}",
+     "reply": {
+      "status": 201,
+      "body": "{\"id\":\"r9\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "an empty comment",
+   "method": "submitReview",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "verdict": "comment",
+    "body": "",
+    "comments": []
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "submitReview",
+     "detail": "A review needs a summary or at least one comment."
+    }
+   },
+   "asked": []
+  },
+  {
+   "name": "a comment on a line",
+   "method": "submitReview",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "verdict": "comment",
+    "body": "x",
+    "comments": [
+     {
+      "path": "src/a.ts",
+      "line": 2,
+      "side": "right",
+      "body": "Here."
+     }
+    ]
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "submitReview",
+     "detail": "This host cannot comment on a line of a change request."
+    }
+   },
+   "asked": []
+  },
+  {
+   "name": "approving ones own",
+   "method": "submitReview",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "verdict": "approve",
+    "body": "",
+    "comments": []
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "submitReview",
+     "detail": "You need write access on this repository to approve a change request."
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-author-one\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "reviewing a moved head",
+   "method": "submitReview",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "verdict": "approve",
+    "body": "",
+    "comments": [],
+    "expectedHeadSha": "dddddddddddddddddddddddddddddddddddddddd"
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "submitReview",
+     "detail": "The head is now bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, not dddddddddddddddddddddddddddddddddddddddd. Review the new commits first."
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/status",
+     "reply": {
+      "status": 200,
+      "body": "{\"merge\":{\"conflicts\":\"none\",\"fastForward\":true,\"strategies\":[\"merge\",\"squash\",\"rebase\"],\"permitted\":true,\"reasons\":[],\"blockers\":[]},\"checks\":{\"pending\":0,\"failing\":0,\"total\":0}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/commits/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/checks?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/changes?expectedVersion=3&limit=500",
+     "reply": {
+      "status": 200,
+      "body": "{\"version\":3,\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"comparisonBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/reviewers?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4/labels?limit=100",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[],\"next\":null}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "no head to review",
+   "method": "submitReview",
+   "input": {
+    "provider": "gitcafe",
+    "host": "git.cafe",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4,
+    "verdict": "approve",
+    "body": "",
+    "comments": []
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "submitReview",
+     "detail": "GitCafe has not reported the pull request's head."
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":null,\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls/4",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"description\":\"What it does.\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":null,\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"closedAt\":null,\"mergedAt\":null,\"sourceRepo\":null,\"observedBaseOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mergeRoute\":\"native\",\"lockedAt\":null,\"viewerActorId\":\"act-octo\",\"capabilities\":{\"comment\":true,\"review\":true,\"merge\":true,\"edit\":true,\"moderate\":true}}"
+     }
+    }
+   ]
+  }
+ ],
+ "pages": [
+  {
+   "name": "page 1",
+   "method": "list",
+   "input": {
+    "state": "open",
+    "limit": 1
+   },
+   "answer": {
+    "ok": {
+     "viewers": {
+      "git.cafe": "octo"
+     },
+     "providers": [
+      {
+       "host": "git.cafe",
+       "kind": "gitcafe",
+       "searchesOnHost": true,
+       "actions": [
+        "ready",
+        "draft",
+        "close",
+        "reopen",
+        "merge",
+        "update-branch"
+       ],
+       "projectCount": 1,
+       "configured": true,
+       "detail": null
+      }
+     ],
+     "entries": [
+      {
+       "viewer": "octo",
+       "provider": "gitcafe",
+       "host": "git.cafe",
+       "projectId": "app",
+       "projectTitle": "app",
+       "repository": "acme/web",
+       "number": 3,
+       "title": "Change 3",
+       "url": "https://git.cafe/acme/web/pulls/3",
+       "author": {
+        "login": "author-one",
+        "name": "author-one",
+        "avatarUrl": "https://git.cafe/avatars/author-one.png"
+       },
+       "headBranch": "feature/3",
+       "baseBranch": "main",
+       "state": "open",
+       "isDraft": false,
+       "mergeability": "unknown",
+       "additions": 0,
+       "deletions": 0,
+       "createdAt": "2026-01-01T10:00:00.5Z",
+       "updatedAt": "2026-01-02T00:00:00.000Z",
+       "observedAt": 1798044516731,
+       "viewerReviewRequested": false,
+       "labels": []
+      }
+     ],
+     "errors": [],
+     "truncated": true,
+     "nextCursors": {
+      "git.cafe acme/web": "2026-01-02T00:00:00.000Z|1|3|2026-01-01T10:00:00.5Z~3"
+     }
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/auth/principal",
+     "reply": {
+      "status": 200,
+      "body": "{\"actorId\":\"act-octo\",\"handle\":\"octo\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls?limit=1&sort=newest&state=open",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[{\"id\":\"pull-3\",\"number\":3,\"title\":\"Change 3\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/3\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T10:00:00.5Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"reviewers\":[],\"labels\":[]},{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T10:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"reviewers\":[],\"labels\":[]},{\"id\":\"pull-6\",\"number\":6,\"title\":\"Change 6\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/6\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T09:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"reviewers\":[],\"labels\":[]}],\"next\":null}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "page 2",
+   "method": "list",
+   "input": {
+    "state": "open",
+    "limit": 1,
+    "cursors": {
+     "git.cafe acme/web": "2026-01-02T00:00:00.000Z|1|3|2026-01-01T10:00:00.5Z~3"
+    }
+   },
+   "answer": {
+    "ok": {
+     "viewers": {
+      "git.cafe": "octo"
+     },
+     "providers": [
+      {
+       "host": "git.cafe",
+       "kind": "gitcafe",
+       "searchesOnHost": true,
+       "actions": [
+        "ready",
+        "draft",
+        "close",
+        "reopen",
+        "merge",
+        "update-branch"
+       ],
+       "projectCount": 1,
+       "configured": true,
+       "detail": null
+      }
+     ],
+     "entries": [
+      {
+       "viewer": "octo",
+       "provider": "gitcafe",
+       "host": "git.cafe",
+       "projectId": "app",
+       "projectTitle": "app",
+       "repository": "acme/web",
+       "number": 4,
+       "title": "Change 4",
+       "url": "https://git.cafe/acme/web/pulls/4",
+       "author": {
+        "login": "author-one",
+        "name": "author-one",
+        "avatarUrl": "https://git.cafe/avatars/author-one.png"
+       },
+       "headBranch": "feature/4",
+       "baseBranch": "main",
+       "state": "open",
+       "isDraft": false,
+       "mergeability": "unknown",
+       "additions": 0,
+       "deletions": 0,
+       "createdAt": "2026-01-01T10:00:00Z",
+       "updatedAt": "2026-01-02T00:00:00.000Z",
+       "observedAt": 1798044516745,
+       "viewerReviewRequested": false,
+       "labels": []
+      }
+     ],
+     "errors": [],
+     "truncated": true,
+     "nextCursors": {
+      "git.cafe acme/web": "2026-01-02T00:00:00.000Z|2|3,4|2026-01-01T10:00:00Z~4"
+     }
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/auth/principal",
+     "reply": {
+      "status": 200,
+      "body": "{\"actorId\":\"act-octo\",\"handle\":\"octo\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls?limit=100&sort=newest&state=open",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[{\"id\":\"pull-3\",\"number\":3,\"title\":\"Change 3\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/3\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T10:00:00.5Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"reviewers\":[],\"labels\":[]},{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T10:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"reviewers\":[],\"labels\":[]},{\"id\":\"pull-6\",\"number\":6,\"title\":\"Change 6\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/6\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T09:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"reviewers\":[],\"labels\":[]}],\"next\":null}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "page 3",
+   "method": "list",
+   "input": {
+    "state": "open",
+    "limit": 1,
+    "cursors": {
+     "git.cafe acme/web": "2026-01-02T00:00:00.000Z|2|3,4|2026-01-01T10:00:00Z~4"
+    }
+   },
+   "answer": {
+    "ok": {
+     "viewers": {
+      "git.cafe": "octo"
+     },
+     "providers": [
+      {
+       "host": "git.cafe",
+       "kind": "gitcafe",
+       "searchesOnHost": true,
+       "actions": [
+        "ready",
+        "draft",
+        "close",
+        "reopen",
+        "merge",
+        "update-branch"
+       ],
+       "projectCount": 1,
+       "configured": true,
+       "detail": null
+      }
+     ],
+     "entries": [
+      {
+       "viewer": "octo",
+       "provider": "gitcafe",
+       "host": "git.cafe",
+       "projectId": "app",
+       "projectTitle": "app",
+       "repository": "acme/web",
+       "number": 6,
+       "title": "Change 6",
+       "url": "https://git.cafe/acme/web/pulls/6",
+       "author": {
+        "login": "author-one",
+        "name": "author-one",
+        "avatarUrl": "https://git.cafe/avatars/author-one.png"
+       },
+       "headBranch": "feature/6",
+       "baseBranch": "main",
+       "state": "open",
+       "isDraft": false,
+       "mergeability": "unknown",
+       "additions": 0,
+       "deletions": 0,
+       "createdAt": "2026-01-01T09:00:00Z",
+       "updatedAt": "2026-01-02T00:00:00.000Z",
+       "observedAt": 1798044516750,
+       "viewerReviewRequested": false,
+       "labels": []
+      }
+     ],
+     "errors": [],
+     "truncated": false,
+     "nextCursors": {}
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/auth/principal",
+     "reply": {
+      "status": 200,
+      "body": "{\"actorId\":\"act-octo\",\"handle\":\"octo\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/repos/acme/web/pulls?limit=100&sort=newest&state=open",
+     "reply": {
+      "status": 200,
+      "body": "{\"items\":[{\"id\":\"pull-3\",\"number\":3,\"title\":\"Change 3\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/3\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T10:00:00.5Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"reviewers\":[],\"labels\":[]},{\"id\":\"pull-4\",\"number\":4,\"title\":\"Change 4\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/4\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T10:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"reviewers\":[],\"labels\":[]},{\"id\":\"pull-6\",\"number\":6,\"title\":\"Change 6\",\"state\":\"open\",\"draft\":false,\"sourceBranch\":\"feature/6\",\"targetBranch\":\"main\",\"headOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"author\":{\"kind\":\"local\",\"actorId\":\"act-author-one\",\"handle\":\"author-one\",\"displayName\":\"author-one\",\"avatarUrl\":\"/avatars/author-one.png\"},\"createdAt\":\"2026-01-01T09:00:00Z\",\"updatedAt\":\"2026-01-02T00:00:00.000Z\",\"version\":3,\"reviewers\":[],\"labels\":[]}],\"next\":null}"
+     }
+    }
+   ]
+  }
+ ]
+}
