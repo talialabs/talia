@@ -17,8 +17,8 @@ use talia_claude_cli::Command;
 use talia_model::*;
 use talia_prims::ManualClock;
 use talia_provider::{
-    AdapterEvent, EnsureThread, ResumeThread, SelectionChange, SessionRuntime, SteerTurn,
-    TerminalStatus,
+    AdapterError, AdapterEvent, EnsureThread, McpServer, McpSession, McpSessions, McpTools,
+    ResumeThread, Secret, SelectionChange, SessionRuntime, SteerTurn, TerminalStatus,
 };
 
 /// `session/request_permission` for a shell command.
@@ -752,6 +752,155 @@ async fn a_permission_request_of_version_2_names_its_command() {
     assert_eq!(answer["result"]["outcome"]["optionId"], "yes");
 }
 
+#[tokio::test]
+async fn compact_needs_the_command_and_says_that_it_compacted() {
+    let agent = Agent::new(usual());
+    let flavor = Plain {
+        compacts_by_command: true,
+        ..Plain::default()
+    };
+    let input = open_input("full-access", None);
+    let mut session = Session::open(&agent, flavor, input).await.unwrap();
+
+    // A session that lists no such command is not asked.
+    let turn = session.next_turn("/compact");
+    let runtime = Arc::clone(&session.runtime);
+    let refused = tokio::spawn(async move { runtime.start_turn(turn).await });
+    settle().await;
+    session.clock.advance(Duration::from_secs(2)).await;
+    let refused = soon("the refusal", refused).await.unwrap();
+    assert!(
+        matches!(refused, Err(AdapterError::CompactionUnsupported { .. })),
+        "{refused:?}"
+    );
+    assert_eq!(agent.count("session/prompt"), 0);
+
+    let command = json!({"name": "Compact", "description": "Shorten"});
+    let listed =
+        json!({"sessionUpdate": "available_commands_update", "availableCommands": [command]});
+    agent.update(0, "native-1", listed);
+    settle().await;
+    let turn = session.next_turn("/compact");
+    let prompt = session.start(turn).await;
+    assert_eq!(prompt.params()["prompt"][0]["text"], "/compact");
+    agent.reply(&prompt, json!({"stopReason": "end_turn"}));
+    let mut titles = Vec::new();
+    loop {
+        match session.event().await {
+            AdapterEvent::TurnItemUpdated { item, .. } => {
+                titles.push(serde_json::to_value(&item).unwrap()["title"].clone());
+            }
+            AdapterEvent::TurnTerminal { .. } => break,
+            _ => {}
+        }
+    }
+    assert!(titles.contains(&json!("Context compacted")), "{titles:?}");
+
+    // What was said at the start is said again.
+    let turn = session.next_turn("go on");
+    let prompt = session.start(turn).await;
+    let said = prompt.params()["prompt"].to_string();
+    assert!(said.contains("t3_code_instructions"), "{said}");
+}
+
+/// An agent that may say it takes HTTP servers.
+fn greeting(http: bool) -> Agent {
+    let usual = usual();
+    Agent::new(move |method, params| match method {
+        "initialize" => Reply::Result(json!({
+            "protocolVersion": 1,
+            "agentCapabilities": {"mcpCapabilities": {"http": http}},
+        })),
+        method => usual(method, params),
+    })
+}
+
+/// The `mcpServers` of a new session of a thread that has the server's tools
+/// and one of the user's that the server is signed in to.
+async fn servers_given(http: bool, mcp_over_http: bool) -> Vec<Value> {
+    let flavor = Plain {
+        mcp_over_http,
+        ..Plain::default()
+    };
+    servers_of(http, flavor).await
+}
+
+async fn servers_of(http: bool, flavor: Plain) -> Vec<Value> {
+    let endpoint = "http://127.0.0.1:4321/mcp";
+    let mcp = McpSessions::default();
+    let routed = json!({"type": "http", "url": format!("{endpoint}/up/notes")});
+    mcp.set(McpSession {
+        thread_id: serde_json::from_value(json!("thread-1")).unwrap(),
+        instance_id: serde_json::from_value(json!("plain")).unwrap(),
+        credential_id: "credential-1".to_owned(),
+        endpoint: endpoint.to_owned(),
+        authorization: Secret::new("Bearer for-this-test"),
+        capabilities: Default::default(),
+        subagent: false,
+        tools: McpTools {
+            servers: vec![McpServer {
+                name: "notes".to_owned(),
+                transport: serde_json::from_value(routed).unwrap(),
+            }],
+            ..McpTools::default()
+        },
+        project: None,
+        missing_tools: Default::default(),
+    });
+    let agent = greeting(http);
+    let input = open_input("full-access", None);
+    let _session = Session::open_with(&agent, flavor, input, Arc::new(mcp))
+        .await
+        .unwrap();
+    let opened = agent.heard("session/new").await;
+    // A command in the agent's shell finds them too.
+    let program = std::env::current_exe().unwrap().display().to_string();
+    for (name, value) in [
+        ("T3CODE_THREAD_ID", "thread-1"),
+        ("T3_ACP_MCP_ENDPOINT", endpoint),
+        ("T3_ACP_MCP_AUTHORIZATION", "Bearer for-this-test"),
+        ("T3_ACP_MCP_NODE", &program),
+    ] {
+        assert_eq!(agent.environment(0, name).as_deref(), Some(value), "{name}");
+    }
+    opened.params()["mcpServers"].as_array().unwrap().clone()
+}
+
+#[tokio::test]
+async fn the_server_is_reached_through_the_bridge_unless_http_is_offered_and_taken() {
+    let program = std::env::current_exe().unwrap().display().to_string();
+    let bridged = |name: &str, url: &str| {
+        json!({
+            "name": name,
+            "command": program,
+            "args": ["acp-mcp-bridge"],
+            "env": [
+                {"name": "ELECTRON_RUN_AS_NODE", "value": "1"},
+                {"name": "T3_ACP_MCP_ENDPOINT", "value": url},
+                {"name": "T3_ACP_MCP_AUTHORIZATION", "value": "Bearer for-this-test"},
+            ],
+        })
+    };
+    let bridges = [
+        bridged("t3-code", "http://127.0.0.1:4321/mcp"),
+        bridged("notes", "http://127.0.0.1:4321/mcp/up/notes"),
+    ];
+    // Without HTTP, and with an agent that says it has it but is not trusted to.
+    assert_eq!(servers_given(false, false).await, bridges);
+    assert_eq!(servers_given(true, false).await, bridges);
+    // The flavor alone does not decide: the agent must say it too.
+    assert_eq!(servers_given(false, true).await, bridges);
+    let direct = servers_given(true, true).await;
+    let urls: Vec<&Value> = direct.iter().map(|server| &server["url"]).collect();
+    assert_eq!(
+        urls,
+        [
+            "http://127.0.0.1:4321/mcp",
+            "http://127.0.0.1:4321/mcp/up/notes"
+        ]
+    );
+}
+
 struct Unheard;
 
 impl Listener for Unheard {
@@ -804,4 +953,206 @@ async fn an_agent_asked_to_end_is_killed_only_when_it_stays() {
     clock.advance(Duration::from_secs(1)).await;
     soon("the kill", ending).await.unwrap();
     assert!(agent.is_killed(0));
+}
+
+#[tokio::test]
+async fn the_bridge_to_the_servers_own_tools_is_told_to_list_them_behind_tool_call() {
+    let told = |mode: &'static str| async move {
+        let flavor = Plain {
+            tool_exposure: Some(mode),
+            ..Plain::default()
+        };
+        let servers = servers_of(false, flavor).await;
+        let of = |server: &Value| {
+            let env = server["env"].as_array().unwrap().iter();
+            let mut told = env.filter(|pair| pair["name"] == "T3_ACP_MCP_TOOL_EXPOSURE");
+            told.next().map(|pair| pair["value"].clone())
+        };
+        servers.iter().map(of).collect::<Vec<_>>()
+    };
+    // Not the bridge to the user's server, which is listed in full.
+    let proxy = [Some(json!("deferred-proxy")), None];
+    assert_eq!(told("deferred-proxy").await, proxy);
+    // Copilot's way: the server hears it over HTTP, the bridge says nothing.
+    assert_eq!(told("deferred").await, [None, None]);
+}
+
+#[tokio::test]
+async fn a_request_the_agent_makes_again_is_shown_until_its_output_comes() {
+    let agent = Agent::new(usual());
+    let (mut session, prompt) = running(&agent, Plain::default(), "full-access").await;
+    let retrying = |session: &str, detail: &str| {
+        let params = json!({"sessionId": session, "detail": detail});
+        let notice = json!({"jsonrpc": "2.0", "method": "_plain/retrying", "params": params});
+        agent.send(0, &notice);
+    };
+    let says = |kind: &str| {
+        let content = json!({"type": "text", "text": "Here."});
+        let update = json!({"sessionUpdate": kind, "content": content});
+        agent.update(0, "native-1", update);
+    };
+    retrying("native-1", "Too many requests.");
+    retrying("native-1", "Too many requests.");
+    retrying("someone-else", "Not this turn's.");
+    // The user's words back are not the model's output.
+    says("user_message_chunk");
+    says("agent_message_chunk");
+    retrying("native-1", "The connection dropped.");
+    let refusal = json!({"code": -32603, "message": "Still no connection."});
+    let refused = json!({"jsonrpc": "2.0", "id": prompt.message["id"], "error": refusal});
+    agent.send(0, &refused);
+
+    let over = |event: &AdapterEvent| matches!(event, AdapterEvent::TurnTerminal { .. });
+    let events = session.until(over).await;
+    let rows: Vec<Value> = events
+        .iter()
+        .filter_map(|event| {
+            let AdapterEvent::TurnItemUpdated { item, .. } = event else {
+                return None;
+            };
+            let item = serde_json::to_value(item).unwrap();
+            (item["type"] == "error")
+                .then(|| json!([item["title"], item["status"], item["retry"]["attempt"]]))
+        })
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            json!(["Provider retry", "running", 1]),
+            json!(["Provider retry", "running", 2]),
+            json!(["Provider recovered", "completed", 2]),
+            json!(["Provider retry", "running", 1]),
+        ]
+    );
+    // The row of the failed turn says what was tried.
+    let Some(AdapterEvent::TurnTerminal {
+        status: TerminalStatus::Failed(failed),
+        ..
+    }) = events.last()
+    else {
+        panic!("{events:?}");
+    };
+    assert_eq!(failed.retry.as_ref().map(|it| it.attempt), Some(1));
+    assert!(failed.retry_started_at.is_some());
+}
+
+/// What a subagent says and calls in its own session is read in its thread, and
+/// not in the one that started it.
+#[tokio::test]
+async fn a_subagent_is_heard_in_its_own_thread() {
+    let agent = Agent::new(usual());
+    let input = open_input("full-access", None);
+    let mut session = Session::open(&agent, Plain::default(), input)
+        .await
+        .unwrap();
+    let turn = session.next_turn("go");
+    let parent = turn.thread_id.clone();
+    let prompt = session.start(turn).await;
+
+    let task = |status: &str| {
+        let input = json!({"subagentSession": "child-1"});
+        json!({"sessionUpdate": "tool_call", "toolCallId": "task-1", "title": "Task",
+               "status": status, "rawInput": input})
+    };
+    agent.update(0, "native-1", task("in_progress"));
+    let said = |text: &str| {
+        let content = json!({"type": "text", "text": text});
+        json!({"sessionUpdate": "agent_message_chunk", "content": content})
+    };
+    agent.update(0, "child-1", said("Hel"));
+    agent.update(0, "child-1", said("lo"));
+    let call = json!({"sessionUpdate": "tool_call", "toolCallId": "c1", "title": "Read file",
+                      "status": "in_progress", "rawInput": {"path": "a"}});
+    agent.update(0, "child-1", call);
+    agent.update(0, "native-1", task("completed"));
+    agent.reply(&prompt, json!({"stopReason": "end_turn"}));
+
+    // The last word of each item counts.
+    let mut items = std::collections::BTreeMap::new();
+    loop {
+        match session.event().await {
+            AdapterEvent::TurnItemUpdated { item, .. } => {
+                let item = serde_json::to_value(&item).unwrap();
+                items.insert(item["id"].to_string(), item);
+            }
+            AdapterEvent::TurnTerminal { .. } => break,
+            _ => {}
+        }
+    }
+    let parent = json!(parent);
+    let child: Vec<&Value> = items
+        .values()
+        .filter(|item| item["threadId"] != parent)
+        .collect();
+    let message = child
+        .iter()
+        .find(|item| item["type"] == "assistant_message")
+        .expect("the subagent's words");
+    assert_eq!(message["text"], "Hello", "{child:?}");
+    let call = child
+        .iter()
+        .find(|item| item["type"] == "dynamic_tool")
+        .expect("the subagent's call");
+    // Left running when the subagent ended.
+    assert_eq!(
+        (&call["title"], &call["status"]),
+        (&json!("Read file"), &json!("interrupted")),
+        "{child:?}"
+    );
+    assert!(
+        items
+            .values()
+            .filter(|item| item["threadId"] == parent)
+            .all(|item| item["text"] != "Hello" && item["title"] != "Read file"),
+        "{items:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_server_the_agent_cannot_reach_is_said_to_be_left_out_once() {
+    let mcp = McpSessions::default();
+    let remote = json!({"type": "http", "url": "https://mcp.example.com/mcp"});
+    mcp.set(McpSession {
+        thread_id: serde_json::from_value(json!("thread-1")).unwrap(),
+        instance_id: serde_json::from_value(json!("plain")).unwrap(),
+        credential_id: "credential-1".to_owned(),
+        endpoint: "http://127.0.0.1:4321/mcp".to_owned(),
+        authorization: Secret::new("Bearer for-this-test"),
+        capabilities: Default::default(),
+        subagent: false,
+        tools: McpTools {
+            servers: vec![McpServer {
+                name: "remote".to_owned(),
+                transport: serde_json::from_value(remote).unwrap(),
+            }],
+            ..McpTools::default()
+        },
+        project: None,
+        missing_tools: Default::default(),
+    });
+    let agent = greeting(false);
+    let input = open_input("full-access", None);
+    let mut session = Session::open_with(&agent, Plain::default(), input, Arc::new(mcp))
+        .await
+        .unwrap();
+    let mut said = Vec::new();
+    for text in ["go", "go on"] {
+        let turn = session.next_turn(text);
+        let prompt = session.start(turn).await;
+        agent.reply(&prompt, json!({"stopReason": "end_turn"}));
+        loop {
+            match session.event().await {
+                AdapterEvent::TurnItemUpdated { item, .. } => {
+                    let item = serde_json::to_value(&item).unwrap();
+                    if item["type"] == "system_notice" {
+                        said.push((item["level"].clone(), item["title"].clone()));
+                    }
+                }
+                AdapterEvent::TurnTerminal { .. } => break,
+                _ => {}
+            }
+        }
+    }
+    let title = json!("MCP servers skipped: remote");
+    assert_eq!(said, [(json!("warning"), title)]);
 }

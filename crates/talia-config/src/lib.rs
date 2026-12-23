@@ -6,6 +6,7 @@
 //! the config holds valid empty values.
 
 mod config;
+pub mod discovery;
 mod lifecycle;
 
 use std::sync::Arc;
@@ -13,13 +14,15 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 use talia_app::{
     ConfigParts, Environment, EnvironmentCapabilities, Feature, Need, Phase, Registry, RpcError,
-    RpcRequest, ServerOptions, WelcomeTargets,
+    RpcRequest, ServedAddress, ServerOptions, WelcomeTargets,
 };
 use talia_kernel::{Env, LifecycleNotices};
 use talia_prims::DateTimeUtc;
 
 pub use crate::config::default_settings;
 use crate::config::{Config, ConfigStream};
+use crate::discovery::Discovery;
+use crate::discovery::machine::{Machine, NoMachine, ThisMachine};
 use crate::lifecycle::{Lifecycle, LifecycleStream};
 
 /// What the config says about the computer and its user.
@@ -43,21 +46,50 @@ impl Host {
     }
 }
 
-#[derive(Default)]
 pub struct ConfigFeature {
     host: Option<Host>,
+    machine: Arc<dyn Machine>,
+    private_network_only: bool,
+}
+
+impl Default for ConfigFeature {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl ConfigFeature {
     #[must_use]
     pub fn new() -> Self {
-        Self::default()
+        Self {
+            host: None,
+            machine: Arc::new(ThisMachine::default()),
+            private_network_only: false,
+        }
     }
 
-    /// With a made-up computer, for tests.
+    /// With a made-up computer and no network, for tests.
     #[must_use]
     pub fn with(host: Host) -> Self {
-        Self { host: Some(host) }
+        Self::with_machine(host, Arc::new(NoMachine))
+    }
+
+    /// With a made-up computer and its network.
+    #[must_use]
+    pub fn with_machine(host: Host, machine: Arc<dyn Machine>) -> Self {
+        Self {
+            host: Some(host),
+            machine,
+            private_network_only: false,
+        }
+    }
+
+    /// The server listens on every address without one being named
+    /// (`--lan`): the private network of a cloud machine is not offered.
+    #[must_use]
+    pub fn private_network_only(mut self, yes: bool) -> Self {
+        self.private_network_only = yes;
+        self
     }
 }
 
@@ -89,14 +121,28 @@ impl Feature for ConfigFeature {
             host: self.host.clone().unwrap_or_default(),
             read_host: self.host.is_none(),
             found: tokio::sync::OnceCell::new(),
+            discovery: Discovery::new(self.machine.clone(), self.private_network_only),
+            served: app.wants::<dyn ServedAddress>(),
         });
+        // The first client then does not wait for the check's timeout.
+        if self.private_network_only {
+            let config = config.clone();
+            app.on_start(Phase::Background, move |_stop| {
+                let config = config.clone();
+                async move {
+                    tokio::spawn(async move { config.discovery.on_cloud_vm().await });
+                    Ok(())
+                }
+            });
+        }
 
         let shared = config.clone();
         app.unary("server.getConfig", move |request: RpcRequest| {
             let config = shared.clone();
             async move {
+                config.readable(&request.session, &request.payload)?;
                 config
-                    .current(&request.session, &request.payload)
+                    .current(&request.session, &request.payload, false)
                     .await
                     .and_then(config::encode)
                     .map_err(die)

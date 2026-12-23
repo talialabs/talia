@@ -118,5 +118,276 @@
       "@openai/codex@latest"
     ],
     "lockKey": "npm-global:ROOT/tools/installs/codex/1.0.0"
+  },
+  "fx from its setup script": {
+    "status": "behind_latest",
+    "currentVersion": "1.0.0",
+    "latestVersion": "2.0.0",
+    "updateCommand": "ROOT/home/.local/bin/fx upgrade",
+    "canUpdate": true,
+    "canInstallVersion": false,
+    "checkedAt": "1970-01-01T00:00:00.000Z",
+    "message": "Install the update now or review provider settings."
+  },
+  "fx from homebrew": {
+    "status": "behind_latest",
+    "currentVersion": "1.0.0",
+    "latestVersion": "2.0.0",
+    "updateCommand": "brew upgrade fx-agent",
+    "canUpdate": true,
+    "canInstallVersion": false,
+    "checkedAt": "1970-01-01T00:00:00.000Z",
+    "message": "Install the update now or review provider settings."
+  },
+  "another keg that holds an fx": {
+    "status": "unknown",
+    "currentVersion": "1.0.0",
+    "latestVersion": null,
+    "updateCommand": null,
+    "canUpdate": false,
+    "canInstallVersion": false,
+    "checkedAt": "1970-01-01T00:00:00.000Z",
+    "message": null
+  },
+  "fx from mise, without mise": {
+    "status": "behind_latest",
+    "currentVersion": "1.0.0",
+    "latestVersion": "2.0.0",
+    "updateCommand": null,
+    "canUpdate": false,
+    "canInstallVersion": false,
+    "checkedAt": "1970-01-01T00:00:00.000Z",
+    "message": "Version 2.0.0 is out. T3 Code runs ROOT/home/.local/share/mise/installs/fx/1.0.0/bin/fx; update it with the app or tool that installed it."
+  },
+  "fx behind a script that runs mise": {
+    "status": "behind_latest",
+    "currentVersion": "1.0.0",
+    "latestVersion": "2.0.0",
+    "updateCommand": null,
+    "canUpdate": false,
+    "canInstallVersion": false,
+    "checkedAt": "1970-01-01T00:00:00.000Z",
+    "message": "Version 2.0.0 is out. T3 Code runs ROOT/home/bin/fx; update it with the app or tool that installed it."
+  },
+  "fx behind a script that only names mise": {
+    "status": "behind_latest",
+    "currentVersion": "1.0.0",
+    "latestVersion": "2.0.0",
+    "updateCommand": "ROOT/home/bin/fx upgrade",
+    "canUpdate": true,
+    "canInstallVersion": false,
+    "checkedAt": "1970-01-01T00:00:00.000Z",
+    "message": "Install the update now or review provider settings."
+  },
+  "fx from macports": {
+    "status": "unknown",
+    "currentVersion": "1.0.0",
+    "latestVersion": null,
+    "updateCommand": "sudo port upgrade fx-agent",
+    "canUpdate": false,
+    "canInstallVersion": false,
+    "checkedAt": "1970-01-01T00:00:00.000Z",
+    "message": null
+  },
+  "fx under a macports that does not answer": {
+    "status": "unknown",
+    "currentVersion": "1.0.0",
+    "latestVersion": null,
+    "updateCommand": null,
+    "canUpdate": false,
+    "canInstallVersion": false,
+    "checkedAt": "1970-01-01T00:00:00.000Z",
+    "message": null
+  },
+  "agy from Google's installer": {
+    "advisory": {
+      "status": "behind_latest",
+      "currentVersion": "1.0.0",
+      "latestVersion": "2.0.0",
+      "updateCommand": "agy update",
+      "canUpdate": true,
+      "canInstallVersion": false,
+      "checkedAt": "1970-01-01T00:00:00.000Z",
+      "message": "Install the update now or review provider settings."
+    },
+    "lockKey": "antigravity-path:ROOT/home/.local/bin/agy"
+  },
+  "a script in agy's place": {
+    "advisory": {
+      "status": "behind_latest",
+      "currentVersion": "1.0.0",
+      "latestVersion": "2.0.0",
+      "updateCommand": null,
+      "canUpdate": false,
+      "canInstallVersion": false,
+      "checkedAt": "1970-01-01T00:00:00.000Z",
+      "message": "Version 2.0.0 is out. T3 Code runs ROOT/home/.local/bin/agy; update it with the app or tool that installed it."
+    },
+    "lockKey": null
+  },
+  "an agy somewhere else": {
+    "advisory": {
+      "status": "behind_latest",
+      "currentVersion": "1.0.0",
+      "latestVersion": "2.0.0",
+      "updateCommand": null,
+      "canUpdate": false,
+      "canInstallVersion": false,
+      "checkedAt": "1970-01-01T00:00:00.000Z",
+      "message": "Version 2.0.0 is out. T3 Code runs ROOT/opt/agy/agy; update it with the app or tool that installed it."
+    },
+    "lockKey": null
+  },
+  "agy from homebrew": {
+    "advisory": {
+      "status": "behind_latest",
+      "currentVersion": "1.0.0",
+      "latestVersion": "2.0.0",
+      "updateCommand": null,
+      "canUpdate": false,
+      "canInstallVersion": false,
+      "checkedAt": "1970-01-01T00:00:00.000Z",
+      "message": "Version 2.0.0 is out. T3 Code runs ROOT/brew/Cellar/agy/1.0.0/bin/agy; update it with the app or tool that installed it."
+    },
+    "lockKey": null
+  },
+  "agy that is a link to another file": {
+    "advisory": {
+      "status": "behind_latest",
+      "currentVersion": "1.0.0",
+      "latestVersion": "2.0.0",
+      "updateCommand": null,
+      "canUpdate": false,
+      "canInstallVersion": false,
+      "checkedAt": "1970-01-01T00:00:00.000Z",
+      "message": "Version 2.0.0 is out. T3 Code runs ROOT/home/tools/agy-1; update it with the app or tool that installed it."
+    },
+    "lockKey": null
+  },
+  "agy that is mise": {
+    "advisory": {
+      "status": "behind_latest",
+      "currentVersion": "1.0.0",
+      "latestVersion": "2.0.0",
+      "updateCommand": null,
+      "canUpdate": false,
+      "canInstallVersion": false,
+      "checkedAt": "1970-01-01T00:00:00.000Z",
+      "message": "Version 2.0.0 is out. T3 Code runs ROOT/opt/mise; update it with the app or tool that installed it."
+    },
+    "lockKey": null
+  },
+  "pi from npm": {
+    "status": "behind_latest",
+    "currentVersion": "1.0.0",
+    "latestVersion": "2.0.0",
+    "updateCommand": "npm install -g --prefix ROOT/prefix --allow-scripts=@earendil-works/pi-coding-agent @earendil-works/pi-coding-agent@latest",
+    "canUpdate": true,
+    "canInstallVersion": true,
+    "checkedAt": "1970-01-01T00:00:00.000Z",
+    "message": "Install the update now or review provider settings."
+  },
+  "pi that updates itself": {
+    "status": "behind_latest",
+    "currentVersion": "1.0.0",
+    "latestVersion": "2.0.0",
+    "updateCommand": "ROOT/home/.local/bin/pi update --self",
+    "canUpdate": true,
+    "canInstallVersion": false,
+    "checkedAt": "1970-01-01T00:00:00.000Z",
+    "message": "Install the update now or review provider settings."
+  },
+  "pi's binary release": {
+    "status": "behind_latest",
+    "currentVersion": "1.0.0",
+    "latestVersion": "2.0.0",
+    "updateCommand": null,
+    "canUpdate": false,
+    "canInstallVersion": false,
+    "checkedAt": "1970-01-01T00:00:00.000Z",
+    "message": "Version 2.0.0 is out. T3 Code runs ROOT/opt/pi/pi; update it with the app or tool that installed it."
+  },
+  "pi's binary release with an updater in its settings": {
+    "status": "behind_latest",
+    "currentVersion": "1.0.0",
+    "latestVersion": "2.0.0",
+    "updateCommand": "ROOT/home/.local/bin/pi update --self",
+    "canUpdate": true,
+    "canInstallVersion": false,
+    "checkedAt": "1970-01-01T00:00:00.000Z",
+    "message": "Install the update now or review provider settings."
+  },
+  "pi's binary release with an updater in its variables": {
+    "status": "behind_latest",
+    "currentVersion": "1.0.0",
+    "latestVersion": "2.0.0",
+    "updateCommand": "ROOT/home/.local/bin/pi update --self",
+    "canUpdate": true,
+    "canInstallVersion": false,
+    "checkedAt": "1970-01-01T00:00:00.000Z",
+    "message": "Install the update now or review provider settings."
+  },
+  "pi's binary release with a settings folder of its own": {
+    "status": "behind_latest",
+    "currentVersion": "1.0.0",
+    "latestVersion": "2.0.0",
+    "updateCommand": "ROOT/home/.local/bin/pi update --self",
+    "canUpdate": true,
+    "canInstallVersion": false,
+    "checkedAt": "1970-01-01T00:00:00.000Z",
+    "message": "Install the update now or review provider settings."
+  },
+  "pi's binary release behind a distribution's script": {
+    "status": "behind_latest",
+    "currentVersion": "1.0.0",
+    "latestVersion": "2.0.0",
+    "updateCommand": null,
+    "canUpdate": false,
+    "canInstallVersion": false,
+    "checkedAt": "1970-01-01T00:00:00.000Z",
+    "message": "Version 2.0.0 is out. T3 Code runs ROOT/usr/bin/pi; update it with the app or tool that installed it."
+  },
+  "a project's pi": {
+    "status": "behind_latest",
+    "currentVersion": "1.0.0",
+    "latestVersion": "2.0.0",
+    "updateCommand": null,
+    "canUpdate": false,
+    "canInstallVersion": false,
+    "checkedAt": "1970-01-01T00:00:00.000Z",
+    "message": "Version 2.0.0 is out. T3 Code runs ROOT/project/node_modules/other/pi; update it with the app or tool that installed it."
+  },
+  "pi from a keg with no brew": {
+    "status": "behind_latest",
+    "currentVersion": "1.0.0",
+    "latestVersion": "2.0.0",
+    "updateCommand": "ROOT/brew/bin/pi update --self",
+    "canUpdate": true,
+    "canInstallVersion": false,
+    "checkedAt": "1970-01-01T00:00:00.000Z",
+    "message": "Install the update now or review provider settings."
+  },
+  "pi behind a script that runs mise": {
+    "status": "behind_latest",
+    "currentVersion": "1.0.0",
+    "latestVersion": "2.0.0",
+    "updateCommand": null,
+    "canUpdate": false,
+    "canInstallVersion": false,
+    "checkedAt": "1970-01-01T00:00:00.000Z",
+    "message": "Version 2.0.0 is out. T3 Code runs ROOT/home/.local/bin/pi; update it with the app or tool that installed it."
+  },
+  "codex from npm in a home with a capital sharp s": {
+    "command": "npm install -g --prefix 'ROOT/home/ẞa/.nvm/versions/node/v22.0.0' --allow-scripts=@openai/codex @openai/codex@latest",
+    "executable": "npm",
+    "args": [
+      "install",
+      "-g",
+      "--prefix",
+      "ROOT/home/ẞa/.nvm/versions/node/v22.0.0",
+      "--allow-scripts=@openai/codex",
+      "@openai/codex@latest"
+    ],
+    "lockKey": "npm-global:ROOT/home/ßa/.nvm/versions/node/v22.0.0"
   }
 }

@@ -3,6 +3,7 @@
 
 #![allow(clippy::unwrap_used, reason = "test helpers")]
 
+mod azure;
 #[path = "../../../talia-pull-requests/tests/it/fake.rs"]
 mod fake;
 mod forgejo;

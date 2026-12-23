@@ -8,6 +8,8 @@ mod access;
 mod answer;
 mod changes;
 mod check;
+mod command_sessions;
+mod control;
 mod core;
 mod error;
 mod feature;
@@ -21,10 +23,14 @@ mod service;
 mod token;
 
 pub use check::{Connection, SessionCheck, TicketUse};
+pub use command_sessions::{CommandError, CommandSession, CommandSessions, standard_client_scopes};
+pub use control::{ListedSession, NewPairingLink, NewSession, PairingLink};
 pub use feature::AuthFeature;
 pub use files::{FileError, environment_id};
 pub use links::{
-    CodeRefused, LinkCode, LinkRefused, LinkSession, LinkSessions, LinkedCaller, McpClient,
+    Approver, CodeRefused, LinkCode, LinkRefused, LinkSession, LinkSessions, LinkedCaller,
+    McpClient,
 };
 pub use request::local_origin;
+pub use rows::{Client as ClientMetadata, DeviceType};
 pub use service::StartupPairing;

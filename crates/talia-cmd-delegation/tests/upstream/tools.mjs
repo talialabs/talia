@@ -37,6 +37,18 @@ const claude = (extra) =>
 const codex = (extra) => agent("codex", [offered(other.model), offered("gpt-5.5-mini")], extra);
 const catalog = [claude(), codex()];
 
+/** A folder whose own config adds a model to one of the agents. */
+const folder = "/work/tree";
+const scanned = (extra) => ({
+  workspaceSnapshots: [
+    { cwd: folder, checkedAt: "1970-01-01T00:00:00.000Z", slashCommands: [], skills: [], ...extra },
+  ],
+});
+const folderCatalog = [
+  claude(scanned({ models: [offered("claude-opus-5-5"), offered("claude-of-the-folder")] })),
+  codex(scanned({})),
+];
+
 const call = (name, args, extra = {}) => ({ catalog, prepare: [...running, later], tool: { name, arguments: args }, ...extra });
 const ask = (args = {}, extra) =>
   call("delegate_task", { task: "Look at it", clientRequestId: "1", ...args }, extra);
@@ -68,6 +80,7 @@ const parentRow = (fields) => ({
     WHERE thread_id = '${parent}'`,
 });
 const supervised = [...running, parentRow({ runtimeMode: "approval-required" }), later];
+const inFolder = [...running, parentRow({ worktreePath: folder }), later];
 const toChild = (n) => ({ dispatch: message(n, { threadId: child("a"), text: "And then?" }) });
 const queuedInChild = (n, extra) => ({
   dispatch: message(n, { threadId: child("a"), dispatchMode: { type: "queue_after_active" }, ...extra }),
@@ -141,6 +154,8 @@ export default cases([
   { name: "tool-mode-of-agent", ...asked({ options: { "agent-mode": "bypass" } }, { prepare: supervised, catalog: [agent("claudeAgent", [offered(model.model, [mode])])] }) },
   // Who may call.
   { name: "tool-caller-may-not", ...as({ capabilities: [] }, ask()) },
+  { name: "tool-capabilities-of-folder", ...call("orchestrator_capabilities", {}, { catalog: folderCatalog, prepare: inFolder }) },
+  { name: "tool-delegate-model-of-folder", ...asked({ providerInstanceId: "claudeAgent", model: "claude-of-the-folder" }, { catalog: folderCatalog, prepare: inFolder }) },
   // Waiting.
   { name: "tool-wait-result", ...ask({ mode: "wait" }), during: [...starts, later, { emit: ["assistantMessage", askedChild, "Looked"] }, { emit: ["turnCompleted", askedChild] }] },
   { name: "tool-wait-timeout", ...ask({ mode: "wait", timeoutMs: 5000 }), during: [...starts, { advance: 5000 }] },

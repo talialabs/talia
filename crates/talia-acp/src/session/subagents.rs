@@ -6,8 +6,10 @@ use talia_model::*;
 
 use super::emit::Emit;
 use super::turn::{Ending, Turn};
+use super::words::{Own, Place};
 use crate::flavor::{SubagentReport, SubagentStatus};
 use crate::model::CallStatus;
+use crate::update::Update;
 
 /// A subagent of the running turn, or one that sleeps between turns.
 #[derive(Debug, Clone)]
@@ -27,11 +29,32 @@ pub(crate) struct Subagent {
     pub workers: Option<Vec<String>>,
     /// Whether its result has been written into its thread.
     answered: bool,
+    /// What it said and called in its own session.
+    pub own: Own,
     /// The subagent as it was last written.
-    record: Value,
+    record: Records,
+}
+
+/// What stands of a subagent: its record, its nodes on both sides and its row.
+#[derive(Debug, Clone, Default)]
+struct Records {
+    task: Value,
+    run_node: Value,
+    root_node: Value,
+    item: Value,
 }
 
 impl Subagent {
+    /// Its own work, and where that is written.
+    fn words(&mut self) -> (&mut Own, Place<'_>) {
+        let place = Place {
+            task: &self.report.task,
+            thread: &self.thread,
+            provider_thread: self.provider_thread.as_ref(),
+        };
+        (&mut self.own, place)
+    }
+
     pub fn status(&self) -> SubagentStatus {
         self.report.status
     }
@@ -44,7 +67,7 @@ impl Subagent {
     /// over, so the record stands for itself (`setSubagentParked`).
     pub fn park(&mut self, emit: &mut Emit<'_>, parked: bool) {
         self.parked = parked;
-        let Value::Object(record) = &mut self.record else {
+        let Value::Object(record) = &mut self.record.task else {
             return;
         };
         if parked {
@@ -53,7 +76,53 @@ impl Subagent {
             record.shift_remove("parked");
         }
         record.insert("updatedAt".to_owned(), json!(emit.now));
-        emit.session_subagent(self.record.clone());
+        emit.session_subagent(self.record.task.clone());
+    }
+
+    /// One update of its session, read while `turn` runs.
+    pub fn hear(&mut self, emit: &mut Emit<'_>, turn: &mut Turn, update: Update) {
+        let mut own = std::mem::take(&mut self.own);
+        let (_, place) = self.words();
+        own.update(emit, turn, &place, update);
+        self.own = own;
+    }
+
+    /// Writes what has been held back of its words.
+    pub fn flush(&mut self, emit: &mut Emit<'_>) {
+        let (own, place) = self.words();
+        own.flush(emit, &place);
+    }
+
+    /// Ends a subagent from its records, when the turn that started it is over
+    /// (`projectCarryoverSubagentStatus`).
+    pub fn over(&mut self, emit: &mut Emit<'_>, status: SubagentStatus, result: Option<String>) {
+        let (own, place) = self.words();
+        own.flush(emit, &place);
+        own.end_calls(emit, &place);
+        self.report.status = status;
+        self.report.result = result
+            .filter(|text| !text.is_empty())
+            .or(self.report.result.take())
+            .or_else(|| self.own.last_words());
+        let now = emit.now;
+        let records = &mut self.record;
+        for record in [
+            &mut records.task,
+            &mut records.run_node,
+            &mut records.root_node,
+            &mut records.item,
+        ] {
+            record["status"] = json!(status);
+            record["completedAt"] = json!(is_over(status).then_some(now));
+        }
+        records.task["result"] = json!(self.report.result);
+        records.task["updatedAt"] = json!(now);
+        records.item["result"] = json!(self.report.result);
+        records.item["updatedAt"] = json!(now);
+        emit.node(records.run_node.clone());
+        emit.node(records.root_node.clone());
+        emit.subagent(records.task.clone());
+        emit.item(records.item.clone());
     }
 }
 
@@ -131,7 +200,8 @@ impl Turn {
                     epoch: 0,
                     workers: None,
                     answered: false,
-                    record: Value::Null,
+                    own: Own::default(),
+                    record: Records::default(),
                 };
                 (subagent, true)
             }
@@ -148,61 +218,35 @@ impl Turn {
         }
         subagent.parked = parked && subagent.report.status == SubagentStatus::Idle;
         let reply = reply.filter(|text| !text.is_empty());
+        // The result is the last word only of one that said nothing itself, and
+        // that of one that failed says why it failed.
+        let status = subagent.report.status;
         if let Some(text) = reply
             && !subagent.answered
-            && subagent.report.status != SubagentStatus::Running
+            && !subagent.own.spoke
+            && !matches!(status, SubagentStatus::Running | SubagentStatus::Failed)
         {
-            self.subagent_reply(emit, &subagent, &text);
+            let (own, place) = subagent.words();
+            own.say(emit, &place, None, &text, true);
             subagent.answered = true;
         }
         self.keep_subagent(emit, subagent);
     }
 
-    /// The result as the last words in the subagent's thread. An agent whose
-    /// subagents say nothing themselves would leave the thread unanswered.
-    fn subagent_reply(&self, emit: &mut Emit<'_>, subagent: &Subagent, text: &str) {
-        let task = &subagent.report.task;
-        let native = format!("{task}:message:result");
-        let id = emit.names.message(&native);
-        let root = emit.names.node(&format!("{task}:child-root"));
-        let now = emit.now;
-        emit.message(json!({
-            "createdBy": "agent",
-            "creationSource": "provider",
-            "id": id,
-            "threadId": subagent.thread,
-            "runId": null,
-            "nodeId": root,
-            "role": "assistant",
-            "text": text,
-            "attachments": [],
-            "streaming": false,
-            "createdAt": now,
-            "updatedAt": now,
-        }));
-        emit.item(json!({
-            "id": emit.names.item(&native),
-            "threadId": subagent.thread,
-            "runId": null,
-            "nodeId": root,
-            "providerThreadId": subagent.provider_thread,
-            "providerTurnId": null,
-            "nativeItemRef": emit.names.native(&native, "weak"),
-            "parentItemId": null,
-            "ordinal": 101,
-            "status": "completed",
-            "title": null,
-            "startedAt": now,
-            "completedAt": now,
-            "updatedAt": now,
-            "messageId": id,
-            "text": text,
-            "type": "assistant_message",
-            "streaming": false,
-        }));
-    }
-
     fn keep_subagent(&mut self, emit: &mut Emit<'_>, mut subagent: Subagent) {
+        let status = subagent.report.status;
+        if is_over(status) {
+            let (own, place) = subagent.words();
+            own.flush(emit, &place);
+            // One that works beside the turns may still report on its calls
+            // when it has completed.
+            if !(self.subagents_outlive && status == SubagentStatus::Completed) {
+                own.end_calls(emit, &place);
+            }
+        }
+        if subagent.report.result.is_none() {
+            subagent.report.result = subagent.own.last_words();
+        }
         subagent.record = self.subagent_records(emit, &subagent);
         self.subagents
             .insert(subagent.report.task.clone(), subagent);
@@ -217,6 +261,7 @@ impl Turn {
         subagent.report.result = None;
         // A new execution replaces its result.
         subagent.answered = false;
+        subagent.own.restart();
         // A settled thread is unsettled only by work that began after it settled.
         subagent.started = emit.now;
         self.keep_subagent(emit, subagent);
@@ -230,6 +275,46 @@ impl Turn {
         self.subagents
             .values()
             .any(|known| known.report.session.as_deref() == Some(session))
+    }
+
+    /// One update of the session a subagent runs in.
+    pub fn subagent_update(&mut self, emit: &mut Emit<'_>, session: &str, update: Update) {
+        let mut all = self.subagents.values_mut();
+        let Some(known) = all.find(|known| known.report.session.as_deref() == Some(session)) else {
+            return;
+        };
+        let task = known.report.task.clone();
+        let thread = known.thread.clone();
+        let provider_thread = known.provider_thread.clone();
+        // Taken out, so that the turn can be asked what is worth showing.
+        let mut own = std::mem::take(&mut known.own);
+        let place = Place {
+            task: &task,
+            thread: &thread,
+            provider_thread: provider_thread.as_ref(),
+        };
+        own.update(emit, self, &place, update);
+        if let Some(known) = self.subagents.get_mut(&task) {
+            known.own = own;
+        }
+    }
+
+    /// Writes the words of subagents that were held back long enough.
+    pub fn flush_subagent_words(&mut self, emit: &mut Emit<'_>) {
+        for subagent in self.subagents.values_mut() {
+            if subagent.own.due().is_some_and(|due| due <= emit.now) {
+                let (own, place) = subagent.words();
+                own.flush(emit, &place);
+            }
+        }
+    }
+
+    /// When held words of a subagent are next due.
+    pub fn subagent_words_due(&self) -> Option<Timestamp> {
+        self.subagents
+            .values()
+            .filter_map(|subagent| subagent.own.due())
+            .min()
     }
 
     pub fn has_working_subagents(&self) -> bool {
@@ -380,9 +465,8 @@ impl Turn {
         id
     }
 
-    /// The subagent as it now is: in the turn, and in its own thread. Returns
-    /// the record of the subagent itself.
-    fn subagent_records(&self, emit: &mut Emit<'_>, subagent: &Subagent) -> Value {
+    /// The subagent as it now is: in the turn, and in its own thread.
+    fn subagent_records(&self, emit: &mut Emit<'_>, subagent: &Subagent) -> Records {
         let report = &subagent.report;
         let status = report.status;
         let now = emit.now;
@@ -475,11 +559,49 @@ impl Turn {
             "prompt": report.prompt,
             "result": report.result,
         });
-        emit.node(in_turn);
+        emit.node(in_turn.clone());
         emit.subagent(task.clone());
-        emit.node(own);
-        emit.item(item);
-        task
+        emit.node(own.clone());
+        emit.item(item.clone());
+        Records {
+            task,
+            run_node: in_turn,
+            root_node: own,
+            item,
+        }
+    }
+
+    /// The subagents that still work, with their words written.
+    pub fn working_subagents(&mut self, emit: &mut Emit<'_>) -> Vec<Subagent> {
+        let working = self.subagents.values_mut();
+        working
+            .filter(|subagent| !is_over(subagent.report.status))
+            .map(|subagent| {
+                subagent.flush(emit);
+                subagent.clone()
+            })
+            .collect()
+    }
+
+    /// The agent says that the subagent of `session` is over.
+    pub fn end_subagent(
+        &mut self,
+        emit: &mut Emit<'_>,
+        session: &str,
+        status: SubagentStatus,
+        result: Option<String>,
+    ) {
+        let known = self.subagents.values().find(|known| {
+            known.report.session.as_deref() == Some(session) && !is_over(known.report.status)
+        });
+        let Some(report) = known.map(|known| SubagentReport {
+            status,
+            result,
+            ..known.report.clone()
+        }) else {
+            return;
+        };
+        self.subagent(emit, report);
     }
 
     /// Nothing is left to say that a subagent is working once the turn that

@@ -25,6 +25,9 @@ pub struct Program {
     pub version: String,
     /// The program is not removed while somebody has this.
     pub held: Arc<dyn Any + Send + Sync>,
+    /// The server installed it, and updates it. Not so one of the person's
+    /// own.
+    pub downloaded: bool,
 }
 
 /// Who installs that Codex. Without one, no such account can be used.
@@ -32,6 +35,12 @@ pub struct Program {
 pub trait Programs: Send + Sync {
     /// `None` while none is installed.
     async fn acquire(&self) -> Option<Program>;
+}
+
+/// Whether this server runs that Codex version (`providerCompatibility`).
+#[must_use]
+pub fn is_supported_version(version: &str) -> bool {
+    crate::catalog::compatibility(Some(version))["status"] == "supported"
 }
 
 /// Who is signed in.

@@ -43,15 +43,16 @@ The pasted code goes from the call's payload into the CLI's input and nowhere el
 - Parity `36-antigravity-sign-in`, and the walk step "another login for Antigravity" in both looks of the app. It does not run on upstream's server: there the thread it needs has no models before somebody signs in.
 - Parity `23-sign-in` and `32-codex-sign-in`, and the walk steps "another login for Claude" and "another login for Codex", which also pass on upstream's server. The walk's browser runs on the server's machine, so the device code is seen in parity only.
 
+The walk step "a ChatGPT account that the server keeps" signs one in at a stand-in of OpenAI on the machine: `TALIA_CHATGPT_SIGN_IN=http://127.0.0.1:<port>/` puts it in OpenAI's place (`Place::named`; any address that is not of this machine is ignored). Its issuer and every endpoint it names must have its own address, and its logins are saved under names of their own, so no login of OpenAI's is read, sent or written over while it is set.
+
 Nobody has signed in with the real `codex` or `agy` through talia, nor at the real OpenAI with a ChatGPT account that the server keeps. Nobody has seen what the real `claude` does with a `TERM` that comes while it saves a login: talia sends one, as upstream does, when a sign-in is cancelled, runs out of time or loses its instance.
 
 ## What is missing
 
 - The other agents. Their instances answer `provider.auth.subscribe` with no methods, and every other call that they do not support it. With them come terminal forms and taking over credentials that exist.
-- Nobody provides `talia_codex::managed::Programs` yet, so no account that the server keeps can be used. When somebody does, the lines of `37-chatgpt-accounts` leave `parity/known.tsv`, and the walk step "an account that cannot run yet" goes.
 - Two servers with one state folder: upstream locks a kept login between processes, talia only within one. The counts of accounts that upstream sends to its analytics are left out.
 - `provider.install.*`.
-- Claude's banked resets: talia does not read them, so the app shows none and the call answers `noCredit`. Usage limit hubs (`usageLimitSources`): every one is "missing or disabled".
+- Claude's banked resets: talia does not read them, so the app shows none and the call answers `noCredit`. A usage limit hub's reset is redeemed by `talia-limit-sources`, which `provider.consumeResetCredit` with a `sourceId` goes to.
 - Upstream adds a `cause` to the error of a sign-out whose `claude` could not be started; talia leaves it out.
 
 A sign-in to an MCP server can use `flow.rs` as it is: implement `SignIn`.

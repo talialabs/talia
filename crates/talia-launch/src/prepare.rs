@@ -7,18 +7,17 @@ use std::time::Duration;
 
 use futures_util::StreamExt as _;
 use serde_json::json;
+use talia_contracts::OrchestrationV2ProviderFailureClass as FailureClass;
 use talia_contracts::OrchestrationV2ThreadLaunchWorkspaceStrategy as WorkspaceStrategy;
 use talia_git::is_temporary_worktree_branch;
 use talia_kernel::{Subscription, WorkspaceHold, WorktreeAttempt, WorktreeEnd};
 use talia_model::*;
+use talia_provider::failure::{FailureInput, provider_failure};
 use tokio_util::sync::CancellationToken;
 
 use crate::error::{LaunchError, Underlying};
 use crate::launch::Launcher;
 use crate::strategy;
-
-/// `MAX_PROVIDER_FAILURE_MESSAGE_LENGTH`
-const MESSAGE_LIMIT: usize = 4096;
 
 pub(crate) struct Preparation {
     /// Its commands are named after this one.
@@ -404,17 +403,20 @@ impl Launcher {
             tracing::warn!(%command_id, %thread_id, message, "Thread workspace preparation failed");
             return;
         };
+        // `makeProviderFailure`: what the run keeps and every client shows has
+        // no credentials in it and is bounded.
+        let failure = provider_failure(FailureInput {
+            message: Some(message),
+            class: Some(FailureClass::ValidationError),
+            retryable: Some(false),
+            ..FailureInput::default()
+        });
         let command = json!({
             "type": "prepared-run.fail",
             "commandId": format!("{command_id}:fail"),
             "threadId": thread_id,
             "runId": run_id,
-            "failure": {
-                "class": "validation_error",
-                "message": message,
-                "code": null,
-                "retryable": false,
-            },
+            "failure": failure,
         });
         let mut delay = Duration::from_secs(1);
         while let Err(error) = self.dispatch(command.clone()).await {
@@ -443,10 +445,11 @@ fn is_preparing(records: &ThreadRecords, run_id: &RunId) -> bool {
         .any(|run| run.id == *run_id && run.status == RunStatus::Preparing)
 }
 
-/// `failureDetail`, as `makeProviderFailure` bounds it. Upstream also redacts
-/// secrets; nothing here quotes a command or a URL.
+/// `failureDetail`, with no credentials in it and bounded as a run's failure is:
+/// the progress of a new worktree keeps it, and a later message is refused with
+/// its words.
 fn detail(error: &LaunchError) -> String {
-    let detail = match error {
+    let text = match error {
         LaunchError::Operation {
             operation, cause, ..
         } => format!(
@@ -455,33 +458,11 @@ fn detail(error: &LaunchError) -> String {
         ),
         other => format!("Workspace preparation failed: {other}"),
     };
-    bounded(&detail)
-}
-
-fn bounded(text: &str) -> String {
-    let clean: String = text
-        .chars()
-        .map(|c| match c {
-            '\t' | '\n' | '\r' => c,
-            c if c.is_ascii_control() => ' ',
-            c => c,
-        })
-        .collect();
-    let clean = clean.trim();
-    // Lengths are JavaScript's, in UTF-16 units.
-    if clean.encode_utf16().count() <= MESSAGE_LIMIT {
-        return clean.to_owned();
-    }
-    let mut length = 0;
-    let mut kept: String = clean
-        .chars()
-        .take_while(|c| {
-            length += c.len_utf16();
-            length < MESSAGE_LIMIT
-        })
-        .collect();
-    kept.push('…');
-    kept
+    let failure = provider_failure(FailureInput {
+        message: Some(&text),
+        ..FailureInput::default()
+    });
+    failure.message.to_string()
 }
 
 #[cfg(test)]
@@ -489,10 +470,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_long_message_is_cut_to_the_limit() {
-        let cut = bounded(&"a".repeat(5000));
-        assert_eq!(cut.encode_utf16().count(), MESSAGE_LIMIT);
-        assert!(cut.ends_with('…'));
-        assert_eq!(bounded(" a\u{1}b "), "a b");
+    fn what_is_kept_of_a_failure_has_no_credentials_and_is_bounded() {
+        let text = format!(
+            "fetch https://me:hunter2@example.com/a.git refused {}",
+            "a".repeat(5000)
+        );
+        let error = LaunchError::Operation {
+            command_id: CommandId::new("command:web").expect("an id"),
+            operation: "create-worktree",
+            cause: Underlying::Port(talia_kernel::cause(text)),
+        };
+        let kept = detail(&error);
+        assert!(kept.starts_with(
+            "Workspace preparation failed during create worktree: \
+             fetch https://example.com/a.git refused"
+        ));
+        assert_eq!(kept.encode_utf16().count(), 4096);
     }
 }
