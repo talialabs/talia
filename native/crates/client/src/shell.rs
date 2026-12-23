@@ -166,6 +166,8 @@ pub struct ThreadRow {
     pub pinned: bool,
     /// The server and the thread it goes on as, once it has been handed over (`across.rs`).
     pub moved_to: Option<(String, String)>,
+    /// Its move to another machine.
+    pub handoff: Option<Arc<crate::handoff::Handoff>>,
     /// What the thread's row says still runs. None while a run is live, when the row leaves it
     /// out: then [`crate::background::Work::derive`] says.
     pub background: Option<Arc<[Task]>>,
@@ -232,6 +234,7 @@ impl ThreadRow {
             glance: Glance::default(),
             pull: None,
             pulls: Arc::default(),
+            handoff: None,
             pinned: false,
             moved_to: None,
             background: None,
@@ -566,6 +569,7 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         limited,
         pull,
         pulls: Arc::new(thread.pull_requests.clone()),
+        handoff: thread.handoff.clone().map(Arc::new),
         id: thread.id.clone(),
         title: thread.title.clone(),
         project: project.map_or_else(String::new, |project| project.title.clone()),
