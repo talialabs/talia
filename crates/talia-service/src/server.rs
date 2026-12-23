@@ -81,6 +81,10 @@ fn state_dir(base_dir: &Path) -> PathBuf {
     base_dir.join("userdata")
 }
 
+pub fn state(base_dir: &Path) -> StateDir {
+    StateDir::new(state_dir(base_dir))
+}
+
 pub fn log_file(base_dir: &Path) -> PathBuf {
     state_dir(base_dir).join("logs/talia.log")
 }
@@ -94,9 +98,27 @@ pub fn record(base_dir: &Path) -> Option<Running> {
     lives.then_some(running)
 }
 
+/// What the last server of this folder that was ready has left. Another text
+/// later means that one was ready since, so that somebody can have used it,
+/// whether it runs or not.
+pub fn last_ready(base_dir: &Path) -> [Option<String>; 2] {
+    // The first is there for good. A version from before it has only the
+    // second, which it removes when it is stopped.
+    ["last-ready", "server-runtime.json"]
+        .map(|name| std::fs::read_to_string(state_dir(base_dir).join(name)).ok())
+}
+
+/// `before`: what [`last_ready`] was.
+pub fn was_ready(base_dir: &Path, before: &[Option<String>; 2]) -> bool {
+    let now = last_ready(base_dir);
+    now.iter()
+        .zip(before)
+        .any(|(now, before)| now.is_some() && now != before)
+}
+
 /// Whether some server has the folder.
 pub fn has_owner(base_dir: &Path) -> Result<bool, Refused> {
-    is_owner_lock_held(&StateDir::new(state_dir(base_dir))).map_err(|error| {
+    is_owner_lock_held(&state(base_dir)).map_err(|error| {
         Refused(format!(
             "Could not see whether {} is in use: {error}",
             base_dir.display()
@@ -112,8 +134,7 @@ pub async fn answers(around: &Around, running: &Running) -> bool {
     matches!(connected, Some(Ok(_)))
 }
 
-/// The last errors in the log, from `since` on if that is given.
-pub fn last_errors(base_dir: &Path, since: Option<&str>) -> Vec<String> {
+fn tail_of_log(base_dir: &Path) -> String {
     const TAIL: u64 = 64 * 1024;
     let read = || -> std::io::Result<Vec<u8>> {
         let mut file = std::fs::File::open(log_file(base_dir))?;
@@ -123,8 +144,12 @@ pub fn last_errors(base_dir: &Path, since: Option<&str>) -> Vec<String> {
         file.read_to_end(&mut tail)?;
         Ok(tail)
     };
-    let tail = read().unwrap_or_default();
-    let tail = String::from_utf8_lossy(&tail);
+    String::from_utf8_lossy(&read().unwrap_or_default()).into_owned()
+}
+
+/// The last errors in the log, from `since` on if that is given.
+pub fn last_errors(base_dir: &Path, since: Option<&str>) -> Vec<String> {
+    let tail = tail_of_log(base_dir);
     let mut errors: Vec<String> = tail
         .lines()
         .filter_map(|line| {

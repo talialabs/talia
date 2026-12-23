@@ -19,7 +19,8 @@ use crate::app::{App, Aside};
 use crate::look::{BODY, Look, PARAGRAPH, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::media;
 use crate::{
-    approval, ask, code_blocks_view, diff_stat, forks_view, icons, plan, printed, subagent, tables,
+    approval, ask, code_blocks_view, compaction, diff_stat, forks_view, icons, plan, printed,
+    quotes_view, subagent, tables,
 };
 
 /// What a row needs besides itself.
@@ -84,7 +85,11 @@ pub fn view(row: &Row, shown: &Shown) -> El {
             diff,
         } => fold(look, key, label, *open, *diff),
         Row::More { key, count, open } => subagent::more(look, key, *count, *open),
-        Row::Working { since, paused } => {
+        Row::Working {
+            since,
+            paused,
+            compacting,
+        } => {
             // Whole seconds: a tenth would ask for ten frames a second.
             let took = |from: Millis, to: Millis| {
                 let seconds = (to - from).max(0) / 1_000;
@@ -93,7 +98,11 @@ pub fn view(row: &Row, shown: &Shown) -> El {
             let words = match (since, paused) {
                 (Some(since), Some(paused)) => format!("Paused at {}", took(*since, *paused)),
                 (None, Some(_)) => "Paused".to_owned(),
+                (Some(since), None) if *compacting => {
+                    format!("Compacting for {}", took(*since, shown.now))
+                }
                 (Some(since), None) => format!("Working for {}", took(*since, shown.now)),
+                (None, None) if *compacting => "Compacting\u{2026}".to_owned(),
                 (None, None) => "Working".to_owned(),
             };
             working(look, words)
@@ -223,6 +232,9 @@ fn item_row(item: &Item, shown: &Shown) -> El {
         Kind::Stopped(text) => notice(look, &icons::STOPPED, "Run interrupted", text, look.muted),
         Kind::Error(text) => failure(look, text),
         Kind::Notice(text) => notice(look, &icons::NOTICE, "", text, look.muted),
+        Kind::Compaction { words, failure, .. } => {
+            compaction::line(look, words, failure.as_deref())
+        }
         Kind::Fork { thread, from } => forks_view::marker(look, thread, *from),
     }
 }
@@ -238,13 +250,13 @@ fn user(look: &Look, words: &str, attached: &[Attached], pictures: &HashMap<Stri
             .py(10.0)
             .radius(14.0)
             .fill(look.bubble)
-            .child(
+            .child(quotes_view::sent(look, words).unwrap_or_else(|| {
                 text(words)
                     .font(BODY.lh(22.0))
                     .color(look.text)
                     .wrap_anywhere()
-                    .selectable(true),
-            )
+                    .selectable(true)
+            }))
     });
     col()
         .pt(24.0)

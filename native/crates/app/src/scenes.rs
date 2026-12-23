@@ -28,13 +28,17 @@ use crate::app::right::Surface;
 use crate::app::settings::Page;
 use crate::app::usage::{Breakdown, Metric};
 use crate::app::{App, Main, Pairing, Screen, Server};
+use crate::browser_scenes;
 use crate::code_blocks_scenes;
+use crate::devices_scenes;
 use crate::diff_scenes;
+use crate::environments;
 use crate::field::Menu;
 use crate::find_scenes;
 use crate::forks_scenes;
 use crate::issue_links_scenes;
 use crate::issues_scenes;
+use crate::quotes_scenes;
 use crate::scheduled_scenes;
 use crate::settings_scenes;
 use crate::sign_in_scenes;
@@ -52,6 +56,8 @@ const MINUTE: Millis = 60_000;
 pub type Scene = fn(&mut App);
 
 pub const ALL: &[(&str, Scene)] = &[
+    ("environments", |app| environments::scene(app, false)),
+    ("environments-dark", |app| environments::scene(app, true)),
     ("light", |app| tools(app, false)),
     ("dark", |app| tools(app, true)),
     ("git", |app| git(app, false)),
@@ -128,6 +134,8 @@ pub const ALL: &[(&str, Scene)] = &[
         usage_scenes::page(app, false, Metric::Tokens, Breakdown::Time)
     }),
     ("usage-access", |app| usage_scenes::access(app, false)),
+    ("usage-limits", |app| usage_scenes::limits(app, false)),
+    ("usage-limits-dark", |app| usage_scenes::limits(app, true)),
     ("issues", |app| issues_scenes::page(app, false)),
     ("issues-dark", |app| issues_scenes::page(app, true)),
     ("issue", |app| issues_scenes::open(app, false)),
@@ -136,6 +144,7 @@ pub const ALL: &[(&str, Scene)] = &[
     ("issues-filter-labels", |app| {
         issues_scenes::filter_labels(app, false)
     }),
+    ("issues-views", |app| issues_scenes::views(app, false)),
     ("issue-labels", |app| issues_scenes::pick_labels(app, false)),
     ("issue-labels-dark", |app| {
         issues_scenes::pick_labels(app, true)
@@ -146,6 +155,10 @@ pub const ALL: &[(&str, Scene)] = &[
     ("issue-cards", |app| issue_links_scenes::cards(app, false)),
     ("issue-cards-dark", |app| {
         issue_links_scenes::cards(app, true)
+    }),
+    ("issue-hover", |app| issue_links_scenes::hover(app, false)),
+    ("issue-hover-dark", |app| {
+        issue_links_scenes::hover(app, true)
     }),
     ("issue-picker", |app| issue_links_scenes::picker(app, false)),
     ("issue-picker-dark", |app| {
@@ -182,6 +195,8 @@ pub const ALL: &[(&str, Scene)] = &[
     ("plan-dark", |app| turns_scenes::plan(app, true)),
     ("plan-menu", turns_scenes::plan_menu),
     ("plan-save", turns_scenes::plan_save),
+    ("compact", |app| turns_scenes::compact(app, false)),
+    ("compact-dark", |app| turns_scenes::compact(app, true)),
     ("forked", |app| forks_scenes::forked(app, false)),
     ("forked-dark", |app| forks_scenes::forked(app, true)),
     ("lineage", |app| forks_scenes::lineage(app, false)),
@@ -189,10 +204,25 @@ pub const ALL: &[(&str, Scene)] = &[
     ("lineage-unlisted", |app| {
         forks_scenes::lineage_unlisted(app, false)
     }),
+    ("cite", |app| quotes_scenes::cite(app, false)),
+    ("cite-dark", |app| quotes_scenes::cite(app, true)),
+    ("quoted", |app| quotes_scenes::quoted(app, false)),
+    ("quoted-dark", |app| quotes_scenes::quoted(app, true)),
+    ("cite-comment", |app| quotes_scenes::comment(app, false)),
+    ("cite-comment-dark", |app| quotes_scenes::comment(app, true)),
     ("panel", |app| panel(app, false)),
     ("panel-dark", |app| panel(app, true)),
     ("terminal", |app| terminal_scenes::terminal(app, false)),
     ("terminal-dark", |app| terminal_scenes::terminal(app, true)),
+    ("browser", |app| browser_scenes::page(app, false)),
+    ("browser-dark", |app| browser_scenes::page(app, true)),
+    ("browser-empty", |app| browser_scenes::empty(app, false)),
+    ("devices", |app| devices_scenes::list(app, false)),
+    ("devices-dark", |app| devices_scenes::list(app, true)),
+    ("devices-setup", |app| devices_scenes::setup(app, false)),
+    ("devices-none", |app| devices_scenes::none(app, false)),
+    ("device", |app| devices_scenes::screen(app, false)),
+    ("device-dark", |app| devices_scenes::screen(app, true)),
     ("diff", |app| diff(app, false, diff_scenes::opened)),
     ("diff-dark", |app| diff(app, true, diff_scenes::opened)),
     ("diff-split", |app| diff(app, false, diff_scenes::split)),
@@ -244,6 +274,14 @@ pub const ALL: &[(&str, Scene)] = &[
     ("new-thread-dark", |app| new_thread(app, true)),
     ("row-menu", |app| threads_scenes::row_menu(app, false)),
     ("row-menu-dark", |app| threads_scenes::row_menu(app, true)),
+    ("snooze", |app| threads_scenes::snooze(app, false)),
+    ("snooze-dark", |app| threads_scenes::snooze(app, true)),
+    ("custom-snooze", |app| {
+        threads_scenes::custom_snooze(app, false)
+    }),
+    ("custom-snooze-dark", |app| {
+        threads_scenes::custom_snooze(app, true);
+    }),
     ("delete-thread", |app| threads_scenes::delete(app, false)),
     ("delete-thread-dark", |app| {
         threads_scenes::delete(app, true)

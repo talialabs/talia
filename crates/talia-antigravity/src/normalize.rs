@@ -11,11 +11,12 @@ use talia_acp::model::{CallStatus, ToolCall, is_own_identity, mcp_identity};
 use talia_acp::permission::file_paths;
 use talia_acp::policy::{RAW_INPUT_PATH_KEYS, changed_paths};
 use talia_acp::regex;
-use talia_prims::js::utf16_len;
+use talia_prims::js::{trim, utf16_len};
 
 use crate::bounds::{self, Budget, COMMAND_CUT, TEXT_CUT, TEXT_LIMIT};
 use crate::catalog::Catalog;
 use crate::edit::{self, Patch};
+use crate::subagents;
 
 const COMMAND_KEYS: [&str; 4] = ["CommandLine", "command_line", "commandLine", "command"];
 const OUTPUT_COMMAND_KEYS: [&str; 2] = ["commandLine", "command_line"];
@@ -52,7 +53,7 @@ fn first<'a>(record: Option<&'a Value>, keys: &[&str]) -> Option<&'a str> {
 }
 
 /// Subagents' tool calls arrive on the root session as `<conversation>:<call>`.
-fn is_child_call(call: &str, session: &str) -> bool {
+pub(crate) fn is_child_call(call: &str, session: &str) -> bool {
     call.split_once(':').is_some_and(|(prefix, rest)| {
         filled(rest).is_some()
             && UUID.is_match(prefix)
@@ -570,7 +571,7 @@ pub fn call(call: ToolCall) -> ToolCall {
             (None, known) => known.map(str::to_owned),
         }
     };
-    ToolCall {
+    swarm_shown(ToolCall {
         title: call
             .title
             .as_deref()
@@ -585,7 +586,135 @@ pub fn call(call: ToolCall) -> ToolCall {
         approval_command,
         id: call.id,
         changed_paths: call.changed_paths,
+    })
+}
+
+/// A `swarm` tool that `agy` names only by itself is said in words
+/// (`normalizeAntigravitySwarmToolPresentation`). A release that words it
+/// keeps its title.
+fn swarm_shown(mut call: ToolCall) -> ToolCall {
+    let Some((tool, _)) = subagents::swarm(&call) else {
+        return call;
+    };
+    let meta = subagents::meta(&call);
+    let mcp = meta.is_some_and(|meta| meta["is_mcp_tool_call"] == true);
+    let by_name = call.title.as_deref().is_some_and(|title| {
+        let title = trim(title);
+        let asked = title.strip_prefix("Run ");
+        let named = [
+            title.strip_prefix("Running "),
+            asked,
+            asked.and_then(|rest| rest.strip_suffix('?')),
+        ];
+        let mut named = named.into_iter().flatten();
+        named.any(|name| subagents::SWARM_TOOLS.contains(&name))
+    });
+    if mcp || !by_name {
+        return call;
     }
+    let said = |record: Option<&Value>| {
+        let action = record.and_then(|record| record.get("action")?.as_str());
+        action.map(|action| trim(action).to_owned())
+    };
+    let own = meta.and_then(|meta| meta.get("antigravity")?.get("swarm"));
+    let action = said(own)
+        .filter(|action| !action.is_empty())
+        .or_else(|| said(call.data.get("rawInput")));
+    let (kind, title) = swarm_words(tool, action.as_deref(), call.data.get("rawInput"));
+    call.kind = Some(kind.to_owned());
+    call.title = Some(bounds::text(&title, TEXT_LIMIT));
+    let part = |record: Option<&Value>| {
+        let record = record.and_then(Value::as_object);
+        record.cloned().unwrap_or_default()
+    };
+    let mut meta = part(call.data.get("meta"));
+    let mut antigravity = part(meta.get("antigravity"));
+    let mut swarm = Object::new();
+    swarm.insert("tool".to_owned(), json!(tool));
+    put(&mut swarm, "action", action);
+    antigravity.insert("swarm".to_owned(), Value::Object(swarm));
+    meta.insert("antigravity".to_owned(), Value::Object(antigravity));
+    call.data.insert("meta".to_owned(), Value::Object(meta));
+    call
+}
+
+/// `formatSwarmToolPresentation`
+fn swarm_words(tool: &str, action: Option<&str>, input: Option<&Value>) -> (&'static str, String) {
+    let input = input.and_then(Value::as_object);
+    let word = |key: &str| {
+        let value = input.and_then(|input| input.get(key)?.as_str());
+        trim(value.unwrap_or_default())
+    };
+    let without = |key: &str, mark: char| {
+        let value = word(key);
+        value.strip_prefix(mark).unwrap_or(value)
+    };
+    let (name, channel) = (without("name", '@'), without("channel", '#'));
+    // What comes after the words, when there is something to say.
+    let with = |words: &str, more: &str, otherwise: &str| {
+        if more.is_empty() {
+            otherwise.to_owned()
+        } else {
+            format!("{words}{more}")
+        }
+    };
+    let title = match tool {
+        "swarm_wait" => return ("think", "Wait for swarm board".to_owned()),
+        "post_message" if channel == "main" => "Post to swarm board".to_owned(),
+        "post_message" => with("Post to #", channel, "Post to swarm board"),
+        "read_board" if input.is_some_and(|input| input.get("status") == Some(&json!(true))) => {
+            "Read swarm status".to_owned()
+        }
+        "read_board" if channel == "main" || channel == "*" => "Read swarm board".to_owned(),
+        "read_board" => with("Read #", channel, "Read swarm board"),
+        _ => match action.map(str::to_lowercase).as_deref() {
+            Some("add") => {
+                let tasks = input.and_then(|input| input.get("tasks")?.as_array());
+                let tasks = tasks.map_or(0, Vec::len) as f64;
+                let asked = input.and_then(|input| input.get("n")?.as_f64());
+                let count = tasks.max(asked.map_or(0.0, f64::trunc));
+                if count > 1.0 {
+                    let count = talia_json::stringify(&json!(count));
+                    let range = format!(" (@{name}-1..{count})");
+                    let range = if name.is_empty() { "" } else { &range };
+                    format!("Add {count} swarm workers{range}")
+                } else {
+                    with("Add swarm worker @", name, "Add swarm worker")
+                }
+            }
+            Some("kill") => with("Stop swarm worker @", name, "Stop swarm worker"),
+            Some("status") => "Check swarm status".to_owned(),
+            Some("models") => "List swarm models".to_owned(),
+            Some("model") => {
+                let model = word("model");
+                match (name.is_empty(), model.is_empty()) {
+                    (false, false) => format!("Switch @{name} model to {model}"),
+                    (false, true) => format!("Switch swarm model for @{name}"),
+                    (true, false) => format!("Switch swarm model to {model}"),
+                    (true, true) => "Switch swarm model".to_owned(),
+                }
+            }
+            Some("title") => {
+                let title = word("title");
+                if title.is_empty() {
+                    "Set swarm title".to_owned()
+                } else {
+                    format!("Set swarm title \"{title}\"")
+                }
+            }
+            Some("channel") => {
+                let op = word("op");
+                match (op.is_empty(), channel.is_empty()) {
+                    (false, false) => format!("Swarm channel {op} #{channel}"),
+                    (false, true) => format!("Swarm channel {op}"),
+                    (true, _) => "Manage swarm channels".to_owned(),
+                }
+            }
+            Some("join") => with("Join swarm ", word("swarm"), "Join swarm"),
+            _ => "Run swarm".to_owned(),
+        },
+    };
+    ("other", title)
 }
 
 /// `antigravityApprovalPresentation`: the whole command, or the path of a file.

@@ -46,7 +46,7 @@ fn remove_folder(folder: &Path) -> std::io::Result<()> {
 impl Services {
     /// The folder of all those folders, if it is really inside the server's home
     /// (`scratchFolderRoot`).
-    pub(super) async fn scratch_root(&self) -> Option<PathBuf> {
+    pub(crate) async fn scratch_root(&self) -> Option<PathBuf> {
         let home = self.worktrees.parent()?;
         let root = tokio::fs::canonicalize(home.join("scratch")).await.ok()?;
         let home = tokio::fs::canonicalize(home).await.ok()?;
@@ -55,7 +55,7 @@ impl Services {
 
     /// Everything that keeps the folder, or how much removing it frees.
     async fn unneeded_scratch(&self, real: &Path, request: &UnneededWorktree) -> Result<u64, Stop> {
-        self.users_of(real, &request.path, request).await?;
+        self.users_of(real, &request.path, &request.threads).await?;
         let folder = real.to_owned();
         let looked = tokio::task::spawn_blocking(move || own_file(&folder)).await;
         if let Some(file) = looked.map_err(failed)?.map_err(failed)? {

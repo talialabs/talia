@@ -21,6 +21,8 @@ What `native/` does with a thread. The layout of the workspace is in
 | A Mermaid block | the diagram, a button for its code, copy; its source while it arrives or if it cannot be drawn | `app/src/code_blocks_view.rs` (Rune draws it, no browser) |
 | A link to a page | no underline, a globe or the GitHub mark after it | `app/src/look.rs` |
 | Model, effort, access, branch | `server.getConfig`, `vcs.listRefs`, `vcs.switchRef` | `client/src/catalog.rs`, `app/src/choose.rs` |
+| `https` servers | the system's certificates, hosted pairing links | `client/src/transport.rs`, `pairing.rs` |
+| Several servers | a list at the foot of the sidebar: switch, "Add environment", remove | `client/src/store.rs` (all that keeps a token), `app/src/environments.rs`, `app/machines.rs` |
 
 ## What surprised
 
@@ -33,6 +35,9 @@ What `native/` does with a thread. The layout of the workspace is in
   terminal screen, `crates/talia-thread-stream/src/command_output`, compiled
   into the client by path. A change there is a change of the app.
 
+- The web app connects to every saved environment at once and lists their
+  threads together. This app shows one server at a time; one that was opened
+  stays connected, with what was written there, until the app is closed.
 - Rune's own drawing of a diagram it cannot draw is the bare source, with no
   head, so the app gives it a renderer of its own. A renderer keeps Rune from
   caching a text, so only a text with a diagram has one.
@@ -41,6 +46,12 @@ What `native/` does with a thread. The layout of the workspace is in
 - Rune reads only text from the clipboard, so a pasted picture is read with
   `arboard`. On a Mac, Command-V may go to the Edit menu before the field sees
   it: nobody has tried.
+- A covered window of Rune's burns a core once a late fallback font (emoji,
+  CJK) has arrived: it keeps asking for a redraw that a covered window never
+  makes. `native/vendor/rune-host` is Rune's crate with that one condition
+  repaired, put in its place by `[patch]`; its README says when to delete it.
+  That a covered window rests was seen on the Mac and on X. That an uncovered
+  one draws at once, in the new fonts, was seen on X only: the Mac half is open.
 
 ## Keys and the menu bar
 
@@ -50,6 +61,23 @@ What `native/` does with a thread. The layout of the workspace is in
 - On a Mac, Rune and winit give the app menu, Edit and Window. `app/src/menu.rs`
   adds Settings, New Thread and View. Its entries let the window take their key
   first, so a key is handled once. Nobody has seen the menu bar on a Mac.
+
+## Quoting an answer
+
+"Cite" over a selected part of an answer, its comment, and the card of a sent
+quote: `client/src/quotes.rs` and `quotes/stream.rs`, `app/src/app/quotes.rs`,
+`app/src/quotes_view.rs`. The words of a message carry a quote as its link; the
+field shows the link as a chip (a `TextEdit` pill whose id is the link), and the
+draft is kept as the words (`Main::draft_words`).
+
+- A quote's place is counted in the answer as the web app reads it off the page.
+  `stream.rs` builds the same text from the Markdown, compared with the web
+  app's own code on a page made of it (`client/tests/upstream/quotes.mjs`).
+- Which of two equal texts is selected comes from Rune's keys on its path
+  (`b<n>`, `i<n>`, `r<n>`, `c<n>`). A Rune that keys Markdown otherwise makes
+  the first of them win again.
+- Missing: the chip's pencil (a press on the chip opens the comment), a press on
+  the card of another thread only opens that thread, and dictating a comment.
 
 ## The terminal
 
@@ -67,6 +95,47 @@ A tab of the panel: "+" → Terminal, or Ctrl/⌘ J. `alacritty_terminal`
 - `terminal.open` comes before the attach with `resume`: a server that was away
   starts the shell again, but a closed terminal stays closed.
 - Not tried: a Mac, an input method, a screen reader over the grid.
+
+## The preview browser
+
+A tab of the panel: "+" → Browser, where the server has one. Rune has no web
+view, so the app does what the web app does in an ordinary browser: the server's
+headless Chrome draws the page and `/api/preview-stream/ws` sends pictures of it,
+with the pointer and the keys going back. `client/src/browser.rs` and
+`browser/stream.rs`, `app/src/app/browser.rs`, `app/src/browser_view.rs`, tests
+with a real page in `app/tests/it/browser.rs`.
+
+- A picture is read on the socket's task and put into the image (`rune::Pixels`),
+  which draws that image again and nothing else: a page that rests draws nothing.
+- Only the tab that is shown has a socket. A tab the agent opens gets a tab of
+  the panel, and opens the panel if it is put away.
+- The page takes its size from whoever moves it, so the size is said again when
+  control comes to you.
+- Missing: choosing files for the page, sound, input methods, the web app's
+  floating small player, its zoom and device sizes, screenshots and picking an
+  element for the agent.
+
+## Devices
+
+A tab of the panel: "+" → Device, as the web app's `components/device`: the
+setup, the list, and one device's screen with its buttons, in a flat frame.
+`client/src/devices.rs` and `devices/` (what the server says, the words, the
+input messages, the screen's sockets), `app/src/app/devices.rs`,
+`app/src/devices_view.rs`; `testing/src/devices.py` is a stand-in device hub.
+
+- Pictures: an iOS simulator's `stream.mjpeg` through `/api/device-hub`. An
+  Android emulator's only stream is H.264, which the app does not decode, so it
+  takes screenshots while the tab is shown (up to four a second after a press,
+  one a second at rest, none while the window is behind others). A Simlock pool
+  is taken the same way. A picture
+  equal to the last one draws nothing.
+- Only the tab that is shown watches. A device that an agent opens gets a tab; a
+  tab you closed stays closed.
+- Tried only against made-up pictures: the iOS stream and turning it, Simlock
+  and EAS hosts.
+- Missing: the 3D phones and foldables, the floating player, device tools
+  (appearance, text size and the rest), the accessibility overlay, renaming a
+  tab, sound.
 
 ## The frame around it
 
@@ -90,10 +159,22 @@ on the right (where the thread runs, its changed lines, the filled context).
 - A new thread is launched with its first message
   (`orchestration.launchThread`), in the project's folder or a new worktree,
   whose setup is shown above the answer.
-- Right-click on a row: pin, settle, mark unread, rename, archive, delete.
+- Right-click on a row, or the Menu key on one: pin, snooze or wake, settle,
+  mark unread, rename, regenerate title, copy link, copy other (thread id,
+  branch, path), archive, delete. On the pointer's arrival a row has buttons:
+  "Snooze thread" and "Settle" on a card, "Un-settle thread" and "Wake thread
+  now" on a shelf.
+- Snoozed threads have a shelf; the window wakes them when their time comes,
+  which the server does not tell. "Custom…" takes a length, or a day and a time
+  typed as `YYYY-MM-DD` and `HH:MM` (the web app has a calendar).
+- "Copy link" copies `{server}/threads/{environment}/{thread}`, the form the web
+  app takes back as a link to the thread; the web app copies the same path under
+  its hosted address.
+- A thread whose subagent or side chat asks is not held by its snooze and
+  cannot be snoozed, for as long as it asks (`threadRaisedHandWhileSnoozed`).
 - Side chats, subagents and workflow steps are in no list
-  (`Section::Unlisted`), except while one waits for an approval or an answer:
-  the parent's row does not say it yet, as it does in the web app. A deletion
+  (`Section::Unlisted`), except a workflow's step while it waits for an approval
+  or an answer: for the others the parent's row says it. A deletion
   takes side chats and subagents along (`orchestration.getThreadFamily`, which
   does not name archived ones), and the question says so.
 - A worktree is removed only after its own question, and only if
@@ -102,8 +183,9 @@ on the right (where the thread runs, its changed lines, the filled context).
   until a double click would be over.
 - On the desktop, Return on a focused button does not press it unless it has
   `press_on_return`; the dialog's buttons do.
-- Not built: snooze, the hover button to settle, "Copy link" and the other
-  entries, the menu key.
+- Not built: the toast for a new title that fails later (only a refused command
+  is said), dismissing "Woke" from the clock button, the link to the settings of
+  the listed times, the menu's entries for groups, moving a thread and guests.
 
 ## Git, editors and pull requests
 
@@ -152,9 +234,14 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
 
 - The web asks which agents may be read before it shows anything; the answer is
   saved on the server as each provider's `usageAccess`.
-- The web opens on its Limits tab; the native app has none yet and opens on Cost.
-- Not built: Limits, the filter of providers, a model's dialog, model prices,
-  several environments, keeping the chosen period and metric across starts.
+- The Limits tab (the one it opens on) pools every login of a provider:
+  `client/src/usage/pools.rs`, recorded from the web's code by
+  `tests/upstream/pools.mjs`; drawn by `app/src/usage_limits_view.rs`.
+- The access question needs the session's scopes,
+  which only `GET /api/auth/session` says (`Source::Own`).
+- Not built: redeeming a reset credit (they are only counted), the filter of
+  providers, a model's dialog, model prices, several environments, keeping the
+  chosen period and metric across starts.
 
 ## Keys, notifications, "looked at"
 

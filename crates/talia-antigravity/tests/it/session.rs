@@ -4,6 +4,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
 
 use serde_json::{Value, json};
 use talia_acp::flavor::SubagentStatus;
@@ -11,7 +12,7 @@ use talia_acp::testing::{Agent, Reply, Session, open_input, soon, usual};
 use talia_antigravity::catalog::Catalog;
 use talia_antigravity::flavor::Antigravity;
 use talia_antigravity::launch::Instance;
-use talia_provider::{AdapterEvent, OpenSession, StartTurn, TerminalStatus};
+use talia_provider::{AdapterEvent, AwaitTasks, OpenSession, StartTurn, TerminalStatus};
 
 /// An executable file that is named as `agy` is.
 pub fn program(folder: &Path, script: &str) -> String {
@@ -154,7 +155,7 @@ async fn work_agy_takes_up_by_itself_is_cancelled_before_it_is_continued() {
 }
 
 /// What `agy` says when it starts a subagent: the call, still under way.
-fn invoke_subagent() -> Value {
+pub fn invoke_subagent() -> Value {
     json!({
         "sessionUpdate": "tool_call", "toolCallId": "call-1",
         "title": "Running invoke_subagent", "kind": "other", "status": "in_progress",
@@ -246,4 +247,45 @@ async fn a_stop_interrupts_a_subagent_at_work() {
         .until(|event| matches!(event, AdapterEvent::TurnTerminal { .. }))
         .await;
     assert_eq!(states(&ended), [SubagentStatus::Interrupted]);
+}
+
+#[tokio::test]
+async fn a_command_that_is_not_waited_for_holds_the_turn_no_longer() {
+    let folder = tempfile::tempdir().unwrap();
+    let agent = Agent::new(agy());
+    let mut session = Session::open(&agent, flavor(folder.path()), opening(None))
+        .await
+        .unwrap();
+    let first = turn(&mut session, "go", "antigravity-default");
+    let prompt = session.start(first).await;
+    let command = json!({
+        "sessionUpdate": "tool_call", "toolCallId": "run-1", "title": "Running run_command",
+        "kind": "execute", "status": "in_progress", "rawInput": {"CommandLine": "sleep 100"},
+    });
+    agent.update(0, "native-1", command);
+    let usage = json!({"sessionUpdate": "usage_update", "used": 1, "size": 10});
+    agent.update(0, "native-1", usage);
+    agent.reply(&prompt, json!({"stopReason": "end_turn"}));
+    session.rest().await;
+
+    assert!(session.runtime.features().await_background_tasks);
+    let thread = session.thread.clone();
+    let wait = |awaited| AwaitTasks {
+        provider_thread: thread.clone(),
+        task_ids: vec!["task-7".to_owned(), "task-7".to_owned()],
+        awaited,
+        needs_user_action: false,
+    };
+    // The calls name no task: any id stands for the commands that run.
+    for (awaited, matched) in [(false, 1), (false, 0), (true, 1), (false, 1)] {
+        let marked = session.runtime.await_background_tasks(wait(awaited)).await;
+        let marked = marked.unwrap().unwrap();
+        assert_eq!(marked, vec!["task-7"; matched], "{awaited}");
+    }
+    session.clock.advance(Duration::from_secs(4)).await;
+    let status = session.terminal().await;
+    assert!(
+        matches!(status, TerminalStatus::Completed { .. }),
+        "{status:?}"
+    );
 }

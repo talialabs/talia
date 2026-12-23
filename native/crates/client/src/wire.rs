@@ -134,6 +134,8 @@ pub struct Thread {
     pub archived_at: Option<String>,
     pub deleted_at: Option<String>,
     pub pinned_at: Option<String>,
+    /// Set while the server is writing a new title.
+    pub title_regeneration: Option<serde_json::Value>,
     pub pull_requests: Vec<crate::commits::pulls::Link>,
     pub linked_pull_request: Option<crate::commits::pulls::Linked>,
     pub branch_pull_request: Option<crate::commits::pulls::Linked>,
@@ -509,6 +511,10 @@ pub struct TurnItem {
     pub prompt: Option<String>,
     pub result: Option<String>,
 
+    // A compaction of the context.
+    pub before_token_count: Option<u64>,
+    pub after_token_count: Option<u64>,
+    pub summary: Option<String>,
     // Subagents, with `result` above.
     pub subagent_id: Option<String>,
     pub child_thread_id: Option<String>,
