@@ -57,6 +57,8 @@ pub struct Registry {
     /// The agent of the open session calls itself Hermes, which may run
     /// through a wrapper.
     pub hermes: AtomicBool,
+    /// What was started is Devin.
+    pub devin: AtomicBool,
 }
 
 /// What the user is told when the agent does not take a model
@@ -71,6 +73,19 @@ fn refused(model: &str) -> AcpError {
 impl Registry {
     fn cache(&self) -> std::sync::MutexGuard<'_, Cache> {
         self.cache.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Also behind a name of its own.
+    async fn starts_devin(&self, command: &Command) -> bool {
+        let program = command.program.clone();
+        let link = tokio::task::spawn_blocking(move || devin::is_link(Path::new(&program)));
+        devin::is_started(&self.instance)
+            || devin::is_command(&command.program, &command.args)
+            || link.await.unwrap_or(true)
+    }
+
+    fn is_devin(&self) -> bool {
+        self.devin.load(Ordering::Relaxed)
     }
 
     /// Has the list built again, with what was just heard.
@@ -112,12 +127,32 @@ impl Flavor for Registry {
     }
 
     fn subagent(&self, call: &ToolCall) -> Option<SubagentReport> {
+        if self.is_devin() {
+            return devin::subagent(call);
+        }
         self.instance
             .is_copilot()
             .then(|| copilot::subagent(call))?
     }
 
+    fn normalize_call(&self, call: ToolCall) -> ToolCall {
+        match self.is_devin() {
+            true => devin::named(call),
+            false => call,
+        }
+    }
+
+    fn rewrite_text(&self, text: &str) -> Option<String> {
+        if !self.is_devin() {
+            return None;
+        }
+        Some(devin::with_skills(text, self.cache().skills()))
+    }
+
     fn rewrite(&self) -> Option<Box<dyn Rewrite>> {
+        if self.is_devin() {
+            return Some(Box::new(devin::Routing));
+        }
         let copilot = self.instance.is_copilot();
         copilot.then(|| Box::new(copilot::Routing::default()) as Box<dyn Rewrite>)
     }
@@ -173,6 +208,8 @@ impl Flavor for Registry {
             command: self.instance.command_path.clone(),
             detail,
         })?;
+        let is_devin = self.starts_devin(&command).await;
+        self.devin.store(is_devin, Ordering::Relaxed);
         let method = &self.instance.auth_method_id;
         Ok(Start {
             keep: None,
@@ -185,6 +222,9 @@ impl Flavor for Registry {
                 if self.instance.is_copilot() {
                     capabilities["_meta"] = copilot::client_meta();
                 }
+                if is_devin {
+                    capabilities["_meta"] = devin::client_meta();
+                }
                 capabilities
             },
         })
@@ -192,12 +232,7 @@ impl Flavor for Registry {
 
     /// Devin has no way to ask over ACP, so its commands are run for it.
     async fn client_terminals(&self, command: &Command) -> Option<Options> {
-        // Also behind a name of its own.
-        let program = command.program.clone();
-        let link = tokio::task::spawn_blocking(move || devin::is_link(Path::new(&program)));
-        let is_devin = devin::is_started(&self.instance)
-            || devin::is_command(&command.program, &command.args)
-            || link.await.unwrap_or(true);
+        let is_devin = self.starts_devin(command).await;
         let mut environment = self.instance.env.clone();
         environment.remove(OsStr::new(RUN_TEMP));
         is_devin.then_some(Options {

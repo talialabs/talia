@@ -141,6 +141,24 @@ pub(super) fn status_name(status: Option<CallStatus>) -> &'static str {
     }
 }
 
+/// `shouldPersistToolUpdate`, with how many updates were not shown so far.
+pub(super) fn shows(
+    skipped: &mut usize,
+    previous: Option<&ToolCall>,
+    next: &ToolCall,
+    reported: Option<CallStatus>,
+) -> bool {
+    let shows = reported.is_some_and(CallStatus::is_terminal)
+        || previous.is_none_or(|previous| {
+            previous.status != next.status
+                || previous.title != next.title
+                || visible_output_changed(previous, next)
+        })
+        || *skipped + 1 >= SHOW_EVERY;
+    *skipped = if shows { 0 } else { *skipped + 1 };
+    shows
+}
+
 impl Turn {
     /// Whether a message of the user is the turn's own prompt said back, which
     /// an agent of version 2 does under an id of its own.
@@ -432,22 +450,14 @@ impl Turn {
     }
 
     /// Whether an update changes what is seen (`shouldPersistToolUpdate`).
-    pub(super) fn shows(
+    fn shows(
         &mut self,
         previous: Option<&ToolCall>,
         next: &ToolCall,
         reported: Option<CallStatus>,
     ) -> bool {
         let skipped = self.skipped.entry(next.id.clone()).or_insert(0);
-        let shows = reported.is_some_and(CallStatus::is_terminal)
-            || previous.is_none_or(|previous| {
-                previous.status != next.status
-                    || previous.title != next.title
-                    || visible_output_changed(previous, next)
-            })
-            || *skipped + 1 >= SHOW_EVERY;
-        *skipped = if shows { 0 } else { *skipped + 1 };
-        shows
+        shows(skipped, previous, next, reported)
     }
 
     /// Whether the call is shown as the subagent it is about.

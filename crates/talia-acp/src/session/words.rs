@@ -9,9 +9,9 @@ use talia_model::*;
 
 use super::emit::Emit;
 use super::text::later;
-use super::turn::{Turn, status_name};
+use super::turn::{shows, status_name};
 use crate::js::{Object, object, put};
-use crate::model::{CallStatus, ToolCall, mcp_identity, merge_tool_call};
+use crate::model::{CallStatus, ToolCall, command_identity, mcp_identity, merge_tool_call};
 use crate::update::{Speaker, Update};
 
 /// Upstream's `ACP_SUBAGENT_TEXT_FLUSH_INTERVAL`.
@@ -28,6 +28,10 @@ pub(crate) struct Own {
     due: Option<Timestamp>,
     /// Its calls, each with when it started.
     tools: BTreeMap<String, (ToolCall, Timestamp)>,
+    /// How many updates of each were not shown since one was.
+    skipped: BTreeMap<String, usize>,
+    /// The command lines of the terminals each shows.
+    commands: BTreeMap<String, Vec<String>>,
     /// Whether it has said anything itself since it was last started.
     pub spoke: bool,
     /// The message it said last (`assistantText`).
@@ -160,7 +164,6 @@ impl Own {
     /// nothing that is seen changed.
     fn merge(
         &mut self,
-        turn: &mut Turn,
         place: &Place<'_>,
         incoming: &ToolCall,
         now: Timestamp,
@@ -172,7 +175,8 @@ impl Own {
         let started = known.map(|(_, started)| *started);
         let previous = known.map(|(call, _)| call);
         let merged = merge_tool_call(previous, &incoming);
-        let shows = turn.shows(previous, &merged, merged.status);
+        let skipped = self.skipped.entry(native.clone()).or_default();
+        let shows = shows(skipped, previous, &merged, merged.status);
         let started = started.unwrap_or(now);
         self.tools.insert(native, (merged.clone(), started));
         shows.then_some(merged)
@@ -197,7 +201,9 @@ impl Own {
         let title = title.unwrap_or("Tool");
         item.insert("title".to_owned(), json!(title));
         let mut name = title.to_owned();
-        if let Some(identity) = mcp_identity(call) {
+        let lines = self.commands.get(&call.id);
+        let run = lines.and_then(|lines| lines.iter().find_map(|line| command_identity(line)));
+        if let Some(identity) = mcp_identity(call).or(run) {
             let output = object(call.data.get("rawOutput"));
             let result = output.map(|it| object(it.get("result")).unwrap_or(it));
             let mut asked = Object::new();
@@ -257,13 +263,14 @@ impl Own {
         }
     }
 
-    /// One update of the subagent's own session.
+    /// One update of the subagent's own session. `commands` are those of the
+    /// terminals that the call shows.
     pub fn update(
         &mut self,
         emit: &mut Emit<'_>,
-        turn: &mut Turn,
         place: &Place<'_>,
         update: Update,
+        commands: Option<&Vec<String>>,
     ) {
         match update {
             Update::Text { message_id, text } => {
@@ -279,7 +286,11 @@ impl Own {
                 self.say(emit, place, Some(&message_id), &text, true);
             }
             Update::ToolCall(call) => {
-                if let Some(call) = self.merge(turn, place, &call, emit.now) {
+                if let Some(commands) = commands {
+                    let native = format!("{}:tool:{}", place.task, call.id);
+                    self.commands.insert(native, commands.clone());
+                }
+                if let Some(call) = self.merge(place, &call, emit.now) {
                     let status = status_name(call.status);
                     self.write_call(emit, place, &call, status);
                 }

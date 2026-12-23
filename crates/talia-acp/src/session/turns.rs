@@ -446,8 +446,10 @@ impl Shared {
     ) -> Result<Prompt, AdapterError> {
         let flavor = &self.adapter.flavor;
         let dir = self.adapter.host.attachments_dir.clone();
-        let text = text_with_attachments(&message.text, &message.attachments, &dir);
-        let command = is_slash_command(talia_prims::js::trim_start(&message.text));
+        let rewritten = turn.and_then(|_| flavor.rewrite_text(&message.text));
+        let said = rewritten.as_ref().unwrap_or(&message.text);
+        let text = text_with_attachments(said, &message.attachments, &dir);
+        let command = is_slash_command(talia_prims::js::trim_start(said));
         let runtime = self.runtime();
         let initialized = runtime
             .as_ref()

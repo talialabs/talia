@@ -15,6 +15,9 @@ use crate::runtime::Runtime;
 use crate::servers;
 use crate::terminals::{Epoch, Options, Terminals, needs_approval, not_allowed, resolve_embedded};
 
+/// For how many calls the commands of their terminals are kept.
+const SHOWN: usize = 256;
+
 impl State {
     /// A native session was opened for `thread`. One that is known keeps its
     /// thread: reopening a fork's does not make it the first thread's.
@@ -161,8 +164,18 @@ impl Shared {
             return;
         };
         let call = params.get("update").and_then(|it| it.get("toolCallId"));
-        if let (Some(turn), Some(call)) = (&mut self.lock().turn, trimmed(call)) {
-            turn.terminal_commands.insert(call.to_owned(), lines);
+        let Some(call) = trimmed(call) else {
+            return;
+        };
+        let mut state = self.lock();
+        if let Some(turn) = &mut state.turn {
+            turn.terminal_commands
+                .insert(call.to_owned(), lines.clone());
+        }
+        state.terminal_commands.shift_remove(call);
+        state.terminal_commands.insert(call.to_owned(), lines);
+        if state.terminal_commands.len() > SHOWN {
+            state.terminal_commands.shift_remove_index(0);
         }
     }
 
