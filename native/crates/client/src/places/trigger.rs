@@ -27,7 +27,7 @@ pub struct Trigger {
 }
 
 /// Full-width and Arabic punctuation, after which a new mention may start without a space.
-fn is_script_punctuation(c: char) -> bool {
+pub(crate) fn is_script_punctuation(c: char) -> bool {
     let wide = matches!(c, '\u{3000}'..='\u{303f}' | '\u{ff00}'..='\u{ffef}');
     let arabic = matches!(c, '\u{060c}' | '\u{061b}' | '\u{061f}' | '\u{06d4}');
     (wide || arabic) && !c.is_alphanumeric() && !c.is_whitespace() && !is_currency(c)
@@ -35,7 +35,7 @@ fn is_script_punctuation(c: char) -> bool {
 }
 
 /// The Unicode currency symbols.
-fn is_currency(c: char) -> bool {
+pub(crate) fn is_currency(c: char) -> bool {
     matches!(
         c,
         '$' | '¢'..='¥'

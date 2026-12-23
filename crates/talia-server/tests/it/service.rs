@@ -123,6 +123,7 @@ async fn the_command_that_an_install_names_gives_a_way_in() {
             .env("PATH", format!("{}:{}", bin.display(), path()))
             .env("HOME", &user)
             .env("TALIA_MODEL_MANIFEST_URL", "")
+            .env(talia_agent_scope::SWITCH, "")
             .output();
         let output = output.expect("a shell");
         let said = String::from_utf8_lossy(&output.stdout).into_owned();

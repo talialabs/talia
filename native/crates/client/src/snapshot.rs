@@ -56,6 +56,8 @@ pub struct Ask {
     pub running: Arc<AtomicBool>,
     /// This app, when the person asked from inside it: its windows are passed over.
     pub not_process: Option<u32>,
+    /// Whether to show which window was taken.
+    pub flash: bool,
 }
 
 /// One desktop's way of taking a picture. It blocks: not for the thread that draws.
@@ -66,6 +68,11 @@ pub trait Desktop: std::fmt::Debug + Send + Sync {
 
     /// Whether the system asks the person to allow looking at their screen first (macOS).
     fn needs_screen_recording(&self) -> bool {
+        false
+    }
+
+    /// Whether it can light up the window it took (`snapShotFlash`).
+    fn can_flash(&self) -> bool {
         false
     }
 }

@@ -2,8 +2,11 @@
 
 Agents on Linux in scopes of the user's systemd (`process/agentScope.ts`, `packages/shared/src/AgentScope.ts`):
 all agents together have a limit on their memory, an agent that runs out of it says so, and nothing it started
-outlives it. **Off** unless the server has `TALIA_AGENT_SCOPES=1`. Every automatic test uses two scripts
-(`src/scripted.sh`) in a folder that is the whole `PATH`; the real systemd was tried once, on Ubuntu 24.04.
+outlives it. **On**, on Linux, unless `TALIA_AGENT_SCOPES` is set to something else than `1`: `0` or empty turn
+it off, another value too, with a warning. Upstream has no switch and no setting. No automatic test reaches the
+real systemd: they set the variable empty (`.cargo/config.toml`, and what starts a talia past cargo, which
+`talia-source-rules/tests/it/scopes.rs` looks for) and use two scripts (`src/scripted.sh`) in a folder that is the
+whole `PATH`. The real systemd was tried on Ubuntu 24.04.
 
 ## What exists
 
@@ -11,7 +14,8 @@ outlives it. **Off** unless the server has `TALIA_AGENT_SCOPES=1`. Every automat
   ends what the agent left, `oom_killed(thread)`, `kill(thread)`, `clear(thread)`, `groups()`. While it is off
   (`AgentScopes::default()`) all of them answer at once; no program is looked for, no record written.
 - `AgentScopeFeature` is first in the list of features: started before anything recovers threads, ended after
-  all agents.
+  all agents. A command that runs without a server (`talia project add`) leaves it out, as upstream builds it in
+  the server only.
 - `end.rs` holds everything that stops, kills or resets. `Ender::end` is the one place that asks `systemctl` for
   it, `Ender::kill_group` the one that writes `cgroup.kill`; both refuse every name but
   `talia-<agent>-<8 hex>.scope` and `app-talia-agents-<12 hex>.slice` (`names::may_end`, `tests/it/names.rs`).
@@ -39,20 +43,26 @@ outlives it. **Off** unless the server has `TALIA_AGENT_SCOPES=1`. Every automat
 ## Leftovers of an earlier server
 
 An agent outlives a server that was killed. The next one stops the slice of its own state directory, and only
-if every server that ever had the directory is seen to be gone. Each leaves a record in
-`<state>/agent-scopes/` (process, its start time, boot, process namespace) that it does not remove itself, so a
-server that is slow to end still counts. Nothing is stopped when a record cannot be read, names a living process
-or one in another container, or when the new server itself runs inside the slice. If this server cannot leave its
-own record, scopes stay off. What may survive a restart (`survives_restart`: terminals) is in
+if a record says that an earlier server had it and every one that has a record is seen to be gone. Each leaves a
+record (process, its start time, boot, process namespace) in `<state>/agent-scopes/` and in
+`$XDG_RUNTIME_DIR/talia/agent-scopes/<slice>/`, which it does not remove itself, so a server that is slow to end
+still counts. Nothing is stopped when a record cannot be read, names a living process or one in another
+container, or when the new server itself runs inside the slice. With no record at all, the slice is left, and one
+warning says how many agents run there and how to end them: the slice's name is made of the state directory's
+path alone, so they can be those of a server whose folder was moved away. The copy in the runtime directory
+stays when the folder goes; without it, a second start on the new folder would take the first one's record as
+proof. If this server cannot leave its own record, scopes stay off. What may survive a restart (`survives_restart`: terminals) is in
 the slice of all servers, which is never stopped.
 
 ## When systemd does not answer
 
 One limit for everything at the server's start (15 s, then scopes are off until the next start), one for what an
 agent, a terminal or the browser waits for before it starts (5 s, then it starts without a scope; upstream gives a
-terminal 15 s and then fails to open it), one for the looks at a scope that ended (5 s). Not covered: the `systemd-run` that becomes the agent. It asks again right after the short scope was made,
-and if systemd hangs just then, the agent does not start, as upstream's. Nothing can take over from it: the agent
-has to keep its process id.
+terminal 15 s and then fails to open it), one for the looks at a scope that ended (5 s). Not covered: the
+`systemd-run` that becomes the agent. It asks right after the short scope was made. If systemd fails or hangs
+just then, the agent does not start: its process ends with `systemd-run`'s message, or waits, as upstream's.
+Nothing takes over from it: the agent has to keep its process id, and a second start beside it could run the
+agent twice.
 
 Nothing here has systemd load its units again (`daemon-reload`, `revert`, `enable`), which would switch off what
 systemd-oomd watches for the user; `set-property --runtime` does not. A test holds the list of verbs that are used.
@@ -100,7 +110,13 @@ arguments, and the scripts not called; `talia-host` then reads the agents from t
   limit. Seen in the trial; upstream does not prevent it. A Chrome that somebody starts in
   a terminal still does that (seen), and so will an agent's. That one has no limit then, and ends with the agent
   only if talia finds it by the variable that marks what an agent started.
-- No agent and no terminal gets `TALIA_AGENT_SCOPES`, in a scope or not: a talia started there has it off.
+- Without a record of a dead server nothing is stopped (above); upstream stops the slice then.
+- An agent or terminal whose environment has an `XDG_RUNTIME_DIR` or `DBUS_SESSION_BUS_ADDRESS` other than the
+  server's starts without a scope: the check before it runs with the server's.
+- It can be turned off. Agents and terminals get `TALIA_AGENT_SCOPES` only where it turns scopes off, so that
+  "off" holds for what is started in there too. Otherwise a talia started there has scopes on, as upstream, in the
+  slice of its own data folder; neither it nor the one around it touches the other's (`tests/it/others.rs`).
+- With cgroups v1 there are no scopes: talia could neither read their counters nor end them by `cgroup.kill`.
 - Every scope has a description (`talia-claude`). Without one `systemd-run` puts the whole command line there and
   systemd writes it to the journal; Claude's has the user's settings in it, with any key in their `env`.
 - The control group that is killed has to end in the scope's name.

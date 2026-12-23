@@ -47,6 +47,10 @@ pub(crate) async fn open(options: ServerOptions) -> Result<Local, LocalError> {
         env: system_env(),
     };
     let mut features = features(false, false);
+    // A command starts no agent. With scopes it would do what a server's start
+    // does: ask systemd for units and stop what a killed server left. Upstream's
+    // command line has no scopes either.
+    features.retain(|feature| feature.name() != "agent-scope");
     features.insert(0, Box::new(core));
     let Assembled {
         mut app,

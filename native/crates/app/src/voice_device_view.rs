@@ -10,6 +10,7 @@ use crate::app::dictation::Pick;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TITLE};
+use crate::preferences_view::around;
 use crate::voice_mic_view;
 
 /// What a press would send sound to: the languages it speaks, whether it finds them by itself,
@@ -214,7 +215,10 @@ pub fn section(look: &Look, main: &Main, layers: &mut Vec<El>) -> Option<El> {
         col()
             .key("voice-device")
             .gap(12.0)
-            .children(language(look, main, layers))
+            .children(
+                language(look, main, layers)
+                    .map(|part| around(look, main, "speech-language", part)),
+            )
             .child(voice_mic_view::section(look, main))
     })
 }

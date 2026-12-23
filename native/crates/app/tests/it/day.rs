@@ -1088,6 +1088,40 @@ fn what_was_on_its_way_at_a_kill_is_in_the_field_again() {
     day.end();
 }
 
+/// What is written for a new thread is there after a start, and the branches of its folder are
+/// asked for once there is a connection to ask over: not before, which would only say that there
+/// is none.
+#[test]
+fn a_new_thread_that_was_written_in_starts_without_a_word_about_the_connection() {
+    let home = Home::new();
+    repository(&home);
+    let mut day = Day::start(home, &THREADS[..1]);
+    day.pair();
+    day.press("button", "New thread");
+    day.press("textbox", "Message");
+    day.type_in("count the boats");
+    day.until("the draft on disk", |day| {
+        day.saved().contains("count the boats")
+    });
+    day.reopen();
+    day.until("the draft", |day| day.shows("listitem", "count the boats"));
+    day.until("the connection", |day| {
+        let main = day.runtime.state.main().expect("the main screen");
+        matches!(main.view.connection, Connection::Connected { .. })
+    });
+    for _ in 0..10 {
+        day.runtime.frame(FRAME);
+    }
+    assert!(!day.reads("Not connected."), "{}", day.screen());
+    day.press("listitem", "count the boats");
+    day.until("the branches", |day| {
+        let main = day.runtime.state.main().expect("the main screen");
+        main.new_draft().is_some_and(|draft| draft.refs.is_some())
+    });
+    assert!(!day.reads("Not connected."), "{}", day.screen());
+    day.end();
+}
+
 /// A draft with a quote comes back after a kill, the quote as a chip.
 #[test]
 fn a_draft_with_a_quote_outlives_a_kill() {

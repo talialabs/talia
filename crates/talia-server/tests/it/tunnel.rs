@@ -161,6 +161,7 @@ impl Bench {
             .env_clear()
             .env("PATH", std::env::var("PATH").unwrap())
             .env("HOME", self.home.path().join("home"))
+            .env(talia_agent_scope::SWITCH, "")
             .current_dir(self.home.path())
             .arg("tunnel")
             .args(arguments)

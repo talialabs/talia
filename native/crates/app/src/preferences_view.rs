@@ -214,6 +214,11 @@ pub(crate) fn way_back(
     }
 }
 
+/// [`marked`] around a row that has a key of its own, which it keeps.
+pub(crate) fn around(look: &Look, main: &Main, id: &str, row: El) -> El {
+    marked(look, main, id, col().child(row))
+}
+
 /// A row of the settings page that a search can lead to: it has the key, and the mark when it was
 /// just found.
 pub(crate) fn marked(look: &Look, main: &Main, id: &str, row: El) -> El {

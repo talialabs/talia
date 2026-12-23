@@ -20,13 +20,13 @@ const CODE: &str = "invented-code#for-a-test";
 
 const LINK: &str = "https://claude.ai/oauth/authorize?invented=1";
 
-fn click(runtime: &mut Runtime<App>, key: &str) {
+pub(crate) fn click(runtime: &mut Runtime<App>, key: &str) {
     runtime.click(key);
     settle(runtime);
 }
 
 /// The last call of `method`, with its number.
-fn asked(runtime: &Runtime<App>, method: &str) -> (u64, Value) {
+pub(crate) fn asked(runtime: &Runtime<App>, method: &str) -> (u64, Value) {
     actions(runtime)
         .iter()
         .rev()
@@ -40,7 +40,7 @@ fn asked(runtime: &Runtime<App>, method: &str) -> (u64, Value) {
 }
 
 /// The number of the stream of `instance`'s sign-in that is followed now.
-fn followed(runtime: &Runtime<App>, instance: &str) -> u64 {
+pub(crate) fn followed(runtime: &Runtime<App>, instance: &str) -> u64 {
     actions(runtime)
         .iter()
         .rev()
@@ -62,7 +62,7 @@ fn unfollowed(runtime: &Runtime<App>, wanted: u64) -> bool {
         .any(|action| matches!(action, Action::Unfollow { number } if *number == wanted))
 }
 
-fn heard(runtime: &mut Runtime<App>, event: Event) {
+pub(crate) fn heard(runtime: &mut Runtime<App>, event: Event) {
     runtime
         .state
         .main_mut()
@@ -71,12 +71,12 @@ fn heard(runtime: &mut Runtime<App>, event: Event) {
     settle(runtime);
 }
 
-fn told(runtime: &mut Runtime<App>, number: u64, state: Value) {
+pub(crate) fn told(runtime: &mut Runtime<App>, number: u64, state: Value) {
     let news = News::Values(vec![state]);
     heard(runtime, Event::Streamed { number, news });
 }
 
-fn answered(runtime: &mut Runtime<App>, number: u64, answer: Value) {
+pub(crate) fn answered(runtime: &mut Runtime<App>, number: u64, answer: Value) {
     let answer = Ok(answer);
     heard(runtime, Event::Answered { number, answer });
 }
@@ -88,7 +88,7 @@ fn configured(runtime: &mut Runtime<App>, signed_in: bool) {
 }
 
 /// Everything the window says, to look for what it must not say.
-fn all_said(runtime: &Runtime<App>) -> String {
+pub(crate) fn all_said(runtime: &Runtime<App>) -> String {
     format!("{:?}", runtime.elements())
 }
 

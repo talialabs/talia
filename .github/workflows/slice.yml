@@ -25,6 +25,8 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  # No test or trial here asks the machine's own systemd for a scope.
+  TALIA_AGENT_SCOPES: ""
   TALIA_HEAVY: "1" # the runner is ours: nothing to take turns with
 
 jobs:
@@ -67,6 +69,9 @@ jobs:
           path: ~/.cache/ms-playwright
           key: chromium-${{ runner.os }}-newest
           restore-keys: chromium-${{ runner.os }}-
+      # When a test's program crashes, Ubuntu's crash reporter (`apport`) works in its folder for some seconds, and nobody may
+      # look where. The folders of the storage tests are then rightly left alone, and the tests fail.
+      - run: sudo sysctl -w 'kernel.core_pattern=|/bin/false'
       - run: scripts/check-changed.sh --base "$BASE" --only tests -- --profile ci
         env:
           BASE: ${{ inputs.base }}

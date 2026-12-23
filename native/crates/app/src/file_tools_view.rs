@@ -592,6 +592,7 @@ pub(crate) fn drawn(of: Zoomed, label: &str, shown: &Shown) -> El {
                 .w_full()
                 .min_h(height * scale + 32.0)
                 .grow(1.0)
+                .h_full()
                 .center()
                 .padding(16.0)
                 .child(picture),

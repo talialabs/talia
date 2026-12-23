@@ -32,6 +32,17 @@ pub fn page(app: &mut App, dark: bool) {
     scenes::show(app, dark, thread);
 }
 
+/// A conversation in which the agent saved a widget for a phone's home screen.
+pub fn home_widget(app: &mut App, dark: bool) {
+    let items = vec![
+        scenes::user("ask", "r1", "Put the lamp hours on my phone."),
+        scenes::item("widget", "r1", Status::Done, Kind::HomeWidget),
+        scenes::answer("after", "r1", "I saved the widget."),
+    ];
+    let thread = scenes::thread_of(items, &[("r1", RunStatus::Completed)]);
+    scenes::show(app, dark, thread);
+}
+
 /// The page open large over the window.
 pub fn large(app: &mut App, dark: bool) {
     page(app, dark);

@@ -48,11 +48,19 @@ passed). What a person could meet:
 - A project with automatic pull was not pulled during a first turn
   (`a_checkout_that_pulls_does_not_hold_up_an_agents_pull_request`).
 - The matrix of `talia-run`'s run ends takes over 180 s there, 42 s on Linux.
-- A file search gave the same entries with two pairs in another order
-  (`talia-files`, `searches_as_upstream_does`).
 - A project's setup script in a terminal with `/bin/bash` (3.2): the tail that
   is shown can hold pieces of the typed command, since that bash breaks an
   echoed line where it wraps. Upstream reads the output the same way.
+
+## A file search can rank otherwise than on an x86-64 machine
+
+That is the CPU, and upstream does the same. The matcher of the engine both
+use (`neo_frizbee`) scored one path of the recorded tree 204 on x86-64 and 200
+on the ARM Mac (base score, the same needle and path), so two pairs of the `@`
+search for `apps/web/src/index.ts` change places. Upstream's server run on a
+GitHub Mac answers byte for byte what talia answers there (Dec 23 2026).
+`searches_as_upstream_does` therefore takes upstream's ARM answers from
+`tests/upstream/expected/search.arm64.json` on `aarch64`.
 
 ## What a test on a Mac has to know
 

@@ -62,7 +62,7 @@ fn picking(runtime: &Runtime<App>) -> bool {
         .is_some_and(talia_native::app::Main::picking_element)
 }
 
-fn shows(runtime: &Runtime<App>, words: &str) -> bool {
+pub(crate) fn shows(runtime: &Runtime<App>, words: &str) -> bool {
     runtime.elements().into_iter().any(|element| {
         [element.text.as_deref(), element.label.as_deref()]
             .into_iter()
@@ -187,7 +187,8 @@ fn boxes_and_lines_stand_with_the_elements_and_the_eraser_takes_them() {
 
     // A box round nothing stays a box; one round elements selects them instead.
     press(&mut runtime, "browser-mark-tool:Region");
-    drag(&mut runtime, (0.4, 0.5), (0.6, 0.6));
+    // Below the line, clear of the panel, which stands beside what is marked.
+    drag(&mut runtime, (0.4, 0.75), (0.6, 0.85));
     let rect = last(&runtime);
     assert_eq!(rect["op"], "rect");
     let boxed = |found: u32| json!({"type": "boxed", "found": found, "rect": rect.clone()});
@@ -199,7 +200,7 @@ fn boxes_and_lines_stand_with_the_elements_and_the_eraser_takes_them() {
 
     // The eraser asks the page first: an element there goes before a box.
     press(&mut runtime, "browser-mark-tool:Erase");
-    drag(&mut runtime, (0.5, 0.55), (0.5, 0.55));
+    drag(&mut runtime, (0.5, 0.8), (0.5, 0.8));
     let erase = last(&runtime);
     assert_eq!(erase["op"], "erase");
     let erased = |element: bool| json!({"type": "erased", "element": element, "x": erase["x"], "y": erase["y"]});
@@ -276,6 +277,85 @@ fn escape_ends_picking_and_the_page_does_not_hear_it() {
             json!({"type": "pick", "on": false})
         ]
     );
+}
+
+#[test]
+fn picking_ends_once_the_page_is_no_longer_yours_to_control() {
+    let mut runtime = scene("browser");
+    settle(&mut runtime);
+    start(&mut runtime);
+    say(
+        &mut runtime,
+        json!({"type": "control", "controller": "agent", "canOperate": true}),
+    );
+    assert!(!picking(&runtime));
+    // What comes late of the picking that ended is not taken.
+    say(
+        &mut runtime,
+        json!({"type": "picked", "elements": [element("e0", "button", 10)], "view": [500, 600]}),
+    );
+    assert!(!words(&runtime).contains("preview-annotation"));
+}
+
+fn seen(runtime: &mut Runtime<App>, seen: Seen) {
+    let main = runtime.state.main().expect("the main screen");
+    let Server::Scripted(actions) = &main.server else {
+        panic!("a scripted server");
+    };
+    let watched = actions.iter().rev().find_map(|action| match action {
+        Action::Watch { number, .. } => Some(*number),
+        _ => None,
+    });
+    let number = watched.expect("a watched tab");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.heard(Event::Seen { number, seen });
+    });
+    settle(runtime);
+}
+
+/// What each press and release sent so far says of picking.
+fn presses(runtime: &Runtime<App>) -> Vec<bool> {
+    let main = runtime.state.main().expect("the main screen");
+    let Server::Scripted(actions) = &main.server else {
+        panic!("a scripted server");
+    };
+    let press = |action: &Action| {
+        let Action::Tell { message, .. } = action else {
+            return None;
+        };
+        let message: Value = serde_json::from_str(message).ok()?;
+        (message["type"] == "mouse" && message["action"] != "move")
+            .then(|| message["picking"] == true)
+    };
+    actions.iter().filter_map(press).collect()
+}
+
+#[test]
+fn presses_are_marked_while_picking_and_a_lost_socket_ends_it() {
+    let mut runtime = scene("browser");
+    settle(&mut runtime);
+    start(&mut runtime);
+    drag(&mut runtime, (0.3, 0.3), (0.3, 0.3));
+    assert_eq!(presses(&runtime), [true, true]);
+    seen(&mut runtime, Seen::Lost);
+    assert!(!picking(&runtime));
+    seen(&mut runtime, Seen::Open);
+    say(
+        &mut runtime,
+        json!({"type": "control", "controller": "you", "canOperate": true}),
+    );
+    drag(&mut runtime, (0.3, 0.3), (0.3, 0.3));
+    assert_eq!(presses(&runtime), [true, true, false, false]);
+}
+
+#[test]
+fn a_picking_that_nobody_here_asked_for_is_ended() {
+    let mut runtime = scene("browser");
+    settle(&mut runtime);
+    say(&mut runtime, json!({"type": "picking", "many": true}));
+    assert!(!picking(&runtime));
+    assert_eq!(asked(&runtime), [json!({"type": "pick", "on": false})]);
 }
 
 #[test]
@@ -382,4 +462,33 @@ fn an_element_is_picked_on_a_real_servers_page() {
     assert!(words(&runtime).starts_with("[Small page]"));
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+/// Its socket stays for the movie, so nothing but this ends the picking on it.
+#[test]
+fn a_recorded_page_that_is_left_is_put_back() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = scene("browser");
+    runtime.state.downloads = Some(folder.path().to_owned());
+    runtime.update(|_, _| ());
+    settle(&mut runtime);
+    press(&mut runtime, "browser-record");
+    start(&mut runtime);
+    say(&mut runtime, selection(1));
+    // The side pane goes, the page floats, and the player is closed.
+    let mac = cfg!(target_os = "macos");
+    let mods = rune::Mods {
+        cmd: true,
+        ctrl: !mac,
+        logo: mac,
+        alt: true,
+        ..rune::Mods::default()
+    };
+    runtime.key(KeyEvent {
+        key: Key::Command('b'),
+        mods,
+    });
+    settle(&mut runtime);
+    press(&mut runtime, "float-close");
+    assert_eq!(last(&runtime), json!({"type": "pick", "on": false}));
 }

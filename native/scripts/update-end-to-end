@@ -115,6 +115,8 @@ def main():
     screen = subprocess.Popen(["Xvfb", "-displayfd", "1", "-screen", "0", "1400x900x24", "-nolisten", "tcp"],
                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
     env = {"PATH": os.environ["PATH"], "HOME": str(home), "XDG_RUNTIME_DIR": str(work / "run"), "LANG": "C.UTF-8",
+           # A server that the app started here would make no scopes.
+           "TALIA_AGENT_SCOPES": "",
            "DISPLAY": f":{screen.stdout.readline().strip()}", "TEST_LOG": str(log),
            "TEST_RELEASES": f"https://localhost:{releases.safe.server_port}/", "TEST_RELEASES_ROOT": str(releases.root),
            "TEST_RELEASES_LIST": f"http://127.0.0.1:{releases.plain.server_port}/list"}

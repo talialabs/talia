@@ -154,8 +154,15 @@ pub struct Instance {
 /// server's own run, then what the driver sets, then the instance's variables.
 pub fn agent_env(host: &Env, own: &[(&str, &str)], variables: &[Variable], home: &Path) -> Env {
     let mut env = host.clone();
-    for name in HOST_SESSION.into_iter().chain([talia_agent_scope::SWITCH]) {
+    for name in HOST_SESSION {
         env.remove(std::ffi::OsStr::new(name));
+    }
+    let switch = std::ffi::OsStr::new(talia_agent_scope::SWITCH);
+    if env
+        .get(switch)
+        .is_some_and(|it| !talia_agent_scope::is_passed_on(it.as_ref()))
+    {
+        env.remove(switch);
     }
     for (name, value) in own {
         set(&mut env, name, *value);
@@ -803,15 +810,18 @@ mod tests {
         assert_eq!(variables[1].value.as_deref(), Some(""));
     }
 
-    /// A talia that an agent starts, for example to test it, has scopes off.
+    /// A talia that an agent starts, for example to test it, has scopes on as
+    /// any other, but not where somebody turned them off for this server.
     #[test]
-    fn agents_do_not_get_the_switch_of_the_scopes() {
-        let mut host = Env::new();
-        set(&mut host, talia_agent_scope::SWITCH, "1");
-        set(&mut host, "KEPT", "1");
-        // Also Codex, OpenCode, Pi and Muse.
-        let env = agent_env(&host, &[], &[], Path::new("/home/someone"));
-        assert_eq!(var(&env, talia_agent_scope::SWITCH), None);
-        assert_eq!(var(&env, "KEPT"), Some("1"));
+    fn agents_get_the_switch_of_the_scopes_only_where_it_turns_them_off() {
+        for (switch, seen) in [("1", None), ("0", Some("0")), ("", Some(""))] {
+            let mut host = Env::new();
+            set(&mut host, talia_agent_scope::SWITCH, switch);
+            set(&mut host, "KEPT", "1");
+            // Also Codex, OpenCode, Pi and Muse.
+            let env = agent_env(&host, &[], &[], Path::new("/home/someone"));
+            assert_eq!(var(&env, talia_agent_scope::SWITCH), seen);
+            assert_eq!(var(&env, "KEPT"), Some("1"));
+        }
     }
 }

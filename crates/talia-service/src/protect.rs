@@ -21,7 +21,9 @@ const CHAIN_LOW: &str = "MemoryLow=2G";
 const OOM_SCORE: &str = "OOMScoreAdjust=-900";
 /// What makes the server start its agents in groups of their own. In its own
 /// group they would be kept as it is, and take its score.
-const SCOPES: &str = "TALIA_AGENT_SCOPES=1";
+/// What turns the groups of the agents off with any value but `1`
+/// (`talia-agent-scope`'s `SWITCH`).
+const SCOPES: &str = "TALIA_AGENT_SCOPES";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Protect {
@@ -253,12 +255,13 @@ fn unprotected<'a>(root: &Path, group: &'a str) -> Option<&'a str> {
         })
 }
 
-/// Whether the server with this process was told to start its agents in groups
-/// of their own.
+/// Whether the server with this process was to start its agents in groups of
+/// their own, which it is unless its environment says otherwise.
 fn wants_scopes(root: &Path, pid: u32) -> bool {
     std::fs::read(root.join(format!("proc/{pid}/environ"))).is_ok_and(|all| {
         all.split(|byte| *byte == 0)
-            .any(|one| one == SCOPES.as_bytes())
+            .find_map(|one| one.strip_prefix(SCOPES.as_bytes())?.strip_prefix(b"="))
+            .is_none_or(|value| value == b"1")
     })
 }
 
@@ -372,8 +375,9 @@ impl Service<'_> {
         if wants_scopes(root, pid) && scoped == Scoped::Nothing {
             return Err(Refused(format!(
                 "talia could not start its agents in groups of their own, so what protects the \
-                 server would protect them as well. {} says why, at \"Agent scopes are off\". \
-                 Then `{}`, and this again.",
+                 server would protect them as well. {} says why, at \"Agent scopes are off\" \
+                 (where it does not, the server that runs is an older version). Then `{}`, and \
+                 this again.",
                 server::log_file(&options.base_dir).display(),
                 self.command("service restart")
             )));
@@ -381,8 +385,8 @@ impl Service<'_> {
         if !wants_scopes(root, pid) {
             return Err(Refused(format!(
                 "The agents of this talia are in one group with the server, so what protects the \
-                 server would protect them as well. Put this line into {}, run `{}`, and then this \
-                 again:\n\n    {SCOPES}\n",
+                 server would protect them as well: {SCOPES} turns their own groups off. Put this \
+                 line at the end of {}, run `{}`, and then this again:\n\n    {SCOPES}=1\n",
                 options.base_dir.join(ENVIRONMENT_FILE).display(),
                 self.command("service restart")
             )));
@@ -537,8 +541,8 @@ impl Service<'_> {
             return format!(
                 "`service protect` keeps memory for the agents as well as for the server, and the \
                  kernel can end the server as soon as them, because they are not all in groups of \
-                 their own: {SCOPES} is not in {}, systemd did not let it, or this version does \
-                 not do it for all. Repair that, or `{}`; then \
+                 their own: {SCOPES} in {} turns that off, systemd did not let it, or this \
+                 version does not do it for all. Repair that, or `{}`; then \
                  `{}`.\n",
                 options.base_dir.join(ENVIRONMENT_FILE).display(),
                 self.command("service protect --undo"),

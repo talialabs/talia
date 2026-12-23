@@ -150,6 +150,7 @@ function makeSandbox() {
     GIT_CONFIG_GLOBAL: join(home, ".gitconfig"),
     GIT_CONFIG_NOSYSTEM: "1",
     T3CODE_TELEMETRY_ENABLED: "false",
+    TALIA_AGENT_SCOPES: "",
     // A proxy that refuses: nothing is fetched.
     HTTP_PROXY: "http://127.0.0.1:9",
     HTTPS_PROXY: "http://127.0.0.1:9",

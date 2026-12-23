@@ -37,6 +37,11 @@ pub enum Origin {
     Viewed { item: String, path: String },
     /// Of the message being written.
     Draft(Arc<[u8]>),
+    /// One of a pull request's page, which is here already.
+    Hosted {
+        address: Option<String>,
+        bytes: Arc<[u8]>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -269,7 +274,7 @@ impl Main {
     }
 
     /// The folder from which its paths are told.
-    fn folder_of(&self, beside: Option<&str>) -> Option<String> {
+    pub(crate) fn folder_of(&self, beside: Option<&str>) -> Option<String> {
         let row = match beside {
             None => self.thread_row()?,
             Some(thread) => self.view.shell.thread(thread)?,
@@ -553,7 +558,7 @@ impl Main {
         then: impl FnOnce(&mut Self, Result<Arc<[u8]>, Refusal>) + 'static,
     ) {
         match origin {
-            Origin::Draft(bytes) => then(self, Ok(bytes)),
+            Origin::Draft(bytes) | Origin::Hosted { bytes, .. } => then(self, Ok(bytes)),
             Origin::Attachment(id) => self.asked_file(attached::ask(&id), then),
             Origin::Named { source, .. } => self.named_file(beside, &source, then),
             Origin::Viewed { path, .. } => {

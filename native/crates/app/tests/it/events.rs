@@ -202,3 +202,34 @@ fn a_chip_in_a_sent_message_opens_its_file() {
     });
     assert!(asked);
 }
+
+#[test]
+fn a_file_and_a_skill_named_in_a_sent_message_are_chips() {
+    let mut runtime = scene("events-markdown");
+    let board = clipboard::memory();
+    runtime.use_clipboard(&board);
+    let shown = words(&runtime);
+    for source in ["](src/signal.rs)", "$tide-tables", "mentioned-skill"] {
+        assert!(!shown.contains(source), "{source} in {shown}");
+    }
+    // What the provider has no skill of stays words.
+    assert!(shown.contains("$nope"), "{shown}");
+    press(&mut runtime, "second/#0/sent/buttons/copy-message");
+    let copied = board.text().expect("the message was copied");
+    assert!(
+        copied.starts_with("Use $tide-tables, not $nope, on [signal.rs](src/signal.rs)."),
+        "{:?}",
+        *copied
+    );
+    let tides = "Read the harbour's tide tables";
+    assert!(!words(&runtime).contains(tides));
+    press(&mut runtime, "t3-context://v1/mentioned-skill/tide-tables");
+    let shown = words(&runtime);
+    assert!(shown.contains(tides), "{shown}");
+    press(&mut runtime, "src/signal.rs");
+    let asked = actions(&runtime).iter().any(|action| {
+        matches!(action, Action::Call { call, .. }
+            if call.payload.to_string().contains("src/signal.rs"))
+    });
+    assert!(asked);
+}

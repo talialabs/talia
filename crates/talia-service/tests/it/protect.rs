@@ -36,6 +36,8 @@ async fn machine(scopes: bool) -> Machine {
         let zeros = "0 ".repeat(18);
         let stat = format!("{own} (a) b) S {zeros}500 0\n");
         put(&root.join(format!("proc/{own}/stat")), stat.as_bytes());
+    } else {
+        environ.extend(b"TALIA_AGENT_SCOPES=0\0");
     }
     put(&root.join(format!("proc/{own}/environ")), &environ);
     put(&root.join(format!("proc/{own}/oom_score_adj")), b"100\n");
@@ -213,10 +215,31 @@ async fn it_changes_nothing_that_was_not_agreed_to() {
 }
 
 #[tokio::test]
+async fn nothing_need_be_set_for_the_groups_of_the_agents() {
+    let machine = machine(true).await;
+    let environ = format!("proc/{}/environ", std::process::id());
+    put(&machine.around.root.join(environ), b"A=b\0");
+    machine.run(YES).await.unwrap();
+    assert_ne!(drop_ins(&units(&machine)), []);
+    let status = machine.run(Command::Status).await.unwrap();
+    assert!(status.contains("Memory protection: "), "{status}");
+}
+
+#[tokio::test]
 async fn it_does_not_protect_agents() {
     let machine = machine(false).await;
-    let refused = machine.run(YES).await.unwrap_err().to_string();
-    assert!(refused.contains("TALIA_AGENT_SCOPES=1"), "{refused}");
+    let environ = machine
+        .around
+        .root
+        .join(format!("proc/{}/environ", std::process::id()));
+    for off in ["0", "", "true"] {
+        put(
+            &environ,
+            format!("A=b\0TALIA_AGENT_SCOPES={off}\0").as_bytes(),
+        );
+        let refused = machine.run(YES).await.unwrap_err().to_string();
+        assert!(refused.contains("TALIA_AGENT_SCOPES=1"), "{off}: {refused}");
+    }
     assert_eq!(drop_ins(&units(&machine)), []);
     let status = machine.run(Command::Status).await.unwrap();
     assert!(!status.contains("protect"), "{status}");

@@ -37,6 +37,8 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  # No test or trial here asks the machine's own systemd for a scope.
+  TALIA_AGENT_SCOPES: ""
   TALIA_HEAVY: "1" # the runner is ours: nothing to take turns with
 
 jobs:

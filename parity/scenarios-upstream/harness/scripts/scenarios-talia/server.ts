@@ -67,6 +67,9 @@ export function serve(input: {
       PATH: `${join(home, "bin")}:${process.env.PATH ?? ""}`,
       T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD: "0",
       ...SCENARIO_MACHINE_ENV,
+      // Neither server makes units in the machine's own systemd.
+      TALIA_AGENT_SCOPES: "",
+      ...(server.kind === "upstream" ? { XDG_RUNTIME_DIR: undefined } : {}),
     },
     stdio: ["ignore", input.stdout, "inherit"],
   });

@@ -86,6 +86,10 @@ await new Promise((resolve) => provider.listen(providerPort, "127.0.0.1", resolv
 const port = await freePort();
 const env = {
   ...process.env,
+  // With it, upstream's server sets limits on systemd slices that every server
+  // of the same user shares.
+  XDG_RUNTIME_DIR: undefined,
+  DBUS_SESSION_BUS_ADDRESS: undefined,
   TALIA_FAKE_PROVIDER_PORT: String(providerPort),
   NODE_OPTIONS: `--import ${preload}`,
 };

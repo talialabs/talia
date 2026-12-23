@@ -4,10 +4,13 @@
 // scripts cannot reach. What it reads is the page's text all the same, so every part of it is cut,
 // with room to spare: the app holds it to the record's limits (`picked.rs`) after it has taken the
 // tokens of files out.
+// It hears no press of the page: the server tells it where the viewer's pointer is, and the press
+// never reaches the page. So neither the page nor a frame of it sees the press or makes one.
 (op, arg) => {
   const KEY = "__taliaPick";
   const PRIMARY = "#2563eb";
   const MAX_IN_RECT = 20;
+  const MAX_SELECTED = 100;
   const EDITABLE = [
     "font-family", "font-size", "font-weight", "line-height", "color", "background-color",
     "opacity", "border-radius", "border-color", "border-style", "border-width", "width", "height",
@@ -20,10 +23,22 @@
   ];
 
   const cut = (text, most) => {
-    const value = String(text ?? "");
+    // Half a character alone is no JSON, and would leave the server waiting.
+    const value = String(text ?? "").toWellFormed();
     const last = value.charCodeAt(most - 1);
     return value.slice(0, value.length > most && last >= 0xd800 && last <= 0xdbff ? most - 1 : most);
   };
+  // A form answers to the names of its controls, so what is read or written for putting the page
+  // back comes from the prototypes: a control called "style" is not the form's style.
+  const styleOf = (element) => {
+    for (const kind of [globalThis.HTMLElement, globalThis.SVGElement, globalThis.MathMLElement]) {
+      if (kind && element instanceof kind) {
+        return Object.getOwnPropertyDescriptor(kind.prototype, "style")?.get?.call(element);
+      }
+    }
+    return undefined;
+  };
+  const attribute = (element, method, ...args) => Element.prototype[method].call(element, ...args);
   const rectOf = (element) => {
     const rect = element.getBoundingClientRect();
     return { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
@@ -38,7 +53,7 @@
   // every declaration that was there before and overlaps them is put back.
   const restoreBaseline = (target) => {
     if (target.baselineCssText === null) return;
-    const { style } = target.element;
+    const style = styleOf(target.element);
     if (!style) return;
     const baseline = document.createElement("div").style;
     baseline.cssText = target.baselineCssText;
@@ -51,14 +66,19 @@
     }
     // Where nothing else changed the looks, the attribute gets its own words back, or none.
     if (style.cssText !== target.baselineCssText) return;
-    if (target.attribute === null) target.element.removeAttribute("style");
-    else target.element.setAttribute("style", target.attribute);
+    if (target.attribute === null) attribute(target.element, "removeAttribute", "style");
+    else attribute(target.element, "setAttribute", "style", target.attribute);
   };
 
   const stop = () => {
     const state = globalThis[KEY];
     if (!state) return;
-    for (const target of state.selected.values()) restoreBaseline(target);
+    // One element that cannot be put back keeps no other from it, nor the page from being let go.
+    for (const target of state.selected.values()) {
+      try {
+        restoreBaseline(target);
+      } catch {}
+    }
     for (const [target, type, listener] of state.listeners) {
       target.removeEventListener(type, listener, true);
     }
@@ -191,7 +211,7 @@
     dirty = true;
   };
   const add = (element) => {
-    if (selected.has(element)) return;
+    if (selected.has(element) || selected.size >= MAX_SELECTED) return;
     const target = {
       id: `element_${nonce}_${(++sequence).toString(36)}`,
       element,
@@ -274,6 +294,24 @@
   });
 
   const run = (op, arg) => {
+    if (op === "move") {
+      hoverPoint = { x: arg.x, y: arg.y };
+      paintHover();
+      return true;
+    }
+    // A press of the main button: it selects what is there, or takes it out again.
+    if (op === "press") {
+      const element = pickIn(document, arg.x, arg.y);
+      if (!element) return false;
+      const existing = selected.get(element);
+      if (existing) {
+        remove(existing);
+        return true;
+      }
+      if (!arg.shift) for (const target of Array.from(selected.values())) remove(target);
+      add(element);
+      return true;
+    }
     // What was selected since it was last told, or nothing.
     if (op === "state") {
       if (!dirty) return null;
@@ -317,11 +355,11 @@
       const value = cut(arg.value, 200);
       if (!EDITABLE.includes(property)) return false;
       for (const target of selected.values()) {
-        const style = target.element.style;
+        const style = styleOf(target.element);
         if (!style) continue;
         if (target.baselineCssText === null) {
           target.baselineCssText = style.cssText;
-          target.attribute = target.element.getAttribute("style");
+          target.attribute = attribute(target.element, "getAttribute", "style");
         }
         target.editedProperties.add(property);
         const key = `${target.id}:${property}`;
@@ -363,34 +401,10 @@
     return null;
   };
 
-  const swallow = (event) => {
-    event.preventDefault();
-    event.stopImmediatePropagation();
-  };
   const listen = (type, listener) => {
     listeners.push([window, type, listener]);
     window.addEventListener(type, listener, true);
   };
-  listen("mousemove", (event) => {
-    hoverPoint = { x: event.clientX, y: event.clientY };
-    paintHover();
-  });
-  listen("pointerdown", (event) => {
-    swallow(event);
-    if (event.button !== 0) return;
-    const element = pickIn(document, event.clientX, event.clientY);
-    if (!element) return;
-    const existing = selected.get(element);
-    if (existing) {
-      remove(existing);
-      return;
-    }
-    if (!event.shiftKey) for (const target of Array.from(selected.values())) remove(target);
-    add(element);
-  });
-  for (const type of ["pointerup", "mousedown", "mouseup", "click", "dblclick", "auxclick", "contextmenu"]) {
-    listen(type, swallow);
-  }
   listen("scroll", repaint);
   listen("resize", repaint);
   const observer = new ResizeObserver(repaint);

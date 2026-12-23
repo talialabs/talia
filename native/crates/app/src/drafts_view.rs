@@ -144,7 +144,7 @@ fn one(look: &Look, main: &Main, draft: &DraftRow, hint: Option<String>) -> Opti
     Some(place)
 }
 
-/// "Copy", "Project settings" and "Discard" (`buildDraftActionMenuItems`).
+/// "Copy", "Project settings" and "Discard draft" (`buildDraftActionMenuItems`).
 pub fn menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     let Some(open) = main.draft_row_menu() else {
         return;
@@ -198,8 +198,10 @@ pub fn menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
             });
         menu = menu.item(item);
     }
-    let discard = MenuItem::new("Discard")
+    let discard = MenuItem::new("Discard draft")
         .key(format!("{KEY}-discard"))
+        .icon(&icons::TRASH)
+        .danger(true)
         .on_select(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.discard_draft(&thread);

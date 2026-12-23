@@ -240,10 +240,10 @@ own answer, not the shell's `XDG_CONFIG_HOME`), the link that enables it, and wh
 **The unit:** `Restart=always` after 5 s, and after five ends in 15 minutes it stays down (upstream: in 5
 minutes, which a server that needs a minute to fail never reaches). Exit 78, another server has the
 folder, is not tried again. `KillMode=mixed`: the server ends its agents itself, what is left is killed.
-`OOMPolicy=continue`: a killed agent does not end the server. `CPUWeight=10` is the weight of upstream's
-slice for its agents: server and agents share one group here, and with the usual 100 they would get ten
-times what all of T3 Code's agents get. The price is that talia's own server is as slow as its agents
-when the processor is short. Agents in a scope of their own would end that.
+`OOMPolicy=continue`: a killed agent does not end the server. `CPUWeight=100`, what other apps have; upstream
+gives its server 1000 (`bootService.ts`). The agents are in a slice of their own at weight 10, so the server has
+ten times theirs. Without scopes they are in the server's group and get no more than one other app. An update
+does not write the unit anew: one installed before has 10 until `service install`.
 
 **Order of `install`:** program, web app, unit text, another data folder, the lock, the port, lingering
 (turned on without a password where the machine allows that); then write, `daemon-reload`, `enable`, `restart`, and wait for the record with the process's id. When the
@@ -309,11 +309,10 @@ What launchd answers was measured on GitHub's Mac (macOS 15, Intel), because its
   `service.env` in the data folder also exists here, read by systemd (`EnvironmentFile`), not by talia.
 - After `daemon-reload` upstream's script gives systemd-oomd its watch back (`RESTORE_OOMD_WATCH`). Kept
   word for word: without it, installing talia would switch off that protection for T3 Code as well.
-- **`service protect` is refused while the agents are in the service's own group**, which is so unless the server
-  has `TALIA_AGENT_SCOPES=1`: they would take the server's score (-900) and be kept in memory with it. The variable
-  is looked for in the environment of the server that runs. For the same reason `MemoryLow` and the weights are
-  in the drop-in, where upstream has them in the unit. If the scopes are on by default one day, `wants_scopes`
-  has to know that. Also refused when systemd did not let the server make them, and
+- **`service protect` is refused while the agents are in the service's own group**, which is so when
+  `TALIA_AGENT_SCOPES` turns their groups off: they would take the server's score (-900) and be kept in memory with
+  it. The variable is looked for in the environment of the server that runs; not set there, the groups are on. For
+  the same reason `MemoryLow` and the weights are in the drop-in, where upstream has them in the unit. Also refused when systemd did not let the server make them, and
   when the server that runs is an older one whose terminals and preview browser are still in its group.
   `talia-agent-scope` says all that in `agent-scopes/on`. When scopes stop working after `protect`, the next server
   gives itself the usual score, so that its agents are not spared.
@@ -364,7 +363,7 @@ In the order in which a person would miss it:
   - After `service restart`: the server -900 (200 before), agents, terminals and the browser 300, another service of
     the user 200, `service status` "on".
   - After `systemctl restart user@<id>`: talia came back by itself, and all of that again.
-  - Restarted without `TALIA_AGENT_SCOPES=1`: the server took 100, and `status` said what is wrong.
+  - Restarted with the scopes off: the server took 100, and `status` said what is wrong.
   - `uninstall` refused until `--undo`. After that no file was left, the manager had 100 and `user.slice` kept
     nothing at once, the server had 200 after its restart.
 - `tests/it/fetch.rs`: `talia update` against a server that answers as GitHub does, and `tests/upstream/update.mjs`

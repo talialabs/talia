@@ -42,10 +42,7 @@ pub struct Term {
     /// Parts of long inputs that wait for the one before.
     queue: VecDeque<Value>,
     sending: bool,
-    /// Where a drag that selects or reports started.
-    drag: Option<Gesture>,
-    /// What is left of a scroll that was less than a line.
-    wheel: f32,
+    hand: Hand,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,6 +53,245 @@ enum Gesture {
     Link(u16, u16),
     /// The pointer selects, from this cell.
     Select { col: u16, row: u16, moved: bool },
+}
+
+/// What the pointer is doing on a screen, whoever runs its program.
+#[derive(Default)]
+pub(crate) struct Hand {
+    /// Where a drag that selects or reports started.
+    drag: Option<Gesture>,
+    /// What is left of a scroll that was less than a line.
+    wheel: f32,
+}
+
+/// What a pointer's step did.
+#[derive(Default)]
+pub(crate) struct Did {
+    /// For the program.
+    pub send: Option<String>,
+    /// The screen looks different.
+    pub redraw: bool,
+    /// A link was clicked.
+    pub link: bool,
+}
+
+impl Did {
+    fn sends(send: Option<String>) -> Self {
+        Self {
+            send,
+            ..Self::default()
+        }
+    }
+}
+
+impl Hand {
+    /// The pointer goes down where a link is: a release there opens it.
+    pub fn press_link(&mut self, col: u16, row: u16) {
+        self.drag = Some(Gesture::Link(col, row));
+    }
+
+    /// The pointer goes down on a cell. `clicks` counts a run of them; `right` is the cell's right
+    /// half; `shift` selects even in a program that takes the mouse.
+    pub fn press(
+        &mut self,
+        vt: &mut Vt,
+        (col, row, right): (u16, u16, bool),
+        clicks: u32,
+        shift: bool,
+    ) -> Did {
+        if vt.takes_mouse() && !shift {
+            self.drag = Some(Gesture::Program(col, row));
+            return Did::sends(vt.mouse(Pointer::Press, 0, col, row));
+        }
+        let unit = match clicks {
+            0 | 1 => Select::Letters,
+            2 => Select::Words,
+            _ => Select::Lines,
+        };
+        vt.select(col, row, right, unit);
+        self.drag = Some(Gesture::Select {
+            col,
+            row,
+            moved: unit != Select::Letters,
+        });
+        Did {
+            redraw: true,
+            ..Did::default()
+        }
+    }
+
+    /// The pointer moves while it is down. `past` is above the grid when positive, under it when
+    /// negative: a selection scrolls on there.
+    pub fn drag(&mut self, vt: &mut Vt, (col, row, right): (u16, u16, bool), past: i32) -> Did {
+        // Moved away from a link: it is a selection that began there.
+        if let Some(Gesture::Link(from_col, from_row)) = self.drag
+            && (from_col, from_row) != (col, row)
+        {
+            vt.select(from_col, from_row, false, Select::Letters);
+            self.drag = Some(Gesture::Select {
+                col: from_col,
+                row: from_row,
+                moved: true,
+            });
+        }
+        match self.drag {
+            Some(Gesture::Program(at_col, at_row)) if (at_col, at_row) != (col, row) => {
+                self.drag = Some(Gesture::Program(col, row));
+                Did::sends(vt.mouse(Pointer::Drag, 0, col, row))
+            }
+            Some(Gesture::Select {
+                col: from_col,
+                row: from_row,
+                moved,
+            }) => {
+                vt.scroll(past);
+                vt.select_to(col, row, right);
+                self.drag = Some(Gesture::Select {
+                    col: from_col,
+                    row: from_row,
+                    moved: moved || (from_col, from_row) != (col, row),
+                });
+                Did {
+                    redraw: true,
+                    ..Did::default()
+                }
+            }
+            _ => Did::default(),
+        }
+    }
+
+    pub fn release(&mut self, vt: &mut Vt, (col, row, _): (u16, u16, bool)) -> Did {
+        match self.drag.take() {
+            Some(Gesture::Link(..)) => Did {
+                link: true,
+                ..Did::default()
+            },
+            Some(Gesture::Program(..)) => Did::sends(vt.mouse(Pointer::Release, 0, col, row)),
+            // A click without a drag selects nothing.
+            Some(Gesture::Select { moved: false, .. }) => {
+                vt.clear_selection();
+                Did {
+                    redraw: true,
+                    ..Did::default()
+                }
+            }
+            _ => Did::default(),
+        }
+    }
+
+    /// The wheel over a cell, `lines` up when positive; parts of a line are kept for later.
+    pub fn wheel(&mut self, vt: &mut Vt, lines: f32, col: u16, row: u16) -> Did {
+        self.wheel += lines;
+        #[expect(clippy::cast_possible_truncation, reason = "a few lines")]
+        let whole = self.wheel.trunc() as i32;
+        if whole == 0 {
+            return Did::default();
+        }
+        #[expect(clippy::cast_precision_loss, reason = "a few lines")]
+        let used = whole as f32;
+        self.wheel -= used;
+        Did {
+            send: vt.wheel(whole, col, row),
+            redraw: true,
+            link: false,
+        }
+    }
+}
+
+/// What a key means to a program's screen.
+pub(crate) enum Meant {
+    /// Not the program's.
+    Not,
+    Done,
+    Copy(String),
+    Paste,
+    Find,
+    /// The screen was scrolled back or forth.
+    Scrolled,
+    /// The program gets this.
+    Send(String),
+}
+
+/// A key while a program's screen has the keyboard. All keys are the program's; with ⌘ they stay
+/// the app's, but for copy, paste and the web app's editing keys.
+pub(crate) fn meant(vt: &mut Vt, event: &KeyEvent) -> Meant {
+    let held = event.mods;
+    // Off macOS `cmd` comes with Control; alone it is ⌘.
+    let command = held.logo || (held.cmd && !held.ctrl);
+    let letter = match &event.key {
+        Key::Command(c) => Some(c.to_ascii_lowercase()),
+        Key::Text(text) if command || held.ctrl => {
+            let mut chars = text.chars();
+            chars
+                .next()
+                .filter(|_| chars.next().is_none())
+                .map(|c| c.to_ascii_lowercase())
+        }
+        _ => None,
+    };
+    let copy = |vt: &Vt| vt.selected().map_or(Meant::Done, Meant::Copy);
+    let send = if command {
+        match (&event.key, letter) {
+            (_, Some('c')) if vt.selected().is_some() => return copy(vt),
+            (_, Some('v')) => return Meant::Paste,
+            // ⌘F; with Control it stays the shell's.
+            (_, Some('f')) if held.logo && !held.shift => return Meant::Find,
+            (_, Some('k')) => "\x0c",
+            (Key::Backspace, _) => "\x15",
+            (Key::Left, _) if !vt.full_screen() => "\x01",
+            (Key::Right, _) if !vt.full_screen() => "\x05",
+            _ => return Meant::Not,
+        }
+        .to_owned()
+    } else if held.ctrl && held.shift && letter.is_some_and(|c| c.is_ascii_alphabetic()) {
+        return match letter {
+            Some('c') => copy(vt),
+            Some('v') => Meant::Paste,
+            Some('f') if !cfg!(target_os = "macos") => Meant::Find,
+            _ => Meant::Not,
+        };
+    } else if held.shift && !held.ctrl && event.key == Key::Insert {
+        return Meant::Paste;
+    } else if held.shift && matches!(event.key, Key::PageUp | Key::PageDown) && !vt.full_screen() {
+        let page = i32::from(vt.size().rows.saturating_sub(1).max(1));
+        let up = event.key == Key::PageUp;
+        vt.scroll(if up { page } else { -page });
+        return Meant::Scrolled;
+    } else if held.ctrl && event.key == Key::Tab {
+        return Meant::Not;
+    } else if held.alt
+        && !held.ctrl
+        && matches!(event.key, Key::Left | Key::Right)
+        && !vt.full_screen()
+    {
+        let back = event.key == Key::Left;
+        (if back { "\x1bb" } else { "\x1bf" }).to_owned()
+    } else {
+        let mut mods = Mods {
+            ctrl: held.ctrl,
+            alt: held.alt,
+            shift: held.shift,
+        };
+        let text;
+        let key = if let Key::Command(c) = event.key {
+            text = c.to_string();
+            wire::Key::Text(&text)
+        } else {
+            let Some(key) = translate(&event.key) else {
+                return Meant::Not;
+            };
+            key
+        };
+        // What Option typed on a Mac is the letter itself.
+        if matches!(key, wire::Key::Text(text) if !text.is_ascii()) {
+            mods.alt = false;
+        }
+        match vt.key(key, mods) {
+            Some(data) => data,
+            None => return Meant::Done,
+        }
+    };
+    Meant::Send(send)
 }
 
 #[derive(Default)]
@@ -69,6 +305,8 @@ pub struct State {
     listed: Vec<Listed>,
     /// The server has sent its list.
     known: bool,
+    /// Ids given to actions whose terminals the server has not listed yet.
+    given: HashSet<Id>,
     metadata: Option<u64>,
     /// What closing is asked about, in one question for all.
     pub closing: Vec<Closing>,
@@ -129,8 +367,7 @@ impl Term {
             opened: false,
             queue: VecDeque::new(),
             sending: false,
-            drag: None,
-            wheel: 0.0,
+            hand: Hand::default(),
         }
     }
 
@@ -241,6 +478,10 @@ impl Main {
     /// Takes one event of the server's list of terminals.
     pub fn hear_terminals(&mut self, event: &serde_json::Value) {
         wire::list(&mut self.terminal.listed, event);
+        let listed = &self.terminal.listed;
+        self.terminal.given.retain(|(thread, id)| {
+            !{ listed.iter() }.any(|one| one.thread_id == *thread && one.terminal_id == *id)
+        });
         self.terminal.known = true;
         if event["type"] == "snapshot" {
             self.confirm_splits();
@@ -301,8 +542,20 @@ impl Main {
             .filter(|((of, _), _)| *of == thread)
             .flat_map(|((_, tab), group)| group.parts.iter().chain([tab]))
             .map(String::as_str);
-        let taken = open.chain(listed).chain(held).chain(split);
+        let given = { self.terminal.given.iter() }
+            .filter(|(of, _)| *of == thread)
+            .map(|(_, id)| id.as_str());
+        let taken = open.chain(listed).chain(held).chain(split).chain(given);
         Some(wire::next_id(taken, suffix.as_deref()))
+    }
+
+    /// The id of the terminal that a project action of the open thread runs in. It has no tab
+    /// yet, so it is kept until the server lists it: a second action must not take it too.
+    pub(crate) fn terminal_for_an_action(&mut self) -> Option<String> {
+        let thread = self.thread_id().map(str::to_owned)?;
+        let id = self.free_terminal_id()?;
+        self.terminal.given.insert((thread, id.clone()));
+        Some(id)
     }
 
     /// Runs a line of a code block in a new terminal, as the web app's "Run in terminal". The
@@ -689,8 +942,7 @@ impl Main {
     }
 
     /// A key while the terminal has the keyboard, but for those `shortcuts::press` took for the
-    /// app. All others are the program's; with ⌘ they stay the app's, but for copy, paste and the
-    /// web app's editing keys.
+    /// app.
     pub fn terminal_key(&mut self, terminal: &str, event: &KeyEvent) -> Pressed {
         let Some(id) = self.term_id(terminal) else {
             return Pressed::No;
@@ -698,88 +950,21 @@ impl Main {
         let Some(term) = self.term_mut(&id) else {
             return Pressed::No;
         };
-        let held = event.mods;
-        // Off macOS `cmd` comes with Control; alone it is ⌘.
-        let command = held.logo || (held.cmd && !held.ctrl);
-        let letter = match &event.key {
-            Key::Command(c) => Some(c.to_ascii_lowercase()),
-            Key::Text(text) if command || held.ctrl => {
-                let mut chars = text.chars();
-                chars
-                    .next()
-                    .filter(|_| chars.next().is_none())
-                    .map(|c| c.to_ascii_lowercase())
+        match meant(&mut term.vt, event) {
+            Meant::Not => Pressed::No,
+            Meant::Done => Pressed::Done,
+            Meant::Copy(words) => Pressed::Copy(words),
+            Meant::Paste => Pressed::Paste,
+            Meant::Find => Pressed::Find,
+            Meant::Scrolled => {
+                term.redraw();
+                Pressed::Done
             }
-            _ => None,
-        };
-        let copy = |term: &Term| term.vt.selected().map_or(Pressed::Done, Pressed::Copy);
-        let send = if command {
-            match (&event.key, letter) {
-                (_, Some('c')) if term.vt.selected().is_some() => return copy(term),
-                (_, Some('v')) => return Pressed::Paste,
-                // ⌘F; with Control it stays the shell's.
-                (_, Some('f')) if held.logo && !held.shift => return Pressed::Find,
-                (_, Some('k')) => "\x0c",
-                (Key::Backspace, _) => "\x15",
-                (Key::Left, _) if !term.vt.full_screen() => "\x01",
-                (Key::Right, _) if !term.vt.full_screen() => "\x05",
-                _ => return Pressed::No,
+            Meant::Send(data) => {
+                self.terminal_input(&id, data);
+                Pressed::Done
             }
-            .to_owned()
-        } else if held.ctrl && held.shift && letter.is_some_and(|c| c.is_ascii_alphabetic()) {
-            return match letter {
-                Some('c') => copy(term),
-                Some('v') => Pressed::Paste,
-                Some('f') if !cfg!(target_os = "macos") => Pressed::Find,
-                _ => Pressed::No,
-            };
-        } else if held.shift && !held.ctrl && event.key == Key::Insert {
-            return Pressed::Paste;
-        } else if held.shift
-            && matches!(event.key, Key::PageUp | Key::PageDown)
-            && !term.vt.full_screen()
-        {
-            let page = i32::from(term.vt.size().rows.saturating_sub(1).max(1));
-            let up = event.key == Key::PageUp;
-            term.vt.scroll(if up { page } else { -page });
-            term.redraw();
-            return Pressed::Done;
-        } else if held.ctrl && event.key == Key::Tab {
-            return Pressed::No;
-        } else if held.alt
-            && !held.ctrl
-            && matches!(event.key, Key::Left | Key::Right)
-            && !term.vt.full_screen()
-        {
-            let back = event.key == Key::Left;
-            (if back { "\x1bb" } else { "\x1bf" }).to_owned()
-        } else {
-            let mut mods = Mods {
-                ctrl: held.ctrl,
-                alt: held.alt,
-                shift: held.shift,
-            };
-            let text;
-            let key = if let Key::Command(c) = event.key {
-                text = c.to_string();
-                wire::Key::Text(&text)
-            } else {
-                let Some(key) = translate(&event.key) else {
-                    return Pressed::No;
-                };
-                key
-            };
-            // What Option typed on a Mac is the letter itself.
-            if matches!(key, wire::Key::Text(text) if !text.is_ascii()) {
-                mods.alt = false;
-            }
-            match term.vt.key(key, mods) {
-                Some(data) => data,
-                None => return Pressed::Done,
-            }
-        };
-        self.terminal_input(&id, send);
-        Pressed::Done
+        }
     }
 
     /// Text from the clipboard.
@@ -805,29 +990,21 @@ impl Main {
         let Some(term) = self.term_mut(&id) else {
             return;
         };
-        term.wheel += lines;
-        #[expect(clippy::cast_possible_truncation, reason = "a few lines")]
-        let whole = term.wheel.trunc() as i32;
-        if whole == 0 {
-            return;
+        let did = term.hand.wheel(&mut term.vt, lines, col, row);
+        if did.redraw {
+            term.redraw();
+            self.point_again(&id);
         }
-        #[expect(clippy::cast_precision_loss, reason = "a few lines")]
-        let used = whole as f32;
-        term.wheel -= used;
-        let data = term.vt.wheel(whole, col, row);
-        term.redraw();
-        self.point_again(&id);
-        if let Some(data) = data {
+        if let Some(data) = did.send {
             self.send_input(&id, Input::Typed(data));
         }
     }
 
-    /// The pointer goes down on a cell. `clicks` counts a run of them; `right` is the cell's right
-    /// half; `shift` selects even in a program that takes the mouse.
+    /// The pointer goes down on a cell, as [`Hand::press`] has it.
     pub fn terminal_press(
         &mut self,
         terminal: &str,
-        (col, row, right): (u16, u16, bool),
+        at: (u16, u16, bool),
         clicks: u32,
         shift: bool,
     ) {
@@ -838,110 +1015,54 @@ impl Main {
             let term = main.terminal.terms.get(&id);
             term.is_some_and(|term| term.vt.takes_mouse())
         };
+        let (col, row, _) = at;
         // A click on a link opens it; with Shift, or twice, it selects as elsewhere.
         if !takes(self) && !shift && clicks <= 1 && self.takes_link(terminal, col, row) {
             if let Some(term) = self.term_mut(&id) {
-                term.drag = Some(Gesture::Link(col, row));
+                term.hand.press_link(col, row);
             }
             return;
         }
         let Some(term) = self.term_mut(&id) else {
             return;
         };
-        if term.vt.takes_mouse() && !shift {
-            term.drag = Some(Gesture::Program(col, row));
-            if let Some(data) = term.vt.mouse(Pointer::Press, 0, col, row) {
-                self.send_input(&id, Input::Typed(data));
-            }
-            return;
-        }
-        let unit = match clicks {
-            0 | 1 => Select::Letters,
-            2 => Select::Words,
-            _ => Select::Lines,
-        };
-        term.vt.select(col, row, right, unit);
-        term.drag = Some(Gesture::Select {
-            col,
-            row,
-            moved: unit != Select::Letters,
-        });
-        term.redraw();
+        let did = term.hand.press(&mut term.vt, at, clicks, shift);
+        self.pointer_did(&id, did);
     }
 
-    /// The pointer moves while it is down. `past` is above the grid when positive, under it when
-    /// negative: a selection scrolls on there.
-    pub fn terminal_drag(
-        &mut self,
-        terminal: &str,
-        (col, row, right): (u16, u16, bool),
-        past: i32,
-    ) {
+    /// The pointer moves while it is down, as [`Hand::drag`] has it.
+    pub fn terminal_drag(&mut self, terminal: &str, at: (u16, u16, bool), past: i32) {
         let Some(id) = self.term_id(terminal) else {
             return;
         };
         let Some(term) = self.term_mut(&id) else {
             return;
         };
-        // Moved away from a link: it is a selection that began there.
-        if let Some(Gesture::Link(from_col, from_row)) = term.drag
-            && (from_col, from_row) != (col, row)
-        {
-            term.vt.select(from_col, from_row, false, Select::Letters);
-            term.drag = Some(Gesture::Select {
-                col: from_col,
-                row: from_row,
-                moved: true,
-            });
-        }
-        match term.drag {
-            Some(Gesture::Program(at_col, at_row)) if (at_col, at_row) != (col, row) => {
-                term.drag = Some(Gesture::Program(col, row));
-                if let Some(data) = term.vt.mouse(Pointer::Drag, 0, col, row) {
-                    self.send_input(&id, Input::Typed(data));
-                }
-            }
-            Some(Gesture::Select {
-                col: from_col,
-                row: from_row,
-                moved,
-            }) => {
-                term.vt.scroll(past);
-                term.vt.select_to(col, row, right);
-                term.drag = Some(Gesture::Select {
-                    col: from_col,
-                    row: from_row,
-                    moved: moved || (from_col, from_row) != (col, row),
-                });
-                term.redraw();
-            }
-            _ => {}
-        }
+        let did = term.hand.drag(&mut term.vt, at, past);
+        self.pointer_did(&id, did);
     }
 
     /// Returns the address the browser is to open, after a click on one.
-    pub fn terminal_release(
-        &mut self,
-        terminal: &str,
-        (col, row, _): (u16, u16, bool),
-    ) -> Option<String> {
+    pub fn terminal_release(&mut self, terminal: &str, at: (u16, u16, bool)) -> Option<String> {
         let id = self.term_id(terminal)?;
         let term = self.term_mut(&id)?;
-        match term.drag.take() {
-            Some(Gesture::Link(..)) => return self.open_terminal_link(),
-            Some(Gesture::Program(..)) => {
-                if let Some(data) = term.vt.mouse(Pointer::Release, 0, col, row) {
-                    self.send_input(&id, Input::Typed(data));
-                }
-            }
-            // A click without a drag selects nothing.
-            Some(Gesture::Select { moved: false, .. }) => {
-                term.vt.clear_selection();
-                term.redraw();
-            }
-            _ => {}
+        let did = term.hand.release(&mut term.vt, at);
+        if did.link {
+            return self.open_terminal_link();
         }
+        self.pointer_did(&id, did);
         None
+    }
+
+    fn pointer_did(&mut self, id: &Id, did: Did) {
+        if did.redraw
+            && let Some(term) = self.term_mut(id)
+        {
+            term.redraw();
+        }
+        if let Some(data) = did.send {
+            self.send_input(id, Input::Typed(data));
+        }
     }
 
     /// ⌘J: the thread's terminals are shown or put away; there is one afterwards. False where a

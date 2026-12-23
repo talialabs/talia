@@ -194,8 +194,7 @@ fn enabled(look: &Look, task: &Task, busy: bool) -> El {
     })
 }
 
-/// "Edit", "Run now" and "Delete". A webhook's task is run by its webhook alone, and is edited in
-/// the web app.
+/// "Edit", "Run now" and "Delete". A webhook's task is run by its webhook alone.
 fn menu(look: &Look, main: &Main, layer: &mut Vec<El>, task: &Task, busy: bool) -> El {
     let id = task.id.clone();
     let mut trigger = el()
@@ -216,31 +215,30 @@ fn menu(look: &Look, main: &Main, layer: &mut Vec<El>, task: &Task, busy: bool) 
         .label(format!("Actions for {}", task.title))
         .trigger(trigger)
         .open(!busy && main.task_menu() == Some(task.id.as_str()));
+    let (edit, run) = (id.clone(), id.clone());
+    menu = menu.item(
+        MenuItem::new("Edit")
+            .key("task-edit")
+            .icon(&icons::PENCIL)
+            .on_select(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.edit_task(&edit);
+                }
+            }),
+    );
     if task.schedule != Schedule::Webhook {
-        let (edit, run) = (id.clone(), id.clone());
-        menu = menu
-            .item(
-                MenuItem::new("Edit")
-                    .key("task-edit")
-                    .icon(&icons::PENCIL)
-                    .on_select(move |app: &mut App| {
-                        if let Some(main) = app.main_mut() {
-                            main.edit_task(&edit);
-                        }
-                    }),
-            )
-            .item(
-                MenuItem::new("Run now")
-                    .key("task-run")
-                    .icon(&icons::PLAY)
-                    .on_select(move |app: &mut App| {
-                        if let Some(main) = app.main_mut() {
-                            main.run_task(&run);
-                        }
-                    }),
-            )
-            .separator();
+        menu = menu.item(
+            MenuItem::new("Run now")
+                .key("task-run")
+                .icon(&icons::PLAY)
+                .on_select(move |app: &mut App| {
+                    if let Some(main) = app.main_mut() {
+                        main.run_task(&run);
+                    }
+                }),
+        );
     }
+    menu = menu.separator();
     let delete = id.clone();
     let toggle = id.clone();
     menu.item(

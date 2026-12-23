@@ -254,6 +254,8 @@ pub fn server_environment(home: &Home) -> Vec<(OsString, OsString)> {
         ("GIT_CONFIG_NOSYSTEM", "1".into()),
         // No `https` and no `git`; `ssh` is the one on `PATH`, the test's or one that fails.
         ("GIT_ALLOW_PROTOCOL", "file:ssh".into()),
+        // Never the machine's own systemd.
+        ("TALIA_AGENT_SCOPES", "".into()),
     ];
     variables.map(|(name, value)| (name.into(), value)).into()
 }

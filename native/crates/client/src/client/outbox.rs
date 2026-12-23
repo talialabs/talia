@@ -40,8 +40,14 @@ struct Sent {
     drained: Instant,
 }
 
+enum Queued {
+    Text(String),
+    /// Dropped once all that was queued before it has been written.
+    Mark(std::sync::mpsc::Sender<()>),
+}
+
 pub(super) struct Outbox {
-    queue: mpsc::UnboundedSender<String>,
+    queue: mpsc::UnboundedSender<Queued>,
     sent: Arc<Mutex<Sent>>,
     pub(super) wrote: mpsc::UnboundedReceiver<Wrote>,
     writer: Option<JoinHandle<()>>,
@@ -79,7 +85,13 @@ impl Outbox {
             }
             sent.long += 1;
         }
-        self.queue.send(text).is_ok()
+        self.queue.send(Queued::Text(text)).is_ok()
+    }
+
+    /// `done` is let go of when all that was sent so far has left.
+    pub(super) fn mark(&self, done: std::sync::mpsc::Sender<()>) {
+        // With no writer it is let go of at once.
+        let _ = self.queue.send(Queued::Mark(done));
     }
 
     /// A long message is under way: what was pressed since waits behind it.
@@ -126,11 +138,18 @@ impl Drop for Outbox {
 
 async fn write(
     mut sink: SplitSink<Socket, Frame>,
-    mut queued: mpsc::UnboundedReceiver<String>,
+    mut queued: mpsc::UnboundedReceiver<Queued>,
     sent: Arc<Mutex<Sent>>,
     said: mpsc::UnboundedSender<Wrote>,
 ) {
-    while let Some(text) = queued.recv().await {
+    while let Some(next) = queued.recv().await {
+        let text = match next {
+            Queued::Text(text) => text,
+            Queued::Mark(done) => {
+                drop(done);
+                continue;
+            }
+        };
         let length = text.len();
         let written = if length <= PIECE {
             sink.send(Frame::text(text)).await

@@ -139,7 +139,9 @@ impl Shared {
         runtime.is_prompting()
     }
 
-    /// `steerTurn` of an agent with a request for it.
+    /// `steerTurn` of an agent with a request for it. As upstream it holds no
+    /// lock over its waits, so that a Stop does not wait for a steer: during
+    /// each of them the turn can end, be stopped or be followed by another.
     pub(super) async fn steer_natively(
         self: &Arc<Self>,
         input: SteerTurn,
@@ -171,18 +173,27 @@ impl Shared {
             let detail = format!("Provider turn {id} is not active and cannot be steered.");
             failed(self.adapter.protocol(detail))
         };
-        let _transition = self.transitions.lock().await;
+        let ended = || {
+            let detail = format!("Provider turn {id} ended before it read the steering message.");
+            failed(self.adapter.protocol(detail))
+        };
         let runtime = self.runtime().ok_or_else(inactive)?;
         let running = |state: &State| {
             let turn = state.turn.as_ref();
             let turn = turn.filter(|turn| &turn.id == id && !turn.interrupted);
             turn.map(|turn| turn.session.clone())
         };
-        let native = running(&self.lock()).ok_or_else(inactive)?;
+        let (native, over) = {
+            let state = self.lock();
+            let native = running(&state).ok_or_else(inactive)?;
+            (native, state.turn_over.clone())
+        };
         // An agent that drops an early cancel drops an early steer too.
         if let Some(start) = flavor.prompt_start() {
-            self.await_agent(&runtime, start.bound(), |state| started(state, id))
-                .await;
+            tokio::select! {
+                () = self.await_agent(&runtime, start.bound(), |state| started(state, id)) => {}
+                () = over.cancelled() => {}
+            }
         }
 
         let dir = &self.adapter.host.attachments_dir;
@@ -214,7 +225,28 @@ impl Shared {
         }
 
         let (method, params) = steering.request(&native, &text);
-        let answer: Result<Value, _> = runtime.request(method, params).await;
+        let request = {
+            // Under the lock that a Stop marks the turn with: the message is
+            // written before the cancel, or not at all.
+            let state = self.lock();
+            running(&state).ok_or_else(inactive)?;
+            runtime.request(method, params)
+        };
+        // Upstream waits for this answer as long as the process lives. Here
+        // the thread's next turn would wait behind the steer for as long, so
+        // it is given up a while after the turn has nothing left to read it.
+        let unanswered = async {
+            tokio::select! {
+                () = over.cancelled() => {}
+                () = runtime.answered() => {}
+            }
+            self.adapter.host.env.clock.sleep(DELIVERY).await;
+        };
+        let answer: Result<Value, _> = tokio::select! {
+            biased;
+            answer = request => answer,
+            () = unanswered => return Err(ended()),
+        };
         let queued = answer.and_then(|answer| steering.queued(&answer));
         let queued = queued.map_err(|error| failed(self.protocol_of(error)))?;
         let mut read = true;
@@ -222,15 +254,17 @@ impl Shared {
             // The agent reads a steer at its next step. One that lands after
             // the last step is dropped, and the turn ends right after; the
             // message is then sent as a follow-up.
-            self.await_agent(&runtime, DELIVERY, |state| {
+            let heard = self.await_agent(&runtime, DELIVERY, |state| {
                 state.waited.read.contains(&queued)
-            })
-            .await;
+            });
+            tokio::select! {
+                () = heard => {}
+                () = over.cancelled() => {}
+            }
             read = self.lock().waited.read.remove(&queued);
-            if !read && !runtime.is_prompting() {
-                let detail =
-                    format!("Provider turn {id} ended before it read the steering message.");
-                return Err(failed(self.adapter.protocol(detail)));
+            // A prompt that runs once this turn is over is another turn's.
+            if !read && (over.is_cancelled() || !runtime.is_prompting()) {
+                return Err(ended());
             }
         }
         // A steer still unread at the bound may yet be dropped.

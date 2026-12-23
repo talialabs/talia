@@ -145,11 +145,15 @@ does a method the contract does not have, or has as the other kind.
 - **Trace file** (`tracefile.rs`): `<state-dir>/logs/server.trace.ndjson`, one
   record for each call of a client with how long it took and how it ended
   (`ws.rpc.<method>`, a failure as its tag and message with secrets cut out,
-  never the payload), 10 MB and ten older files, 0600. The diagnostics page's own
-  calls are left out, as upstream leaves them. What the server logs while it
-  answers a unary call (info and up) is an event of that record; a warning or
-  error from anywhere else is a record of its own, named after the module. So
-  the page's warnings and errors are filled. The lines that say a call failed are
+  never the payload), 10 MB and ten older files, 0600. After ten minutes of a
+  walk the newest file is often a new one, and most of it is the web app's own
+  spans: whoever looks for a call reads all eleven, as the page does. A file
+  that was removed, or put aside by another server, is made again at the next
+  record. The diagnostics page's own calls are left out, as upstream leaves
+  them. What the server logs while it answers a unary call (info and up) is an
+  event of that record; a warning or error from anywhere else is a record of its
+  own, named after the module. So the page's warnings and errors are filled. The
+  lines that say a call failed are
   left out, the record says so.
 - **Log file** (`logfile.rs`): `<state-dir>/logs/talia.log`, info and up whatever the
   terminal shows, rotated as upstream's sinks are (`.1` newest), five files of 10 MB,

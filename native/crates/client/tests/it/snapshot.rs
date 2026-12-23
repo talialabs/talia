@@ -95,7 +95,7 @@ fn mac(folder: &Path, seen: &Value, capture: &str) -> Mac {
         osascript: script(
             folder,
             "osascript",
-            &format!("echo \"$@\" >> {at}/called; cat > {at}/asked; cat {at}/seen.json"),
+            &format!("echo \"$@\" >> {at}/called; cat >> {at}/asked; cat {at}/seen.json"),
         ),
         screencapture: script(
             folder,
@@ -125,8 +125,34 @@ fn a_mac_takes_the_window_by_its_number_and_leaves_no_file() {
         id: "window-1".to_owned(),
         running: Arc::new(true.into()),
         not_process: Some(1),
+        flash: true,
     };
+    // The flash is held at a pipe until the picture is here.
+    for pipe in ["go", "flashed"] {
+        let made = std::process::Command::new("mkfifo")
+            .arg(folder.join(pipe))
+            .status()
+            .expect("mkfifo");
+        assert!(made.success());
+    }
+    let at = folder.display();
+    script(
+        folder,
+        "osascript",
+        &format!(
+            "cat >> {at}/asked; if [ $# -gt 4 ]; then read go < {at}/go; echo \"$@\" >> {at}/called; \
+             echo > {at}/flashed; else echo \"$@\" >> {at}/called; cat {at}/seen.json; fi"
+        ),
+    );
     let taken = mac.take(&ask).expect("taken");
+    let before = std::fs::read_to_string(folder.join("called")).expect("called");
+    assert_eq!(
+        before.lines().count(),
+        3,
+        "the picture does not wait for the flash: {before}"
+    );
+    std::fs::write(folder.join("go"), "go\n").expect("go");
+    std::fs::read_to_string(folder.join("flashed")).expect("flashed");
     assert_eq!(taken.png, png(800, 500), "brought down to the window");
     assert_eq!(taken.app_name, "Notes");
     assert_eq!(
@@ -136,9 +162,11 @@ fn a_mac_takes_the_window_by_its_number_and_leaves_no_file() {
     assert_eq!(taken.app_identifier.as_deref(), Some("test.Notes"));
     let called = std::fs::read_to_string(folder.join("called")).expect("called");
     let lines: Vec<&str> = called.lines().collect();
-    let [lookup, capture, resize] = lines[..] else {
-        panic!("three programs: {called}");
+    let [lookup, capture, resize, flash] = lines[..] else {
+        panic!("four programs: {called}");
     };
+    assert!(flash.starts_with("-l JavaScript - "), "{flash}");
+    assert!(flash.ends_with(" 800 500"), "over the window: {flash}");
     assert_eq!(lookup, "-l JavaScript - 1", "this app is passed over");
     let file = capture
         .strip_prefix("-l 20 -o -x -t png ")
@@ -149,8 +177,13 @@ fn a_mac_takes_the_window_by_its_number_and_leaves_no_file() {
     assert!(!Path::new(file).exists(), "no file is left");
     let asked = std::fs::read_to_string(folder.join("asked")).expect("asked");
     assert!(asked.contains("CGWindowListCopyWindowInfo"));
+    assert!(asked.contains("setIgnoresMouseEvents(true)"));
 
-    let answer = snapshot::answer(&mac, &ask, "2026-01-02T03:04:05.006Z").expect("answer");
+    let unflashed = Ask {
+        flash: false,
+        ..ask.clone()
+    };
+    let answer = snapshot::answer(&mac, &unflashed, "2026-01-02T03:04:05.006Z").expect("answer");
     assert!(!ask.running.load(Ordering::Acquire), "it no longer runs");
     let shot = snapshot::shot(&answer).expect("picture");
     assert_eq!(shot.name, "window-2026-01-02T03-04-05.006Z.png");
@@ -173,6 +206,7 @@ fn a_mac_that_cannot_take_it_says_so() {
         id: "window-2".to_owned(),
         running: Arc::new(true.into()),
         not_process: None,
+        flash: false,
     };
     let failing = mac(folder, &seen, "echo no >&2; exit 1");
     let failure = failing.take(&ask).expect_err("no picture");

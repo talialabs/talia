@@ -170,6 +170,7 @@ fn runs(running: bool) -> Arc<[RunTimes]> {
         status,
         started: None,
         completed: None,
+        stop_asked: false,
         retry_preparation: false,
     }])
 }

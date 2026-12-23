@@ -1,10 +1,18 @@
-//! A picture on the clipboard. Rune reads only text from it.
+//! A picture on the clipboard, for the key that pastes it. What the field pastes, Rune reads.
 
+use talia_native_client::pasted_links::{PictureRole, picture_role};
 use talia_native_client::send::Picture;
 
-/// The clipboard's picture as a PNG, if it holds one.
+/// The clipboard's picture as a PNG, if it holds one that is pasted instead of its text. One that
+/// goes with the text, or is a picture of it, is the field's paste to deal with.
 pub fn picture() -> Option<Picture> {
-    let image = arboard::Clipboard::new().ok()?.get_image().ok()?;
+    let mut board = arboard::Clipboard::new().ok()?;
+    if let Ok(text) = board.get_text()
+        && picture_role(&text, board.get().html().ok().as_deref()) != PictureRole::Instead
+    {
+        return None;
+    }
+    let image = board.get_image().ok()?;
     let (width, height) = (
         u32::try_from(image.width).ok()?,
         u32::try_from(image.height).ok()?,

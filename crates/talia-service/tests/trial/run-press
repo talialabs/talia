@@ -296,6 +296,8 @@ env = {
     "HOME": home, "PATH": f"{bin}:/usr/bin:/bin", "LANG": "C.UTF-8",
     "NODE_USE_ENV_PROXY": "1", "HTTPS_PROXY": f"http://127.0.0.1:{github.port}", "HTTP_PROXY": f"http://127.0.0.1:{github.port}",
     "SSL_CERT_FILE": f"{work}/ca.pem", "TALIA_MODEL_MANIFEST_URL": "",
+    # The stand-ins are no systemd: no scopes for its agents.
+    "TALIA_AGENT_SCOPES": "",
 }
 systemd = Systemd(env)
 with socket.create_server(("127.0.0.1", 0)) as free:

@@ -58,14 +58,20 @@ fn instance_of(root: &Path, path: &[&Path], runtimes: &Arc<Runtimes>) -> Instanc
 }
 
 #[test]
-fn agents_do_not_get_the_switch_of_the_scopes() {
+fn agents_get_the_switch_of_the_scopes_only_where_it_turns_them_off() {
     let folder = Path::new("/folder");
     let names = [talia_agent_scope::SWITCH, "KEPT"];
-    let env = names.map(|name| (name.into(), "1".into())).into();
-    let instance = Instance::read("antigravity", &Value::Null, &env, folder, folder).unwrap();
-    let env = instance.version_command(folder).env;
-    let has = |name: &str| env.contains_key(std::ffi::OsStr::new(name));
-    assert_eq!(names.map(has), [false, true]);
+    for (switch, kept) in [("1", false), ("0", true), ("", true)] {
+        let env = [
+            (names[0].into(), switch.into()),
+            (names[1].into(), "1".into()),
+        ]
+        .into();
+        let instance = Instance::read("antigravity", &Value::Null, &env, folder, folder).unwrap();
+        let env = instance.version_command(folder).env;
+        let has = |name: &str| env.contains_key(std::ffi::OsStr::new(name));
+        assert_eq!(names.map(has), [kept, true], "{switch:?}");
+    }
 }
 
 #[tokio::test]

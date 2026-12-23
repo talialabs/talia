@@ -176,7 +176,7 @@ fn a_list_of_choices_is_entered_and_left() {
     pick(&mut runtime, "Change appearance");
     assert_eq!(
         group(&runtime, "Change appearance"),
-        ["System", "Light", "Dark"]
+        ["System", "Light", "Black chrome", "Dark"]
     );
     press(&mut runtime, Key::Backspace);
     assert_eq!(first(&runtime), "New thread in Lighthouse");

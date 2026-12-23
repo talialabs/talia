@@ -535,6 +535,8 @@ pub struct Mouse {
     pub held: u8,
     pub clicks: u32,
     pub modifiers: u8,
+    /// Sent while an element is being picked: the server never hands it to the page.
+    pub picking: bool,
 }
 
 /// What goes to the socket.
@@ -594,7 +596,7 @@ impl Input {
 
     #[must_use]
     pub fn message(&self) -> String {
-        let value = match self {
+        let mut value = match self {
             Self::Mouse(mouse) => json!({
                 "type": "mouse",
                 "action": match mouse.act { Act::Move => "move", Act::Down => "down", Act::Up => "up" },
@@ -653,6 +655,10 @@ impl Input {
                 json!({"type": "selectMenu", "id": id, "index": index})
             }
         };
+        // talia's own field, only where it says something.
+        if matches!(self, Self::Mouse(mouse) if mouse.picking) {
+            value["picking"] = true.into();
+        }
         value.to_string()
     }
 }
@@ -769,6 +775,7 @@ mod tests {
             held: 1,
             clicks: 2,
             modifiers: modifiers(false, true, false, true),
+            picking: false,
         });
         let written: Value = serde_json::from_str(&down.message()).expect("JSON");
         assert_eq!(

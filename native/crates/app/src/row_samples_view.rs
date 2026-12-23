@@ -4,7 +4,9 @@
 
 use std::sync::Arc;
 
-use rune::{El, ScrollSpec, col, el, hex, icon, row, text};
+use rune::{
+    Cursor, Drag, El, Key, KeyEvent, Mods, Phase, ScrollSpec, Tx, col, el, hex, icon, row, text,
+};
 use talia_native_client::glance::preview::{PROJECTS, STAGE, Sample, samples};
 use talia_native_client::glance::{self, Mark};
 use talia_native_client::row_layout::{Item, Layout};
@@ -134,15 +136,16 @@ pub(crate) fn views(look: &Look, app: &App, main: &Main, layout: &Layout) -> [El
         now: app.now,
         several: main.row_samples_several(app.projects_span_machines(main)),
     };
-    // As wide as the list, within the web app's bounds for a sample.
-    let width = main.list_wanted().clamp(208.0, 352.0);
+    // As wide as the list until its edge is moved, and never wider than the page has room for.
+    let width = main.row_samples_width();
     // A piece of the sidebar, in its colour.
     let piece = |key: &str, name: &str| {
         col()
             .key(key.to_owned())
             .role("list")
             .label(name)
-            .w(width)
+            .w_full()
+            .max_w(width)
             .px(8.0)
             .py(8.0)
             .gap(6.0)
@@ -161,5 +164,69 @@ pub(crate) fn views(look: &Look, app: &App, main: &Main, layout: &Layout) -> [El
             stick_bottom: false,
         })
         .children(cards.map(|(index, sample)| ground.card(sample, index, false).inert()));
-    [stage, list]
+    let held = main.row_samples_edge_held();
+    // The handle stands past the samples' right edge, so the pair may be that much wider.
+    let samples = row()
+        .key("row-samples-piece")
+        .w_full()
+        .max_w(width + EDGE - INSIDE)
+        .child(list.grow(1.0).min_w(0.0))
+        .child(edge(look, held));
+    [stage, samples]
+}
+
+/// How wide the strip is that the samples are widened by, and how much of it lies over them
+/// (`w-3`, `-end-2`).
+const EDGE: f32 = 12.0;
+const INSIDE: f32 = 4.0;
+/// What an arrow key moves the edge by.
+const STEP: f32 = 16.0;
+
+/// The right edge of the samples (`PreviewWidthHandle`): dragged, moved with the arrow keys,
+/// and pressed twice for the thread list's width. Its line shows under the pointer, with the
+/// keyboard and while it is dragged.
+fn edge(look: &Look, held: bool) -> El {
+    let line = el()
+        .w(1.0)
+        .h_full()
+        .fill(look.link)
+        .group_opacity(if held { 1.0 } else { 0.0 }, 1.0);
+    row()
+        .key("row-samples-edge")
+        .role("separator")
+        .label("Preview width")
+        .w(EDGE)
+        .ml(-INSIDE)
+        .justify_center()
+        .focusable(true)
+        .cursor(Cursor::ResizeColumn)
+        .hover_group()
+        .child(line)
+        .on_drag(|app: &mut App, drag: &mut Drag, _: &mut Tx| {
+            let Some(main) = app.main_mut() else { return };
+            match drag.phase {
+                Phase::Down => {
+                    if drag.clicks == 2 {
+                        main.reset_row_samples_width();
+                    }
+                    main.take_row_samples_edge();
+                    drag.data = main.row_samples_width();
+                }
+                // A press without a drag changes nothing.
+                Phase::Move if drag.dx != 0.0 => main.set_row_samples_width(drag.data + drag.dx),
+                Phase::Move => {}
+                Phase::Up => main.leave_row_samples_edge(drag.cancelled()),
+            }
+        })
+        .on_key(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
+            let step = match event.key {
+                Key::Left if event.mods == Mods::NONE => -STEP,
+                Key::Right if event.mods == Mods::NONE => STEP,
+                _ => return false,
+            };
+            if let Some(main) = app.main_mut() {
+                main.set_row_samples_width(main.row_samples_width() + step);
+            }
+            true
+        })
 }

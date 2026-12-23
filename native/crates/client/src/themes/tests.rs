@@ -176,3 +176,19 @@ fn a_copy_gets_a_name_of_its_own() {
     let long = copy_name(&"a".repeat(48), &[]).expect("a name");
     assert_eq!(long.len(), 48);
 }
+
+#[test]
+fn vs_code_theme_files_are_read_or_refused_as_upstream_does() {
+    #[derive(Deserialize)]
+    struct Recorded {
+        vscode: Vec<(String, Option<String>, Option<String>)>,
+    }
+    let text = include_str!("../../tests/upstream/expected/themes.json");
+    let recorded: Recorded = serde_json::from_str(text).expect("the expected themes");
+    for (source, written, error) in recorded.vscode {
+        match parse_import(&source) {
+            Ok(theme) => assert_eq!(Some(theme.file()), written, "{source}"),
+            Err(refused) => assert_eq!(Some(refused.0), error, "{source}"),
+        }
+    }
+}

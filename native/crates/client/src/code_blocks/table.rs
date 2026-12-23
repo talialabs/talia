@@ -466,7 +466,7 @@ fn has_reference(href: &str) -> bool {
     })
 }
 
-fn autolinks_bare(label: &str, href: &str, following: &str) -> bool {
+pub(crate) fn autolinks_bare(label: &str, href: &str, following: &str) -> bool {
     if !href.to_ascii_lowercase().starts_with("http") {
         return label == href;
     }
@@ -500,6 +500,12 @@ fn plain_mail(address: &str) -> bool {
 }
 
 fn markdown_link(label: &str, href: &str) -> String {
+    let (label, destination) = markdown_anchor(label, href);
+    format!("[{label}]({})", pipes(&destination))
+}
+
+/// The label and the destination of a link, as they are written outside a table (`markdownAnchor`).
+pub(crate) fn markdown_anchor(label: &str, href: &str) -> (String, String) {
     let mut destination = String::new();
     for letter in href.chars() {
         match letter {
@@ -523,7 +529,7 @@ fn markdown_link(label: &str, href: &str) -> String {
             }
         })
         .collect();
-    format!("[{}]({})", text.concat(), pipes(&destination))
+    (text.concat(), destination)
 }
 
 fn closing_brackets(text: &str) -> String {
@@ -654,7 +660,7 @@ fn marker(text: &str, at: usize) -> usize {
 
 /// Escapes words of the page so that they read the same again, and leaves runs that cannot open
 /// or close anything (`escapeProse`).
-fn escape_prose(text: &str) -> String {
+pub(crate) fn escape_prose(text: &str) -> String {
     let formulas = formulas(text);
     let mut out = String::with_capacity(text.len());
     let mut at = 0;

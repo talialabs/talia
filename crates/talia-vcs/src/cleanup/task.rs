@@ -11,7 +11,7 @@ use talia_kernel::{
     FolderLease, RemovedCheckout, UnneededWorktree, WorktreePlace, WorktreeRemoval,
 };
 
-use super::{MayGo, OUTSIDE, Stop, at_risk, failed, git_failed, kept, nobody_in};
+use super::{MayGo, OUTSIDE, Stop, at_risk, failed, git_failed, kept};
 use crate::at_risk::{Loss, what_would_be_lost_beside};
 use crate::feature::Services;
 use crate::records;
@@ -125,7 +125,7 @@ impl Services {
     ) -> Result<(), Stop> {
         self.still_unneeded(root, &folder.root, request).await?;
         self.no_files(real, nested, request).await?;
-        nobody_in(root).await
+        self.nobody_in(root).await
     }
 
     /// Asked right before the project's command takes the whole folder: the wait
@@ -137,7 +137,7 @@ impl Services {
         if let Some((path, reason)) = found.kept.first() {
             return Err(Stop::Kept(format!("{path} {reason}")));
         }
-        nobody_in(root).await
+        self.nobody_in(root).await
     }
 
     /// The rules about commits look at the project's checkout only.
@@ -291,7 +291,7 @@ impl Services {
             request,
             shipped_head: shipped_head.as_deref(),
         };
-        nobody_in(root).await?;
+        self.nobody_in(root).await?;
         let mut found = self.look_at_task(&folder, unneeded).await;
         if request.dry_run || (found.removed.is_empty() && !found.kept.is_empty()) {
             return Ok(outcome(found, shipped));
@@ -321,7 +321,7 @@ impl Services {
             }
             self.still_unneeded(root, &folder.root, request).await?;
         }
-        nobody_in(root).await?;
+        self.nobody_in(root).await?;
         // A live thread gets all of it back with its next turn, by the record.
         let removal = self.remove_checkouts(&folder, is_deleted, Who::Unneeded(unneeded));
         let mut removal = removal.await.map_err(|error| failed(error.detail))?;

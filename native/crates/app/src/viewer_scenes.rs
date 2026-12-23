@@ -28,6 +28,10 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("side-pictures-dark", |app| aside(app, true)),
     ("viewer", |app| opened(app, false)),
     ("viewer-dark", |app| opened(app, true)),
+    ("viewer-wide", |app| own(app, false, (1200, 200))),
+    ("viewer-wide-dark", |app| own(app, true, (1200, 200))),
+    ("viewer-tall", |app| own(app, false, (200, 2000))),
+    ("viewer-large", |app| own(app, false, (2000, 1500))),
 ];
 
 const SAID: &str = "I drew both curves. The new one starts sooner:\n\n\
@@ -55,9 +59,9 @@ fn picture(width: u32, height: u32, seed: u32) -> Vec<u8> {
 }
 
 fn named(path: &str) -> Vec<u8> {
-    match path {
-        "/curves.png" => picture(640, 360, 0),
-        "/harbour.png" => picture(400, 300, 1),
+    match path.rsplit('/').next().unwrap_or_default() {
+        "curves.png" => picture(640, 360, 0),
+        "harbour.png" => picture(400, 300, 1),
         _ => picture(320, 320, 2),
     }
 }
@@ -89,7 +93,7 @@ pub fn serve_at(main: &mut Main, revision: &str) {
                     main.heard(Event::Answered {
                         number,
                         answer: Ok(json!({
-                            "relativeUrl": format!("/{name}"),
+                            "relativeUrl": format!("/api/assets/t/{name}"),
                             "fileRevision": revision,
                         })),
                     });
@@ -224,6 +228,19 @@ fn opened(app: &mut App, dark: bool) {
         });
         serve(main);
     }
+}
+
+/// A picture of the message being written, opened over the window.
+fn own(app: &mut App, dark: bool, (width, height): (u32, u32)) {
+    answered(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    let picture = Picture::new("own.png", picture(width, height, 2));
+    main.attach(picture.unwrap_or_else(|| unreachable!("a PNG")));
+    let thread = main.thread_id().map(str::to_owned).unwrap_or_default();
+    main.open_draft_picture(&thread, 0);
+    serve(main);
 }
 
 /// A picture of the message being written, drawn on.

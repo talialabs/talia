@@ -1,10 +1,12 @@
 //! The dialog that makes or edits a scheduled task: what is typed, what is chosen, and the save.
 
 use crate::app::notices::Notice;
+use crate::app::webhook::{Fields, Hook};
 use rune::TextEdit;
 use serde_json::json;
 use talia_native_client::schedule_form::{self, Form, Mode, Place, Typed};
 use talia_native_client::threads::{self as start, Refs};
+use talia_native_client::webhook;
 use talia_native_client::wire::ModelSelection;
 use talia_native_client::{Call, NOT_REACHED};
 
@@ -20,6 +22,7 @@ pub enum Field {
     Minutes,
     Base,
     Path,
+    Hook(Hook),
 }
 
 /// A list of the dialog that can be open.
@@ -28,6 +31,9 @@ pub enum List {
     Project,
     Model,
     Effort,
+    Encoding,
+    /// The test of the filter in this row.
+    Test(u64),
 }
 
 pub struct Editor {
@@ -39,6 +45,7 @@ pub struct Editor {
     minutes: TextEdit,
     base: TextEdit,
     path: TextEdit,
+    pub(crate) hook: Fields,
     open: Option<List>,
     /// The default branch of the form's project, once it is asked for.
     default_base: Option<String>,
@@ -59,6 +66,7 @@ impl Editor {
             minutes: line(typed.minutes),
             base: line(typed.base),
             path: line(typed.path),
+            hook: Fields::new(typed.hook),
             open: None,
             default_base: None,
             saving: None,
@@ -67,8 +75,8 @@ impl Editor {
     }
 
     #[must_use]
-    pub fn field(&self, field: Field) -> &TextEdit {
-        match field {
+    pub fn field(&self, field: Field) -> Option<&TextEdit> {
+        Some(match field {
             Field::Title => &self.title,
             Field::Prompt => &self.prompt,
             Field::Time => &self.time,
@@ -76,11 +84,12 @@ impl Editor {
             Field::Minutes => &self.minutes,
             Field::Base => &self.base,
             Field::Path => &self.path,
-        }
+            Field::Hook(hook) => return self.hook.field(hook),
+        })
     }
 
-    pub fn field_mut(&mut self, field: Field) -> &mut TextEdit {
-        match field {
+    pub fn field_mut(&mut self, field: Field) -> Option<&mut TextEdit> {
+        Some(match field {
             Field::Title => &mut self.title,
             Field::Prompt => &mut self.prompt,
             Field::Time => &mut self.time,
@@ -88,7 +97,8 @@ impl Editor {
             Field::Minutes => &mut self.minutes,
             Field::Base => &mut self.base,
             Field::Path => &mut self.path,
-        }
+            Field::Hook(hook) => return self.hook.field_mut(hook),
+        })
     }
 
     #[must_use]
@@ -120,6 +130,7 @@ impl Editor {
             minutes: self.minutes.text.to_string(),
             base: self.base.text.to_string(),
             path: self.path.text.to_string(),
+            hook: self.hook.typed(),
         }
     }
 }
@@ -252,6 +263,9 @@ impl Main {
         if let Some(editor) = self.task_editor_mut() {
             editor.form.mode = mode;
             editor.error = None;
+            if mode == Mode::Webhook && editor.prompt.text.trim().is_empty() {
+                editor.prompt = TextEdit::new(webhook::DEFAULT_PROMPT);
+            }
         }
     }
 
@@ -280,6 +294,10 @@ impl Main {
         if self.edited_task_is_gone() {
             return;
         }
+        let live = (self.task_editor())
+            .and_then(|editor| editor.form.editing())
+            .and_then(|id| self.scheduled_task(id))
+            .map(|task| task.raw.clone());
         let Some(editor) = self
             .task_editor_mut()
             .filter(|editor| editor.saving.is_none())
@@ -287,10 +305,11 @@ impl Main {
             return;
         };
         let typed = editor.typed();
-        let payload = match editor.form.save(&typed, editor.default_base.as_deref()) {
+        let base = editor.default_base.as_deref();
+        let payload = match editor.form.save(&typed, base, live.as_ref()) {
             Ok(payload) => payload,
             Err(reason) => {
-                editor.error = Some(reason.to_owned());
+                editor.error = Some(reason);
                 return;
             }
         };
@@ -302,7 +321,8 @@ impl Main {
         editor.saving = Some(save);
         editor.error = None;
         let title = payload["title"].as_str().unwrap_or_default().to_owned();
-        let call = Call::change(schedule_form::UPSERT, payload);
+        // It can carry a signing secret.
+        let call = Call::change(schedule_form::UPSERT, payload).private();
         self.call(call, move |main, answer| {
             let refused = answer.err().map(|refusal| {
                 // A new task has no id yet: saved again, it would stand twice.

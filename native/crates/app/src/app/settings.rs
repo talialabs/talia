@@ -1,9 +1,11 @@
 //! Settings, limits, accounts and the servers this app knows: the state, and what changes it.
 
+use rune::ShortcutError;
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
+use talia_native_client::appearance as look_settings;
 use talia_native_client::limits::{self, Account, Card, Low, Reading};
 use talia_native_client::settings::{self, Appearance, Config};
 use talia_native_client::time::Millis;
@@ -25,6 +27,7 @@ pub enum Page {
     Chat,
     Diffs,
     Keybindings,
+    SnapShots,
     Tools,
     Browser,
     Devices,
@@ -62,6 +65,7 @@ impl Page {
             Self::Chat => "chat",
             Self::Diffs => "diffs",
             Self::Keybindings => "keybindings",
+            Self::SnapShots => "snap-shot",
             Self::Tools => "tools",
             Self::Browser => "browser",
             Self::Devices => "devices",
@@ -92,6 +96,7 @@ impl Page {
             Self::Chat => "Chat",
             Self::Diffs => "Diffs & pull requests",
             Self::Keybindings => "Keybindings",
+            Self::SnapShots => "SnapShots",
             Self::Tools => "Tools",
             Self::Browser => "Browser",
             Self::Devices => "Devices",
@@ -166,6 +171,9 @@ pub struct State {
     provider: Option<String>,
     /// Why the last change was not made.
     problem: Option<String>,
+    /// Why the SnapShot chord last recorded was not taken, while the one before it stands. It
+    /// goes with the page.
+    snapshot_refusal: Option<ShortcutError>,
 }
 
 impl State {
@@ -209,12 +217,29 @@ impl App {
 
     /// Light, dark or as the system is, from now on and at the next start.
     pub fn set_appearance(&mut self, appearance: Appearance) {
+        self.choose_appearance(appearance, false);
+    }
+
+    /// The light appearance with a black window and sidebar.
+    pub fn set_black_chrome(&mut self) {
+        self.choose_appearance(Appearance::Light, true);
+    }
+
+    /// Every choice says both, so that black chrome does not linger behind "System" or "Dark".
+    fn choose_appearance(&mut self, appearance: Appearance, black: bool) {
         self.dark = appearance.dark();
         if let Err(error) = self.store.keep_appearance(appearance)
             && let Some(main) = self.main_mut()
         {
             main.settings.problem = Some(format!("Appearance not saved: {error}"));
         }
+        let Some(main) = self.main_mut() else { return };
+        if look_settings::black_chrome(main.device()) != black {
+            let value = if black { true.into() } else { Value::Null };
+            main.keep_preference(look_settings::BLACK_CHROME, value);
+        }
+        let device = main.device().clone();
+        self.restyle(&device);
     }
 }
 
@@ -222,6 +247,19 @@ impl Main {
     #[must_use]
     pub fn settings_page(&self) -> Option<Page> {
         self.settings.page
+    }
+
+    #[must_use]
+    pub fn snapshot_refusal(&self) -> Option<&ShortcutError> {
+        self.settings.snapshot_refusal.as_ref()
+    }
+
+    pub(super) fn refuse_snapshot_shortcut(&mut self, error: ShortcutError) {
+        self.settings.snapshot_refusal = Some(error);
+    }
+
+    pub(super) fn forget_snapshot_refusal(&mut self) {
+        self.settings.snapshot_refusal = None;
     }
 
     pub fn open_settings(&mut self, page: Page) {
@@ -234,6 +272,7 @@ impl Main {
         }
         self.settings.choosing = None;
         self.settings.problem = None;
+        self.settings.snapshot_refusal = None;
         // A folded section is met folded.
         self.sharing.unfolded = false;
         self.sharing.choosing = None;
@@ -271,6 +310,7 @@ impl Main {
         self.unmark_setting();
         self.leave_scope();
         self.settings.page = None;
+        self.settings.snapshot_refusal = None;
         self.layout_editor = super::layout_page::Editor::default();
         self.settings.choosing = None;
         self.links_left();
@@ -331,6 +371,8 @@ impl Main {
     }
 
     pub fn show_provider(&mut self, instance: &str) {
+        // Still the card of the provider that goes.
+        self.commit_typed_secrets();
         self.settings.provider = Some(instance.to_owned());
         self.sync_sign_in();
         self.sync_providers();
@@ -411,7 +453,11 @@ impl Main {
 
     /// Follows the server's configuration from now on: every new connection asks again.
     pub fn watch_config(&mut self) {
-        let follow = Follow::always(settings::SUBSCRIBE, settings::subscribe());
+        let mut asked = settings::subscribe();
+        if self.publishes_themes() {
+            asked["environmentThemes"] = true.into();
+        }
+        let follow = Follow::always(settings::SUBSCRIBE, asked);
         self.follow(follow, |main, news| {
             if let News::Values(events) = news {
                 for event in &events {
@@ -423,6 +469,7 @@ impl Main {
 
     /// Takes one item of the configuration's stream. Scenes and tests give their own.
     pub fn configured(&mut self, event: &Value) {
+        self.heard_themes(event);
         if event["type"] == "snapshot" {
             self.access_extras_heard();
         }

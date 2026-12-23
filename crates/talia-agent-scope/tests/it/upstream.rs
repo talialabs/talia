@@ -43,7 +43,10 @@ impl Run {
             .replace(&bin.display().to_string(), "<bin>")
             .replace(&cwd.display().to_string(), "<cwd>")
             .replace(&self.owned, "app-talia-agents-<owned>.slice")
-            .replace("\\nunset TALIA_AGENT_SCOPES", "");
+            .replace(
+                "\\n[ \\\"${TALIA_AGENT_SCOPES-}\\\" != 1 ] || unset TALIA_AGENT_SCOPES",
+                "",
+            );
         while let Some(start) = text.find("\"--description=") {
             let end = text[start..].find("\",").unwrap();
             text.replace_range(start..start + end + 2, "");
@@ -243,6 +246,9 @@ async fn answers_and_calls_are_upstreams() {
         if scenario["leftovers"] == true {
             let state = json!({ "populated": scenario["populated"] });
             systemd.unit(&owned, &unit(&state)).unwrap();
+            // Upstream needs no record to stop them, talia does: these are the
+            // agents of a server that is gone.
+            crate::leftovers::other_server(&world, 76, 5, |_| {});
         }
         if scenario["liveOwner"] == true {
             crate::leftovers::other_server(&world, 77, 5, |_| {});

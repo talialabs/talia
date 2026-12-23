@@ -4,7 +4,7 @@
 use rune::{Key, KeyEvent, Tx};
 
 use crate::app::{App, shortcuts};
-use crate::{ask, composer, find_view};
+use crate::{ask, composer, find_view, pane_view};
 
 /// Before whatever has the keyboard, as the web app takes most of its commands.
 pub fn capture(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
@@ -16,6 +16,9 @@ pub fn capture(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     }
     if let Some(held) = crate::mcp_frame_view::full_key(app, event, tx) {
         return held;
+    }
+    if let Some(main) = app.main_mut() {
+        pane_view::follow_caret(main, tx);
     }
     shortcuts::press(app, event, tx, true) || ask::capture(app, event, tx)
 }

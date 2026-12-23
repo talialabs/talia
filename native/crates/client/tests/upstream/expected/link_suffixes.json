@@ -1,0 +1,11 @@
+[
+  {"paths":["/work/app/src/signal.rs","/work/app/old/signal.rs"],"suffixes":{"/work/app/src/signal.rs":"app/src","/work/app/old/signal.rs":"app/old"}},
+  {"paths":["/work/app/src/signal.rs","/work/app/src/signal.rs","/work/app/src/horn.rs"],"suffixes":{}},
+  {"paths":["/work/app/a/x/mod.rs","/work/app/b/x/mod.rs","/work/app/b/y/mod.rs"],"suffixes":{"/work/app/a/x/mod.rs":"a/x","/work/app/b/x/mod.rs":"b/x","/work/app/b/y/mod.rs":"b/y"}},
+  {"paths":["/work/app/a/b/c.ts","/other/app/a/b/c.ts"],"suffixes":{"/work/app/a/b/c.ts":"work/app/a/b","/other/app/a/b/c.ts":"other/app/a/b"}},
+  {"paths":["/a.ts","/work/a.ts"],"suffixes":{"/work/a.ts":"work"}},
+  {"paths":["/work/index.ts","/work/app/index.ts"],"suffixes":{"/work/index.ts":"work","/work/app/index.ts":"work/app"}},
+  {"paths":["a.md","docs/a.md"],"suffixes":{"docs/a.md":"docs"}},
+  {"paths":["~/notes/todo.md","/work/notes/todo.md"],"suffixes":{"~/notes/todo.md":"~/notes","/work/notes/todo.md":"work/notes"}},
+  {"paths":["C:/work/a.ts","D:/work/a.ts"],"suffixes":{"C:/work/a.ts":"C:/work","D:/work/a.ts":"D:/work"}}
+]

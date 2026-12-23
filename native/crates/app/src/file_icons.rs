@@ -3,13 +3,18 @@
 
 mod drawings;
 
-use rune::{Color, El, icon};
+use rune::{Color, El, Icon, icon};
 use talia_native_client::file_icons::{self, FileIcon};
 
 fn drawn(found: FileIcon, dark: bool) -> Option<El> {
     let (sign, light, night) = drawings::drawing(found.name)?;
     let color = Color::srgb(if dark { night } else { light });
     Some(icon(sign, 14.0).color(color))
+}
+
+/// The drawing of the file at this path, for a chip, which colours it as its words.
+pub fn sign_of(path: &str) -> Option<&'static Icon> {
+    drawings::drawing(file_icons::of_path(path).name).map(|(sign, _, _)| sign)
 }
 
 /// The icon of the file at this path.

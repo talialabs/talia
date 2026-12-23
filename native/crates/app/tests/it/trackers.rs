@@ -116,12 +116,65 @@ fn the_page_is_reached_from_the_settings_and_says_how_things_stand() {
         trackers::LIST,
         Ok(trackers_scenes::accounts()),
     );
-    assert!(says(&runtime, "Signed in as octo-keeper"));
+    assert!(says(&runtime, "Signed in as"));
     assert!(says(&runtime, "Not installed"));
     assert!(says(&runtime, "Connected as mira@example.com"));
     assert!(says(&runtime, "Linear did not accept the key."));
     // GitLab keeps no token here: nothing to press.
     assert!(runtime.find("host:gitlab").is_none());
+}
+
+#[test]
+fn a_login_is_neither_drawn_nor_said_until_it_is_pressed() {
+    let mut runtime = scene("source-control");
+    main_of_mut(&mut runtime).scan_tools();
+    let mut found = trackers_scenes::found();
+    let accounts = found["sourceControlProviders"][0]["auth"]["accounts"].as_array_mut();
+    let accounts = accounts.expect("the logins");
+    accounts.push(json!({"host": "github.com", "account": "octo-other",
+                         "active": false, "authenticated": true}));
+    accounts.push(json!({"host": "github.com", "account": "octo-broken",
+                         "active": false, "authenticated": false}));
+    answer(&mut runtime, trackers::DISCOVER, Ok(found));
+    press(&mut runtime, "host:github");
+    assert!(runtime.find("account-rules").is_some());
+    // Everything drawn or read out. The keys of rows are the app's own and are neither.
+    let hidden = |runtime: &Runtime<App>| {
+        (runtime.elements().into_iter()).all(|one| {
+            let words = [one.label, one.accessible_name, one.help, one.text];
+            !format!("{words:?}").contains("octo-")
+        })
+    };
+    assert!(hidden(&runtime));
+    press(&mut runtime, "pin:github.com");
+    assert!(says(&runtime, "Account 2"));
+    assert!(hidden(&runtime));
+    press(&mut runtime, "pin:github.com");
+
+    // One press shows one login, a second one hides it.
+    press(&mut runtime, "login:tool:github");
+    assert!(says(
+        &runtime,
+        "Toggle source control account visibility: octo-keeper"
+    ));
+    assert!(!says(&runtime, "octo-other"));
+    press(&mut runtime, "login:tool:github");
+    assert!(hidden(&runtime));
+    // The eye of the rules shows the rules' logins.
+    press(&mut runtime, "reveal-accounts");
+    press(&mut runtime, "pin:github.com");
+    assert!(says(&runtime, "octo-other"));
+    press(&mut runtime, "pin:github.com");
+
+    // Forgotten with the page.
+    press(&mut runtime, "nav-general");
+    press(&mut runtime, "nav-source-control");
+    answer(
+        &mut runtime,
+        trackers::DISCOVER,
+        Ok(trackers_scenes::found()),
+    );
+    assert!(hidden(&runtime));
 }
 
 #[test]
@@ -640,7 +693,7 @@ fn a_token_is_kept_by_a_real_server_and_taken_away_again() {
     until(&mut runtime, "the sections", shows("nav-source-control"));
     runtime.click("nav-source-control");
     until(&mut runtime, "what the server finds", |runtime| {
-        says(runtime, "Signed in as octo-keeper")
+        says(runtime, "Signed in as")
     });
     until(&mut runtime, "the trackers", shows("tracker:linear:"));
 
@@ -788,7 +841,7 @@ fn a_hosts_token_is_read_from_a_secret_provider_by_a_real_server() {
     until(&mut runtime, "the sections", shows("nav-source-control"));
     runtime.click("nav-source-control");
     until(&mut runtime, "what the server finds", |runtime| {
-        says(runtime, "Signed in as octo-keeper")
+        says(runtime, "Signed in as")
     });
     until(&mut runtime, "the trackers", shows("tracker:linear:"));
     runtime.click("host:github");
@@ -1122,7 +1175,12 @@ fn open_with(runtime: &mut Runtime<App>, chooser: &str, choice: &str) {
 #[test]
 fn a_hosts_default_account_is_chosen_and_given_back_to_gh() {
     let mut runtime = scene("source-control-accounts");
-    assert!(says(&runtime, "old-mira can't be used"));
+    assert!(says(&runtime, "can't be used"));
+    reach(&mut runtime, "reveal-accounts");
+    assert!(says(
+        &runtime,
+        "Toggle source control account visibility: old-mira"
+    ));
     let rule = json!({"harbour": "mira-works"});
     open_with(&mut runtime, "pin:github.com", "mira-works");
     let chosen = github_hosts(&runtime);
@@ -1243,6 +1301,7 @@ fn rules_saved_in_other_letters_are_the_servers_and_are_written_clean() {
         json!({"sourceControlHosts": {"github": {"hosts": {"GitHub.com":
             {"account": " mira-works ", "owners": {"Harbour": "octo-keeper"}}}}}}),
     );
+    reach(&mut runtime, "reveal-accounts");
     assert!(says(&runtime, "GitHub account for github.com: mira-works"));
     reach(&mut runtime, "drop:github.com:owner:harbour");
     assert_eq!(
@@ -1282,6 +1341,31 @@ fn after_a_lost_answer_the_rules_wait_for_the_settings_as_they_are_now() {
 }
 
 #[test]
+fn settings_that_could_not_be_read_are_offered_to_be_read_again() {
+    let mut runtime = scene("source-control-accounts");
+    reach(&mut runtime, "use:github.com");
+    answer(&mut runtime, "server.updateSettings", Err(broke()));
+    answer(
+        &mut runtime,
+        trackers::DISCOVER,
+        Ok(trackers_scenes::two_logins()),
+    );
+    answer(
+        &mut runtime,
+        trackers::LIST,
+        Ok(trackers_scenes::accounts()),
+    );
+    answer(&mut runtime, "server.getSettings", Err(broke()));
+    assert!(says(&runtime, "The settings could not be read."));
+    reach(&mut runtime, "read-settings-again");
+    assert!(says(&runtime, "Reading the settings again…"));
+    let settings = main_of(&runtime).server_config().settings().clone();
+    answer(&mut runtime, "server.getSettings", Ok(settings));
+    reach(&mut runtime, "use:github.com");
+    assert_eq!(sent(&runtime, "server.updateSettings").len(), 2);
+}
+
+#[test]
 fn a_managed_policy_leaves_the_rules_and_tokens_as_they_are() {
     let mut runtime = scene("source-control-accounts");
     let main = main_of_mut(&mut runtime);
@@ -1307,6 +1391,7 @@ fn a_repositorys_rule_with_a_login_that_is_gone_says_which_is_used() {
             "owners": {"harbour": "mira-works"},
             "repositories": {"harbour/buoys": "old-mira"}}}}}}),
     );
+    reach(&mut runtime, "reveal-accounts");
     assert!(says(
         &runtime,
         "harbour/buoys: this login is no longer signed in, so the owner's mira-works is used."

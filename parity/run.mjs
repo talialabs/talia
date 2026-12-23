@@ -8,7 +8,7 @@ import { UPSTREAM } from "./lib/upstream.mjs";
 import { LIST, PARITY, readList, rowId, writeList } from "./lib/table.mjs";
 
 const { readIgnored } = await import("./lib/run/compare.mjs");
-const { createRoot, createSandbox, removeRoot } = await import("./lib/run/sandbox.mjs");
+const { createRoot, createSandbox, removeRoot, withScopes } = await import("./lib/run/sandbox.mjs");
 const { killEverything } = await import("./lib/run/server.mjs");
 const { withoutAdded, withoutFeedback, withoutRaces, withoutRacingRefs } = await import("./lib/run/racing.mjs");
 const { uncounted } = await import("./lib/run/uncounted.mjs");
@@ -143,6 +143,8 @@ async function play(scenario) {
       { scenario, sandbox: createSandbox(root, "a", scenario), command: UPSTREAM_COMMAND, upstream: UPSTREAM },
       { scenario, sandbox: createSandbox(root, "b", scenario), command, upstream: UPSTREAM },
     ];
+    // Upstream's side never: see there.
+    if (talia) withScopes(sides[1].sandbox.env);
     const [reference, target] = values.serial
       ? [await runSide(sides[0]), await runSide(sides[1])]
       : await Promise.all(sides.map(runSide));

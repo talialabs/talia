@@ -351,6 +351,7 @@ fn group(look: &Look, key: &str, words: &str, more: Option<&str>, open: Option<b
         .label(label)
         .min_h(28.0)
         .px(8.0)
+        .py(2.0)
         .gap(8.0)
         .radius(7.0)
         .items_center()
@@ -359,11 +360,12 @@ fn group(look: &Look, key: &str, words: &str, more: Option<&str>, open: Option<b
                 .grow(1.0)
                 .min_w(0.0)
                 .child(text(words.to_owned()).font(TINY_MEDIUM).color(look.muted))
+                // Why a backend cannot be used is read to its end.
                 .children(more.map(|more| {
                     text(more.to_owned())
                         .font(TINY)
                         .color(look.faint)
-                        .truncate()
+                        .wrap_anywhere()
                 })),
         )
         .children(turned);
@@ -387,7 +389,14 @@ fn note(look: &Look, words: &str) -> El {
         .role("status")
         .px(10.0)
         .py(12.0)
-        .child(text(words.to_owned()).font(TINY).color(look.muted).wrap())
+        .child(
+            text(words.to_owned())
+                .font(TINY)
+                .color(look.muted)
+                .wrap_anywhere()
+                .shrink()
+                .min_w(0.0),
+        )
 }
 
 fn lines(look: &Look, main: &Main) -> El {

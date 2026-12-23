@@ -7,6 +7,7 @@ mod commit;
 pub(crate) mod context;
 pub(crate) mod hooks;
 mod index;
+mod private;
 mod push;
 mod stage;
 mod watch;

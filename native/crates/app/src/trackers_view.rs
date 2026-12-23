@@ -10,11 +10,14 @@ use crate::app::providers::SourceAt;
 use crate::app::trackers::{Form, Removal, Target};
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+use crate::opened::opened;
+use crate::preferences_view::around;
 use crate::secret_source_view::{Referenced, reference_field, source_select};
 use crate::settings_page::{card, heading, switch};
-use crate::sign_in_view::{alert, button, over_window, strong, words};
+use crate::sign_in_view::{alert, button, over_window, redacted, strong, words};
 use crate::trackers_writing_view;
 
+mod app_sign_in;
 mod rules;
 
 pub fn page(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
@@ -103,7 +106,38 @@ fn chip(look: &Look, words: &str, state: State) -> El {
         .child(text(words.to_owned()).font(TINY_MEDIUM).color(color))
 }
 
-fn head(look: &Look, name: &str, beside: Option<&str>, about: &str, end: Vec<El>) -> El {
+/// A login, hidden until it is pressed: neither drawn nor said until then. `what` names which
+/// logins the press shows.
+fn login(look: &Look, main: &Main, key: &str, name: &str, what: &str) -> El {
+    let shown = main.login_shown(what);
+    let mut label = "Toggle source control account visibility".to_owned();
+    let (face, help) = if shown {
+        label = format!("{label}: {name}");
+        (name, "Click to hide account")
+    } else {
+        ("••••••", "Click to reveal account")
+    };
+    let what = what.to_owned();
+    redacted(
+        key,
+        label,
+        help,
+        words(look, face.to_owned()),
+        move |main| {
+            main.toggle_login(&what);
+        },
+    )
+}
+
+/// The name of a tool or host with what is said of it: first `first`, then `about`.
+fn head(
+    look: &Look,
+    name: &str,
+    beside: Option<&str>,
+    first: Option<El>,
+    about: &str,
+    end: Vec<El>,
+) -> El {
     row()
         .px(16.0)
         .py(12.0)
@@ -123,7 +157,8 @@ fn head(look: &Look, name: &str, beside: Option<&str>, about: &str, end: Vec<El>
                             beside.map(|words| text(words.to_owned()).font(TINY).color(look.faint)),
                         ),
                 )
-                .child(words(look, about)),
+                .children(first)
+                .children((!about.is_empty()).then(|| words(look, about))),
         )
         .children(end)
 }
@@ -146,15 +181,30 @@ fn tool(look: &Look, main: &Main, layer: &mut Vec<El>, one: &Tool) -> El {
         let key = format!("host:{kind}");
         end.push(toggle(look, main, &key, label, Target::Host(kind)));
     }
-    let head = head(look, &one.label, one.version.as_deref(), &one.summary, end);
-    let logins = one.logins.iter().map(|login| {
-        let state = if login.authenticated {
+    let account = one.account.as_deref().map(|account| {
+        let what = format!("tool:{}", one.kind);
+        let key = format!("login:{what}");
+        row()
+            .gap(4.0)
+            .child(words(look, "Signed in as"))
+            .child(login(look, main, &key, account, &what))
+    });
+    let version = one.version.as_deref();
+    let head = head(look, &one.label, version, account, &one.summary, end);
+    let logins = one.logins.iter().enumerate().map(|(at, found)| {
+        let state = if found.authenticated {
             "signed in"
         } else {
             "not accepted"
         };
-        let line = format!("{} on {} · {state}", login.account, login.host);
-        row().px(16.0).pb(4.0).child(words(look, line))
+        let what = format!("login:{}:{at}", one.kind);
+        let rest = format!("on {} · {state}", found.host);
+        row()
+            .px(16.0)
+            .pb(4.0)
+            .gap(4.0)
+            .child(login(look, main, &what, &found.account, &what))
+            .child(words(look, rest))
     });
     let logins: Vec<El> = logins.collect();
     let form_of = |kind| {
@@ -173,13 +223,24 @@ fn tool(look: &Look, main: &Main, layer: &mut Vec<El>, one: &Tool) -> El {
     let rules = (one.kind == "github" && open.is_some()).then(|| rules::accounts(look, main));
     let offered = main.host_offered(&one.kind).filter(|_| one.provider);
     let offered = offered.map(|on| offer(look, main, one, on));
-    col()
+    // Only where the server has an app to sign in with.
+    let sign_in = (one.kind == "github" && one.app_sign_in && open.is_some())
+        .then(|| app_sign_in::part(look, main, one));
+    let all = col()
         .key(format!("tool:{}", one.kind))
         .child(head)
         .children(logins)
         .children(offered)
+        .children(sign_in)
         .children(open)
-        .children(rules)
+        .children(rules);
+    // The hosts that have settings of their own are found one by one.
+    if keyed.is_some() || fielded.is_some() {
+        let id = format!("source-control-host-{}", one.kind);
+        around(look, main, &id, all)
+    } else {
+        all
+    }
 }
 
 /// Whether adding and publishing a project offer this host.
@@ -279,7 +340,7 @@ fn token(look: &Look, label: &str, form: &Form) -> El {
         form.saving,
         Main::tracker_token_mut,
     );
-    labelled(look, label, field)
+    labelled(look, label, opened(field, "token"))
 }
 
 fn save(look: &Look, main: &Main, label: &str, form: &Form) -> El {
@@ -615,6 +676,7 @@ fn account(look: &Look, main: &Main, one: &Account) -> El {
         look,
         &one.name,
         one.workspace.as_deref(),
+        None,
         &one.summary(),
         end,
     );

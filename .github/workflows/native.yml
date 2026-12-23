@@ -33,6 +33,8 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  # No test or trial here asks the machine's own systemd for a scope.
+  TALIA_AGENT_SCOPES: ""
   # Two on the machine where it is written, which others need too.
   CARGO_BUILD_JOBS: 4
 
@@ -110,15 +112,15 @@ jobs:
       - run: cargo check --all-targets --locked
         if: ${{ inputs.named == 'only_check' }}
         working-directory: native
-      # First word `client_lib`, `client_it` or `client_all`: tests of the client crate, all of them when no name follows; `app_lib`: the app's own.
+      # First word `client_lib`, `client_it` or `client_all`: tests of the client crate, all of them when no name follows; `app_lib`, `app_all`: the app's own.
       - name: Tests of the client, or of the app's library
-        if: ${{ startsWith(inputs.named, 'client_') || startsWith(inputs.named, 'app_lib') }}
+        if: ${{ startsWith(inputs.named, 'client_') || startsWith(inputs.named, 'app_') }}
         run: |
           read -ra names <<< "$NAMED"
           crate=talia-native-client
           case "${names[0]}" in
             client_lib) what=(--lib) ;; client_it) what=(--test it) ;; client_all) what=() ;;
-            app_lib) crate=talia-native; what=(--lib) ;; *) exit 1 ;;
+            app_lib) crate=talia-native; what=(--lib) ;; app_all) crate=talia-native; what=(--lib --test it) ;; *) exit 1 ;;
           esac
           tests() { cargo test --locked --no-fail-fast -p "$crate" "${what[@]}" -- "${names[@]:1}" 2>&1 | tee "$RUNNER_TEMP/out"; return "${PIPESTATUS[0]}"; }
           tests && exit 0
@@ -126,10 +128,10 @@ jobs:
           (cd .. && cargo build -p talia-server --bins --locked) && tests
         working-directory: native
       - run: cargo test --locked -p talia-native --test it --no-run
-        if: ${{ !startsWith(inputs.named, 'client_') && !startsWith(inputs.named, 'app_lib') && !startsWith(inputs.named, 'only_') }}
+        if: ${{ !startsWith(inputs.named, 'client_') && !startsWith(inputs.named, 'app_') && !startsWith(inputs.named, 'only_') }}
         working-directory: native
       - name: The tests
-        if: ${{ !startsWith(inputs.named, 'client_') && !startsWith(inputs.named, 'app_lib') && !startsWith(inputs.named, 'only_') }}
+        if: ${{ !startsWith(inputs.named, 'client_') && !startsWith(inputs.named, 'app_') && !startsWith(inputs.named, 'only_') }}
         run: |
           read -ra names <<< "$NAMED"
           cargo test --locked -p talia-native --test it -- --list --format terse "${names[@]}" | sed -n 's/: test$//p' > "$RUNNER_TEMP/mine"

@@ -725,6 +725,17 @@ impl GitDriver {
         })
     }
 
+    /// Returns once no worktree of `branch` of the repository at `cwd` is being
+    /// made through this driver or a clone of it.
+    pub async fn creation_over(&self, cwd: &Path, branch: &str) {
+        let Ok(common) = self.common_dir(cwd).await else {
+            return;
+        };
+        let common = common.map_or_else(|| "null".to_owned(), |p| p.to_string_lossy().into_owned());
+        let key = format!("{common}\0{branch}");
+        drop(self.creation_locks.lock(key.as_ref()).await);
+    }
+
     /// The part held under the creation lock: the branch and the checkout.
     async fn check_out(&self, checkout: Checkout<'_>, made: &mut Made) -> Result<PathBuf> {
         let Checkout {

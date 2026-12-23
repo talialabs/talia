@@ -14,6 +14,30 @@ const LOOKUP_LIMIT: Duration = Duration::from_secs(5);
 const CAPTURE_LIMIT: Duration = Duration::from_secs(15);
 const HELPER_STRIP: f64 = 0.25;
 
+/// A white sheet over the window for a moment, at the opacity and for the time of upstream's
+/// (`createSnapShotFlashWindow`): run with the window's left, top, width and height.
+const FLASH: &str = r#"ObjC.import("Cocoa");
+function run(argv) {
+  const [x, y, w, h] = argv.map(Number);
+  $.NSApplication.sharedApplication.setActivationPolicy($.NSApplicationActivationPolicyAccessory);
+  const top = $.NSScreen.screens.objectAtIndex(0).frame.size.height;
+  const sheet = $.NSWindow.alloc.initWithContentRectStyleMaskBackingDefer(
+    $.NSMakeRect(x, top - y - h, w, h),
+    $.NSWindowStyleMaskBorderless,
+    $.NSBackingStoreBuffered,
+    false,
+  );
+  sheet.setBackgroundColor($.NSColor.whiteColor);
+  sheet.setOpaque(false);
+  sheet.setAlphaValue(0.08);
+  sheet.setIgnoresMouseEvents(true);
+  sheet.setLevel($.NSScreenSaverWindowLevel);
+  sheet.orderFrontRegardless;
+  $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(0.18));
+  sheet.close;
+}
+"#;
+
 /// The windows of the app in front, front to back (`activeWindow.jxa.js`). Its one argument is a
 /// process to pass over: with it in front, or with nothing but a sharing mark in the app in front,
 /// the windows are those of the app behind. No other app's windows are printed, nor their titles
@@ -190,6 +214,10 @@ impl Desktop for Mac {
         true
     }
 
+    fn can_flash(&self) -> bool {
+        true
+    }
+
     fn take(&self, ask: &Ask) -> Result<Taken, Failure> {
         let passed = ask.not_process.map(|pid| pid.to_string());
         let mut args = vec!["-l", "JavaScript", "-"];
@@ -216,6 +244,19 @@ impl Desktop for Mac {
             run(&self.sips, &args, "", CAPTURE_LIMIT).map_err(Failure::Failed)?;
             read()
         })();
+        // After the picture is read: it is not in it, and one that does not show loses nothing.
+        if ask.flash && taken.is_ok() {
+            let bounds = [window.x, window.y, window.width, window.height];
+            let [x, y, w, h] = bounds.map(|side| side.to_string());
+            let args = ["-l", "JavaScript", "-", &x, &y, &w, &h];
+            let osascript = self.osascript.clone();
+            let args: Vec<String> = args.iter().map(|&arg| arg.to_owned()).collect();
+            // The picture does not wait for it.
+            std::thread::spawn(move || {
+                let args: Vec<&str> = args.iter().map(String::as_str).collect();
+                run(&osascript, &args, FLASH, LOOKUP_LIMIT).ok();
+            });
+        }
         // The picture of somebody's window stays in no file.
         std::fs::remove_file(&file).ok();
         let title = window.title.trim();

@@ -8,12 +8,14 @@ use icu_properties::props::{GeneralCategory, GeneralCategoryGroup};
 use regex::Regex;
 use serde_json::{Map, Value, json};
 
-use super::{LARGEST_FILE, Mode, Refused, Theme, id_from_name, is_reserved, parse_value, refused};
+use super::{
+    LARGEST_FILE, Mode, Refused, Theme, id_from_name, is_reserved, parse_value, refused, vscode,
+};
 
 /// The longest name of a theme, as a browser counts.
 const LONGEST_NAME: usize = 48;
 
-/// The text of a theme, pasted or read from a file.
+/// The text of a theme, pasted or read from a file: one of the web app's or one of VS Code.
 ///
 /// # Errors
 /// In the web app's words, where the text is too long, is not JSON or is no theme. JSON nested
@@ -24,9 +26,18 @@ pub fn parse_import(text: &str) -> Result<Theme, Refused> {
         return refused(words);
     }
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let not_json = || refused("That theme file is not valid JSON.");
+    let loose = vscode::plain_json(text).and_then(|plain| serde_json::from_str(&plain).ok());
+    let Some(value) = loose else {
+        return not_json();
+    };
+    if vscode::is_theme(&value) {
+        return vscode::parse(&value);
+    }
+    // A theme of the web app's own has no comments.
     match serde_json::from_str::<Value>(text) {
         Ok(value) => parse_value(&value),
-        Err(_) => refused("That theme file is not valid JSON."),
+        Err(_) => not_json(),
     }
 }
 
@@ -226,8 +237,11 @@ fn without_appearance(label: &str) -> String {
     replaced(&ENDS, ends, &stripped, "")
 }
 
+/// The id a pair is given, from its light and its dark theme.
+pub(super) type PairedId<'a> = Option<&'a dyn Fn(&Theme, &Theme) -> String>;
+
 /// The one theme of a light and a dark one.
-fn joined(name: &str, light: &Theme, dark: &Theme) -> Option<Theme> {
+fn joined(name: &str, light: &Theme, dark: &Theme, id: PairedId<'_>) -> Option<Theme> {
     let generated = id_from_name(name);
     let mut syntax = Map::new();
     for theme in [light, dark] {
@@ -244,7 +258,9 @@ fn joined(name: &str, light: &Theme, dark: &Theme) -> Option<Theme> {
         "syntax": syntax,
     });
     let object = file.as_object_mut()?;
-    if is_reserved(&generated) {
+    if let Some(id) = id {
+        object.insert("id".to_owned(), json!(id(light, dark)));
+    } else if is_reserved(&generated) {
         object.insert("id".to_owned(), json!(format!("{generated}-vscode")));
     }
     if let Some(css) = light.css.as_ref().or(dark.css.as_ref()) {
@@ -256,6 +272,10 @@ fn joined(name: &str, light: &Theme, dark: &Theme) -> Option<Theme> {
 /// `pairVsCodeThemes`: a light and a dark theme whose names differ in that word only are one.
 #[must_use]
 pub fn paired(themes: Vec<Theme>) -> Vec<Theme> {
+    paired_with(themes, None)
+}
+
+pub(super) fn paired_with(themes: Vec<Theme>, id: PairedId<'_>) -> Vec<Theme> {
     static LETTERS: OnceLock<Option<Regex>> = OnceLock::new();
     let named =
         |key: &str| pattern(&LETTERS, r"[\p{L}\p{N}]").is_some_and(|regex| regex.is_match(key));
@@ -306,7 +326,7 @@ pub fn paired(themes: Vec<Theme>) -> Vec<Theme> {
                 if group.len() == 2
                     && (light.css.is_none() || dark.css.is_none() || light.css == dark.css) =>
             {
-                joined(&key, light, dark)
+                joined(&key, light, dark, id)
             }
             _ => None,
         };

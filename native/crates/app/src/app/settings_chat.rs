@@ -148,9 +148,9 @@ impl Main {
         name: &str,
         bytes: Vec<u8>,
         source: Option<Arc<Value>>,
-    ) {
+    ) -> bool {
         if !self.room_for(thread) {
-            return;
+            return false;
         }
         let resize = self.device().on("resizeImageAttachments");
         // One behind another that is still made waits too: the order stays.
@@ -173,15 +173,19 @@ impl Main {
                 resize,
                 source,
             });
-            return;
+            return true;
         }
         match ready(name, bytes, resize, source) {
             Some(picture) => {
                 // Added while a message waits: the person has not seen it go.
                 self.take_back_held(thread, ADDED_LATE);
                 self.put_picture(thread, picture);
+                true
             }
-            None => self.notice = Some(cannot(name)),
+            None => {
+                self.notice = Some(cannot(name));
+                false
+            }
         }
     }
 

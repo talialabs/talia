@@ -6,6 +6,7 @@ use rune::{Key, KeyEvent, Runtime};
 use talia_native::app::viewer::Origin;
 use talia_native::app::{App, Main};
 use talia_native::viewer_scenes::{serve, serve_at};
+use talia_native_client::send::Picture;
 use talia_native_client::thread::{Item, Kind, Status, ToolKind};
 use talia_native_client::{Action, Event, Refusal};
 
@@ -356,4 +357,69 @@ fn a_video_of_an_answer_is_a_player_and_no_broken_picture() {
     let runtime = scene("answer-pictures");
     assert!(runtime.find("media-2").is_some(), "its player");
     assert!(!says(&runtime, "run"), "no picture stands for it");
+}
+
+/// The rectangle of an element of the large view, not of one like it in the thread behind.
+fn rect(runtime: &Runtime<App>, key: &str) -> [f32; 4] {
+    let elements = runtime.elements();
+    let found = elements
+        .iter()
+        .find(|one| one.key.as_deref() == Some(key) && one.path.contains("preview"));
+    found.unwrap_or_else(|| panic!("no {key}")).rect
+}
+
+/// The picture is in the middle of the room that is its own, and inside it.
+fn in_the_middle(runtime: &Runtime<App>, what: &str) {
+    let [x, y, w, h] = rect(runtime, "picture");
+    let stage = rect(runtime, &format!("stage-{}", at(runtime)));
+    let [left, top, width, height] = stage;
+    let off = [
+        (x + w / 2.0) - (left + width / 2.0),
+        (y + h / 2.0) - (top + height / 2.0),
+    ];
+    assert!(
+        off.iter().all(|one| one.abs() <= 1.0),
+        "{what}: {:?} in {stage:?}",
+        [x, y, w, h]
+    );
+    assert!(x >= left && y >= top, "{what}: {:?}", [x, y, w, h]);
+    assert!(x + w <= left + width && y + h <= top + height, "{what}");
+}
+
+#[test]
+fn a_large_view_has_its_picture_in_the_middle() {
+    // Named in an answer: one of several, over the tiles of the others.
+    let mut runtime = scene("viewer");
+    pictured(&mut runtime, "640 \u{d7} 360");
+    in_the_middle(&runtime, "of an answer");
+
+    // Of the message being written: small, wide, larger than the window and tall.
+    let sizes = [
+        (64, 64, "64 \u{d7} 64"),
+        (1200, 200, "1,200 \u{d7} 200"),
+        (2000, 1500, "2,000 \u{d7} 1,500"),
+        (200, 2000, "200 \u{d7} 2,000"),
+    ];
+    for (width, height, said) in sizes {
+        let mut runtime = scene("answer-pictures");
+        let rgba = vec![128; width as usize * height as usize * 4];
+        let png = rune::image::encode_png_rgba8(width, height, &rgba).expect("a PNG");
+        let picture = Picture::new("own.png", png).expect("a picture");
+        main_mut(&mut runtime, |main| {
+            main.attach(picture);
+            let thread = main.thread_id().expect("a thread").to_owned();
+            main.open_draft_picture(&thread, 0);
+            serve(main);
+        });
+        pictured(&mut runtime, said);
+        in_the_middle(&runtime, said);
+        // At its own size, one larger than the room starts where the room does, so that all of
+        // it can be scrolled to.
+        if width == 2000 {
+            click(&mut runtime, "zoom-actual");
+            let [x, y, w, h] = rect(&runtime, "picture");
+            let [left, top, ..] = rect(&runtime, "stage-0");
+            assert_eq!([x, y, w, h], [left + 16.0, top + 16.0, 2000.0, 1500.0]);
+        }
+    }
 }

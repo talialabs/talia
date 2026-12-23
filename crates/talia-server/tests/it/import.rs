@@ -87,6 +87,7 @@ async fn import(home: &Home, source: &Path) -> Output {
         .env_clear()
         .env("PATH", path())
         .env("HOME", home.path().join("home"))
+        .env(talia_agent_scope::SWITCH, "")
         .arg("import")
         .arg("--from")
         .arg(source)

@@ -68,6 +68,7 @@ async function record(
     HOME: home,
     PATH: `${bin}:${path.join(here, "..", "no-agents")}:${process.env.PATH}`,
     TALIA_MODEL_MANIFEST_URL: "",
+    TALIA_AGENT_SCOPES: "",
   };
 
   const normalize = (text) =>

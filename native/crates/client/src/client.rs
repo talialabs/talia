@@ -144,6 +144,13 @@ pub enum Action {
     Run(Script),
     /// Puts the terminal of the action away.
     CloseRun,
+    /// The server's answer to `orchestration.getThreadFamily` of `thread`: the list takes the
+    /// idle subagents it names. `list` is [`ShellView::lists`] as it was asked.
+    HoldFamily {
+        thread: String,
+        list: u64,
+        answer: Value,
+    },
     /// Loads the turns before those of the open thread.
     LoadOlder,
     /// [`Action::LoadOlder`] of a thread that may be another one.
@@ -489,7 +496,8 @@ impl Client {
     }
 
     /// Writes what the copy on this computer waits to write, for the app that closes. The receiver
-    /// hears when it is on the disk, and at once when there is no worker.
+    /// is disconnected when it is on the disk and what was asked of the server before this has
+    /// been written to the connection, and at once when there is no worker.
     pub fn keep_now(&mut self) -> std::sync::mpsc::Receiver<()> {
         let (done, written) = std::sync::mpsc::channel();
         self.act(Action::Keep(done));
@@ -741,6 +749,11 @@ impl Worker {
                         self.fail("Not connected.");
                     }
                     Action::CloseRun => self.drop_run(),
+                    Action::HoldFamily {
+                        thread,
+                        list,
+                        answer,
+                    } => self.hold_family(&thread, list, &answer),
                     Action::Call { number, .. } => self.call_offline(number),
                     Action::Access { number, ask } => self.access(number, ask),
                     Action::Fetch {
@@ -842,6 +855,11 @@ impl Worker {
                     }
                     Action::Keep(done) => self.keep_now(done),
                     Action::CloseRun => self.drop_run(),
+                    Action::HoldFamily {
+                        thread,
+                        list,
+                        answer,
+                    } => self.hold_family(&thread, list, &answer),
                     Action::Call { number, .. } => self.call_offline(number),
                     Action::Access { number, ask } => self.access(number, ask),
                     Action::Fetch {
@@ -1267,6 +1285,12 @@ impl Worker {
     fn drop_run(&mut self) {
         self.run = None;
         self.publish_run();
+    }
+
+    fn hold_family(&mut self, thread: &str, list: u64, answer: &Value) {
+        if self.shell.hold_family(thread, list, answer) {
+            self.publish_shell();
+        }
     }
 
     /// The list as it is now, with what is seen of it now ([`ShellFold::observe`]).

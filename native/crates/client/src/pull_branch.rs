@@ -73,7 +73,7 @@ pub fn behind_words(by: Option<u64>, base: &str) -> String {
 }
 
 /// `toLocaleString` of a whole number, as English writes it.
-fn grouped(number: u64) -> String {
+pub(crate) fn grouped(number: u64) -> String {
     let digits = number.to_string();
     let mut grouped = String::new();
     for (at, digit) in digits.chars().enumerate() {

@@ -10,6 +10,7 @@ use talia_native_client::settings::Machine;
 use crate::app::settings::Choice;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::preferences_view::around;
 use crate::settings_page::{Pick, card, heading, pick, setting, switch};
 
 const ABOUT_TUNNEL: &str = "Lets other devices open this machine's local servers: browser tabs \
@@ -36,11 +37,15 @@ fn icon_row(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
         None if kind == Machine::default() => format!("{} (default)", label(kind)),
         _ => label(kind).to_owned(),
     };
-    let lock = (main.may("settings:write") != Some(true))
-        .then_some("Your session on this environment cannot change its settings.");
-    let control = match lock {
-        Some(_) => vec![text(marked(shown)).font(SMALL).color(look.muted)],
-        None => vec![pick(
+    // Until the server has said what this session may do, nothing is claimed about it.
+    let may = main.may("settings:write");
+    let words = match may {
+        Some(false) => "Your session on this environment cannot change its settings.",
+        _ => (main.session_unverified()).unwrap_or("The sign other apps show for this machine."),
+    };
+    let control = match may != Some(true) {
+        true => vec![text(marked(shown)).font(SMALL).color(look.muted)],
+        false => vec![pick(
             look,
             main,
             layer,
@@ -58,19 +63,12 @@ fn icon_row(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
             Main::choose_machine_icon,
         )],
     };
-    setting(
-        look,
-        "Icon",
-        lock.unwrap_or("The sign other apps show for this machine."),
-        None,
-        control,
-    )
-    .key("machine-icon-row")
+    setting(look, "Icon", words, None, control).key("machine-icon-row")
 }
 
 fn tunnel_row(look: &Look, main: &Main) -> El {
     let open = main.tunnel_open();
-    let may = main.may(talia_native_client::access::WRITE) == Some(true);
+    let may = main.may(talia_native_client::access::WRITE);
     let pending = main.tunnel_pending();
     let words = match (pending, main.tunnel_unsure()) {
         (Some(true), _) => "Opening. Other devices may already reach local servers.",
@@ -86,7 +84,7 @@ fn tunnel_row(look: &Look, main: &Main) -> El {
     let mut control = switch(look, open)
         .key("preview-tunnel")
         .label("Allow the preview tunnel");
-    if may && pending.is_none() {
+    if may == Some(true) && pending.is_none() {
         control = control
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
@@ -99,23 +97,22 @@ fn tunnel_row(look: &Look, main: &Main) -> El {
         control = control.disabled(true);
     }
     let row = setting(look, "Preview tunnel", words, None, vec![control]).key("preview-tunnel-row");
-    match may {
-        true => row,
-        false => col().child(row).child(
-            text("Your session on this environment cannot change its access.")
-                .font(TINY)
-                .color(look.muted)
-                .wrap(),
-        ),
-    }
+    // The switch keeps its place, and the focus, when the answer about this session arrives.
+    let why = match may {
+        Some(false) => Some("Your session on this environment cannot change its access."),
+        _ => main.session_unverified(),
+    };
+    let note = why.map(|why| text(why).font(TINY).color(look.muted).wrap());
+    col().key("preview-tunnel-place").child(row).children(note)
 }
 
 /// The card, for a server that has said what it is.
 pub(crate) fn section(look: &Look, main: &Main, layer: &mut Vec<El>) -> Option<El> {
     main.server_config().loaded().then(|| {
-        let mut rows = vec![icon_row(look, main, layer)];
+        let icon = icon_row(look, main, layer);
+        let mut rows = vec![around(look, main, "environment-icon", icon)];
         if main.tunnel_offered() {
-            rows.push(tunnel_row(look, main));
+            rows.push(around(look, main, "preview-tunnel", tunnel_row(look, main)));
         }
         col()
             .key("this-machine")

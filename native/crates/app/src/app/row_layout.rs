@@ -66,7 +66,17 @@ pub struct Editor {
     several: Option<bool>,
     /// Of the mix of sample threads; without one they are the fixed ones.
     seed: Option<u32>,
+    /// How wide the card and the samples are drawn, once chosen; without it, as wide as the
+    /// thread list. It is not kept: the editor starts with the list's width again.
+    width: Option<f32>,
+    /// While the samples' edge is dragged: the choice before it, for a drag given up.
+    before: Option<Option<f32>>,
 }
+
+/// The narrowest and the widest the samples' edge can be taken to (`PREVIEW_MIN_WIDTH`,
+/// `PREVIEW_MAX_WIDTH`). A wider thread list is still shown as wide as it is until then.
+pub(crate) const SAMPLE_MIN_WIDTH: f32 = 208.0;
+pub(crate) const SAMPLE_MAX_WIDTH: f32 = 352.0;
 
 /// The spacer of the shelf, which adds one where it is let go.
 pub const NEW_SPACER: &str = "new-spacer";
@@ -126,6 +136,43 @@ impl Main {
     pub(crate) fn shuffle_row_samples(&mut self) {
         let id = self.new_id("rows");
         self.glance.editor.seed = Some(seed_of(&id));
+    }
+
+    /// How wide the card and the samples are drawn.
+    #[must_use]
+    pub(crate) fn row_samples_width(&self) -> f32 {
+        let list = self.list_wanted().max(SAMPLE_MIN_WIDTH);
+        self.glance.editor.width.unwrap_or(list)
+    }
+
+    pub(crate) fn set_row_samples_width(&mut self, width: f32) {
+        let width = width.round().clamp(SAMPLE_MIN_WIDTH, SAMPLE_MAX_WIDTH);
+        self.glance.editor.width = Some(width);
+    }
+
+    /// The samples are as wide as the thread list again.
+    pub(crate) fn reset_row_samples_width(&mut self) {
+        self.glance.editor.width = None;
+    }
+
+    #[must_use]
+    pub(crate) fn row_samples_edge_held(&self) -> bool {
+        self.glance.editor.before.is_some()
+    }
+
+    pub(crate) fn take_row_samples_edge(&mut self) {
+        let editor = &mut self.glance.editor;
+        editor.before = Some(editor.width);
+    }
+
+    /// The edge is let go; a drag that was given up leaves the width as it was before.
+    pub(crate) fn leave_row_samples_edge(&mut self, given_up: bool) {
+        let editor = &mut self.glance.editor;
+        if let Some(before) = editor.before.take()
+            && given_up
+        {
+            editor.width = before;
+        }
     }
 
     pub(crate) fn lift_row_item(&mut self, key: &str) {

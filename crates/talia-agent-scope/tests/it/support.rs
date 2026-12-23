@@ -1,8 +1,11 @@
-use std::sync::Arc;
+use std::cell::RefCell;
+use std::io;
+use std::path::Path;
+use std::sync::{Arc, Once};
 use std::time::Duration;
 
-use talia_agent_scope::scripted::Scripted;
-use talia_agent_scope::{AgentScopes, Env, Launch, Launched};
+use talia_agent_scope::scripted::{PID, Scripted};
+use talia_agent_scope::{AgentScopes, Env, Host, Launch, Launched};
 use talia_prims::clock::Sleep;
 use talia_prims::{Clock, ManualClock, SystemClock, SystemRandom, Uuids};
 use tempfile::TempDir;
@@ -61,9 +64,26 @@ impl World {
 
     /// The same machine for the next server.
     pub fn restarted(&self) -> AgentScopes {
+        self.server(|_| {})
+    }
+
+    /// A server with this runtime directory, one that there is.
+    pub fn in_runtime(&self, runtime: &Path) -> AgentScopes {
+        self.in_runtime_as(runtime, PID)
+    }
+
+    pub fn in_runtime_as(&self, runtime: &Path, pid: u32) -> AgentScopes {
+        self.server(|host| {
+            host.pid = pid;
+            host.env.insert("XDG_RUNTIME_DIR".into(), runtime.into());
+        })
+    }
+
+    pub fn server(&self, change: impl FnOnce(&mut Host)) -> AgentScopes {
         let shared: Arc<dyn Clock> = Arc::new(self.clock.clone());
         let uuids = Arc::new(Uuids::new(Arc::new(SystemRandom), Arc::clone(&shared)));
-        let host = self.systemd.host(shared, uuids);
+        let mut host = self.systemd.host(shared, uuids);
+        change(&mut host);
         AgentScopes::on(move || host.clone())
     }
 
@@ -97,4 +117,43 @@ pub fn launch<'a>(env: &'a Env, thread: &'a str) -> Launch<'a> {
         survives_restart: false,
         shared: false,
     }
+}
+
+thread_local! {
+    static LOGGED: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Where the log of this test's thread goes.
+struct Lines;
+
+impl io::Write for Lines {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        LOGGED.with(|logged| logged.borrow_mut().extend_from_slice(bytes));
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Keeps what this test's thread logs from here on, at the level a server
+/// writes by itself.
+pub fn listen() {
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        let subscriber = tracing_subscriber::fmt()
+            .with_ansi(false)
+            .with_max_level(tracing::Level::INFO)
+            .with_writer(|| Lines)
+            .finish();
+        tracing::subscriber::set_global_default(subscriber).expect("the only one");
+    });
+    drop(logged());
+}
+
+/// The lines since the last call.
+pub fn logged() -> Vec<String> {
+    let logged = String::from_utf8_lossy(&LOGGED.with(|logged| logged.take())).into_owned();
+    logged.lines().map(str::to_owned).collect()
 }

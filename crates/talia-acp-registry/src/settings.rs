@@ -222,7 +222,13 @@ impl Instance {
 #[must_use]
 pub fn environment(host: &Env, variables: Vec<Variable>, home: &Path) -> Env {
     let mut env = host.clone();
-    env.remove(OsStr::new(talia_agent_scope::SWITCH));
+    let switch = OsStr::new(talia_agent_scope::SWITCH);
+    if env
+        .get(switch)
+        .is_some_and(|it| !talia_agent_scope::is_passed_on(it.as_ref()))
+    {
+        env.remove(switch);
+    }
     for Variable { name, value } in variables {
         match value {
             Some(value) if HOME_VARIABLES.contains(&name.as_str()) => {
@@ -243,12 +249,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn agents_do_not_get_the_switch_of_the_scopes() {
-        let mut host = Env::new();
-        set(&mut host, talia_agent_scope::SWITCH, "1");
-        set(&mut host, "KEPT", "1");
-        // Also fx and Kiro.
-        let env = environment(&host, Vec::new(), Path::new("/home/someone"));
-        assert_eq!(env.into_keys().collect::<Vec<_>>(), ["KEPT"]);
+    fn agents_get_the_switch_of_the_scopes_only_where_it_turns_them_off() {
+        for (switch, kept) in [
+            ("1", &["KEPT"][..]),
+            ("0", &["KEPT", "TALIA_AGENT_SCOPES"]),
+            ("", &["KEPT", "TALIA_AGENT_SCOPES"]),
+        ] {
+            let mut host = Env::new();
+            set(&mut host, talia_agent_scope::SWITCH, switch);
+            set(&mut host, "KEPT", "1");
+            // Also fx and Kiro.
+            let env = environment(&host, Vec::new(), Path::new("/home/someone"));
+            assert_eq!(env.into_keys().collect::<Vec<_>>(), kept, "{switch:?}");
+        }
     }
 }

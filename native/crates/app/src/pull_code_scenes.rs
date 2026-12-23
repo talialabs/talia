@@ -164,6 +164,10 @@ pub fn lines_activity() -> Value {
 
 /// The Code tab of one whose lines can be commented on, everything answered.
 pub fn commentable(app: &mut App, dark: bool) {
+    commentable_as(app, dark, &lines_detail());
+}
+
+pub(crate) fn commentable_as(app: &mut App, dark: bool, detail: &Value) {
     pulls_scenes::page(app, dark);
     let Some(main) = app.main_mut() else { return };
     main.keep_preference("diffFilesCollapsed", false.into());
@@ -172,7 +176,7 @@ pub fn commentable(app: &mut App, dark: bool) {
     let first = entries.find(|one| one.number == 44).cloned();
     let Some(first) = first else { return };
     main.select_pull(&first);
-    scenes::answer_pull(main, &lines_detail(), &lines_activity());
+    scenes::answer_pull(main, detail, &lines_activity());
     main.choose_pull_tab(Tab::Code);
     answer(main);
 }

@@ -16,6 +16,11 @@ Upstream: `packages/provider-kiro/src/server/`.
 - A message into a running turn is queued with `_session/steer` once Kiro runs
   the prompt. The call ends when Kiro says it read the message (at most 2 s);
   a turn that ends first makes it fail, and the message is then sent after it.
+  A Stop or a message that restarts the turn waits for none of this (upstream's
+  `steerTurn` takes no permit either): a steer that a Stop overtakes fails, and
+  before Kiro ran the prompt it is not sent at all (upstream still sends it). A
+  steer Kiro has not answered 2 s after the turn is over is given up; upstream
+  waits as long as the process lives, with the thread's next turn behind it.
   A message with files restarts the turn, as upstream. The `[STEERING …]` note
   Kiro's model adds is cut out of the reply (as upstream: from then on also in
   later turns, and a `[` that ends a turn's last piece is lost).

@@ -58,6 +58,7 @@ async fn a_server_stays_with_its_own_build_when_the_link_moves() {
     let version = std::process::Command::new(link.join("talia"))
         .arg("--version")
         .env_clear()
+        .env(talia_agent_scope::SWITCH, "")
         .output()
         .unwrap();
     assert!(version.status.success(), "{version:?}");

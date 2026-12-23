@@ -74,20 +74,23 @@ pub fn view(app: &App, shown: &Main, dark: bool, layer: &mut Vec<El>) {
     } else {
         actions::entries(row, app.now, main.offers())
     };
+    // What hands the thread on stands ahead of the copies.
+    let copies = { entries.iter() }
+        .map(|one| one.action)
+        .find(|one| matches!(one, RowAction::CopyLink | RowAction::CopyOther));
     for entry in entries {
         menu = crate::thread_menu_view::organize(menu, main, &server, row, open.open, &entry);
-        // With what hands the thread on, ahead of "Delete".
-        if entry.action == RowAction::Delete && adds {
-            menu = menu.separator().item(add_item(&server, &row.id));
-        }
-        // It stands before "Delete", with what hands the thread on.
-        if entry.action == RowAction::Delete
-            && let Some(item) = crate::handoff_view::menu_item(main, &server, row)
-        {
-            menu = menu.separator().item(item);
+        // Ends the group before "Archive" and "Delete", which stand together.
+        if entry.action == RowAction::Archive && adds {
+            menu = menu.item(add_item(&server, &row.id));
         }
         if entry.separated {
             menu = menu.separator();
+        }
+        if Some(entry.action) == copies
+            && let Some(item) = crate::handoff_view::menu_item(main, &server, row)
+        {
+            menu = menu.item(item);
         }
         let (id, action) = (row.id.clone(), entry.action);
         let enabled =
@@ -97,6 +100,7 @@ pub fn view(app: &App, shown: &Main, dark: bool, layer: &mut Vec<El>) {
             action => action.words(),
         };
         let item = MenuItem::new(words)
+            .danger(action == RowAction::Delete)
             // By its place, a press on "Delete…" would be one on the entry above it once the turn
             // ends and "Mark unread" comes in.
             .key(format!("{KEY}-{action:?}"))

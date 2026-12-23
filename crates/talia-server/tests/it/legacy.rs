@@ -118,6 +118,7 @@ async fn import_from(home: &Home, source: std::path::PathBuf) {
         .env_clear()
         .env("PATH", path())
         .env("HOME", home.path().join("home"))
+        .env(talia_agent_scope::SWITCH, "")
         .arg("import")
         .arg("--from")
         .arg(source)

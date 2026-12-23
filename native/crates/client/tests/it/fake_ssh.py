@@ -85,6 +85,8 @@ def there(command):
         # As `testing::server_environment`: not git's own file of the system, and no `https`.
         "GIT_CONFIG_NOSYSTEM": "1",
         "GIT_ALLOW_PROTOCOL": "file:ssh",
+        # Never the machine's own systemd.
+        "TALIA_AGENT_SCOPES": "",
     }
     os.chdir(home)
     os.execve("/bin/sh", ["sh", "-c", " ".join(command)], env)

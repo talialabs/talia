@@ -76,6 +76,8 @@ struct Of {
     spaces: bool,
     /// Of the checkout's status when it was asked.
     revision: String,
+    /// Which of the connections: what failed without one is read again on the next.
+    connection: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -749,6 +751,9 @@ impl Main {
 
     /// How diffs are shown until the panel is told otherwise: the settings of this device.
     pub(super) fn diff_defaults(&mut self, split: bool, spaces: bool, expanded: bool) {
+        let changed = self.changes.expanded != expanded
+            || self.changes.split != split
+            || self.changes.spaces_by_default != spaces;
         self.changes.expanded = expanded;
         if self.changes.split != split {
             self.changes.split = split;
@@ -761,6 +766,9 @@ impl Main {
             self.changes.spaces_by_default = spaces;
             self.changes.spaces = spaces;
             self.every_pane(Self::follow_diff);
+        }
+        if changed {
+            self.every_pane(Self::follow_pull_settings);
         }
     }
 
@@ -838,6 +846,7 @@ impl Main {
             call,
             spaces: self.changes.spaces,
             revision,
+            connection: self.handoff.connections,
         })
     }
 

@@ -183,7 +183,7 @@ impl App {
     }
 
     /// The screen of a machine, shown or not.
-    fn usage_screen(&mut self, id: &str) -> Option<&mut Main> {
+    pub(super) fn usage_screen(&mut self, id: &str) -> Option<&mut Main> {
         if self.machines.current.as_deref().unwrap_or_default() == id {
             self.main_mut()
         } else {
@@ -199,6 +199,7 @@ impl App {
 
     /// Asks the machines that are not shown for what the page shows. True when something was asked.
     pub(crate) fn usage_tick(&mut self, now: Millis) -> bool {
+        self.credit_tick();
         let priced = self.prices_tick(now);
         self.follow_tick(now) || priced
     }
@@ -247,18 +248,27 @@ impl App {
 
     /// Has every chosen machine read its limits again, because the user asked.
     pub fn refresh_all_limits(&mut self, now: Millis) {
-        let Some(main) = self.main_mut() else {
+        self.credit_bind();
+        let Some(main) = self.main() else {
             return;
         };
         let left_out = main.usage.many.left_out.clone();
         let shown = self.machines.current.clone().unwrap_or_default();
-        if !left_out.contains(&shown)
+        // Also a machine that is not ticked, where a credit's lock waits for its reading.
+        let reached: Vec<String> = { self.usage_machines().into_iter() }
+            .filter(|one| {
+                !left_out.contains(&one.id)
+                    || (one.main).is_some_and(|main| self.credit_waits_for(&one.id, main))
+            })
+            .map(|one| one.id)
+            .collect();
+        if reached.contains(&shown)
             && let Some(main) = self.main_mut()
         {
             main.refresh_limits(now, false);
         }
         for (id, other) in self.machines.parked_mut() {
-            if !left_out.contains(id)
+            if reached.iter().any(|one| one == id)
                 && matches!(other.view.connection, Connection::Connected { .. })
             {
                 other.refresh_limits(now, false);

@@ -83,6 +83,11 @@ and what it stands on. What is special about one agent is a `Flavor`:
   (`compactSession`, which stands where a prompt would), a fork at an earlier
   turn (`forkFromTurn`), and the wait before a cancel or a steer sent right
   after a prompt (`cancelAfterPromptStarts`).
+- A Stop waits for no steer: `steer_natively` holds no lock and after each wait
+  checks the turn it was sent into, not whether some prompt runs, since the next
+  turn can have begun. A message that is a prompt of its own (`Shared::steer`)
+  holds `transitions` while it is composed and sent, as upstream's permit: disk
+  reads, but no wait for the agent's answer.
 - `Flavor`: how the agent is started, which mode a policy means, how a model is
   chosen, what a message sent into a turn does, and a `Rewrite` that puts the
   agent's updates into the general form before they are read.

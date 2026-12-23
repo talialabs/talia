@@ -5,7 +5,7 @@ use talia_contracts_rpc::{OrchestrationForceStopThreadRpc as ForceStop, Terminal
 
 use super::delegated::said;
 use super::*;
-use crate::server::spawn_with_scopes;
+use crate::server::{command_with_scopes, spawn_with_scopes};
 
 /// The scope of the newest `claude` with a session; titles are written by one
 /// that has none.
@@ -235,4 +235,32 @@ async fn a_terminal_outlives_a_force_stop() {
     drop(path);
     server.stop().await;
     assert_eq!(processes_in(home.path()), Vec::<String>::new());
+}
+
+/// A command that does its work without a server starts no agent: it asks
+/// systemd for nothing, and stops nothing that a killed server left.
+#[tokio::test]
+async fn a_command_without_a_server_leaves_systemd_alone() {
+    let home = Home::new();
+    // Its environment is the server's, with `TALIA_AGENT_SCOPES=1` and the
+    // scripted systemd.
+    let (server, systemd) = command_with_scopes(&home);
+    let mut command = tokio::process::Command::new(env!("CARGO_BIN_EXE_talia"));
+    command.env_clear().kill_on_drop(true);
+    for (name, value) in server.as_std().get_envs() {
+        if let Some(value) = value {
+            command.env(name, value);
+        }
+    }
+    command.args(["project", "add"]).arg(home.project());
+    command.arg("--base-dir").arg(home.base_dir());
+    let done = tokio::time::timeout(PATIENCE, command.output()).await;
+    let done = done.expect("it ends in time").expect("talia runs");
+    let said = String::from_utf8_lossy(&done.stderr);
+    assert!(done.status.success(), "{said}");
+    assert_eq!(
+        systemd.calls().expect("the calls"),
+        Vec::<Vec<String>>::new()
+    );
+    assert!(!home.state_dir().join("agent-scopes").exists());
 }
