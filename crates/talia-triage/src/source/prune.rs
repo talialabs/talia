@@ -203,18 +203,16 @@ impl Inner {
             return Err(format!("it has ignored files ({file})"));
         }
         // Commits of other branches, local tags, stashes, and those only a
-        // reflog names.
-        let own = git(&[
-            "rev-list",
-            "--count",
-            "--all",
-            "--reflog",
-            "--not",
-            "--remotes=origin",
-            commit,
-            "--",
-        ])
-        .await?;
+        // reflog names. The one that is checked out as it was made may be on
+        // no branch of origin. It is named in full: a short name could be a
+        // branch's, and would leave that branch's commits out.
+        let head = git(&["rev-parse", "--verify", "HEAD"]).await?;
+        let head = head.trim();
+        let mut args = vec!["rev-list", "--count", "--all", "--reflog"];
+        args.extend(["--not", "--remotes=origin"]);
+        args.extend(head.starts_with(commit).then_some(head));
+        args.push("--");
+        let own = git(&args).await?;
         if own.trim() != "0" {
             return Err("it has commits of its own".to_owned());
         }

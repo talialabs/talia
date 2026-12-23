@@ -53,7 +53,14 @@ struct Cache {
 
 impl Cache {
     async fn new() -> Self {
-        let machine = Machine::new();
+        let mut machine = Machine::new();
+        // As from GitHub: the clones have no file they did not check out.
+        let served = machine.folder.path().to_owned();
+        for setting in ["uploadpack.allowFilter", "uploadpack.allowAnySHA1InWant"] {
+            git(&served, &machine.repository, &["config", setting, "true"]);
+        }
+        let url = format!("file://{}", machine.repository.display());
+        machine.repository = PathBuf::from(url);
         let old = machine.base().join("source").join(&machine.built);
         let cache = Self {
             machine,
@@ -63,6 +70,8 @@ impl Cache {
         };
         cache.session(&cache.machine.built).await;
         assert!(cache.old.join("a").is_file());
+        // A partial clone, as of the real repository.
+        cache.inside("test \"$(git config remote.origin.partialclonefilter)\" = blob:none");
         cache
     }
 
@@ -202,6 +211,17 @@ async fn a_clone_with_anything_of_its_own_stays() {
         cache.updated().await;
         assert!(cache.old.is_dir(), "deleted after: {case}");
     }
+}
+
+#[tokio::test]
+async fn a_branch_named_as_the_commit_hides_nothing() {
+    let cache = Cache::new().await;
+    cache.inside(&format!(
+        "git switch -qc {}; echo more >> a; git commit -qam mine; git checkout -q --detach HEAD~1",
+        cache.machine.built
+    ));
+    cache.updated().await;
+    assert!(cache.old.exists());
 }
 
 #[tokio::test]
