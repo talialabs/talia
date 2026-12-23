@@ -147,7 +147,7 @@ impl Env {
     #[must_use]
     pub fn niri(&self) -> Option<&PathBuf> {
         (!self.sandboxed && self.names("niri"))
-            .then(|| self.niri_socket.as_ref())
+            .then_some(self.niri_socket.as_ref())
             .flatten()
     }
 

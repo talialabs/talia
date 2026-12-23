@@ -100,7 +100,7 @@ fn hyprland_binds(source: &str, lua: bool) -> Result<Vec<Bind>, Unfit> {
             let fields: Vec<&str> = group(trimmed, &found, 4).split(',').collect();
             let dispatcher = usize::from(group(trimmed, &found, 1).contains('d'));
             let held = group(trimmed, &found, 2).trim_matches(js_space);
-            let mut keys = spaces.find_iter(held).rev_replace(held, "+");
+            let mut keys = replaced(spaces.find_iter(held), held, "+");
             keys.push('+');
             keys.push_str(group(trimmed, &found, 3).trim_matches(js_space));
             let is_global = fields
@@ -197,7 +197,7 @@ fn floor(text: &str, mut at: usize) -> usize {
 }
 
 fn remove(source: &str, mut ranges: Vec<Range>) -> String {
-    ranges.sort_by(|a, b| b.start.cmp(&a.start));
+    ranges.sort_by_key(|range| std::cmp::Reverse(range.start));
     let mut result = source.to_owned();
     for range in ranges {
         let line_start = source[..range.start].rfind('\n').map_or(0, |at| at + 1);
@@ -228,7 +228,7 @@ fn remove(source: &str, mut ranges: Vec<Range>) -> String {
 /// Block depth, not indentation, decides scope. Long brackets are refused before this runs.
 fn lua_returns_early(source: &str) -> Result<bool, Unfit> {
     let quiet = regex(r#"--[^\n]*|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'"#)?;
-    let code = quiet.find_iter(source).rev_replace(source, " ");
+    let code = replaced(quiet.find_iter(source), source, " ");
     let words = regex(r"\b(?:function|if|do|repeat|end|until|return)\b")?;
     let mut depth = 0_i64;
     for found in words.find_iter(&code) {
@@ -242,23 +242,17 @@ fn lua_returns_early(source: &str) -> Result<bool, Unfit> {
     Ok(false)
 }
 
-/// Every match of a pattern, put aside for `with`.
-trait Replace {
-    fn rev_replace(self, text: &str, with: &str) -> String;
-}
-
-impl<I: Iterator<Item = regress::Match>> Replace for I {
-    fn rev_replace(self, text: &str, with: &str) -> String {
-        let mut out = String::with_capacity(text.len());
-        let mut done = 0;
-        for found in self {
-            out.push_str(&text[done..found.start()]);
-            out.push_str(with);
-            done = found.end();
-        }
-        out.push_str(&text[done..]);
-        out
+/// `text` with `with` in place of every match.
+fn replaced(matches: impl Iterator<Item = regress::Match>, text: &str, with: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut done = 0;
+    for found in matches {
+        out.push_str(&text[done..found.start()]);
+        out.push_str(with);
+        done = found.end();
     }
+    out.push_str(&text[done..]);
+    out
 }
 
 /// `editCaptureConfig`.
