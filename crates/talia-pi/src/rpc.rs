@@ -168,6 +168,7 @@ impl Connection {
             };
             RpcError::new("spawn", detail)
         })?;
+        talia_prims::descriptors::give_back(child.id());
         let (Some(mut stdin), Some(stdout), Some(mut stderr)) =
             (child.stdin.take(), child.stdout.take(), child.stderr.take())
         else {
@@ -243,6 +244,14 @@ impl Connection {
             },
             received,
         ))
+    }
+
+    /// Completes when Pi has ended and what carries its mark is killed.
+    pub fn gone(&self) -> impl Future<Output = ()> + Send + use<> {
+        let mut exit = self.exit.clone();
+        async move {
+            let _ = exit.wait_for(|exited| *exited).await;
+        }
     }
 
     /// Writes one record.

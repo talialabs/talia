@@ -118,6 +118,8 @@ impl DriverFactory for CodexFactory {
         if settings.settings.managed && self.host.managed.is_none() {
             return Err(talia_kernel::cause(NOT_YET));
         }
+        // Its sessions put talia's own tools' questions to the person.
+        self.host.mcp.approvals.shown_by(instance);
         Ok(Arc::new(CodexAdapter(Arc::new(Adapter {
             id: instance.clone(),
             driver: driver(),
@@ -228,8 +230,10 @@ mod tests {
             settings_writer: None,
             imported: None,
             managed: None,
+            manifest: Arc::new(talia_claude::ClaudeModels::bundled()),
             state_dir: home.join("state"),
             spawn,
+            scopes: Default::default(),
         })
     }
 

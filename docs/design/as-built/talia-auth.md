@@ -56,7 +56,12 @@ Each of these is refused, never half accepted:
 - `/api/auth/connect-devices/approve` always fails with
   `connect_device_approve_failed`: no device can wait without cloud accounts.
   Known devices are listed and can be revoked.
-- Cloud accounts, development token, desktop mode, managed policy.
+- Cloud accounts, development token, managed policy.
+
+For `--mode desktop` and `--dev-url` (given by `talia-server` as the services
+`Desktop` and `DevWeb`): the policy, the cookie's name, the pages whose cookie
+counts, the day-long startup code and the desktop app's credential
+(`desktop.rs`), compared with upstream's recorded values.
 
 `queued-run.edit` with the text `/logout` and no `attachments` signs the
 provider out if the queued message has none. `authorize` cannot see that;
@@ -64,6 +69,32 @@ the `CommandIntake` of `talia-web` asks for `providers:manage` there.
 
 A payload `authorize` cannot read is answered with `RpcError::Die`. Upstream
 fails earlier, when it decodes the request.
+
+## Deliberate differences
+
+A server on a public address is asked by anybody. What a stranger can take from
+it is less than upstream allows; no client of upstream's comes near these limits.
+
+- The body of `/api/auth/browser-session` and `/oauth/token`, and of the routes a
+  linking server signs in at (`/oauth/mcp/*`, `/api/peer-link/client-pairing`), is
+  at most 16 KiB, then 413. Upstream takes 1 MiB, as talia still does from whoever
+  is signed in. The app sends a few hundred bytes.
+- Such a body has 15 s to arrive, then 408, instead of 300, and only so many may
+  be on their way at once, then 503 with `Retry-After` (`talia-server.md`). A
+  credential that is good lifts both: `BodyDeadline::vouch_for`, which every check
+  of a session, ticket or link's token here calls.
+- Bad credentials and bad pairing codes are logged once a minute for each reason,
+  with their count and the address of the last. Upstream logs each bad
+  credential. `CF-Connecting-IP` is in the line when the peer is this machine, as
+  behind a Cloudflare tunnel; nothing is decided by it.
+
+The same as upstream's, though one may expect otherwise:
+
+- A socket ticket is good for its five minutes, not for one use: upstream
+  (`SessionStore.verifyWebSocketToken`) checks its signature, its end and its
+  session, and keeps no list of used ones.
+- A client cannot revoke its own session (403, `revokeClientSession`), so a
+  browser cannot sign itself out; another client has to.
 
 ## What surprised me
 

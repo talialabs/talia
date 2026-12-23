@@ -6,10 +6,12 @@ use std::path::Path;
 use anyhow::{Context as _, Result, anyhow};
 use regex::Regex;
 use serde_json::{Map, Value, json};
+use talia_kernel::MissingWorktree;
 use talia_model::ProjectId;
 use talia_store::Query as _;
 
 use crate::fixture::Server;
+use crate::restore::thread_at;
 
 const PROJECT: &str = "project:task-folders";
 const THREAD: &str = "thread:tasks";
@@ -157,6 +159,19 @@ impl Case {
             };
             let payload = json!({ "cwd": self.project, "path": path, "force": remove["force"] });
             return Ok(answer(&server.call("vcs.removeWorktree", payload).await));
+        }
+        if step["undo"] == true {
+            let (path, branch) = self.made()?;
+            let mut thread = thread_at("project", Some(branch), path)?;
+            thread.project_id = serde_json::from_value(PROJECT.into())?;
+            let restores = &server.restores;
+            let missing = restores.missing_for_undo(&thread, true).await;
+            let missing = missing.context("this server made it")?;
+            let made = restores.make_again_for_undo(&thread, missing, None).await;
+            return Ok(match made {
+                Ok(aside) => json!({ "answer": aside.map(|_| "set aside") }),
+                Err(_) => json!({ "error": "failed" }),
+            });
         }
         let declared = json!({ "projectId": PROJECT });
         if step["layoutCommands"] == true {
@@ -412,4 +427,66 @@ async fn what_somebody_put_beside_the_worktrees_stays() -> Result<()> {
         "the clean worktree goes"
     );
     Ok(())
+}
+
+#[tokio::test]
+async fn an_undo_where_the_project_lays_its_folder_out() -> Result<()> {
+    plays("an undo where the project lays its folder out by a command").await
+}
+
+#[tokio::test]
+async fn an_undo_after_an_ignored_dependency_was_replaced_by_its_own_clone() -> Result<()> {
+    plays("an undo after an ignored dependency was replaced by its own clone").await
+}
+
+/// Only then the files that an earlier attempt of the undo put back are gone.
+#[tokio::test]
+async fn an_undo_knows_whether_the_threads_own_checkout_is_gone() -> Result<()> {
+    let server = Server::new(json!({})).await?;
+    for name in ["shop", "lib"] {
+        server.sh(&format!(
+            "git init -q {name} && git -C {name} commit -q --allow-empty -m first"
+        ))?;
+    }
+    let tracked = tracked_json(&server.root, &["lib".to_owned()]);
+    server.project(PROJECT, "shop", &tracked).await?;
+    let create = json!({
+        "cwd": format!("{}/shop", server.root),
+        "refName": "main", "newRefName": "feature", "path": null,
+    });
+    let made = server.call("vcs.createWorktree", create).await;
+    let made = made["value"]["worktree"]["path"].as_str().context("made")?;
+    let mut thread = thread_at("project", Some("feature"), made)?;
+    thread.project_id = ProjectId::new(PROJECT)?;
+    let ways = [
+        ("true", false),
+        ("rm -rf {made}/../lib", false),
+        ("rm {made}/.git", true),
+        ("rm -rf {made}", true),
+    ];
+    for (line, is_own_gone) in ways {
+        server.sh(&line.replace("{made}", made))?;
+        let missing = server.restores.missing_for_undo(&thread, true).await;
+        let expected = MissingWorktree::OfTask { is_own_gone };
+        assert_eq!(missing, Some(expected), "{line}");
+    }
+    server
+        .restores
+        .make_again_for_undo(&thread, MissingWorktree::OfTask { is_own_gone: true }, None)
+        .await
+        .map_err(|error| anyhow!("{error}"))?;
+    let missing = server.restores.missing_for_undo(&thread, true).await;
+    let there = MissingWorktree::OfTask { is_own_gone: false };
+    assert_eq!(missing, Some(there));
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_undo_in_a_plain_folder() -> Result<()> {
+    plays("an undo in a plain folder that lost a repository, then everything").await
+}
+
+#[tokio::test]
+async fn an_undo_beside_a_repository_that_is_gone() -> Result<()> {
+    plays("an undo beside a repository that is gone, without its branch, or in whose place something else is").await
 }

@@ -502,6 +502,39 @@ impl SessionRuntime for ClaudeSession {
         }))
     }
 
+    fn prepares_compaction(&self) -> bool {
+        true
+    }
+
+    fn compaction_requires_unpinned_head(&self) -> bool {
+        true
+    }
+
+    async fn compaction_threshold(&self, native_thread_id: &str) -> Option<u64> {
+        self.0.compaction_threshold(native_thread_id)
+    }
+
+    async fn prepare_compaction(
+        &self,
+        thread: &ProviderThread,
+        selection: &ModelSelection,
+    ) -> Result<Option<PreparedCompaction>, AdapterError> {
+        self.0.prepare_compaction(thread, selection).await
+    }
+
+    async fn apply_prepared_compaction(
+        &self,
+        thread: &ProviderThread,
+        prepared: &PreparedCompaction,
+        _selection: &ModelSelection,
+    ) -> Result<Option<ProviderThread>, AdapterError> {
+        self.0.apply_prepared_compaction(thread, prepared).await
+    }
+
+    async fn discard_prepared_compaction(&self, prepared: &PreparedCompaction) {
+        self.0.discard_prepared_compaction(prepared).await;
+    }
+
     async fn compact_thread(&self, mut input: StartTurn) -> Result<(), AdapterError> {
         input.message.text = "/compact".to_owned();
         self.0.start_turn(input).await

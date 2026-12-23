@@ -125,7 +125,9 @@ mod tests {
             context: None,
             id: "t".into(),
             turns: Arc::default(),
+            work: Arc::default(),
             origins: Arc::default(),
+            stop: None,
             items: vec![Arc::new(message)].into(),
             runs: vec![RunTimes {
                 id: "run:1".into(),
@@ -138,6 +140,7 @@ mod tests {
             loaded: true,
             problem: None,
             queued: Arc::default(),
+            rewind: Default::default(),
         }
     }
 

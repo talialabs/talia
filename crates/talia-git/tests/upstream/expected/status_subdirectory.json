@@ -15,17 +15,20 @@
      {
       "path": "a.txt",
       "insertions": 2,
-      "deletions": 1
+      "deletions": 1,
+      "status": "modified"
      },
      {
       "path": "dir/b.txt",
       "insertions": 0,
-      "deletions": 1
+      "deletions": 1,
+      "status": "deleted"
      },
      {
       "path": "new.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      }
     ],
     "insertions": 2,
@@ -53,22 +56,26 @@
      {
       "path": "a.txt",
       "insertions": 2,
-      "deletions": 1
+      "deletions": 1,
+      "status": "modified"
      },
      {
       "path": "dir/b.txt",
       "insertions": 0,
-      "deletions": 1
+      "deletions": 1,
+      "status": "deleted"
      },
      {
       "path": "dir/z.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      },
      {
       "path": "new.txt",
       "insertions": 0,
-      "deletions": 0
+      "deletions": 0,
+      "status": "untracked"
      }
     ],
     "insertions": 2,

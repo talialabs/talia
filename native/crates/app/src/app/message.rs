@@ -4,21 +4,46 @@ use super::*;
 
 impl Main {
     /// What the button beside the field does: the next question, or the message.
+    /// Says why a message is in its field again, and does not call it unsent when the server may
+    /// have it.
+    pub(super) fn say_not_sent(&mut self, thread: &str, reason: &str, maybe_arrived: bool) {
+        if !maybe_arrived {
+            self.notice = Some(format!("Not sent. {reason}"));
+            return;
+        }
+        let said = format!(
+            "It is not known whether the message was sent. {reason} Look at the thread before you \
+             send it again."
+        );
+        self.doubts.insert(thread.to_owned(), said.clone());
+        self.notice = Some(said);
+    }
+
     /// Puts a message that did not arrive back into its thread's field.
     pub(super) fn put_back(&mut self, thread: &str, text: String) {
+        if self.put_back_side(thread, &text) {
+            return;
+        }
+        // What was typed since stays.
+        let before = |since: &str| match since {
+            "" => text.clone(),
+            since => format!("{text}\n\n{since}"),
+        };
         if self.thread_id() != Some(thread) {
-            self.drafts.insert(thread.to_owned(), text);
-        } else if self.draft.text.is_empty() {
-            self.draft.replace_text(text);
+            let kept = self.drafts.entry(thread.to_owned()).or_default();
+            *kept = before(kept);
+        } else if let Some(kept) = self.kept_while_editing() {
+            // The field holds a queued message's words: it goes back with the thread's own.
+            *kept = before(kept);
         } else {
-            // What was typed since stays.
-            let both = format!("{text}\n\n{}", self.draft.text);
-            self.draft.replace_text(both);
+            let both = before(&self.draft_words());
+            self.set_draft_words(&both);
         }
     }
 
     pub fn send(&mut self, tx: &mut Tx) {
-        self.send_as(tx, false);
+        let queue = self.follow_up_queues(false);
+        self.send_as(tx, queue);
     }
 
     /// `queue` has the message wait for the running turn to end.
@@ -27,7 +52,15 @@ impl Main {
             self.advance();
             return;
         }
-        let text = self.draft.text.trim().to_owned();
+        // Nothing goes into a thread that is being rewound; the text stays.
+        if self.rewinding() {
+            return;
+        }
+        if self.editing_queued().is_some() {
+            self.save_queued_edit();
+            return;
+        }
+        let text = self.draft_words().trim().to_owned();
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             return;
         };
@@ -36,20 +69,34 @@ impl Main {
         if text.is_empty() && !attached || !self.files_ready() {
             return;
         }
+        // Nothing works in a folder whose repository is not there yet.
+        if self.open_clone().is_some() {
+            return;
+        }
         if self.new_draft().is_some() {
             self.launch(tx);
             return;
         }
-        // Another `TextEdit` would lose the keyboard's focus.
-        self.draft.replace_text("");
-        self.notice = None;
-        tx.scroll_to_bottom(SCROLL);
         // A message while approvals wait declines them, as in the web app.
         let waiting: Vec<(String, Reply)> = self
             .approvals()
             .filter(|approval| approval.waiting.reply != Reply::Lost)
             .map(|approval| (approval.request.clone(), approval.waiting.reply))
             .collect();
+        // The words would be the reason of an answer that is already on its way: they stay.
+        if let Some((request, Reply::LiveFeedback)) = waiting.first()
+            && !attached
+            && self.cards.get(request).is_some_and(|card| card.responding)
+        {
+            self.notice = Some("The answer to the approval is still on its way.".into());
+            return;
+        }
+        self.leave_quotes();
+        // Another `TextEdit` would lose the keyboard's focus.
+        self.draft.replace_text("");
+        self.notice = None;
+        self.doubts.remove(&thread);
+        tx.scroll_to_bottom(SCROLL);
         if let Some((request, Reply::LiveFeedback)) = waiting.first()
             && !attached
         {
@@ -60,9 +107,12 @@ impl Main {
         for (request, _) in waiting {
             self.decide(&request, Decision::Decline);
         }
+        self.record_branch();
         let row = self.view.shell.thread(&thread).cloned();
         let (model, access) = self.take_changes(row.as_deref());
+        let context = self.review_context(&thread, &text);
         let message = Outgoing {
+            context,
             leave_plan: row.as_ref().is_some_and(|row| row.plan_mode),
             text,
             queue,
@@ -71,6 +121,8 @@ impl Main {
             model,
             access,
         };
+        self.message_sent_off(&thread);
+        self.sending(&thread, &message);
         self.act(Action::Send { thread, message });
     }
 
@@ -78,12 +130,14 @@ impl Main {
         if typed.trim().is_empty() {
             return;
         }
-        let draft = self.draft.text.trim_end().to_owned();
-        self.draft.replace_text(if draft.is_empty() {
+        let draft = self.draft_words();
+        let draft = draft.trim_end();
+        let words = if draft.is_empty() {
             typed.to_owned()
         } else {
             format!("{draft}\n\n{typed}")
-        });
+        };
+        self.set_draft_words(&words);
     }
 
     pub fn stop(&mut self) {

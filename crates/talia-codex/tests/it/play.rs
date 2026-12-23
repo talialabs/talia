@@ -23,6 +23,7 @@ pub struct Play {
     pub runtime: Arc<dyn SessionRuntime>,
     pub thread: ProviderThread,
     pub wakes: UnboundedReceiver<ContinuationRequest>,
+    pub mcp: Arc<McpSessions>,
     events: Receiver<Result<AdapterEvent, AdapterError>>,
     seen: Vec<AdapterEvent>,
 }
@@ -66,7 +67,9 @@ impl Play {
     ) -> Self {
         let clock = Arc::new(ManualClock::at(0));
         let continuations = Arc::<Continuations>::default();
+        let mcp = Arc::<McpSessions>::default();
         let (factory, mut codexes) = factory_with(home, 1, |host| {
+            host.mcp = Arc::clone(&mcp);
             host.env.clock = clock.clone();
             host.continuations = Arc::clone(&continuations);
             change(host);
@@ -84,6 +87,7 @@ impl Play {
             runtime: session.runtime,
             thread: thread.unwrap(),
             wakes: continuations.requests().unwrap(),
+            mcp,
             events: session.events,
             seen: Vec::new(),
         }

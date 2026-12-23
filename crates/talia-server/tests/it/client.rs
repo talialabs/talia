@@ -90,6 +90,11 @@ impl Client {
         Self::open_socket_from(server, &query, None, Some(from)).await
     }
 
+    /// With a bearer token, as `talia auth session issue` hands one out.
+    pub async fn connect_bearer(server: &Server, token: &str) -> Self {
+        Self::open_socket(server, "", Some(token)).await
+    }
+
     async fn open_socket(server: &Server, query: &str, secret: Option<&str>) -> Self {
         Self::open_socket_from(server, query, secret, None).await
     }

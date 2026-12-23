@@ -9,7 +9,7 @@ use axum::response::IntoResponse;
 use axum::routing::MethodFilter;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use talia_app::Registry;
+use talia_app::{BodyDeadline, Registry};
 use talia_contracts::AuthEnvironmentScope as Scope;
 use talia_prims::js;
 
@@ -64,7 +64,9 @@ async fn voices(speech: &Speech, provider: Provider) -> Result<Arc<Vec<Value>>, 
         Provider::Openrouter => None,
         _ => {
             let settings = speech.settings.get().current();
-            Some(cloud::resolve_key(cloud::credential(&settings, provider))?)
+            let source = cloud::credential(&settings, provider);
+            let secrets = speech.secrets.get().map(Arc::as_ref);
+            Some(cloud::resolve_key(source, secrets).await?)
         }
     };
     let clock = Arc::clone(&speech.env.get().clock);
@@ -157,6 +159,8 @@ async fn audio(speech: Arc<Speech>, call: Call) -> Answered {
     let Some(stream) = stream else {
         return Ok(StatusCode::NOT_FOUND.into_response());
     };
+    // A player that is paused stops reading.
+    BodyDeadline::allow_pauses_for(&call.parts.extensions);
     // `no-transform` keeps proxies from holding the live stream back.
     let headers = [
         (header::CONTENT_TYPE, "audio/mpeg"),
