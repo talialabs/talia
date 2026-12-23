@@ -34,7 +34,8 @@ fn the_marks_of_a_row_open_what_they_stand_for() {
     let mut runtime = scene("marks");
     runtime.click("m1/card/row-terminal");
     settle(&mut runtime);
-    assert_eq!(surface(&runtime), Some(Surface::Terminal("t-1".to_owned())));
+    let main = runtime.state.main().expect("the main screen");
+    assert_eq!(main.held_terminal(), Some("t-1"));
     runtime.click("m0/card/row-pull");
     settle(&mut runtime);
     assert!(matches!(

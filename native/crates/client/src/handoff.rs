@@ -78,7 +78,7 @@ impl Asked {
     pub(crate) fn of(item: &crate::wire::TurnItem) -> Self {
         let said = |value: &Value| value.as_str().map(str::to_owned);
         Self {
-            thread: said(&item.thread_id).unwrap_or_default(),
+            thread: item.thread_id.clone().unwrap_or_default(),
             status: said(&item.handoff_status).unwrap_or_default(),
             environment_id: said(&item.environment_id),
             project_id: said(&item.project_id),

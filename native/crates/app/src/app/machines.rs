@@ -596,12 +596,14 @@ impl Main {
         });
         let unanswered = old.handoffs_unanswered();
         self.take_over_files(&mut old);
+        self.take_records(&mut old);
         self.drafts = old.drafts;
         // What happened in between is told against what was seen.
         self.alerts = old.alerts;
         self.doubts = old.doubts;
         // What the chips of those drafts point at.
         self.review = old.review;
+        self.browser_draw = std::mem::take(&mut old.browser_draw);
         self.field = old.field;
         self.places.take_over(old.places);
         self.threads.take_over(old.threads);
@@ -609,10 +611,12 @@ impl Main {
         self.issues.take_over(old.issues);
         self.rewind.take_over(old.rewind);
         self.workflows.take_over(old.workflows);
+        self.browser_extras.take_over(old.browser_extras);
         // Before anything is said here: going to a thread puts away what was said.
         if let Some(open) = open {
             self.switch(&open);
         }
+        self.take_over_errors(&mut old.notices);
         for notice in unanswered {
             self.notify(notice);
         }

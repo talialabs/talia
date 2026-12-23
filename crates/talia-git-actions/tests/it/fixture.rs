@@ -52,6 +52,11 @@ struct Scripted(PathBuf);
 
 #[async_trait]
 impl SourceControlModel for Scripted {
+    /// The recordings' writer is the scripted `claude`.
+    fn claude_writes(&self, _: Option<&str>) -> bool {
+        true
+    }
+
     async fn ask(&self, question: ModelQuestion) -> Result<Value, String> {
         let asked = format!("{}\n{}\n---\n", question.schema, question.prompt);
         let text = |error: std::io::Error| error.to_string();

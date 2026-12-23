@@ -333,6 +333,10 @@ it.effect("records what upstream does with ssh", () =>
       ["a jump", "hostname 192.168.1.20\nport 22\nproxyjump bastion\n", 0],
       ["a proxy command", "hostname 192.168.1.20\nport 22\nproxycommand nc x\n", 0],
       ["another machine", "hostname 192.168.1.21\nport 22\n", 0],
+      ["its link-local address", "hostname fe80::1\nport 22\n", 0],
+      ["its link-local address in full", "hostname fe80:0000::0001\nport 22\n", 0],
+      ["a link-local address with its zone", "hostname fe80::1%en0\nport 22\n", 0],
+      ["another link-local address", "hostname fe80::2\nport 22\n", 0],
       ["no hostname", "port 22\n", 0],
       ["ssh fails", "", 255],
     ] as const) {

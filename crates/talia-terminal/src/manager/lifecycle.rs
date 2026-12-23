@@ -4,10 +4,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::sync::Arc;
 
+use talia_agent_scope::{AgentScopes, Launch};
 use talia_contracts::{NonBlankString, lit};
 use talia_contracts_rpc as wire;
 use talia_contracts_rpc::TerminalSessionSnapshot;
 use talia_contracts_rpc::{TerminalAttachStreamEvent as Event, TerminalSessionStatus as Status};
+use talia_prims::meter;
+use tokio::runtime::Handle;
 
 use super::session::{CLIENT_BUFFER_BYTES, Deltas, Key, Session, activity};
 use super::{DEFAULT_COLS, DEFAULT_ROWS, Inner, State, Terminals, detached, write};
@@ -58,6 +61,9 @@ struct ShellStart {
     cwd: std::path::PathBuf,
     cols: u16,
     rows: u16,
+    scopes: AgentScopes,
+    /// Where systemd is asked from.
+    workers: Handle,
 }
 
 impl ShellStart {
@@ -88,9 +94,27 @@ impl ShellStart {
             let Some(program) = shell::find(&candidate.command, &self.cwd, &env) else {
                 continue;
             };
+            let args: Vec<String> = candidate.args.iter().map(ToString::to_string).collect();
+            let launched = program.to_str().map(|program| {
+                // It ends with the last process in it. What a closed terminal
+                // may leave, such as a daemon, is the same as without a scope.
+                self.workers.block_on(self.scopes.wrap(Launch {
+                    command: program,
+                    args: &args,
+                    name: "terminal",
+                    thread: None,
+                    env: &env,
+                    survives_restart: true,
+                    shared: false,
+                }))
+            });
+            let (program, args) = match launched {
+                Some(launched) => (launched.command.into(), launched.args),
+                None => (program, args),
+            };
             let spawned = pty::spawn(pty::Command {
                 program: &program,
-                args: candidate.args,
+                args: &args,
                 cwd: &self.cwd,
                 env: &env,
                 cols: self.cols,
@@ -304,8 +328,12 @@ impl Inner {
                 cwd: session.cwd.clone().into(),
                 cols,
                 rows,
+                scopes: self.config.scopes.clone(),
+                workers: self.runtime.clone(),
             }
         };
+        // Upstream has no other value here: it has no restart of its own.
+        meter::count(&meter::TERMINAL_SESSIONS, &[("lifecycle", "started")]);
         let started = tokio::task::spawn_blocking(move || spec.run())
             .await
             .unwrap_or_else(|error| Err(error.to_string()));

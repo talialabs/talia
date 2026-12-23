@@ -30,10 +30,12 @@ use crate::app::settings::Page;
 use crate::app::usage::{Breakdown, Metric};
 use crate::app::{App, Main, Pairing, Screen, Server};
 use crate::background_scenes;
+use crate::browser_draw_scenes;
 use crate::browser_extras_scenes;
 use crate::browser_scenes;
 use crate::code_blocks_scenes;
 use crate::devices_scenes;
+use crate::devices_tools_scenes;
 use crate::dictation_scenes;
 use crate::diff_scenes;
 use crate::environments;
@@ -41,6 +43,7 @@ use crate::field::Menu;
 use crate::find_scenes;
 use crate::forks_scenes;
 use crate::handoff_scenes;
+use crate::html_scenes;
 use crate::issue_links_scenes;
 use crate::issues_scenes;
 use crate::links_scenes;
@@ -294,6 +297,8 @@ const FIRST: &[(&str, Scene)] = &[
     ("issue-picker-dark", |app| {
         issue_links_scenes::picker(app, true)
     }),
+    ("html-page", |app| html_scenes::page(app, false)),
+    ("html-page-dark", |app| html_scenes::page(app, true)),
     ("pulls", |app| pulls_scenes::page(app, false)),
     ("pulls-dark", |app| pulls_scenes::page(app, true)),
     ("pulls-chosen", |app| pulls_scenes::chosen(app, false)),
@@ -433,6 +438,12 @@ const FIRST: &[(&str, Scene)] = &[
     ("browser", |app| browser_scenes::page(app, false)),
     ("browser-dark", |app| browser_scenes::page(app, true)),
     ("browser-empty", |app| browser_scenes::empty(app, false)),
+    ("browser-draw", |app| {
+        browser_draw_scenes::drawing(app, false)
+    }),
+    ("browser-draw-dark", |app| {
+        browser_draw_scenes::drawing(app, true)
+    }),
     ("browser-files", |app| {
         browser_extras_scenes::files(app, false)
     }),
@@ -469,6 +480,15 @@ const FIRST: &[(&str, Scene)] = &[
     ("devices-none", |app| devices_scenes::none(app, false)),
     ("device", |app| devices_scenes::screen(app, false)),
     ("device-dark", |app| devices_scenes::screen(app, true)),
+    ("device-tools", |app| {
+        devices_tools_scenes::tools(app, false)
+    }),
+    ("device-tools-dark", |app| {
+        devices_tools_scenes::tools(app, true)
+    }),
+    ("device-tools-phone", |app| {
+        devices_tools_scenes::phone(app, false)
+    }),
     ("device-slow", |app| devices_scenes::slow(app, false)),
     ("diff", |app| diff(app, false, diff_scenes::opened)),
     ("diff-dark", |app| diff(app, true, diff_scenes::opened)),
@@ -838,6 +858,8 @@ fn shell(first: ThreadState) -> ShellView {
             title: title.into(),
             scripts: Vec::new(),
             repository_identity: None,
+            tracks_folders: false,
+            pinned: false,
             workspace_root: format!("/work/{}", title.to_lowercase().replace(' ', "-")),
         })
     };

@@ -5,6 +5,8 @@ use std::rc::Rc;
 
 use std::collections::HashMap;
 
+use crate::app::html;
+use crate::html_view;
 use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::Markdown;
 use talia_native_client::attached::{self, Attached};
@@ -38,6 +40,11 @@ pub struct Shown<'a> {
     pub pictures: &'a HashMap<String, Loaded>,
     /// Which code blocks do not wrap.
     pub code: &'a code_blocks::State,
+    /// The pictures of shown pages, and whether the window is dark.
+    pub html: &'a html::State,
+    pub dark: bool,
+    /// Where these rows stand, which is how wide a shown page is.
+    pub place: html::Place,
     /// What the links of answers are read against.
     pub links: &'a Main,
 }
@@ -261,6 +268,13 @@ fn item_row(item: &Item, shown: &Shown) -> El {
         // Drawn with what is done at it (`handoff_card_view`).
         Kind::HandoffRequest(_) => el(),
         Kind::Unshown => unshown(look, item.status == Status::Running),
+        Kind::Page(page) => {
+            let spot = html::Spot {
+                pane: shown.links.pane(),
+                place: shown.place,
+            };
+            html_view::row(look, page, shown.html, spot, shown.dark)
+        }
         Kind::Wake(wake) => {
             let line = Line {
                 icon: wake_icon(wake),
