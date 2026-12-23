@@ -829,7 +829,7 @@ impl Shared {
                         .answered(&runtime, &turn, sequence, prompt.told, &answer)
                         .await
                 }
-                Err(error) => shared.failed(&turn, sequence, &error),
+                Err(error) => shared.failed(&turn, sequence, &error).await,
             }
         });
     }
@@ -852,15 +852,20 @@ impl Shared {
         let reason = answer["stopReason"].as_str().unwrap_or("end_turn");
         let works = self.adapter.flavor.works_after_prompt();
         // Before anything is waited for: the watchdog is done with this prompt.
-        {
+        let ends_badly = {
             let mut state = self.lock();
             let turn = state.turn.as_mut().filter(|turn| &turn.id == id);
-            if let Some(turn) = turn {
+            turn.is_some_and(|turn| {
                 turn.held.watched.answered(sequence);
-            }
-        }
+                let failed = reason == "error" || unfinished(reason).is_some();
+                turn.prompts == sequence && (turn.interrupted || failed)
+            })
+        };
         self.note_model(id).await;
         let fault = self.outcome(id, sequence, reason).await;
+        if ends_badly {
+            self.close_transcripts(id).await;
+        }
         let next = self.update(|state, out, now| {
             let running = state.is_running(id);
             let kept = !matches!(reason, "cancelled" | "refusal" | "error");
@@ -952,8 +957,11 @@ impl Shared {
             .await
             .is_some();
         if gone {
-            self.failed(id, sequence, &AcpError::Ended);
+            self.failed(id, sequence, &AcpError::Ended).await;
             return;
+        }
+        if self.is_current(id, sequence) {
+            self.close_transcripts(id).await;
         }
         self.update(|state, out, now| {
             let running = state.turn.as_ref().filter(|turn| &turn.id == id);
@@ -985,6 +993,9 @@ impl Shared {
             Some(session) => flavor.has_pending_reply(&session).await,
             None => false,
         };
+        if self.runtime().is_none_or(|it| it.is_closed()) {
+            self.close_transcripts(id).await;
+        }
         self.update(|state, out, now| {
             let holds = state.holds(flavor);
             let turn = state.turn.as_ref().filter(|turn| &turn.id == id)?;
@@ -1027,13 +1038,24 @@ impl Shared {
         }
     }
 
-    fn failed(&self, id: &ProviderTurnId, sequence: usize, error: &AcpError) {
+    async fn failed(&self, id: &ProviderTurnId, sequence: usize, error: &AcpError) {
+        let current = {
+            let mut state = self.lock();
+            let turn = state.turn.as_mut().filter(|turn| &turn.id == id);
+            turn.is_some_and(|turn| {
+                turn.held.watched.answered(sequence);
+                turn.prompts == sequence
+            })
+        };
+        if !current {
+            return;
+        }
+        self.close_transcripts(id).await;
         self.update(|state, out, now| {
             let running = state.turn.as_mut().filter(|turn| &turn.id == id);
             let Some(turn) = running.filter(|turn| turn.prompts == sequence) else {
                 return;
             };
-            turn.held.watched.answered(sequence);
             if !turn.interrupted {
                 tracing::warn!(%error, "an ACP prompt failed");
                 // An agent that answered may still finish what it started.
@@ -1181,6 +1203,7 @@ impl Shared {
         let prompting = runtime.as_ref().is_some_and(|it| it.is_prompting());
         if !prompting {
             // A turn whose prompt is answered ends before the agent is told.
+            self.close_transcripts(id).await;
             self.update(|state, out, now| {
                 if state.is_running(id) {
                     state.finish(self, Ending::Interrupted, None, out, now);
@@ -1204,6 +1227,9 @@ impl Shared {
             }
             _ => true,
         };
+        if stopped {
+            self.close_transcripts(id).await;
+        }
         self.update(|state, out, now| {
             if stopped && state.is_running(id) {
                 state.finish(self, Ending::Interrupted, None, out, now);
@@ -1514,6 +1540,10 @@ impl Shared {
     }
 
     async fn end(&self) {
+        let running = self.lock().turn.as_ref().map(|turn| turn.id.clone());
+        if let Some(turn) = running {
+            self.close_transcripts(&turn).await;
+        }
         self.update(|state, out, now| {
             // Under the lock: what is on its way to the agent sees it.
             self.ended.cancel();

@@ -9,7 +9,7 @@ use rusqlite::Connection;
 use serde_json::{Value, json};
 use talia_acp::flavor::{EntryContent, SiblingLaunch, TranscriptEntry, TranscriptQuery};
 use talia_acp::model::CallStatus;
-use talia_acp::testing::{Agent, Session, settle};
+use talia_acp::testing::{Agent, Session, settle, soon};
 use talia_antigravity::transcript::{Options, subagent_transcript, transcript_entries};
 use talia_provider::AdapterEvent;
 
@@ -400,4 +400,55 @@ async fn what_a_subagent_had_still_to_say_comes_before_the_news_that_it_is_over(
     };
     let result = subagent.result.as_deref();
     assert_eq!(result, Some("It is fine."));
+}
+
+#[tokio::test]
+async fn a_turn_that_is_stopped_or_fails_closes_what_its_subagent_was_doing() {
+    for stops in [true, false] {
+        let folder = tempfile::tempdir().unwrap();
+        let flavor = flavor(folder.path());
+        let put = records(flavor.instance.profile.join("antigravity-acp/brain"));
+        let transcript = "child-1/.system_generated/logs/transcript.jsonl";
+        let call = json!({
+            "step_index": 1, "type": "PLANNER_RESPONSE",
+            "tool_calls": [{"name": "run_command", "args": {"CommandLine": "\"git diff\""}}],
+        });
+        put(transcript, format!("{call}\n"));
+
+        let agent = Agent::new(agy());
+        let mut session = Session::open(&agent, flavor, opening(None)).await.unwrap();
+        let first = turn(&mut session, "go", "antigravity-default");
+        let prompt = session.start(first).await;
+        agent.update(0, "native-1", invoke_subagent());
+        let mut events = session.until(says("git diff")).await;
+        // Said after the last look at the record.
+        let more = json!({"step_index": 3, "type": "PLANNER_RESPONSE", "content": "Half way."});
+        put(transcript, format!("{call}\n{more}\n"));
+        if stops {
+            let stop = session.stop();
+            agent.heard("session/cancel").await;
+            agent.reply(&prompt, json!({"stopReason": "cancelled"}));
+            soon("the Stop", stop).await.unwrap().unwrap();
+        } else {
+            agent.die(0);
+        }
+        let over = |event: &AdapterEvent| matches!(event, AdapterEvent::TurnTerminal { .. });
+        events.extend(session.until(over).await);
+        events.extend(session.rest().await);
+
+        let said = ("assistant_message".to_owned(), "Half way.".to_owned());
+        assert!(written(&events).contains(&said), "{stops}: {events:?}");
+        // The last word on each row of its thread.
+        let mut rows = std::collections::HashMap::new();
+        for event in &events {
+            if let AdapterEvent::TurnItemUpdated { item, .. } = event {
+                let item = serde_json::to_value(item).unwrap();
+                if item["threadId"] != "thread-1" {
+                    rows.insert(item["id"].to_string(), item["status"].clone());
+                }
+            }
+        }
+        let left = |status: &&Value| *status == "running" || *status == "pending";
+        assert_eq!(rows.values().find(left), None, "{stops}: {rows:?}");
+    }
 }

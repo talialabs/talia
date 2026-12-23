@@ -319,11 +319,13 @@ impl Shared {
             tokio::spawn(async move {
                 if let Err(error) = shared.steer(steer, false).await {
                     tracing::warn!(%error, "an ACP turn could not be sent on");
+                    shared.close_transcripts(&id).await;
                     shared.fail_hidden(&id, sequence, &fault);
                 }
             });
             return;
         }
+        self.close_transcripts(id).await;
         self.fail_hidden(id, sequence, &fault);
     }
 
@@ -402,6 +404,9 @@ impl Shared {
             Some(check) => looked_up(clock, &*check, "end_turn", None).await,
             None => None,
         };
+        if stops_work || !matches!(recorded, Some(PromptOutcome::Completed)) {
+            self.close_transcripts(id).await;
+        }
         self.update(|state, out, now| {
             let Some(turn) = state.turn.as_mut().filter(|turn| &turn.id == id) else {
                 return;
