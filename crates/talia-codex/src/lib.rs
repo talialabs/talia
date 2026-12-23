@@ -25,6 +25,7 @@ mod elicitation;
 mod events;
 mod exec;
 mod feature;
+mod helper;
 pub mod home;
 #[cfg(test)]
 mod home_tests;
