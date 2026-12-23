@@ -15,6 +15,7 @@ use talia_native_client::preferences;
 use talia_native_client::settings::Appearance;
 use talia_native_client::shell::groups::Group as Repository;
 use talia_native_client::shell::{Section, ThreadRow};
+use talia_native_client::themes::{self, Mode};
 use talia_native_client::thread_pulls;
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::{self, Preset};
@@ -87,6 +88,7 @@ pub enum Page {
     Root,
     NewThreadIn,
     Appearance,
+    Theme,
     OpenBeside,
     Layout,
     Snooze,
@@ -103,6 +105,10 @@ pub enum Command {
     AddProject,
     ChooseAppearance,
     Appearance(Appearance),
+    ChooseTheme,
+    /// A theme's id; "" is the app's own look.
+    Theme(String),
+    ThemeEditor,
     WithoutProject,
     GoToFile,
     SearchFiles,
@@ -113,6 +119,8 @@ pub enum Command {
     Settings(Settings),
     ProjectSettings(String),
     ChooseWorkspace,
+    /// `chat.find` in the thread.
+    Find,
     ChooseBeside,
     /// What the letter of a row of the launcher opens.
     Beside(char),
@@ -632,6 +640,7 @@ impl Main {
                 "Change appearance",
                 appearance_offers(appearance),
             ),
+            (Page::Theme, "Change theme", self.theme_offers(appearance)),
             (Page::Snooze, "Snooze", times),
             (Page::CopyOther, "Copy other", self.copy_offers()),
             (
@@ -743,6 +752,10 @@ impl Main {
         offers.extend(self.open_thread_offers());
         offers.extend(self.thread_offers(now));
         offers.extend(self.file_offers());
+        if self.thread_in_front().is_some() && self.finds() {
+            let terms = ["find", "search", "messages", "plans"];
+            offers.push(action(Command::Find, "Find in current thread", &terms).keys("chat.find"));
+        }
         if self.has_port_list() {
             let terms = [
                 "forward port",
@@ -798,6 +811,17 @@ impl Main {
                 ],
             )
             .more(),
+        );
+        let theme_terms = ["change theme", "appearance", "colors", "palette"];
+        offers.push(
+            action(Command::ChooseTheme, "Change theme", &theme_terms)
+                .keys("theme.select")
+                .more(),
+        );
+        let editor_terms = ["theme", "appearance", "colors", "palette", "customize"];
+        offers.push(
+            action(Command::ThemeEditor, "Toggle theme editor", &editor_terms)
+                .keys("themeEditor.toggle"),
         );
         offers.push(action(Command::Pulls, "Open pull requests", &pulls_terms()));
         offers.push(action(
@@ -1286,6 +1310,7 @@ impl Main {
         if palette.page != Page::Root {
             let (label, mut offers) = match palette.page {
                 Page::Appearance => ("Change appearance", appearance_offers(appearance)),
+                Page::Theme => ("Change theme", self.theme_offers(appearance)),
                 Page::Snooze => ("Snooze", self.snooze_offers(palette.opened)),
                 Page::CopyOther => ("Copy other", self.copy_offers()),
                 Page::OpenBeside => ("Open beside", self.beside_offers()),
@@ -1337,6 +1362,48 @@ impl Main {
             Some(id) => self.open_thread(&id),
             None => self.new_thread_in(project),
         }
+    }
+}
+
+impl Main {
+    /// The themes to change to, the one in use marked.
+    fn theme_offers(&self, appearance: Appearance) -> Vec<Offer> {
+        let device = self.device();
+        let installed = themes::installed(device);
+        // Where the appearance follows the system, either half may be on the screen.
+        let modes = match appearance.dark() {
+            Some(true) => vec![Mode::Dark],
+            Some(false) => vec![Mode::Light],
+            None => Mode::BOTH.to_vec(),
+        };
+        let worn: Vec<String> = modes
+            .into_iter()
+            .map(|mode| themes::chosen(device, mode).map_or_else(String::new, |one| one.id))
+            .collect();
+        let offer = |id: &str, label: &str, under: Option<&str>| {
+            let mut offer = action(
+                Command::Theme(id.to_owned()),
+                label,
+                &[label, "theme", "appearance"],
+            );
+            if let Shape::Action { current, .. } = &mut offer.entry.shape {
+                *current = worn.iter().any(|one| one == id);
+            }
+            match under {
+                Some(words) => offer.under(words),
+                None => offer,
+            }
+        };
+        let mut offers = vec![offer("", "T3 Code", None)];
+        for theme in themes::built_in().iter().chain(&installed) {
+            let only = match (theme.colors(Mode::Light), theme.colors(Mode::Dark)) {
+                (Some(_), None) => Some("For light mode"),
+                (None, Some(_)) => Some("For dark mode"),
+                _ => None,
+            };
+            offers.push(offer(&theme.id, &theme.label, only));
+        }
+        offers
     }
 }
 

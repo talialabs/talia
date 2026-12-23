@@ -125,30 +125,44 @@ impl Field {
 impl Main {
     #[must_use]
     pub fn pictures(&self) -> &[Picture] {
-        let kept = self.thread_id().and_then(|id| self.field.pictures.get(id));
+        self.thread_id().map_or(&[], |id| self.pictures_for(id))
+    }
+
+    #[must_use]
+    pub fn pictures_for(&self, thread: &str) -> &[Picture] {
+        let kept = self.field.pictures.get(thread);
         kept.map_or(&[], Vec::as_slice)
     }
 
     pub fn attach(&mut self, picture: Picture) {
-        let Some(thread) = self.thread_id().map(str::to_owned) else {
-            return;
-        };
-        if !self.room_for_one() {
+        if let Some(thread) = self.thread_id().map(str::to_owned) {
+            self.attach_to(&thread, picture);
+        }
+    }
+
+    pub fn attach_to(&mut self, thread: &str, picture: Picture) {
+        if !self.room_for(thread) {
             return;
         }
         self.make_thumbnail(&picture);
-        self.field.pictures.entry(thread).or_default().push(picture);
+        self.field
+            .pictures
+            .entry(thread.to_owned())
+            .or_default()
+            .push(picture);
     }
 
     /// Puts another picture where the one with these bytes is.
     pub fn replace_picture(&mut self, old: &Arc<[u8]>, picture: Picture) {
-        let Some(thread) = self.thread_id().map(str::to_owned) else {
+        // The thread's own message, or that of a side chat beside it.
+        let is_old = |one: &Picture| Arc::ptr_eq(&one.bytes, old);
+        let mut kept = self.field.pictures.iter();
+        let Some(thread) = kept
+            .find(|(_, kept)| kept.iter().any(is_old))
+            .map(|(thread, _)| thread.clone())
+        else {
             return;
         };
-        let is_old = |one: &Picture| Arc::ptr_eq(&one.bytes, old);
-        if !(self.field.pictures.get(&thread)).is_some_and(|kept| kept.iter().any(is_old)) {
-            return;
-        }
         self.make_thumbnail(&picture);
         let kept = self.field.pictures.entry(thread).or_default();
         if let Some(slot) = kept.iter_mut().find(|one| is_old(one)) {
@@ -158,10 +172,16 @@ impl Main {
 
     /// Takes dropped or chosen files. Every one that is refused is named, not only the last.
     pub fn attach_files(&mut self, paths: &[PathBuf]) {
+        if let Some(thread) = self.thread_id().map(str::to_owned) {
+            self.attach_files_to(&thread, paths);
+        }
+    }
+
+    pub fn attach_files_to(&mut self, thread: &str, paths: &[PathBuf]) {
         let earlier = self.notice.take();
         let mut said: Vec<String> = Vec::new();
         for path in paths {
-            self.attach_path(path);
+            self.attach_path(thread, path);
             // Several beyond the most there may be are told so once.
             if let Some(words) = self.notice.take()
                 && !said.contains(&words)
@@ -176,11 +196,8 @@ impl Main {
         };
     }
 
-    pub fn detach(&mut self, index: usize) {
-        let Some(thread) = self.thread_id().map(str::to_owned) else {
-            return;
-        };
-        if let Some(kept) = self.field.pictures.get_mut(&thread)
+    pub fn detach(&mut self, thread: &str, index: usize) {
+        if let Some(kept) = self.field.pictures.get_mut(thread)
             && index < kept.len()
         {
             kept.remove(index);
@@ -218,9 +235,30 @@ impl Main {
         self.menu
     }
 
+    /// The side chat whose field the open list belongs to.
+    #[must_use]
+    pub fn menu_of(&self) -> Option<&str> {
+        self.menu.and(self.menu_of.as_deref())
+    }
+
+    /// The thread the open list chooses for.
+    pub(crate) fn menu_row(&self) -> Option<&ThreadRow> {
+        match self.menu_of() {
+            Some(side) => self.view.shell.thread(side).map(|row| &**row),
+            None => self.thread_row(),
+        }
+    }
+
     /// Opens a list, or closes it if it is the one that is open.
     pub fn open_menu(&mut self, menu: Menu) {
-        self.menu = (self.menu != Some(menu)).then_some(menu);
+        self.open_menu_of(None, menu);
+    }
+
+    /// The same from the field of a side chat: what is chosen there is that chat's.
+    pub fn open_menu_of(&mut self, side: Option<&str>, menu: Menu) {
+        let same = self.menu == Some(menu) && self.menu_of.as_deref() == side;
+        self.menu = (!same).then_some(menu);
+        self.menu_of = side.map(str::to_owned);
         if self.menu == Some(Menu::Model) {
             self.start_model_list();
         }
@@ -248,13 +286,19 @@ impl Main {
     /// The model and options of the next message.
     #[must_use]
     pub fn selection(&self) -> Option<&ModelSelection> {
-        let row = self.thread_row()?;
+        self.thread_row().map(|row| self.selection_of(row))
+    }
+
+    /// The same for the thread the open list chooses for.
+    #[must_use]
+    pub(crate) fn menu_selection(&self) -> Option<&ModelSelection> {
+        self.menu_row().map(|row| self.selection_of(row))
+    }
+
+    pub(crate) fn selection_of<'a>(&'a self, row: &'a ThreadRow) -> &'a ModelSelection {
         let chosen = self.field.chosen.get(&row.id);
-        Some(
-            chosen
-                .and_then(|one| one.model.as_ref())
-                .unwrap_or(&row.selection),
-        )
+        let model = chosen.and_then(|one| one.model.as_ref());
+        model.unwrap_or(&row.selection)
     }
 
     /// The access mode of the next message.
@@ -265,7 +309,7 @@ impl Main {
 
     /// The chosen mode, or the thread's; the nearest the chosen model's provider takes when it
     /// does not take that one (`resolveCompatibleRuntimeMode`).
-    fn access_of(&self, row: &ThreadRow) -> &'static str {
+    pub(crate) fn access_of(&self, row: &ThreadRow) -> &'static str {
         let chosen = self.field.chosen.get(&row.id);
         let wanted = chosen.and_then(|one| one.access);
         let wanted = wanted.unwrap_or(mode(row.access));
@@ -295,12 +339,17 @@ impl Main {
         (model, access)
     }
 
+    fn menu_target(&self) -> Option<String> {
+        let id = self.menu_of().or_else(|| self.thread_id());
+        id.map(str::to_owned)
+    }
+
     pub(crate) fn change_model(&mut self, change: impl FnOnce(&mut ModelSelection)) {
-        let Some(mut model) = self.selection().cloned() else {
+        let Some(mut model) = self.menu_selection().cloned() else {
             return;
         };
         change(&mut model);
-        if let Some(thread) = self.thread_id().map(str::to_owned) {
+        if let Some(thread) = self.menu_target() {
             self.field.chosen.entry(thread).or_default().model = Some(model);
         }
         self.close_menu();
@@ -309,7 +358,9 @@ impl Main {
     /// Takes a model, of this thread's provider or of another: the server then hands the thread
     /// over with the next message.
     pub fn choose_model(&mut self, instance: &str, slug: &str) {
-        self.leave_several();
+        if self.menu_of().is_none() {
+            self.leave_several();
+        }
         self.change_model(|model| {
             if model.instance_id != instance || model.model != slug {
                 // Another model has other options.
@@ -325,7 +376,7 @@ impl Main {
     }
 
     pub fn choose_access(&mut self, access: &'static str) {
-        if let Some(thread) = self.thread_id().map(str::to_owned) {
+        if let Some(thread) = self.menu_target() {
             self.field.chosen.entry(thread).or_default().access = Some(access);
         }
         self.close_menu();

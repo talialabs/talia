@@ -44,7 +44,7 @@ fn takes(line: &Line<'_>) -> bool {
 impl Main {
     /// The list opens on the favourites, else on the chosen model's provider.
     pub(crate) fn start_model_list(&mut self) {
-        let Some(chosen) = self.selection() else {
+        let Some(chosen) = self.menu_selection() else {
             return;
         };
         let chosen = (chosen.instance_id.as_str(), chosen.model.as_str());
@@ -60,7 +60,7 @@ impl Main {
     /// What the list shows now.
     #[must_use]
     pub(crate) fn model_lines(&self) -> Vec<Line<'_>> {
-        let Some(chosen) = self.selection() else {
+        let Some(chosen) = self.menu_selection() else {
             return Vec::new();
         };
         let chosen = (chosen.instance_id.as_str(), chosen.model.as_str());

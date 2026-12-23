@@ -33,8 +33,9 @@ const world = (seed) => {
   const groups = ["g1", "g2", "g3", "g4"];
   const make = (listed, group) => {
     const id = `t${count++}`;
-    const settled = listed === "settled";
-    const pinned = listed === "pinned" && (group === null || chance(70));
+    // A thread can be listed as settled without the user having settled it.
+    const settled = listed === "settled" && chance(80);
+    const pinned = listed === "pinned" ? group === null || chance(70) : listed === "snoozed" && chance(15);
     const key = () => (chance(seed % 2 ? 4 : 30) ? null : WORDS[random(WORDS.length)]);
     rows[id] = {
       listed,
@@ -62,7 +63,7 @@ const world = (seed) => {
     if (listed === "active") return [...inGroups, ...loose];
     return [...inGroups, ...loose].sort(() => random(3) - 1);
   };
-  const parts = { pinned: units("pinned", 3), active: units("active", 4), settled: units("settled", 2) };
+  const parts = { pinned: units("pinned", 3), active: units("active", 4), settled: units("settled", 2), working: units("working", 1), snoozed: units("snoozed", 2) };
   const openThread = `t${random(Math.max(count, 1))}`;
   const itemsOf = (section) =>
     parts[section].flatMap(({ group, members, closed }) => {
@@ -85,6 +86,8 @@ const world = (seed) => {
     marker("pinned-divider"),
     marker("active-placeholder"),
     ...itemsOf("active"),
+    ...(parts.working.length > 0 ? [marker("working-header"), ...itemsOf("working")] : []),
+    ...(parts.snoozed.length > 0 ? [marker("snoozed-header"), ...itemsOf("snoozed")] : []),
     marker("settled-header"),
     marker("settled-placeholder"),
     ...itemsOf("settled"),
@@ -154,9 +157,10 @@ ${slice("apps/web/src/components/Sidebar.tsx", "  const planDrop = (", "  const 
       sectionByThreadKey: new Map(Object.entries(rows).map(([id, row]) => [id, row.listed])),
       serverConfigs: new Map([["env", {}]]),
     });
-    // What the list can drag: its pinned and active rows and their headings.
+    // What the list can drag: every row, and the headings of the pinned and the active block.
     const dragged = items.filter(
-      (item) => item.kind !== "marker" && (item.section === "pinned" || item.section === "active"));
+      (item) => item.kind === "thread" ||
+        (item.kind === "group" && (item.section === "pinned" || item.section === "active")));
     const found = [];
     for (const from of dragged) {
       for (const over of items) {
@@ -168,6 +172,8 @@ ${slice("apps/web/src/components/Sidebar.tsx", "  const planDrop = (", "  const 
         const keyWrites = plan.kind === "pin" ? plan.extraAssignments : plan.kind === "none" ? [] : (plan.assignments ?? []);
         const steps = [
           ...(plan.kind === "move-active" && plan.unpin ? [[key, "unpin"]] : []),
+          ...(plan.kind === "move-active" && plan.unsettle ? [[key, "unsettle"]] : []),
+          ...(plan.kind === "move-active" && plan.unsnooze ? [[key, "unsnooze"]] : []),
           ...(plan.kind === "settle" ? [[key, "settle"]] : []),
           ...(plan.kind === "pin" ? [[key, "pin", plan.orderKey ?? null]] : []),
           ...keyWrites.map((write) => [
@@ -193,7 +199,7 @@ ${slice("apps/web/src/components/Sidebar.tsx", "  const planDrop = (", "  const 
   );
   const all = worlds.flatMap((one) => one.expected);
   const sent = (kind) => all.filter(([, , , , steps]) => steps.some((step) => step[1] === kind)).length;
-  console.log("drops", all.length, ...["unpin", "settle", "pin", "pinned", "active", "group"].map((kind) => `${kind} ${sent(kind)}`));
+  console.log("drops", all.length, ...["unpin", "unsettle", "unsnooze", "settle", "pin", "pinned", "active", "group"].map((kind) => `${kind} ${sent(kind)}`));
   console.log("headings", all.filter(([from]) => from.startsWith("heading")).length,
     "several keys", all.filter(([, , , , steps]) => steps.length > 1).length);
 });

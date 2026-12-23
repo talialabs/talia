@@ -147,9 +147,7 @@ fn clone_notice(clone: &ProjectClone) -> Notice {
                 .other("Remove project", move |main| {
                     main.pressed_clone(&removed);
                     main.close_settings();
-                    main.edit_project(&removed);
-                    // The question is not where the button was: a second press cannot answer it.
-                    main.ask_removal(0);
+                    main.ask_removal(&removed, main.time_noted());
                 })
                 .action("Retry", move |main| {
                     main.pressed_clone(&project);

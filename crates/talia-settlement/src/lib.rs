@@ -30,7 +30,7 @@ pub use service::{Services, Settlement, closes_a_pull_request};
 pub use sweep::{Ports, Sweeper};
 use talia_app::{EnvironmentCapabilities, Feature, Phase, Registry};
 use talia_kernel::{
-    Dispatcher, Env, EventSink, OrchestrationRegistry, Reads, Sessions, SettingsReader,
+    Dispatcher, Env, EventSink, FirstSweep, OrchestrationRegistry, Reads, Sessions, SettingsReader,
 };
 use talia_provider::BackgroundCompactions;
 
@@ -70,6 +70,7 @@ impl Feature for SettlementFeature {
         });
         app.command("thread.auto-settle", Arc::new(AutoSettle { limits }));
         app.reactor(Arc::new(settlement.clone()));
+        app.provides::<dyn FirstSweep>(Arc::new(settlement.clone()));
         let started = settlement.clone();
         app.on_start(Phase::Background, move |_stopping| {
             let settlement = started.clone();

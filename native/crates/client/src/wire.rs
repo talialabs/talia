@@ -93,6 +93,12 @@ pub struct Project {
     /// The repository it is a checkout of; the server may say so only later.
     #[serde(default)]
     pub repository_identity: Option<crate::thread_pulls::identity::Identity>,
+    /// The picture chosen as its icon, a file of the project or of the machine.
+    #[serde(default)]
+    pub favicon_path: Option<String>,
+    /// The icon chosen for it (`ProjectIconOverride`).
+    #[serde(default)]
+    pub project_icon: Option<serde_json::Value>,
     /// It is a project of several: folders in it are tracked, each asked for by
     /// `workspace.listFolders`.
     #[serde(default, rename = "trackedFolders", deserialize_with = "any")]
@@ -160,6 +166,8 @@ pub struct Thread {
     pub latest_run_requested_at: Option<String>,
     pub latest_run_started_at: Option<String>,
     pub latest_run_completed_at: Option<String>,
+    /// `{role, text, …}` of the newest message a reader sees.
+    pub latest_visible_message: Value,
     /// The issues it is linked to.
     pub issues: Vec<crate::issues::Link>,
     pub unsettled_at: Option<String>,
