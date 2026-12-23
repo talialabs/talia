@@ -31,6 +31,9 @@ impl Control for Process {
     async fn wait(&self) -> ExitStatus {
         std::future::pending().await
     }
+    fn gone(&self) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send>> {
+        Box::pin(std::future::pending())
+    }
     async fn stderr_tail(&self) -> String {
         String::new()
     }
@@ -257,6 +260,8 @@ pub fn factory_with(
         managed: None,
         state_dir: home.join("state"),
         spawn: Arc::new(move |_| Ok(waiting.lock().unwrap().next().expect("one start less"))),
+        scopes: Default::default(),
+        manifest: Arc::new(talia_claude::ClaudeModels::bundled()),
     };
     change(&mut host);
     (CodexFactory::new(host), codexes)

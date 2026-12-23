@@ -11,13 +11,13 @@ use sha2::{Digest, Sha256};
 use talia_git::{
     GitDriver, NewWorktree, WorktreeEvent, WorktreeProgress, resolve_path, worktrees_directory,
 };
-use talia_kernel::{Cause, FolderLease, WorktreeRestore, cause};
+use talia_kernel::{Cause, FolderLease, MissingWorktree, ReplacedFolder, WorktreeRestore, cause};
 use talia_model::Thread;
 use tokio_util::sync::CancellationToken;
 
 use crate::broadcaster::real_folder;
 use crate::feature::{Services, Shared};
-use crate::launches::SetupOf;
+use crate::launches::{SetupOf, commands_for_link};
 use crate::records;
 use crate::scripts;
 
@@ -252,6 +252,13 @@ impl Services {
         false
     }
 
+    /// Has the providers read a worktree again that something was written into.
+    pub(crate) fn rescan_worktree(&self, worktree: &str) {
+        if let Some(providers) = self.providers.get() {
+            providers.rescan_workspace(worktree);
+        }
+    }
+
     fn imported_home(&self) -> Option<PathBuf> {
         self.imported.as_ref()?.home()
     }
@@ -285,7 +292,7 @@ impl Services {
         }
     }
 
-    async fn is_task_folder(&self, worktree: &str) -> bool {
+    pub(crate) async fn is_task_folder(&self, worktree: &str) -> bool {
         let real = real_folder(worktree).await;
         for path in [worktree, &real] {
             match records::is_task_folder(&self.store, path).await {
@@ -344,7 +351,9 @@ impl Services {
         };
         let (path, branch) = (path.to_string(), branch.to_string());
         if let Some(folder) = self.task_over(&path).await {
-            return self.restore_task(&folder, &path, &branch, git).await;
+            let commands = commands_for_link(thread);
+            let restored = self.restore_task(&folder, &path, &branch, commands, git);
+            return restored.await;
         }
         let worktree = Path::new(&path);
         let there = exists_or(worktree, true).await;
@@ -525,6 +534,24 @@ impl WorktreeRestore for Shared {
         self.restore_with(thread, Some(lease)).await
     }
 
+    async fn missing_for_undo(
+        &self,
+        thread: &Thread,
+        restores_files: bool,
+    ) -> Option<MissingWorktree> {
+        let services = self.get();
+        services.missing_for_undo(thread, restores_files).await
+    }
+
+    async fn make_again_for_undo(
+        &self,
+        thread: &Thread,
+        missing: MissingWorktree,
+        lease: Option<Arc<FolderLease>>,
+    ) -> Result<Option<Box<dyn ReplacedFolder>>, Cause> {
+        self.make_again(thread, missing, lease).await
+    }
+
     async fn needs_set_up(&self, thread: &Thread) -> bool {
         let services = self.get();
         let Some(path) = &thread.worktree_path else {
@@ -562,10 +589,17 @@ impl WorktreeRestore for Shared {
         };
         let started = setup.start(Some(Arc::new(|_: &str| {}))).await;
         if let Some((script, Some(completion))) = started.map_err(cause)? {
+            // A composer may have read the worktree before the script linked
+            // its skills.
             if scripts::is_async(&script) {
-                tokio::spawn(async move { completion.end().await });
+                let (shared, path) = (self.clone(), path.to_string());
+                tokio::spawn(async move {
+                    completion.end().await;
+                    shared.get().rescan_worktree(&path);
+                });
             } else {
                 let end = completion.end().await;
+                services.rescan_worktree(path.as_str());
                 if end.exit_code != Some(0) {
                     let code = end.exit_code.map(|code| code.to_string());
                     let code = code.unwrap_or_else(|| "no exit code".to_owned());

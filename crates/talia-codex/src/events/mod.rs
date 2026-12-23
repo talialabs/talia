@@ -239,6 +239,8 @@ pub(crate) struct Events {
     /// Commands the user stopped, which ask for no turn.
     pub stopped_commands: Arc<StoppedCommands>,
     orphans: HashMap<String, Orphan>,
+    /// The native turns that a later run found open and stopped.
+    orphaned: Vec<String>,
     /// By native thread.
     subagents: IndexMap<String, Subagent>,
     /// Turns of threads nobody knows yet.
@@ -276,6 +278,7 @@ impl Events {
             runs: Vec::new(),
             stopped_commands: Arc::default(),
             orphans: HashMap::new(),
+            orphaned: Vec::new(),
             subagents: IndexMap::new(),
             early: HashMap::new(),
             ended: HashMap::new(),
@@ -399,9 +402,12 @@ impl Events {
         };
         self.pending.insert(native_thread.to_owned(), pending);
         let turns = self.turns.values().filter(|turn| turn.phase != Phase::Over);
+        let turns = turns.filter(|turn| turn.input.attempt_id != input.attempt_id);
+        // Those talia stopped itself are forgotten once they ended.
+        let stopped = self.orphaned.iter().cloned();
         turns
-            .filter(|turn| turn.input.attempt_id != input.attempt_id)
             .map(|turn| turn.native.clone())
+            .chain(stopped)
             .collect()
     }
 

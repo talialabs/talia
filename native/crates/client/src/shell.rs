@@ -1,11 +1,24 @@
 //! The list of threads: upstream's `state/shellReducer.ts`, and the rows of the sidebar.
 
+mod asking;
+
+pub use self::asking::Asking;
+
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::alerts::Facts;
+use crate::background::{self, Task};
+use crate::forks::lineage::Kin;
+use crate::glance::Glance;
+use crate::palette::{Opens, Used};
+use crate::thread_pulls::identity;
+use crate::threads::snooze;
 use crate::time::{Millis, optional};
+use crate::turns::banners::{Goal, Limited};
 use crate::wire::{Location, ModelSelection, Project, ShellItem, ShellSnapshot, Thread};
 
 /// What the sidebar shows. A thread that did not change is the same `Arc` as before.
@@ -18,6 +31,10 @@ pub struct ShellView {
     pub loaded: bool,
     /// How far into the server's events this is.
     pub sequence: Option<i64>,
+    /// The list is the copy on this computer: the server has not sent its own.
+    pub copied: bool,
+    /// How many threads have left the list, archived or deleted: the archive has changed then.
+    pub removals: u64,
 }
 
 impl ShellView {
@@ -37,7 +54,7 @@ pub struct ProjectAction {
 }
 
 impl ProjectAction {
-    fn read(raw: &Value) -> Option<Self> {
+    pub(crate) fn read(raw: &Value) -> Option<Self> {
         Some(Self {
             name: raw["name"].as_str()?.to_owned(),
             command: raw["command"].as_str()?.to_owned(),
@@ -48,7 +65,7 @@ impl ProjectAction {
     /// A new one, as the web app's form makes it: its id from its name, one nobody has yet
     /// (`nextProjectScriptId`), the play icon, not run by itself.
     #[must_use]
-    pub fn new(name: &str, command: &str, others: &[Self]) -> Self {
+    pub fn new(name: &str, command: &str, others: &[Value]) -> Self {
         let mut base = String::new();
         for sign in name.trim().chars().map(|sign| sign.to_ascii_lowercase()) {
             if sign.is_ascii_alphanumeric() {
@@ -60,7 +77,7 @@ impl ProjectAction {
         base.truncate(SCRIPT_ID);
         let base = base.trim_end_matches('-');
         let base = if base.is_empty() { "script" } else { base };
-        let taken = |id: &str| others.iter().any(|other| other.raw["id"] == *id);
+        let taken = |id: &str| others.iter().any(|other| other["id"] == *id);
         let numbered = |number: usize| {
             let tail = format!("-{number}");
             let room = SCRIPT_ID - tail.len();
@@ -108,12 +125,19 @@ pub struct ThreadRow {
     /// It works in a worktree of its own, not in the project's folder.
     pub worktree: bool,
     pub project_id: String,
+    /// What it is to other threads.
+    pub kin: Kin,
     /// The lists show it: not a subagent, a side chat or a workflow's step.
     pub listed: bool,
+    /// The thread that started it, for a subagent run by its provider's own program. Such a one
+    /// takes no messages (`isProviderNativeSubagentThread`).
+    pub runs_under: Option<String>,
+    /// A subagent or a side chat of it waits for the user.
+    pub asking: Option<Asking>,
     /// The project's folder.
     pub root: String,
     /// The project's actions.
-    pub actions: Arc<Vec<ProjectAction>>,
+    pub actions: Arc<Vec<Value>>,
     /// The issues it is linked to.
     pub issues: Arc<Vec<crate::issues::Link>>,
     pub state: ThreadState,
@@ -125,16 +149,39 @@ pub struct ThreadRow {
     /// When the running turn began.
     pub since: Option<Millis>,
     pub marks: Watermarks,
+    /// What it has been used for, for the command palette's order.
+    pub used: Used,
+    /// What decides whether it is worth telling (`alerts.rs`).
+    pub facts: Facts,
+    /// What the row says of it (`glance.rs`).
+    pub glance: Glance,
     /// The pull request its card names.
     pub pull: Option<crate::commits::pulls::PullRef>,
+    /// Its linked pull requests, the dismissed ones among them.
+    pub pulls: Arc<Vec<crate::thread_pulls::Link>>,
     /// Listed first, apart from how it is doing.
     pub pinned: bool,
+    /// What the thread's row says still runs. None while a run is live, when the row leaves it
+    /// out: then [`crate::background::Work::derive`] says.
+    pub background: Option<Arc<[Task]>>,
     /// The user has it settled (`settledOverride`), so that it offers "Un-settle".
     pub settled: bool,
+    /// The server is writing it a new title.
+    pub retitling: bool,
     /// No turn is being started or run (`threadRuntimeCanArchive`).
     pub can_archive: bool,
     /// Its newest run ended with something to see (`canMarkLatestRunUnread`).
     pub can_mark_unread: bool,
+    /// The snooze it is under, while its section is [`Section::Snoozed`].
+    pub snooze: Option<Snooze>,
+    /// What its agent works towards.
+    pub goal: Option<Arc<Goal>>,
+    /// A usage limit ended its latest run.
+    pub limited: Option<Arc<Limited>>,
+    /// Nothing of it waits on the user or is about to run.
+    may_be_snoozed: bool,
+    /// When a message was written that no run has taken up.
+    unadopted: Option<Millis>,
     /// Its place among the pinned ones; those without one come after, newest first.
     pin_key: Option<String>,
     /// What its section is sorted by, newest first.
@@ -162,7 +209,10 @@ impl ThreadRow {
             cwd: String::new(),
             worktree: false,
             project_id: "p".to_owned(),
+            kin: Kin::default(),
             listed: true,
+            runs_under: None,
+            asking: None,
             root: String::new(),
             actions: Arc::default(),
             issues: Arc::default(),
@@ -172,13 +222,50 @@ impl ThreadRow {
             at,
             since: (state == ThreadState::Working).then_some(at),
             marks: Watermarks::default(),
+            used: Used::default(),
+            facts: Facts::default(),
+            glance: Glance::default(),
             pull: None,
+            pulls: Arc::default(),
             pinned: false,
+            background: None,
             settled: false,
+            retitling: false,
             can_archive: !matches!(state, ThreadState::Working | ThreadState::Starting),
             can_mark_unread: matches!(state, ThreadState::Completed | ThreadState::Failed),
+            snooze: None,
+            goal: None,
+            limited: None,
+            may_be_snoozed: !matches!(state, ThreadState::NeedsApproval | ThreadState::Starting),
+            unadopted: None,
             pin_key: None,
             order: at,
+        }
+    }
+
+    /// What the lists say of it: a subagent that asks counts as the thread asking
+    /// (`resolveThreadStatusPill`).
+    #[must_use]
+    pub fn shown_state(&self) -> ThreadState {
+        let asked = self.asking.as_ref().map(|asking| asking.approval);
+        match (self.state, asked) {
+            (ThreadState::NeedsApproval, _) | (_, Some(true)) => ThreadState::NeedsApproval,
+            (ThreadState::NeedsInput, _) | (_, Some(false)) => ThreadState::NeedsInput,
+            (state, None) => state,
+        }
+    }
+
+    /// A subagent or a side chat of it waits for the user. That is the thread's own raised hand:
+    /// no snooze holds it, and it cannot be snoozed (`threadRaisedHandWhileSnoozed`, `canSnooze`).
+    fn ask(&mut self, asking: Asking) {
+        self.asking = Some(asking);
+        self.may_be_snoozed = false;
+        if let Some(snooze) = self.snooze.take() {
+            (self.section, self.order) = snooze.awake;
+        }
+        // What waits for the user is not among those that only work.
+        if self.section == Section::Working {
+            self.section = Section::Active;
         }
     }
 
@@ -188,6 +275,93 @@ impl ThreadRow {
         self.settled = true;
         self
     }
+
+    #[must_use]
+    pub fn snoozed(mut self, until: Millis) -> Self {
+        self.snooze = Some(Snooze {
+            until,
+            written: String::new(),
+            awake: (self.section, self.order),
+        });
+        self.section = Section::Snoozed;
+        self.order = -until;
+        self
+    }
+
+    /// Whether it can be put away for a while (`canSnooze`).
+    #[must_use]
+    pub fn can_snooze(&self, now: Millis) -> bool {
+        self.may_be_snoozed && !snooze::waits_for_a_run(self.unadopted, now)
+    }
+
+    /// Its time has come: it goes back where it was, and says that it woke until the user has seen
+    /// it (`threadWokeAt`).
+    fn wake(&mut self) {
+        let Some(snooze) = self.snooze.take() else {
+            return;
+        };
+        (self.section, self.order) = snooze.awake;
+        let seen = self.marks.visited.as_deref().and_then(crate::time::millis);
+        let quiet = matches!(self.state, ThreadState::Idle | ThreadState::Completed);
+        if self.settled || seen.is_some_and(|seen| seen >= snooze.until) {
+            return;
+        }
+        self.glance.woke = true;
+        // Seeing the thread then says that the wake was seen.
+        let updated = crate::time::millis(&self.marks.updated);
+        if updated.is_none_or(|updated| updated < snooze.until) {
+            self.marks.updated = snooze.written;
+        }
+        // Where something else is to be said of it, that comes first.
+        if quiet {
+            self.state = ThreadState::Woke;
+        }
+    }
+}
+
+/// A snooze that holds until its time.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Snooze {
+    pub until: Millis,
+    /// `until` as the server writes it.
+    written: String,
+    /// Its section and its place there once it is awake.
+    awake: (Section, Millis),
+}
+
+impl ShellView {
+    /// Whether a snooze in it is over.
+    #[must_use]
+    pub fn wakes_due(&self, now: Millis) -> bool {
+        self.threads.iter().any(|row| due(row, now))
+    }
+
+    /// Takes the threads whose time has come off the snoozed shelf. The list is told nothing by
+    /// the server when a time passes, so who draws it asks.
+    pub fn wake(&mut self, now: Millis) {
+        for row in self.threads.iter_mut().filter(|row| due(row, now)) {
+            Arc::make_mut(row).wake();
+        }
+        sort(&mut self.threads);
+    }
+}
+
+fn due(row: &ThreadRow, now: Millis) -> bool {
+    row.snooze
+        .as_ref()
+        .is_some_and(|snooze| snooze.until <= now)
+}
+
+/// Sections in their order; the pinned first, except among the snoozed, which wake in turn.
+fn sort(threads: &mut [Arc<ThreadRow>]) {
+    threads.sort_unstable_by(|a, b| {
+        let place = |row: &ThreadRow| {
+            let pinned = row.pinned && row.section != Section::Snoozed;
+            let pin = row.pin_key.clone().filter(|_| pinned);
+            (row.section, !pinned, pin.is_none(), pin)
+        };
+        (place(a), b.order, &a.id).cmp(&(place(b), a.order, &b.id))
+    });
 }
 
 /// The times of a thread as the server writes them, for telling it that they were seen.
@@ -204,6 +378,8 @@ pub enum Section {
     Active,
     /// A run goes on and needs nothing from the user.
     Working,
+    /// Put away until a time, or until it asks for the user.
+    Snoozed,
     Settled,
     /// In no list: it is shown inside another thread's view. Not while it waits for the user.
     Unlisted,
@@ -237,6 +413,8 @@ pub enum ThreadState {
     Working,
     Starting,
     Failed,
+    /// A snooze of it ended, and the user has not seen that.
+    Woke,
     /// An answer the user has not seen.
     Completed,
     Idle,
@@ -274,7 +452,7 @@ fn state(thread: &Thread) -> ThreadState {
     }
 }
 
-fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
+pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
     let project = projects
         .iter()
         .find(|project| project.id == thread.project_id);
@@ -282,12 +460,26 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
     let settled = thread.settled_override.as_deref() == Some("settled")
         || (thread.settled_at.is_some() && thread.settled_override.is_none());
     let pinned = thread.pinned_at.is_some() && !settled;
-    // One that waits for the user has a row all the same, or nobody could answer it.
+    // A workflow's step has no thread above that would say it asks, so it has a row while it does.
     let waits = matches!(state, ThreadState::NeedsApproval | ThreadState::NeedsInput);
-    let section = if thread.lineage.is_listed() || waits {
-        Section::of(state, settled, pinned)
-    } else {
+    let step = thread.lineage.workflow_step == Some(true);
+    let listed = thread.lineage.is_listed() || (waits && step);
+    let facts = Facts::of(thread);
+    let glance = Glance::of(thread, &facts);
+    let awake = if !listed {
         Section::Unlisted
+    } else if !settled && !pinned && glance.at_work {
+        // What runs, or has left work running, is on the "Working" shelf (`isThreadWorking`).
+        Section::Working
+    } else {
+        // Whatever else runs or waits for the user is in the list itself.
+        Section::of(ThreadState::Idle, settled, pinned)
+    };
+    let held = snooze::holds(thread, &facts).filter(|_| listed);
+    let section = if held.is_some() {
+        Section::Snoozed
+    } else {
+        awake
     };
     let created = crate::time::millis(&thread.created_at);
     let requested = optional(thread.latest_run_requested_at.as_ref());
@@ -302,7 +494,7 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         .or(created)
         .unwrap_or_default();
     // `sortInboxThreadsByReturn`, `sortWorkingThreadsBySend` and `sortSettledThreads`.
-    let order = match section {
+    let order = match awake {
         _ if pinned => created.unwrap_or_default(),
         Section::Active => [
             created,
@@ -318,15 +510,45 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
             .max(optional(thread.latest_user_authored_message_at.as_ref()).or(requested))
             .unwrap_or_default(),
         Section::Settled => optional(thread.settled_at.as_ref()).unwrap_or(at),
-        Section::Unlisted => at,
+        // Never where one is awake.
+        Section::Snoozed | Section::Unlisted => at,
     };
+    let snooze = held.map(|(until, written)| Snooze {
+        until,
+        written: written.to_owned(),
+        // One that comes back counts as returned at that moment.
+        awake: (awake, if pinned { order } else { order.max(until) }),
+    });
+    let order = snooze.as_ref().map_or(order, |snooze| -snooze.until);
+    let links: Vec<_> = thread.pull_requests.iter().map(Into::into).collect();
     let pull = crate::commits::pulls::of_thread(
-        &thread.pull_requests,
+        &links,
         thread.linked_pull_request.as_ref(),
         thread.branch_pull_request.as_ref(),
     );
+    let limited = (thread.status == "failed"
+        && thread.last_error_class.as_deref() == Some("usage_limit"))
+    .then(|| thread.latest_run_id.clone())
+    .flatten()
+    .map(|run| {
+        Arc::new(Limited {
+            run,
+            reset_at: thread.usage_limit_reset_at.clone(),
+            stopped: completed
+                .or(requested)
+                .or_else(|| crate::time::millis(&thread.updated_at))
+                .unwrap_or_default(),
+            recovery: thread.limit_recovery.clone(),
+            snoozed_until: optional(thread.snoozed_until.as_ref()),
+            code: thread.last_error_code.clone(),
+            settled: thread.settled_override.as_deref() == Some("settled"),
+        })
+    });
     ThreadRow {
+        goal: thread.goal.clone().map(Arc::new),
+        limited,
         pull,
+        pulls: Arc::new(thread.pull_requests.clone()),
         id: thread.id.clone(),
         title: thread.title.clone(),
         project: project.map_or_else(String::new, |project| project.title.clone()),
@@ -346,21 +568,21 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         }),
         worktree: thread.worktree_path.is_some(),
         listed: thread.lineage.is_listed(),
+        runs_under: (thread.lineage.relationship_to_parent.as_deref() == Some("subagent")
+            && thread.creation_source.as_deref() == Some("provider"))
+        .then(|| thread.lineage.parent_thread_id.clone())
+        .flatten(),
+        asking: None,
         project_id: thread.project_id.clone(),
+        kin: Kin::of(thread),
         root: project.map_or_else(String::new, |project| project.workspace_root.clone()),
-        actions: project.map_or_else(Arc::default, |project| {
-            Arc::new(
-                { project.scripts.iter() }
-                    .filter_map(ProjectAction::read)
-                    .collect(),
-            )
-        }),
+        actions: project.map_or_else(Arc::default, |project| Arc::new(project.scripts.clone())),
         issues: Arc::new(thread.issues.clone()),
         state,
         error: thread.last_error.clone().filter(|error| !error.is_empty()),
         section,
         at,
-        since: (section == Section::Working)
+        since: (awake == Section::Working)
             .then(|| started.or(requested))
             .flatten(),
         marks: Watermarks {
@@ -368,8 +590,14 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
             visited: thread.last_visited_at.clone(),
             completed: thread.latest_run_completed_at.clone(),
         },
+        used: used(thread),
+        facts,
+        glance,
         pinned,
+        background: (thread.active_run_id.is_none() && thread.status != "queued")
+            .then(|| background::roster(&thread.pending_background_tasks).into()),
         settled: thread.settled_override.as_deref() == Some("settled"),
+        retitling: thread.title_regeneration.is_some(),
         can_archive: match thread.status.as_str() {
             "queued" => thread.active_run_id.is_none(),
             status => !matches!(status, "preparing" | "starting" | "running"),
@@ -382,6 +610,26 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
             && !matches!(thread.status.as_str(), "interrupted" | "cancelled"),
         pin_key: thread.pin_order_key.clone().filter(|_| pinned),
         order,
+        snooze,
+        may_be_snoozed: snooze::may_be_snoozed(thread),
+        unadopted: snooze::unadopted(thread),
+    }
+}
+
+fn used(thread: &Thread) -> Used {
+    // A record this client cannot read ranks nothing.
+    let opens = thread.opens.as_ref();
+    let opens = opens.and_then(|one| Opens::deserialize(one).ok());
+    let wrote = optional(thread.latest_user_authored_message_at.as_ref());
+    Used {
+        // Agents write in the user's role too; only what the user wrote counts.
+        activity_at: wrote
+            .or_else(|| crate::time::millis(&thread.created_at))
+            .or_else(|| crate::time::millis(&thread.updated_at)),
+        automated: opens.is_none()
+            && thread.latest_user_message_at.is_some()
+            && thread.latest_user_authored_message_at.is_none(),
+        opens,
     }
 }
 
@@ -408,9 +656,12 @@ pub struct ShellFold {
     sequence: Option<i64>,
     /// The sequence before the first item that could not be read, since the last snapshot.
     unread: Option<i64>,
+    /// What is here came from the copy on this computer: no stream goes on from it.
+    copied: bool,
     projects: Vec<Arc<Project>>,
     threads: HashMap<String, Thread>,
     rows: HashMap<String, Arc<ThreadRow>>,
+    removals: u64,
 }
 
 impl ShellFold {
@@ -423,13 +674,12 @@ impl ShellFold {
     /// Whether the view changed.
     pub fn apply(&mut self, item: ShellItem) -> bool {
         match item {
-            // It only says which repositories the projects are, which nothing shows yet.
+            // It only says which repositories the projects are.
             ShellItem::Snapshot {
-                resolved_roots: Some(_),
-                ..
-            }
-            | ShellItem::Synchronized
-            | ShellItem::Other => false,
+                snapshot,
+                resolved_roots: Some(roots),
+            } => identity::resolve(&mut self.projects, &snapshot.projects, &roots),
+            ShellItem::Synchronized | ShellItem::Other => false,
             ShellItem::Snapshot { snapshot, .. } => {
                 self.restore(snapshot);
                 true
@@ -438,8 +688,12 @@ impl ShellFold {
                 self.is_new(sequence);
                 false
             }
-            ShellItem::ProjectUpdated { sequence, project } => {
+            ShellItem::ProjectUpdated {
+                sequence,
+                mut project,
+            } => {
                 self.is_new(sequence) && {
+                    identity::retain(&self.projects, &mut project);
                     let known = self.projects.iter().position(|old| old.id == project.id);
                     match known {
                         Some(index) => self.projects[index] = Arc::new(project),
@@ -467,13 +721,13 @@ impl ShellFold {
                 self.is_new(sequence)
                     && match location {
                         Location::Active => self.keep(*thread),
-                        Location::Archive => self.remove(&thread.id),
+                        Location::Archive => self.left(&thread.id),
                     }
             }
             ShellItem::ThreadRemoved {
                 sequence,
                 thread_id,
-            } => self.is_new(sequence) && self.remove(&thread_id),
+            } => self.is_new(sequence) && self.left(&thread_id),
         }
     }
 
@@ -481,6 +735,14 @@ impl ShellFold {
     /// the first one since the last snapshot, on which the list is asked for anew.
     pub fn unread(&mut self) -> bool {
         let first = self.unread.is_none();
+        // What came from the copy cannot be mended by what follows: a row of it would stay.
+        if self.copied {
+            let unread = self.unread;
+            *self = Self {
+                unread,
+                ..Self::default()
+            };
+        }
         self.unread.get_or_insert(self.sequence.unwrap_or(0));
         first
     }
@@ -489,7 +751,17 @@ impl ShellFold {
     /// that a snapshot mends it.
     #[must_use]
     pub fn resume_after(&self) -> Option<i64> {
-        self.sequence.filter(|_| self.unread.is_none())
+        { self.sequence }.filter(|_| self.unread.is_none() && !self.copied)
+    }
+
+    /// After a kept list was put in: it is shown, and the next subscription asks for all of it.
+    pub(crate) fn set_copied(&mut self) {
+        self.copied = true;
+    }
+
+    /// Whether what is here came from the copy and the server has not sent its list.
+    pub(crate) fn is_copied(&self) -> bool {
+        self.copied
     }
 
     fn is_new(&mut self, sequence: i64) -> bool {
@@ -503,7 +775,13 @@ impl ShellFold {
     fn restore(&mut self, snapshot: ShellSnapshot) {
         self.sequence = Some(snapshot.snapshot_sequence);
         self.unread = None;
-        self.projects = snapshot.projects.into_iter().map(Arc::new).collect();
+        let known = std::mem::take(&mut self.projects);
+        let projects = snapshot.projects.into_iter().map(|mut project| {
+            identity::retain(&known, &mut project);
+            Arc::new(project)
+        });
+        self.projects = projects.collect();
+        self.copied = false;
         self.threads = snapshot
             .threads
             .into_iter()
@@ -539,6 +817,13 @@ impl ShellFold {
         changed
     }
 
+    /// The server says that a thread is archived or deleted, which may be one the list never had.
+    fn left(&mut self, id: &str) -> bool {
+        self.removals += 1;
+        self.remove(id);
+        true
+    }
+
     fn remove(&mut self, id: &str) -> bool {
         self.threads.remove(id);
         self.rows.remove(id).is_some()
@@ -546,20 +831,25 @@ impl ShellFold {
 
     #[must_use]
     pub fn view(&self) -> ShellView {
-        let mut threads: Vec<Arc<ThreadRow>> = self.rows.values().cloned().collect();
-        threads.sort_unstable_by(|a, b| {
-            let place = |row: &ThreadRow| {
-                let pin = row.pin_key.clone();
-                (row.section, !row.pinned, pin.is_none(), pin)
+        let asking = asking::rolled_up(&self.threads);
+        let marked = |row: &Arc<ThreadRow>| {
+            let Some(one) = asking.get(&row.id) else {
+                return Arc::clone(row);
             };
-            (place(a), b.order, &a.id).cmp(&(place(b), a.order, &b.id))
-        });
+            let mut row = ThreadRow::clone(row);
+            row.ask(one.clone());
+            Arc::new(row)
+        };
+        let mut threads: Vec<Arc<ThreadRow>> = self.rows.values().map(marked).collect();
+        sort(&mut threads);
         ShellView {
             projects: self.projects.clone(),
             threads,
             loaded: self.sequence.is_some(),
+            copied: self.copied,
             // As far as everything is known: the server then refuses to delete what was not.
             sequence: self.unread.or(self.sequence),
+            removals: self.removals,
         }
     }
 }
@@ -576,7 +866,7 @@ mod tests {
         assert_eq!(first.raw["id"], "run-the-tests");
         assert_eq!(first.raw["icon"], "play");
         assert_eq!(first.name, "Run the tests!");
-        let second = ProjectAction::new("run the tests", "x", std::slice::from_ref(&first));
+        let second = ProjectAction::new("run the tests", "x", std::slice::from_ref(&first.raw));
         assert_eq!(second.raw["id"], "run-the-tests-2");
         assert_eq!(ProjectAction::new("!!", "x", &[]).raw["id"], "script");
         let long = ProjectAction::new(&"a".repeat(40), "x", &[]);
@@ -594,6 +884,8 @@ mod tests {
             "runtimeMode": "full-access", "createdAt": "2026-12-21T09:00:00.000Z",
             "latestUserMessageAt": format!("2026-12-21T10:{minute:02}:00.000Z"),
             "latestRunRequestedAt": format!("2026-12-21T10:{minute:02}:00.000Z"),
+            // The server calls a thread "idle" just when it has had no run.
+            "latestRunId": (status != "idle").then_some("r"),
         })
     }
 
@@ -630,7 +922,7 @@ mod tests {
     }
 
     #[test]
-    fn one_that_waits_for_the_user_is_in_the_list_until_it_is_answered() {
+    fn a_side_chat_that_waits_marks_the_thread_above_instead_of_having_a_row() {
         let aside = |waits: Option<&str>| {
             let mut aside = thread("aside", 1, "running");
             aside["lineage"] = json!({"parentThreadId": "a", "sideChat": true});
@@ -640,17 +932,112 @@ mod tests {
             serde_json::from_value::<Thread>(aside).expect("a thread")
         };
         let mut fold = ShellFold::default();
-        for (waits, section) in [
-            (None, Section::Unlisted),
-            (Some("command"), Section::Active),
-            (Some("user_input"), Section::Active),
-            (None, Section::Unlisted),
+        fold.keep(serde_json::from_value(thread("a", 2, "idle")).expect("a thread"));
+        for (waits, shown) in [
+            (None, ThreadState::Idle),
+            (Some("command"), ThreadState::NeedsApproval),
+            (Some("user_input"), ThreadState::NeedsInput),
+            (None, ThreadState::Idle),
         ] {
             fold.keep(aside(waits));
             let view = fold.view();
-            assert_eq!(view.threads[0].section, section, "{waits:?}");
-            assert!(!view.threads[0].listed, "it is still no thread of its own");
+            let row = |id| view.thread(id).expect("a row");
+            assert_eq!(row("aside").section, Section::Unlisted, "{waits:?}");
+            assert_eq!(row("a").shown_state(), shown, "{waits:?}");
+            // Its own thread is not at work, so nothing there is offered to be stopped.
+            assert_eq!(row("a").state, ThreadState::Idle);
         }
+    }
+
+    #[test]
+    fn a_snoozed_thread_has_its_own_shelf_until_its_time_has_come() {
+        let asleep = |id: &str, until: &str, visited: Option<&str>| {
+            let mut asleep = thread(id, 1, "idle");
+            asleep["snoozedUntil"] = until.into();
+            asleep["snoozedAt"] = "2026-12-21T10:30:00.000Z".into();
+            asleep["lastVisitedAt"] = visited.into();
+            asleep["updatedAt"] = "2026-12-21T10:30:00.000Z".into();
+            serde_json::from_value::<Thread>(asleep).expect("a thread")
+        };
+        let mut fold = ShellFold::default();
+        fold.keep(asleep("late", "2026-12-23T09:00:00.000Z", None));
+        fold.keep(asleep("soon", "2026-12-22T09:00:00.000Z", None));
+        fold.keep(asleep(
+            "seen",
+            "2026-12-22T08:00:00.000Z",
+            Some("2026-12-22T08:30:00.000Z"),
+        ));
+        fold.keep(serde_json::from_value::<Thread>(thread("new", 40, "idle")).expect("a thread"));
+        let at = |written| crate::time::millis(written).expect("a time");
+        let listed = |view: &ShellView| -> Vec<(String, Section, ThreadState)> {
+            let rows = view.threads.iter();
+            rows.map(|row| (row.id.clone(), row.section, row.state))
+                .collect()
+        };
+        let one = |id: &str, section, state| (id.to_owned(), section, state);
+        let mut view = fold.view();
+        let (snoozed, idle) = (Section::Snoozed, ThreadState::Idle);
+        assert_eq!(
+            listed(&view),
+            [
+                one("new", Section::Active, idle),
+                one("seen", snoozed, idle),
+                one("soon", snoozed, idle),
+                one("late", snoozed, idle),
+            ],
+            "the next to wake is first"
+        );
+        assert!(!view.wakes_due(at("2026-12-22T07:00:00.000Z")));
+
+        let now = at("2026-12-22T09:00:00.000Z");
+        assert!(view.wakes_due(now));
+        view.wake(now);
+        assert_eq!(
+            listed(&view),
+            [
+                one("soon", Section::Active, ThreadState::Woke),
+                one("seen", Section::Active, idle),
+                one("new", Section::Active, idle),
+                one("late", snoozed, idle),
+            ],
+            "one that woke counts as returned; what was seen says nothing"
+        );
+        assert_eq!(view.threads[0].marks.updated, "2026-12-22T09:00:00.000Z");
+        assert!(!view.wakes_due(now));
+    }
+
+    #[test]
+    fn a_snooze_does_not_hold_a_thread_whose_subagent_asks() {
+        let now = crate::time::millis("2026-12-22T09:00:00.000Z").expect("a time");
+        let mut parent = thread("parent", 1, "idle");
+        parent["snoozedUntil"] = "2026-12-23T09:00:00.000Z".into();
+        parent["snoozedAt"] = "2026-12-21T10:30:00.000Z".into();
+        let child = |request: serde_json::Value| {
+            let mut child = thread("child", 2, "running");
+            child["lineage"] =
+                json!({"parentThreadId": "parent", "relationshipToParent": "subagent"});
+            child["pendingRuntimeRequest"] = request;
+            serde_json::from_value::<Thread>(child).expect("a thread")
+        };
+        let mut fold = ShellFold::default();
+        fold.keep(serde_json::from_value::<Thread>(parent).expect("a thread"));
+        fold.keep(serde_json::from_value::<Thread>(thread("new", 40, "idle")).expect("a thread"));
+        let parent = |fold: &ShellFold| {
+            let view = fold.view();
+            let row = view.thread("parent").expect("the parent");
+            (row.section, row.shown_state(), row.can_snooze(now))
+        };
+
+        fold.keep(child(serde_json::Value::Null));
+        assert_eq!(parent(&fold), (Section::Snoozed, ThreadState::Idle, true));
+        fold.keep(child(json!({"kind": "command_approval"})));
+        assert_eq!(
+            parent(&fold),
+            (Section::Active, ThreadState::NeedsApproval, false)
+        );
+        // Answered: the snooze holds again.
+        fold.keep(child(serde_json::Value::Null));
+        assert_eq!(parent(&fold), (Section::Snoozed, ThreadState::Idle, true));
     }
 
     #[test]

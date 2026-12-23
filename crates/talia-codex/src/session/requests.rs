@@ -304,11 +304,30 @@ impl Shared {
             );
             return Ok(cancelled());
         };
+        // Talia's own tools leave what they ask with the thread's MCP session
+        // while they wait. A request is talia's when it is one of those,
+        // whatever a server calls itself.
+        let message = params["message"].as_str().unwrap_or_default();
+        let approvals = &self.adapter.host.mcp.approvals;
+        let app_thread = self.lock().events.thread_of(&turn);
+        let own = app_thread
+            .filter(|_| elicitation::is_own(server))
+            .and_then(|thread| {
+                let request = approvals.find(&thread, message)?;
+                Some((thread, request))
+            });
+        // Talia asks only when a person has to answer, so its own request is
+        // never answered here: a turn's runtime mode alone does not say the
+        // thread is in full access.
         // Only the mode counts here, not what narrows it, as upstream does.
-        if self.lock().events.runtime_mode(&turn) == Some(RuntimeMode::FullAccess) {
+        if own.is_none() && self.lock().events.runtime_mode(&turn) == Some(RuntimeMode::FullAccess)
+        {
             return Ok(yes);
         }
-        let kept = self.kept_approval(&turn, thread, server, params);
+        let kept = match own {
+            Some(_) => None,
+            None => self.kept_approval(&turn, thread, server, params),
+        };
         let settings = self.adapter.host.settings.as_ref();
         if let (Some(kept), Some(settings)) = (&kept, settings)
             && settings.current().codex_mcp_tool_approvals.contains(kept)
@@ -319,7 +338,12 @@ impl Shared {
         let (app, options) = elicitation::describe(params);
         let options = elicitation::buttons(options, server, kept.is_some());
         let prompt = params["message"].as_str().map(str::to_owned);
-        let more = json!({ "appName": app, "options": options });
+        // Talia asking is the app itself: there is no other app to name.
+        let more = match own.as_ref().map(|(_, own)| &own.push_hooks) {
+            None => json!({ "appName": app, "options": options }),
+            Some(Some(hooks)) => json!({ "pushHooks": hooks, "options": options }),
+            Some(None) => json!({ "options": options }),
+        };
         let decision = self
             .choose(
                 &turn,
@@ -330,15 +354,24 @@ impl Shared {
                 more,
             )
             .await?;
-        if decision != ProviderApprovalDecision::AcceptAlways || !elicitation::is_own(server) {
-            return Ok(elicitation::response(params, decision));
-        }
         // The app's own servers are not in Codex's configuration, where it
         // would keep a lasting yes: the project's settings have it.
-        if let Some(kept) = kept {
+        let lasting =
+            decision == ProviderApprovalDecision::AcceptAlways && elicitation::is_own(server);
+        let response = if lasting {
+            yes
+        } else {
+            elicitation::response(params, decision)
+        };
+        // The person's answer in the app is what talia's own tool goes by, so
+        // it is left with the request before Codex carries a reply back.
+        if let Some((thread, own)) = &own {
+            approvals.answer(thread, own, response["action"] == "accept");
+        }
+        if let (true, Some(kept)) = (lasting, kept) {
             self.keep_approval(&turn, &kept, &native).await;
         }
-        Ok(yes)
+        Ok(response)
     }
 
     /// What a lasting yes to one of the app's own tools is kept as.

@@ -17,15 +17,13 @@ async-trait.workspace = true
 base64.workspace = true
 http-body-util.workspace = true
 hyper.workspace = true
-hyper-rustls.workspace = true
-hyper-util = { workspace = true, features = ["client-legacy", "http1"] }
 indexmap.workspace = true
 regex.workspace = true
 rustix = { workspace = true, features = ["fs"] }
-rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+talia-agent-scope = { path = "../talia-agent-scope" }
 talia-app = { path = "../talia-app" }
 talia-claude-cli = { path = "../talia-claude-cli" }
 talia-claude-events = { path = "../talia-claude-events" }
@@ -34,10 +32,12 @@ talia-documents = { path = "../talia-documents" }
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
 talia-model = { path = "../talia-model" }
+talia-net = { path = "../talia-net" }
 talia-prims = { path = "../talia-prims" }
 talia-provider = { path = "../talia-provider" }
 talia-rules = { path = "../talia-rules" }
 talia-timeline = { path = "../talia-timeline" }
+talia-tls = { path = "../talia-tls" }
 tempfile.workspace = true
 thiserror.workspace = true
 tokio.workspace = true

@@ -14,11 +14,24 @@ impl Worker {
             Some(Message::Chunk(id, values)) if id == link.shell => {
                 let mut changed = false;
                 let mut anew = false;
+                let mut back = false;
                 for value in values {
                     // An item this client cannot read must not hide the others.
                     match serde_json::from_str::<ShellItem>(value.get()) {
-                        Ok(item) => changed |= self.shell.apply(item),
-                        Err(_) => anew |= self.shell.unread(),
+                        Ok(item) => {
+                            changed |= self.shell.apply(item);
+                            if let Some(kept) = &mut self.kept {
+                                back |= kept.list_item(&value);
+                            }
+                        }
+                        Err(_) => {
+                            // What came from the copy goes, and is no longer drawn.
+                            changed |= self.shell.is_copied();
+                            anew |= self.shell.unread();
+                            if let Some(kept) = &mut self.kept {
+                                kept.list_unread();
+                            }
+                        }
                     }
                 }
                 if changed {
@@ -30,6 +43,10 @@ impl Worker {
                         link.send(interrupt).await?;
                     }
                     self.subscribe_shell(link).await?;
+                }
+                if back && let Some(thread) = &mut self.thread {
+                    thread.forget_place();
+                    self.subscribe_thread(link).await?;
                 }
                 self.subscribe_vcs(link).await
             }
@@ -54,7 +71,7 @@ impl Worker {
                     if changed {
                         let payload = vcs::preview_request(&cwd);
                         let origin = Origin::Diff { cwd };
-                        self.call(link, "review.getDiffPreview", payload, origin)
+                        self.call_again(link, "review.getDiffPreview", payload, origin)
                             .await?;
                     }
                 }
@@ -79,8 +96,14 @@ impl Worker {
                         .map_err(|error| Gap(error.to_string()))
                         .and_then(|item| thread.apply(item));
                     match applied {
-                        Ok(change) => changed |= change,
+                        Ok(change) => {
+                            changed |= change;
+                            if change && let Some(kept) = &mut self.kept {
+                                kept.thread_item(&value);
+                            }
+                        }
                         Err(Gap(reason)) if thread.sequence().is_none() => {
+                            thread.drop_copy();
                             thread.set_problem(format!("This thread cannot be read: {reason}"));
                             changed = true;
                         }
@@ -91,6 +114,9 @@ impl Worker {
                     }
                 }
                 if changed {
+                    if let Some(kept) = &mut self.kept {
+                        kept.thread_changed(thread.is_settled());
+                    }
                     self.publish_thread();
                     // An item that ended is asked about once more.
                     self.ask_details(link).await?;
@@ -133,6 +159,7 @@ impl Worker {
                 if Some(id) == link.thread {
                     link.thread = None;
                     if let (Some(thread), Err(refusal)) = (&mut self.thread, result) {
+                        thread.drop_copy();
                         thread.set_problem(refusal.text);
                         self.publish_thread();
                     }
@@ -200,7 +227,17 @@ impl Worker {
         };
         match command.origin {
             Origin::Message(mut sending) => {
-                sending.goes_on(value).then_some(Followup::Message(sending))
+                let sequence = value.as_ref().and_then(|value| value["sequence"].as_i64());
+                if sending.goes_on(value) {
+                    return Some(Followup::Message(sending));
+                }
+                let (thread, message) = (sending.thread, sending.message);
+                self.tell(Event::Sent {
+                    thread,
+                    message,
+                    sequence: sequence.unwrap_or_default(),
+                });
+                None
             }
             Origin::Switch { thread, branch } => Some(Followup::Branch(thread, branch)),
             Origin::Terminal { terminal } => Some(Followup::Opened { terminal }),
@@ -223,13 +260,19 @@ impl Worker {
     }
 
     pub(super) fn unsent(&self, origin: Origin, refusal: Refusal) {
+        // What the server did not refuse itself it may have, unless nothing was sent.
+        let lost = refusal.tag == NOT_REACHED && !refusal.never_sent();
         let reason = refusal.text.as_str();
         match origin {
             Origin::Called { number } => self.tell(Event::Answered {
                 number,
                 answer: Err(refusal),
             }),
-            Origin::Message(sending) => self.not_sent(sending.thread, sending.message, reason),
+            Origin::Message(sending) => {
+                // Before the last step nothing of the message itself has gone.
+                let maybe_arrived = lost && sending.at_message();
+                self.not_sent(sending.thread, sending.message, reason, maybe_arrived);
+            }
             Origin::Terminal { .. } => self.fail(reason),
             Origin::Request {
                 thread,
@@ -240,6 +283,7 @@ impl Worker {
                 request,
                 feedback,
                 reason: reason.to_owned(),
+                maybe_arrived: lost,
             }),
             Origin::Other | Origin::Switch { .. } => self.fail(reason),
             // The counts of the status stay.

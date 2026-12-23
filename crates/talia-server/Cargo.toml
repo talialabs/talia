@@ -31,15 +31,17 @@ async-trait.workspace = true
 axum.workspace = true
 hyper = { workspace = true, features = ["server"] }
 hyper-util = { workspace = true, features = ["service"] }
-nix = { workspace = true, features = ["resource"] }
+nix.workspace = true
 regex.workspace = true
-rustix = { workspace = true, features = ["process", "system", "time"] }
+rustix = { workspace = true, features = ["event", "process", "system", "time"] }
 serde.workspace = true
 serde_json.workspace = true
+socket2 = { workspace = true, features = ["all"] }
 subtle.workspace = true
 sysinfo = { workspace = true, features = ["network"] }
 talia-acp-bridge = { path = "../talia-acp-bridge" }
 talia-acp-registry = { path = "../talia-acp-registry" }
+talia-agent-scope = { path = "../talia-agent-scope" }
 talia-antigravity = { path = "../talia-antigravity" }
 talia-app = { path = "../talia-app" }
 talia-auth = { path = "../talia-auth" }
@@ -49,6 +51,7 @@ talia-claude-cli = { path = "../talia-claude-cli" }
 talia-cli = { path = "../talia-cli" }
 talia-codex = { path = "../talia-codex" }
 talia-muse = { path = "../talia-muse" }
+talia-net = { path = "../talia-net" }
 talia-opencode = { path = "../talia-opencode" }
 talia-pi = { path = "../talia-pi" }
 talia-cmd-control = { path = "../talia-cmd-control" }
@@ -95,6 +98,7 @@ talia-run = { path = "../talia-run" }
 talia-schedules = { path = "../talia-schedules" }
 talia-schema = { path = "../talia-schema" }
 talia-search = { path = "../talia-search" }
+talia-secrets = { path = "../talia-secrets" }
 talia-service = { path = "../talia-service" }
 talia-session-effects = { path = "../talia-session-effects" }
 talia-sessions = { path = "../talia-sessions" }
@@ -108,6 +112,7 @@ talia-store = { path = "../talia-store" }
 talia-tailscale = { path = "../talia-tailscale" }
 talia-telemetry = { path = "../talia-telemetry" }
 talia-terminal = { path = "../talia-terminal" }
+talia-tls = { path = "../talia-tls" }
 talia-thread-stream = { path = "../talia-thread-stream" }
 talia-triage = { path = "../talia-triage" }
 talia-tunnel = { path = "../talia-tunnel" }

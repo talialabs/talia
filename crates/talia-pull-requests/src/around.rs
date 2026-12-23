@@ -4,9 +4,10 @@
 use serde_json::{Map, Value, json};
 
 use crate::detail::trimmed;
-use crate::github::{Context, GitHubError, RestRequest, RestResponse};
+use crate::github::{Context, GitHub, GitHubError, RestRequest, RestResponse};
 use crate::list::{Listing, Repository};
-use crate::summary::ReadFailure;
+use crate::repository::Locator;
+use crate::summary::{ReadFailure, Reason};
 
 const HELD_MS: i64 = 60_000;
 const MARKDOWN_CHARS: usize = 65_536;
@@ -142,6 +143,38 @@ impl Listing {
             .ok_or_else(|| unreadable("artifacts", READ))?;
         Ok(json!({ "items": rows, "hasNextPage": next }))
     }
+}
+
+/// The stack for the sync of linked pull requests, from one conditional
+/// request of the background's share: without the titles of its layers.
+pub(crate) async fn linked_stack(
+    github: &GitHub,
+    repository: &Locator,
+    number: u64,
+) -> Result<Value, ReadFailure> {
+    const READ: &str = "getPullRequestStack";
+    let name = repository.name_with_owner();
+    let path = format!("repos/{name}/stacks?pull_request={number}");
+    let context = Context::new(&repository.host, READ).repository(&name);
+    let listed = match github.revalidated(&context, &path).await {
+        Ok(body) => body,
+        Err(GitHubError::NotFound { .. }) => return Ok(Value::Null),
+        Err(error) => return Err(error.into()),
+    };
+    let found = listed
+        .as_ref()
+        .and_then(Value::as_array)
+        .map(|list| list.first());
+    let stack = match found {
+        Some(None) => Some(Value::Null),
+        Some(Some(raw)) => stack_of(raw),
+        None => None,
+    };
+    stack.ok_or_else(|| ReadFailure {
+        reason: Reason::Failed,
+        detail: "GitHub returned an unreadable getPullRequestStack response.".to_owned(),
+        operation: "stack",
+    })
 }
 
 /// `decodePullRequestStacksJson` of one stack, as `toStack` has it.

@@ -47,9 +47,15 @@ pub struct Remote {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConfiguredHook {
     pub name: String,
-    /// Whether a push would run it.
-    pub runs_on_push: bool,
+    pub command: String,
+    /// The points of a push that start it, read so that a doubt counts as
+    /// one: empty for none.
+    pub push_events: Vec<&'static str>,
 }
+
+/// Git runs these around a push: `pre-push`, and `reference-transaction` as it
+/// records the pushed ref.
+pub(crate) const PUSH_HOOK_NAMES: [&str; 2] = ["pre-push", "reference-transaction"];
 
 /// The hooks a `git config --null` listing of `hook.*` defines; `None` when it
 /// cannot be read.
@@ -57,7 +63,7 @@ fn configured(listing: &str) -> Option<Vec<ConfiguredHook>> {
     #[derive(Default)]
     struct Section<'a> {
         name: &'a str,
-        command: bool,
+        command: &'a str,
         events: Vec<&'a str>,
         off: bool,
     }
@@ -82,7 +88,7 @@ fn configured(listing: &str) -> Option<Vec<ConfiguredHook>> {
         });
         let section = &mut sections[at];
         match what {
-            "command" => section.command = value.is_some_and(|value| !value.is_empty()),
+            "command" => section.command = value.unwrap_or_default(),
             // Only the values Git surely reads as false turn a hook off here.
             "enabled" => {
                 let value = value.unwrap_or("true").to_ascii_lowercase();
@@ -100,14 +106,14 @@ fn configured(listing: &str) -> Option<Vec<ConfiguredHook>> {
     let hooks = sections
         .into_iter()
         // `hook.<event>.enabled` alone switches an event, not a hook.
-        .filter(|section| section.command || !section.events.is_empty())
+        .filter(|section| !section.command.is_empty() || !section.events.is_empty())
         .map(|section| ConfiguredHook {
             name: section.name.to_owned(),
-            runs_on_push: !section.off
-                && section
-                    .events
-                    .iter()
-                    .any(|event| matches!(*event, "pre-push" | "reference-transaction")),
+            command: section.command.to_owned(),
+            push_events: PUSH_HOOK_NAMES
+                .into_iter()
+                .filter(|name| !section.off && section.events.contains(name))
+                .collect(),
         });
     Some(hooks.collect())
 }
@@ -135,6 +141,8 @@ pub struct GitDriver {
     pub(crate) lifetime: CancellationToken,
     /// Counts, per repository, what may have moved its refs.
     refs: Arc<Mutex<HashMap<PathBuf, u64>>>,
+    /// Set for a driver whose push may run approved hooks only.
+    pub(crate) approval: Option<Arc<crate::actions::Approval>>,
 }
 
 impl std::fmt::Debug for GitDriver {
@@ -165,6 +173,7 @@ impl GitDriver {
             prepared: PreparedIndex::default(),
             refs: Arc::default(),
             lifetime,
+            approval: None,
         }
     }
 
@@ -192,6 +201,11 @@ impl GitDriver {
         let mut driver = self.clone();
         driver.vcs.cancel = cancel;
         driver
+    }
+
+    /// What stops the commands of this handle, for other work that stops with them.
+    pub fn cancel(&self) -> &CancellationToken {
+        &self.vcs.cancel
     }
 
     /// The driver for work that may not run the repository's own code: git

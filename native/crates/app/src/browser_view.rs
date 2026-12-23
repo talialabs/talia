@@ -1,0 +1,732 @@
+//! What a browser tab of the panel holds: the address row, and under it the page as the server
+//! draws it, with what a browser shows around a page.
+
+use rune::{
+    Align, Color, Cursor, Drag, El, Icon, Key, KeyEvent, Mods, Phase, PointerButton, PointerEvent,
+    ScrollSpec, SurfaceFit, Tx, WheelEvent, col, el, icon, row, text,
+};
+use rune_kit::{Button, ButtonVariant, TextInput};
+use talia_native_client::browser::{Act, Button as Mouse, Controller, Input, Tab, modifiers};
+
+use crate::app::browser::{ADDRESS, Area, Live, PAGE, Pressed};
+use crate::app::{App, Main, Screen};
+use crate::icons;
+use crate::look::{Look, SMALL, TINY, TINY_MEDIUM, TITLE};
+
+/// The server's close code for a browser that cannot run.
+const UNAVAILABLE: u16 = 4500;
+/// The server's close code for a tab that is gone.
+const GONE: u16 = 4404;
+
+pub fn view(look: &Look, main: &Main, tab: &str) -> El {
+    let Some(tab) = main.browser_tab(tab) else {
+        return col()
+            .grow(1.0)
+            .center()
+            .child(text("Opening the browser…").font(SMALL).color(look.muted));
+    };
+    let live = main.browser.live.as_ref().filter(|live| live.tab == tab.id);
+    col()
+        .grow(1.0)
+        .min_h(0.0)
+        .child(chrome(look, main, tab, live))
+        .children(live.and_then(|live| strip(look, live, tab)))
+        .child(page(look, main, tab, live))
+}
+
+/// Somebody else moves the page, or this session may only look.
+fn read_only(live: Option<&Live>) -> bool {
+    let control = live.and_then(|live| live.control.as_ref());
+    control.is_some_and(|control| {
+        !control.operate || matches!(control.controller, Controller::Agent | Controller::Another)
+    })
+}
+
+fn sends(input: Input) -> impl Fn(&mut App) + 'static {
+    move |app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            main.tell_browser(&input);
+        }
+    }
+}
+
+fn button(look: &Look, sign: &'static Icon, name: &'static str, input: Input, on: bool) -> El {
+    let button = el()
+        .key(format!("browser:{name}"))
+        .role("button")
+        .label(name)
+        .size(26.0, 26.0)
+        .radius(7.0)
+        .center()
+        .child(icon(sign, 15.0).color(if on { look.muted } else { look.faint }));
+    if !on {
+        return button.aria_disabled(true);
+    }
+    button
+        .focusable(true)
+        .hover_fill(look.hover)
+        .on_press(sends(input))
+}
+
+/// The web app's small `secondary` button: raised, with a sign before its words or none.
+fn pill(look: &Look, sign: Option<&'static Icon>, words: &str, on: bool) -> El {
+    let pill = row()
+        .role("button")
+        .label(words.to_owned())
+        .h(24.0)
+        .px(8.0)
+        .gap(5.0)
+        .items_center()
+        .radius(7.0)
+        .border(1.0, look.edge)
+        .fill(look.raised)
+        .box_shadow(look.raised_shadow)
+        .children(sign.map(|sign| icon(sign, 12.0).color(look.muted)))
+        .child(text(words.to_owned()).font(TINY_MEDIUM).color(if on {
+            look.text
+        } else {
+            look.faint
+        }));
+    if !on {
+        return pill.aria_disabled(true);
+    }
+    pill.focusable(true).hover_fill(look.hover)
+}
+
+/// The address in the computer's own browser, on the pointer's arrival at the field.
+fn outside(look: &Look, url: &str) -> El {
+    let url = url.to_owned();
+    let button = el()
+        .key("browser-outside")
+        .role("button")
+        .label("Open in system browser")
+        .focusable(true)
+        .size(24.0, 24.0)
+        .radius(6.0)
+        .center()
+        .group_opacity(0.0, 1.0)
+        .hover_fill(look.hover)
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            if tx.open_url(&url).is_err()
+                && let Some(main) = app.main_mut()
+            {
+                main.notice = Some(format!("This link cannot be opened here: {url}"));
+            }
+        })
+        .child(icon(&icons::EXTERNAL, 13.0).color(look.muted));
+    row()
+        .key("browser-outside-place")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .pr(3.0)
+        .items_center()
+        .justify_end()
+        .child(button)
+}
+
+/// Back, forward, reload and the address.
+fn chrome(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>) -> El {
+    let control = live.and_then(|live| live.control.as_ref());
+    let yours = control.is_some_and(|control| control.yours());
+    let reload = if tab.loading {
+        button(look, &icons::CLOSE, "Stop", Input::Stop, yours)
+    } else {
+        let can = yours && !tab.url.is_empty();
+        button(look, &icons::SYNC, "Refresh", Input::Reload, can)
+    };
+    let address = TextInput::new(&main.browser.address)
+        .label("Search or enter URL")
+        .placeholder("Search or enter URL")
+        .width(None)
+        .height(30.0)
+        .text_style(SMALL)
+        .select_all_on_focus(true)
+        .read_only(read_only(live))
+        .on_edit(|app: &mut App| match &mut app.screen {
+            Screen::Main(main) => &mut main.browser.address,
+            Screen::Pairing(_) => &mut app.nowhere,
+        })
+        .on_key_preview(|app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+            // Escape brings the page's address back.
+            if event.key != Key::Escape {
+                return false;
+            }
+            if let Some(main) = app.main_mut() {
+                main.typing_address(false);
+            }
+            tx.blur();
+            true
+        })
+        .on_submit(|app: &mut App, tx: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.submit_address();
+                main.typing_address(false);
+                tx.focus(PAGE, false);
+            }
+        })
+        .build(&look.kit)
+        .key(ADDRESS)
+        .on_focus_change(|app: &mut App, focused: bool, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.typing_address(focused);
+            }
+        });
+    // An empty tab has the keyboard in its address, ready for one.
+    let address = if tab.url.is_empty() && yours {
+        address.autofocus()
+    } else {
+        address
+    };
+    // The first click takes the whole address, as in a browser: a click in the field itself only
+    // places the caret.
+    let first = (!main.browser.typing).then(|| {
+        el().key("browser-address-first")
+            .role("button")
+            .label("Edit address")
+            .absolute(0.0, 0.0)
+            .w_full()
+            .h_full()
+            .cursor(Cursor::Text)
+            .on_press(|_: &mut App, tx: &mut Tx| tx.focus(ADDRESS, false))
+    });
+    let web = tab.url.starts_with("http://") || tab.url.starts_with("https://");
+    let outside = (web && !main.browser.typing).then(|| outside(look, &tab.url));
+    let moves = row()
+        .key("browser-moves")
+        .gap(2.0)
+        .child(button(
+            look,
+            &icons::BACK,
+            "Back",
+            Input::Back,
+            yours && tab.back,
+        ))
+        .child(button(
+            look,
+            &icons::FORWARD,
+            "Forward",
+            Input::Forward,
+            yours && tab.forward,
+        ))
+        .child(reload);
+    let field = el()
+        .key("browser-field")
+        .w_full()
+        .hover_group()
+        .child(address)
+        .children(first)
+        .children(outside);
+    row()
+        .key("browser-row")
+        .h(50.0)
+        .px(12.0)
+        .gap(6.0)
+        .items_center()
+        .child(moves)
+        .child(col().grow(1.0).min_w(0.0).child(field))
+}
+
+/// Who moves the page, and the button that changes it.
+fn strip(look: &Look, live: &Live, tab: &Tab) -> Option<El> {
+    let control = live.control.as_ref()?;
+    if tab.url.is_empty() && control.yours() {
+        return None;
+    }
+    let yours = control.yours();
+    let (words, input) = if yours {
+        ("Release control", Input::ReleaseControl)
+    } else {
+        ("Take control", Input::TakeControl)
+    };
+    let change = control.operate.then(|| {
+        let on = control.controller != Controller::Another;
+        let button = pill(look, None, words, on).key("browser-control");
+        if on {
+            button.on_press(sends(input))
+        } else {
+            button
+        }
+    });
+    Some(
+        row()
+            .key("browser-strip")
+            .h(32.0)
+            .px(8.0)
+            .items_center()
+            .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
+            .child(text(control.label()).font(TINY).color(look.muted).grow(1.0))
+            .children(change),
+    )
+}
+
+/// The room for the page.
+fn page(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>) -> El {
+    let blank = tab.url.is_empty();
+    let mut room = el()
+        .key(PAGE)
+        .role("document")
+        .label(if blank {
+            "Browser".to_owned()
+        } else {
+            tab.label()
+        })
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .clip_rounded(0.0)
+        .on_layout_tx(|app: &mut App, rect: [f32; 4], tx: &mut Tx| {
+            let now = app.time();
+            let scale = tx.scale();
+            if let Some(main) = app.main_mut() {
+                let area = Area {
+                    width: rect[2],
+                    height: rect[3],
+                    scale,
+                };
+                main.browser_area(area, now);
+            }
+        });
+    if blank {
+        return room.child(empty(look, main));
+    }
+    if let Some(live) = live {
+        room = takes_input(room, live).child(
+            el().absolute(0.0, 0.0)
+                .w_full()
+                .h_full()
+                .pixels_fit(&live.picture, SurfaceFit::Fit),
+        );
+        room = room.children(pointer(look, main, live));
+        room = room.children(choices(look, main, live));
+        room = room.children(dialog(look, live));
+    }
+    room.children(notice(look, tab, live))
+}
+
+fn pressed(button: PointerButton) -> Mouse {
+    match button {
+        PointerButton::Secondary => Mouse::Right,
+        PointerButton::Middle => Mouse::Middle,
+        _ => Mouse::Left,
+    }
+}
+
+fn held(mods: Mods) -> u8 {
+    modifiers(mods.alt, mods.ctrl, mods.logo, mods.shift)
+}
+
+/// The pointer, the wheel and the keys go to the page.
+fn takes_input(room: El, live: &Live) -> El {
+    let connected = live.connected;
+    let room = room
+        .focusable(true)
+        .pointer_buttons([
+            PointerButton::Primary,
+            PointerButton::Secondary,
+            PointerButton::Middle,
+        ])
+        .on_drag(|app: &mut App, drag: &mut Drag, tx: &mut Tx| {
+            let button = pressed(tx.button());
+            let Some(main) = app.main_mut() else { return };
+            let act = match drag.phase {
+                Phase::Down => {
+                    tx.focus(PAGE, false);
+                    Act::Down
+                }
+                Phase::Move => Act::Move,
+                Phase::Up => Act::Up,
+            };
+            let at = (drag.x, drag.y);
+            main.browser_mouse(act, at, button, drag.clicks, held(drag.press_mods));
+        })
+        .on_pointer_move_local(|app: &mut App, event: PointerEvent, _: &mut Tx| {
+            if event.pressing {
+                return;
+            }
+            if let Some(main) = app.main_mut() {
+                main.browser_mouse(Act::Move, (event.x, event.y), Mouse::None, 0, 0);
+            }
+        })
+        .on_wheel(|app: &mut App, event: WheelEvent, _: &mut Tx| {
+            let Some(main) = app.main_mut() else {
+                return false;
+            };
+            // The wheel says where the content goes; the page hears where the view goes.
+            main.browser_wheel((event.x, event.y), (-event.dx, -event.dy), held(event.mods));
+            true
+        })
+        .on_key(|app: &mut App, event: &KeyEvent, tx: &mut Tx| key(app, true, event, tx))
+        .on_key_up(|app: &mut App, event: &KeyEvent, tx: &mut Tx| key(app, false, event, tx))
+        .on_focus_change(|app: &mut App, focused: bool, _: &mut Tx| {
+            if let Some(main) = app.main_mut()
+                && !focused
+            {
+                main.leave_browser_page();
+            }
+        });
+    if connected {
+        room.cursor(Cursor::Default)
+    } else {
+        room
+    }
+}
+
+fn key(app: &mut App, down: bool, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let Some(main) = app.main_mut() else {
+        return false;
+    };
+    match main.browser_key(down, event) {
+        Pressed::No => false,
+        Pressed::Done => true,
+        Pressed::Address => {
+            tx.focus(ADDRESS, true);
+            true
+        }
+        Pressed::Leave => {
+            tx.blur();
+            true
+        }
+        Pressed::Paste => {
+            tx.read_clipboard(|app: &mut App, content, _| {
+                if let Some(main) = app.main_mut() {
+                    main.browser_type(content.text().to_owned());
+                }
+            });
+            true
+        }
+    }
+}
+
+/// Words over the page, when there is something to say.
+fn cover(look: &Look, children: Vec<El>) -> El {
+    col()
+        .key("browser-notice")
+        .role("status")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .center()
+        .gap(8.0)
+        .px(24.0)
+        .fill(look.panel)
+        .children(children)
+}
+
+fn line(look: &Look, words: impl Into<String>) -> El {
+    text(words.into()).font(SMALL).color(look.muted).wrap()
+}
+
+fn title(look: &Look, words: impl Into<String>) -> El {
+    text(words.into()).font(TITLE).color(look.text).wrap()
+}
+
+fn again(look: &Look, words: &'static str, press: impl Fn(&mut App) + 'static) -> El {
+    Button::new(words)
+        .variant(ButtonVariant::Neutral)
+        .on_press(press)
+        .build(&look.kit)
+        .key("browser-again")
+}
+
+/// Why there is no page to see.
+fn notice(look: &Look, tab: &Tab, live: Option<&Live>) -> Option<El> {
+    let reconnect = |app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            main.reconnect_browser();
+        }
+    };
+    if let Some(live) = live
+        && let Some((code, reason)) = &live.over
+    {
+        let children = match *code {
+            GONE => vec![title(look, "This browser tab is closed.")],
+            UNAVAILABLE => {
+                let why = live.unavailable.as_ref().unwrap_or(reason);
+                vec![
+                    title(look, "The server's browser is not available."),
+                    line(look, why.clone()),
+                    again(look, "Try again", reconnect),
+                ]
+            }
+            _ => vec![
+                title(look, "Browser connection was refused."),
+                again(look, "Reconnect", reconnect),
+            ],
+        };
+        return Some(cover(look, children));
+    }
+    if let Some(failure) = &tab.failure {
+        let host = talia_native_client::browser::host(&tab.url).unwrap_or_else(|| tab.url.clone());
+        let tries = [
+            "Confirming the dev server is running",
+            "Checking the proxy and the firewall",
+            "Checking your connection",
+        ];
+        let mut children = vec![
+            title(look, format!("{host} isn’t responding")),
+            line(look, failure.description.clone()),
+            line(look, "Try:"),
+        ];
+        children.extend(tries.map(|one| line(look, format!("• {one}"))));
+        children.push(again(look, "Retry", sends(Input::Reload)));
+        return Some(cover(look, children));
+    }
+    let live = live?;
+    if live.size.is_some() {
+        return None;
+    }
+    let words = if live.connected {
+        "Loading the page…"
+    } else {
+        "Connecting to the server's browser…"
+    };
+    Some(cover(look, vec![line(look, words)]))
+}
+
+/// No page yet: what could be opened.
+fn empty(look: &Look, main: &Main) -> El {
+    let cards = main.local_servers().iter().map(|server| {
+        let address = server.url.clone();
+        let shown = format!("{}:{}", server.host, server.port);
+        let process = server.process.clone().unwrap_or_else(|| "Listening".into());
+        let open = pill(look, Some(&icons::ARROW_UP_RIGHT), "Open", true)
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.browse_to(address.clone());
+                }
+            })
+            .key(format!("browser-server:{shown}"))
+            .label(format!("Open {shown}"));
+        row()
+            .key(format!("browser-card:{shown}"))
+            .w_full()
+            .h(56.0)
+            .px(12.0)
+            .gap(10.0)
+            .items_center()
+            .radius(10.0)
+            .fill(look.card)
+            .border(1.0, look.line)
+            .child(el().size(7.0, 7.0).radius(3.5).fill(look.done))
+            .child(
+                col()
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .gap(2.0)
+                    .child(
+                        text(shown.clone())
+                            .font(SMALL.mono())
+                            .color(look.text)
+                            .truncate(),
+                    )
+                    .child(text(process).font(TINY).color(look.faint).truncate()),
+            )
+            .child(open)
+    });
+    let found = (!main.local_servers().is_empty()).then(|| {
+        col()
+            .key("browser-servers")
+            .w_full()
+            .gap(6.0)
+            .child(text("Local servers").font(TINY).color(look.muted))
+            .children(cards)
+    });
+    let url = pill(look, Some(&icons::LINK), "Open URL", true)
+        .on_press(|_: &mut App, tx: &mut Tx| tx.focus(ADDRESS, true))
+        .key("browser-open-url");
+    let sign = el()
+        .size(40.0, 40.0)
+        .radius(20.0)
+        .center()
+        .border(1.0, look.edge)
+        .fill(look.raised)
+        .box_shadow(look.raised_shadow)
+        .child(icon(&icons::GLOBE, 18.0).color(look.muted));
+    let hero = col()
+        .w_full()
+        .py(16.0)
+        .gap(10.0)
+        .items_center()
+        .child(sign)
+        .child(title(look, "No preview yet"))
+        .child(
+            col().w_full().max_w(300.0).child(
+                line(
+                    look,
+                    "Start a dev server or open a URL. Agents can open pages here too.",
+                )
+                .w_full()
+                .align(Align::Center),
+            ),
+        )
+        .child(el().pt(4.0).child(url));
+    col()
+        .key("browser-empty")
+        .w_full()
+        .h_full()
+        .px(22.0)
+        .py(16.0)
+        .items_center()
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        })
+        .child(
+            col()
+                .w_full()
+                .max_w(576.0)
+                .gap(18.0)
+                .child(hero)
+                .children(found),
+        )
+}
+
+/// Where the agent's pointer is.
+fn pointer(look: &Look, main: &Main, live: &Live) -> Option<El> {
+    let (x, y, click) = live.pointer?;
+    let (x, y) = main.browser_place(x, y)?;
+    let size = if click { 18.0 } else { 14.0 };
+    let agent =
+        (live.control.as_ref()).is_some_and(|control| control.controller == Controller::Agent);
+    Some(
+        el().key("browser-agent-pointer")
+            .role("image")
+            .label("Agent pointer")
+            .absolute(x - size / 2.0, y - size / 2.0)
+            .size(size, size)
+            .radius(size / 2.0)
+            .fill(look.claude.alpha(if agent { 0.8 } else { 0.35 }))
+            .border(1.5, Color::WHITE),
+    )
+}
+
+/// The list of a `<select>`, which the server's browser does not draw itself.
+fn choices(look: &Look, main: &Main, live: &Live) -> Option<El> {
+    let menu = live.select.as_ref()?;
+    let [left, top, _, height] = menu.rect;
+    let (x, y) = main.browser_place(left, top + height)?;
+    let options = (menu.options.iter().enumerate()).map(|(index, (words, disabled))| {
+        let one = row()
+            .key(format!("browser-option:{index}"))
+            .role("option")
+            .label(words.clone())
+            .a11y_selected(usize::try_from(menu.selected) == Ok(index))
+            .h(28.0)
+            .px(10.0)
+            .items_center()
+            .radius(6.0)
+            .child(
+                text(words.clone())
+                    .font(SMALL)
+                    .color(if *disabled { look.faint } else { look.text })
+                    .truncate(),
+            );
+        if *disabled {
+            return one.aria_disabled(true);
+        }
+        one.focusable(true)
+            .hover_fill(look.hover)
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.browser_choose(index);
+                }
+            })
+    });
+    Some(
+        col()
+            .key("browser-options")
+            .role("listbox")
+            .label("Page select options")
+            .absolute(x, y)
+            .w(220.0)
+            .max_h(240.0)
+            .px(4.0)
+            .py(4.0)
+            .radius(9.0)
+            .fill(look.raised)
+            .border(1.0, look.edge)
+            .box_shadow(look.raised_shadow)
+            .hit()
+            .scroll(ScrollSpec {
+                stick_bottom: false,
+            })
+            .children(options),
+    )
+}
+
+/// What the page asks with `alert`, `confirm` or `prompt`.
+fn dialog(look: &Look, live: &Live) -> Option<El> {
+    let control = live.control.as_ref()?;
+    let dialog = control.dialog.as_ref()?;
+    let answer = |words: &'static str, variant, accept: bool| {
+        Button::new(words)
+            .variant(variant)
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.answer_browser_dialog(accept);
+                }
+            })
+            .build(&look.kit)
+            .key(format!("browser-dialog:{words}"))
+    };
+    let prompt = (dialog.kind == "prompt" && control.yours()).then(|| {
+        TextInput::new(&live.answer)
+            .label("Dialog response")
+            .width(None)
+            .height(28.0)
+            .text_style(SMALL)
+            .on_edit(|app: &mut App| match &mut app.screen {
+                Screen::Main(main) => match &mut main.browser.live {
+                    Some(live) => &mut live.answer,
+                    None => &mut app.nowhere,
+                },
+                Screen::Pairing(_) => &mut app.nowhere,
+            })
+            .build(&look.kit)
+            .key("browser-dialog-answer")
+    });
+    let buttons = if control.yours() {
+        let dismiss =
+            (dialog.kind != "alert").then(|| answer("Dismiss", ButtonVariant::Ghost, false));
+        let row = row().key("browser-dialog-buttons").gap(8.0).justify_end();
+        row.children(dismiss)
+            .child(answer("Accept", ButtonVariant::Contrast, true))
+    } else {
+        let words = line(look, "Take control to respond.");
+        row().key("browser-dialog-buttons").child(words)
+    };
+    Some(
+        col()
+            .key("browser-dialog-backdrop")
+            .absolute(0.0, 0.0)
+            .w_full()
+            .h_full()
+            .center()
+            .px(20.0)
+            .fill(Color::BLACK.alpha(0.25))
+            .hit()
+            .child(
+                col()
+                    .key("browser-dialog")
+                    .role("dialog")
+                    .label("Page dialog")
+                    .w_full()
+                    .max_w(360.0)
+                    .px(14.0)
+                    .py(14.0)
+                    .gap(10.0)
+                    .radius(12.0)
+                    .fill(look.raised)
+                    .border(1.0, look.edge)
+                    .box_shadow(look.raised_shadow)
+                    .child(
+                        text(dialog.message.clone())
+                            .font(SMALL)
+                            .color(look.text)
+                            .wrap(),
+                    )
+                    .children(prompt)
+                    .child(buttons),
+            ),
+    )
+}

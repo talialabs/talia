@@ -6,9 +6,11 @@
 //! process goes away it terminates the group. Tools the CLI started in the
 //! background therefore never outlive the query.
 
+use std::future::Future;
 use std::io;
 use std::os::fd::OwnedFd;
 use std::os::unix::process::ExitStatusExt;
+use std::pin::Pin;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -148,6 +150,8 @@ impl Spawner for ProcessSpawner {
             .map_err(|error| io_error(io::Error::other(error)))?;
 
         let mut child = shell.spawn().map_err(io_error)?;
+        // Before the gate opens, so before the CLI runs.
+        talia_prims::descriptors::give_back(child.id());
         // Closes our copies of the read ends.
         drop(shell);
 
@@ -327,6 +331,14 @@ impl ProcessControl for Running {
                 code: None,
                 signal: None,
             })
+    }
+
+    fn gone(&self) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+        let mut exit = self.exit.clone();
+        Box::pin(async move {
+            // An error means that whoever waits for the CLI is gone too.
+            let _ = exit.wait_for(Option::is_some).await;
+        })
     }
 
     async fn stderr_tail(&self) -> String {

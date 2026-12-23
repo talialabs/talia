@@ -25,6 +25,9 @@ pub struct SessionFeatures {
     pub stop_subagent: bool,
     pub unload_thread: bool,
     pub await_background_tasks: bool,
+    /// The thread stays at work while such a task is waited for, so it cannot
+    /// show that the wait needs the user (`holdsTurnForBackgroundWait`).
+    pub holds_turn_for_background_wait: bool,
     /// Upstream's `backgroundTasksEndWithProcess`.
     pub background_tasks_end_with_process: bool,
     pub reports_steer_acceptance: bool,
