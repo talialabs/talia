@@ -16,7 +16,7 @@ use talia_kernel::{
 use talia_model::*;
 use talia_provider::failure::{FailureInput, FailurePlace, known_message, provider_failure};
 use talia_provider::{AppContextNotes, SessionRuntime};
-use talia_rules::database_error_message;
+use talia_rules::{database_error_message, error_chain, sqlite_error_message};
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
@@ -83,34 +83,19 @@ pub(crate) fn panicked(payload: &(dyn Any + Send)) -> Cause {
 /// `userFacingDatabaseErrorMessage`: what to do about a failed database
 /// request, by SQLite's result code where the error has one.
 fn database_message(error: &(dyn std::error::Error + 'static)) -> Option<&'static str> {
-    let mut next = Some(error);
-    let mut database = false;
-    while let Some(mut error) = next {
-        // A cause is held in an `Arc`, which is an error of its own.
-        while let Some(shared) = error.downcast_ref::<Cause>() {
-            error = &**shared;
-        }
-        if let Some(sqlite) = error.downcast_ref::<rusqlite::ffi::Error>() {
-            return Some(database_error_message(Some(sqlite.extended_code)));
-        }
-        next = error.source();
-        match error.downcast_ref::<ReadError>() {
-            Some(ReadError::Failed { cause }) => {
-                database = true;
-                next = Some(&**cause);
-            }
-            _ => {
-                database |= matches!(
+    sqlite_error_message(error).or_else(|| {
+        let database = error_chain(error).any(|error| {
+            matches!(error.downcast_ref(), Some(ReadError::Failed { .. }))
+                || matches!(
                     error.downcast_ref(),
                     Some(
                         SinkError::Write { cause: Some(_), .. }
                             | SinkError::Stream { cause: Some(_), .. }
                     )
-                );
-            }
-        }
-    }
-    database.then(|| database_error_message(None))
+                )
+        });
+        database.then(|| database_error_message(None))
+    })
 }
 
 /// The failure row's text for an error of this server.

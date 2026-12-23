@@ -46,12 +46,28 @@ pub fn target(href: &str, cwd: &str) -> Option<Target> {
     let inside = path
         .strip_prefix(cwd.trim_end_matches('/'))
         .and_then(|rest| rest.strip_prefix('/'))
-        .filter(|_| !cwd.is_empty());
+        .filter(|rest| !cwd.is_empty() && !leaves(rest));
     let path = inside.unwrap_or(path);
     Some(Target {
         path: path.strip_prefix("./").unwrap_or(path).to_owned(),
         line: line.filter(|line| *line > 0),
     })
+}
+
+/// Whether a path from a folder climbs out of it with `..`.
+pub(crate) fn leaves(path: &str) -> bool {
+    let mut depth = 0u32;
+    for part in path.split('/') {
+        match part {
+            ".." => match depth.checked_sub(1) {
+                Some(less) => depth = less,
+                None => return true,
+            },
+            "" | "." => {}
+            _ => depth += 1,
+        }
+    }
+    false
 }
 
 /// `http:`, `mailto:` and the like. A single letter is a Windows drive.

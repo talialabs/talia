@@ -9,6 +9,7 @@ use talia_native::app::pages::Page;
 use talia_native::app::right::Surface;
 use talia_native::{SIZE, host_with};
 use talia_native_client::shell::ThreadRow;
+use talia_native_client::tabs::{Content, Target};
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::{Action, Event, Store};
 use talia_native_testing::{Home, Server};
@@ -423,7 +424,14 @@ fn a_page_is_still_followed_after_the_tab_of_a_thread_that_went() {
     assert_eq!(follows(&runtime), 1);
     let main = main_of(&runtime);
     let mut shell = (*main.view.shell).clone();
-    let open = main.thread_id().expect("a thread").to_owned();
+    // The page has none itself.
+    assert_eq!(main.thread_id(), None);
+    let pane = main.tab_pane().expect("tabs");
+    let mut threads = { pane.tabs.iter() }.filter_map(|tab| match &tab.content {
+        Content::Chat(Target::Thread(thread)) => Some(thread.thread.clone()),
+        _ => None,
+    });
+    let open = threads.next().expect("a thread's tab");
     shell.threads.retain(|row| row.id != open);
     let mut view = main.view.clone();
     view.shell = Arc::new(shell);
