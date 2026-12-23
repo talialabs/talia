@@ -17,6 +17,8 @@ use super::remote;
 /// How many git processes run at once.
 const PROCESSES: usize = 4;
 const TIMEOUT: Duration = Duration::from_secs(60);
+/// `ssh -G` reads files only, and a turn waits for it.
+const SSH_TIMEOUT: Duration = Duration::from_secs(5);
 const CONFIG_PATTERN: &str = r"^(remote\..*\.(url|gh-resolved)|include(if\..*)?\.path)$";
 
 /// Variables that would point git somewhere other than the folder asked about.
@@ -71,7 +73,12 @@ impl Resolver {
             .stdin(Stdio::null())
             .kill_on_drop(true)
             .output();
-        let output = tokio::time::timeout(TIMEOUT, child)
+        let limit = if program == "ssh" {
+            SSH_TIMEOUT
+        } else {
+            TIMEOUT
+        };
+        let output = tokio::time::timeout(limit, child)
             .await
             .map_err(|_| Unavailable)?
             .map_err(|_| Unavailable)?;

@@ -12,12 +12,24 @@ use crate::options::{Env, Options, Settings, Thinking, Tools, process_env};
 pub const SDK_VERSION: &str = "0.3.321";
 
 /// What to start, before any process-group wrapper.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Command {
     pub program: String,
     pub args: Vec<String>,
     pub env: Env,
     pub cwd: Option<PathBuf>,
+}
+
+/// The variables are shown by name only: some of them are secrets.
+impl std::fmt::Debug for Command {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Command")
+            .field("program", &self.program)
+            .field("args", &self.args)
+            .field("env", &self.env.keys().collect::<Vec<_>>())
+            .field("cwd", &self.cwd)
+            .finish()
+    }
 }
 
 /// File name endings the SDK runs through `node`.

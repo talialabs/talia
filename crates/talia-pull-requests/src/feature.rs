@@ -62,7 +62,7 @@ use crate::detail::ref_key;
 use crate::discovery::{Claims, Discovery};
 use crate::github::{
     AppConfig, EndpointsFor, GhProcess, GitHub, GitHubConfig, HostSettings, Web, api_endpoints,
-    detached, web_address,
+    decoded_settings, detached, web_address,
 };
 use crate::links::{self, PullRequestCommands};
 use crate::live::Live;
@@ -441,7 +441,7 @@ impl HostSettings for Hosts {
         let settings = self.0.current();
         let github = settings.source_control_hosts.get("github");
         (
-            serde_json::to_value(github).unwrap_or_default(),
+            decoded_settings(&serde_json::to_value(github).unwrap_or_default()),
             serde_json::to_value(&settings.secret_providers).unwrap_or_default(),
         )
     }

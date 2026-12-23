@@ -3,7 +3,7 @@
 
 use std::os::unix::fs::PermissionsExt as _;
 
-use talia_contracts_rpc::ServerRefreshProvidersRpc;
+use talia_contracts_rpc::{ServerRefreshProvidersRpc, ServerUpdateSettingsRpc};
 
 use super::*;
 
@@ -331,6 +331,7 @@ const HOST: &str = "talia-test.ghe.com";
 const GH: &str = r#"#!/bin/sh
 case "$*" in
   "auth token --hostname talia-test.ghe.com --user work") echo token-of-work ;;
+  "auth token --hostname talia-test.ghe.com --user second") echo token-of-second ;;
   "auth token --hostname talia-test.ghe.com") echo token-of-the-active-login ;;
   "config get -h talia-test.ghe.com user") echo active ;;
   *) exit 1 ;;
@@ -338,7 +339,8 @@ esac
 "#;
 
 /// The login that Settings choose for a checkout's repository is the agent's
-/// `GH_TOKEN`. An instance that brings a token of its own keeps it.
+/// `GH_TOKEN`, from the turn after the choice. An instance that brings a token
+/// of its own keeps it.
 #[tokio::test]
 async fn the_agent_gets_the_github_login_chosen_for_its_checkout() {
     let home = Home::new();
@@ -395,6 +397,23 @@ async fn the_agent_gets_the_github_login_chosen_for_its_checkout() {
         assert_eq!(started.len(), 1, "{started:?}");
         assert_eq!(started[0]["ghToken"], token, "{name}");
     }
+
+    let choice =
+        json!({"sourceControlHosts": {"github": {"hosts": {HOST: {"account": "second"}}}}});
+    let saved = path
+        .client
+        .call::<ServerUpdateSettingsRpc>(json!({ "patch": choice }))
+        .await;
+    assert!(saved.is_some(), "{}", path.client.report);
+    let mut watch = Watch::open_thread(&home, &mut path.client, "thread-work").await;
+    let run = path
+        .say("thread-work", "again", None, "start_immediately")
+        .await;
+    let end = watch.ended(&mut path.client, &run).await;
+    assert_eq!(end, "completed", "{}", path.trouble());
+    let started = sessions(&home, "work");
+    let tokens: Vec<&Value> = started.iter().map(|session| &session["ghToken"]).collect();
+    assert_eq!(tokens, ["token-of-work", "token-of-second"]);
 
     let log = server.log.clone();
     let stored = Stored::read(&home).describe();

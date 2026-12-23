@@ -74,6 +74,27 @@ const CASES = [
     marks: [["upstream", "base"]], settings: owners({ acme: "work", me: "personal" }) },
   { name: "a marked repository", remotes: [["origin", "https://github.com/me/web.git"]],
     marks: [["origin", "acme/web"]], settings: owners({ acme: "work", me: "personal" }) },
+  // Settings are decoded before they are read: keys are trimmed and lowercased
+  // and the last of those that collide stays, names of logins are trimmed, and
+  // one that cannot be decoded drops everything saved for GitHub.
+  { name: "owners that differ only in case, the last one wins",
+    settings: owners({ acme: "personal", Acme: "personal", ACME: "work" }) },
+  { name: "owners that differ only in case, the lowercase one not last",
+    settings: owners({ Acme: "work", acme: "personal" }) },
+  { name: "repositories that differ only in case",
+    settings: { hosts: { "github.com": { repositories: { "acme/web": "personal", "Acme/Web": "work" } } } } },
+  { name: "hosts that differ only in case",
+    settings: { hosts: { "github.com": { account: "personal" }, "GitHub.com": { account: "work" } } } },
+  { name: "keys and logins written with spaces",
+    settings: { hosts: { " GitHub.com ": { owners: { " Acme ": " work " } } } } },
+  { name: "the login of a host written with spaces", settings: { hosts: { "github.com": { account: " work " } } } },
+  { name: "an empty login of the host", settings: { hosts: { "github.com": { account: "", owners: { acme: "work" } } } } },
+  { name: "a blank login of an owner",
+    settings: { hosts: { "github.com": { owners: { acme: "  " }, account: "work" } } } },
+  { name: "an empty login for another host",
+    settings: { hosts: { "github.com": { owners: { acme: "work" } }, "other.example.test": { account: "" } } } },
+  { name: "an empty owner", settings: owners({ acme: "work", "": "work" }) },
+  { name: "a blank host", settings: { hosts: { "  ": { account: "work" }, "github.com": { owners: { acme: "work" } } } } },
 ];
 
 /** `git remote -v` and `git config --get-regexp` of the checkout. */

@@ -11,7 +11,9 @@ use serde_json::{Value, json};
 use talia_git::{GitDriver, GitSettings};
 use talia_prims::{ManualClock, SeededRandom, UuidSource, Uuids};
 use talia_pull_requests::AgentLogins;
-use talia_pull_requests::github::{GhProcess, GitHub, GitHubConfig, HostSettings};
+use talia_pull_requests::github::{
+    GhProcess, GitHub, GitHubConfig, HostSettings, decoded_settings,
+};
 
 use crate::fake::NOW;
 
@@ -32,7 +34,7 @@ struct Settings(Value);
 
 impl HostSettings for Settings {
     fn github(&self) -> (Value, Value) {
-        (self.0.clone(), Value::Null)
+        (decoded_settings(&self.0), Value::Null)
     }
 }
 

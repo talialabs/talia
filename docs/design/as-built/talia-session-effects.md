@@ -43,9 +43,10 @@ What the server does to a live session after a command was stored.
 - Tokens of the MCP server (`McpCredentials`, optional): `provider-session.detach` revokes them when the
   thread is archived or deleted, but no crate gives any out yet.
 - Notes of MCP apps (`McpAppModelContext`): a steer carries none.
-- Nothing provides `ManagedCeiling`, `InstanceModes`, `ThreadFolders` or
-  `ForgeEnvironment` yet. The policy treats them as absent: no managed limit,
-  every mode supported, no extra folder or variable.
+- Nothing provides `ManagedCeiling`, `InstanceModes` or `ThreadFolders` yet.
+  The policy treats them as absent: no managed limit, every mode supported, no
+  extra folder. `ForgeEnvironment` is provided by `talia-pull-requests`, which
+  hands an agent the GitHub login chosen for its checkout.
 
 ## What the reads need
 

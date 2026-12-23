@@ -882,5 +882,347 @@
    }
   },
   "token": "work-token"
+ },
+ {
+  "remotes": [
+   [
+    "origin",
+    "https://github.com/acme/web.git"
+   ]
+  ],
+  "marks": [],
+  "env": {},
+  "gh": {
+   "github.com": {
+    "accounts": {
+     "work": "work-token",
+     "personal": "personal-token"
+    },
+    "active": "personal"
+   }
+  },
+  "name": "owners that differ only in case, the last one wins",
+  "settings": {
+   "hosts": {
+    "github.com": {
+     "owners": {
+      "acme": "personal",
+      "Acme": "personal",
+      "ACME": "work"
+     }
+    }
+   }
+  },
+  "token": "work-token"
+ },
+ {
+  "remotes": [
+   [
+    "origin",
+    "https://github.com/acme/web.git"
+   ]
+  ],
+  "marks": [],
+  "env": {},
+  "gh": {
+   "github.com": {
+    "accounts": {
+     "work": "work-token",
+     "personal": "personal-token"
+    },
+    "active": "personal"
+   }
+  },
+  "name": "owners that differ only in case, the lowercase one not last",
+  "settings": {
+   "hosts": {
+    "github.com": {
+     "owners": {
+      "Acme": "work",
+      "acme": "personal"
+     }
+    }
+   }
+  },
+  "token": "personal-token"
+ },
+ {
+  "remotes": [
+   [
+    "origin",
+    "https://github.com/acme/web.git"
+   ]
+  ],
+  "marks": [],
+  "env": {},
+  "gh": {
+   "github.com": {
+    "accounts": {
+     "work": "work-token",
+     "personal": "personal-token"
+    },
+    "active": "personal"
+   }
+  },
+  "name": "repositories that differ only in case",
+  "settings": {
+   "hosts": {
+    "github.com": {
+     "repositories": {
+      "acme/web": "personal",
+      "Acme/Web": "work"
+     }
+    }
+   }
+  },
+  "token": "work-token"
+ },
+ {
+  "remotes": [
+   [
+    "origin",
+    "https://github.com/acme/web.git"
+   ]
+  ],
+  "marks": [],
+  "env": {},
+  "gh": {
+   "github.com": {
+    "accounts": {
+     "work": "work-token",
+     "personal": "personal-token"
+    },
+    "active": "personal"
+   }
+  },
+  "name": "hosts that differ only in case",
+  "settings": {
+   "hosts": {
+    "github.com": {
+     "account": "personal"
+    },
+    "GitHub.com": {
+     "account": "work"
+    }
+   }
+  },
+  "token": "work-token"
+ },
+ {
+  "remotes": [
+   [
+    "origin",
+    "https://github.com/acme/web.git"
+   ]
+  ],
+  "marks": [],
+  "env": {},
+  "gh": {
+   "github.com": {
+    "accounts": {
+     "work": "work-token",
+     "personal": "personal-token"
+    },
+    "active": "personal"
+   }
+  },
+  "name": "keys and logins written with spaces",
+  "settings": {
+   "hosts": {
+    " GitHub.com ": {
+     "owners": {
+      " Acme ": " work "
+     }
+    }
+   }
+  },
+  "token": "work-token"
+ },
+ {
+  "remotes": [
+   [
+    "origin",
+    "https://github.com/acme/web.git"
+   ]
+  ],
+  "marks": [],
+  "env": {},
+  "gh": {
+   "github.com": {
+    "accounts": {
+     "work": "work-token",
+     "personal": "personal-token"
+    },
+    "active": "personal"
+   }
+  },
+  "name": "the login of a host written with spaces",
+  "settings": {
+   "hosts": {
+    "github.com": {
+     "account": " work "
+    }
+   }
+  },
+  "token": "work-token"
+ },
+ {
+  "remotes": [
+   [
+    "origin",
+    "https://github.com/acme/web.git"
+   ]
+  ],
+  "marks": [],
+  "env": {},
+  "gh": {
+   "github.com": {
+    "accounts": {
+     "work": "work-token",
+     "personal": "personal-token"
+    },
+    "active": "personal"
+   }
+  },
+  "name": "an empty login of the host",
+  "settings": {
+   "hosts": {
+    "github.com": {
+     "account": "",
+     "owners": {
+      "acme": "work"
+     }
+    }
+   }
+  },
+  "token": null
+ },
+ {
+  "remotes": [
+   [
+    "origin",
+    "https://github.com/acme/web.git"
+   ]
+  ],
+  "marks": [],
+  "env": {},
+  "gh": {
+   "github.com": {
+    "accounts": {
+     "work": "work-token",
+     "personal": "personal-token"
+    },
+    "active": "personal"
+   }
+  },
+  "name": "a blank login of an owner",
+  "settings": {
+   "hosts": {
+    "github.com": {
+     "owners": {
+      "acme": "  "
+     },
+     "account": "work"
+    }
+   }
+  },
+  "token": null
+ },
+ {
+  "remotes": [
+   [
+    "origin",
+    "https://github.com/acme/web.git"
+   ]
+  ],
+  "marks": [],
+  "env": {},
+  "gh": {
+   "github.com": {
+    "accounts": {
+     "work": "work-token",
+     "personal": "personal-token"
+    },
+    "active": "personal"
+   }
+  },
+  "name": "an empty login for another host",
+  "settings": {
+   "hosts": {
+    "github.com": {
+     "owners": {
+      "acme": "work"
+     }
+    },
+    "other.example.test": {
+     "account": ""
+    }
+   }
+  },
+  "token": null
+ },
+ {
+  "remotes": [
+   [
+    "origin",
+    "https://github.com/acme/web.git"
+   ]
+  ],
+  "marks": [],
+  "env": {},
+  "gh": {
+   "github.com": {
+    "accounts": {
+     "work": "work-token",
+     "personal": "personal-token"
+    },
+    "active": "personal"
+   }
+  },
+  "name": "an empty owner",
+  "settings": {
+   "hosts": {
+    "github.com": {
+     "owners": {
+      "acme": "work",
+      "": "work"
+     }
+    }
+   }
+  },
+  "token": null
+ },
+ {
+  "remotes": [
+   [
+    "origin",
+    "https://github.com/acme/web.git"
+   ]
+  ],
+  "marks": [],
+  "env": {},
+  "gh": {
+   "github.com": {
+    "accounts": {
+     "work": "work-token",
+     "personal": "personal-token"
+    },
+    "active": "personal"
+   }
+  },
+  "name": "a blank host",
+  "settings": {
+   "hosts": {
+    "  ": {
+     "account": "work"
+    },
+    "github.com": {
+     "owners": {
+      "acme": "work"
+     }
+    }
+   }
+  },
+  "token": null
  }
 ]

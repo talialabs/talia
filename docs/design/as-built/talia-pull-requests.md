@@ -150,9 +150,24 @@ the chosen login: not a saved token, not one of the environment, not the app's
 sign-in, and only on github.com and GHE.com, because `gh` reads `GH_TOKEN`
 nowhere else. `tests/upstream/agent_env.mjs` records upstream's answers.
 
-Owners, repositories and hosts in the settings are read without regard to
-case, here and for talia's own requests: upstream lowercases them when it reads
-the file, and `talia-settings` keeps them as written.
+The GitHub entry of the settings is read as upstream's decoder reads it
+(`decoded_settings`): hosts, owners and repositories are trimmed and without
+regard to case, the last of two that collide counts, and an empty login or name
+drops everything saved for GitHub. When a login is chosen and not handed out,
+the server's log says for which host and repository, and why.
+
+Known limits, all of them as upstream has them:
+
+- An agent other than Claude that is already loaded keeps the account it was
+  started with. A new choice in Settings, or a new remote of the folder, counts
+  for it only once its process has been let go. Claude starts a new process for
+  its next turn.
+- A Codex thread that was let go and is loaded again by going back to an
+  earlier message, or by a sign-in to a tool server, has no `GH_TOKEN`: its
+  commands then act as the login `gh` itself uses.
+- GitHub Copilot takes `GH_TOKEN` as its own sign-in too. In a checkout with a
+  chosen login, Copilot itself runs as that account, with that account's
+  subscription.
 
 ## Watching (`watch/`)
 
