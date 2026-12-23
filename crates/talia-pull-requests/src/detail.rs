@@ -405,6 +405,12 @@ pub(crate) fn allowed_actions(
 impl Listing {
     /// Upstream's `pullRequests.detail`, or its error.
     pub async fn detail(&self, input: &Value) -> Result<Value, Value> {
+        let detail = self.current_detail(input).await?;
+        self.notices.detail(input, &detail);
+        Ok(detail)
+    }
+
+    async fn current_detail(&self, input: &Value) -> Result<Value, Value> {
         if let Some((glab, repository)) = self.on_gitlab(input).await {
             return self.gitlab_detail(glab, &repository, input).await;
         }
@@ -449,10 +455,22 @@ impl Listing {
     /// The detail as the host has it now, for the watch: never an earlier
     /// answer, and from the background's share of the quota.
     pub(crate) async fn fresh_detail(&self, input: &Value) -> Result<Value, ReadFailure> {
+        let detail = self.read_detail(input).await?;
+        self.notices.detail(input, &detail);
+        Ok(detail)
+    }
+
+    async fn read_detail(&self, input: &Value) -> Result<Value, ReadFailure> {
         if let Some((glab, repository)) = self.on_gitlab(input).await {
             let number = input["number"].as_u64().unwrap_or_default();
             self.release(&ref_key("detail", &repository, number));
             let detail = self.gitlab_detail(glab, &repository, input).await;
+            return detail.map_err(|error| ReadFailure::of_wire(&error));
+        }
+        if let Some((gt, repository)) = self.on_forgejo(input).await {
+            let number = input["number"].as_u64().unwrap_or_default();
+            self.release(&ref_key("detail", &repository, number));
+            let detail = self.forgejo_detail(gt, &repository, input).await;
             return detail.map_err(|error| ReadFailure::of_wire(&error));
         }
         let repository = self.addressed(input).await;
@@ -475,7 +493,10 @@ impl Listing {
     pub(crate) async fn forget_detail(&self, input: &Value) {
         let repository = match self.on_gitlab(input).await {
             Some((_, repository)) => Ok(repository),
-            None => self.addressed(input).await,
+            None => match self.on_forgejo(input).await {
+                Some((_, repository)) => Ok(repository),
+                None => self.addressed(input).await,
+            },
         };
         if let Ok(repository) = repository {
             let number = input["number"].as_u64().unwrap_or_default();

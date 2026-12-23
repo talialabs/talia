@@ -37,12 +37,33 @@ struct RawSettings {
     idle_compaction: Option<String>,
 }
 
-/// One variable of the instance. A secret nobody resolved has no value.
+/// One variable of the instance. A secret nobody resolved has no value: the
+/// variable is taken from the environment rather than set empty.
 #[derive(Clone, Deserialize)]
+#[serde(from = "Written")]
 pub struct Variable {
     pub name: String,
-    #[serde(default)]
     pub value: Option<String>,
+}
+
+/// A variable as the settings file has it, one that names a secret with an
+/// empty value beside the reference.
+#[derive(Deserialize)]
+struct Written {
+    name: String,
+    #[serde(default)]
+    value: Option<String>,
+    #[serde(default)]
+    secret: Option<serde::de::IgnoredAny>,
+}
+
+impl From<Written> for Variable {
+    fn from(written: Written) -> Self {
+        Self {
+            name: written.name,
+            value: written.value.filter(|_| written.secret.is_none()),
+        }
+    }
 }
 
 #[derive(Deserialize, Default)]
@@ -133,7 +154,7 @@ pub struct Instance {
 /// server's own run, then what the driver sets, then the instance's variables.
 pub fn agent_env(host: &Env, own: &[(&str, &str)], variables: &[Variable], home: &Path) -> Env {
     let mut env = host.clone();
-    for name in HOST_SESSION {
+    for name in HOST_SESSION.into_iter().chain([talia_agent_scope::SWITCH]) {
         env.remove(std::ffi::OsStr::new(name));
     }
     for (name, value) in own {
@@ -764,4 +785,33 @@ fn token_count(value: &str) -> Option<f64> {
         .parse::<f64>()
         .ok()
         .map(|count| count * multiplier)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_secret_nobody_resolved_is_no_value() {
+        let entry = serde_json::json!({"environment": [
+            {"name": "NAMED", "value": "", "sensitive": true,
+             "secret": {"provider": "vault", "reference": "key"}},
+            {"name": "EMPTY", "value": "", "sensitive": false},
+        ]});
+        let (_, variables) = parse_instance(&entry).unwrap();
+        assert_eq!(variables[0].value, None);
+        assert_eq!(variables[1].value.as_deref(), Some(""));
+    }
+
+    /// A talia that an agent starts, for example to test it, has scopes off.
+    #[test]
+    fn agents_do_not_get_the_switch_of_the_scopes() {
+        let mut host = Env::new();
+        set(&mut host, talia_agent_scope::SWITCH, "1");
+        set(&mut host, "KEPT", "1");
+        // Also Codex, OpenCode, Pi and Muse.
+        let env = agent_env(&host, &[], &[], Path::new("/home/someone"));
+        assert_eq!(var(&env, talia_agent_scope::SWITCH), None);
+        assert_eq!(var(&env, "KEPT"), Some("1"));
+    }
 }

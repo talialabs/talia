@@ -68,3 +68,10 @@ apps and the background compaction threshold.
 - After a process ends, the session shows `launch` until the next one opens.
 - Upstream reads files while it handles some lines (tasks, results of
   subagents), which delays the lines after them. The recorder waits for that.
+
+## What the redesigned web app reads
+
+- What fills the context window (`tokenUsage.breakdown`): `get_context_usage`
+  is asked before a result ends a turn, for two seconds. A compaction sends an
+  empty split, and `talia-log` keeps the measured rows while the conversation
+  grows (`carryProviderTurnContextUsage`).

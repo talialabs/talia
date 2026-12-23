@@ -1,0 +1,28 @@
+[package]
+name = "talia-tls"
+version = "0.0.0"
+description = "Which certificates the clients of talia trust: the system's and those of NODE_EXTRA_CA_CERTS"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+rustls.workspace = true
+rustls-native-certs.workspace = true
+# The one rustls uses, asked for what rustls's verifier does not say
+# (`verify.rs`).
+rustls-webpki.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+x509-parser.workspace = true
+
+[dev-dependencies]
+anyhow.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["io-util", "macros", "net", "process", "rt"] }
+tokio-rustls.workspace = true
+
+[lints]
+workspace = true

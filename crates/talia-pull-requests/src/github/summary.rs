@@ -7,7 +7,52 @@ use serde_json::{Map, Value, json};
 use super::{Context, GitHub, GitHubError, GraphQlRequest};
 use crate::repository::Locator;
 
-const OPERATION: &str = "getPullRequestSummary";
+pub(super) const OPERATION: &str = "getPullRequestSummary";
+
+/// The question, and its name: github.com also has stacks.
+pub(super) fn asked(host: &str) -> (&'static str, &'static str) {
+    if host.eq_ignore_ascii_case("github.com") {
+        let query = include_str!("queries/summary_with_stacks.graphql");
+        ("PullRequestSummaryWithStacks", query.trim_end())
+    } else {
+        let query = include_str!("queries/summary.graphql");
+        ("PullRequestSummary", query.trim_end())
+    }
+}
+
+/// A number GraphQL can take.
+pub(super) fn number_of(number: u64) -> Option<i32> {
+    i32::try_from(number).ok().filter(|number| *number > 0)
+}
+
+pub(super) fn missing(host: &str, repository_visible: bool) -> GitHubError {
+    GitHubError::NotFound {
+        host: host.to_owned(),
+        operation: OPERATION.to_owned(),
+        errors: Vec::new(),
+        credential: None,
+        account: None,
+        repository_visible,
+    }
+}
+
+/// The summary in what was answered for one repository.
+pub(super) fn found(repository: Option<&Value>, host: &str) -> Result<Value, GitHubError> {
+    let Some(repository) = repository.filter(|found| !found.is_null()) else {
+        return Err(missing(host, false));
+    };
+    let node = repository.get("pullRequest");
+    let Some(node) = node.filter(|node| !node.is_null()) else {
+        return Err(missing(host, true));
+    };
+    summary(node, host).ok_or_else(|| GitHubError::Response {
+        host: host.to_owned(),
+        operation: OPERATION.to_owned(),
+        status: 200,
+        errors: vec!["GitHub returned an invalid pull request.".to_owned()],
+        types: Vec::new(),
+    })
+}
 
 impl GitHub {
     /// The fields of `ProviderChangeRequestSummary` for one pull request.
@@ -20,27 +65,12 @@ impl GitHub {
     ) -> Result<Value, GitHubError> {
         let name = repository.name_with_owner();
         let host = repository.host.as_str();
-        let not_found = |repository_visible| GitHubError::NotFound {
-            host: host.to_owned(),
-            operation: OPERATION.to_owned(),
-            errors: Vec::new(),
-            credential: None,
-            account: None,
-            repository_visible,
+        let Some(number) = number_of(number) else {
+            return Err(missing(host, false));
         };
-        let number = i32::try_from(number).ok().filter(|number| *number > 0);
-        let Some(number) = number else {
-            return Err(not_found(false));
-        };
-        let (operation_name, query) = if host.eq_ignore_ascii_case("github.com") {
-            let query = include_str!("queries/summary_with_stacks.graphql");
-            ("PullRequestSummaryWithStacks", query)
-        } else {
-            let query = include_str!("queries/summary.graphql");
-            ("PullRequestSummary", query)
-        };
+        let (operation_name, query) = asked(host);
         let request = GraphQlRequest {
-            query: query.trim_end().to_owned(),
+            query: query.to_owned(),
             operation_name: operation_name.to_owned(),
             variables: json!({
                 "_0_owner": repository.owner,
@@ -54,19 +84,7 @@ impl GitHub {
             .repository(&name)
             .interactive(interactive);
         let data = self.graphql(&context, request).await?.strict()?;
-        let Some(found) = data.get("_0_repository").filter(|found| !found.is_null()) else {
-            return Err(not_found(false));
-        };
-        let Some(node) = found.get("pullRequest").filter(|node| !node.is_null()) else {
-            return Err(not_found(true));
-        };
-        summary(node, host).ok_or_else(|| GitHubError::Response {
-            host: host.to_owned(),
-            operation: OPERATION.to_owned(),
-            status: 200,
-            errors: vec!["GitHub returned an invalid pull request.".to_owned()],
-            types: Vec::new(),
-        })
+        found(data.get("_0_repository"), host)
     }
 }
 

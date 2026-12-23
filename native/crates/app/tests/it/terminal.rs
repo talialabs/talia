@@ -113,14 +113,16 @@ fn keys_go_to_the_shell_also_those_the_app_uses() {
         Some(&Surface::Terminal("term-1".to_owned()))
     );
 
-    // With ⌘ it is the app's: ⌘W asks to close the tab.
+    // With ⌘ it is the app's: on a Mac ⌘W asks to close the tab (`terminal.close`). Elsewhere ⌘ is
+    // the Super key, which nothing is bound to.
     let command = Mods {
         cmd: true,
         logo: true,
         ..Mods::default()
     };
     key(&mut runtime, Key::Command('w'), command);
-    assert!(runtime.find("close-confirm").is_some());
+    let asked = runtime.find("close-confirm").is_some();
+    assert_eq!(asked, cfg!(target_os = "macos"));
 }
 
 #[test]
@@ -202,10 +204,8 @@ fn a_close_that_is_not_answered_is_not_sent_again() {
     });
     settle(&mut runtime);
     let main = runtime.state.main().expect("main");
-    assert_eq!(
-        main.notice.as_deref(),
-        Some("The server did not answer: the terminal's shell may still be running.")
-    );
+    let said = "The server did not answer: the terminal's shell may still be running.";
+    assert_eq!(main.notices_said()[0].1, said);
 }
 
 #[test]
@@ -290,10 +290,8 @@ fn a_terminal_stays_while_the_server_cannot_be_told_to_end_it() {
     assert!(runtime.find("close-confirm").is_none());
     assert!(runtime.find(SCREEN).is_some());
     let main = runtime.state.main().expect("main");
-    assert_eq!(
-        main.notice.as_deref(),
-        Some("Not connected: the terminal stays open until its shell can be ended.")
-    );
+    let said = "Not connected: the terminal stays open until its shell can be ended.";
+    assert_eq!(main.notices_said()[0].1, said);
 
     // Nor when the connection is lost while the question is open.
     gone(&mut runtime, Connection::Connected { failures: 0 });
@@ -445,6 +443,7 @@ fn until(runtime: &mut Runtime<App>, what: &str, done: impl Fn(&Runtime<App>) ->
     while !done(runtime) {
         assert!(start.elapsed() < PATIENCE, "{what} did not happen");
         runtime.frame(FRAME);
+        crate::still::watch(runtime);
         std::thread::sleep(Duration::from_millis(5));
     }
 }
@@ -527,6 +526,7 @@ impl Real {
                 self.shown()
             );
             self.runtime.frame(FRAME);
+            crate::still::watch(&self.runtime);
             std::thread::sleep(Duration::from_millis(5));
         }
     }

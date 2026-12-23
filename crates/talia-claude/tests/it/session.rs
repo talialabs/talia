@@ -7,12 +7,13 @@ use std::time::Duration;
 
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
+use talia_agent_scope::AgentScopes;
 use talia_claude::settings::Places;
 use talia_claude::{ClaudeFactory, ClaudeModels, Host, Spawners};
 use talia_claude_cli::fake::{Script, ScriptedSpawner, Step};
 use talia_claude_cli::transport::Connection;
 use talia_claude_cli::{Command, Error, SequentialIds, Spawner, StderrHandler};
-use talia_kernel::{DriverFactory, ImportedWork, Reads, SettingsReader};
+use talia_kernel::{DriverFactory, ImportedWork, ProviderSnapshots, Reads, SettingsReader};
 use talia_model::*;
 use talia_prims::{ManualClock, SeededRandom, Uuids};
 use talia_provider::*;
@@ -123,8 +124,11 @@ pub struct Setup {
     pub background_compaction: bool,
     /// The server's models; `None` for those of the build.
     pub models: Option<Arc<ClaudeModels>>,
+    pub scopes: AgentScopes,
     /// What the server stores, for what the session looks up there.
     pub reads: Option<Arc<dyn Reads>>,
+    /// The provider list.
+    pub snapshots: Option<Arc<dyn ProviderSnapshots>>,
 }
 
 struct Settings(Arc<ServerSettings>);
@@ -156,7 +160,9 @@ impl Default for Setup {
             suggestions: false,
             background_compaction: false,
             models: None,
+            scopes: AgentScopes::default(),
             reads: None,
+            snapshots: None,
         }
     }
 }
@@ -184,7 +190,8 @@ fn mcp_session(config: &Value) -> McpSession {
             .collect(),
         subagent: false,
         project: None,
-        missing_tools: Default::default(),
+        // As a server says without the `home_widgets` flag, which the recordings are of.
+        missing_tools: ["t3_widget_set"].into(),
         tools: McpTools {
             servers: tools["servers"]
                 .as_array()
@@ -231,7 +238,12 @@ fn policy(dir: &Path, base: &Value, part: &Value) -> RuntimePolicy {
     RuntimePolicy {
         runtime_mode: read(field("runtimeMode")),
         interaction_mode: read(field("interactionMode")),
-        cwd: Some(dir.join("work").display().to_string()),
+        // `cwd` names another folder than `work`, or none.
+        cwd: match part.get("cwd").or_else(|| base.get("cwd")) {
+            Some(Value::Null) => None,
+            named => Some(dir.join(named.and_then(Value::as_str).unwrap_or("work"))),
+        }
+        .map(|cwd| cwd.display().to_string()),
         approval_policy: Some(field("approvalPolicy")).filter(|it| !it.is_null()),
         sandbox_policy: Some(field("sandboxPolicy")).filter(|it| !it.is_null()),
         max_runtime_mode: None,
@@ -302,7 +314,9 @@ impl Session {
             continuations,
             imported: setup.imported.clone(),
             rate_limits: None,
+            snapshots: setup.snapshots.clone(),
             settings: Some(settings(setup.suggestions, setup.background_compaction)),
+            scopes: setup.scopes.clone(),
             reads: setup.reads.clone(),
             models: (setup.models.clone()).unwrap_or_else(|| Arc::new(ClaudeModels::bundled())),
             spawners: spawners.unwrap_or_else(|| {

@@ -1,0 +1,96 @@
+//! Searches, filters and sort orders kept under a name on this device: the web app's
+//! `SavedViewsMenu.tsx`. It knows nothing of what is filtered; each list brings its own filter.
+
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+
+use crate::store::Store;
+
+/// The longest name of a saved view.
+pub const VIEW_NAME: usize = 80;
+
+/// What a list is narrowed and ordered by, as far as a view keeps it.
+pub trait ViewFilter: Clone + Default + Serialize + DeserializeOwned + 'static {
+    /// Whether both narrow and order the list alike.
+    fn same_view(&self, other: &Self) -> bool;
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, bound(deserialize = "F: Default + Deserialize<'de>"))]
+pub struct SavedView<F> {
+    pub id: String,
+    pub name: String,
+    pub preferences: F,
+}
+
+/// Why a view cannot be named so, in the web app's words. With `renaming`, that view's own name
+/// is free.
+#[must_use]
+pub fn view_name_error<F>(
+    name: &str,
+    views: &[SavedView<F>],
+    renaming: Option<&str>,
+) -> Option<&'static str> {
+    let name = name.trim().to_lowercase();
+    if name.is_empty() {
+        Some("Enter a name for this view.")
+    } else if name.chars().count() > VIEW_NAME {
+        Some("Use 80 characters or fewer.")
+    } else {
+        { views.iter() }
+            .any(|view| Some(view.id.as_str()) != renaming && view.name.to_lowercase() == name)
+            .then_some("A view with this name already exists.")
+    }
+}
+
+impl Store {
+    /// The views kept in `file`; none when it cannot be read.
+    #[must_use]
+    pub fn saved_views<F: ViewFilter>(&self, file: &str) -> Vec<SavedView<F>> {
+        let kept = std::fs::read_to_string(self.folder().join(file));
+        let read = kept.ok().and_then(|kept| serde_json::from_str(&kept).ok());
+        read.unwrap_or_default()
+    }
+
+    /// # Errors
+    /// When the file cannot be written.
+    pub fn keep_saved_views<F: ViewFilter>(
+        &self,
+        file: &str,
+        views: &[SavedView<F>],
+    ) -> std::io::Result<()> {
+        self.keep_json(file, &views)
+    }
+
+    pub(crate) fn keep_json(&self, file: &str, value: &impl Serialize) -> std::io::Result<()> {
+        std::fs::create_dir_all(self.folder())?;
+        std::fs::write(self.folder().join(file), serde_json::to_vec(value)?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_views_name_is_there_once_and_short() {
+        let views = vec![SavedView {
+            id: "1".to_owned(),
+            name: "Mine".to_owned(),
+            preferences: (),
+        }];
+        assert_eq!(
+            view_name_error("  ", &views, None),
+            Some("Enter a name for this view.")
+        );
+        assert_eq!(
+            view_name_error("mine", &views, None),
+            Some("A view with this name already exists.")
+        );
+        assert_eq!(view_name_error("mine", &views, Some("1")), None);
+        assert_eq!(
+            view_name_error(&"x".repeat(81), &views, None),
+            Some("Use 80 characters or fewer.")
+        );
+    }
+}

@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde_json::Value;
+use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
 const MAX_SESSIONS: usize = 10_000;
@@ -19,12 +20,16 @@ struct Session {
     idle_since: u64,
     /// Its client can put a question to a person.
     asks_people: bool,
+    /// The requests the server sent it that wait for a response, by id.
+    asked: Vec<(u64, oneshot::Sender<Value>)>,
 }
 
 #[derive(Default)]
 struct State {
     by_id: HashMap<String, Session>,
     moments: u64,
+    /// Requests the server has sent: their ids count over all sessions.
+    requests: u64,
 }
 
 #[derive(Default)]
@@ -35,7 +40,23 @@ pub struct Sessions(Mutex<State>);
 pub struct Post {
     sessions: Arc<Sessions>,
     session: String,
+    /// The ids of the requests sent to the client for this one.
+    asked: Vec<u64>,
     pub cancelled: CancellationToken,
+}
+
+impl Post {
+    /// Numbers a request to the client, whose response goes to `reply`. `None`
+    /// when the session has just ended.
+    pub fn ask(&mut self, reply: oneshot::Sender<Value>) -> Option<u64> {
+        let mut state = self.sessions.state();
+        let id = state.requests + 1;
+        let session = state.by_id.get_mut(&self.session)?;
+        session.asked.push((id, reply));
+        state.requests = id;
+        self.asked.push(id);
+        Some(id)
+    }
 }
 
 impl Drop for Post {
@@ -47,6 +68,7 @@ impl Drop for Post {
         let now = state.moments;
         if let Some(session) = state.by_id.get_mut(&self.session) {
             session.open_posts -= 1;
+            session.asked.retain(|(id, _)| !self.asked.contains(id));
             session.idle_since = now;
             session
                 .running
@@ -92,7 +114,29 @@ impl Sessions {
 
     /// Ends a session. What it is still answering ends without an answer.
     pub fn end(&self, id: &str) {
-        self.state().by_id.remove(id);
+        let ended = self.state().by_id.remove(id);
+        for (_, cancelled) in ended.into_iter().flat_map(|session| session.running) {
+            cancelled.cancel();
+        }
+    }
+
+    /// The client's response to a request the server sent it in this session.
+    /// One to no such request is dropped.
+    pub fn replied(&self, session: &str, id: &Value, response: Value) {
+        let mut state = self.state();
+        let Some(session) = state.by_id.get_mut(session) else {
+            return;
+        };
+        let wanted = id.as_u64();
+        if let Some(at) = session
+            .asked
+            .iter()
+            .position(|(asked, _)| wanted == Some(*asked))
+        {
+            let (_, reply) = session.asked.remove(at);
+            // Whoever asked may have gone.
+            let _gone = reply.send(response);
+        }
     }
 
     /// `None` when the session has just ended.
@@ -108,6 +152,7 @@ impl Sessions {
         Some(Post {
             sessions: Arc::clone(self),
             session: id.to_owned(),
+            asked: Vec::new(),
             cancelled,
         })
     }
