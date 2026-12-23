@@ -513,6 +513,7 @@ fn a_paste_goes_only_to_the_shell_it_was_asked_for() {
         main.terminal_measured("term-1", 60, 30);
     });
     settle(&mut runtime);
+    answer_all(&mut runtime);
     let main = runtime.state.main().expect("main");
     let tab = main.surface().map(Surface::id);
     assert!(main.terminal("term-1").is_some(), "{tab:?}");
@@ -539,16 +540,48 @@ fn a_paste_goes_only_to_the_shell_it_was_asked_for() {
     settle(&mut runtime);
     runtime.complete_clipboard_read(read.id, ClipboardContent::new("rm -r ."));
     settle(&mut runtime);
+    assert_eq!(written(&runtime), 0);
+    // What is pasted into it on purpose does arrive.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.terminal_paste("term-1", "ls");
+    });
+    settle(&mut runtime);
+    assert_eq!(written(&runtime), 1);
+}
+
+/// Answers every call that waits.
+fn answer_all(runtime: &mut Runtime<App>) {
     let main = runtime.state.main().expect("main");
     let Shown::Scripted(actions) = &main.server else {
         panic!("a scripted server");
     };
-    let written = { actions.iter() }
-        .filter(
-            |action| matches!(action, Action::Call { call, .. } if call.method == "terminal.write"),
-        )
-        .count();
-    assert_eq!(written, 0);
+    let numbers: Vec<u64> = { actions.iter() }
+        .filter_map(|action| match action {
+            Action::Call { number, .. } => Some(*number),
+            _ => None,
+        })
+        .collect();
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        for number in numbers {
+            let answer = Ok(serde_json::Value::Null);
+            main.heard(Event::Answered { number, answer });
+        }
+    });
+    settle(runtime);
+}
+
+/// How often something was sent to a shell.
+fn written(runtime: &Runtime<App>) -> usize {
+    let main = runtime.state.main().expect("main");
+    let Shown::Scripted(actions) = &main.server else {
+        panic!("a scripted server");
+    };
+    let writes = { actions.iter() }.filter(
+        |action| matches!(action, Action::Call { call, .. } if call.method == "terminal.write"),
+    );
+    writes.count()
 }
 
 #[test]
