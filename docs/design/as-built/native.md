@@ -810,7 +810,7 @@ Of the rest, in the web app's order:
 - reactions: built here (below);
 - labels: shown on rows, not changed; reviewers: not there;
 - title and text: shown, not edited; close and reopen in the page: not there;
-- update the branch: not there; auto-merge: its state is said, not switched;
+- update the branch and auto-merge: built here (below);
 - code with "viewed", and the timeline: built (below);
 - a thread from a pull request: not there.
 
@@ -842,6 +842,24 @@ is said of a refusal; held against the web's code by
 - A title, description or comment being rewritten and not saved is lost at a quit, as in the
   web app.
 - Not built: comments on lines of the code from this page.
+
+Update branch and auto-merge (`pull-branch`): `client/src/pull_branch.rs` (held
+against the web's code by `tests/upstream/pull_branch.mjs`),
+`app/src/app/pull_branch.rs` and `pull_branch_view.rs`, in the page's merge card.
+
+- Behind its base and mergeable: "N commits behind …" with "Update branch" and
+  "Update with rebase", as far as the forge and the person allow.
+- "Auto-merge" (first where the checks are not through) takes a second press.
+  GitHub merges at once on it where nothing required holds the pull request, so
+  it goes the way a merge does: read again, sent only if head, base, checks and
+  method still are what was asked about, and the next read says merged, queued,
+  or on. The question says so and counts the checks.
+- "Update with rebase" takes a second press too, under upstream's sentence.
+- "Disable auto-merge" and "Remove from queue" take one, in a stack as well;
+  who may not is told why. While it is armed, "Merge now" stays.
+- A lost answer or a 5xx is said as "it may have been done", and the page is read
+  again.
+- Not built: merging, arming or rebasing a whole stack.
 
 The Code and Timeline tabs (`pull-code`): `client/src/pull_code*`,
 `client/src/pull_timeline.rs` (order of files, test files, folds, rows of the
