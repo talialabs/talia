@@ -21,6 +21,7 @@ use talia_native_client::vcs::Changes;
 use talia_native_client::wire::ContextUsage;
 use talia_native_client::{Action, Event, RunView, View, wire};
 
+use crate::alerts_scenes;
 use crate::app::places::Step;
 use crate::app::right::Surface;
 use crate::app::settings::Page;
@@ -84,6 +85,9 @@ pub const ALL: &[(&str, Scene)] = &[
     }),
     ("scheduled-delete", |app| {
         scheduled_scenes::delete(app, false)
+    }),
+    ("settings-general", |app| {
+        alerts_scenes::settings(app, false)
     }),
     ("settings", |app| {
         settings_scenes::page(app, false, Page::Appearance)
