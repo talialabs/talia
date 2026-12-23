@@ -10,7 +10,17 @@ use talia_native_client::themes::{self, Mode, color};
 use crate::threads::wait_out_a_double_click;
 use crate::window::main_of;
 use crate::workflows::calls;
-use crate::{scene, settle};
+use crate::{scene, scene_with, settle};
+use talia_native::{SIZE, scenes};
+
+/// The page with files of its own: the appearance and the word wrap are kept in the folder that
+/// all other scenes share.
+fn alone() -> (tempfile::TempDir, Runtime<App>) {
+    let home = tempfile::tempdir().expect("a folder");
+    let folder = home.path().to_path_buf();
+    let runtime = scene_with(folder, "appearance", SIZE, || scenes::NOW);
+    (home, runtime)
+}
 
 /// Scrolls the settings page until what has this key is on the sheet, then presses it.
 pub fn click(runtime: &mut Runtime<App>, key: &str) {
@@ -115,7 +125,7 @@ fn contrast_moves_the_colours_and_goes_back() {
 
 #[test]
 fn word_wrap_is_turned_off_and_reset() {
-    let mut runtime = scene("appearance");
+    let (_home, mut runtime) = alone();
     assert!(runtime.find("reset-word-wrap").is_none());
     click(&mut runtime, "word-wrap");
     assert!(!runtime.state.word_wrap());
@@ -366,7 +376,7 @@ fn the_keys_of_the_theme_commands_open_the_list_and_the_editor() {
 
 #[test]
 fn restoring_the_defaults_names_what_was_changed_asks_and_puts_it_back() {
-    let mut runtime = scene("appearance");
+    let (_home, mut runtime) = alone();
     let tell = |runtime: &mut Runtime<App>, checks: bool| {
         let mut settings = main_of(runtime).server_config().settings().clone();
         settings["textGenerationModelSelection"] = text_generation_default();

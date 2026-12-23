@@ -35,11 +35,11 @@ fn fonts(app: &mut App, dark: bool) {
     }
 }
 
-/// Two things changed, and "Restore device defaults" asking about them.
+/// What the scene changed, and "Restore device defaults" asking about it. The word wrap stays: it is
+/// a file of the folder that all scenes share.
 fn restore(app: &mut App, dark: bool) {
     settings_scenes::page(app, dark, Page::Appearance);
     app.set_look(CONTRAST, 120.into());
-    app.set_word_wrap(false);
     app.ask_to_restore();
 }
 
