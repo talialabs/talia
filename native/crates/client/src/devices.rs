@@ -4,6 +4,7 @@
 mod avcc;
 pub mod input;
 pub mod screen;
+pub mod tools;
 mod video;
 pub mod words;
 
@@ -404,21 +405,6 @@ pub fn shut_down(device: &Device) -> Call {
         "hostId": device.host, "deviceId": device.id, "platform": device.platform.wire(),
     });
     Call::change("device.shutdown", payload)
-}
-
-/// Turns an emulator upright or on its side.
-#[must_use]
-pub fn orient(target: &Target, landscape: bool) -> Call {
-    let value = if landscape {
-        "landscape_left"
-    } else {
-        "portrait"
-    };
-    let payload = json!({
-        "hostId": target.host, "deviceId": target.device, "type": "setOrientation",
-        "value": value,
-    });
-    Call::change("device.action", payload)
 }
 
 /// `encodeURIComponent`.

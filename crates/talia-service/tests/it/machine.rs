@@ -24,6 +24,11 @@ if [ "$2 $3" = "show talia.service" ] && [ -s "$here/silent" ]; then
   left=$(sed 's/.//' "$here/silent"); echo "$left" > "$here/silent"
   if [ -n "$left" ]; then echo "Connection timed out" >&2; exit 1; fi
 fi
+case "$1 $2" in
+  "show --property=Id,LoadState") cat "$here/remote"; exit ;;
+  "show --property=MainPID") echo 7; exit ;;
+  "show --property=OOMScoreAdjust") echo -900; exit ;;
+esac
 case "$2 $3" in
   "show --property=UnitPath") echo "UnitPath=$here/systemd/user.control /run/x $here/systemd/user" ;;
   "show talia.service") cat "$here/state" ;;
@@ -55,6 +60,7 @@ case "$2 $3" in
         "$here/record" > "$(cat "$here/record-at")"
     fi ;;
   "stop talia.service" | "disable --now")
+    if [ -e "$here/at-stop" ]; then . "$here/at-stop"; fi
     if [ -e "$here/ready-at-stop" ]; then mv "$here/ready-at-stop" "$(dirname "$(cat "$here/record-at")")/last-ready"; fi
     echo "ActiveState=inactive" > "$here/state" ;;
 esac
@@ -68,20 +74,47 @@ case "$1" in
   print)
     if [ -e "$here/no-bus" ]; then echo "Could not find domain for user gui: 1000" >&2; exit 112; fi
     if [ "$2" = gui/1000 ]; then exit; fi
+    if [ -e "$here/slow" ]; then
+      # A server that takes its time: as many looks as there are signs in the file.
+      left=$(sed 's/.//' "$here/slow"); echo "$left" > "$here/slow"
+      if [ -z "$left" ]; then rm -f "$here/slow" "$here/job"; fi
+    fi
     if [ -e "$here/job" ]; then cat "$here/job"; exit; fi
     echo "Could not find service \"$2\" in domain for user gui: 1000" >&2; exit 113 ;;
   print-disabled) if [ -e "$here/disabled" ]; then echo '    "dev.talialabs.talia.service" => disabled'; fi ;;
   enable) rm -f "$here/disabled" ;;
-  bootout) rm "$here/job" ;;
+  bootout)
+    if [ -e "$here/at-bootout" ]; then . "$here/at-bootout"; fi
+    if [ -e "$here/slow-stop" ]; then
+      mv "$here/slow-stop" "$here/slow"; echo "Boot-out failed: 36: Operation now in progress" >&2; exit 36
+    fi
+    rm "$here/job" ;;
   bootstrap)
     if [ -r /proc/$$/stat ]; then sed 's/.*) //' /proc/$$/stat > "$here/bootstrapper"; fi
     if [ -e "$here/job" ] || [ -e "$here/disabled" ]; then echo "Bootstrap failed: 5: Input/output error" >&2; exit 5; fi
+    if [ -e "$here/at-bootstrap" ]; then . "$here/at-bootstrap"; fi
+    if [ -s "$here/not-yet" ]; then
+      left=$(sed 's/.//' "$here/not-yet"); printf %s "$left" > "$here/not-yet"
+      echo "Bootstrap failed: 5: Input/output error" >&2; exit 5
+    fi
     if [ -e "$here/bad" ] && grep -q -f "$here/bad" "$3"; then
       cp "$here/bad-job" "$here/job"; echo "it is broken" >> "$(cat "$here/output-at")"; exit 0
     fi
-    cp "$here/next" "$here/job"
+    {
+      IFS= read -r first; echo "$first"
+      printf '\tpath = %s\n\tprogram = %s\n' "$3" "$(sed -n 's|.*<string>\(.*/talia\)</string>.*|\1|p' "$3" | sed 1q)"
+      cat
+    } < "$here/next" > "$here/job"
     cp "$here/record" "$(cat "$here/record-at")" ;;
 esac
+"#;
+
+/// Does it at once, as whoever runs the tests.
+const SUDO: &str = r#"#!/bin/sh
+here=$(dirname "$0")
+echo sudo >> "$here/calls"
+if [ -e "$here/no-sudo" ]; then exit 1; fi
+exec "$@"
 "#;
 
 /// Says nothing of the service, but what `journal` has.
@@ -166,6 +199,7 @@ impl Machine {
             ("loginctl", LOGINCTL),
             ("journalctl", JOURNALCTL),
             ("launchctl", LAUNCHCTL),
+            ("sudo", SUDO),
         ] {
             let program = bin.join(name);
             std::fs::write(&program, script).unwrap();
@@ -173,7 +207,8 @@ impl Machine {
         }
         // The scripts need a few programs, and no real `systemctl` may be found.
         for name in [
-            "dirname", "cat", "cp", "mv", "rm", "sleep", "ps", "grep", "sed", "python3",
+            "dirname", "cat", "cp", "mv", "rm", "sleep", "ps", "grep", "sed", "python3", "mkdir",
+            "rmdir", "ln",
         ] {
             let real = [Path::new("/usr/bin"), Path::new("/bin")]
                 .map(|folder| folder.join(name))
@@ -191,9 +226,12 @@ impl Machine {
                 config_home: None,
                 runtime_dir: None,
                 uid: 1000,
+                root: dir.path().join("root"),
                 sudo: false,
                 inside: false,
                 path: Some(bin.into()),
+                shell: Some("/bin/bash".into()),
+                zdotdir: None,
                 variables: Vec::new(),
                 proxy_by_option: false,
                 version_of,

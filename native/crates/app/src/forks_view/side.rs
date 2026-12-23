@@ -4,6 +4,7 @@
 use rune::{Color, El, GrowthSpec, Icon, ScrollSpec, Shadow, Tx, col, el, icon, memo, row, text};
 use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
+use talia_native_client::thread::Kind;
 use talia_native_client::timeline::Row;
 
 use crate::app::forks::{Chat, SideLine};
@@ -301,7 +302,13 @@ fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str) -> El {
                     Row::Group { .. } | Row::Live { .. } => true,
                     _ => false,
                 });
-                let aside = main.side_aside(&of_row, line);
+                let mut aside = main.side_aside(&of_row, line);
+                if let Row::Item(item) | Row::Member(item) = line
+                    && matches!(item.kind, Kind::Tool(_))
+                {
+                    let source = chat.source(&item.id).unwrap_or(&of_row);
+                    aside.call = Some(source.to_owned());
+                }
                 let shown = Shown {
                     look: app.look(dark),
                     open: main.open.contains(line.key()),
@@ -311,11 +318,16 @@ fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str) -> El {
                     tight,
                     pictures: main.sent_pictures(),
                     code: &main.code_blocks,
+                    html: &main.html,
+                    dark,
+                    place: crate::app::html::Place::Side,
+                    machines: &app.machines.known,
                     links: main,
                 };
                 let now =
                     matches!(line, Row::Working { paused: None, .. }).then_some(app.now / 1_000);
-                let deps = (revision, dark, now, main.code_blocks.version());
+                let drawn = (main.code_blocks.version(), main.html.version, main.pane());
+                let deps = (revision, dark, now, drawn);
                 memo(line.key(), deps, || rows::view(line, &shown))
             },
         )

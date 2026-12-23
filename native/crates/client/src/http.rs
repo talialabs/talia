@@ -22,6 +22,8 @@ const PATIENCE: Duration = Duration::from_secs(15);
 /// As upstream's `THREAD_HISTORY_TIMEOUT_MS` (`threadHistoryHttp.ts`): an older page can be large
 /// and the link slow.
 const HISTORY_PATIENCE: Duration = Duration::from_secs(60);
+/// The server draws a shown page's picture when it is asked for, and waits for a browser to do so.
+const PICTURE_PATIENCE: Duration = Duration::from_secs(60);
 /// A page of a thread can hold large command outputs.
 const LARGEST_ANSWER: usize = 64 * 1024 * 1024;
 /// The version of the orchestration protocol, which every client names.
@@ -38,6 +40,9 @@ pub enum HttpError {
     SignInRefused,
     #[error("The server answered with {0}.")]
     Status(StatusCode),
+    /// It is busy or cannot, and says in words why.
+    #[error("The server answered with {0}: {1}")]
+    Refused(StatusCode, String),
     #[error("The server's answer cannot be read: {0}")]
     Unreadable(String),
 }
@@ -59,6 +64,11 @@ async fn ask_within(
     body: Bytes,
 ) -> Result<Bytes, HttpError> {
     let (status, body) = transfer(patience, origin, trust, request, body).await?;
+    read_status(status, body)
+}
+
+/// The body of an answer that says yes.
+fn read_status(status: StatusCode, body: Bytes) -> Result<Bytes, HttpError> {
     match status {
         _ if status.is_success() => Ok(body),
         StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => Err(HttpError::SignInRefused),
@@ -153,7 +163,43 @@ pub(crate) async fn own_file(
     let request = Request::builder()
         .uri(path)
         .header(header::AUTHORIZATION, format!("Bearer {token}"));
-    Ok(ask(origin, trust, request, String::new()).await?.to_vec())
+    if !path.starts_with("/api/talia/page-picture?") {
+        return Ok(ask(origin, trust, request, Bytes::new()).await?.to_vec());
+    }
+    let (status, body) = transfer(PICTURE_PATIENCE, origin, trust, request, Bytes::new()).await?;
+    // Why a page is not drawn is said to the person, so it is kept.
+    if status == StatusCode::SERVICE_UNAVAILABLE && (1..=MOST_WORDS).contains(&body.len()) {
+        let words = String::from_utf8_lossy(&body).into_owned();
+        return Err(HttpError::Refused(status, words));
+    }
+    Ok(read_status(status, body)?.to_vec())
+}
+
+/// The longest refusal that is read as words for the person.
+const MOST_WORDS: usize = 500;
+
+/// A request of the server's API with this session: a `GET`, or a `POST` of a JSON body.
+pub(crate) async fn own_json(
+    session: &Session,
+    trust: &Trust,
+    path: &str,
+    body: Option<serde_json::Value>,
+) -> Result<Bytes, HttpError> {
+    let request = Request::builder()
+        .uri(path)
+        .header(header::AUTHORIZATION, format!("Bearer {}", session.token));
+    let (request, body) = match body {
+        Some(body) => (
+            request
+                .method(Method::POST)
+                .header(header::CONTENT_TYPE, "application/json"),
+            body.to_string(),
+        ),
+        None => (request, String::new()),
+    };
+    // With the length even of nothing: a `POST` without one is waited for.
+    let request = request.header(header::CONTENT_LENGTH, body.len());
+    ask(&session.origin, trust, request, body).await
 }
 
 /// As long as a large attachment may take over a slow link.

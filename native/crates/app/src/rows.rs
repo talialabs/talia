@@ -5,10 +5,13 @@ use std::rc::Rc;
 
 use std::collections::HashMap;
 
+use crate::app::html;
+use crate::html_view;
 use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
-use rune_kit::Markdown;
-use talia_native_client::attached::{self, Attached};
+use rune_kit::{Button, ButtonVariant, ControlSize, Markdown};
 use talia_native_client::background::Wake;
+use talia_native_client::events::{self, Failure};
+use talia_native_client::store::Machine;
 use talia_native_client::thread::{Item, Kind, Older, Status, Tool};
 use talia_native_client::time::{Millis, clock, duration};
 use talia_native_client::timeline::Row;
@@ -16,12 +19,12 @@ use talia_native_client::work::{self, Action as Did, Sign};
 
 use crate::app::code_blocks;
 use crate::app::conversation::Loaded;
+use crate::app::notices::Notice;
 use crate::app::{App, Aside, Main};
 use crate::look::{BODY, Look, PARAGRAPH, SMALL, SMALL_MEDIUM, TINY, TITLE};
-use crate::media;
 use crate::{
-    approval, ask, code_blocks_view, compaction, diff_comments, diff_stat, forks_view, icons,
-    links_view, plan, printed, quotes_view, subagent, tables,
+    approval, ask, code_blocks_view, compaction, diff_stat, events_view, forks_view, icons,
+    links_view, plan, printed, subagent, tables,
 };
 
 /// What a row needs besides itself.
@@ -38,6 +41,13 @@ pub struct Shown<'a> {
     pub pictures: &'a HashMap<String, Loaded>,
     /// Which code blocks do not wrap.
     pub code: &'a code_blocks::State,
+    /// The pictures of shown pages, and whether the window is dark.
+    pub html: &'a html::State,
+    pub dark: bool,
+    /// Where these rows stand, which is how wide a shown page is.
+    pub place: html::Place,
+    /// The servers the app knows, by which a move names where it came from.
+    pub machines: &'a [Machine],
     /// What the links of answers are read against.
     pub links: &'a Main,
 }
@@ -81,6 +91,7 @@ pub fn view(row: &Row, shown: &Shown) -> El {
             col().pb(room).child(step(look, &line, key, shown.open))
         }
         Row::Answer(item) => answer(item, shown),
+        Row::Card { item, .. } => events_view::created(look, item, true, shown.aside.events.opens),
         Row::Fold {
             key,
             label,
@@ -197,22 +208,7 @@ pub fn toggle(app: &mut App, tx: &mut Tx, key: &str) {
 fn item_row(item: &Item, shown: &Shown) -> El {
     let look = shown.look;
     match &item.kind {
-        Kind::User {
-            text,
-            attachments,
-            context,
-            ..
-        } => {
-            let words = diff_comments::labelled(text);
-            let comments = diff_comments::sent(look, context);
-            user(
-                item,
-                &words,
-                &attached::attached(attachments),
-                comments,
-                shown,
-            )
-        }
+        Kind::User { .. } => events_view::user(item, shown),
         // As deep as under an answer with its copy button, which it becomes when the turn ends.
         Kind::Assistant { text, streaming } => {
             col()
@@ -256,18 +252,18 @@ fn item_row(item: &Item, shown: &Shown) -> El {
         }
         Kind::Todo(steps) => todo(item, shown, steps),
         Kind::Stopped(text) => notice(look, &icons::STOPPED, "Run interrupted", text, look.muted),
-        Kind::Error(text) => failure(look, text),
-        Kind::Notice(text) => notice(look, &icons::NOTICE, "", text, look.muted),
+        Kind::Error(failed) => failure(item, failed, shown),
+        Kind::Notice { words, info, count } => warning(look, words, *info, *count),
+        Kind::Created { .. } => events_view::created(look, item, false, shown.aside.events.opens),
         Kind::Unshown => unshown(look, item.status == Status::Running),
-        Kind::Wake(wake) => {
-            let line = Line {
-                icon: wake_icon(wake),
-                words: &wake.words,
-                failed: wake.failed,
+        Kind::Page(page) => {
+            let spot = html::Spot {
+                pane: shown.links.pane(),
+                place: shown.place,
             };
-            let detail = shown.open.then(|| prose(look, &wake.body));
-            worked(item, shown, &line, Some(detail.unwrap_or_else(el)))
+            html_view::row(look, page, shown.html, spot, shown.dark)
         }
+        Kind::Wake(wake) => events_view::woken(item, wake, shown),
         Kind::Compaction { words, failure, .. } => {
             compaction::line(look, words, failure.as_deref())
         }
@@ -275,34 +271,18 @@ fn item_row(item: &Item, shown: &Shown) -> El {
     }
 }
 
-fn user(item: &Item, words: &str, attached: &[Attached], comments: Vec<El>, shown: &Shown) -> El {
+/// Under a sent message, there on the pointer's arrival: what else it offers, when it was sent,
+/// and what can be done. The message takes the pointer's group.
+pub(crate) fn sent_actions(item: &Item, words: &str, shown: &Shown, first: Option<El>) -> El {
     let look = shown.look;
-    // What was sent without words shows alone, without a bubble around it.
-    let bubble = (!words.trim().is_empty()).then(|| {
-        col()
-            .role("article")
-            .label("You")
-            .max_w_frac(0.8)
-            .px(14.0)
-            .py(10.0)
-            .radius(14.0)
-            .fill(look.bubble)
-            .child(quotes_view::sent(look, words).unwrap_or_else(|| {
-                text(words)
-                    .font(BODY.lh(22.0))
-                    .color(look.text)
-                    .wrap_anywhere()
-                    .selectable(true)
-            }))
-    });
-    // Under the message, there on the pointer's arrival: when it was sent, and what can be done.
     let at = item.started.or(item.completed);
-    let actions = row()
+    row()
         .key("sent")
         .h(24.0)
         .gap(8.0)
         .items_center()
         .group_opacity(0.0, 1.0)
+        .children(first)
         .children(at.map(|at| {
             text(clock(at, shown.now))
                 .font(TINY)
@@ -315,16 +295,7 @@ fn user(item: &Item, words: &str, attached: &[Attached], comments: Vec<El>, show
                 .key("buttons")
                 .gap(2.0)
                 .children(user_buttons(item, words, shown)),
-        );
-    col()
-        .hover_group()
-        .pt(24.0)
-        .gap(8.0)
-        .items_end()
-        .children(media::above(look, attached, shown.pictures))
-        .children(bubble)
-        .children(comments)
-        .child(actions)
+        )
 }
 
 /// The buttons under a sent message, in this order: one line for each.
@@ -511,7 +482,7 @@ pub fn is_step(item: &Item) -> bool {
 }
 
 /// What a finished piece of work was (`workEntryIconName`).
-fn wake_icon(wake: &Wake) -> &'static Icon {
+pub(crate) fn wake_icon(wake: &Wake) -> &'static Icon {
     match wake.source.as_str() {
         _ if wake.failed => &icons::ERROR,
         "subagent" | "delegated_task" => &icons::AGENT,
@@ -600,7 +571,7 @@ fn tool_row(item: &Item, tool: &Tool, shown: &Shown) -> El {
         .then(|| {
             shown
                 .open
-                .then(|| printed::body(look, &item.id, tool, shown.aside))
+                .then(|| printed::body(look, item, tool, shown.root, shown.aside))
         })
         .map(|body| body.unwrap_or_else(el));
     let mut row = worked(item, shown, &line, detail);
@@ -620,7 +591,7 @@ fn tool_row(item: &Item, tool: &Tool, shown: &Shown) -> El {
     row
 }
 
-fn prose(look: &Look, words: &str) -> El {
+pub(crate) fn prose(look: &Look, words: &str) -> El {
     text(words)
         .font(SMALL.lh(20.0))
         .color(look.muted)
@@ -655,27 +626,87 @@ fn todo(item: &Item, shown: &Shown, steps: &[(String, Status)]) -> El {
 }
 
 /// A run that could not go on, as the web app says it (`providerErrorPresentation`).
-fn failure(look: &Look, words: &str) -> El {
+fn failure(item: &Item, failed: &Failure, shown: &Shown) -> El {
+    let look = shown.look;
+    // A provider that tries again, or has recovered, is one line among the work.
+    if !failed.failed {
+        let line = Line {
+            icon: match failed.limit {
+                true => &icons::ERROR,
+                false => &icons::TOOL,
+            },
+            words: &failed.label,
+            failed: false,
+        };
+        let detail = shown.open.then(|| prose(look, &failed.detail));
+        return worked(item, shown, &line, Some(detail.unwrap_or_else(el)));
+    }
+    let (words, ink) = match failed.limit {
+        true => (
+            events::limit_words(failed.reset_at, shown.now),
+            look.waiting,
+        ),
+        false => (failed.label.clone(), look.failed),
+    };
+    let head = row()
+        .min_h(22.0)
+        .gap(10.0)
+        .items_center()
+        .child(icon(&icons::ERROR, 16.0).color(ink))
+        .child(text(words).font(TITLE).color(ink).min_w(0.0).wrap());
+    let detail = (!failed.limit).then(|| {
+        col().pl(26.0).child(
+            text(failed.detail.as_str())
+                .font(BODY)
+                .color(look.text)
+                .wrap_anywhere()
+                .selectable(true),
+        )
+    });
+    let verify = failed.verify.clone().map(|url| {
+        let button = Button::new("Verify Google account")
+            .variant(ButtonVariant::Neutral)
+            .control_size(ControlSize::Small)
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                if tx.open_url(&url).is_err()
+                    && let Some(main) = app.main_mut()
+                {
+                    main.notify(Notice::error("Unable to open link").text(url.clone()));
+                }
+            })
+            .build(&look.kit)
+            .key("verify");
+        row().pl(26.0).child(button)
+    });
     col()
         .py(4.0)
         .gap(4.0)
-        .child(
-            row()
-                .h(22.0)
-                .gap(10.0)
-                .items_center()
-                .child(icon(&icons::ERROR, 16.0).color(look.failed))
-                .child(text("Provider error").font(TITLE).color(look.failed)),
-        )
-        .child(
-            col().pl(26.0).child(
-                text(words)
-                    .font(BODY)
-                    .color(look.text)
-                    .wrap_anywhere()
-                    .selectable(true),
-            ),
-        )
+        .role("article")
+        .label("Error")
+        .child(head)
+        .children(detail)
+        .children(verify)
+}
+
+/// A notice of the server: what it warns of, or only tells.
+fn warning(look: &Look, words: &str, info: bool, count: u32) -> El {
+    let (sign, ink) = match info {
+        true => (&icons::ZAP, look.muted),
+        false => (&icons::ERROR, look.waiting),
+    };
+    let repeats = (count > 1).then(|| {
+        text(format!("\u{d7}{count}"))
+            .font(TINY)
+            .color(look.faint)
+            .label(format!("Repeated {count} times"))
+    });
+    notice(look, sign, "", words, ink)
+        .role("article")
+        .label(match info {
+            true => "Notice",
+            false => "Warning",
+        })
+        .children(repeats)
 }
 
 /// What stands where the app has nothing to show, so that nobody waits for an agent that waits.

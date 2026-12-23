@@ -362,7 +362,7 @@ fn countdown(left: Millis) -> String {
 }
 
 /// A time that is to come, as `formatUpcomingTimestamp` writes it with the clock of `en-US`.
-fn upcoming(then: Millis, now: Millis, zone: &TimeZone) -> String {
+pub(crate) fn upcoming(then: Millis, now: Millis, zone: &TimeZone) -> String {
     let at = |millis| -> Option<ZonedDateTime> {
         let time = Timestamp::from_millisecond(millis).ok()?;
         Some(time.to_zoned_datetime(zone.clone()))
