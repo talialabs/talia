@@ -174,8 +174,7 @@ fn a_reply_to_the_customer_is_for_one_comment() {
     answer(&mut runtime, "issues.comment", Err(lost));
     assert!(says(&runtime, "may have been posted"));
     assert!(main_of(&runtime).issues.goes_public(FIRST));
-    command_enter(&mut runtime);
-    settle(&mut runtime);
+    press(&mut runtime, "issue-send");
     answer(&mut runtime, "issues.comment", Ok(json!({})));
     assert!(!main_of(&runtime).issues.goes_public(FIRST));
 }
