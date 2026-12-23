@@ -130,6 +130,7 @@ impl WatchHost for Shared {
         if listing.on_gitlab(reference).await.is_some()
             || listing.on_forgejo(reference).await.is_some()
             || listing.on_bitbucket(reference).await.is_some()
+            || listing.on_azure(reference).await.is_some()
         {
             return;
         }
@@ -733,7 +734,8 @@ impl Needs {
         );
         let notices = Arc::new(Notices::default());
         let branches = BranchLookup::new(git.clone(), github.clone(), variables.clone())
-            .with_bitbucket(variables, Arc::clone(&settings));
+            .with_bitbucket(variables.clone(), Arc::clone(&settings))
+            .with_azure(variables);
         let branches = Arc::new(branches.with_notices(Arc::clone(&notices)));
         // Upstream keeps them in `caches/pull-requests` of the state.
         let kept = options.base_dir.join("caches").join("pull-requests");
@@ -748,10 +750,13 @@ impl Needs {
         )
         .with_forgejo(glab_env.clone())
         .with_bitbucket(glab_env.clone(), Arc::clone(&settings))
+        .with_azure(glab_env.clone())
         .with_gitlab(glab_env)
+        .with_ticks(self.store.get().as_ref().clone())
         .with_sign_in(Arc::clone(&sign_in))
         .with_notices(Arc::clone(&notices))
-        .with_kept(kept);
+        .with_kept(kept)
+        .with_store(self.store.get().as_ref().clone());
         let live = Arc::new(Live::new(Arc::clone(&env.clock), env.uuids.v4()));
         let media = Arc::new(media::of(
             github.clone(),
@@ -1063,6 +1068,9 @@ impl PullRequestActions for Shared {
             "threadComments" => listing.thread_comments(&input).await,
             "reviewerCandidates" => listing.choices(method, &input).await,
             "checkLogs" => {
+                if let Some(read) = listing.bitbucket_check_logs(&input).await {
+                    return read;
+                }
                 let detail = listing.detail(&strict(input.clone())).await?;
                 let checks = detail["checks"].as_array().map(Vec::as_slice);
                 listing.check_logs(&input, checks.unwrap_or_default()).await
@@ -1070,11 +1078,16 @@ impl PullRequestActions for Shared {
             "rerunChecks" => {
                 // A failed job read a while ago may have run again since.
                 listing.invalidate();
-                let detail = listing.detail(&strict(input.clone())).await?;
-                let checks = detail["checks"].as_array().map(Vec::as_slice);
-                let done = listing
-                    .rerun_checks(&input, checks.unwrap_or_default())
-                    .await;
+                let done = match listing.bitbucket_rerun_checks(&input).await {
+                    Some(done) => done,
+                    None => {
+                        let detail = listing.detail(&strict(input.clone())).await?;
+                        let checks = detail["checks"].as_array().map(Vec::as_slice);
+                        listing
+                            .rerun_checks(&input, checks.unwrap_or_default())
+                            .await
+                    }
+                };
                 // A failure can follow a run that already started again.
                 self.changed(&input, "checks-rerun").await;
                 done
@@ -1082,6 +1095,9 @@ impl PullRequestActions for Shared {
             "summary" => {
                 if let Some(read) = self.0.listing.asked_summary(&input).await {
                     return read.map_err(|failure| failure.wire());
+                }
+                if let Some(read) = self.0.listing.asked_azure_summary(&input).await {
+                    return read;
                 }
                 let reference: PullRequestRef = serde_json::from_value(input)
                     .map_err(|error| operation_failed(method, &error.to_string()))?;
@@ -1259,6 +1275,9 @@ fn register_methods(app: &mut Registry, services: &Shared) {
             let reference: PullRequestRef = decode(request.payload.clone())?;
             if let Some(read) = shared.0.listing.asked_summary(&request.payload).await {
                 return read.map_err(|failure| RpcError::Fail(failure.wire()));
+            }
+            if let Some(read) = shared.0.listing.asked_azure_summary(&request.payload).await {
+                return read.map_err(RpcError::Fail);
             }
             let read = shared.0.summaries.summary(&reference, true).await;
             read.map_err(|failure| RpcError::Fail(failure.wire()))

@@ -509,7 +509,7 @@ fn a_new_project_is_made_once_and_published() {
     let published = sent(&runtime, "sourceControl.publishRepository");
     assert_eq!(
         published.last().expect("a publish").1,
-        json!({"cwd": root, "provider": "github", "repository": "keeper/the-lamp-room",
+        json!({"cwd": root, "provider": "github", "repository": "github.com/keeper/the-lamp-room",
             "visibility": "private"})
     );
     let main = runtime.state.main().expect("the main screen");
@@ -521,9 +521,23 @@ fn a_new_project_is_made_once_and_published() {
         Err(refused("The name is taken.")),
     );
     assert_eq!(said(&runtime, "Could not create the GitHub repository"), 1);
+    let words = "The name is taken. keeper/the-lamp-room may have been created";
+    assert!(
+        runtime
+            .elements()
+            .into_iter()
+            .any(|one| { one.accessible_name.is_some_and(|name| name.contains(words)) })
+    );
     // The notice is the one place to publish it again.
     let before = sent(&runtime, "sourceControl.publishRepository").len();
     press(&mut runtime, "action");
+    // It looks first: a folder with a remote by now is not published again.
+    assert_eq!(
+        sent(&runtime, "sourceControl.publishRepository").len(),
+        before
+    );
+    let status = json!({"isRepo": true, "hasPrimaryRemote": false});
+    heard(&mut runtime, "vcs.refreshStatus", Ok(status));
     let again = sent(&runtime, "sourceControl.publishRepository");
     assert_eq!(again.len(), before + 1);
     assert_eq!(again[before].1, again[before - 1].1);

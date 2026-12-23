@@ -16,6 +16,8 @@ use talia_shell::ProjectShells;
 use tokio_util::task::TaskTracker;
 
 use crate::answers::{About, Answered, Marks};
+use crate::azure::Az;
+use crate::azure_page::{AzureListed, AzurePages};
 use crate::bitbucket::Bitbucket;
 use crate::bitbucket_page::{BitbucketListed, unavailable};
 use crate::detail::Refusals;
@@ -31,6 +33,7 @@ use crate::summary::{ReadFailure, Reason};
 use crate::sync::Notices;
 use crate::watch::Fingerprint;
 use crate::{remote, repository};
+use talia_store::Store;
 
 const DEFAULT_LIMIT: usize = 99;
 const SEARCH_MAX_ROWS: usize = 100;
@@ -70,6 +73,10 @@ pub(crate) struct Repository {
     pub root: String,
     pub host: String,
     pub name: String,
+    /// What a list's cursors name it by where not its name: Azure DevOps's
+    /// canonical key, as a repository's name repeats across projects
+    /// (`repositoryKey`).
+    pub keyed: Option<String>,
     /// The login it is read with, as keys name it (upstream's
     /// `credentialScope`); empty for a forge with one login a host.
     pub login: String,
@@ -77,7 +84,8 @@ pub(crate) struct Repository {
 
 impl Repository {
     pub(crate) fn key(&self) -> String {
-        format!("{} {}", self.host, self.name.to_lowercase())
+        let name = self.keyed.as_ref().unwrap_or(&self.name);
+        format!("{} {}", self.host, name.to_lowercase())
     }
 }
 
@@ -128,19 +136,28 @@ pub struct Listing {
     pub(crate) behind: TaskTracker,
     /// What outlives a restart.
     pub(crate) kept: Option<Arc<Kept>>,
+    /// Where the files ticked as viewed are recorded, for a host that does not.
+    pub(crate) store: Option<talia_store::Store>,
     /// The reads under way that others wait for instead of asking again.
     flights: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     /// The line counts of listed rows, by login and pull request.
     pub(crate) counts: Mutex<HashMap<String, (i64, Value, About)>>,
+    /// Where the ticks of hosts that keep none are written.
+    pub(crate) ticks: Option<Store>,
+    /// How often the held ticks were dropped (`filesViewedEpoch`).
+    pub(crate) tick_epoch: Mutex<u64>,
+    pub(crate) tick_gates: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     viewers: Mutex<HashMap<String, (i64, String)>>,
     coverage: Mutex<HashMap<String, (i64, bool)>>,
     pub(crate) refused: Refusals,
     /// What reads the projects on GitLab.
-    glab: Option<Glab>,
+    pub(crate) glab: Option<Glab>,
     /// What reads those on Forgejo and Gitea.
     gt: Option<ForgejoCli>,
     /// What reads those on Bitbucket.
     bitbucket: Option<Bitbucket>,
+    /// What reads those on Azure DevOps.
+    azure: Option<AzurePages>,
     /// Knows what the app's sign-in reaches.
     pub(crate) sign_in: Option<Arc<SignIn>>,
     pub(crate) notices: Arc<Notices>,
@@ -472,6 +489,31 @@ fn partition(found: Vec<(String, Repository)>) -> (Vec<Repository>, Vec<(String,
     (supported, unimplemented)
 }
 
+/// An Azure DevOps repository is asked for by its own name, and told apart by
+/// its canonical key.
+fn name_azure(repository: &mut Repository, shell: &Value) {
+    let identity = &shell["repositoryIdentity"];
+    let decoded = |name: &str| {
+        let decoded = talia_prims::js::decode_uri_component(name);
+        decoded.unwrap_or_else(|_| name.to_owned())
+    };
+    let name = text(identity, "name").map(decoded).or_else(|| {
+        let mut segments = repository.name.split('/');
+        let last = segments.rfind(|s| !s.is_empty() && *s != "_git");
+        last.map(str::to_owned)
+    });
+    repository.keyed = text(identity, "canonicalKey").map(str::to_owned);
+    if let Some(name) = name {
+        repository.name = name;
+    }
+}
+
+/// `canonicalRepositoryKey` of an Azure DevOps repository.
+fn canonical_azure(key: &str) -> String {
+    let key = key.to_lowercase();
+    talia_fold::azure_key(&key).unwrap_or(key)
+}
+
 fn server_error(error: &GitHubError) -> bool {
     matches!(error, GitHubError::Response { status, .. } if *status >= 500)
 }
@@ -490,15 +532,20 @@ impl Listing {
             clock,
             cache: Mutex::default(),
             counts: Mutex::default(),
+            ticks: None,
+            tick_epoch: Mutex::default(),
+            tick_gates: Mutex::default(),
             viewers: Mutex::default(),
             coverage: Mutex::default(),
             refused: Refusals::default(),
             marks: Mutex::default(),
             behind: TaskTracker::new(),
             kept: None,
+            store: None,
             glab: None,
             gt: None,
             bitbucket: None,
+            azure: None,
             sign_in: None,
             identities: Mutex::default(),
             flights: Mutex::default(),
@@ -523,6 +570,11 @@ impl Listing {
 
     /// Keeps stacks across a restart.
     #[must_use]
+    pub fn with_store(mut self, store: talia_store::Store) -> Self {
+        self.store = Some(store);
+        self
+    }
+
     pub fn with_kept(mut self, kept: Arc<Kept>) -> Self {
         self.kept = Some(kept);
         self
@@ -543,6 +595,12 @@ impl Listing {
         self
     }
 
+    /// Keeps in `store` which files were ticked off on hosts that keep none.
+    pub fn with_ticks(mut self, store: Store) -> Self {
+        self.ticks = Some(store);
+        self
+    }
+
     /// Also lists and shows the projects on Forgejo and Gitea, over a `gt` run
     /// with `env`.
     pub fn with_forgejo(mut self, env: HashMap<String, String>) -> Self {
@@ -559,6 +617,37 @@ impl Listing {
     ) -> Self {
         self.bitbucket = Some(Bitbucket::new(env, settings, Arc::clone(&self.clock)));
         self
+    }
+
+    /// Also lists and shows the projects on Azure DevOps, over an `az` run
+    /// with `env`.
+    pub fn with_azure(mut self, env: HashMap<String, String>) -> Self {
+        let az = Az::new(env, self.git.clone(), Arc::clone(&self.clock));
+        self.azure = Some(AzurePages::new(az));
+        self
+    }
+
+    /// The reader of Azure DevOps and the project's repository there, when
+    /// `input` names a pull request of an Azure DevOps project, by its name or
+    /// by its path.
+    pub(crate) async fn on_azure(&self, input: &Value) -> Option<(&AzurePages, Repository)> {
+        let pages = self.azure.as_ref()?;
+        if let Some(own) = self.of_kind("azure-devops", input).await {
+            return Some((pages, own));
+        }
+        let host = input["host"].as_str()?.to_lowercase();
+        // Every project's remote is read below, so only for Azure's hosts.
+        if !host.ends_with("dev.azure.com") && !host.ends_with(".visualstudio.com") {
+            return None;
+        }
+        let wanted = talia_prims::js::trim(input["repository"].as_str()?);
+        let wanted = canonical_azure(&format!("{host}/{wanted}"));
+        let found = self.found(&json!({})).await.ok()?;
+        let own = found.into_iter().find(|(kind, repository)| {
+            let keyed = repository.keyed.as_deref();
+            kind == "azure-devops" && keyed.is_some_and(|key| canonical_azure(key) == wanted)
+        });
+        Some((pages, own?.1))
     }
 
     /// The reader of GitLab and the project's repository there, when `input`
@@ -605,6 +694,7 @@ impl Listing {
             root: text(&shell, "workspaceRoot").unwrap_or_default().to_owned(),
             host,
             name: name.to_owned(),
+            keyed: None,
             login: String::new(),
         })
     }
@@ -622,9 +712,8 @@ impl Listing {
         if let Some((_, own)) = own {
             return Some(own.clone());
         }
-        // Another repository of a GitLab or a Bitbucket is read through any
-        // checkout on that host, the selected project's first. Neither's pages
-        // write anything.
+        // Another repository of a GitLab or a Bitbucket is read and acted on
+        // through any checkout on that host, the selected project's first.
         if !matches!(wanted_kind, "gitlab" | "bitbucket") {
             return None;
         }
@@ -782,8 +871,11 @@ impl Listing {
             let number = input["number"].as_u64().unwrap_or_default();
             return self.gitlab_fingerprint(glab, &repository, number).await;
         }
-        // Forgejo's and Bitbucket's are not read.
-        if self.on_forgejo(input).await.is_some() || self.on_bitbucket(input).await.is_some() {
+        // Forgejo's, Bitbucket's and Azure DevOps' are not read.
+        if self.on_forgejo(input).await.is_some()
+            || self.on_bitbucket(input).await.is_some()
+            || self.on_azure(input).await.is_some()
+        {
             return Ok(None);
         }
         let repository = self.addressed(input).await;
@@ -848,17 +940,19 @@ impl Listing {
         let served = |host: &str| self.bitbucket.as_ref().is_some_and(|api| api.serves(host));
         let mut bucket = of("bitbucket");
         bucket.retain(|repository| served(&repository.host));
+        let azures = of("azure-devops");
         let (supported, mut unimplemented) = partition(found);
         unimplemented.retain(|(host, kind, _)| match kind.as_str() {
             "gitlab" => self.glab.is_none(),
             "forgejo" => self.gt.is_none(),
             "bitbucket" => !served(host),
+            "azure-devops" => self.azure.is_none(),
             _ => true,
         });
         let lab = match &self.glab {
-            // A list that carries on has had the whole of these.
-            Some(glab) if cursors.is_none() && !lab.is_empty() => {
-                self.gitlab_list(glab, &lab, raw, input.limit).await
+            Some(glab) if !lab.is_empty() => {
+                self.gitlab_list(glab, &lab, raw, input.limit, cursors.as_ref())
+                    .await
             }
             _ => Listed::default(),
         };
@@ -877,6 +971,14 @@ impl Listing {
             _ => BitbucketListed::default(),
         };
         let (bucket, bucket_failure) = (bucket.listed, bucket.failure);
+        let azure = match &self.azure {
+            Some(pages) if !azures.is_empty() => {
+                self.azure_list(pages, &azures, raw, input.limit, cursors.as_ref())
+                    .await
+            }
+            _ => AzureListed::default(),
+        };
+        let (azure, azure_failure) = (azure.listed, azure.failure);
 
         let mut hosts: Vec<&str> = Vec::new();
         for repository in &supported {
@@ -954,7 +1056,10 @@ impl Listing {
         known.extend(bucket.viewers);
         providers.extend(bucket.providers);
         errors.extend(bucket.errors);
-        if readable.is_empty() && !lab.read && !forge.read && !bucket.read {
+        known.extend(azure.viewers);
+        providers.extend(azure.providers);
+        errors.extend(azure.errors);
+        if readable.is_empty() && !lab.read && !forge.read && !bucket.read && !azure.read {
             let answer = json!({
                 "viewers": known,
                 "providers": providers,
@@ -968,7 +1073,9 @@ impl Listing {
                 .find(|failure| requirement(&failure.reason).is_some());
             // GitHub's failure is said first, unless only Bitbucket's asks the
             // user for something.
-            let of_bucket = bucket_failure.map(|failure| unavailable(&failure, "list"));
+            let of_bucket = bucket_failure
+                .map(|failure| unavailable(&failure, "list"))
+                .or_else(|| azure_failure.map(|it| crate::azure_page::unavailable(it, "list")));
             let asks = |wire: &Value| wire["_tag"] == "PullRequestUnavailableError";
             let mut error = match (unusable, of_bucket) {
                 (Some(failure), _) => failure.wire(),
@@ -1014,12 +1121,15 @@ impl Listing {
                 next.insert(repository.key(), cursor.clone());
             }
         }
+        next.extend(lab.next);
         next.extend(forge.next);
         next.extend(bucket.next);
+        next.extend(azure.next);
         let mut entries = lab.entries;
         entries.extend(forge.entries);
         entries.extend(bucket.entries);
-        let mut truncated = lab.truncated || forge.truncated || bucket.truncated;
+        entries.extend(azure.entries);
+        let mut truncated = lab.truncated || forge.truncated || bucket.truncated || azure.truncated;
         for batch in batches {
             if let Some(cursor) = batch.next_cursor {
                 next.insert(batch.key, json!(cursor));
@@ -1070,7 +1180,7 @@ impl Listing {
 
     /// The repositories of the projects the input names, each once, with the
     /// kind of forge it is on.
-    async fn found(&self, input: &Value) -> Result<Vec<(String, Repository)>, Value> {
+    pub(crate) async fn found(&self, input: &Value) -> Result<Vec<(String, Repository)>, Value> {
         let unread = || {
             json!({
                 "_tag": "PullRequestOperationError",
@@ -1104,14 +1214,18 @@ impl Listing {
             if host_wanted.as_ref().is_some_and(|wanted| *wanted != host) {
                 continue;
             }
-            let repository = Repository {
+            let mut repository = Repository {
                 project_id: id.to_owned(),
                 title: text(&shell, "title").unwrap_or_default().to_owned(),
                 root: text(&shell, "workspaceRoot").unwrap_or_default().to_owned(),
                 host,
                 name,
+                keyed: None,
                 login: String::new(),
             };
+            if kind == "azure-devops" {
+                name_azure(&mut repository, &shell);
+            }
             if seen.insert(repository.key()) {
                 found.push((kind, repository));
             }
@@ -1165,17 +1279,22 @@ impl Listing {
             let Some(id) = text(&shell, "id") else {
                 continue;
             };
-            let Some((_, host, name)) = self.repository_of(&shell).await else {
+            let Some((kind, host, name)) = self.repository_of(&shell).await else {
                 continue;
             };
-            found.push(Repository {
+            let mut repository = Repository {
                 project_id: id.to_owned(),
                 title: text(&shell, "title").unwrap_or_default().to_owned(),
                 root: text(&shell, "workspaceRoot").unwrap_or_default().to_owned(),
                 host,
                 name,
+                keyed: None,
                 login: String::new(),
-            });
+            };
+            if kind == "azure-devops" {
+                name_azure(&mut repository, &shell);
+            }
+            found.push(repository);
         }
         found
     }

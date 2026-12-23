@@ -178,6 +178,8 @@ pub struct World {
     calls: Mutex<Vec<Value>>,
     writes: Mutex<Vec<Value>>,
     root_run: Mutex<Value>,
+    /// What the run's session answered about its login.
+    pub login_current: Mutex<Option<bool>>,
     starts: Mutex<Vec<String>>,
     pub clock: Arc<ManualClock>,
     started: AtomicU64,
@@ -217,6 +219,7 @@ impl World {
             calls: Mutex::default(),
             writes: Mutex::default(),
             root_run: Mutex::default(),
+            login_current: Mutex::default(),
             clock: Arc::new(ManualClock::at(now)),
             started: AtomicU64::new(0),
             watch: Mutex::default(),
@@ -781,6 +784,9 @@ impl SessionRuntime for Session {
     fn provider_session(&self) -> &ProviderSession {
         &self.0.session
     }
+    fn is_usage_login_current(&self, retry: Option<(&str, &str)>) -> Option<bool> {
+        Some(retry.is_some())
+    }
     fn model_context_window(&self, _selection: &ModelSelection) -> Option<u64> {
         self.0.scenario.agent.window
     }
@@ -1069,6 +1075,8 @@ impl RunExecutor for World {
             "shouldStart": input.controls.should_start_turn().await.unwrap(),
             "shouldFinalize": input.controls.should_finalize().await.unwrap(),
         });
+        let retry = Some(("a@example.com", "work"));
+        *lock(&self.login_current) = input.session.is_usage_login_current(retry);
         let compact =
             message.attachments.is_empty() && message.text.trim().to_lowercase() == "/compact";
         let turn = StartTurn {

@@ -123,7 +123,7 @@ fn the_view_tells_the_shell_its_size() {
 }
 
 #[test]
-fn keys_go_to_the_shell_also_those_the_app_uses() {
+fn keys_go_to_the_shell_but_for_those_of_terminals() {
     let mut runtime = scene("terminal");
     answer(&mut runtime);
     runtime.click(SCREEN);
@@ -148,16 +148,15 @@ fn keys_go_to_the_shell_also_those_the_app_uses() {
     let main = runtime.state.main().expect("main");
     assert_eq!(main.held_terminal(), Some("term-1"));
 
-    // With ⌘ it is the app's: on a Mac ⌘W asks to close the tab (`terminal.close`). Elsewhere ⌘ is
-    // the Super key, which nothing is bound to.
+    // ⌘W, and Ctrl+W elsewhere, asks to close it (`terminal.close`).
     let command = Mods {
         cmd: true,
-        logo: true,
+        logo: cfg!(target_os = "macos"),
+        ctrl: !cfg!(target_os = "macos"),
         ..Mods::default()
     };
     key(&mut runtime, Key::Command('w'), command);
-    let asked = runtime.find("close-confirm").is_some();
-    assert_eq!(asked, cfg!(target_os = "macos"));
+    assert!(runtime.find("close-confirm").is_some());
 }
 
 #[test]

@@ -19,6 +19,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("states-offline", offline),
     ("marks", |app| marks(app, false)),
     ("marks-dark", |app| marks(app, true)),
+    ("drafts", |app| drafts(app, false)),
+    ("drafts-dark", |app| drafts(app, true)),
 ];
 
 /// A thread for each word a row can say, under the titles that name them.
@@ -254,4 +256,20 @@ fn marks(app: &mut App, dark: bool) {
     );
     main.settled_open = Some(true);
     main.open_thread("m0");
+}
+
+/// Two new threads that something is written in, and a thread with words that are not sent.
+fn drafts(app: &mut App, dark: bool) {
+    states(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    for words in [
+        "Paint the lantern room before the inspection",
+        "Ask the harbour master why the night bell rings twice\nand what the log says",
+    ] {
+        main.new_thread_in("p1");
+        main.set_draft_words(words);
+    }
+    main.open_thread("t3");
+    main.set_draft_words("Take the winter tables too");
+    main.open_thread("t11");
 }
