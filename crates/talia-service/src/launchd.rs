@@ -34,6 +34,11 @@ const RESTART: &str = r#"(
 ) </dev/null 2>&1 &
 "#;
 
+/// Runs what follows it in a session of its own. A terminal of talia ends all
+/// that is in its session, and macOS has no `setsid`.
+const PERL: &str = "/usr/bin/perl";
+const APART: &str = "POSIX::setsid(); exec @ARGV";
+
 pub struct Launchd<'a> {
     around: &'a Around,
     domain: String,
@@ -219,7 +224,19 @@ impl<'a> Launchd<'a> {
                     Refused(format!("Could not write {}: {error}", output.display()))
                 })?;
         }
-        let mut command = std::process::Command::new("/bin/sh");
+        let mut command = match Path::new(PERL).exists() {
+            true => {
+                let mut command = std::process::Command::new(PERL);
+                command.args(["-MPOSIX", "-e", APART, "/bin/sh"]);
+                command
+            }
+            false => {
+                let mut command = std::process::Command::new("/bin/sh");
+                // launchd kills what is left of the server's group.
+                command.process_group(0);
+                command
+            }
+        };
         // Nothing that says whose it is: the server ends its agents by that.
         command.env_clear();
         let path = self.around.path.clone();
@@ -230,9 +247,7 @@ impl<'a> Launchd<'a> {
             .args(["-c", RESTART, "sh", &self.domain, LABEL])
             .arg(&plist)
             .current_dir("/")
-            .stdin(Stdio::null())
-            // launchd kills what is left of the server's group.
-            .process_group(0);
+            .stdin(Stdio::null());
         // Ends when the part in brackets has ended.
         let output = tokio::process::Command::from(command).output();
         let limit = STOP + SHORT;
