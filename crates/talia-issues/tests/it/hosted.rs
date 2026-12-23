@@ -39,6 +39,9 @@ impl Http for Step {
         let authorization = sent.authorization.expose();
         let line = request(sent.method, &sent.url, authorization, &body);
         self.asked.lock().unwrap().push(line);
+        // No host answers at once: the requests side by side are all sent
+        // before the first answer is read.
+        tokio::task::yield_now().await;
         let mut known = self.recorded["asked"].as_array().into_iter().flatten();
         let reply = known
             .find(|one| one["method"] == sent.method && one["url"] == sent.url.as_str())

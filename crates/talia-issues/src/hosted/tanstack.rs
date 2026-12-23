@@ -172,11 +172,10 @@ fn actor(login: Option<&str>, host: &str) -> Option<Value> {
         "https://{host}/avatars/{}",
         encode_uri_component(login).unwrap_or_default()
     );
-    let mut actor = json!({ "login": login, "name": null, "avatarUrl": avatar });
-    if login.ends_with("[bot]") {
-        actor["isBot"] = json!(true);
-    }
-    Some(actor)
+    Some(match login.ends_with("[bot]") {
+        true => json!({ "isBot": true, "login": login, "name": null, "avatarUrl": avatar }),
+        false => json!({ "login": login, "name": null, "avatarUrl": avatar }),
+    })
 }
 
 fn issue_url(at: Scope<'_>, number: impl std::fmt::Display) -> String {
@@ -392,12 +391,15 @@ impl IssueTracker for TanStack {
         let merged = listing
             .read(
                 |state, page| async move {
-                    let mut query = form_urlencoded::Serializer::new(String::new());
-                    query.extend_pairs(params).append_pair("state", state);
-                    if let Some(page) = &page {
-                        query.append_pair("cursor", page);
-                    }
-                    let path = format!("{path}/issues?{}", query.finish());
+                    // The serializer cannot be held across the read.
+                    let path = {
+                        let mut query = form_urlencoded::Serializer::new(String::new());
+                        query.extend_pairs(params).append_pair("state", state);
+                        if let Some(page) = &page {
+                            query.append_pair("cursor", page);
+                        }
+                        format!("{path}/issues?{}", query.finish())
+                    };
                     let rows: Rows = self.get(host, &path).await?;
                     Ok(Read {
                         items: rows.items,
@@ -491,9 +493,8 @@ impl IssueTracker for TanStack {
             })
             .collect();
         let signed_in = viewer.is_some();
+        // In the order upstream's schema writes them.
         let rest = super::entries([
-            ("body", json!(detail.body.as_deref().unwrap_or_default())),
-            ("viewer", json!(viewer)),
             (
                 "viewerPermissions",
                 json!({
@@ -505,6 +506,8 @@ impl IssueTracker for TanStack {
                 }),
             ),
             ("states", json!([state(false), state(true)])),
+            ("viewer", json!(viewer)),
+            ("body", json!(detail.body.as_deref().unwrap_or_default())),
             ("comments", json!(comments)),
             ("commentsCursor", json!(detail.next)),
             ("events", json!(events)),

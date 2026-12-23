@@ -192,7 +192,7 @@ impl Listing<'_> {
             }
         }
         let mut items = Vec::new();
-        let mut consumed = 0;
+        let mut consumed = 0_usize;
         for place in &merged {
             if items.len() >= self.limit {
                 break;

@@ -109,11 +109,10 @@ impl Actor {
             let url = base.as_ref()?.join(avatar).ok()?;
             Some(url.to_string())
         });
-        let mut actor = json!({ "login": login, "name": name, "avatarUrl": avatar });
-        if bot {
-            actor["isBot"] = json!(true);
-        }
-        Some(actor)
+        Some(match bot {
+            true => json!({ "isBot": true, "login": login, "name": name, "avatarUrl": avatar }),
+            false => json!({ "login": login, "name": name, "avatarUrl": avatar }),
+        })
     }
 }
 
@@ -503,9 +502,8 @@ impl IssueTracker for GitCafe {
         let unavailable = comments.is_err();
         let comments = comments.unwrap_or_default();
         summary.insert("commentCount".into(), json!(comments.len()));
+        // In the order upstream's schema writes them.
         let mut rest = super::entries([
-            ("body", json!(issue.description.unwrap_or_default())),
-            ("viewer", Value::Null),
             (
                 "viewerPermissions",
                 json!({
@@ -517,6 +515,8 @@ impl IssueTracker for GitCafe {
                 }),
             ),
             ("states", json!([])),
+            ("viewer", Value::Null),
+            ("body", json!(issue.description.unwrap_or_default())),
             ("comments", json!(comments)),
             ("commentsCursor", Value::Null),
         ]);
