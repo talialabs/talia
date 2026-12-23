@@ -1124,8 +1124,14 @@ async function changedWhileTyping(walk) {
 async function openSettings(walk, name) {
   const { page } = walk;
   const settings = page.getByRole("button", { name: "Settings", exact: true });
-  // The step before may have left a page that has no sidebar, or one not drawn yet.
-  if (!(await settings.isVisible())) await home(walk);
+  // The step before may have left a page that has no sidebar, or one not drawn yet. Only the
+  // sidebar is waited for: a browser with no thread to show has no message box (redesign).
+  if (!(await settings.isVisible())) {
+    await page.goto(walk.origin);
+    await settings.waitFor();
+    // The list is drawn anew while the app loads, and a click into that is lost.
+    await walk.settle();
+  }
   await settings.click();
   await page.getByRole("button", { name, exact: true }).click();
 }
