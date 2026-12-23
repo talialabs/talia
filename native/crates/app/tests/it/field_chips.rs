@@ -1,0 +1,228 @@
+//! A file chosen with `@` and a skill chosen with `$` are one chip each in the message field:
+//! what is read, kept and sent stays the source text.
+
+use std::sync::Arc;
+
+use rune::{ClipboardContent, Key, KeyEvent, Mods, Runtime, clipboard};
+use serde_json::json;
+use talia_native::app::App;
+use talia_native_client::{Action, Event};
+
+use crate::window::{actions, main_of};
+use crate::{scene, settle};
+
+const FILE: &str = "[signal.rs](src/signal.rs)";
+
+fn key(runtime: &mut Runtime<App>, key: Key) {
+    runtime.key(KeyEvent::from(key));
+    settle(runtime);
+}
+
+fn command(runtime: &mut Runtime<App>, letter: &str) {
+    let mut event = KeyEvent::from(Key::Text(letter.to_owned()));
+    event.mods = Mods {
+        cmd: true,
+        ..Mods::NONE
+    };
+    runtime.key(event);
+    settle(runtime);
+}
+
+fn typed(runtime: &mut Runtime<App>, words: &str) {
+    for letter in words.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(runtime);
+}
+
+/// The field as it is drawn: a chip is its label.
+fn drawn(runtime: &Runtime<App>) -> String {
+    main_of(runtime).draft.text.to_string()
+}
+
+/// The field as it is kept and sent.
+fn written(runtime: &Runtime<App>) -> String {
+    main_of(runtime).draft_words()
+}
+
+fn chips(runtime: &Runtime<App>) -> usize {
+    main_of(runtime).draft.pills().count()
+}
+
+/// The server answers the newest file search with `path`.
+fn found(runtime: &mut Runtime<App>, path: &str) {
+    let number = actions(runtime)
+        .iter()
+        .rev()
+        .find_map(|action| match action {
+            Action::Call { number, call } if call.method == "projects.searchEntries" => {
+                Some(*number)
+            }
+            _ => None,
+        })
+        .expect("a search");
+    let answer = Ok(json!({"entries": [{"path": path, "kind": "file"}]}));
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.heard(Event::Answered { number, answer });
+    });
+    settle(runtime);
+}
+
+/// "Look at " and the file chosen with `@`, with the caret after the space behind the chip.
+fn with_file() -> Runtime<App> {
+    let mut runtime = scene("tools");
+    runtime.click("message");
+    typed(&mut runtime, "Look at @src/sig");
+    // One search at a time: the first answers the first letters, the second all of them.
+    found(&mut runtime, "src/other.rs");
+    found(&mut runtime, "src/signal.rs");
+    key(&mut runtime, Key::Enter);
+    assert_eq!(written(&runtime), format!("Look at {FILE} "));
+    assert_eq!(drawn(&runtime), "Look at signal.rs ");
+    assert_eq!(chips(&runtime), 1);
+    runtime
+}
+
+fn sent(runtime: &Runtime<App>) -> String {
+    let message = actions(runtime)
+        .iter()
+        .rev()
+        .find_map(|action| match action {
+            Action::Send { message, .. } => Some(message.text.clone()),
+            _ => None,
+        });
+    message.expect("a sent message")
+}
+
+#[test]
+fn a_chosen_file_is_one_chip_and_is_sent_as_its_link() {
+    let mut runtime = with_file();
+    typed(&mut runtime, "now");
+    key(&mut runtime, Key::Enter);
+    assert_eq!(sent(&runtime), format!("Look at {FILE} now"));
+}
+
+#[test]
+fn a_chosen_skill_is_one_chip_and_is_sent_as_its_name() {
+    let mut runtime = scene("tools");
+    runtime.click("message");
+    typed(&mut runtime, "Use $tide");
+    key(&mut runtime, Key::Tab);
+    assert_eq!(written(&runtime), "Use $tide-tables ");
+    assert_eq!(chips(&runtime), 1);
+    assert!(!drawn(&runtime).contains('$'), "{}", drawn(&runtime));
+    typed(&mut runtime, "today");
+    key(&mut runtime, Key::Enter);
+    assert_eq!(sent(&runtime), "Use $tide-tables today");
+}
+
+#[test]
+fn backspace_takes_the_whole_chip_and_undo_brings_the_chip_back() {
+    let mut runtime = with_file();
+    key(&mut runtime, Key::Backspace);
+    key(&mut runtime, Key::Backspace);
+    assert_eq!(written(&runtime), "Look at ");
+    assert_eq!(chips(&runtime), 0);
+    command(&mut runtime, "z");
+    assert_eq!(written(&runtime), format!("Look at {FILE} "));
+    assert_eq!(chips(&runtime), 1);
+}
+
+#[test]
+fn the_arrows_step_over_a_chip() {
+    let mut runtime = with_file();
+    key(&mut runtime, Key::Left);
+    key(&mut runtime, Key::Left);
+    typed(&mut runtime, "<");
+    key(&mut runtime, Key::Right);
+    typed(&mut runtime, ">");
+    assert_eq!(written(&runtime), format!("Look at <{FILE}> "));
+    assert_eq!(chips(&runtime), 1);
+}
+
+#[test]
+fn a_copied_or_cut_chip_gives_its_source_and_is_a_chip_again_where_pasted() {
+    let mut runtime = with_file();
+    let board = clipboard::memory();
+    runtime.use_clipboard(&board);
+    command(&mut runtime, "a");
+    command(&mut runtime, "c");
+    let copied = board.text().expect("a copy").to_string();
+    assert_eq!(copied, format!("Look at {FILE} "));
+    command(&mut runtime, "a");
+    command(&mut runtime, "x");
+    assert_eq!(written(&runtime), "");
+    let cut = board.text().expect("a cut").to_string();
+    assert_eq!(cut, copied);
+    command(&mut runtime, "v");
+    // The system answers the read of the clipboard when it likes.
+    for read in runtime.take_clipboard_read_requests() {
+        runtime.complete_clipboard_read(read.id, ClipboardContent::new(cut.as_str()));
+    }
+    settle(&mut runtime);
+    assert_eq!(written(&runtime), copied);
+    assert_eq!(chips(&runtime), 1);
+}
+
+#[test]
+fn a_kept_draft_comes_back_with_its_chips() {
+    let mut runtime = with_file();
+    let open = |runtime: &mut Runtime<App>, thread: &'static str| {
+        runtime.update(move |app, _| app.main_mut().expect("paired").open_thread(thread));
+        settle(runtime);
+    };
+    open(&mut runtime, "t4");
+    assert_eq!(written(&runtime), "");
+    open(&mut runtime, "t1");
+    assert_eq!(written(&runtime), format!("Look at {FILE} "));
+    assert_eq!(drawn(&runtime), "Look at signal.rs ");
+    assert_eq!(chips(&runtime), 1);
+}
+
+#[test]
+fn a_queued_message_under_edit_has_chips_and_keeps_its_words() {
+    let mut runtime = scene("queue");
+    let words = format!("Read {FILE} first");
+    let main = runtime.state.main_mut().expect("the main screen");
+    let thread = Arc::make_mut(main.view.thread.as_mut().expect("a thread"));
+    let mut queued = thread.queued.to_vec();
+    let run = queued[1].run.clone();
+    queued[1].text = words.clone();
+    thread.queued = queued.into();
+    main.edit_queued(&run);
+    settle(&mut runtime);
+    assert_eq!(chips(&runtime), 1);
+    assert_eq!(drawn(&runtime), "Read signal.rs first");
+    runtime.click("message");
+    key(&mut runtime, Key::End);
+    typed(&mut runtime, " now");
+    key(&mut runtime, Key::Enter);
+    let Some(Action::Call { call, .. }) = actions(&runtime).last() else {
+        panic!("{:?}", actions(&runtime));
+    };
+    assert_eq!(call.payload["type"], "queued-run.edit");
+    assert_eq!(call.payload["text"], format!("{words} now"));
+}
+
+#[test]
+fn a_side_chats_field_has_chips_and_sends_the_source() {
+    let mut runtime = crate::forks::side_command::offered();
+    runtime.click("message");
+    crate::enter(&mut runtime, "/side one");
+    settle(&mut runtime);
+    let (number, payload) = crate::forks::asked(&runtime);
+    crate::forks::answered(&mut runtime, number, Ok(json!({"sequence": 1})));
+    let child = payload["targetThreadId"]
+        .as_str()
+        .expect("an id")
+        .to_owned();
+    crate::forks::side_command::list(&mut runtime, &child);
+    runtime.click(&format!("side-field-{child}"));
+    typed(&mut runtime, &format!("Read {FILE} now"));
+    let kept = main_of(&runtime).side_chat(&child).expect("the side chat");
+    assert_eq!(kept.field.text.to_string(), "Read signal.rs now");
+    assert_eq!(kept.field.pills().count(), 1);
+    key(&mut runtime, Key::Enter);
+    assert_eq!(sent(&runtime), format!("Read {FILE} now"));
+}
