@@ -345,9 +345,30 @@ impl Main {
         Some((self.extras.watch, chooser.id.clone()))
     }
 
+    /// The page is this person's to use: nobody else's answer is theirs to give.
+    fn browser_is_yours(&self) -> bool {
+        let control = self
+            .page
+            .live
+            .as_ref()
+            .and_then(|live| live.control.as_ref());
+        control.is_some_and(|control| control.yours())
+    }
+
+    /// Files dropped on the picker `asked`. One that takes one file gets none of several: which
+    /// of them was meant is not known, and the others are not to leave this machine.
+    pub fn browser_files_dropped(&mut self, asked: &(u64, String), files: Vec<PathBuf>) {
+        let one = self.browser_chooser().is_some_and(|open| !open.multiple);
+        if one && files.len() > 1 {
+            self.notify(Notice::error("The page takes one file."));
+        } else if !files.is_empty() {
+            self.browser_files_chosen(asked, files);
+        }
+    }
+
     /// The files that the dialog gave. It was opened for the picker `asked`: no other gets them.
     pub fn browser_files_chosen(&mut self, asked: &(u64, String), files: Vec<PathBuf>) {
-        if self.browser_picker().as_ref() == Some(asked) {
+        if self.browser_picker().as_ref() == Some(asked) && self.browser_is_yours() {
             self.browser_answer_chooser(files);
         } else {
             self.notify(Notice::error(FILES_DROPPED));

@@ -48,6 +48,8 @@ pub struct ThreadRecord {
     #[serde(default)]
     pub active_provider_thread_id: Option<String>,
     #[serde(default)]
+    pub provider_instance_id: String,
+    #[serde(default)]
     pub model_selection: Selection,
     /// Where the thread was forked from.
     #[serde(default)]

@@ -144,18 +144,34 @@ impl Tab {
         })
     }
 
-    fn release_input(&self, input: &str) {
+    /// Has a frame kept apart say when it opens a picker, as the page does.
+    pub(super) fn intercept_apart(&self, session: &str) {
+        let intercept = json!({ "enabled": true });
+        self.tell_in(session, "Page.setInterceptFileChooserDialog", intercept);
+    }
+
+    /// Whether the session is still the tab's: a frame kept apart may be gone,
+    /// with every frame and object in it.
+    fn lives(&self, session: &str) -> bool {
+        *session == *self.session
+            || self
+                .frames_apart()
+                .iter()
+                .any(|apart| *apart.session == *session)
+    }
+
+    fn release_input(&self, session: &str, input: &str) {
         // Sent at once; the answer says nothing.
-        drop(self.browser.connection.send(
-            &self.session,
+        self.tell_in(
+            session,
             "Runtime.releaseObject",
             json!({ "objectId": input }),
-        ));
+        );
     }
 
     fn say_closed(&self, chooser: &Chooser) {
         self.broadcast(&json!({ "type": "fileChooserClosed", "id": chooser.id }));
-        self.release_input(&chooser.input);
+        self.release_input(&chooser.engine.session, &chooser.input);
     }
 
     /// `Page.fileChooserOpened`. Looking at the input waits for the page, which
@@ -194,13 +210,15 @@ impl Tab {
     ) -> Result<(), CdpError> {
         let engine = self.engine(&frame).await?;
         let node = json!({ "backendNodeId": node, "executionContextId": engine.context });
-        let resolved = self.call("DOM.resolveNode", node).await?;
+        let resolved = self
+            .call_in(&engine.session, "DOM.resolveNode", node)
+            .await?;
         let Some(input) = resolved["object"]["objectId"].as_str() else {
             return Ok(());
         };
         let accept = self.ask_about(&engine, ACCEPTS, input, &[]).await?;
         let Some(accept) = accept.as_str() else {
-            self.release_input(input);
+            self.release_input(&engine.session, input);
             return Ok(());
         };
         let chooser = Chooser {
@@ -213,14 +231,15 @@ impl Tab {
             offered_to: None,
             number,
         };
+        let lives = self.lives(&chooser.engine.session);
         let previous = {
             let mut state = self.chooser_state();
             // Its document may be gone, and a later one may have been looked
             // at first.
-            let gone = !state.looking.iter().any(|(looked, _)| *looked == number);
+            let gone = !lives || !state.looking.iter().any(|(looked, _)| *looked == number);
             if gone || state.open.as_ref().is_some_and(|open| open.number > number) {
                 drop(state);
-                self.release_input(&chooser.input);
+                self.release_input(&chooser.engine.session, &chooser.input);
                 return Ok(());
             }
             state.open.replace(chooser)
@@ -259,17 +278,20 @@ impl Tab {
         viewer.push(Output::Message(message));
     }
 
-    /// Closes the open picker; with `frame`, only one of that frame.
+    /// Closes the open picker; with `frame`, only one of that frame, or one
+    /// whose frame went with a frame kept apart.
     pub(crate) fn close_chooser(&self, frame: Option<&str>) {
+        let session = self.chooser().map(|open| open.engine.session);
+        let went = session.filter(|session| !self.lives(session));
         let open = {
             let mut state = self.chooser_state();
             state
                 .looking
                 .retain(|(_, of)| frame.is_some_and(|frame| of != frame));
-            let here = state
-                .open
-                .as_ref()
-                .is_some_and(|open| frame.is_none_or(|frame| open.frame == frame));
+            let here = state.open.as_ref().is_some_and(|open| {
+                frame.is_none_or(|frame| open.frame == frame)
+                    || went.as_ref() == Some(&open.engine.session)
+            });
             if here { state.open.take() } else { None }
         };
         if let Some(open) = open {
