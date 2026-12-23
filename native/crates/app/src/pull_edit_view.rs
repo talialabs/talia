@@ -12,6 +12,7 @@ use crate::git_actions::pull::{card, heading, pulled, quiet};
 use crate::icons;
 use crate::issues_view::{choice, dot};
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM, TITLE};
+use crate::pane_view;
 
 fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
     if let Some(main) = app.main_mut() {
@@ -375,7 +376,7 @@ fn picker(
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
-        .anchored_backdrop(anchor)
+        .anchored_backdrop(pane_view::way_back(main, anchor))
         .on_press(|app: &mut App| act(app, Main::close_pull_picker));
     let footer = (open.kind == Kind::Reviewers)
         .then(|| main.pull_key())
@@ -408,7 +409,12 @@ fn picker(
         .child(input)
         .child(rows)
         .children(footer)
-        .anchored(anchor, Side::Bottom, rune::Align::Start, 4.0);
+        .anchored(
+            pane_view::way_back(main, anchor),
+            Side::Bottom,
+            rune::Align::Start,
+            4.0,
+        );
     [scrim, list]
 }
 
@@ -444,14 +450,15 @@ pub(crate) fn people(look: &Look, main: &Main, detail: &Detail) -> Option<El> {
                 why: &str| {
         let page = page.clone();
         let change = (offered && may).then(|| {
-            Button::new(words)
+            let button = Button::new(words)
                 .variant(ButtonVariant::Ghost)
                 .disabled(!allowed)
                 .on_press(move |app: &mut App| {
                     act(app, |main| main.toggle_pull_picker(&page, kind));
                 })
                 .build(&look.kit)
-                .key(key)
+                .key(key);
+            pane_view::opens(main, key, button)
         });
         let head = row()
             .key(format!("{key}-row"))

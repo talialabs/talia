@@ -1,7 +1,7 @@
 //! The microphones on Settings → Voice: their order, preferred first (`MicrophoneOrderList.tsx`),
 //! and the test of the one that records (`MicrophoneTest.tsx`).
 
-use rune::{El, Icon, col, el, icon, row, text};
+use rune::{Cursor, Drag, El, Icon, Phase, Tx, col, el, icon, row, text};
 use rune_kit::Slider;
 use talia_native_client::dictation::order::{Entry, forgotten, moved, preferred};
 
@@ -77,6 +77,35 @@ fn head(name: &str, about: &str, button: El) -> impl FnOnce(&Look) -> El {
     }
 }
 
+/// A row's height: its buttons and the space over and under them.
+const ROW: f32 = 36.0;
+
+/// Takes a row to another of the `count` places. Escape puts it back.
+fn grip(look: &Look, key: &str, name: &str, index: usize, count: usize) -> El {
+    let dragged = key.to_owned();
+    el().key(format!("microphone-grip:{key}"))
+        .size(16.0, 28.0)
+        .center()
+        .role("button")
+        .label(format!("Reorder {name}"))
+        .help("Drag to reorder")
+        .cursor(Cursor::Grab)
+        .child(icon(&icons::GRIP, 14.0).color(look.muted))
+        .on_drag(
+            move |app: &mut App, drag: &mut Drag, _: &mut Tx| match drag.phase {
+                Phase::Down => drag.data = index as f32,
+                Phase::Move => {
+                    let last = count.saturating_sub(1) as f32;
+                    let to = (drag.data + (drag.dy / ROW).round()).clamp(0.0, last);
+                    if let Some(main) = app.main_mut() {
+                        main.drag_microphone(&dragged, to as usize);
+                    }
+                }
+                Phase::Up => app.drop_microphone(!drag.cancelled()),
+            },
+        )
+}
+
 /// The rows of the order, preferred first.
 fn order_list(look: &Look, main: &Main) -> El {
     let order = main.voice_device().order();
@@ -85,6 +114,15 @@ fn order_list(look: &Look, main: &Main) -> El {
     // Without an id of any device, which of them is connected is not known.
     let known = found.iter().any(|one| !one.id.is_empty());
     let count = order.len();
+    // While one is dragged they stand as they would after the drop.
+    let dragged = main.dragged_microphone();
+    let order = dragged
+        .and_then(|(key, to)| {
+            let from = order.iter().position(|one| one.key() == key)?;
+            let steps = isize::try_from(to).ok()? - isize::try_from(from).ok()?;
+            moved(&order, key, steps)
+        })
+        .unwrap_or(order);
     let rows = order.into_iter().enumerate().map(|(at, entry)| {
         let key = entry.key();
         let device = match &entry {
@@ -150,7 +188,8 @@ fn order_list(look: &Look, main: &Main) -> El {
                 ),
                 None => el().w(28.0),
             });
-        row()
+        let label = name.clone();
+        let line = row()
             .key(format!("microphone-row:{key}"))
             .role("listitem")
             .label(mark.map_or_else(|| name.clone(), |(words, _)| format!("{name}, {words}")))
@@ -173,7 +212,13 @@ fn order_list(look: &Look, main: &Main) -> El {
                     .wrap(),
             )
             .children(mark.map(|(words, color)| text(words).font(TINY).color(color).nowrap()))
-            .child(buttons)
+            .child(grip(look, &key, &label, at, count))
+            .child(buttons);
+        if dragged.is_some_and(|(one, _)| one == key) {
+            line.radius(8.0).fill(look.hover)
+        } else {
+            line
+        }
     });
     col()
         .key("microphone-order")
