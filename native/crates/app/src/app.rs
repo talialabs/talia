@@ -450,8 +450,10 @@ impl App {
             .then(|| self.now - self.now % 1_000 + 1_000);
         let git = main.git_changes_at(self.now);
         let tasks = main.scheduled_changes_at(self.now);
+        let background = main.background_due(self.now);
         { ages.into_iter().chain(second).chain(git).chain(tasks) }
             .chain(main.advance_at)
+            .chain(background)
             .chain(main.browser_due())
             .min()
     }
@@ -689,6 +691,7 @@ impl Main {
         self.load_pictures();
         self.load_shown_file();
         self.refold();
+        self.follow_background();
         self.find_target();
         self.reveal_thread();
         self.follow_diff();
