@@ -86,9 +86,9 @@ pub(crate) fn lock_path(index: &Path) -> PathBuf {
 /// that is aborted drops it half way. git's lock of the copy goes with it,
 /// which a git that is killed leaves.
 ///
-/// An aborted refresh has sent git SIGKILL by then, its run being dropped
-/// first, but has not waited for it: a system call git is in at that moment can
-/// still make either file again.
+/// An aborted refresh has sent git SIGTERM by then, its run being dropped
+/// first, but has not waited for it: git ends on it without making a file, and
+/// only a system call it is in at that moment can still make either one again.
 struct Scratch(PathBuf);
 
 impl Drop for Scratch {

@@ -4725,6 +4725,7 @@ dependencies = [
  "talia-files",
  "talia-fold",
  "talia-fx",
+ "talia-git",
  "talia-git-actions",
  "talia-guest",
  "talia-handoff",

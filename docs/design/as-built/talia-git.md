@@ -59,9 +59,19 @@ and, without a submodule, may use the repository's monitor and untracked cache
 
 The index refresh works on a copy, `index.talia-refresh-<pid>-<n>`, numbered
 for the whole process. It and git's `.lock` of it are removed also when the
-read is dropped. git is then sent SIGTERM and at once SIGKILL (`kill_on_drop`
-in `process.rs`, which leaves no grace) and not waited for, so a system call it
-is in can still make one of the two again.
+read is dropped. git is then sent SIGTERM and not waited for, so a system
+call it is in at that moment can still make one of the two again.
+
+## A run given up
+
+A dropped run sends its group SIGTERM, so that git removes its lock files, and
+a thread of its own sends SIGKILL a second later, then reaps the child
+(`process.rs`). The child is not reaped before that, so its id cannot be
+anybody else's. A process about to exit calls `wait_for_abandoned`, as
+`talia-server` does after ending its runtime; `std::process::exit` (asked to
+stop twice) does not, and a child that ignores SIGTERM stays then. git acts on
+SIGTERM within milliseconds but not at once: a git started in the same folder
+in that moment can find the lock and fail (a checkpoint capture tries again).
 
 ## Approved push hooks
 
