@@ -1006,6 +1006,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.recent_tick(app.time(), tx);
     changed |= app.hints_due(heard);
     changed |= crate::sign_in_view::open_waiting(app, tx);
+    changed |= crate::media::open_checked(app, tx);
     changed |= app.spread_tick(tx);
     let now = (app.clock)();
     changed |= app.follow_pull_timeline(now);
