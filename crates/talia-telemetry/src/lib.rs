@@ -23,7 +23,7 @@ use talia_app::{
     EnvironmentCapabilities, Feature, Need, Phase, Registry, RpcError, RpcRequest, Want,
 };
 use talia_contracts_rpc::{ClientActivityReportInput, OtlpEndpointCheckInput};
-use talia_kernel::{AgentServers, Env, Exporting, ModelApis, SettingsReader};
+use talia_kernel::{AgentServers, BackgroundWork, Env, Exporting, ModelApis, SettingsReader};
 
 use activity::{Leases, Policy};
 use generators::{Generators, Writing};
@@ -218,6 +218,7 @@ impl Feature for TelemetryFeature {
             env: env.clone(),
             settings: settings.clone(),
         };
+        app.provides::<dyn BackgroundWork>(Arc::new(policy.clone()));
         let sampler: Box<dyn Sampler> = match machine.linux {
             true => Box::new(ProcSampler {
                 proc: machine.proc.clone(),

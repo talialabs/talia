@@ -8,16 +8,17 @@ use async_trait::async_trait;
 use talia_app::{EnvironmentCapabilities, Feature, Need, Phase, Registry, ServerOptions, Want};
 use talia_git::{GitDriver, GitSettings};
 use talia_kernel::{
-    BranchPullRequests, Cause, CheckedOut, Dispatcher, Env, FolderLeases, ImportedWork,
-    ManagedCeiling, Reads, ScriptTerminals, SettingsReader, SettleScripts, ThreadFolders,
-    ThreadRepositories, ThreadWorktrees, VcsStatusRefresh, WorkspaceHolds, WorktreeCleanup,
-    WorktreeLaunches, WorktreeRestore,
+    BackgroundWork, BranchPullRequests, Cause, CheckedOut, Dispatcher, Env, FolderLeases,
+    ImportedWork, ManagedCeiling, Reads, ScriptTerminals, SettingsReader, SettleScripts,
+    ThreadFolders, ThreadRepositories, ThreadWorktrees, VcsStatusRefresh, WorkspaceHolds,
+    WorktreeCleanup, WorktreeLaunches, WorktreeRestore,
 };
 use talia_store::Store;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
 use crate::actions::GitActionHost;
+use crate::auto_pull;
 use crate::broadcaster::{Broadcaster, follow_branches};
 use crate::cleanup::Fetches;
 use crate::leases::Leases;
@@ -109,6 +110,7 @@ struct Needs {
     ceiling: Want<dyn ManagedCeiling>,
     imported: Want<dyn ImportedWork>,
     dispatcher: Want<dyn Dispatcher>,
+    background: Want<dyn BackgroundWork>,
     stopping: CancellationToken,
 }
 
@@ -136,6 +138,8 @@ impl Needs {
         let policy = ServerPolicy {
             settings: Arc::clone(self.settings.get()),
             store: store.clone(),
+            workflow: workflow.clone(),
+            background: self.background,
         };
         let broadcaster = Broadcaster::new(
             workflow.clone(),
@@ -175,6 +179,25 @@ fn follow_in_background(app: &mut Registry, services: &Shared) {
     let (shared, spawned, stopped) = (services.clone(), tasks.clone(), stop.clone());
     app.on_start(Phase::StartWorkers, move |_| {
         spawned.spawn(follow_branches(shared.clone(), stopped.clone()));
+        std::future::ready(Ok(()))
+    });
+    app.on_stop(move || {
+        let (tasks, stop) = (tasks.clone(), stop.clone());
+        async move {
+            stop.cancel();
+            tasks.close();
+            tasks.wait().await;
+            Ok(())
+        }
+    });
+}
+
+/// Pulls the projects with "Pull automatically" while the server runs.
+fn pull_in_background(app: &mut Registry, services: &Shared) {
+    let (tasks, stop) = (TaskTracker::new(), CancellationToken::new());
+    let (shared, spawned, stopped) = (services.clone(), tasks.clone(), stop.clone());
+    app.on_start(Phase::Background, move |_| {
+        spawned.spawn(auto_pull::run(shared.clone(), stopped.clone()));
         std::future::ready(Ok(()))
     });
     app.on_stop(move || {
@@ -235,6 +258,7 @@ impl Feature for VcsFeature {
             ceiling: app.wants::<dyn ManagedCeiling>(),
             imported: app.wants::<dyn ImportedWork>(),
             dispatcher: app.wants::<dyn Dispatcher>(),
+            background: app.wants::<dyn BackgroundWork>(),
         };
         let services = Shared(Arc::new(LazyLock::new(Box::new(move || needs.build()))));
         app.provides::<dyn VcsStatusRefresh>(Arc::new(services.clone()));
@@ -251,5 +275,6 @@ impl Feature for VcsFeature {
         app.provides::<dyn ThreadWorktrees>(Arc::new(worktrees));
         rpc::register(app, &services);
         follow_in_background(app, &services);
+        pull_in_background(app, &services);
     }
 }
