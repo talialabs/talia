@@ -236,9 +236,9 @@ fn another_saved_account_is_connected_from_the_list() {
     let mut runtime = scene("account-chatgpt");
     click(&mut runtime, "account-change");
     // It stands on the account in use, which was used and so is not to be forgotten.
-    assert!(runtime.find("account-remove").is_none());
+    assert!(runtime.find("account-remove-chatgpt-profile:one").is_none());
     click(&mut runtime, "pick-chatgpt-change-account");
-    click(&mut runtime, "account-connect");
+    click(&mut runtime, "account-connect-chatgpt-change-account");
     let (_, payload) = asked(&runtime, "provider.auth.start");
     assert_eq!(
         payload,
@@ -253,7 +253,7 @@ fn another_saved_account_is_connected_from_the_list() {
 fn a_connection_that_was_never_used_is_removed() {
     let mut runtime = scene("accounts");
     click(&mut runtime, "pick-chatgpt-profile:two");
-    click(&mut runtime, "account-remove");
+    click(&mut runtime, "account-remove-chatgpt-profile:two");
     let (number, payload) = asked(&runtime, "provider.auth.removeMethod");
     assert_eq!(
         payload,
@@ -265,6 +265,45 @@ fn a_connection_that_was_never_used_is_removed() {
     told(&mut runtime, stream, left.clone());
     answered(&mut runtime, number, left);
     assert!(runtime.find("pick-chatgpt-profile:two").is_none());
+    assert!(runtime.find("account-picker").is_some());
+}
+
+#[test]
+fn a_second_press_after_a_removal_removes_nothing_more() {
+    let mut runtime = scene("accounts");
+    let stream = followed(&runtime, "codex");
+    let mut two = chatgpt_state("idle");
+    let ways = two["methods"].as_array_mut().expect("the ways");
+    ways.push(
+        json!({"id": "chatgpt-profile:three", "name": "ChatGPT account · Buoy",
+        "canRemove": true}),
+    );
+    told(&mut runtime, stream, two.clone());
+    click(&mut runtime, "pick-chatgpt-profile:two");
+    click(&mut runtime, "account-remove-chatgpt-profile:two");
+    let (number, _) = asked(&runtime, "provider.auth.removeMethod");
+    two["methods"]
+        .as_array_mut()
+        .expect("the ways")
+        .retain(|way| way["id"] != "chatgpt-profile:two");
+    told(&mut runtime, stream, two.clone());
+    answered(&mut runtime, number, two);
+
+    // No button for the other one came to stand there, and a press that was drawn for the
+    // removed one does nothing.
+    assert!(
+        runtime
+            .find("account-remove-chatgpt-profile:three")
+            .is_none()
+    );
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.remove_account("chatgpt-profile:two");
+    main.connect_account("chatgpt-profile:two");
+    settle(&mut runtime);
+    let removals = actions(&runtime).iter().filter(
+        |one| matches!(one, Action::Call { call, .. } if call.method == "provider.auth.removeMethod"),
+    );
+    assert_eq!(removals.count(), 1);
     assert!(runtime.find("account-picker").is_some());
 }
 

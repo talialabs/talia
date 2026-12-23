@@ -300,16 +300,27 @@ fn account_picker(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
     let removable = auth
         .saved_accounts()
         .any(|way| way.id == chosen && way.can_remove);
+    // Both buttons keep the account they were drawn for, in their key and in what they do.
     let remove = removable.then(|| {
+        let way = chosen.clone();
         button(
             look,
-            "account-remove",
+            &format!("account-remove-{chosen}"),
             "Remove connection",
             ButtonVariant::Ghost,
             off,
-            Main::remove_picked_account,
+            move |main| main.remove_account(&way),
         )
     });
+    let way = chosen.clone();
+    let connect = button(
+        look,
+        &format!("account-connect-{chosen}"),
+        "Continue with ChatGPT",
+        ButtonVariant::Contrast,
+        off,
+        move |main| main.connect_account(&way),
+    );
     let content = col()
         .gap(14.0)
         .child(
@@ -342,14 +353,7 @@ fn account_picker(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
                 .gap(8.0)
                 .justify_end()
                 .children(remove)
-                .child(button(
-                    look,
-                    "account-connect",
-                    "Continue with ChatGPT",
-                    ButtonVariant::Contrast,
-                    off,
-                    Main::connect_picked_account,
-                )),
+                .child(connect),
         );
     Some(over_window(
         look,

@@ -8,7 +8,7 @@ use std::collections::HashSet;
 use rune::TextEdit;
 use serde_json::{Value, json};
 use talia_native_client::settings::Config;
-use talia_native_client::sign_in::{self, Account, Auth, Notice, Phase, Step, Subject};
+use talia_native_client::sign_in::{self, Account, Auth, Method, Notice, Phase, Step, Subject};
 use talia_native_client::{Call, Follow, News};
 
 use super::Main;
@@ -572,25 +572,37 @@ impl Main {
         Some((*chosen.unwrap_or(&sign_in::OTHER_ACCOUNT)).to_owned())
     }
 
-    pub fn connect_picked_account(&mut self) {
-        let Some(way) = self.picked_account() else {
+    /// The saved account of this way, while the open list still has it.
+    fn saved_way(&self, way: &str) -> Option<&Method> {
+        let picker = self.sign_in.picker.as_ref()?;
+        let mut saved = self.auth(&picker.instance)?.saved_accounts();
+        saved.find(|one| one.id == way)
+    }
+
+    /// Connects the way that was drawn on the button: a press never goes to another account
+    /// that came to stand there.
+    pub fn connect_account(&mut self, way: &str) {
+        if way != sign_in::OTHER_ACCOUNT && self.saved_way(way).is_none() {
             return;
-        };
+        }
         if let Some(picker) = self.sign_in.picker.take() {
-            self.sign_in_with(&picker.instance, &way);
+            self.sign_in_with(&picker.instance, way);
         }
     }
 
-    /// Forgets the saved account the list stands on, one that was never used.
-    pub fn remove_picked_account(&mut self) {
-        let (Some(way), Some(picker)) = (self.picked_account(), &self.sign_in.picker) else {
+    /// Forgets the saved account that was drawn on the button, one that was never used.
+    pub fn remove_account(&mut self, way: &str) {
+        if self.sign_in.pending || !self.saved_way(way).is_some_and(|one| one.can_remove) {
+            return;
+        }
+        let Some(picker) = &mut self.sign_in.picker else {
             return;
         };
+        // The list does not move on to the next account: a second press would forget that too.
+        sign_in::OTHER_ACCOUNT.clone_into(&mut picker.chosen);
         let id = picker.instance.clone();
-        if self.follows(&id) {
-            let payload = sign_in::remove_method(&id, &way);
-            self.about_sign_in(sign_in::REMOVE_METHOD, payload, |_| {});
-        }
+        let payload = sign_in::remove_method(&id, way);
+        self.about_sign_in(sign_in::REMOVE_METHOD, payload, |_| {});
     }
 
     /// The notice over the message field, unless it was put away.
