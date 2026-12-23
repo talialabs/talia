@@ -173,8 +173,12 @@ impl Main {
             return true;
         }
         let sent = &mut self.dictation.sent;
-        sent.ids.insert(tag, id.to_owned());
+        let before = sent.ids.insert(tag, id.to_owned());
         let wanted = !sent.thrown.contains(&tag);
+        // Sent again after a try whose end was not heard: what that one left goes.
+        if let Some(before) = before.filter(|before| before != id) {
+            self.delete_upload(&before);
+        }
         if !wanted {
             self.delete_upload(id);
         }

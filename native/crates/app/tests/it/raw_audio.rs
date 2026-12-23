@@ -454,3 +454,24 @@ fn a_draft_thrown_away_while_it_records_records_nothing() {
     assert!(files(&runtime).is_empty());
     assert!(calls(&runtime, "attachments.createUploadUrl").is_empty());
 }
+
+#[test]
+fn an_upload_tried_again_leaves_no_earlier_copy() {
+    let (mut runtime, _) = ready();
+    switch(&mut runtime);
+    record(&mut runtime);
+    named(&mut runtime, "a7");
+    let upload = *uploads(&runtime).last().expect("an upload");
+    let lost = Refusal {
+        tag: String::new(),
+        text: "Upload failed.".to_owned(),
+    };
+    answered(&mut runtime, upload, Err(lost));
+    let tag = files(&runtime)[0].tag;
+    let main = runtime.state.main_mut().expect("the main screen");
+    let thread = main.thread_id().expect("a thread").to_owned();
+    main.retry_file(&thread, tag);
+    settle(&mut runtime);
+    named(&mut runtime, "a8");
+    assert_eq!(deleted(&runtime), ["a7"]);
+}
