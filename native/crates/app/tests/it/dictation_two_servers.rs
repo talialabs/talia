@@ -186,7 +186,10 @@ fn writing_down_that_fails_after_leaving_offers_the_recording_again() {
     settle(&mut runtime);
     runtime.pointer_up(x, y);
     settle(&mut runtime);
-    assert_eq!(count(&mut runtime, |ask| matches!(ask, Ask::Again { .. })), 1);
+    assert_eq!(
+        count(&mut runtime, |ask| matches!(ask, Ask::Again { .. })),
+        1
+    );
     assert!(!said(&mut runtime).contains(&lost));
     heard(&mut runtime, Heard::Transcript("Seen.".to_owned()));
     assert_eq!(words(desk(&mut runtime), Field::Draft), "Seen.");

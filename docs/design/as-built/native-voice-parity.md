@@ -43,7 +43,8 @@ out. "same" is from reading both, not from running them side by side.
 ## When the microphone is open
 
 From the press (or the allowed system question) until Finish, Cancel, the
-server being put aside, the recording's thread, draft or project being
+server losing the keyboard, being put aside or being paired again (what was
+said is still written down, into its own field), the recording's thread, draft or project being
 deleted here, a locked screen, sleep or a user switch, or the app going. It
 shows as the message field's button while that field is on screen, else as the
 pill at the top of the window (another thread, a page, Settings, the welcome).
