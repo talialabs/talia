@@ -31,6 +31,7 @@ pub(crate) fn failed(detail: impl Into<String>) -> ApiError {
         detail: detail.into(),
         retry_at: None,
         unclear: false,
+        status: None,
     }
 }
 
@@ -38,6 +39,7 @@ pub(crate) fn failed(detail: impl Into<String>) -> ApiError {
 pub(crate) fn unreadable() -> ApiError {
     ApiError {
         unclear: true,
+        status: None,
         ..failed("TanStack Source returned an unreadable response.")
     }
 }
