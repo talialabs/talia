@@ -188,7 +188,7 @@ impl Main {
         self.access.following = Some(number);
     }
 
-    fn next_access(&mut self) -> u64 {
+    pub(super) fn next_access(&mut self) -> u64 {
         self.access.last += 1;
         self.access.last
     }
@@ -249,7 +249,7 @@ impl Main {
 
     pub(super) fn access_answered(&mut self, number: u64, answer: Result<Reply, Refusal>) {
         let Some(pending) = self.access.pending.remove(&number) else {
-            return;
+            return self.peer_code_answered(number, answer);
         };
         match pending {
             Pending::Session => match answer {
