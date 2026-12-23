@@ -621,9 +621,9 @@ impl Drop {
 #[must_use]
 pub fn drop_at(template: &Template, point: (f64, f64), size: (f64, f64)) -> Option<Drop> {
     let ((x, y), (width, height)) = (point, size);
-    let within_y = y >= 0.0 && y <= height + EDGE_OUTSIDE;
-    let within_x = x >= -EDGE_OUTSIDE && x <= width + EDGE_OUTSIDE;
-    if within_y && x >= -EDGE_OUTSIDE && x < EDGE_INSIDE {
+    let within_y = (0.0..=height + EDGE_OUTSIDE).contains(&y);
+    let within_x = (-EDGE_OUTSIDE..=width + EDGE_OUTSIDE).contains(&x);
+    if within_y && (-EDGE_OUTSIDE..EDGE_INSIDE).contains(&x) {
         return Some(Drop::Edge(Side::Left));
     }
     if within_y && x <= width + EDGE_OUTSIDE && x > width - EDGE_INSIDE {

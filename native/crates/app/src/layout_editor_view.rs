@@ -420,8 +420,8 @@ fn chip(look: &Look, kind: PaneKind) -> El {
                 Phase::Move => {
                     let far = drag.dx.abs() > SLOP || drag.dy.abs() > SLOP;
                     if far || main.layout_editor.chip.is_some() {
-                        let point = drag.window_point();
-                        main.carry_pane_kind(kind, [point[0] as f32, point[1] as f32]);
+                        let [x, y] = drag.window_point();
+                        main.carry_pane_kind(kind, [x, y]);
                     }
                 }
                 Phase::Up => main.drop_pane_kind(!drag.cancelled()),
